@@ -169,9 +169,9 @@ def test_the_clinvar_filters_and_the_override_read_cogas_release_alone_on_both_s
             assert await clinvar_alleles(assembly, _RELEASE, set()) == {}
             # The variant's own ClinVar fields: its shown ALT's in the release, none where the
             # release does not hold it, whatever its annotation said.
-            shown = VariantOut(_id="1-1000200-AGG-AG", chr="1", start=1000200, end=1000202, type="DEL", ref="AGG", alt="AG")
+            shown = VariantOut(id="1-1000200-AGG-AG", chr="1", start=1000200, end=1000202, type="DEL", ref="AGG", alt="AG")
             annotated = VariantOut(
-                _id="1-1000400-G-A", chr="1", start=1000400, end=1000400, type="SNV", ref="G", alt="A", clinvar="Pathogenic"
+                id="1-1000400-G-A", chr="1", start=1000400, end=1000400, type="SNV", ref="G", alt="A", clinvar="Pathogenic"
             )
             await attach_clinvar_coga(ClinvarCogaRead(assembly, _RELEASE, True), [shown, annotated])
             assert (

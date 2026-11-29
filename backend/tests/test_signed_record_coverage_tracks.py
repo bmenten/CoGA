@@ -48,6 +48,8 @@ from backend.app.services.family_package_common import (
     ParsedPed,
 )
 from backend.tests._query_results import MappingRows as _Result
+from backend.tests._signed_record_fixture import json_of, quiet_body
+from backend.app.schemas.signed_record import ReportSnapshotBody
 
 FAMILY = "FAM_COV"
 SAMPLES = ("S1", "S2", "S3")
@@ -125,7 +127,7 @@ class _TrackSession:
 
 
 def _tracks(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    return asyncio.run(srs.coverage_tracks(_TrackSession(rows), _context()))  # type: ignore[arg-type]
+    return json_of(asyncio.run(srs.coverage_tracks(_TrackSession(rows), _context())))  # type: ignore[arg-type]
 
 
 def _file(
@@ -304,9 +306,9 @@ def test_a_sign_out_of_one_analysis_holds_the_tracks_of_its_sources() -> None:
     ]
 
     def _held(analysis: str) -> list[tuple[str, str]]:
-        tracks = asyncio.run(
+        tracks = json_of(asyncio.run(
             srs.coverage_tracks(_TrackSession(rows), _context(), signout_scope(metadata, analysis))  # type: ignore[arg-type]
-        )["tracks"]
+        ))["tracks"]
         return [(track["sample"], track["source"]) for track in tracks]
 
     assert _held("conventional_nipt") == [("S1", "ccnv"), ("S2", "wisecondorx")]
@@ -325,7 +327,7 @@ def test_the_section_is_read_by_bound_values_and_is_deterministic() -> None:
         _record("S1", "web", "S1.bed", declared="unknown", loaded_from="family_package"),
     ]
     session = _TrackSession(rows)
-    out = asyncio.run(srs.coverage_tracks(session, _context()))  # type: ignore[arg-type]
+    out = json_of(asyncio.run(srs.coverage_tracks(session, _context())))  # type: ignore[arg-type]
     [(sql, params)] = session.executed
     assert params == {
         "family_uuid": "family-uuid",
@@ -350,9 +352,9 @@ def test_every_family_holds_the_coverage_tracks(monkeypatch) -> None:
     monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _empty)
     monkeypatch.setattr(srs, "get_family_paraphase_table_response", _empty)
     session = _TrackSession([_record("S1", "web", "S1.bed", declared="read_depth", loaded_from="web")])
-    sections = asyncio.run(
-        srs.build_record_sections(session, context=_context(), reported=[], reported_structural=[])  # type: ignore[arg-type]
-    )
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(session, context=_context(), reported_ids=[], structural_ids=[])  # type: ignore[arg-type]
+    ))
     assert srs.COVERAGE_TRACKS.application is None
     assert sections["coverage_tracks"]["tracks"][0]["content"] == "read_depth"
     assert "coverage_tracks" in rss.REPORT_CONTENT_SECTIONS
@@ -368,9 +370,9 @@ def test_coverage_tracks_that_cannot_be_read_are_frozen_as_unavailable_and_named
     monkeypatch.setattr(srs, "coverage_tracks", _fails)
     monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _empty)
     monkeypatch.setattr(srs, "get_family_paraphase_table_response", _empty)
-    sections = asyncio.run(
-        srs.build_record_sections(_TrackSession([]), context=_context(), reported=[], reported_structural=[])  # type: ignore[arg-type]
-    )
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_TrackSession([]), context=_context(), reported_ids=[], structural_ids=[])  # type: ignore[arg-type]
+    ))
     # A fixed sentence, never the error's text, which may quote what it read.
     assert sections["coverage_tracks"] == {"unavailable": "The coverage tracks could not be read."}
     assert "secret" not in str(sections)
@@ -415,7 +417,7 @@ def _check(monkeypatch, *, signed: dict[str, Any], current: dict[str, Any]) -> d
         return types.SimpleNamespace(family_uuid="family-uuid", family_id=FAMILY)
 
     async def _snapshot(session, *, family_id, user, project_id=None, analysis_type=None):
-        return copy.deepcopy(current)
+        return ReportSnapshotBody.model_validate(copy.deepcopy(current))
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "build_report_snapshot", _snapshot)
@@ -434,7 +436,7 @@ def _check(monkeypatch, *, signed: dict[str, Any], current: dict[str, Any]) -> d
 
 
 def _body(tracks: Any) -> dict[str, Any]:
-    return {"assembly": "GRCh38", "reported_variants": [], "coverage_tracks": tracks}
+    return quiet_body(coverage_tracks=tracks)
 
 
 def test_the_coverage_tracks_are_bound_into_the_content_hash() -> None:

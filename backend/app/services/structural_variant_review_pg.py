@@ -152,7 +152,7 @@ _PRESET_COLUMNS = """
 
 def _serialize_preset(row: dict[str, Any]) -> StructuralVariantFilterPresetOut:
     return StructuralVariantFilterPresetOut(
-        _id=ApiId(row["id"]),
+        id=ApiId(row["id"]),
         family_id=row.get("family_id"),
         scope=row["scope"],
         owner=row["owner"],

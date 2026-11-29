@@ -1409,7 +1409,7 @@ async def get_gene_region_records(
     preferred_rows = _select_preferred_gene_rows(rows)
     return [
         GeneOut(
-            _id=row["id"],
+            id=row["id"],
             gene_id=row["gene_id"],
             hgnc_symbol=row["hgnc_symbol"],
             chr=row["chr"],
@@ -1454,7 +1454,7 @@ async def get_blacklist_regions_data(
     )
     return [
         BlacklistRegionOut(
-            _id=row["id"],
+            id=row["id"],
             chr=row["chr"],
             start=int(row["start"]),
             end=int(row["end"]),
@@ -1496,7 +1496,7 @@ async def get_segmental_duplications_data(
     )
     return [
         SegmentalDuplicationOut(
-            _id=row["id"],
+            id=row["id"],
             chr=row["chr"],
             start=int(row["start"]),
             end=int(row["end"]),
@@ -1637,7 +1637,7 @@ def _clinical_cnv_out(
     row: Mapping[Any, Any], *, assembly: str | None, track_cytoband: str | None = None
 ) -> ClinicalCnvOut:
     return ClinicalCnvOut(
-        _id=row["id"],
+        id=row["id"],
         chr=row["chr"],
         start=int(row["start"]),
         end=int(row["end"]),
@@ -1855,7 +1855,7 @@ async def list_chromosome_details_data(
     )
     return [
         ChromosomeOut(
-            _id=row["id"],
+            id=row["id"],
             assembly_id=row["assembly_id"],
             chr=row["chr"],
             size=int(row["size"]),
@@ -1892,7 +1892,7 @@ async def get_chromosome_data(
     if row is None:
         raise HTTPException(status_code=404, detail="Chromosome not found")
     return ChromosomeOut(
-        _id=row["id"],
+        id=row["id"],
         assembly_id=row["assembly_id"],
         chr=row["chr"],
         size=int(row["size"]),

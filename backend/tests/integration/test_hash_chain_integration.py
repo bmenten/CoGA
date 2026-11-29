@@ -35,6 +35,7 @@ from backend.app.services import hash_chain
 from backend.tests._signed_record_fixture import quiet_body
 from backend.tests._signout_dialogs import no_finding_reviews
 from backend.tests.integration._datastores import fresh_family, tamper_behind_the_trigger
+from backend.app.schemas.signed_record import ReportSnapshotBody
 
 pytestmark = pytest.mark.integration
 
@@ -638,11 +639,11 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
         # The complete record of a family that holds no analysis and nothing gated, with a
         # large integral float among its values to exercise the JSONB normalisation through the
         # real writer.
-        return quiet_body(
+        return ReportSnapshotBody.model_validate(quiet_body(
             family_id=holder["label"],
             software={"version": "0.0.0-test", "git_sha": "deadbeef"},
             epoch_ns=1.75e18,
-        )
+        ))
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _stub_ctx)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).

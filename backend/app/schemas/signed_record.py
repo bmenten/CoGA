@@ -2,13 +2,16 @@
 
 A sign-out freezes a report snapshot (``services/report_signout_service.build_report_snapshot``)
 and hashes it into ``report_signouts.snapshot``; the signed view renders that snapshot. These
-models are the contract between the two: the snapshot is built as plain data, normalised
-through ``ReportSnapshotBody`` before it is hashed and stored, served through
-``ReportSignoutDetail.snapshot`` as ``ReportSnapshot``, and read by the frontend through the
-TypeScript types generated from them (``scripts/generate-api-types.py``). A key the models do
-not name refuses the sign-out (``extra="forbid"``), as does a missing one: nothing is frozen that
-the signed view cannot show, and a section added to the writer without its model is a failure,
-not a silent omission.
+models are the contract between the two: each writer constructs its section's model, the
+sign-out composes ``ReportSnapshotBody`` from them and hashes and stores the model's JSON, the
+record is served through ``ReportSignoutDetail.snapshot`` as ``ReportSnapshot``, and the frontend
+reads it through the TypeScript types generated from these models
+(``scripts/generate-api-types.py``). A value another module produced (a review's stored
+evidence, the annotation manifest, the drift check's entries) is validated into its model at the
+boundary. A key the models do not name refuses the sign-out (``extra="forbid"``), as does a
+missing one, and the type checker refuses a writer that constructs a model with an argument it
+does not name (``pydantic.mypy``): nothing is frozen that the signed view cannot show, and a
+section added to the writer without its model is a failure, not a silent omission.
 
 Every value is JSON as the record stores it: timestamps are ISO 8601 strings, a number is the
 number the writer froze (``Number``: an integer stays an integer through the round trip), and

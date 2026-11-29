@@ -26,7 +26,9 @@ import pytest
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
+from backend.app.schemas.signed_record import SnapshotReportedVariant, Unavailable
 from backend.app.services.analysis_scope import AnalysisScope
+from backend.app.services.signed_record_sections import RecordSections
 from backend.app.services import nipt_service
 from backend.app.services import report_signout_service as rss
 from backend.app.services import sample_integrity_service
@@ -44,7 +46,7 @@ from backend.app.services.nipt_analysis import NIPT_MODEL_REFERENCE, NiptQuality
 from backend.app.services.nipt_quality_checks import nipt_quality_checks
 from backend.app.services.nipt_target_coverage import TargetCoverageRow
 from backend.app.services.sample_integrity_qc import evaluate_nipt_category_qc
-from backend.tests._signed_record_fixture import record_sections, reported_variant
+from backend.tests._signed_record_fixture import built, json_of, record_sections, reported_variant
 from backend.tests._clinvar_release_fakes import READ
 from backend.tests._nipt_service_fakes import (
     as_loaded,
@@ -361,7 +363,7 @@ def _wire(
 async def _section(
     reported: list[str], session: _Session | None = None, *, fetuses: tuple[str, ...] = ("FETUS1",)
 ) -> dict[str, Any]:
-    return await srn.nipt_results(session or _Session(), _context(_sample_rows(fetuses=fetuses)), reported_ids=reported)
+    return json_of(await srn.nipt_results(session or _Session(), _context(_sample_rows(fetuses=fetuses)), reported_ids=reported))
 
 
 async def _page_summary():
@@ -744,7 +746,7 @@ async def test_the_coverage_tables_frozen_are_the_pregnancys_own() -> None:
 
 
 def test_the_model_the_analysis_ran_with() -> None:
-    model = srn._model(NiptQualityThresholds())
+    model = json_of(srn._model(NiptQualityThresholds()))
     assert model["reference"] == NIPT_MODEL_REFERENCE
     assert model["quality_filter"] == dict(sorted(dataclasses.asdict(NiptQualityThresholds()).items()))
     assert model["fetal_fraction"] == {"hard_floor": 5, "min_sites": 30, "max_ci_halfwidth": 0.03}
@@ -1011,7 +1013,7 @@ async def test_a_trio_that_cannot_be_resolved_is_frozen_as_such(monkeypatch: pyt
 
     monkeypatch.setattr(srn, "get_family_nipt_record", _must_not_load)
     context = _context([{"sample_id": PLASMA, "role": "mother", "sample_metadata": {"assays": ["nipt_cfdna"]}}])
-    assert await srn.nipt_results(_Session(), context, reported_ids=["7-100-A-G"]) == {"unavailable": srn.NIPT_TRIO_UNRESOLVED}
+    assert await srn.nipt_results(_Session(), context, reported_ids=["7-100-A-G"]) == Unavailable(unavailable=srn.NIPT_TRIO_UNRESOLVED)
 
 
 # --- What gates the sign-out ---------------------------------------------------------------
@@ -1286,7 +1288,7 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
         return {**nothing, "structural": dict(nothing)}
 
     async def reported(_session, _family_uuid, _scope=None):
-        return [reported_variant("7-100-A-G")]
+        return built(list[SnapshotReportedVariant], [reported_variant("7-100-A-G")])
 
     async def nothing_reported(_session, _family_uuid, _scope=None):
         return []
@@ -1322,7 +1324,7 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(rss, "_package_source_changes_state", as_imported)
     # Every other section as a family with nothing to freeze holds it.
-    empty = record_sections()
+    empty = built(RecordSections, record_sections())
     for name, key in (
         ("variant_descriptions", "variant_descriptions"),
         ("_gene_panels", "gene_panels"),
@@ -1332,7 +1334,7 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
         ("coverage_tracks", "coverage_tracks"),
     ):
 
-        async def section(*_args, _value=empty[key], **_kwargs):
+        async def section(*_args, _value=getattr(empty, key), **_kwargs):
             return copy.deepcopy(_value)
 
         monkeypatch.setattr(srs, name, section)
@@ -1370,7 +1372,7 @@ async def test_a_sign_out_reads_one_nipt_analysis_for_its_sample_qc_and_its_reco
     monkeypatch.setattr(nipt_service, "load_nipt_artifacts", curated_meanwhile)
     monkeypatch.setattr(nipt_service, "_analyse_family_sites", counted)
 
-    snapshot = await rss.build_report_snapshot(_SignOutSession(), family_id="NIPTFAM1", user=None)  # type: ignore[arg-type]
+    snapshot = json_of(await rss.build_report_snapshot(_SignOutSession(), family_id="NIPTFAM1", user=None))  # type: ignore[arg-type]
 
     # One read of the list, one analysis of the family's callset.
     assert (list_reads, analyses) == (["panel-v2"], [FATHER])
@@ -1418,7 +1420,7 @@ async def test_a_nipt_analysis_that_failed_in_a_sign_out_is_read_as_failed_by_it
 
     monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", unreadable)
 
-    snapshot = await rss.build_report_snapshot(_SignOutSession(), family_id="NIPTFAM1", user=None)  # type: ignore[arg-type]
+    snapshot = json_of(await rss.build_report_snapshot(_SignOutSession(), family_id="NIPTFAM1", user=None))  # type: ignore[arg-type]
 
     assert loads == ["records"]
     assert "NIPT cfDNA analysis could not run." in snapshot["sample_qc"]["notes"]
@@ -1482,7 +1484,7 @@ async def test_a_database_error_in_the_sample_qc_nipt_step_leaves_the_sign_out_r
     monkeypatch.setattr(rss, "_reported_reviews", reported)
     session = _PostgresSignOutSession()
 
-    snapshot = await rss.build_report_snapshot(session, family_id="NIPTFAM1", user=None)  # type: ignore[arg-type]
+    snapshot = json_of(await rss.build_report_snapshot(session, family_id="NIPTFAM1", user=None))  # type: ignore[arg-type]
 
     assert reads_after_the_qc == ["reviews"] and session.aborted is False
     qc = snapshot["sample_qc"]

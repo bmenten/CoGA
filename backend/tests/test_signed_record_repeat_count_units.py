@@ -33,6 +33,7 @@ import pytest
 from backend.app.schemas import FamilyRepeatExpansionTableOut, RepeatExpansionRowOut, RepeatExpansionSampleCallOut
 from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_sections as srs
+from backend.tests._signed_record_fixture import json_of
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.repeat_count_units import COUNT_UNIT_MARGIN
 from backend.tests._query_results import MappingRows as _Result
@@ -151,7 +152,7 @@ class _RepeatSession:
 
 def _freeze(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """The section a sign-out freezes, read through the family table's own code."""
-    return asyncio.run(srs.repeat_expansion_calls(_RepeatSession(rows), _context()))
+    return json_of(asyncio.run(srs.repeat_expansion_calls(_RepeatSession(rows), _context())))
 
 
 def _locus(section: dict[str, Any], locus_id: str) -> dict[str, Any]:
@@ -250,7 +251,7 @@ def test_each_locus_is_frozen_with_its_own_record() -> None:
         ),
     ]
     session = _RepeatSession(rows)
-    section = asyncio.run(srs.repeat_expansion_calls(session, _context()))
+    section = json_of(asyncio.run(srs.repeat_expansion_calls(session, _context())))
 
     assert [locus["locus_id"] for locus in section["loci"]] == ["HD_HTT", "FXS_FMR1"]
     htt, fmr1 = section["loci"]
@@ -272,7 +273,7 @@ def test_each_locus_is_frozen_with_its_own_record() -> None:
 
 def test_a_family_without_repeat_calls_reads_no_record_and_holds_the_margin() -> None:
     session = _RepeatSession([])
-    section = asyncio.run(srs.repeat_expansion_calls(session, _context()))
+    section = json_of(asyncio.run(srs.repeat_expansion_calls(session, _context())))
     assert section["loci"] == []
     assert section["count_unit_margin"] == 3
     assert not [sql for sql, _params in session.executed if "FROM repeat_locus_count_units" in sql]
@@ -340,7 +341,7 @@ def test_the_record_frozen_beside_the_calls_is_the_one_the_tables_statement_read
 ) -> None:
     _stub_table(monkeypatch, count_offset=count_offset, counts=counts, warning=warning)
     session = _RepeatSession([])
-    section = asyncio.run(srs.repeat_expansion_calls(session, _context()))
+    section = json_of(asyncio.run(srs.repeat_expansion_calls(session, _context())))
 
     locus = _locus(section, "FXS_FMR1")
     assert locus["count_units"] == {

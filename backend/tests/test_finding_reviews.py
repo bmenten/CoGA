@@ -22,7 +22,10 @@ from pydantic import ValidationError
 from backend.app.schemas import ParaphaseReviewUpdate, RepeatExpansionReviewUpdate
 from backend.app.schemas.reviews import ParaphaseReviewClassification, RepeatReviewClassification
 from backend.app.services import clinical_audit_service as audit
+from backend.app.schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatExpansions
 from backend.app.services import finding_review_pg as frp
+from backend.app.services.signed_record_sections import RecordSections
+from backend.tests._signed_record_fixture import built, json_of, record_sections
 
 
 def _call(sample: str, status: str, counts: list[int], warning: dict | None = None) -> dict[str, Any]:
@@ -34,6 +37,7 @@ def _call(sample: str, status: str, counts: list[int], warning: dict | None = No
         "alleles": [
             {
                 "repeat_count": count,
+                "trgt_repeat_count": count,
                 "bp_length": count * 3,
                 "support_reads": 20,
                 "interruption_label": None,
@@ -55,18 +59,28 @@ def _locus(locus_id: str, gene: str, status: str, calls: list[dict[str, Any]]) -
         "start": 100,
         "end": 160,
         "motif": "CAG",
-        "thresholds": {"intermediate_min": 27, "premutation_min": None, "pathogenic_min": 36},
+        "thresholds": {
+            "intermediate_min": 27,
+            "premutation_min": None,
+            "pathogenic_min": 36,
+            "benign_min": None,
+            "benign_max": None,
+            "pathogenic_max": None,
+        },
         "status": status,
-        "count_units": {"count_offset": 0},
+        "count_units": {"count_offset": 0, "reason": None, "updated_by": None, "updated_at": None},
         "calls": calls,
     }
 
 
-_WARNING = {"count": 34, "nearest": {"above": 36}, "margin": 3}
+_WARNING = {"repeat_count": 34, "margin": 3, "boundaries": [{"repeat_count": 36, "status": "pathogenic"}]}
 
 
-def _repeat_section(*loci: dict[str, Any]) -> dict[str, Any]:
-    return {"catalogue": {"loci": 2, "digest": "d"}, "count_unit_margin": 3, "loci": list(loci)}
+def _repeat_section(*loci: dict[str, Any]) -> SnapshotRepeatExpansions:
+    return built(
+        SnapshotRepeatExpansions,
+        {"catalogue": {"loci": 2, "sources": [], "digest": "d"}, "count_unit_margin": 3, "loci": list(loci)},
+    )
 
 
 def _region(gene: str, statuses: dict[str, str]) -> dict[str, Any]:
@@ -76,16 +90,35 @@ def _region(gene: str, statuses: dict[str, str]) -> dict[str, Any]:
         "region": gene.upper(),
         "medically_relevant": True,
         "status_rule": None,
+        "allele_rule": None,
         "expected_copy_number": None,
         "samples": [
-            {"sample": sample, "status": status, "total_cn": 2, "gene_cn": 1, "loaded_at": "2026-10-01T10:00:00+00:00"}
+            {
+                "sample": sample,
+                "status": status,
+                "copy_number_signal": True,
+                "total_cn": 2,
+                "gene_cn": 1,
+                "highest_total_cn": 2,
+                "sample_sex": None,
+                "copy_number": [],
+                "fusion_count": None,
+                "allele_reading": None,
+                "loaded_at": "2026-10-01T10:00:00+00:00",
+            }
             for sample, status in statuses.items()
         ],
     }
 
 
-def _paraphase_section(*genes: dict[str, Any]) -> dict[str, Any]:
-    return {"catalogue": {"regions": 1, "digest": "d"}, "genes": list(genes)}
+def _paraphase_section(*genes: dict[str, Any]) -> SnapshotParaphase:
+    return built(SnapshotParaphase, {"catalogue": {"regions": 1, "digest": "d"}, "genes": list(genes)})
+
+
+def _record_sections(**sections: Any) -> RecordSections:
+    """The record's sections as ``build_record_sections`` made them: the repeat and Paraphase
+    sections given, every other one empty."""
+    return built(RecordSections, {**record_sections(), **sections})
 
 
 # --- The scales -------------------------------------------------------------------------
@@ -142,7 +175,7 @@ def test_a_paraphase_review_rests_on_its_region_without_the_load_times() -> None
     assert entry["samples"][0]["total_cn"] == 2
     # The same result loaded again changes no call: the evidence is the same.
     again = _paraphase_section(_region("smn1", {"PROBAND": "carrier"}))
-    again["genes"][0]["samples"][0]["loaded_at"] = "2026-10-28T09:00:00+00:00"
+    again.genes[0].samples[0].loaded_at = "2026-10-28T09:00:00+00:00"
     assert frp.paraphase_region_evidence(again, "smn1") == entry
 
 
@@ -269,11 +302,11 @@ def test_the_record_holds_the_reviews_that_bear_a_judgement_with_their_drift(mon
         },
         {"smn1": _row("smn1", classification="carrier", evidence_snapshot=None)},
     )
-    sections = {
-        "repeat_expansions": _repeat_section(htt),
-        "paraphase": _paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
-    }
-    record = asyncio.run(frp.finding_reviews_for_record(None, _context(), sections))  # type: ignore[arg-type]
+    sections = _record_sections(
+        repeat_expansions=_repeat_section(htt),
+        paraphase=_paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
+    )
+    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections)))  # type: ignore[arg-type]
     [repeat] = record["repeat_expansion_reviews"]
     assert repeat["key"] == "HTT" and repeat["classification_label"] == "Pathogenic expansion"
     assert repeat["reported"] is True and repeat["reviewed_at"] == "2026-10-28T10:00:00+00:00"
@@ -309,17 +342,17 @@ def test_a_record_of_an_analysis_without_a_kind_s_calls_holds_none_of_its_review
         },
         {"smn1": _row("smn1", classification="carrier", evidence_snapshot=None)},
     )
-    sections = {
-        "repeat_expansions": _repeat_section(),
-        "paraphase": _paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
-    }
-    record = asyncio.run(frp.finding_reviews_for_record(None, _context(), sections, kinds={"paraphase"}))  # type: ignore[arg-type]
+    sections = _record_sections(
+        repeat_expansions=_repeat_section(),
+        paraphase=_paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
+    )
+    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections, kinds={"paraphase"})))  # type: ignore[arg-type]
     assert record["repeat_expansion_reviews"] == []
     assert [entry["key"] for entry in record["paraphase_reviews"]] == ["smn1"]
     assert record["finding_review_drift"]["checked"] == 1
     assert [item["kind"] for item in record["finding_review_drift"]["drifted"]] == ["paraphase"]
     # Neither kind: nothing to review.
-    none = asyncio.run(frp.finding_reviews_for_record(None, _context(), sections, kinds=set()))  # type: ignore[arg-type]
+    none = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections, kinds=set())))  # type: ignore[arg-type]
     assert none == {
         "repeat_expansion_reviews": [],
         "paraphase_reviews": [],
@@ -330,8 +363,8 @@ def test_a_record_of_an_analysis_without_a_kind_s_calls_holds_none_of_its_review
 
 def test_the_gate_lists_each_abnormal_call_without_a_review(monkeypatch) -> None:
     _rows(monkeypatch, {"HTT": _row("HTT", tags=["excluded"])}, {})
-    sections = {
-        "repeat_expansions": _repeat_section(
+    sections = _record_sections(
+        repeat_expansions=_repeat_section(
             # Reviewed (excluded): not listed.
             _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])]),
             # A grey zone alone is not abnormal (B12)...
@@ -340,12 +373,12 @@ def test_the_gate_lists_each_abnormal_call_without_a_review(monkeypatch) -> None
             _locus("ATXN1", "ATXN1", "normal", [_call("MOTHER", "normal", [30, 34], warning=_WARNING)]),
             _locus("FXS_FMR1", "FMR1", "premutation", [_call("MOTHER", "premutation", [30, 60]), _call("PROBAND", "normal", [29, 30])]),
         ),
-        "paraphase": _paraphase_section(
+        paraphase=_paraphase_section(
             _region("smn1", {"PROBAND": "carrier", "FATHER": "normal"}),
             _region("gba", {"PROBAND": "normal"}),
         ),
-    }
-    record = asyncio.run(frp.finding_reviews_for_record(None, _context(), sections))  # type: ignore[arg-type]
+    )
+    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections)))  # type: ignore[arg-type]
     assert record["unreviewed_findings"] == [
         {
             "kind": "paraphase",
@@ -383,11 +416,11 @@ def test_calls_that_could_not_be_read_are_listed_as_such(monkeypatch) -> None:
         {"HTT": _row("HTT", classification="normal", evidence_snapshot={"captured_at": "x", "evidence": frozen})},
         {},
     )
-    sections = {
-        "repeat_expansions": {"unavailable": "The repeat-expansion calls could not be read."},
-        "paraphase": _paraphase_section(),
-    }
-    record = asyncio.run(frp.finding_reviews_for_record(None, _context(), sections))  # type: ignore[arg-type]
+    sections = _record_sections(
+        repeat_expansions={"unavailable": "The repeat-expansion calls could not be read."},
+        paraphase=_paraphase_section(),
+    )
+    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections)))  # type: ignore[arg-type]
     assert record["repeat_expansion_reviews"][0]["drift"]["status"] == "unverifiable"
     assert record["unreviewed_findings"] == [
         {"kind": "repeat", "key": None, "gene": None, "status": "unreadable", "samples": []}
@@ -397,11 +430,11 @@ def test_calls_that_could_not_be_read_are_listed_as_such(monkeypatch) -> None:
 
 def test_a_family_without_an_assembly_has_no_reviews_but_its_abnormal_calls_are_listed(monkeypatch) -> None:
     _rows(monkeypatch, {"HTT": _row("HTT", classification="normal")}, {})
-    sections = {
-        "repeat_expansions": _repeat_section(_locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])])),
-        "paraphase": _paraphase_section(),
-    }
-    record = asyncio.run(frp.finding_reviews_for_record(None, _context(assembly_id=None), sections))  # type: ignore[arg-type]
+    sections = _record_sections(
+        repeat_expansions=_repeat_section(_locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])])),
+        paraphase=_paraphase_section(),
+    )
+    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(assembly_id=None), sections)))  # type: ignore[arg-type]
     assert record["repeat_expansion_reviews"] == [] and record["finding_review_drift"]["checked"] == 0
     assert [finding["key"] for finding in record["unreviewed_findings"]] == ["HTT"]
 
@@ -412,12 +445,12 @@ def test_identical_content_gives_an_identical_record(monkeypatch) -> None:
         _locus("ATXN1", "ATXN1", "pathogenic", [_call("PROBAND", "pathogenic", [30, 50])]),
         _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])]),
     ]
-    one = asyncio.run(
-        frp.finding_reviews_for_record(None, _context(), {"repeat_expansions": _repeat_section(*loci), "paraphase": _paraphase_section()})  # type: ignore[arg-type]
-    )
-    two = asyncio.run(
-        frp.finding_reviews_for_record(None, _context(), {"repeat_expansions": _repeat_section(*reversed(loci)), "paraphase": _paraphase_section()})  # type: ignore[arg-type]
-    )
+    one = json_of(asyncio.run(
+        frp.finding_reviews_for_record(None, _context(), _record_sections(repeat_expansions=_repeat_section(*loci), paraphase=_paraphase_section()))  # type: ignore[arg-type]
+    ))
+    two = json_of(asyncio.run(
+        frp.finding_reviews_for_record(None, _context(), _record_sections(repeat_expansions=_repeat_section(*reversed(loci)), paraphase=_paraphase_section()))  # type: ignore[arg-type]
+    ))
     assert one == two
 
 

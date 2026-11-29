@@ -34,7 +34,7 @@ _PRESET_COLUMNS = """
 
 def _serialize_preset(document: dict[str, Any]) -> SmallVariantFilterPresetOut:
     return SmallVariantFilterPresetOut(
-        _id=ApiId(str(document["id"])),
+        id=ApiId(str(document["id"])),
         owner=document["owner"],
         name=document["name"],
         description=document.get("description"),

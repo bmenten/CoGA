@@ -40,7 +40,7 @@ def _family_record() -> FamilyOut:
     """FATHER and MOTHER with their affected child CHILD."""
     now = datetime.now(timezone.utc)
     return FamilyOut(
-        _id="fam-uuid-xyz",
+        id="fam-uuid-xyz",
         family_id="FAM1",
         created_at=now,
         members=[

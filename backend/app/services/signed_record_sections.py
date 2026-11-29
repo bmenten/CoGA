@@ -58,14 +58,15 @@ every section (a section of one application, that application's families' record
 
 Adding a section (as the PGT and NIPT results were added):
 
-1. write its builder here: ``async (session, inputs) -> dict``, JSON-safe and deterministic
-   (lists sorted, no clock, no random order), reading what the analysis showed the analyst;
-2. add it to ``RECORD_SECTIONS`` and to ``build_record_sections``. It is then hashed with
-   the record, compared whole by the sign-out check (``REPORT_CONTENT_SECTIONS`` includes
-   every key here) and named in ``not_captured`` when it could not be read. A section of one
-   application (``pgt_analysis``, ``nipt``, ``cnipt``) is added only for a family of it: the check
-   compares it where the record or the family's current data holds it, and skips it where
-   neither does;
+1. write its model in ``schemas/signed_record.py`` and its builder here, ``async (session,
+   inputs) -> <its model>``, deterministic (lists sorted, no clock, no random order), reading
+   what the analysis showed the analyst;
+2. add it to ``RECORD_SECTIONS``, to ``RecordSections`` and to ``build_record_sections``, and to
+   ``ReportSnapshotBody``. It is then hashed with the record, compared whole by the sign-out
+   check (``REPORT_CONTENT_SECTIONS`` includes every key here) and named in ``not_captured`` when
+   it could not be read. A section of one application (``pgt_analysis``, ``nipt``, ``cnipt``) is
+   added only for a family of it: the check compares it where the record or the family's current
+   data holds it, and skips it where neither does;
 3. read it in ``frontend/src/pages/families/signedReportRecord.ts`` (``parseRecordSection``
    gives the unavailable / recorded states, and absent for another application's section)
    and render it in
@@ -82,7 +83,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+from typing import Any, Awaitable, Callable, Collection, Iterable, Mapping, Sequence, TypeVar
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -94,6 +95,46 @@ from ..schemas import (
     RepeatExpansionRowOut,
     VariantOut,
 )
+from ..schemas.pgt import PgtAnalysisOut
+from ..schemas.signed_record import (
+    Number,
+    SnapshotAppliedGenePanel,
+    SnapshotClinicalCnvRelease,
+    SnapshotClinvarRelease,
+    SnapshotCoverageFile,
+    SnapshotCoverageTrack,
+    SnapshotCoverageTracks,
+    SnapshotGenePanels,
+    SnapshotGeneReference,
+    SnapshotGeneReferenceSource,
+    SnapshotIntakeChange,
+    SnapshotIntakeCorrection,
+    SnapshotIntakeDelivery,
+    SnapshotPackageIntake,
+    SnapshotReferenceData,
+    SnapshotSmallVariantDescription,
+    SnapshotSmallVariantGenotype,
+    SnapshotStructuralGenotype,
+    SnapshotStructuralVariantDescription,
+    SnapshotVariantDescriptions,
+    Unavailable,
+)
+from ..schemas.signed_record_findings import (
+    SnapshotCountUnits,
+    SnapshotParaphase,
+    SnapshotParaphaseAlleleReading,
+    SnapshotParaphaseCatalogue,
+    SnapshotParaphaseCopyNumber,
+    SnapshotParaphaseGene,
+    SnapshotParaphaseSample,
+    SnapshotRepeatAllele,
+    SnapshotRepeatCall,
+    SnapshotRepeatCatalogue,
+    SnapshotRepeatExpansions,
+    SnapshotRepeatLocus,
+    SnapshotRepeatThresholds,
+)
+from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from .clickhouse_family_variants import (
     MAX_VARIANT_PAGE_SIZE,
     get_family_small_variants_page,
@@ -129,6 +170,8 @@ logger = logging.getLogger(__name__)
 
 # The review tag that puts a variant on the report.
 REPORT_TAG = "report"
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,8 +295,8 @@ def _digest(value: Any) -> str:
 
 
 async def _guarded(
-    session: AsyncSession, unavailable: str, build: Callable[[], Awaitable[Any]]
-) -> Any:
+    session: AsyncSession, unavailable: str, build: Callable[[], Awaitable[T]]
+) -> T | Unavailable:
     """``build()``, inside a savepoint; the fixed marker when it fails.
 
     A failed statement inside the savepoint is rolled back to it, so it cannot poison the
@@ -265,84 +308,86 @@ async def _guarded(
             return await build()
     except Exception:  # a section that cannot be read must not break the sign-out
         logger.warning("A signed-record section could not be read: %s", unavailable, exc_info=True)
-        return {"unavailable": unavailable}
+        return Unavailable(unavailable=unavailable)
 
 
 # --- Variant descriptions ------------------------------------------------------
 
 
-def _small_description(variant: VariantOut) -> dict[str, Any]:
-    return {
-        "variant_id": str(variant.id),
-        "source": variant.source,
-        "chrom": variant.chr,
-        "start": variant.start,
-        "end": variant.end,
-        "ref": variant.ref,
-        "alt": variant.alt,
-        "gene": variant.gene,
-        "gene_id": variant.gene_id,
-        "transcript": variant.transcript_id,
+def _small_description(variant: VariantOut) -> SnapshotSmallVariantDescription:
+    return SnapshotSmallVariantDescription(
+        variant_id=str(variant.id),
+        source=variant.source,
+        chrom=variant.chr,
+        start=variant.start,
+        end=variant.end,
+        ref=variant.ref,
+        alt=variant.alt,
+        gene=variant.gene,
+        gene_id=variant.gene_id,
+        transcript=variant.transcript_id,
         # VEP's genomic HGVS (its HGVSg), None where the annotation has none.
-        "hgvsg": variant.hgvsg,
-        "hgvsc": variant.hgvsc,
-        "hgvsp": variant.hgvsp,
-        "consequence": variant.effect,
-        "impact": variant.impact,
-        "mane_select": bool(variant.mane_select),
-        "canonical": bool(variant.canonical),
-        "genotypes": sorted(
+        hgvsg=variant.hgvsg,
+        hgvsc=variant.hgvsc,
+        hgvsp=variant.hgvsp,
+        consequence=variant.effect,
+        impact=variant.impact,
+        mane_select=bool(variant.mane_select),
+        canonical=bool(variant.canonical),
+        genotypes=sorted(
             (
-                {
-                    "sample": genotype.sample,
-                    "gt": genotype.gt,
-                    "dp": genotype.dp,
-                    "gq": genotype.gq,
-                    "ad": list(genotype.ad) if genotype.ad is not None else None,
-                    "af": list(genotype.af) if genotype.af is not None else None,
-                }
+                SnapshotSmallVariantGenotype(
+                    sample=genotype.sample,
+                    gt=genotype.gt,
+                    dp=genotype.dp,
+                    gq=genotype.gq,
+                    ad=list(genotype.ad) if genotype.ad is not None else None,
+                    af=list(genotype.af) if genotype.af is not None else None,
+                )
                 for genotype in variant.genotypes
             ),
-            key=lambda genotype: str(genotype["sample"]),
+            key=lambda genotype: genotype.sample,
         ),
-    }
+    )
 
 
-def _structural_description(variant: VariantOut) -> dict[str, Any]:
+def _structural_description(variant: VariantOut) -> SnapshotStructuralVariantDescription:
     extra = variant.annotation_extra or {}
-    return {
-        "variant_id": str(variant.id),
-        "source": variant.source,
-        "sv_type": variant.type,
+    return SnapshotStructuralVariantDescription(
+        variant_id=str(variant.id),
+        source=variant.source,
+        sv_type=variant.type,
         # Whether it removes or adds a copy of what it spans, as the SV ranking reads it.
-        "copy_change": variant.copy_change,
-        "chrom": variant.chr,
-        "start": variant.start,
-        "end": variant.end,
-        "length": variant.length,
-        "remote_chrom": variant.remote_chr,
-        "remote_start": variant.remote_start,
-        "genes": list(variant.gene_symbols or ([variant.gene] if variant.gene else [])),
-        "cytoband": _text(variant.cytoband or extra.get("cytoband")),
-        "genotypes": sorted(
+        copy_change=variant.copy_change,
+        chrom=variant.chr,
+        start=variant.start,
+        end=variant.end,
+        length=variant.length,
+        remote_chrom=variant.remote_chr,
+        remote_start=variant.remote_start,
+        genes=list(variant.gene_symbols or ([variant.gene] if variant.gene else [])),
+        cytoband=_text(variant.cytoband or extra.get("cytoband")),
+        genotypes=sorted(
             (
-                {
-                    "sample": genotype.sample,
-                    "gt": genotype.gt,
-                    "cn": genotype.cn,
-                    "read_support": genotype.read_support,
-                    "qual": genotype.qual,
-                    "filter": genotype.filter,
-                }
+                SnapshotStructuralGenotype(
+                    sample=genotype.sample,
+                    gt=genotype.gt,
+                    cn=genotype.cn,
+                    read_support=genotype.read_support,
+                    qual=genotype.qual,
+                    filter=genotype.filter,
+                )
                 for genotype in variant.genotypes
             ),
-            key=lambda genotype: str(genotype["sample"]),
+            key=lambda genotype: genotype.sample,
         ),
-    }
+    )
 
 
-def _description_order(entry: Mapping[str, Any]) -> tuple[str, str]:
-    return (str(entry.get("variant_id") or ""), str(entry.get("source") or ""))
+def _description_order(
+    entry: SnapshotSmallVariantDescription | SnapshotStructuralVariantDescription,
+) -> tuple[str, str]:
+    return (entry.variant_id, entry.source or "")
 
 
 async def variant_descriptions(
@@ -351,13 +396,13 @@ async def variant_descriptions(
     *,
     small_ids: Iterable[str],
     structural_ids: Iterable[str],
-) -> dict[str, Any]:
+) -> SnapshotVariantDescriptions:
     """Each reported variant as the family's variant lists serve it, the report page's list
     included: one entry per callset or caller that calls it."""
     wanted_small = {str(variant_id) for variant_id in small_ids if variant_id}
     wanted_structural = {str(variant_id) for variant_id in structural_ids if variant_id}
-    small: list[dict[str, Any]] = []
-    structural: list[dict[str, Any]] = []
+    small: list[SnapshotSmallVariantDescription] = []
+    structural: list[SnapshotStructuralVariantDescription] = []
     if wanted_small:
         page = await get_family_small_variants_page(
             session,
@@ -386,24 +431,20 @@ async def variant_descriptions(
             for variant in page.variants
             if str(variant.id) in wanted_structural
         ]
-    return {
-        "small": sorted(small, key=_description_order),
-        "structural": sorted(structural, key=_description_order),
-    }
+    return SnapshotVariantDescriptions(
+        small=sorted(small, key=_description_order),
+        structural=sorted(structural, key=_description_order),
+    )
 
 
-def described_genes(descriptions: Any) -> list[str]:
+def described_genes(descriptions: SnapshotVariantDescriptions | Unavailable) -> list[str]:
     """The genes the reported variants' descriptions name: a small variant's gene, and
-    every gene a structural variant overlaps."""
-    if not isinstance(descriptions, Mapping):
+    every gene a structural variant overlaps. None when the descriptions could not be read."""
+    if isinstance(descriptions, Unavailable):
         return []
-    genes: set[str] = set()
-    for entry in descriptions.get("small") or []:
-        if isinstance(entry, Mapping) and _text(entry.get("gene")):
-            genes.add(str(entry["gene"]).strip())
-    for entry in descriptions.get("structural") or []:
-        if isinstance(entry, Mapping):
-            genes.update(str(gene).strip() for gene in entry.get("genes") or [] if _text(gene))
+    genes = {gene for entry in descriptions.small if (gene := _text(entry.gene))}
+    for entry in descriptions.structural:
+        genes.update(gene for symbol in entry.genes if (gene := _text(symbol)))
     return sorted(genes)
 
 
@@ -437,7 +478,7 @@ _CLINICAL_CNV_SQL = text(
 
 async def gene_reference_releases(
     session: AsyncSession, assembly_id: str | None, genes: list[str]
-) -> dict[str, Any]:
+) -> SnapshotGeneReference:
     """Which release of each gene-reference source answered for each of ``genes``.
 
     The gene reference (``gene_info``) is cached per gene and refreshed source by source, and
@@ -447,7 +488,7 @@ async def gene_reference_releases(
     """
     looked_up = sorted({gene for gene in genes if gene})
     if not looked_up or not assembly_id:
-        return {"genes": looked_up, "sources": [], "not_in_reference": looked_up}
+        return SnapshotGeneReference(genes=looked_up, sources=[], not_in_reference=looked_up)
     rows = (
         await session.execute(
             _GENE_REFERENCE_SQL,
@@ -469,23 +510,25 @@ async def gene_reference_releases(
             str(row.get("checksum") or ""),
         )
         groups.setdefault(key, set()).add(gene)
-    return {
-        "genes": looked_up,
-        "sources": [
-            {
-                "source": source,
-                "status": status or None,
-                "release": release or None,
-                "checksum": checksum or None,
-                "genes": sorted(members),
-            }
+    return SnapshotGeneReference(
+        genes=looked_up,
+        sources=[
+            SnapshotGeneReferenceSource(
+                source=source,
+                status=status or None,
+                release=release or None,
+                checksum=checksum or None,
+                genes=sorted(members),
+            )
             for (source, status, release, checksum), members in sorted(groups.items())
         ],
-        "not_in_reference": [gene for gene in looked_up if gene not in found],
-    }
+        not_in_reference=[gene for gene in looked_up if gene not in found],
+    )
 
 
-async def clinical_cnv_release(session: AsyncSession, assembly_id: str | None) -> dict[str, Any] | None:
+async def clinical_cnv_release(
+    session: AsyncSession, assembly_id: str | None
+) -> SnapshotClinicalCnvRelease | None:
     """The clinical CNV knowledgebase loaded for the assembly: where it came from, the release
     its source states and when it was loaded. A rebuild reads the data current on the day; its
     release is the one pinned file it read, ClinGen's recurrent CNV file, by release and
@@ -495,55 +538,57 @@ async def clinical_cnv_release(session: AsyncSession, assembly_id: str | None) -
     row = (await session.execute(_CLINICAL_CNV_SQL, {"assembly_id": assembly_id})).mappings().first()
     if row is None:
         return None
-    return {
-        "source": _text(row.get("source")),
-        "release": _text(row.get("source_version")),
-        "release_date": _iso(row.get("source_release_date")),
-        "source_url": _text(row.get("source_url")),
-        "loaded_at": _iso(row.get("performed_at")),
-        "records": _int_or_none(row.get("inserted")),
-    }
+    return SnapshotClinicalCnvRelease(
+        source=_text(row.get("source")),
+        release=_text(row.get("source_version")),
+        release_date=_iso(row.get("source_release_date")),
+        source_url=_text(row.get("source_url")),
+        loaded_at=_iso(row.get("performed_at")),
+        records=_int_or_none(row.get("inserted")),
+    )
 
 
-async def clinvar_coga_record(session: AsyncSession, assembly_name: str | None) -> dict[str, Any] | None:
+async def clinvar_coga_record(
+    session: AsyncSession, assembly_name: str | None
+) -> SnapshotClinvarRelease | None:
     """The ClinVar release CoGA loaded for the assembly and read at sign-out (its current one):
     the release, the file and its SHA-256, where it came from, when it was loaded and its rows.
     None when the assembly has none (none loaded, or no ClinVar VCF for it)."""
     current = await current_clinvar_release(session, assembly_name) if assembly_name else None
     if current is None:
         return None
-    return {
-        "release": current.release.isoformat(),
-        "source_version": current.source_version,
-        "source_url": current.source_url,
-        "loaded_at": _iso(current.loaded_at),
-        "records": current.records,
-    }
+    return SnapshotClinvarRelease(
+        release=current.release.isoformat(),
+        source_version=current.source_version,
+        source_url=current.source_url,
+        loaded_at=_iso(current.loaded_at),
+        records=current.records,
+    )
 
 
 async def reference_data(
     session: AsyncSession, context: FamilyMetadataContext, genes: list[str]
-) -> dict[str, Any]:
+) -> SnapshotReferenceData:
     """The releases of the reference data the analysis read, each part frozen as unavailable
     on its own when it cannot be read."""
     assembly_id = getattr(context, "assembly_id", None)
-    return {
-        "gene_reference": await _guarded(
+    return SnapshotReferenceData(
+        gene_reference=await _guarded(
             session,
             REFERENCE_DATA_PARTS["gene_reference"][1],
             lambda: gene_reference_releases(session, assembly_id, genes),
         ),
-        "clinical_cnvs": await _guarded(
+        clinical_cnvs=await _guarded(
             session,
             REFERENCE_DATA_PARTS["clinical_cnvs"][1],
             lambda: clinical_cnv_release(session, assembly_id),
         ),
-        "clinvar_coga": await _guarded(
+        clinvar_coga=await _guarded(
             session,
             REFERENCE_DATA_PARTS["clinvar_coga"][1],
             lambda: clinvar_coga_record(session, context.assembly_name),
         ),
-    }
+    )
 
 
 # --- Repeat expansions ------------------------------------------------------------
@@ -565,7 +610,7 @@ _REPEAT_CATALOGUE_SQL = text(
 )
 
 
-async def repeat_catalogue_identity(session: AsyncSession) -> dict[str, Any]:
+async def repeat_catalogue_identity(session: AsyncSession) -> SnapshotRepeatCatalogue:
     """The TRGT catalogue the calls were classified against, as its content: the number of
     loci, the sources they came from, and a digest of every locus's thresholds. STRchive's
     file states no release, so the digest is what tells one catalogue from another."""
@@ -584,37 +629,75 @@ async def repeat_catalogue_identity(session: AsyncSession) -> dict[str, Any]:
         }
         for row in rows
     ]
-    return {
-        "loci": len(entries),
-        "sources": sorted({str(entry["source"]) for entry in entries}),
-        "digest": _digest(entries),
-    }
+    return SnapshotRepeatCatalogue(
+        loci=len(entries),
+        sources=sorted({str(entry["source"]) for entry in entries}),
+        digest=_digest(entries),
+    )
 
 
-# The section-level key of the margin the near-boundary warnings were made with.
-COUNT_UNIT_MARGIN_KEY = "count_unit_margin"
-# The key, in a locus's ``count_units``, of QA's count correction (CLIN-57).
-COUNT_OFFSET_KEY = "count_offset"
-
-
-def _count_units(locus: RepeatExpansionRowOut) -> dict[str, Any]:
+def _count_units(locus: RepeatExpansionRowOut) -> SnapshotCountUnits:
     """QA's record of a locus's counting units as the record freezes it: its count correction,
     the reason, by whom and when. The family table read it in the statement that read the
     calls, so the correction frozen here is the one the calls' counts, statuses and warnings
     were made with. A locus without a record has no correction, and the rest is null."""
-    return {
-        COUNT_OFFSET_KEY: int(locus.count_offset or 0),
-        "reason": _text(locus.count_units_reason),
-        "updated_by": _text(locus.count_units_updated_by),
-        "updated_at": _iso(locus.count_units_updated_at),
-    }
+    return SnapshotCountUnits(
+        count_offset=int(locus.count_offset or 0),
+        reason=_text(locus.count_units_reason),
+        updated_by=_text(locus.count_units_updated_by),
+        updated_at=_iso(locus.count_units_updated_at),
+    )
+
+
+def _repeat_locus(locus: RepeatExpansionRowOut) -> SnapshotRepeatLocus:
+    return SnapshotRepeatLocus(
+        locus_id=locus.locus_id,
+        gene=locus.gene,
+        disease=locus.disease,
+        inheritance=locus.inheritance,
+        chrom=locus.chr,
+        start=locus.start,
+        end=locus.end,
+        motif=locus.motif,
+        thresholds=SnapshotRepeatThresholds(
+            intermediate_min=locus.warning_min,
+            premutation_min=locus.premutation_min,
+            pathogenic_min=locus.pathogenic_min,
+            benign_min=locus.benign_min,
+            benign_max=locus.benign_max,
+            pathogenic_max=locus.pathogenic_max,
+        ),
+        status=locus.status,
+        count_units=_count_units(locus),
+        calls=[
+            SnapshotRepeatCall(
+                sample=call.sample,
+                genotype=call.genotype,
+                status=call.status,
+                note=call.note,
+                alleles=[
+                    SnapshotRepeatAllele(
+                        repeat_count=allele.repeat_count,
+                        trgt_repeat_count=allele.trgt_repeat_count,
+                        bp_length=allele.bp_length,
+                        support_reads=allele.support_reads,
+                        interruption_label=allele.interruption_label,
+                        status=allele.status,
+                        count_unit_warning=allele.count_unit_warning,
+                    )
+                    for allele in call.alleles
+                ],
+            )
+            for _sample, call in sorted(locus.calls.items())
+        ],
+    )
 
 
 async def repeat_expansion_calls(
     session: AsyncSession,
     context: FamilyMetadataContext,
     table: FamilyRepeatExpansionTableOut | None = None,
-) -> dict[str, Any]:
+) -> SnapshotRepeatExpansions:
     """Every TRGT call of the family's samples as the repeat page classifies it now.
 
     Per allele the count classified (``repeat_count``: TRGT's count with QA's correction for the
@@ -631,74 +714,25 @@ async def repeat_expansion_calls(
     """
     if table is None:
         table = await get_family_repeat_expansion_table_response(session, context=context)
-    loci: list[dict[str, Any]] = []
-    for locus in table.loci:
-        count_units = _count_units(locus)
-        calls: list[dict[str, Any]] = []
-        for _sample, call in sorted(locus.calls.items()):
-            calls.append(
-                {
-                    "sample": call.sample,
-                    "genotype": call.genotype,
-                    "status": call.status,
-                    "note": call.note,
-                    "alleles": [
-                        {
-                            "repeat_count": allele.repeat_count,
-                            "trgt_repeat_count": allele.trgt_repeat_count,
-                            "bp_length": allele.bp_length,
-                            "support_reads": allele.support_reads,
-                            "interruption_label": allele.interruption_label,
-                            "status": allele.status,
-                            "count_unit_warning": (
-                                allele.count_unit_warning.model_dump(mode="json")
-                                if allele.count_unit_warning
-                                else None
-                            ),
-                        }
-                        for allele in call.alleles
-                    ],
-                }
-            )
-        loci.append(
-            {
-                "locus_id": locus.locus_id,
-                "gene": locus.gene,
-                "disease": locus.disease,
-                "inheritance": locus.inheritance,
-                "chrom": locus.chr,
-                "start": locus.start,
-                "end": locus.end,
-                "motif": locus.motif,
-                "thresholds": {
-                    "intermediate_min": locus.warning_min,
-                    "premutation_min": locus.premutation_min,
-                    "pathogenic_min": locus.pathogenic_min,
-                    "benign_min": locus.benign_min,
-                    "benign_max": locus.benign_max,
-                    "pathogenic_max": locus.pathogenic_max,
-                },
-                "status": locus.status,
-                "count_units": count_units,
-                "calls": calls,
-            }
-        )
-    loci.sort(key=lambda entry: (str(entry["chrom"]), int(entry["start"]), str(entry["locus_id"])))
-    return {
-        "catalogue": await repeat_catalogue_identity(session),
-        COUNT_UNIT_MARGIN_KEY: COUNT_UNIT_MARGIN,
-        "loci": loci,
-    }
+    loci = sorted(
+        (_repeat_locus(locus) for locus in table.loci),
+        key=lambda entry: (entry.chrom, entry.start, entry.locus_id),
+    )
+    return SnapshotRepeatExpansions(
+        catalogue=await repeat_catalogue_identity(session),
+        count_unit_margin=COUNT_UNIT_MARGIN,
+        loci=loci,
+    )
 
 
 # --- Paraphase --------------------------------------------------------------------
 
 
-def paraphase_catalogue_identity() -> dict[str, Any]:
+def paraphase_catalogue_identity() -> SnapshotParaphaseCatalogue:
     """The catalogue of medically relevant Paraphase regions the statuses were read with: the
     number of regions and a digest of their rules and copy-number norms."""
     regions = load_paraphase_medical_regions()
-    return {"regions": len(regions), "digest": _digest(regions)}
+    return SnapshotParaphaseCatalogue(regions=len(regions), digest=_digest(regions))
 
 
 def _status_rule(region: Mapping[str, Any] | None) -> Any:
@@ -711,7 +745,9 @@ def _allele_rule(region: Mapping[str, Any] | None) -> Any:
     return json.loads(json.dumps(rule, default=str)) if isinstance(rule, Mapping) else None
 
 
-def _allele_reading(region: Mapping[str, Any] | None, result: ParaphaseSampleResultOut) -> dict[str, Any] | None:
+def _allele_reading(
+    region: Mapping[str, Any] | None, result: ParaphaseSampleResultOut
+) -> SnapshotParaphaseAlleleReading | None:
     """What a region's allele rule read of a call: its labels and whether phasing succeeded, as
     Paraphase gave them (None for a field it did not give). None where the region has no rule."""
     rule = region.get("allele_rule") if region else None
@@ -719,63 +755,67 @@ def _allele_reading(region: Mapping[str, Any] | None, result: ParaphaseSampleRes
         return None
     fields = {field.key: field.value for field in result.extra_fields}
     phasing_field = rule.get("phasing_field")
-    return {
-        "alleles": fields.get(str(rule.get("field"))),
-        "phasing_success": fields.get(str(phasing_field)) if phasing_field else None,
-    }
+    return SnapshotParaphaseAlleleReading(
+        alleles=fields.get(str(rule.get("field"))),
+        phasing_success=fields.get(str(phasing_field)) if phasing_field else None,
+    )
 
 
-def _expected_copy_number(region: Mapping[str, Any] | None) -> dict[str, list[float]] | None:
+def _expected_copy_number(region: Mapping[str, Any] | None) -> dict[str, list[Number]] | None:
     block = region.get("expected_copy_number") if region else None
     if not isinstance(block, Mapping) or not block:
         return None
-    return {str(key): [float(low), float(high)] for key, (low, high) in sorted(block.items())}
+    expected: dict[str, list[Number]] = {}
+    for key, (low, high) in sorted(block.items()):
+        expected[str(key)] = [float(low), float(high)]
+    return expected
+
+
+def _paraphase_sample(region: Mapping[str, Any] | None, result: ParaphaseSampleResultOut) -> SnapshotParaphaseSample:
+    return SnapshotParaphaseSample(
+        sample=result.sample,
+        status=result.clinical_status,
+        copy_number_signal=result.copy_number_signal,
+        total_cn=result.total_cn,
+        gene_cn=result.gene_cn,
+        highest_total_cn=result.highest_total_cn,
+        sample_sex=result.sample_sex,
+        copy_number=[
+            SnapshotParaphaseCopyNumber(key=metric.key, label=metric.label, value=metric.value)
+            for metric in result.copy_number_metrics
+        ],
+        fusion_count=result.fusion_count,
+        allele_reading=_allele_reading(region, result),
+        loaded_at=_iso(result.uploaded_at),
+    )
 
 
 async def paraphase_results(
     session: AsyncSession,
     context: FamilyMetadataContext,
     table: FamilyParaphaseTableOut | None = None,
-) -> dict[str, Any]:
+) -> SnapshotParaphase:
     """Every Paraphase result of the family's samples as the Paraphase page reads it now.
     ``table``: the family's Paraphase table when the caller has read it already."""
     if table is None:
         table = await get_family_paraphase_table_response(session, context=context)
-    genes: list[dict[str, Any]] = []
+    genes: list[SnapshotParaphaseGene] = []
     for gene in table.genes:
         region = _paraphase_region_for_gene(gene.gene_symbol)
         genes.append(
-            {
-                "gene": gene.gene_symbol,
-                "region_id": region.get("region_id") if region else None,
-                "region": region.get("display_name") if region else None,
-                "medically_relevant": gene.is_medically_relevant,
-                "status_rule": _status_rule(region),
-                "allele_rule": _allele_rule(region),
-                "expected_copy_number": _expected_copy_number(region),
-                "samples": [
-                    {
-                        "sample": result.sample,
-                        "status": result.clinical_status,
-                        "copy_number_signal": result.copy_number_signal,
-                        "total_cn": result.total_cn,
-                        "gene_cn": result.gene_cn,
-                        "highest_total_cn": result.highest_total_cn,
-                        "sample_sex": result.sample_sex,
-                        "copy_number": [
-                            {"key": metric.key, "label": metric.label, "value": metric.value}
-                            for metric in result.copy_number_metrics
-                        ],
-                        "fusion_count": result.fusion_count,
-                        "allele_reading": _allele_reading(region, result),
-                        "loaded_at": _iso(result.uploaded_at),
-                    }
-                    for _sample, result in sorted(gene.samples.items())
-                ],
-            }
+            SnapshotParaphaseGene(
+                gene=gene.gene_symbol,
+                region_id=region.get("region_id") if region else None,
+                region=region.get("display_name") if region else None,
+                medically_relevant=gene.is_medically_relevant,
+                status_rule=_status_rule(region),
+                allele_rule=_allele_rule(region),
+                expected_copy_number=_expected_copy_number(region),
+                samples=[_paraphase_sample(region, result) for _sample, result in sorted(gene.samples.items())],
+            )
         )
-    genes.sort(key=lambda entry: str(entry["gene"]).lower())
-    return {"catalogue": paraphase_catalogue_identity(), "genes": genes}
+    genes.sort(key=lambda entry: entry.gene.lower())
+    return SnapshotParaphase(catalogue=paraphase_catalogue_identity(), genes=genes)
 
 
 # --- Coverage tracks ----------------------------------------------------------------
@@ -817,9 +857,20 @@ def _distinct(records: Sequence[Mapping[str, Any]], key: str) -> list[str]:
     return sorted({str(record[key]) for record in records if record.get(key) is not None})
 
 
+def _coverage_file(record: Mapping[str, Any]) -> SnapshotCoverageFile:
+    return SnapshotCoverageFile(
+        file=_text(record.get("filename")),
+        rows=_int_or_none(record.get("row_count")),
+        loaded_at=_iso(record.get("uploaded_at")),
+        loaded_from=_loaded_from(record.get("loaded_from")),
+        declared=None if record.get("declared") is None else str(record["declared"]),
+        normalization=None if record.get("normalization") is None else str(record["normalization"]),
+    )
+
+
 async def coverage_tracks(
     session: AsyncSession, context: FamilyMetadataContext, scope: SignoutScope = WHOLE_FAMILY
-) -> dict[str, Any]:
+) -> SnapshotCoverageTracks:
     """Every coverage track of the family's members, one per sample and caller (source), with
     what it holds as the depth readers read it -- ``read_depth``, ``log2_ratio`` or
     ``unknown``, by their one rule (``coverage_read_depth.coverage_track_content``) over the same
@@ -850,34 +901,22 @@ async def coverage_tracks(
         if sample is None or not scope.holds("tracks", [row.get("source")]):
             continue
         by_track.setdefault((str(sample), str(row.get("source") or "")), []).append(dict(row))
-    tracks: list[dict[str, Any]] = []
-    for (sample, source), records in sorted(by_track.items()):
-        files = [
-            {
-                "file": _text(record.get("filename")),
-                "rows": _int_or_none(record.get("row_count")),
-                "loaded_at": _iso(record.get("uploaded_at")),
-                "loaded_from": _loaded_from(record.get("loaded_from")),
-                "declared": None if record.get("declared") is None else str(record["declared"]),
-                "normalization": (
-                    None if record.get("normalization") is None else str(record["normalization"])
-                ),
-            }
-            for record in records
-        ]
-        tracks.append(
-            {
-                "sample": sample,
-                "source": source,
-                "content": coverage_track_content(
+    return SnapshotCoverageTracks(
+        tracks=[
+            SnapshotCoverageTrack(
+                sample=sample,
+                source=source,
+                content=coverage_track_content(
                     source, _distinct(records, "normalization"), _distinct(records, "declared")
                 ),
-                "files": sorted(
-                    files, key=lambda entry: (str(entry["file"] or ""), str(entry["loaded_at"] or ""))
+                files=sorted(
+                    (_coverage_file(record) for record in records),
+                    key=lambda entry: (entry.file or "", entry.loaded_at or ""),
                 ),
-            }
-        )
-    return {"tracks": tracks}
+            )
+            for (sample, source), records in sorted(by_track.items())
+        ]
+    )
 
 
 # --- The delivered package and its corrections --------------------------------------
@@ -887,70 +926,71 @@ _PACKAGE_RECORDS_SQL = text(
 )
 
 
-def _intake_change(change: Any) -> dict[str, Any] | None:
+def _intake_change(change: Any) -> SnapshotIntakeChange | None:
     if not isinstance(change, Mapping):
         return None
     path = change.get("path")
-    return {
-        "path": ".".join(str(part) for part in path) if isinstance(path, list) else _text(path),
-        "kind": _text(change.get("kind")),
-        "before": change.get("before"),
-        "after": change.get("after"),
-    }
+    return SnapshotIntakeChange(
+        path=".".join(str(part) for part in path) if isinstance(path, list) else _text(path),
+        kind=_text(change.get("kind")),
+        before=change.get("before"),
+        after=change.get("after"),
+    )
 
 
-def _intake_correction(correction: Any) -> dict[str, Any] | None:
+def _intake_correction(correction: Any) -> SnapshotIntakeCorrection | None:
     if not isinstance(correction, Mapping):
         return None
     recorded = correction.get("changes")
     changes: list[Any] = recorded if isinstance(recorded, list) else []
-    return {
-        "revision": _int_or_none(correction.get("revision")),
-        "reason": _text(correction.get("reason")),
-        "by": _text(correction.get("by")),
-        "at": _iso(correction.get("at")),
-        "changes": [entry for entry in (_intake_change(change) for change in changes) if entry is not None],
-    }
+    return SnapshotIntakeCorrection(
+        revision=_int_or_none(correction.get("revision")),
+        reason=_text(correction.get("reason")),
+        by=_text(correction.get("by")),
+        at=_iso(correction.get("at")),
+        changes=[entry for entry in (_intake_change(change) for change in changes) if entry is not None],
+    )
 
 
-def _intake_delivery(analysis: str, delivery: Mapping[str, Any]) -> dict[str, Any]:
+def _intake_delivery(analysis: str, delivery: Mapping[str, Any]) -> SnapshotIntakeDelivery:
     corrections = [
         entry
         for entry in (_intake_correction(correction) for correction in delivery["corrections"])
         if entry is not None
     ]
-    return {
-        "analysis_type": analysis,
-        "id": _text(delivery.get("id")),
-        "run_id": _text(delivery.get("run_id")),
-        "package_file_sha256": _text(delivery.get("marker_sha256")),
-        "package_fingerprint": _text(delivery.get("package_fingerprint")),
-        "revision": _int_or_none(delivery.get("revision")),
-        "package_sha256": _text(delivery.get("package_sha256")),
-        "corrections": sorted(corrections, key=lambda entry: entry["revision"] if entry["revision"] is not None else -1),
-    }
+    return SnapshotIntakeDelivery(
+        analysis_type=analysis,
+        id=_text(delivery.get("id")),
+        run_id=_text(delivery.get("run_id")),
+        package_file_sha256=_text(delivery.get("marker_sha256")),
+        package_fingerprint=_text(delivery.get("package_fingerprint")),
+        revision=_int_or_none(delivery.get("revision")),
+        package_sha256=_text(delivery.get("package_sha256")),
+        corrections=sorted(corrections, key=lambda entry: entry.revision if entry.revision is not None else -1),
+    )
 
 
 async def package_intake(
     session: AsyncSession, context: FamilyMetadataContext, scope: SignoutScope = WHOLE_FAMILY
-) -> dict[str, Any]:
+) -> SnapshotPackageIntake:
     """The delivered package each of the family's analyses was last imported from (one package
     record per analysis, ``family_package_records``; each record's ``delivery``:
     ``import_delivery_review.approve_delivery``), in the order of the analyses, each with every
     correction made to that package in CoGA before the import, in revision order: each field
-    changed (its path, its kind, its value before and after), why, by whom and when.
-    ``{"deliveries": []}`` for a family no analysis of which was last imported from a delivery.
-    A sign-out of one of the family's analyses holds that analysis's delivery (``scope``)."""
+    changed (its path, its kind, its value before and after), why, by whom and when. No delivery
+    for a family no analysis of which was last imported from one. A sign-out of one of the
+    family's analyses holds that analysis's delivery (``scope``)."""
     row = (await session.execute(_PACKAGE_RECORDS_SQL, {"family_uuid": context.family_uuid})).mappings().first()
     records = row.get("package_imports") if row is not None else None
     if isinstance(records, str):
         records = json.loads(records)
-    deliveries = [
-        _intake_delivery(analysis, record["delivery"])
-        for analysis, record in sorted(family_package_records({"package_imports": records}).items())
-        if isinstance(record.get("delivery"), Mapping) and scope.holds_record(analysis)
-    ]
-    return {"deliveries": deliveries}
+    return SnapshotPackageIntake(
+        deliveries=[
+            _intake_delivery(analysis, record["delivery"])
+            for analysis, record in sorted(family_package_records({"package_imports": records}).items())
+            if isinstance(record.get("delivery"), Mapping) and scope.holds_record(analysis)
+        ]
+    )
 
 
 # --- The sections together ----------------------------------------------------------
@@ -990,23 +1030,41 @@ async def finding_kinds_held(
     return frozenset(held)
 
 
+@dataclass(frozen=True, slots=True)
+class RecordSections:
+    """Every section of ``RECORD_SECTIONS`` as the family's record holds it, by its snapshot
+    key: a section that could not be read as :class:`Unavailable`, and the section of an
+    application the family is not of as None."""
+
+    variant_descriptions: SnapshotVariantDescriptions | Unavailable
+    gene_panels: SnapshotGenePanels | Unavailable
+    reference_data: SnapshotReferenceData
+    repeat_expansions: SnapshotRepeatExpansions | Unavailable
+    paraphase: SnapshotParaphase | Unavailable
+    coverage_tracks: SnapshotCoverageTracks | Unavailable
+    package_intake: SnapshotPackageIntake | Unavailable
+    pgt_analysis: PgtAnalysisOut | Unavailable | None
+    nipt: SnapshotNipt | Unavailable | None
+    cnipt: SnapshotCnipt | Unavailable | None
+
+
 async def build_record_sections(
     session: AsyncSession,
     *,
     context: FamilyMetadataContext,
-    reported: Sequence[Mapping[str, Any]],
-    reported_structural: Sequence[Mapping[str, Any]],
+    reported_ids: Sequence[str],
+    structural_ids: Sequence[str],
     shared_nipt: SharedNiptAnalysis | None = None,
     scope: SignoutScope = WHOLE_FAMILY,
     finding_kinds: Collection[str] = FINDING_KINDS,
-) -> dict[str, Any]:
-    """Every section of ``RECORD_SECTIONS`` the family's record holds, keyed by its snapshot
-    key: each one without an application, the PGT section of a PGT family (of a monogenic
-    NIPT family, only where an embryo has haplotype blocks of its own), the NIPT section of
-    a monogenic NIPT family (from ``shared_nipt``'s analysis, when the sign-out's Sample QC has
-    read it) and the conventional NIPT section of a family that holds a ccnv output. ``reported``
-    holds every small variant the report tag selects, by the variant's own review or its
-    compound-het pair's (``report_signout_service._reported_reviews``).
+) -> RecordSections:
+    """Every section of ``RECORD_SECTIONS`` the family's record holds: each one without an
+    application, the PGT section of a PGT family (of a monogenic NIPT family, only where an
+    embryo has haplotype blocks of its own), the NIPT section of a monogenic NIPT family (from
+    ``shared_nipt``'s analysis, when the sign-out's Sample QC has read it) and the conventional
+    NIPT section of a family that holds a ccnv output. ``reported_ids`` names every small variant
+    the report tag selects, by the variant's own review or its compound-het pair's
+    (``report_signout_service._reported_reviews``), ``structural_ids`` every reported SV.
 
     A sign-out of one of the family's analyses (``scope``, ``signout_scope``) holds that analysis's
     data only: the repeat and Paraphase sections with their calls when they are the analysis's
@@ -1016,93 +1074,87 @@ async def build_record_sections(
     descriptions = await _guarded(
         session,
         VARIANT_DESCRIPTIONS.unavailable,
-        lambda: variant_descriptions(
-            session,
-            context,
-            small_ids=[str(entry.get("variant_id") or "") for entry in reported],
-            structural_ids=[str(entry.get("variant_id") or "") for entry in reported_structural],
-        ),
-    )
-    sections = {
-        VARIANT_DESCRIPTIONS.key: descriptions,
-        GENE_PANELS.key: await _guarded(
-            session,
-            GENE_PANELS.unavailable,
-            lambda: _gene_panels(session, context),
-        ),
-        REFERENCE_DATA.key: await reference_data(session, context, described_genes(descriptions)),
-        COVERAGE_TRACKS.key: await _guarded(
-            session, COVERAGE_TRACKS.unavailable, lambda: coverage_tracks(session, context, scope)
-        ),
-        PACKAGE_INTAKE.key: await _guarded(
-            session, PACKAGE_INTAKE.unavailable, lambda: package_intake(session, context, scope)
-        ),
-    }
-    # The repeat calls and the Paraphase results are read whole, in the record of an analysis
-    # whose calls they are (``finding_kinds``); in another analysis's record the section holds
-    # no call, as that of a family without any. Every record holds both sections, so the record
-    # of an analysis signed out whole and its check once the family holds another analysis
-    # compare the same sections.
-    sections[REPEAT_EXPANSIONS.key] = await _guarded(
-        session,
-        REPEAT_EXPANSIONS.unavailable,
-        lambda: repeat_expansion_calls(
-            session,
-            context,
-            None if REPEAT_FINDINGS in finding_kinds else FamilyRepeatExpansionTableOut(),
-        ),
-    )
-    sections[PARAPHASE.key] = await _guarded(
-        session,
-        PARAPHASE.unavailable,
-        lambda: paraphase_results(
-            session, context, None if PARAPHASE_FINDINGS in finding_kinds else FamilyParaphaseTableOut()
-        ),
+        lambda: variant_descriptions(session, context, small_ids=reported_ids, structural_ids=structural_ids),
     )
     # One application's section each, null in every other family's record. Whether a family
     # is of the application is read outside a savepoint of its own: it cannot be frozen as
-    # unavailable.
-    sections[PGT_ANALYSIS.key] = None
-    sections[NIPT_RESULTS.key] = None
-    sections[CNIPT_RESULTS.key] = None
+    # unavailable. A monogenic NIPT family's fetus is a member of its own role (``fetus``), no
+    # embryo; a NIPT family that holds an embryo member too holds the PGT section only where an
+    # embryo has haplotype blocks of its own, which every embryo call reads. Every other family
+    # with an embryo holds it.
     nipt = await is_nipt_family(session, context)
-    # A monogenic NIPT family's fetus is a member of its own role (``fetus``), no embryo; a NIPT
-    # family that holds an embryo member too holds the PGT section only where an embryo has
-    # haplotype blocks of its own, which every embryo call reads. Every other family with an
-    # embryo holds it.
-    if (
+    pgt = (
         scope.holds_application(PGT_SECTION_ANALYSES)
         and is_pgt_family(context)
         and (not nipt or await embryo_has_haplotype_blocks(session, context))
-    ):
-        sections[PGT_ANALYSIS.key] = await _guarded(
-            session, PGT_ANALYSIS.unavailable, lambda: pgt_embryo_results(session, context)
-        )
-    if nipt and scope.holds_application(NIPT_SECTION_ANALYSES):
-        sections[NIPT_RESULTS.key] = await _guarded(
+    )
+    cnipt = holds_ccnv_output(context) and scope.holds_application(CNIPT_SECTION_ANALYSES)
+    return RecordSections(
+        variant_descriptions=descriptions,
+        gene_panels=await _guarded(session, GENE_PANELS.unavailable, lambda: _gene_panels(session, context)),
+        reference_data=await reference_data(session, context, described_genes(descriptions)),
+        # The repeat calls and the Paraphase results are read whole, in the record of an
+        # analysis whose calls they are (``finding_kinds``); in another analysis's record the
+        # section holds no call, as that of a family without any. Every record holds both
+        # sections, so the record of an analysis signed out whole and its check once the family
+        # holds another analysis compare the same sections.
+        repeat_expansions=await _guarded(
             session,
-            NIPT_RESULTS.unavailable,
-            lambda: nipt_results(
+            REPEAT_EXPANSIONS.unavailable,
+            lambda: repeat_expansion_calls(
                 session,
                 context,
-                reported_ids=[str(entry.get("variant_id") or "") for entry in reported],
-                shared_nipt=shared_nipt,
+                None if REPEAT_FINDINGS in finding_kinds else FamilyRepeatExpansionTableOut(),
             ),
-        )
-    if holds_ccnv_output(context) and scope.holds_application(CNIPT_SECTION_ANALYSES):
-        sections[CNIPT_RESULTS.key] = await _guarded(
-            session, CNIPT_RESULTS.unavailable, lambda: cnipt_results(session, context)
-        )
-    return sections
+        ),
+        paraphase=await _guarded(
+            session,
+            PARAPHASE.unavailable,
+            lambda: paraphase_results(
+                session, context, None if PARAPHASE_FINDINGS in finding_kinds else FamilyParaphaseTableOut()
+            ),
+        ),
+        coverage_tracks=await _guarded(
+            session, COVERAGE_TRACKS.unavailable, lambda: coverage_tracks(session, context, scope)
+        ),
+        package_intake=await _guarded(
+            session, PACKAGE_INTAKE.unavailable, lambda: package_intake(session, context, scope)
+        ),
+        pgt_analysis=(
+            await _guarded(session, PGT_ANALYSIS.unavailable, lambda: pgt_embryo_results(session, context))
+            if pgt
+            else None
+        ),
+        nipt=(
+            await _guarded(
+                session,
+                NIPT_RESULTS.unavailable,
+                lambda: nipt_results(session, context, reported_ids=reported_ids, shared_nipt=shared_nipt),
+            )
+            if nipt and scope.holds_application(NIPT_SECTION_ANALYSES)
+            else None
+        ),
+        cnipt=(
+            await _guarded(session, CNIPT_RESULTS.unavailable, lambda: cnipt_results(session, context))
+            if cnipt
+            else None
+        ),
+    )
 
 
-async def _gene_panels(session: AsyncSession, context: FamilyMetadataContext) -> dict[str, Any]:
-    return {"applied": await applied_gene_panels(session, context.family_uuid)}
+async def _gene_panels(session: AsyncSession, context: FamilyMetadataContext) -> SnapshotGenePanels:
+    """Each gene-panel version the family's searches applied (``panel_use_audit``)."""
+    return SnapshotGenePanels(
+        applied=[
+            SnapshotAppliedGenePanel.model_validate(panel)
+            for panel in await applied_gene_panels(session, context.family_uuid)
+        ]
+    )
 
 
-async def pgt_embryo_results(session: AsyncSession, context: FamilyMetadataContext) -> dict[str, Any]:
+async def pgt_embryo_results(session: AsyncSession, context: FamilyMetadataContext) -> PgtAnalysisOut:
     """The PGT analysis as the family page shows it: the same object, from the same code."""
-    return (await family_pgt_analysis(session, context)).model_dump(mode="json")
+    return await family_pgt_analysis(session, context)
 
 
 def record_section_gaps(snapshot: Mapping[str, Any]) -> list[dict[str, str]]:

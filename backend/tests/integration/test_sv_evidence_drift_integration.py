@@ -44,6 +44,7 @@ from sqlalchemy import text
 from backend.tests._signed_record_fixture import no_snapshot_structural_drift, sequencing_qc
 from backend.tests._signout_dialogs import no_finding_reviews
 from backend.tests.integration._datastores import stored_signout_snapshot
+from backend.tests._signed_record_fixture import json_of
 
 pytestmark = pytest.mark.integration
 
@@ -426,7 +427,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
                 await s.rollback()
             assert unverified.value.status_code == 409
             async with sm() as s:
-                body = await rss.build_report_snapshot(s, family_id=label, user=user)
+                body = json_of(await rss.build_report_snapshot(s, family_id=label, user=user))
             assert (
                 no_snapshot_structural_drift("needlr_DUP_7_1000000", cnv_class="cnv_class_5")
                 in body["structural_drift"]["drifted"]

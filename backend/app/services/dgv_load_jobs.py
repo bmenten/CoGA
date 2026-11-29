@@ -173,7 +173,7 @@ def _parse_block(
 
 def _job_out(row: RowMapping | dict[str, Any]) -> DgvLoadJobOut:
     return DgvLoadJobOut(
-        _id=row["id"],
+        id=row["id"],
         assembly_id=row["assembly_id"],
         assembly_name=row["assembly_name"],
         release=row["release"],

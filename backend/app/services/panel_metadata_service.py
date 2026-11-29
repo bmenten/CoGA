@@ -76,7 +76,7 @@ def _panel_out_from_rows(
         except json.JSONDecodeError:
             source_metadata = {}
     return GenePanelOut(
-        _id=panel_row["id"],
+        id=panel_row["id"],
         name=panel_row["name"],
         version=int(panel_row.get("version") or 1),
         genes=[member.gene for member in members],

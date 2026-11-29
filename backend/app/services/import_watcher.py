@@ -2088,7 +2088,7 @@ def _delivery_out(row: Any) -> ImportDeliveryOut:
     revised = _json_object(row.get("revised_package"))
     described: dict[str, Any] = revised if revised is not None else marker
     return ImportDeliveryOut(
-        _id=ApiId(row["id"]),
+        id=ApiId(row["id"]),
         watch_root=row["watch_root"],
         folder_path=row["folder_path"],
         folder_name=row["folder_name"],

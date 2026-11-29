@@ -115,7 +115,10 @@ class SnapshotNiptTargetGene(_Strict):
     below_fetal_read_depth: Optional[int]
 
 
-class _TargetCoverageTotals(_Strict):
+class SnapshotNiptTargetCoverageTotals(_Strict):
+    """The totals of a coverage QC over capture targets, which the two coverage sections share
+    (``signed_record_nipt._coverage_totals``)."""
+
     targets: int
     median_mean: Optional[Number]
     q05_mean: Optional[Number]
@@ -129,13 +132,13 @@ class _TargetCoverageTotals(_Strict):
     below_fetal_read_depth: Optional[int]
 
 
-class SnapshotNiptTargetCoverage(_TargetCoverageTotals):
+class SnapshotNiptTargetCoverage(SnapshotNiptTargetCoverageTotals):
     """The coverage QC of every capture target, and each gene with a weak target."""
 
     genes: List[SnapshotNiptTargetGene]
 
 
-class SnapshotNiptPanelTargetCoverage(_TargetCoverageTotals):
+class SnapshotNiptPanelTargetCoverage(SnapshotNiptTargetCoverageTotals):
     """The coverage QC of the diagnostic panel's capture targets (REQ-NIPT-006, REQ-NIPT-019)."""
 
     panel_genes: int

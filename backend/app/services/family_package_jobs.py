@@ -60,7 +60,7 @@ _DATABASE_TIME = """to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"'
 
 def _serialize_job(mapping: dict[str, Any]) -> FamilyPackageImportJobOut:
     return FamilyPackageImportJobOut(
-        _id=ApiId(mapping["id"]),
+        id=ApiId(mapping["id"]),
         submitted_path=str(mapping["submitted_path"]),
         family_id=mapping.get("family_id"),
         project_id=ApiId(mapping["project_id"]) if mapping.get("project_id") else None,

@@ -18,6 +18,9 @@ from typing import Any, Awaitable, Callable, Mapping
 
 from fastapi import HTTPException
 
+from backend.app.services.finding_review_pg import FindingReviews
+from backend.tests._signed_record_fixture import built
+
 # Each gate an analyst acknowledges in a dialog: the request's acknowledgement, its reason
 # and the fingerprint of the concerns the dialog showed.
 GATE_FIELDS: dict[str, tuple[str, str, str]] = {
@@ -95,19 +98,19 @@ async def sign_out_report_through_the_dialogs(
             sent = following
 
 
-async def no_finding_reviews(session: Any, context: Any, sections: Any, kinds: Any = None) -> dict[str, Any]:
+async def no_finding_reviews(session: Any, context: Any, sections: Any, kinds: Any = None) -> FindingReviews:
     """``report_signout_service.finding_reviews_for_record`` for a test whose family holds no
     repeat or Paraphase call and no review of one: its record holds none, and nothing gates.
 
     A test that stubs the family's context gets the record's repeat and Paraphase sections as
     unavailable, which the gate of findings without a review lists as calls that could not be
     read; a test of another gate stubs that away here."""
-    return {
+    return built(FindingReviews, {
         "repeat_expansion_reviews": [],
         "paraphase_reviews": [],
         "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
         "unreviewed_findings": [],
-    }
+    })
 
 
 class NoEarlierSignout:

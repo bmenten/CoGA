@@ -184,7 +184,10 @@ class SnapshotParaphaseReviewEvidence(_Strict):
     evidence: SnapshotParaphaseEvidenceGene
 
 
-class _FindingReview(_Strict):
+class SnapshotFindingReview(_Strict):
+    """What a review of a repeat locus and of a Paraphase region records alike
+    (``finding_review_pg._recorded_review``); each kind adds the calls it froze."""
+
     key: str
     classification: Optional[str]
     classification_label: Optional[str]
@@ -196,11 +199,11 @@ class _FindingReview(_Strict):
     drift: SnapshotFindingDrift
 
 
-class SnapshotRepeatReview(_FindingReview):
+class SnapshotRepeatReview(SnapshotFindingReview):
     evidence_snapshot: Optional[SnapshotRepeatReviewEvidence]
 
 
-class SnapshotParaphaseReview(_FindingReview):
+class SnapshotParaphaseReview(SnapshotFindingReview):
     evidence_snapshot: Optional[SnapshotParaphaseReviewEvidence]
 
 

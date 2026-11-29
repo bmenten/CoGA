@@ -24,6 +24,7 @@ import pytest
 from backend.app.schemas import ClinvarCogaOut
 from backend.app.services import classification_drift_service as cds
 from backend.app.services import signed_record_sections as sections
+from backend.tests._signed_record_fixture import json_of
 from backend.app.services import small_variant_review_acmg as acmg
 from backend.app.services.clinvar_coga import ClinvarCogaRead
 from backend.app.services.clinvar_releases import ClinvarRelease
@@ -209,7 +210,7 @@ def test_the_signed_record_names_the_release_it_was_signed_with(monkeypatch: pyt
 
     monkeypatch.setattr(sections, "current_clinvar_release", current)
 
-    assert asyncio.run(sections.clinvar_coga_record(object(), "GRCh38")) == {  # type: ignore[arg-type]
+    assert json_of(asyncio.run(sections.clinvar_coga_record(object(), "GRCh38"))) == {  # type: ignore[arg-type]
         "release": "2026-11-22",
         "source_version": "2026-11-22 (clinvar_20261122.vcf.gz, SHA-256 0123abcd)",
         "source_url": "https://clinvar.example/pub/clinvar/vcf_GRCh38/clinvar_20261122.vcf.gz",
@@ -217,5 +218,5 @@ def test_the_signed_record_names_the_release_it_was_signed_with(monkeypatch: pyt
         "records": 8,
     }
     # None loaded for the assembly, or a family without an assembly: recorded as none.
-    assert asyncio.run(sections.clinvar_coga_record(object(), "GRCh37")) is None  # type: ignore[arg-type]
-    assert asyncio.run(sections.clinvar_coga_record(object(), None)) is None  # type: ignore[arg-type]
+    assert json_of(asyncio.run(sections.clinvar_coga_record(object(), "GRCh37"))) is None  # type: ignore[arg-type]
+    assert json_of(asyncio.run(sections.clinvar_coga_record(object(), None))) is None  # type: ignore[arg-type]
