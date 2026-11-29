@@ -94,7 +94,7 @@ def _family(child: str = CHILD, *, parents: tuple[str, ...] = ("father", "mother
         return FamilyMemberOut(sample_id=sample_id, role=role, affected=False, sex=sex)
 
     return FamilyOut(
-        _id="fam-uuid",
+        id="fam-uuid",
         family_id=FAMILY,
         created_at=datetime.now(timezone.utc),
         members=[member(FATHER, "father", "male"), member(MOTHER, "mother", "female"), member(child, "proband", "female")],

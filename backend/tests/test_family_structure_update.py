@@ -118,7 +118,7 @@ def _patch(
 
     async def fake_family_record(*_args, **_kwargs):
         return FamilyOut(
-            _id="fam-uuid",
+            id="fam-uuid",
             family_id="FAM1",
             created_at=datetime.now(timezone.utc),
             members=[],

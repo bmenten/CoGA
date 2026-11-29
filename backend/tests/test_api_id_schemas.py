@@ -80,7 +80,7 @@ def test_project_and_family_schemas_accept_uuid_identifiers() -> None:
 
 def test_gene_panel_schema_accepts_structured_regions() -> None:
     payload = GenePanelOut(
-        _id=str(uuid4()),
+        id=str(uuid4()),
         name="Neuro",
         genes=["SCN1A"],
         regions=[GeneLocation(gene="SCN1A", chr="chr2", start=166845671, end=166985752)],
@@ -94,7 +94,7 @@ def test_gene_panel_schema_accepts_structured_regions() -> None:
 
 def test_variant_schema_accepts_clickhouse_string_id() -> None:
     payload = VariantOut(
-        _id="1-12345-A-T",
+        id="1-12345-A-T",
         chr="1",
         start=12345,
         end=12345,

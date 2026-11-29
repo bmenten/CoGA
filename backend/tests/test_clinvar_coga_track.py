@@ -114,7 +114,7 @@ def test_the_list_and_the_track_are_served_each_variants_clinvar(
 
     async def search(_session: Any, **kwargs: Any) -> VariantPage:
         assert kwargs["clinvar_coga_release"] == RELEASE
-        return VariantPage(total=1, variants=[VariantOut(_id="1-100-G-A", chr="1", start=100, end=100, type="SNV", ref="G", alt="A")])
+        return VariantPage(total=1, variants=[VariantOut(id="1-100-G-A", chr="1", start=100, end=100, type="SNV", ref="G", alt="A")])
 
     async def without_calls(_context: Any, *, source: Any) -> list[str]:
         calls.append("members")

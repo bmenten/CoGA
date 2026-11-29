@@ -109,7 +109,7 @@ def test_an_assembly_clinvar_publishes_no_vcf_for_reads_no_release() -> None:
 
 def _deletion(alt_allele: str | None = None, **annotated: Any) -> VariantOut:
     return VariantOut(
-        _id="1-100-ATT-AT,ATTT",
+        id="1-100-ATT-AT,ATTT",
         chr="1",
         start=100,
         end=102,
@@ -187,7 +187,7 @@ def test_the_annotations_clinvar_is_never_served(release: list[set[int]], alt_al
 def test_an_allele_held_only_in_a_combination_has_no_classification(monkeypatch: pytest.MonkeyPatch) -> None:
     combination = stored_allele("1-100-G-A", "")
     wire_clinvar_alleles(monkeypatch, {"1-100-G-A": combination})
-    variant = VariantOut(_id="1-100-G-A", chr="1", start=100, end=100, type="SNV", ref="G", alt="A")
+    variant = VariantOut(id="1-100-G-A", chr="1", start=100, end=100, type="SNV", ref="G", alt="A")
 
     asyncio.run(coga.attach_clinvar_coga(READ, [variant]))
 

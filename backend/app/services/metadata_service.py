@@ -168,7 +168,7 @@ def _user_read_from_mapping(mapping: dict[str, Any]) -> UserRead:
 
 def _species_out_from_mapping(mapping: dict[str, Any]) -> SpeciesOut:
     return SpeciesOut(
-        _id=ApiId(str(mapping["id"])),
+        id=ApiId(str(mapping["id"])),
         name=mapping["name"],
         common_name=mapping["common_name"],
         tax_id=int(mapping["tax_id"]),
@@ -177,7 +177,7 @@ def _species_out_from_mapping(mapping: dict[str, Any]) -> SpeciesOut:
 
 def _assembly_out_from_mapping(mapping: dict[str, Any]) -> AssemblyOut:
     return AssemblyOut(
-        _id=ApiId(str(mapping["id"])),
+        id=ApiId(str(mapping["id"])),
         species_id=ApiId(str(mapping["species_id"])),
         assembly_name=mapping["assembly_name"],
         version=mapping["version"],
@@ -187,7 +187,7 @@ def _assembly_out_from_mapping(mapping: dict[str, Any]) -> AssemblyOut:
 
 def _project_out_from_mapping(mapping: dict[str, Any]) -> ProjectOut:
     return ProjectOut(
-        _id=ApiId(str(mapping["id"])),
+        id=ApiId(str(mapping["id"])),
         name=mapping["name"],
         description=mapping.get("description"),
         species_id=ApiId(str(mapping["species_id"])),
@@ -248,7 +248,7 @@ def _family_out_from_mapping(
         })
 
     return FamilyOut(
-        _id=ApiId(str(family_mapping["id"])),
+        id=ApiId(str(family_mapping["id"])),
         family_id=family_mapping["family_id"],
         created_at=family_mapping["created_at"],
         members=members,
@@ -1359,7 +1359,7 @@ async def list_project_dashboards(
         )
         dashboards.append(
             ProjectDashboardOut(
-                _id=row["id"],
+                id=row["id"],
                 name=row["name"],
                 description=row.get("description"),
                 species_id=row["species_id"],

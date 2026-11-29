@@ -1834,7 +1834,7 @@ def _small_variant_out(
     transcripts = _small_transcript_annotations(record.annotations, annotation)
     filter_annotation = _filter_transcript_annotation(record.annotations, annotation, filter_annotation_hashes)
     return VariantOut(
-        _id=ApiId(record.variant_id),
+        id=ApiId(record.variant_id),
         chr=record.chr,
         start=record.start,
         end=record.end,
@@ -1970,7 +1970,7 @@ def _structural_variant_out(
         annotation_extra["cytoband"] = cytoband
     population_frequencies = annotation_extra.get("population_frequencies")
     return VariantOut(
-        _id=ApiId(record.variant_id),
+        id=ApiId(record.variant_id),
         chr=record.chr,
         start=record.start,
         end=record.end,

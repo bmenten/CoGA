@@ -129,6 +129,7 @@ files = [
     "backend/app/services/variant_ranking_cache.py",
     "backend/app/services/worker_tasks.py",
 ]
+plugins = ["pydantic.mypy"]
 # Imported modules are analysed for their types, but only the listed files report errors.
 follow_imports = "silent"
 ignore_missing_imports = true
@@ -161,3 +162,8 @@ concurrency = ["greenlet", "thread"]
 # (backend/app/core/postgres_migrations.py); `alembic upgrade` stops in env.py.
 [tool.alembic]
 script_location = "%(here)s/backend/db/migrations"
+
+[tool.pydantic-mypy]
+# A model is constructed by its field names, each argument typed and none unknown.
+init_typed = true
+init_forbid_extra = true

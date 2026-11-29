@@ -120,7 +120,7 @@ def _gene_locus(doc: dict[str, Any]) -> str | None:
 
 def _serialize_job(mapping: dict[str, Any]) -> GeneInfoRefreshJobOut:
     return GeneInfoRefreshJobOut(
-        _id=ApiId(str(mapping["id"])),
+        id=ApiId(str(mapping["id"])),
         scope=mapping["scope"],
         symbol=mapping.get("symbol"),
         status=mapping["status"],

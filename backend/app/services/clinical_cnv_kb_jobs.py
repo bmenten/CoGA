@@ -218,7 +218,7 @@ def _script_path() -> Path | None:
 
 def _job_out(row: RowMapping) -> ClinicalCnvKbJobOut:
     return ClinicalCnvKbJobOut(
-        _id=row["id"],
+        id=row["id"],
         assembly_id=row["assembly_id"],
         assembly_name=row["assembly_name"],
         status=row["status"],
