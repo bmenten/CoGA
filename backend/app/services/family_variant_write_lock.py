@@ -17,7 +17,10 @@ commit or roll back, whichever worker or process runs it. The single-file upload
 sample's repeat calls and interval tracks hold both: a package import's restore rewrites
 those rows too, and the import holds both locks from its snapshot to its restore, so such an
 upload never falls in between. A restore then neither undoes the upload nor removes rows the
-upload has struck off a whole-family entry (``family_package_registration.record_family_upload``). The locks are transaction-scoped
+upload has struck off a whole-family entry (``family_package_registration.record_family_upload``). The
+genome-overview lineage precompute rewrites the family's lineage track and tries for both
+(:func:`try_lock_family_variant_writes`): while a writer holds them it writes nothing, since
+the next edit, or the import itself at its end, runs it again. The locks are transaction-scoped
 (``pg_advisory_xact_lock``), as the other locks of this code base are: a commit, a rollback
 or a lost connection releases them. Readers take no lock, except the one reader whose reads
 must all see one state of the family's variants: the report sign-out, which freezes them
@@ -145,22 +148,49 @@ async def lock_family_variant_writes(
     refused (404) before anything is written. Inside a :func:`hold_family_variant_writes`
     block of the same family the task holds the locks already, and nothing is taken.
     """
-    requested = set(variant_types)
-    unknown = requested - set(VARIANT_TYPES)
-    if unknown:
-        raise ValueError(f"Unknown variant type(s): {sorted(unknown)}")
-    held = _held_keys()
-    keys = [
-        key
-        for key in (family_variant_lock_key(family_uuid, kind) for kind in VARIANT_TYPES if kind in requested)
-        if key not in held
-    ]
+    keys = _keys_to_take(family_uuid, variant_types)
     if not keys:
         return
     for key in keys:
         await session.execute(_LOCK, {"k": key})
     if samples is not None:
         await _require_stored(session, family_uuid, samples)
+
+
+async def try_lock_family_variant_writes(
+    session: AsyncSession, family_uuid: str, variant_types: Iterable[str]
+) -> bool:
+    """Hold the family's write lock for each of ``variant_types`` until ``session``'s
+    transaction ends, or return False at once when a writer or a sign-out holds one.
+
+    For a write that need not run while the family is being written: the lineage precompute
+    rewrites a track derived from the family's stored blocks, and runs again after the next
+    edit or import, so it skips its run rather than wait, which could hold a connection for
+    a whole import. The keys are taken in the writers' order, as :func:`lock_family_variant_writes`
+    takes them; on False a key granted before the refused one stays held until the
+    transaction ends, as every lock of it does, and the caller writes nothing. Inside a
+    :func:`hold_family_variant_writes` block of the same family the task holds the locks
+    already, and nothing is taken.
+    """
+    for key in _keys_to_take(family_uuid, variant_types):
+        if not (await session.execute(_TRY_LOCK, {"k": key})).scalar_one():
+            return False
+    return True
+
+
+def _keys_to_take(family_uuid: str, variant_types: Iterable[str]) -> list[str]:
+    """The family's lock keys for ``variant_types``, in the one order every writer takes
+    them, without those the task holds already."""
+    requested = set(variant_types)
+    unknown = requested - set(VARIANT_TYPES)
+    if unknown:
+        raise ValueError(f"Unknown variant type(s): {sorted(unknown)}")
+    held = _held_keys()
+    return [
+        key
+        for key in (family_variant_lock_key(family_uuid, kind) for kind in VARIANT_TYPES if kind in requested)
+        if key not in held
+    ]
 
 
 async def try_share_family_variant_writes(session: AsyncSession, family_uuid: str) -> bool:

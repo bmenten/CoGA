@@ -1536,13 +1536,20 @@ async def run_family_import_job(
                     lineage_context = await build_family_metadata_context(
                         session, family_identifier=str(result.family_id), user=user
                     )
-                    stored_blocks = await precompute_family_haplotype_lineage(lineage_context)
-                    logger.info(
-                        "Precomputed genome-wide haplotype lineage for the family of import "
-                        "job %s: %s blocks",
-                        job_id,
-                        stored_blocks,
-                    )
+                    stored_blocks = await precompute_family_haplotype_lineage(session, lineage_context)
+                    if stored_blocks is None:
+                        logger.info(
+                            "Haplotype lineage precompute of import job %s skipped: a write of the "
+                            "family's variants is running; the next edit runs it again",
+                            job_id,
+                        )
+                    else:
+                        logger.info(
+                            "Precomputed genome-wide haplotype lineage for the family of import "
+                            "job %s: %s blocks",
+                            job_id,
+                            stored_blocks,
+                        )
                 except Exception:  # pragma: no cover - precompute is best-effort
                     logger.exception(
                         "Haplotype lineage precompute failed for the family of import job %s; "

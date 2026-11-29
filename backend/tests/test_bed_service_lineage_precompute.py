@@ -1,6 +1,7 @@
 """Unit tests for the upload-time genome-overview lineage precompute in
-``bed_service``: the pedigree fingerprint, the origin-packed interval rows, and the
-hash-guarded read that serves the precompute (and never serves it stale)."""
+``bed_service``: the pedigree fingerprint, the origin-packed interval rows, the
+hash-guarded read that serves the precompute (and never serves it stale), and the family's
+write locks the precompute tries for before it reads the stored blocks."""
 
 import pytest
 
@@ -241,3 +242,79 @@ async def test_genomewide_read_falls_back_to_grey_when_no_precompute(monkeypatch
     assert out["u-gma"] == [
         {"chr": "1", "start": 1, "end": 9, "hap1": "0", "hap2": "1", "hap1_lineage": "unknown", "hap2_lineage": "unknown"}
     ]
+
+
+_SEGMENTS = {
+    "DAD": [
+        {
+            "chr": "1",
+            "start": 1,
+            "end": 100,
+            "hap1": "0",
+            "hap2": "1",
+            "ps": 5,
+            "hap1_lineage": "paternal",
+            "hap2_lineage": "untransmitted",
+        }
+    ]
+}
+
+
+def _patch_precompute(monkeypatch, events: list[str], *, granted: bool) -> None:
+    async def try_lock(session, family_uuid, variant_types):
+        events.append(f"lock {family_uuid} {list(variant_types)}")
+        return granted
+
+    async def stored_blocks(*args, **kwargs):
+        events.append("read blocks")
+        return []
+
+    async def blocks_digest(*args, **kwargs):
+        return "2:7"
+
+    async def lineage(context, *, segments_by_name):
+        return _SEGMENTS
+
+    async def delete(*args, **kwargs):
+        events.append("delete lineage")
+
+    async def insert(*args, **kwargs):
+        events.append("insert lineage")
+
+    monkeypatch.setattr(bed_service, "try_lock_family_variant_writes", try_lock)
+    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", stored_blocks)
+    monkeypatch.setattr(bed_service, "interval_track_rows_digest", blocks_digest)
+    monkeypatch.setattr(bed_service, "_compute_genomewide_lineage", lineage)
+    monkeypatch.setattr(bed_service, "delete_interval_tracks", delete)
+    monkeypatch.setattr(bed_service, "insert_interval_track_rows", insert)
+
+
+@pytest.mark.asyncio
+async def test_the_precompute_takes_the_familys_write_locks_before_it_reads_the_blocks(monkeypatch):
+    """The lineage track is rewritten under both of the family's write locks, taken before
+    the stored blocks are read: a package import's restore and the interval-track uploads
+    rewrite the family's tracks under the same locks."""
+    events: list[str] = []
+    _patch_precompute(monkeypatch, events, granted=True)
+
+    stored = await bed_service.precompute_family_haplotype_lineage(object(), _ctx())
+
+    assert stored == 1
+    assert events == [
+        "lock fam-uuid ['small_variants', 'structural_variants']",
+        "read blocks",
+        "delete lineage",
+        "insert lineage",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_precompute_skips_its_run_while_a_writer_holds_the_family(monkeypatch):
+    """A writer (an import, an upload, a delete) holds the family's locks for its whole run.
+    The precompute neither waits for it nor reads or writes beside it: the next edit runs it
+    again, and an import runs it itself at its end."""
+    events: list[str] = []
+    _patch_precompute(monkeypatch, events, granted=False)
+
+    assert await bed_service.precompute_family_haplotype_lineage(object(), _ctx()) is None
+    assert events == ["lock fam-uuid ['small_variants', 'structural_variants']"]

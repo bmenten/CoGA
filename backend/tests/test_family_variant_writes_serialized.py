@@ -72,6 +72,7 @@ from backend.app.services.family_variant_write_lock import (
     hold_family_import,
     hold_family_variant_writes,
     lock_family_variant_writes,
+    try_lock_family_variant_writes,
     watch_family_variant_holds,
 )
 from backend.tests._deletion_mark_fakes import UnmarkedDeletion
@@ -1003,6 +1004,44 @@ async def test_a_write_that_needs_both_locks_takes_the_small_variant_lock_first(
     assert _key(SMALL_VARIANTS) == "family-variant-writes:small_variants:family-uuid"
     with pytest.raises(ValueError):
         await lock_family_variant_writes(postgres.session("writer"), _FAMILY, ["snv"])  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_a_try_for_the_locks_is_refused_at_once_while_a_writer_holds_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lineage precompute tries for the family's locks instead of waiting for a writer:
+    refused at once while one holds a key, granted in the writers' order once its transaction
+    has ended, and inside the import's hold nothing is taken."""
+    postgres = _Postgres()
+    writer = postgres.session("writer")
+    await lock_family_variant_writes(writer, _FAMILY, [STRUCTURAL_VARIANTS])  # type: ignore[arg-type]
+
+    precompute = postgres.session("precompute")
+    assert await try_lock_family_variant_writes(precompute, _FAMILY, VARIANT_TYPES) is False  # type: ignore[arg-type]
+    await precompute.rollback()
+    await writer.commit()
+    assert await try_lock_family_variant_writes(precompute, _FAMILY, VARIANT_TYPES) is True  # type: ignore[arg-type]
+    assert postgres.trace("precompute") == [
+        f"lock {_key(SMALL_VARIANTS)}",
+        f"lock refused {_key(STRUCTURAL_VARIANTS)}",
+        "rollback",
+        f"lock {_key(SMALL_VARIANTS)}",
+        f"lock {_key(STRUCTURAL_VARIANTS)}",
+    ]
+    assert postgres.lock_statements[-1] == (
+        "SELECT pg_try_advisory_xact_lock(hashtext(:k))",
+        {"k": _key(STRUCTURAL_VARIANTS)},
+    )
+    await precompute.commit()
+
+    monkeypatch.setattr(
+        family_variant_write_lock, "get_postgres_sessionmaker", lambda: lambda: postgres.session("import lock")
+    )
+    inside = postgres.session("inside")
+    async with hold_family_variant_writes(_FAMILY, samples=list(_SAMPLES.values())):
+        assert await try_lock_family_variant_writes(inside, _FAMILY, VARIANT_TYPES) is True  # type: ignore[arg-type]
+    assert inside.held == [] and postgres.trace("inside") == []
 
 
 @pytest.mark.asyncio
