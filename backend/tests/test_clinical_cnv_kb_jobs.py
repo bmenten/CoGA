@@ -34,6 +34,8 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.services import clinical_cnv_kb_jobs as kb
+from backend.app.services import reference_load_jobs as rlj
+from backend.app.services.reference_load_jobs import FAILED
 from backend.app.services.access_control import CurrentUser
 
 NOW = datetime(2026, 9, 29, tzinfo=timezone.utc)
@@ -234,8 +236,8 @@ def test_a_queued_rebuild_starts_its_job_in_the_background(script: Path, monkeyp
 
 def test_a_job_is_taken_only_while_queued(monkeypatch: pytest.MonkeyPatch) -> None:
     session = _Session(returning=[{"assembly_id": "asm-1", "assembly_name": "GRCh38"}])
-    monkeypatch.setattr(kb, "get_postgres_sessionmaker", lambda: (lambda: session))
-    row = asyncio.run(kb._claim_job("job-1", "worker-a"))
+    monkeypatch.setattr(rlj, "get_postgres_sessionmaker", lambda: (lambda: session))
+    row = asyncio.run(kb._JOBS.claim("job-1", "worker-a"))
 
     [(sql, params)] = session.statements
     assert "SET status = 'running', worker_id = :worker_id" in sql and "heartbeat_at = now()" in sql
@@ -246,25 +248,7 @@ def test_a_job_is_taken_only_while_queued(monkeypatch: pytest.MonkeyPatch) -> No
     assert row == {"assembly_id": "asm-1", "assembly_name": "GRCh38"}
 
     session.returning = []  # no longer queued
-    assert asyncio.run(kb._claim_job("job-1", "worker-b")) is None
-
-
-@pytest.mark.parametrize(
-    ("worker", "guard"),
-    [("worker-a", "AND worker_id = :worker_id"), (None, "AND status = 'queued'")],
-    ids=["by-its-worker", "without-an-owner-only-while-queued"],
-)
-def test_a_write_is_guarded_by_whose_job_it_is(monkeypatch: pytest.MonkeyPatch, worker, guard: str) -> None:
-    session = _Session(returning=[{"id": "job-1"}])
-    monkeypatch.setattr(kb, "get_postgres_sessionmaker", lambda: (lambda: session))
-    assert asyncio.run(kb._update_job("job-1", worker, "heartbeat_at = now()", {})) is True
-
-    [(sql, params)] = session.statements
-    assert sql == f"UPDATE clinical_cnv_kb_jobs SET heartbeat_at = now() WHERE id = CAST(:job_id AS uuid) {guard} RETURNING id"
-    assert params == ({"job_id": "job-1", "worker_id": worker} if worker else {"job_id": "job-1"})
-
-    session.returning = []  # the job is no longer its own
-    assert asyncio.run(kb._update_job("job-1", worker, "heartbeat_at = now()", {})) is False
+    assert asyncio.run(kb._JOBS.claim("job-1", "worker-b")) is None
 
 
 # --- running a job -------------------------------------------------------------------------------
@@ -379,8 +363,8 @@ def _run(
 
     monkeypatch.setattr(kb, "get_postgres_sessionmaker", lambda: _JobSession)
     monkeypatch.setattr(kb, "get_current_user_by_id", lookup)
-    monkeypatch.setattr(kb, "_claim_job", claim_job)
-    monkeypatch.setattr(kb, "_update_job", update_job)
+    monkeypatch.setattr(kb._JOBS, "claim", claim_job)
+    monkeypatch.setattr(kb._JOBS, "update", update_job)
     monkeypatch.setattr(kb.asyncio, "create_subprocess_exec", subprocess_exec)
     monkeypatch.setattr(kb, "apply_reference_dataset_text", apply_text)
     asyncio.run(asyncio.wait_for(kb._run_job("job-1"), timeout=10))  # a hang fails the test
@@ -516,7 +500,7 @@ def test_a_job_whose_build_script_is_gone_is_marked_failed(monkeypatch: pytest.M
     monkeypatch.setattr(kb, "_script_path", lambda: None)
     run = _run(monkeypatch)
     assert run.commands == [] and run.applied == []
-    assert run.updates == [(kb._FAILED, {"error": kb._SCRIPT_MISSING}, run.claims[0])]
+    assert run.updates == [(FAILED, {"error": kb._SCRIPT_MISSING}, run.claims[0])]
 
 
 # --- a job never stays active once its run has ended ---------------------------------------------
@@ -543,7 +527,7 @@ def test_a_job_that_cannot_be_taken_is_marked_failed(
 
     assert run.commands == [] and run.applied == []
     [(assignments, params, worker)] = run.updates
-    assert assignments == kb._FAILED and worker is None
+    assert assignments == FAILED and worker is None
     # The error is named by its kind: its text can quote a failed statement's values.
     assert params["error"] == (
         f"The clinical CNV knowledgebase rebuild failed ({kind}); the server log shows where it failed."
@@ -561,7 +545,7 @@ def test_a_failure_that_cannot_be_recorded_is_logged_not_raised(
         run = _run(monkeypatch, claim_error=down, update_errors={"status": down})
 
     assert run.commands == [] and run.applied == []
-    assert [assignments for assignments, *_ in run.updates] == [kb._FAILED]
+    assert [assignments for assignments, *_ in run.updates] == [FAILED]
     assert "job-1 could not be marked failed" in caplog.text
 
 
@@ -601,7 +585,7 @@ def test_a_build_that_outlives_its_timeout_is_stopped_and_marked_failed(
 
     assert run.processes[0].killed and run.applied == []
     assignments, params, worker = run.updates[-1]
-    assert assignments == kb._FAILED and worker == run.claims[0]
+    assert assignments == FAILED and worker == run.claims[0]
     assert "CLINICAL_CNV_KB_BUILD_TIMEOUT_SECONDS" in params["error"]
 
 
@@ -674,7 +658,7 @@ def test_a_rebuild_whose_requester_lost_their_rights_before_it_started_is_not_ru
     assert run.commands == [], "the build ran for an account that may no longer ask for it"
     assert run.applied == []
     expected = getattr(kb, error)
-    assert run.updates == [(kb._FAILED, {"error": expected}, run.claims[0])]
+    assert run.updates == [(FAILED, {"error": expected}, run.claims[0])]
     # The job says why, and that the knowledgebase from before stays.
     assert "the account that requested this rebuild" in expected
     assert "The knowledgebase from before stays as it was" in expected
