@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, type To } from 'react-router';
 import { useQueries } from '@tanstack/react-query';
 
-import type { ApiReportSignoutCheck, ApiReportSignoutList } from '../../lib/apiTypes';
+import type { ReportSignoutCheckOut, ReportSignoutListOut } from '../../lib/apiSchema.generated';
 import { analysisLabel } from '../../lib/familyAnalyses';
 import { latestSignoutOf, reportSignoutCheckQuery } from './reportSignoutQueries';
 import { describeReportSections, formatReportTime } from './signedReportRecord';
@@ -16,7 +16,7 @@ const capitalised = (analysisType: string): string => {
 /** Whether the family's data still match an analysis's latest signed version, in words. */
 const checkWords = (
   version: number,
-  check: { data?: ApiReportSignoutCheck; isError: boolean },
+  check: { data?: ReportSignoutCheckOut; isError: boolean },
 ): React.ReactNode => {
   if (check.isError) return `It could not be checked against the family's data — treat it as unverified.`;
   if (!check.data) return 'Checking it against the family’s data…';
@@ -41,7 +41,7 @@ const checkWords = (
 const AnalysisSignouts: React.FC<{
   familyId: string;
   analyses: string[];
-  signouts: ApiReportSignoutList | undefined;
+  signouts: ReportSignoutListOut | undefined;
   versionLink: (version: number) => To;
   signedOutOn: (analysis: string) => React.ReactNode;
 }> = ({ familyId, analyses, signouts, versionLink, signedOutOn }) => {

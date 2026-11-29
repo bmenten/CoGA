@@ -8,13 +8,23 @@ import { renderFamilyRoute } from '../../../test/familyRoute';
 import {
   SIGNED_ANALYSIS,
   SIGNED_PGT_ANALYSIS,
+  SIGNED_REPEAT_EXPANSIONS,
   SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION,
   SIGNED_STATEMENT,
 } from '../../../test/signedAnalysisFixture';
-import CLASS_SHOWN_E2E from './fixtures/signed-class-shown-e2e.json';
+import CLASS_SHOWN_E2E from './fixtures/signedClassShownE2e';
+import type {
+  ClinvarCogaOut,
+  ReportSnapshot,
+  SnapshotCnipt,
+  SnapshotNipt,
+  SnapshotPackageSourceChange,
+  SnapshotSampleQc,
+  SnapshotStructuralEvidence,
+} from '../../../lib/apiSchema.generated';
 
 // One ALT's ClinVar in CoGA's release, as a drift entry holds it.
-const clinvarIn = (classification: string, release: string) => ({
+const clinvarIn = (classification: string, release: string): ClinvarCogaOut => ({
   alt: 'G',
   status: 'in_release',
   release,
@@ -602,7 +612,7 @@ describe('FamilyReportPage', () => {
   });
 
   it('counts a moved ClinVar classification as drift, and notes moved review status or stars apart', async () => {
-    const coga = (classification: string, reviewStatus: string, stars: number, release: string) => ({
+    const coga = (classification: string, reviewStatus: string, stars: number, release: string): ClinvarCogaOut => ({
       alt: 'A',
       status: 'in_release',
       release,
@@ -1415,7 +1425,7 @@ describe('FamilyReportPage', () => {
           fetal_fraction: { effective: 0.1, active: 0.08 },
           fetal_sex: 'F',
           sca: { call: 'XX', is_aneuploid: false, confidence: 0.998 },
-          limits_of_detection: { statement: 'Segmental CNVs are assessed from 3 Mb.' },
+          limits_of_detection: { lod_ff_35mb: null, lod_ff_3mb: null, segmental_assessed_from_mb: 3, statement: 'Segmental CNVs are assessed from 3 Mb.' },
           read_metrics: {},
           warnings: ['ccnv warns of a low fetal fraction'],
           targets: [
@@ -1584,11 +1594,13 @@ describe('FamilyReportPage', () => {
   // What was signed. It differs from the live data of mockApi (BRCA1, its gene profile, its
   // note, ClinVar 2026-05), so anything live on the signed view would show.
   const SIGNED_SNAPSHOT = {
+    ...SIGNED_ANALYSIS,
     family_id: 'F1',
+    analysis_type: null,
     assembly: 'GRCh38',
     modules: [
-      { key: 'assembly', label: 'Reference assembly', version: 'GRCh38', detail: '2013-12-01', layer: 'reference' },
-      { key: 'clinvar', label: 'ClinVar', version: '2026-04', detail: null, layer: 'pipeline' },
+      { key: 'assembly', label: 'Reference assembly', version: 'GRCh38', detail: '2013-12-01', layer: 'reference', by_modality: null },
+      { key: 'clinvar', label: 'ClinVar', version: '2026-04', detail: null, layer: 'pipeline', by_modality: null },
     ],
     software: { version: '0.1.0', git_sha: 'abc1234def567' },
     drift: { checked: 1, drifted_count: 0, drifted: [] },
@@ -1599,7 +1611,9 @@ describe('FamilyReportPage', () => {
       application_label: 'Trio WGS',
       application_summary: '',
       genotype_source: null,
-      sex_checks: [{ sample_id: 'PROBAND', status: 'pass', message: 'Recorded and inferred sex agree.' }],
+      sex_checks: [
+        { sample_id: 'PROBAND', recorded_sex: 'male', inferred_sex: 'male', x_het_rate: 0.01, x_sites: 1000, status: 'pass', message: 'Recorded and inferred sex agree.' },
+      ],
       relatedness_checks: [],
       mendelian_checks: [],
       paternity_check: null,
@@ -1617,17 +1631,19 @@ describe('FamilyReportPage', () => {
             PROBAND: {
               verdict: 'warn',
               metrics: [
-                { metric_key: 'mean_coverage', label: 'Mean coverage', unit: '×', value: 18, warn_value: 20, error_value: 10, verdict: 'warn', warn_profile_key: 'default', error_profile_key: 'default' },
+                { metric_key: 'mean_coverage', label: 'Mean coverage', unit: '×', direction: 'lower_is_worse', value: 18, warn_value: 20, error_value: 10, verdict: 'warn', warn_profile_key: 'default', error_profile_key: 'default' },
                 // A value without a cut-off: shown as frozen, not judged.
-                { metric_key: 'pgt.allele_dropout_rate', label: 'Allele drop-out (ADO)', unit: '%', value: 17.46, warn_value: null, error_value: null, verdict: 'skip', warn_profile_key: null, error_profile_key: null },
+                { metric_key: 'pgt.allele_dropout_rate', label: 'Allele drop-out (ADO)', unit: '%', direction: 'higher_is_worse', value: 17.46, warn_value: null, error_value: null, verdict: 'skip', warn_profile_key: null, error_profile_key: null },
               ],
               breached: ['mean_coverage'],
             },
           },
         },
       },
+      unavailable: null,
     },
     import_incomplete: null,
+    import_unfinished: {},
     package_source_changes: [],
     reported_variants: [
       {
@@ -1648,10 +1664,16 @@ describe('FamilyReportPage', () => {
         },
         tags: ['acmg_class_4', 'report'],
         note: 'Interpretation as signed.',
+        compound_het: null,
         evidence_snapshot: {
           annotation_version: 'v1',
           annotation_set_hash: 'h1',
           captured_at: '2026-06-20T08:30:00+00:00',
+          transcript_id: null,
+          consequence: {},
+          frequencies: {},
+          in_silico: {},
+          gene_constraint: null,
           clinvar_coga: [
             {
               alt: 'G',
@@ -1683,8 +1705,16 @@ describe('FamilyReportPage', () => {
         },
         tags: ['report'],
         note: null,
+        evidence_snapshot: null,
       },
     ],
+    pgt_analysis: null,
+    nipt: null,
+    cnipt: null,
+    repeat_expansion_reviews: [],
+    paraphase_reviews: [],
+    finding_review_drift: { checked: 0, drifted_count: 0, drifted: [] },
+    unreviewed_findings: [],
     version: 2,
     generated_at: '2026-06-25T10:00:00+00:00',
     signed_out_by: 'lab-signer',
@@ -1694,7 +1724,11 @@ describe('FamilyReportPage', () => {
     qc_acknowledgement_reason: null,
     acknowledged_import_incomplete: false,
     import_incomplete_acknowledgement_reason: null,
-  };
+    acknowledged_package_source_change: false,
+    package_source_change_acknowledgement_reason: null,
+    acknowledged_unreviewed_findings: false,
+    unreviewed_findings_acknowledgement_reason: null,
+  } satisfies ReportSnapshot;
 
   /** The newest of each analysis's versions (`versions` newest first), as the server lists them. */
   const latestPerAnalysis = (versions: Array<Record<string, unknown>>) => {
@@ -1707,7 +1741,7 @@ describe('FamilyReportPage', () => {
 
   type SignedCase = {
     versions?: Array<Record<string, unknown>>;
-    snapshot?: Record<string, unknown>;
+    snapshot?: ReportSnapshot;
     detail?: (version: number) => Promise<unknown>;
     check?: () => Promise<unknown>;
   };
@@ -1865,6 +1899,7 @@ describe('FamilyReportPage', () => {
               class_shown: 'Uncertain significance - class 3',
               cnv_class: 'cnv_class_3',
               cnv_point_total: 0.6,
+              evidence_snapshot: null,
               cnv_acmg: {
                 kind: 'loss',
                 criteria: [
@@ -2075,29 +2110,10 @@ describe('FamilyReportPage', () => {
       // Both print: neither is kept off the printout.
       expect(coverage.closest('.no-print')).toBeNull();
       expect(within(footer).getByText('Coverage tracks as signed:').closest('.no-print')).toBeNull();
-      // The record's entry that is no track is said, not passed over as if there were none.
-      expect(coverage).toHaveTextContent(
-        'Part of what each coverage track holds cannot be read here (1 list or entry): it is left out below, and the downloaded record holds it as stored.',
-      );
-    });
-
-    it('says a section’s list it cannot read, rather than reading it as empty', async () => {
-      mockSignedCase({
-        snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, gene_panels: { applied: 'not a list' } },
-      });
-      renderPage();
-
-      const panels = (await screen.findByRole('heading', { name: 'Gene panels applied' })).closest('section')!;
-      expect(within(panels).getByRole('note')).toHaveTextContent(
-        'Part of the gene panels the analysis applied cannot be read here (1 list or entry): it is left out below, and the downloaded record holds it as stored.',
-      );
-      // A section read in full says nothing of the kind.
-      const paraphase = (await screen.findByRole('heading', { name: 'Paraphase' })).closest('section')!;
-      expect(paraphase).not.toHaveTextContent('cannot be read here');
     });
 
     it('names the NIPT coverage check among the depth readers in a NIPT family’s record', async () => {
-      const niptQc = { ...SIGNED_SNAPSHOT.sample_qc, application: 'nipt', application_label: 'Monogenic NIPT (cfDNA)' };
+      const niptQc: SnapshotSampleQc = { ...SIGNED_SNAPSHOT.sample_qc, application: 'nipt', application_label: 'Monogenic NIPT (cfDNA)' };
       mockSignedCase({ snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, sample_qc: niptQc, nipt: { unavailable: 'x' } } });
       renderPage();
 
@@ -2118,6 +2134,7 @@ describe('FamilyReportPage', () => {
               id: 'd1',
               run_id: 'RUN1',
               package_file_sha256: 'a'.repeat(64),
+              package_fingerprint: 'b'.repeat(64),
               revision: 2,
               package_sha256: 'c'.repeat(64),
               corrections: [
@@ -2174,15 +2191,23 @@ describe('FamilyReportPage', () => {
         package_sha256: null,
         corrections: [],
       });
-      const change = (analysis: string, folder: string) => ({
+      const change = (analysis: string, folder: string): SnapshotPackageSourceChange => ({
         analysis_type: analysis,
         delivery_id: folder,
         folder,
         kind: 'gone',
+        imported_fingerprint: null,
+        fingerprint: null,
         listed: false,
         added: [],
         removed: [],
         changed: [],
+        added_count: null,
+        removed_count: null,
+        changed_count: null,
+        detected_at: null,
+        found_at_sign_out: false,
+        archived: null,
       });
       mockSignedCase({
         snapshot: {
@@ -2244,7 +2269,7 @@ describe('FamilyReportPage', () => {
 
     // A monogenic NIPT family's record holds its NIPT results (signed_record_nipt); no other
     // family's does.
-    const NIPT_SAMPLE_QC = {
+    const NIPT_SAMPLE_QC: SnapshotSampleQc = {
       ...SIGNED_SNAPSHOT.sample_qc,
       application: 'nipt',
       application_label: 'Monogenic NIPT (cfDNA)',
@@ -2283,16 +2308,37 @@ describe('FamilyReportPage', () => {
           error_value: 40,
           provisional: false,
         },
-        paternity: { status: 'pass', message: 'Paternity supported (36 of 40 (90%) of his homozygous alleles seen).' },
+        paternity: {
+          status: 'pass',
+          message: 'Paternity supported (36 of 40 (90%) of his homozygous alleles seen).',
+          hom_alt_transmitted: 36,
+          hom_alt_not_transmitted: 4,
+          het_transmitted: 20,
+          het_not_transmitted: 20,
+          hom_alt_rate: 0.9,
+          het_rate: 0.5,
+        },
         fetal_sex: {
           call: 'discordant',
           status: 'fail',
           message:
             "The father's X alleles read female and the plasma's chrY coverage reads male: the two signals disagree; check the samples.",
           paternal_x: 'female',
+          x_transmitted: 10,
+          x_not_transmitted: 10,
+          informative_sites: 20,
           chry: 'male',
+          chry_profile: 'male',
+          chry_fetal_fraction: 0.11,
         },
-        plasma_sample: { status: 'unknown', message: 'The panel has no chrY target: no sex profile.', profile: 'no_chrY_targets' },
+        plasma_sample: {
+          status: 'unknown',
+          message: 'The panel has no chrY target: no sex profile.',
+          profile: 'no_chrY_targets',
+          x_ratio: null,
+          y_ratio: null,
+          y_targets: 0,
+        },
       },
       target_coverage: {
         targets: 3,
@@ -2306,14 +2352,21 @@ describe('FamilyReportPage', () => {
         advisory_mean_depth: 1000,
         fetal_read_depth: 666.7,
         below_fetal_read_depth: 1,
-        genes: [{ gene: 'GENEA', targets: 1, weak_targets: 1, min_mean: 250, mean_of_means: 250 }],
+        genes: [{ gene: 'GENEA', targets: 1, weak_targets: 1, min_mean: 250, mean_of_means: 250, below_fetal_read_depth: 1 }],
       },
+      diagnostic_panel: null,
+      panel_target_coverage: null,
+      diagnostic_candidates: null,
       // With a per-target table the coverage check reads its targets: no notes.
       coverage_notes: null,
       variants: [
         {
           variant_id: '1-1001-A-G',
           source: 'nipt',
+          chrom: '1',
+          position: 1001,
+          ref: 'A',
+          alt: 'G',
           genes: ['GENE_DENOVO'],
           category: 1,
           category_label: 'de novo in fetus',
@@ -2322,13 +2375,18 @@ describe('FamilyReportPage', () => {
           expected_vaf: 0.06,
           observed_vaf: 0.06,
           confidence: 0.98,
+          runner_up_category: null,
+          runner_up_confidence: null,
           paternal_transmission_probability: null,
           maternal_allele_probability: null,
           fetal_hom_alt_probability: null,
+          fetal_genotype_posterior: null,
           flags: ['father_no_call'],
+          quality_failures: [],
           plasma: { alt_reads: 30, depth: 500, depth_estimated: false },
           father: { state: 'hom_ref', vaf: 0, depth: 50 },
           de_novo: { window: 'strict', score: 14, label: 'high', reasons: ['novel'], other_cfdna_carriers: 0 },
+          recurrence: { carriers: 0, maternal: 0, paternal_low_vaf: 0, unexplained_low_vaf: 0, unexplained_median_vaf: null, protection: null },
         },
       ],
       not_classified: [{ variant_id: '9-999-A-G', reason: 'not_in_data' }],
@@ -2358,8 +2416,16 @@ describe('FamilyReportPage', () => {
           kept: [{ variant_id: '1-500-G-A', reason: 'clinvar' }],
         },
       },
-      model: { reference: 'R NIPT-M v0.5.1 validation (6 families with trio exomes)' },
-    };
+      model: {
+        reference: 'R NIPT-M v0.5.1 validation (6 families with trio exomes)',
+        overdispersion: 0.01,
+        maternal_het_bias: 0.5,
+        background_error_rate: 0.001,
+        maternal_allele_vaf_boundary: 0.25,
+        quality_filter: { min_depth: 50 },
+        fetal_fraction: { hard_floor: 0.02, min_sites: 5, max_ci_halfwidth: 0.05 },
+      },
+    } satisfies SnapshotNipt;
 
     it('shows a NIPT family’s NIPT results as the record froze them, in print too', async () => {
       mockSignedCase({ snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, sample_qc: NIPT_SAMPLE_QC, nipt: SIGNED_NIPT } });
@@ -2390,7 +2456,7 @@ describe('FamilyReportPage', () => {
       expect(nipt).toHaveTextContent('Categories: De novo in fetus: 1; Maternal het, inherited: 1; Paternal, transmitted: 40');
       // Each reported variant as the NIPT analysis classified it, with its de novo triage.
       expect(nipt).toHaveTextContent(
-        '1-1001-A-G (GENE_DENOVO): Category 1 (de novo in fetus), confidence 0.98: maternal hom_ref, fetal de_novo; VAF 6.0% (expected 6.0%); plasma reads 30 of 500; father reference · 0.0% · 50×. de novo: high priority (14). Flags: father_no_call.',
+        '1-1001-A-G (GENE_DENOVO): Category 1 (de novo in fetus), confidence 0.98: maternal hom_ref, fetal de_novo; VAF 6.0% (expected 6.0%); plasma reads 30 of 500; father reference · 0.0% · 50×. de novo: high priority (14). Other cfDNA samples: in no other cfDNA sample of the assay. Flags: father_no_call.',
       );
       expect(nipt).toHaveTextContent('9-999-A-G: not classified — it was not in the family’s NIPT data.');
       expect(nipt).toHaveTextContent('GENE_RECESS: Affected: affected 86.0%, carrier 13.0%, unaffected 1.0% (maternal 1-3001-A-G, paternal 1-10000-A-G)');
@@ -2458,6 +2524,9 @@ describe('FamilyReportPage', () => {
     // A family that holds a ccnv output: its record holds the conventional NIPT results
     // (signed_record_cnipt), shown as frozen.
     const SIGNED_CNIPT = {
+      analysis: 'conventional_nipt:ZW1',
+      fetuses: [],
+      multiple_pregnancy_note: null,
       samples: [
         {
           sample_id: 'CFDNA1',
@@ -2468,7 +2537,7 @@ describe('FamilyReportPage', () => {
           fetal_sex: 'F',
           sca: { call: 'XX', is_aneuploid: false, confidence: 0.998 },
           gestation: null,
-          limits_of_detection: { statement: 'Segmental CNVs are assessed from 3 Mb.' },
+          limits_of_detection: { lod_ff_35mb: null, lod_ff_3mb: null, segmental_assessed_from_mb: 3, statement: 'Segmental CNVs are assessed from 3 Mb.' },
           read_metrics: {},
           warnings: ['ccnv warns of a low fetal fraction'],
           targets: [
@@ -2483,7 +2552,8 @@ describe('FamilyReportPage', () => {
           findings: [
             {
               chrom: '21', start: 0, end: 46000000, size_mb: 46, direction: 'gain', ratio: 0.07, zscore: 9,
-              implied_ff: 0.1, implied_ff_ratio: 1, discordant: false, origin_call: 'FETAL_CONSTITUTIONAL',
+              bin_count: null, ccnv_call: 'gain', expected_ratio: null, implied_ff: 0.1, implied_ff_ratio: 1,
+              discordant: false, discordance_reason: null, origin_call: 'FETAL_CONSTITUTIONAL',
               kind: 'chromosome', verdict: 'high_risk', reasons: ['concordant with the fetal fraction'],
             },
           ],
@@ -2491,6 +2561,7 @@ describe('FamilyReportPage', () => {
             { key: 'cnipt.fetal_fraction', label: 'cNIPT: fetal fraction', unit: 'fraction', warn_value: null, error_value: 0.04, provisional: true },
             { key: 'cnipt.call_zscore', label: 'cNIPT: segment |z-score|', unit: 'z', warn_value: 2.5, error_value: 3, provisional: false },
           ],
+          rule: { threshold_profile: 'nipt_conventional', whole_chromosome_share: 0.5, maternal_or_mosaic_origins: [] },
           inputs: {
             qc_digest: 'a'.repeat(64),
             segments: 2,
@@ -2499,7 +2570,7 @@ describe('FamilyReportPage', () => {
           },
         },
       ],
-    };
+    } satisfies SnapshotCnipt;
 
     it('shows a conventional NIPT family’s results as the record froze them', async () => {
       mockSignedCase({ snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS, cnipt: SIGNED_CNIPT } });
@@ -2579,25 +2650,8 @@ describe('FamilyReportPage', () => {
       );
     });
 
-    it('claims no cause for a missing description when the record holds descriptions it cannot read', async () => {
-      // Which variant an unreadable entry describes cannot be told: it may be this one's.
-      mockSignedCase({
-        snapshot: {
-          ...SIGNED_SNAPSHOT,
-          ...SIGNED_ANALYSIS,
-          variant_descriptions: { small: ['not an entry'], structural: [] },
-        },
-      });
-      renderPage();
-
-      const variant = (await screen.findByRole('heading', { name: '17-43000000-A-G' })).closest('article')!;
-      expect(variant).toHaveTextContent(
-        'The record holds no description of this variant that this view can read: it was not in the family’s data when version 2 was signed, or its description is among those this view cannot read (1 list or entry; the downloaded record holds them as stored).',
-      );
-    });
-
     // A PGT family's record holds the embryo calls the family page showed (since 2026-10-20).
-    const PGT_SAMPLE_QC = { ...SIGNED_SNAPSHOT.sample_qc, application: 'pgt', application_label: 'Shallow-WGS PGT (imputed)' };
+    const PGT_SAMPLE_QC: SnapshotSampleQc = { ...SIGNED_SNAPSHOT.sample_qc, application: 'pgt', application_label: 'Shallow-WGS PGT (imputed)' };
     const pgtSection = async () => (await screen.findByRole('heading', { name: 'PGT embryo results' })).closest('section')!;
 
     it("shows a PGT family's embryo calls as the record froze them, and prints them", async () => {
@@ -2621,7 +2675,6 @@ describe('FamilyReportPage', () => {
         'E2 (und): Uninformative. This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made. ⚠ Recombination inside the ROI or within 250,000 bp of it, at 30,550,000. QC at the ROI: not counted (the embryo is not recorded as a child of the couple).',
       );
       expect(pgt).toHaveTextContent('E3 (female): Unaffected. Inherited at the ROI: M2 and P1 (29,000,000–32,000,000).');
-      expect(pgt).toHaveTextContent('an embryo: Not assessed.');
       expect(pgt).toHaveTextContent(
         'The members’ roles and statuses as the analysis read them: E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier).',
       );
@@ -2638,31 +2691,6 @@ describe('FamilyReportPage', () => {
       print.mockRestore();
     });
 
-    // A phase correction the record holds but this view cannot read is said where its
-    // warning stands, rather than the warning being left out.
-    it('says where the phase-correction warning stands that the record holds a correction it cannot read', async () => {
-      const [correction] = SIGNED_PGT_ANALYSIS.phase_corrections;
-      mockSignedCase({
-        snapshot: {
-          ...SIGNED_SNAPSHOT,
-          ...SIGNED_ANALYSIS,
-          sample_qc: PGT_SAMPLE_QC,
-          pgt_analysis: { ...SIGNED_PGT_ANALYSIS, phase_corrections: [{ ...correction, chr: null }] },
-        },
-      });
-      renderPage();
-
-      const pgt = await pgtSection();
-      const warning = within(pgt).getByText(/phase correction the record holds/);
-      expect(warning).toHaveAttribute('role', 'note');
-      expect(warning).toHaveTextContent(
-        '⚠ A phase correction the record holds cannot be read here; the downloaded record holds it as stored. This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.',
-      );
-      expect(pgt).not.toHaveTextContent('Phase corrected:');
-      // Said with the warning, not again as a part of the section that cannot be read.
-      expect(pgt).not.toHaveTextContent('Part of the PGT embryo results cannot be read here');
-    });
-
     // Blocks built for another pedigree or other sexes call no embryo, and the record says why.
     it('says the embryos were not called from blocks built for another pedigree', async () => {
       const outdated = {
@@ -2670,9 +2698,16 @@ describe('FamilyReportPage', () => {
         disease_haplotype_resolved: false,
         disease_haplotypes: [],
         phase_corrections: [],
-        embryos: SIGNED_PGT_ANALYSIS.embryos
-          .filter((embryo) => typeof embryo === 'object' && embryo !== null && 'call' in embryo)
-          .map((embryo) => ({ sample: (embryo as { sample: string }).sample, sex: null, call: 'uninformative' })),
+        embryos: SIGNED_PGT_ANALYSIS.embryos.map((embryo) => ({
+          ...embryo,
+          sex: null,
+          call: 'uninformative' as const,
+          inherited: [],
+          recombinations: [],
+          qc: null,
+          qc_verdict: null,
+          mixed_homologs: [],
+        })),
         inputs: { ...SIGNED_PGT_ANALYSIS.inputs, blocks_outdated: true },
       };
       mockSignedCase({
@@ -2733,7 +2768,7 @@ describe('FamilyReportPage', () => {
             disease_haplotype_resolved: false,
             disease_haplotypes: [],
             phase_corrections: [],
-            embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, sex_dependent: null, inherited: [], recombinations: [], qc: null }],
+            embryos: [{ sample: 'E1', sex: 'female', call: null, roi_not_covered: false, sex_dependent: null, inherited: [], recombinations: [], qc: null, qc_verdict: null, mixed_homologs: [] }],
           },
         },
       });
@@ -2788,18 +2823,6 @@ describe('FamilyReportPage', () => {
       print.mockRestore();
     });
 
-    it('says when a record holds the small-variant drift check but not the SV/CNV one', async () => {
-      const withoutStructuralDrift: Record<string, unknown> = { ...SIGNED_SNAPSHOT };
-      delete withoutStructuralDrift.structural_drift;
-      mockSignedCase({ snapshot: withoutStructuralDrift });
-      renderPage();
-
-      await signedRecordCard();
-      expect(
-        screen.getByText(/The signed record holds no drift check of the structural-variant and CNV classifications/),
-      ).toBeInTheDocument();
-    });
-
     it('shows the Sample QC verdict as signed: a check not run counts as a warning', async () => {
       const noChrX = 'No chrX genotypes available for sex inference.';
       const note =
@@ -2811,7 +2834,7 @@ describe('FamilyReportPage', () => {
           sample_qc: {
             ...SIGNED_SNAPSHOT.sample_qc,
             overall_status: 'warn',
-            sex_checks: [{ sample_id: 'PROBAND', status: 'skip', message: noChrX }],
+            sex_checks: [{ ...SIGNED_SNAPSHOT.sample_qc.sex_checks[0], status: 'skip', message: noChrX }],
             notes: [note],
           },
         },
@@ -2823,37 +2846,21 @@ describe('FamilyReportPage', () => {
       expect(within(checks).getByText(note)).toBeInTheDocument();
     });
 
-    it('says what a record that does not hold a section lacks', async () => {
-      const sparse = {
-        family_id: 'F1',
-        assembly: 'GRCh38',
-        modules: [{ key: 'clinvar', label: 'ClinVar', version: '2025-01' }],
-        reported_variants: SIGNED_SNAPSHOT.reported_variants,
-      };
-      mockSignedCase({
-        versions: [{ ...SIGNED_ENTRY, software_version: null, git_sha: null, qc_status: null }],
-        snapshot: sparse,
-      });
-      const { container } = renderPage();
-
-      const card = await signedRecordCard();
-      expect(card).toHaveTextContent('Signed with not in the signed record');
-      // A section the record does not hold reads as not in the record, never as "none".
-      expect(screen.getByText(/no list of reported structural variants/)).toHaveTextContent(
-        'Signed version 2 records 1 reported small variant and no list of reported structural variants in family F1.',
-      );
-      const checks = screen.getByRole('heading', { name: 'Checks at sign-out' }).closest('section')!;
-      // Sample QC, sequencing QC, the calls without a review, the package folder and the import.
-      expect(within(checks).getAllByText('Not in the signed record.')).toHaveLength(5);
-      expect(
-        screen.getByText('Not in the signed record: the reviews of repeat loci and Paraphase regions.'),
-      ).toBeInTheDocument();
-      const drift = screen.getByRole('heading', { name: 'Evidence drift at sign-out' }).closest('section')!;
-      expect(drift).toHaveTextContent('Not in the signed record.');
-      expect(container.querySelector('footer')).toHaveTextContent('Signed with: not in the signed record');
-    });
-
     it('shows the reported repeat and Paraphase reviews, their drift and the calls without a review', async () => {
+      const [HTT] = SIGNED_REPEAT_EXPANSIONS.loci;
+      // A member's GBA result as a review froze it: its key copy number, or none.
+      const gbaSample = (sample: string, status: string, value?: number | null) => ({
+        sample,
+        status,
+        copy_number_signal: false,
+        total_cn: null,
+        gene_cn: null,
+        highest_total_cn: null,
+        sample_sex: null,
+        copy_number: value === undefined ? [] : [{ key: 'gba_cn', label: 'GBA CN', value }],
+        fusion_count: null,
+        allele_reading: null,
+      });
       mockSignedCase({
         snapshot: {
           ...SIGNED_SNAPSHOT,
@@ -2870,11 +2877,16 @@ describe('FamilyReportPage', () => {
               evidence_snapshot: {
                 captured_at: '2026-06-24T10:00:00+00:00',
                 evidence: {
-                  locus_id: 'HD_HTT',
-                  gene: 'HTT',
-                  disease: 'Huntington disease',
-                  status: 'pathogenic',
-                  calls: [{ sample: 'PROBAND', status: 'pathogenic', alleles: [{ repeat_count: 17 }, { repeat_count: 42 }] }],
+                  ...HTT,
+                  calls: [
+                    {
+                      ...HTT.calls[0],
+                      alleles: [
+                        { ...HTT.calls[0].alleles[0], repeat_count: 17, trgt_repeat_count: 17 },
+                        { ...HTT.calls[0].alleles[1], repeat_count: 42, trgt_repeat_count: 42 },
+                      ],
+                    },
+                  ],
                 },
               },
               drift: { status: 'changed', changes: ['PROBAND: 42 → 44'] },
@@ -2886,17 +2898,26 @@ describe('FamilyReportPage', () => {
             {
               key: 'GBA',
               classification: 'carrier',
+              classification_label: 'Carrier',
               tags: ['report'],
               reported: true,
               note: 'One functional GBA copy.',
+              reviewed_by: 'analyst',
+              reviewed_at: '2026-06-24T10:00:00+00:00',
               evidence_snapshot: {
+                captured_at: '2026-06-24T10:00:00+00:00',
                 evidence: {
                   gene: 'GBA',
+                  region_id: 'gba',
                   region: 'GBA/GBAP1',
+                  medically_relevant: true,
+                  status_rule: null,
+                  allele_rule: null,
+                  expected_copy_number: null,
                   samples: [
-                    { sample: 'PROBAND', status: 'carrier', copy_number: [{ key: 'gba_cn', label: 'GBA CN', value: 1 }] },
-                    { sample: 'MOTHER', status: 'no_call', copy_number: [{ key: 'gba_cn', label: 'GBA CN', value: null }] },
-                    { sample: 'FATHER', status: 'normal' },
+                    gbaSample('PROBAND', 'carrier', 1),
+                    gbaSample('MOTHER', 'no_call', null),
+                    gbaSample('FATHER', 'normal'),
                   ],
                 },
               },
@@ -2905,7 +2926,7 @@ describe('FamilyReportPage', () => {
           ],
           finding_review_drift: { checked: 1, drifted_count: 1, drifted: [] },
           unreviewed_findings: [
-            { kind: 'paraphase', key: 'smn1', gene: 'SMN1/SMN2', samples: [{ sample: 'PROBAND', status: 'carrier' }] },
+            { kind: 'paraphase', key: 'smn1', gene: 'SMN1/SMN2', status: 'carrier', samples: [{ sample: 'PROBAND', status: 'carrier', near_boundary: false }] },
           ],
           acknowledged_drift: true,
           drift_acknowledgement_reason: 'Re-reviewed with the lab.',
@@ -2968,6 +2989,21 @@ describe('FamilyReportPage', () => {
     });
 
     it('counts and lists the SV/CNV classifications whose evidence had moved at sign-out', async () => {
+      const evidence: SnapshotStructuralEvidence = {
+        source: 'needlr',
+        sv_type: 'DEL',
+        chrom: '18',
+        start: 100,
+        end: 400,
+        sv_len: 300,
+        remote_chrom: null,
+        remote_start: null,
+        gene_symbols: [],
+        gene_count: 0,
+        pli: null,
+        inheritance: null,
+        annotation_hash: 'h',
+      };
       mockSignedCase({
         versions: [{ ...SIGNED_ENTRY, drift_acknowledged: true, drift_acknowledgement_reason: 'SV re-reviewed' }],
         snapshot: {
@@ -2978,11 +3014,14 @@ describe('FamilyReportPage', () => {
             drifted: [
               {
                 variant_id: 'sv-18-del',
+                classification: null,
+                cnv_class: null,
                 status: 'drifted',
                 classified_by: 'bob',
+                classified_at: null,
                 changed: ['pli'],
-                evidence_from: { chrom: '18', start: 100, end: 400, pli: 0.99 },
-                evidence_to: { chrom: '18', start: 100, end: 400, pli: 0.41 },
+                evidence_from: { ...evidence, pli: 0.99 },
+                evidence_to: { ...evidence, pli: 0.41 },
               },
             ],
           },
@@ -3048,6 +3087,12 @@ describe('FamilyReportPage', () => {
                 evidence_from: { revel: 0.412 },
                 evidence_to: { revel: 0.951 },
                 classified_by: 'alice',
+                acmg_class: 'acmg_class_4',
+                classified_at: null,
+                annotation_version_from: null,
+                annotation_version_to: null,
+                clinvar_coga_from: null,
+                clinvar_coga_to: null,
               },
             ],
           },
@@ -3103,6 +3148,12 @@ describe('FamilyReportPage', () => {
                 evidence_from: { gene_missense_z: 2.95 },
                 evidence_to: { gene_missense_z: 3.52 },
                 classified_by: 'alice',
+                acmg_class: 'acmg_class_4',
+                classified_at: null,
+                annotation_version_from: null,
+                annotation_version_to: null,
+                clinvar_coga_from: null,
+                clinvar_coga_to: null,
               },
             ],
           },
@@ -3148,6 +3199,12 @@ describe('FamilyReportPage', () => {
                 evidence_from: { gene_missense_z: 4.2, gene_missense_z_source: 'vcf' },
                 evidence_to: { gene_missense_z: 3.52, gene_missense_z_source: 'gene_profile' },
                 classified_by: 'alice',
+                acmg_class: 'acmg_class_4',
+                classified_at: null,
+                annotation_version_from: null,
+                annotation_version_to: null,
+                clinvar_coga_from: null,
+                clinvar_coga_to: null,
               },
             ],
           },
@@ -3168,7 +3225,7 @@ describe('FamilyReportPage', () => {
     });
 
     it('lists a ClinVar review status that had moved apart, as noted and not counted', async () => {
-      const coga = (reviewStatus: string, stars: number, release: string) => ({
+      const coga = (reviewStatus: string, stars: number, release: string): ClinvarCogaOut => ({
         alt: 'G',
         status: 'in_release',
         release,
@@ -3193,6 +3250,12 @@ describe('FamilyReportPage', () => {
                 clinvar_coga_to: [coga('reviewed by expert panel', 3, '2026-06-22')],
                 changed: [],
                 classified_by: 'alice',
+                acmg_class: 'acmg_class_4',
+                classified_at: null,
+                annotation_version_from: null,
+                annotation_version_to: null,
+                evidence_from: null,
+                evidence_to: null,
               },
             ],
           },
@@ -3237,6 +3300,12 @@ describe('FamilyReportPage', () => {
                 clinvar_coga_to: [clinvarIn('Likely_pathogenic', '2026-06-22')],
                 changed: ['clinvar_coga'],
                 classified_by: 'alice',
+                acmg_class: 'acmg_class_4',
+                classified_at: null,
+                annotation_version_from: null,
+                annotation_version_to: null,
+                evidence_from: null,
+                evidence_to: null,
               },
             ],
           },
@@ -3336,6 +3405,8 @@ describe('FamilyReportPage', () => {
           reported_variants: [
             {
               variant_id: '1-3001-A-G',
+              classification: null,
+              class_shown: null,
               acmg_class: null,
               acmg: null,
               tags: [],
@@ -4191,7 +4262,8 @@ describe('FamilyReportPage', () => {
   });
 
   describe('when the family’s package folder changed after its import', () => {
-    const CHANGE = {
+    const CHANGE: SnapshotPackageSourceChange = {
+      analysis_type: 'unspecified',
       delivery_id: 'd1',
       folder: 'F1',
       imported_fingerprint: 'a'.repeat(64),
@@ -4208,7 +4280,7 @@ describe('FamilyReportPage', () => {
       found_at_sign_out: false,
       archived: null,
     };
-    const ARCHIVED = {
+    const ARCHIVED: SnapshotPackageSourceChange = {
       ...CHANGE,
       kind: 'gone',
       fingerprint: null,
@@ -4241,7 +4313,7 @@ describe('FamilyReportPage', () => {
     };
     const REASON = 'The CRAM was re-aligned from the same reads; no reported variant rests on it.';
 
-    function mockChangedFamily(change: Record<string, unknown> = CHANGE) {
+    function mockChangedFamily(change: Record<string, unknown> = { ...CHANGE }) {
       mockUnsignedFamily();
       const base = apiMock.get.getMockImplementation()!;
       apiMock.get.mockImplementation((url: string, config?: unknown) =>
@@ -4324,7 +4396,7 @@ describe('FamilyReportPage', () => {
     });
 
     it('says on the report that an archived folder’s source files are no longer available, without a warning', async () => {
-      mockChangedFamily(ARCHIVED);
+      mockChangedFamily({ ...ARCHIVED });
       renderPage();
 
       const notice = (await screen.findByText(/Source files archived\./)).closest('[role="status"]');
@@ -4658,6 +4730,7 @@ describe('FamilyReportPage', () => {
         analysis_type: 'unspecified',
         datasets: ['apcad', 'haplotypes', 'qdnaseq'],
         finished_datasets: ['apcad', 'qdnaseq'],
+        whole_family: false,
       },
     };
 
@@ -4893,6 +4966,7 @@ describe('FamilyReportPage', () => {
         analysis_type: null,
         datasets: ['sv_sniffles'],
         finished_datasets: [],
+        whole_family: false,
       },
       [DELETION_KEY]: {
         job_id: null,
@@ -4900,6 +4974,7 @@ describe('FamilyReportPage', () => {
         analysis_type: null,
         datasets: ['cnv', 'sv_needlr'],
         finished_datasets: [],
+        whole_family: false,
       },
     };
 
@@ -4987,26 +5062,6 @@ describe('FamilyReportPage', () => {
       expect(
         screen.queryByRole('dialog', { name: /Incomplete import acknowledgement required/i }),
       ).not.toBeInTheDocument();
-    });
-
-    it('says so on the signed record when its import marks are not in the shape CoGA writes', async () => {
-      mockSignedCase({
-        versions: [{ ...SIGNED_ENTRY, import_incomplete_acknowledged: true, import_incomplete_acknowledgement_reason: REASON }],
-        snapshot: {
-          ...SIGNED_SNAPSHOT,
-          import_unfinished: { [STOPPED_JOB_ID]: { ...UNFINISHED[STOPPED_JOB_ID], at: null } },
-          acknowledged_import_incomplete: true,
-          import_incomplete_acknowledgement_reason: REASON,
-        },
-      });
-      renderPage();
-
-      await signedRecordCard();
-      const checks = screen.getByRole('heading', { name: 'Checks at sign-out' }).closest('section')!;
-      expect(checks).toHaveTextContent(
-        `The record’s import marks are not in the shape CoGA writes, so what the family’s data lacked cannot be shown. Signed out over it, with the reason: ${REASON}`,
-      );
-      expect(checks).not.toHaveTextContent('imported completely');
     });
 
     it('names a change in unfinished imports since sign-out', async () => {

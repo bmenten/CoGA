@@ -3,8 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
-import type { ApiReportSignoutCheck, ApiReportSignoutList } from '../../lib/apiTypes';
-import type { ReportSignoutSummary } from '../../lib/apiSchema.generated';
+import type { ReportSignoutCheckOut, ReportSignoutListOut, ReportSignoutSummary } from '../../lib/apiSchema.generated';
 
 /** A failed request in words a reviewer reads: the server's detail, else what failed and why. */
 export const apiErrorMessage = (error: unknown, fallback: string): string => {
@@ -18,11 +17,11 @@ export const apiErrorMessage = (error: unknown, fallback: string): string => {
 
 /** The family's signed versions, newest first. The live and the signed report share it. */
 export const useReportSignouts = (familyId: string | undefined) =>
-  useQuery<ApiReportSignoutList>({
+  useQuery<ReportSignoutListOut>({
     queryKey: ['family', familyId, 'report-signouts'],
     enabled: Boolean(familyId),
     queryFn: async () =>
-      (await api.get(apiPath`/families/${familyId}/report/sign-outs`)).data as ApiReportSignoutList,
+      (await api.get(apiPath`/families/${familyId}/report/sign-outs`)).data as ReportSignoutListOut,
   });
 
 /**
@@ -34,7 +33,7 @@ export const useReportSignouts = (familyId: string | undefined) =>
  * the version that supersedes it, or itself.
  */
 export const latestSignoutOf = (
-  list: ApiReportSignoutList | undefined,
+  list: ReportSignoutListOut | undefined,
   analysisType: string | null,
 ): ReportSignoutSummary | null =>
   (list?.latest_per_analysis ?? []).find((entry) => entry.analysis_type === analysisType) ?? null;
@@ -59,7 +58,7 @@ export const reportSignoutCheckQuery = (
   refetchOnMount: 'always' as const,
   queryFn: async () =>
     (await api.get(apiPath`/families/${familyId}/report/sign-out-check${analysisQuery(analysisType)}`))
-      .data as ApiReportSignoutCheck,
+      .data as ReportSignoutCheckOut,
 });
 
 /** The check of `reportSignoutCheckQuery`, for one analysis. */
@@ -67,7 +66,7 @@ export const useReportSignoutCheck = (
   familyId: string | undefined,
   version: number | null,
   analysisType: string | null = null,
-) => useQuery<ApiReportSignoutCheck>(reportSignoutCheckQuery(familyId, version, analysisType));
+) => useQuery<ReportSignoutCheckOut>(reportSignoutCheckQuery(familyId, version, analysisType));
 
 /** Saves a signed version's record, exactly as the server serves it, as a JSON file. */
 export const useSignedVersionDownload = (familyId: string) => {

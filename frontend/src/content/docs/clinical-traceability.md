@@ -259,8 +259,7 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
 
 A signed version can never change; any later tampering would show as a fingerprint mismatch. A part
 that could not be read while the version was frozen is recorded as not captured, never as empty (see
-*What a signed version could not capture*). A part of a section this page cannot read is said too
-(*Part of … cannot be read here*), never shown as empty: the downloaded record holds it as stored.
+*What a signed version could not capture*).
 
 A monogenic NIPT family can also be signed out from the NIPT report (**Sign out NIPT analysis**): the
 same sign-out, with the same checks and report code. What is frozen does not depend on where you sign
@@ -576,8 +575,6 @@ The record does not hold the rest of what the live report shows: the population 
 silico predictions, the segregation and the family's members, the gene description, conditions and
 panels, the phenotype match, the audit trail and the pipeline settings. The page says so, once for the
 report and on each variant, and never fills them in from current data.
-
-A part the record does not hold is marked *Not in the signed record*, never shown as empty.
 
 **Print signed version N** prints this view. The printout starts with a notice when the version is not
 the latest, intact record:

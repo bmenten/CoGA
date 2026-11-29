@@ -1,4 +1,5 @@
 import React from 'react';
+import type { SnapshotImportIncomplete, SnapshotUnfinishedImport } from '../lib/apiSchema.generated';
 import { analysisLabel, pregnancyOf, separatelySignedAnalyses } from '../lib/familyAnalyses';
 import { joinWithAnd } from '../lib/format';
 
@@ -111,6 +112,33 @@ const sameNames = (a: string[], b: string[]): boolean => {
 };
 
 /**
+ * The flag as every writer of it holds it (`SnapshotImportIncomplete`: the family's metadata, a
+ * sign-out refusal and a signed record freeze the same keys), read for the pages.
+ */
+export const importIncompleteMarks = (flag: SnapshotImportIncomplete): FamilyImportIncomplete => {
+  const failedJobs: Record<string, string> = {};
+  const listedWithoutJob: string[] = [];
+  flag.failed_datasets.forEach((name) => {
+    const job = flag.failed_jobs[name];
+    // Listed with no job: it failed outside one, so the flag's job, another failure's,
+    // does not hold its error.
+    if (job === null) listedWithoutJob.push(name);
+    else failedJobs[name] = job;
+  });
+  return {
+    at: flag.at,
+    failedDatasets: flag.failed_datasets,
+    importedDatasets: flag.imported_datasets,
+    jobId: flag.job_id,
+    failedJobs,
+    // Named only beside a failure a job records: with no job beside them, no job is named
+    // that could be taken for theirs.
+    withoutJob: Object.keys(failedJobs).length ? listedWithoutJob : [],
+    failedAnalysisTypes: flag.failed_analysis_types,
+  };
+};
+
+/**
  * The family's `import_incomplete` flag, or null when it has none (the key absent, or null as
  * a sign-out freezes no flag).
  *
@@ -129,46 +157,27 @@ export const importIncompleteFromMetadata = (metadata: unknown): FamilyImportInc
   const flag = (metadata as Record<string, unknown>).import_incomplete;
   if (flag === undefined || flag === null) return null;
   if (isRecord(flag)) {
-    const {
-      at,
-      failed_datasets: failed,
-      imported_datasets: imported,
-      job_id: jobId,
-      failed_jobs: jobs,
-      failed_analysis_types: analyses,
-    } = flag;
+    const { at, failed_datasets, imported_datasets, job_id, failed_jobs, failed_analysis_types } = flag;
     if (
       typeof at === 'string' &&
-      isNameList(failed) &&
-      isNameList(imported) &&
-      isJob(jobId) &&
-      isRecord(jobs) &&
-      sameNames(Object.keys(jobs), failed) &&
-      Object.values(jobs).every(isJob) &&
-      isRecord(analyses) &&
-      sameNames(Object.keys(analyses), failed) &&
-      Object.values(analyses).every(isAnalysisList)
+      isNameList(failed_datasets) &&
+      isNameList(imported_datasets) &&
+      isJob(job_id) &&
+      isRecord(failed_jobs) &&
+      sameNames(Object.keys(failed_jobs), failed_datasets) &&
+      Object.values(failed_jobs).every(isJob) &&
+      isRecord(failed_analysis_types) &&
+      sameNames(Object.keys(failed_analysis_types), failed_datasets) &&
+      Object.values(failed_analysis_types).every(isAnalysisList)
     ) {
-      const failedJobs: Record<string, string> = {};
-      const listedWithoutJob: string[] = [];
-      failed.forEach((name) => {
-        const job = jobs[name] as string | null;
-        // Listed with no job: it failed outside one, so the flag's job, another failure's,
-        // does not hold its error.
-        if (job === null) listedWithoutJob.push(name);
-        else failedJobs[name] = job;
-      });
-      return {
+      return importIncompleteMarks({
         at,
-        failedDatasets: failed,
-        importedDatasets: imported,
-        jobId,
-        failedJobs,
-        // Named only beside a failure a job records: with no job beside them, no job is named
-        // that could be taken for theirs.
-        withoutJob: Object.keys(failedJobs).length ? listedWithoutJob : [],
-        failedAnalysisTypes: analyses as Record<string, (string | null)[]>,
-      };
+        failed_datasets,
+        imported_datasets,
+        job_id,
+        failed_jobs: failed_jobs as Record<string, string | null>,
+        failed_analysis_types: failed_analysis_types as Record<string, (string | null)[]>,
+      });
     }
   }
   throw new ImportMarkShapeError('import_incomplete flag');
@@ -232,6 +241,26 @@ export const WRITER_LABELS: Record<Exclude<UnfinishedWriter, 'import'>, string> 
 };
 
 /**
+ * The entries as every writer of them holds them (`SnapshotUnfinishedImport`, by key: the
+ * family's metadata, a sign-out refusal and a signed record freeze the same keys), oldest first.
+ */
+export const importUnfinishedMarks = (map: Record<string, SnapshotUnfinishedImport>): FamilyImportUnfinished[] =>
+  Object.entries(map)
+    .map(
+      ([key, entry]): FamilyImportUnfinished => ({
+        key,
+        jobId: entry.job_id,
+        at: entry.at,
+        analysisType: entry.analysis_type,
+        datasets: entry.datasets,
+        finishedDatasets: entry.finished_datasets,
+        // An upload's or a deletion's mark lists its items the same way, but is no restore.
+        wholeFamily: unfinishedWriter(key) === 'import' && entry.whole_family,
+      }),
+    )
+    .sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
+
+/**
  * The family's `import_unfinished` entries, oldest first; empty when there are none.
  *
  * A package import records its entry before it writes anything of the family and removes it
@@ -243,11 +272,11 @@ export const WRITER_LABELS: Record<Exclude<UnfinishedWriter, 'import'>, string> 
  * a mark goes once an upload or an import with overwrite has brought it again.
  *
  * None when the map is absent or null. The sign-out's refusal and the signed record freeze each
- * entry's job, `at`, analysis, datasets and finished datasets, and `whole_family: true` for a
- * restore's, and are read here too: a sign-out of one of the family's analyses freezes only the
- * entries of that analysis and of none, and every restore's. This reads those keys, each in the
- * shape it is written, and `whole_family` as the restore's list (or `true`, frozen); it does not
- * read the entries' scopes or items. Throws {@link ImportMarkShapeError} for a map or an entry in
+ * entry's job, `at`, analysis, datasets and finished datasets, and `whole_family` as whether the
+ * entry is a restore's, and are read here too: a sign-out of one of the family's analyses freezes
+ * only the entries of that analysis and of none, and every restore's. This reads those keys, each
+ * in the shape it is written, and `whole_family` as the restore's list (or the frozen boolean); it
+ * does not read the entries' scopes or items. Throws {@link ImportMarkShapeError} for a map or an entry in
  * any other shape.
  */
 export const importUnfinishedFromMetadata = (metadata: unknown): FamilyImportUnfinished[] => {
@@ -255,41 +284,26 @@ export const importUnfinishedFromMetadata = (metadata: unknown): FamilyImportUnf
   const map = (metadata as Record<string, unknown>).import_unfinished;
   if (map === undefined || map === null) return [];
   if (!isRecord(map)) throw new ImportMarkShapeError('import_unfinished map');
-  return Object.entries(map)
-    .map(([key, entry]): FamilyImportUnfinished => {
-      if (isRecord(entry)) {
-        const {
-          job_id: jobId,
-          at,
-          analysis_type: analysisType,
-          datasets,
-          finished_datasets: finished,
-          whole_family: whole,
-        } = entry;
-        if (
-          isJob(jobId) &&
-          typeof at === 'string' &&
-          'analysis_type' in entry &&
-          isAnalysis(analysisType) &&
-          isNameList(datasets) &&
-          isNameList(finished) &&
-          (whole === undefined || whole === true || Array.isArray(whole))
-        ) {
-          return {
-            key,
-            jobId,
-            at,
-            analysisType,
-            datasets,
-            finishedDatasets: finished,
-            // An upload's or a deletion's mark lists its items the same way, but is no restore.
-            wholeFamily: unfinishedWriter(key) === 'import' && whole !== undefined,
-          };
-        }
+  const entries = Object.entries(map).map(([key, entry]): [string, SnapshotUnfinishedImport] => {
+    if (isRecord(entry)) {
+      const { job_id, at, analysis_type, datasets, finished_datasets, whole_family } = entry;
+      if (
+        isJob(job_id) &&
+        typeof at === 'string' &&
+        'analysis_type' in entry &&
+        isAnalysis(analysis_type) &&
+        isNameList(datasets) &&
+        isNameList(finished_datasets) &&
+        (whole_family === undefined || typeof whole_family === 'boolean' || Array.isArray(whole_family))
+      ) {
+        // The family's metadata lists a restore's datasets under `whole_family`; a refusal and a
+        // record freeze whether the entry is a restore's.
+        return [key, { job_id, at, analysis_type, datasets, finished_datasets, whole_family: whole_family === true || Array.isArray(whole_family) }];
       }
-      throw new ImportMarkShapeError('import_unfinished entry');
-    })
-    .sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
+    }
+    throw new ImportMarkShapeError('import_unfinished entry');
+  });
+  return importUnfinishedMarks(Object.fromEntries(entries));
 };
 
 /** A family's two import marks, read. */

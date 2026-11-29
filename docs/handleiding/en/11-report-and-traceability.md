@@ -351,7 +351,7 @@ The nine from `variant_descriptions` to `package_intake` are read by `signed_rec
 - The signed view shows the notes under *Coverage tracks not read as depth*, with what the check ran for (*The coverage check ran without a gene or panel, over the family’s region of interest …*).
 - The check compares the whole section, the notes (also when `null`) included. A track that has been loaded, declared or deleted since, or a changed ROI, which change the notes or the region, counts as a change.
 
-**Adding a section** takes four pieces: a builder in `signed_record_sections.py` (deterministic, JSON-safe, in `RECORD_SECTIONS` and `build_record_sections`); the reading in `signedReportRecord.ts` (`parseRecordSection`) with a label in `REPORT_SECTION_LABELS`; the display in `SignedFamilyReport.tsx` (`RecordSectionBlock`); and the description in `docs/clinical-traceability.md`. Without the second and the third piece, the section is missing from the signed view without a trace.
+**Adding a section** takes four pieces: a builder in `signed_record_sections.py` (deterministic, JSON-safe, in `RECORD_SECTIONS` and `build_record_sections`); the reading in `signedReportRecord.ts` (`recordSection`, through the generated type) with a label in `REPORT_SECTION_LABELS`; the display in `SignedFamilyReport.tsx` (`RecordSectionBlock`); and the description in `docs/clinical-traceability.md`. Without the second and the third piece, the section is missing from the signed view without a trace.
 
 At sign-out the version, the time, the signer and the acknowledgements with their reasons are added. That binds the snapshot to **three version axes**:
 
@@ -420,7 +420,7 @@ Only the signed version is the signed report. The report page has two views:
 
 In addition:
 
-- The signed version says what the snapshot does not contain, for the report and per variant: the population frequencies and in-silico predictions, the segregation, the gene and phenotype context, the audit trail and the pipeline settings. It never fills these in with current data. A section that could not be read at sign-out, or that the page cannot read, appears as *Not captured*, with the reason, never as empty. If the page cannot read a list in a section (a value that is not a list, or an element that is not of its kind), it leaves it out and the section says so (*Part of … cannot be read here*; `parseRecordSection` in `signedReportRecord.ts`).
+- The signed version says what the snapshot does not contain, for the report and per variant: the population frequencies and in-silico predictions, the segregation, the gene and phenotype context, the audit trail and the pipeline settings. It never fills these in with current data. A section that could not be read at sign-out appears as *Not captured*, with the reason, never as empty.
 - The print button prints the signed version. At the top of the printout there is a notice for a record that no longer matches its content hash, for a version that a later one has superseded, and for a version that is not established to be the latest.
 - A check (`GET /families/{id}/report/sign-out-check`) builds the snapshot of an analysis as it would be frozen now, and compares it section by section, each section as a whole, with that analysis's latest signed version. That way the live report says whether it still matches, which parts changed, or that the check could not run. On the latest signed version the same check says, on screen only, whether the family's data have changed since.
 - The frozen record itself can be downloaded as JSON in both views.
