@@ -433,7 +433,7 @@ def test_a_variant_without_annotation_freezes_every_value_as_none() -> None:
     assert set(snap["frequencies"].values()) == {None}
     assert set(snap["in_silico"].values()) == {None}
     # Without a consequence it is no missense variant: PP2 reads no missense Z for it.
-    assert "gene_constraint" not in snap
+    assert snap["gene_constraint"] is None
 
 
 def test_a_callset_annotated_with_other_gnomad_datasets_reads_as_drift_naming_them() -> None:
@@ -697,7 +697,7 @@ def test_the_snapshot_freezes_the_primary_transcripts_consequence_and_the_genes_
         "lof_flags": None,
         "nmd": None,
     }
-    assert "gene_constraint" not in lof
+    assert lof["gene_constraint"] is None
     # A missense variant's missense Z is frozen also without a value, and then without a source.
     assert _freeze(_annotated("123", _MANE))["gene_constraint"] == {
         "gene_missense_z": None,
@@ -805,7 +805,7 @@ def test_a_save_freezes_the_missense_z_its_genes_profile_holds() -> None:
     # profile is not asked for, and no missense Z is frozen.
     nothing = _GeneProfiles([_profile("GENE1", "ENSG00000000001", 3.52, when=_WHEN)])
     for record in (_annotated("h1", _LOF), _record("h1")):
-        assert "gene_constraint" not in _frozen(nothing, record)
+        assert _frozen(nothing, record)["gene_constraint"] is None
     assert nothing.gene_queries == []
 
 
@@ -862,7 +862,7 @@ def test_a_gene_profile_refresh_is_drift_for_a_missense_variant_and_not_for_a_st
     moved = cds._diff(missense, _now(_annotated("h1", _MANE), gene_missense_z=3.52))
     assert (moved["status"], moved["changed"]) == ("drifted", ["gene_missense_z"])
     stop_gained = _stored(_freeze(_annotated("h1", _LOF), gene_missense_z=2.95))
-    assert "gene_constraint" not in stop_gained
+    assert stop_gained["gene_constraint"] is None
     unmoved = cds._diff(stop_gained, _now(_annotated("h1", _LOF), gene_missense_z=3.52))
     assert (unmoved["status"], unmoved["changed"]) == ("current", [])
     assert "gene_missense_z" not in unmoved["evidence_from"] and "gene_missense_z" not in unmoved["evidence_to"]
@@ -1096,7 +1096,7 @@ def test_the_snapshot_freezes_the_missense_z_pp2_reads_with_where_it_came_from()
         "gene_missense_z_source": None,
     }
     # A stop gained freezes neither: PP2 reads no missense Z for it, from either.
-    assert "gene_constraint" not in _freeze(_vcf_z("h1", (_LOF, "4.2")), gene_missense_z=3.52)
+    assert _freeze(_vcf_z("h1", (_LOF, "4.2")), gene_missense_z=3.52)["gene_constraint"] is None
 
 
 def test_the_frozen_vcf_missense_z_is_the_one_the_acmg_dialog_reads() -> None:

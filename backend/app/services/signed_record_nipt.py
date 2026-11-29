@@ -33,7 +33,7 @@ backend (``nipt_service``, ``nipt_quality_checks``), not by the browser:
 The Sample QC's NIPT checks (paternity, fetal sex from the paternal X, the category
 distribution, the parents' sex) and their notes are in the record's ``sample_qc``, read from
 the same run of the analysis as this section (``nipt_service.SharedNiptAnalysis``). A family
-that is no monogenic NIPT family holds no ``nipt`` key, so its record is as it was. A NIPT
+that is no monogenic NIPT family holds ``nipt`` null. A NIPT
 quality check that failed gates the sign-out like a failed Sample QC check
 (``nipt_signout_concerns``).
 

@@ -447,7 +447,8 @@ def test_the_drift_check_reports_each_sv_classification_whose_evidence_moved(mon
     assert by_id["sv-unreadable"]["status"] == "unknown"
     item = by_id["sv-genes"]
     assert (item["classification"], item["cnv_class"]) == ("Pathogenic - class 5", "cnv_class_5")
-    assert (item["classified_by"], item["classified_at"]) == ("alice", _WHEN)
+    # The time the classification was made, as the record stores every time: ISO 8601 text.
+    assert (item["classified_by"], item["classified_at"]) == ("alice", _WHEN.isoformat())
     # Each SV is read as the family's data holds it now, in the row of the caller its
     # evidence was frozen from; the unreadable snapshot names none.
     assert sorted(looked_up) == [

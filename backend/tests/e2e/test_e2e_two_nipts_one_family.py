@@ -404,7 +404,7 @@ def test_the_conventional_nipt_s_record_holds_its_own_data_only(run) -> None:
     _father, plasma, _fetus = run["members"]
     assert snapshot["analysis_type"] == CNIPT
     assert [sample["sample_id"] for sample in snapshot["cnipt"]["samples"]] == [plasma]
-    assert "nipt" not in snapshot
+    assert snapshot["nipt"] is None
     assert {track["source"] for track in snapshot["coverage_tracks"]["tracks"]} == {CCNV}
     assert snapshot["sample_qc"]["application"] == "cnipt"
     assert snapshot["reported_variants"] == []
@@ -425,7 +425,7 @@ def test_the_monogenic_nipt_s_record_holds_its_variant_and_no_conventional_nipt_
     snapshot = _snapshot(run, "mnipt")
     assert snapshot["analysis_type"] == MNIPT
     assert [entry["variant_id"] for entry in snapshot["reported_variants"]] == [VARIANT]
-    assert "cnipt" not in snapshot and "nipt" in snapshot
+    assert snapshot["cnipt"] is None and snapshot["nipt"] is not None
     assert CCNV not in {track["source"] for track in snapshot["coverage_tracks"]["tracks"]}
     assert snapshot["sample_qc"]["application"] == "nipt"
     check = run["signouts"]["mnipt_check"]

@@ -96,7 +96,7 @@ Those values, by group:
   (`gnomad_mt_af_hom`, `gnomad_mt_af_het`, `helix_af_hom`, `helix_af_het`).
 - `in_silico`: CADD (`cadd_phred`), REVEL, SpliceAI (`spliceai_max`), SIFT, PolyPhen and the
   AlphaMissense class and score.
-- `gene_constraint`, for a missense variant only: the gene's gnomAD missense Z that PP2 reads
+- `gene_constraint`, for a missense variant only (null for any other): the gene's gnomAD missense Z that PP2 reads
   (`gene_missense_z`) and its source (`gene_missense_z_source`).
 
 Every field is frozen, `null` when empty, so a value that appears later is a change. A value JSONB
@@ -446,6 +446,18 @@ snapshot, which the clinical report in the EPD refers to by its report code (*Th
 A sign-out of one analysis of a family that holds several freezes that analysis's part of each
 item below (*One sign-out per analysis*).
 
+The snapshot has one definition, `backend/app/schemas/signed_record.py` (with
+`signed_record_findings.py` and `signed_record_nipt.py`): the Pydantic models of every key and
+section below. `build_report_snapshot` normalises what it assembled through them before the
+sign-out hashes and stores it, so the stored JSON is the models' JSON; a key the models do not
+name, or one they name that is missing, refuses the sign-out, and nothing is frozen that the
+signed view cannot show. The detail endpoint serves the snapshot as that model, and the
+frontend reads it through the TypeScript types generated from it (`scripts/generate-api-types.py`,
+`frontend/src/lib/apiSchema.generated.ts`). Every key is present in every record: a section
+only one application's families hold (`pgt_analysis`, `nipt`, `cnipt`) is null in every other
+record, and a section that could not be read is the fixed sentence frozen in its place
+(`{"unavailable": …}`).
+
 - **The analysis** (`analysis_type`): the analysis the record closes, by its key as the family's
   `analyses` name it (`short_read_wgs`, or a NIPT with its pregnancy: `monogenic_nipt:ZW1`,
   `conventional_nipt:ZW1`), or null for a family that holds none. The content hash covers it.
@@ -693,8 +705,8 @@ The coverage check depends on the gene or panel of the NIPT page's search, which
 not told. So the sign-out runs the page's own code (`nipt_service.nipt_coverage_notes`) over the
 analysis's diagnostic panel's genes, or, without one, as the page runs it without a gene or panel,
 over the family's region of interest (without one, no region and so no note), as `target_coverage`
-holds the check of every capture target. A family that is not a
-monogenic NIPT family holds no `nipt` key. A trio that cannot be resolved (no active father, or no
+holds the check of every capture target. In the record of a family that is not a
+monogenic NIPT family the key is null. A trio that cannot be resolved (no active father, or no
 maternal plasma sample) is frozen as unavailable, with a sentence of its own.
 
 **`cnipt`** (a family that holds a ccnv output only: a conventional NIPT;
@@ -1423,12 +1435,13 @@ screen, beside the latest signed version, and every printout starts with the liv
 ### Adding a section to the signed record
 
 A new section of what the analysis looked at (as the PGT embryo calls, `pgt_analysis`, and the NIPT
-and conventional NIPT results, `nipt` and `cnipt`, are) is added in the four places below; one left out is missing from the signed
-view without a trace.
+and conventional NIPT results, `nipt` and `cnipt`, are) is added in the five places below. Without
+its model the sign-out refuses the record; without its reading or rendering it is missing from the
+signed view without a trace.
 
 A section only one application's families hold names that application in its `RecordSection`
 (`application="pgt"`, `application="nipt"`, `application="cnipt"`). `build_record_sections` builds
-it for those families alone, so another family's record holds no such key. The sign-out check
+it for those families alone, and sets it null in another family's record. The sign-out check
 compares it where the record or the family's current data holds it (one side alone is a change),
 and skips it where neither does. The signed view renders it only for a record that holds it
 (`PgtAnalysisSection`, `isNiptRecord`, `CniptResults`). A section of data that one of a family's
@@ -1441,16 +1454,23 @@ given) for what a sign-out of one analysis freezes of it (*One sign-out per anal
    through the JSONB round trip). Give it a `RecordSection` (its key, the words that name it, the
    fixed sentence frozen when it cannot be read, and for one application's section its
    `application`), add it to `RECORD_SECTIONS` and call it in `build_record_sections` through
-   `_guarded`. It is then frozen and hashed with the record, compared by `sign-out-check`
-   (`REPORT_CONTENT_SECTIONS` holds every key of `RECORD_SECTIONS`), and named in `not_captured`
-   when it could not be read.
-2. **Its reading** in `frontend/src/pages/families/signedReportRecord.ts`: a field of
+   `_guarded`; one application's section is set null for every other family. It is then frozen
+   and hashed with the record, compared by `sign-out-check` (`REPORT_CONTENT_SECTIONS` holds every
+   key of `RECORD_SECTIONS`), and named in `not_captured` when it could not be read.
+2. **Its model** in `backend/app/schemas/signed_record.py` (the repeat and Paraphase models in
+   `signed_record_findings.py`, the NIPT ones in `signed_record_nipt.py`): a strict model of the
+   dict the builder returns, and its field of `ReportSnapshotBody`
+   (`Union[Unavailable, <its model>]`, with `None` for one application's section). Without it the
+   sign-out refuses the record. Then `python scripts/generate-api-types.py`, so the frontend's
+   types carry the section, and the section in `backend/tests/_signed_record_fixture.py`, which
+   `test_signed_record_schema.py` validates and round-trips.
+3. **Its reading** in `frontend/src/pages/families/signedReportRecord.ts`: a field of
    `SignedReport` parsed with `parseRecordSection`, which gives the unavailable and recorded states
-   (an application's section is `absent` from another family's record); and its label in
-   `REPORT_SECTION_LABELS`, which names the check's changed sections.
-3. **Its rendering** in `SignedFamilyReport.tsx`, through `RecordSectionBlock`, which says what
+   (an application's section is `absent` from another family's record, where it is null); and its
+   label in `REPORT_SECTION_LABELS`, which names the check's changed sections.
+4. **Its rendering** in `SignedFamilyReport.tsx`, through `RecordSectionBlock`, which says what
    a record could not capture or this view cannot read.
-4. **Its description** here, under *Sign-out* (*What the analysis looked at*), and in the in-app
+5. **Its description** here, under *Sign-out* (*What the analysis looked at*), and in the in-app
    reference and handleiding chapter 11, with tests of each (`test_signed_record_sections.py`,
    `signedReportRecord.test.ts`, `FamilyReportPage.test.tsx`).
 

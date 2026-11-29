@@ -347,7 +347,13 @@ def test_the_gate_lists_each_abnormal_call_without_a_review(monkeypatch) -> None
     }
     record = asyncio.run(frp.finding_reviews_for_record(None, _context(), sections))  # type: ignore[arg-type]
     assert record["unreviewed_findings"] == [
-        {"kind": "paraphase", "key": "smn1", "gene": "SMN1", "samples": [{"sample": "PROBAND", "status": "carrier"}]},
+        {
+            "kind": "paraphase",
+            "key": "smn1",
+            "gene": "SMN1",
+            "status": None,
+            "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
+        },
         {
             "kind": "repeat",
             "key": "ATXN1",
@@ -383,7 +389,9 @@ def test_calls_that_could_not_be_read_are_listed_as_such(monkeypatch) -> None:
     }
     record = asyncio.run(frp.finding_reviews_for_record(None, _context(), sections))  # type: ignore[arg-type]
     assert record["repeat_expansion_reviews"][0]["drift"]["status"] == "unverifiable"
-    assert record["unreviewed_findings"] == [{"kind": "repeat", "key": None, "status": "unreadable", "samples": []}]
+    assert record["unreviewed_findings"] == [
+        {"kind": "repeat", "key": None, "gene": None, "status": "unreadable", "samples": []}
+    ]
     assert frp.unreviewed_finding_names(record["unreviewed_findings"]) == ["the repeat locus calls could not be read"]
 
 

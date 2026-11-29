@@ -49,6 +49,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
 from ..core.config import settings
+from ..schemas.signed_record import ReportSnapshot, ReportSnapshotBody
 from .analysis_reviews import effective_reviews, scope_review_clause
 from .analysis_scope import AnalysisScope, analysis_scope
 from .review_pg_utils import review_class_label
@@ -602,9 +603,8 @@ def frozen_unfinished_entries(raw: Any, scope: SignoutScope) -> dict[str, dict[s
             MARK_ANALYSIS_KEY: entry[MARK_ANALYSIS_KEY],
             "datasets": sorted(set(entry["datasets"])),
             "finished_datasets": sorted(set(entry["finished_datasets"])),
+            "whole_family": restore,
         }
-        if restore:
-            frozen[key]["whole_family"] = True
     return frozen
 
 
@@ -1167,8 +1167,7 @@ async def _reported_reviews(
             "evidence_snapshot": row["acmg_evidence_snapshot"],
         }
         pair = compound_het_pair_state(row)
-        if pair is not None and _REPORT_TAG in pair["tags"]:
-            entry["compound_het"] = pair
+        entry["compound_het"] = pair if pair is not None and _REPORT_TAG in pair["tags"] else None
         reported.append(entry)
     return reported
 
@@ -1264,7 +1263,7 @@ async def _canonical_sequencing_qc(
             "thresholds": {key: thresholds[key] for key in sorted(thresholds)},
             "samples": {key: samples[key] for key in sorted(samples)},
         }
-    return {"analyses": frozen}
+    return {"analyses": frozen, "unavailable": None}
 
 
 def snapshot_gaps(snapshot: Mapping[str, Any] | None) -> list[dict[str, str]]:
@@ -1425,7 +1424,16 @@ async def build_report_snapshot(
         {
             "variant_id": r["variant_id"],
             "acmg_class": r.get("acmg_class"),
+            "classified_by": None,
+            "classified_at": None,
             "status": "no_snapshot",
+            "annotation_version_from": None,
+            "annotation_version_to": None,
+            "clinvar_coga_from": None,
+            "clinvar_coga_to": None,
+            "changed": [],
+            "evidence_from": None,
+            "evidence_to": None,
         }
         for r in reported
         if not r.get("evidence_snapshot")
@@ -1443,7 +1451,12 @@ async def build_report_snapshot(
             "variant_id": r["variant_id"],
             "classification": r.get("classification"),
             "cnv_class": r.get("cnv_class"),
+            "classified_by": None,
+            "classified_at": None,
             "status": "no_snapshot",
+            "changed": [],
+            "evidence_from": None,
+            "evidence_to": None,
         }
         for r in reported_structural
         if not r.get("evidence_snapshot")
@@ -1475,7 +1488,7 @@ async def build_report_snapshot(
     # no review, which the gate of unreviewed findings lists (finding_review_pg, from the
     # repeat and Paraphase sections just built).
     finding_reviews = await finding_reviews_for_record(session, context, sections, kinds=finding_kinds)
-    return {
+    body = {
         # What the record is: the analytical sign-off, to which the EPD's report refers.
         "record_statement": ANALYTICAL_SIGN_OFF_STATEMENT,
         "family_id": context.family_id,
@@ -1535,6 +1548,10 @@ async def build_report_snapshot(
         **sections,
         **finding_reviews,
     }
+    # The record's one definition (schemas/signed_record.py): a key it does not name, or one
+    # it names that is missing, refuses the sign-out, so nothing is frozen that the signed view
+    # cannot show. What is hashed and stored is the model's JSON.
+    return ReportSnapshotBody.model_validate(body).model_dump(mode="json")
 
 
 # The highest version the family's ID has signed, in every family made under that ID, and
@@ -1950,7 +1967,7 @@ async def sign_out_report(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": _REPORT_CODE_LOCK}
     )
     for _attempt in range(_REPORT_CODE_ATTEMPTS):
-        snapshot = _snapshot_at(now)
+        snapshot = ReportSnapshot.model_validate(_snapshot_at(now)).model_dump(mode="json")
         content_hash = _canonical_hash(snapshot)
         code = report_code(context.family_id, version, content_hash)
         if code is not None and not await _report_code_taken(session, code):
@@ -2452,16 +2469,18 @@ async def compare_report_with_latest_signout(
     )
     changed: list[str] = []
     for section in REPORT_CONTENT_SECTIONS:
-        if section not in signed and section not in current:
+        signed_value = signed.get(section)
+        current_value = current.get(section)
+        if signed_value is None and current_value is None:
             # Another application's section (the PGT embryo calls of a family without an
             # embryo or of a NIPT family's fetus, the NIPT results of a family that is no
             # NIPT family): nothing to compare.
             continue
         if (
-            section not in signed
-            or section not in current
-            or _section_fingerprint(_comparable(section, signed[section]))
-            != _section_fingerprint(_comparable(section, current[section]))
+            signed_value is None
+            or current_value is None
+            or _section_fingerprint(_comparable(section, signed_value))
+            != _section_fingerprint(_comparable(section, current_value))
         ):
             changed.append(section)
     return {

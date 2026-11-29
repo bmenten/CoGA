@@ -29,6 +29,7 @@ the specifics.
 
 from __future__ import annotations
 
+from datetime import datetime
 import json
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -96,7 +97,7 @@ def _current_evidence(
 ) -> dict[str, Any]:
     # Reuse the snapshot builder so "current" is extracted exactly like "frozen".
     # captured_at is irrelevant here; pass a sentinel that we never read.
-    from datetime import datetime, timezone
+    from datetime import timezone
 
     return build_evidence_snapshot(
         record, datetime.now(timezone.utc), gene_missense_z=gene_missense_z, clinvar_coga=clinvar_coga
@@ -134,6 +135,10 @@ def _evidence_values(snapshot: Mapping[str, Any]) -> tuple[dict[str, Any] | None
         if group not in snapshot:
             continue
         frozen = snapshot[group]
+        if frozen is None:
+            # A group the snapshot froze as none: the gene constraint of any variant but a
+            # missense one.
+            continue
         if isinstance(frozen, Mapping):
             values.update({str(field): value for field, value in frozen.items()})
         else:
@@ -336,7 +341,8 @@ async def evaluate_classification_drift(
                 "variant_id": row["variant_id"],
                 "acmg_class": row["acmg_class"],
                 "classified_by": row["updated_by"],
-                "classified_at": row["updated_at"],
+                # As the signed record stores every time: ISO 8601 text.
+                "classified_at": row["updated_at"].isoformat(),
                 **diff,
             }
         )
@@ -357,7 +363,7 @@ def _structural_drift_entry(row: dict[str, Any], diff: dict[str, Any]) -> dict[s
         "classification": row.get("classification"),
         "cnv_class": row.get("cnv_class"),
         "classified_by": row.get("updated_by"),
-        "classified_at": row.get("updated_at"),
+        "classified_at": row["updated_at"].isoformat() if row.get("updated_at") else None,
         **diff,
     }
 

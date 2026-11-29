@@ -41,6 +41,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
+from backend.tests._signed_record_fixture import no_snapshot_structural_drift, sequencing_qc
 from backend.tests._signout_dialogs import no_finding_reviews
 from backend.tests.integration._datastores import stored_signout_snapshot
 
@@ -235,7 +236,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     # One authorised view of the family, wherever a service builds it.
     for module in (rss, cds, ams):
@@ -426,8 +427,10 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
             assert unverified.value.status_code == 409
             async with sm() as s:
                 body = await rss.build_report_snapshot(s, family_id=label, user=user)
-            assert {"variant_id": "needlr_DUP_7_1000000", "classification": None,
-                    "cnv_class": "cnv_class_5", "status": "no_snapshot"} in body["structural_drift"]["drifted"]
+            assert (
+                no_snapshot_structural_drift("needlr_DUP_7_1000000", cnv_class="cnv_class_5")
+                in body["structural_drift"]["drifted"]
+            )
 
             # The whole signed history is one verified chain.
             async with sm() as s:

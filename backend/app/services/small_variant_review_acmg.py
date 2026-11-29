@@ -87,7 +87,7 @@ EVIDENCE_IN_SILICO_FIELDS: tuple[str, ...] = (
 # missense Z of 3.09 or more), and where it comes from (``pp2_gene_missense_z``): the gene
 # profile's, looked up as the variant list looks it up (``evidence_gene_missense_z``), else
 # the VCF's own MISSENSE_Z. Frozen only for a missense variant, the one variant PP2
-# reads it for (``reads_gene_missense_z``): for any other variant the group is left out, so a
+# reads it for (``reads_gene_missense_z``): for any other variant the group is None, so a
 # refresh of the gene profiles is never its drift.
 EVIDENCE_GENE_CONSTRAINT_FIELDS: tuple[str, ...] = ("gene_missense_z", "gene_missense_z_source")
 # The sources ``gene_missense_z_source`` names: the gene's profile (``gene_info``), or the VCF.
@@ -292,7 +292,7 @@ def small_variant_evidence(record: Any, *, gene_missense_z: float | None) -> dic
     caller looks it up in the gene profiles as the variant list does
     (``evidence_gene_missense_z``). The group freezes the missense Z PP2 reads, that one or
     else the VCF's own, with its source (``pp2_gene_missense_z``). Every field is present,
-    None without a value, except ``gene_constraint``, which only a missense variant has
+    None without a value; ``gene_constraint`` is None for any variant but a missense one
     (``reads_gene_missense_z``): PP2 reads it for no other variant.
     """
     annotation = _primary_annotation(record)
@@ -301,7 +301,7 @@ def small_variant_evidence(record: Any, *, gene_missense_z: float | None) -> dic
     def _population(key: str) -> float | None:
         return jsonb_float(population.get(key))
 
-    constraint: dict[str, Any] = {}
+    constraint: dict[str, Any] = {"gene_constraint": None}
     if reads_gene_missense_z(record):
         missense_z, source = pp2_gene_missense_z(record, gene_profile_missense_z=gene_missense_z)
         constraint = {"gene_constraint": {"gene_missense_z": missense_z, "gene_missense_z_source": source}}

@@ -38,6 +38,10 @@ MODULE_FLOORS: dict[str, float] = {
     # (97.3 measured locally: the import-worker process, which runs the
     # package imports without the API)
     "backend/app/import_worker.py": 94.0,
+    # The signed record's contract: models only, every line a field.
+    "backend/app/schemas/signed_record.py": 97.0,
+    "backend/app/schemas/signed_record_findings.py": 97.0,
+    "backend/app/schemas/signed_record_nipt.py": 97.0,
     "backend/app/services/acmg_points.py": 97.0,  # (100.0)
     # (100.0 measured locally: which review of a variant a reading for one of a family's
     # analyses reads, and which review a save in it writes)
