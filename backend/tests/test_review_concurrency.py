@@ -201,6 +201,65 @@ def test_a_stale_structural_variant_save_writes_nothing(monkeypatch) -> None:
     assert not any("UPDATE structural_variant_reviews" in s or "INSERT INTO structural_variant_reviews" in s for s in session.statements)
 
 
+def _patch_structural_variant_review(monkeypatch, existing, *, read_back=...):
+    """The SV save's reads and writes stood in for: the review read under the lock is
+    ``existing``, the read-back after the write ``read_back`` (``existing`` by default)."""
+    writes: list[dict] = []
+    reads = [existing, existing if read_back is ... else read_back]
+
+    async def _fetch(session, *, family_uuid, variant_id, scope):
+        return ScopedReview(own=reads.pop(0))
+
+    async def _write(session, **kwargs):
+        writes.append(kwargs["values"])
+
+    async def _audit(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(strv, "_fetch_scoped_review", _fetch)
+    monkeypatch.setattr(strv, "_write_own_review", _write)
+    monkeypatch.setattr(strv, "record_structural_review_changes", _audit)
+    return writes
+
+
+def _sv_save(session, *, expected_updated_at):
+    return asyncio.run(
+        strv.upsert_structural_variant_review(
+            session,
+            context=_context(),
+            variant_id="DEL-1-1000-2000",
+            payload=StructuralVariantReviewUpdate(note="an update", expected_updated_at=expected_updated_at),
+            user=_user(),
+        )
+    )
+
+
+def test_a_structural_variant_save_is_stamped_after_the_review_it_replaces(monkeypatch) -> None:
+    """``updated_at`` is the version the next save is checked against: a clock that stepped
+    back would stamp a save before the review it replaces, so it is stamped a microsecond
+    after, as a small-variant save is."""
+    ahead = datetime.now(timezone.utc) + timedelta(minutes=5)  # a clock that stepped back
+    writes = _patch_structural_variant_review(monkeypatch, _existing(updated_at=ahead))
+    session = _Session()
+
+    _sv_save(session, expected_updated_at=ahead)
+
+    [values] = writes
+    assert values["updated_at"] == ahead + timedelta(microseconds=1) and session.commits == 1
+
+
+def test_a_structural_variant_save_that_stored_nothing_commits_nothing(monkeypatch) -> None:
+    """The review is read back before the commit: a save that did not store it is refused
+    and commits nothing, the audit events it wrote included."""
+    writes = _patch_structural_variant_review(monkeypatch, _existing(), read_back=None)
+    session = _Session()
+
+    with pytest.raises(HTTPException) as excinfo:
+        _sv_save(session, expected_updated_at=T1)
+
+    assert excinfo.value.status_code == 500 and len(writes) == 1 and session.commits == 0
+
+
 # ------------------------------------------------- the compound-het pair save and its partner
 #
 # A pair save (``compound_het`` with a partner) writes the partner's review as well as the

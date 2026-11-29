@@ -10,7 +10,7 @@ unreviewed findings lists (B8, B12), and the clinical audit events of a save.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from types import SimpleNamespace
 from typing import Any, get_args
@@ -714,3 +714,18 @@ def test_a_save_made_against_another_version_is_refused_and_writes_nothing(monke
     assert refused.value.detail["code"] == "review_conflict"
     assert refused.value.detail["current"]["classification"] == "premutation"
     assert (session.writes(), session.commits) == ([], 0)
+
+
+def test_a_save_is_stamped_after_the_review_it_replaces(monkeypatch) -> None:
+    """``updated_at`` is the version the next save is checked against: a clock that stepped
+    back would stamp a save before the review it replaces, so it is stamped a microsecond
+    after, as a small-variant save is."""
+    ahead = datetime.now(timezone.utc) + timedelta(minutes=5)  # a clock that stepped back
+    saved, session, _ = _save(
+        monkeypatch,
+        RepeatExpansionReviewUpdate(note="Confirmed by PCR", expected_updated_at=ahead),
+        existing=_stored(updated_at=ahead),
+    )
+
+    [(_verb, params)] = session.writes()
+    assert params["updated_at"] == saved.updated_at == ahead + timedelta(microseconds=1)

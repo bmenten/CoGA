@@ -58,6 +58,7 @@ from .review_pg_utils import (
     _note_authorship,
     _normalize_tags,
     _raise_on_stale_review,
+    _save_time,
 )
 from .signed_record_sections import (
     FINDING_KINDS,
@@ -488,7 +489,9 @@ async def upsert_finding_review(
                 status_code=400,
                 detail=f"Unknown review tag(s): {', '.join(sorted(unknown_tags))}",
             )
-    now = datetime.now(timezone.utc)
+    # Taken under the lock, after the read: a review this save writes is never stamped
+    # earlier than the version it replaces.
+    now = _save_time(existing)
 
     async def _audit(new_state: Mapping[str, Any] | None, snapshot: Mapping[str, Any] | None) -> None:
         await record_finding_review_changes(
