@@ -47,6 +47,7 @@ from backend.app.services import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.signout_scope import WHOLE_FAMILY
 from backend.tests._family_import_state_fakes import FamilyImportState
+from backend.tests._signed_record_fixture import json_of
 
 _FAMILY = FamilyMetadataContext(
     family_uuid="family-uuid",
@@ -526,7 +527,7 @@ async def test_the_sign_out_freezes_an_uploads_mark_as_an_unfinished_entry() -> 
         async def execute(self, *_args, **_kwargs):
             return SimpleNamespace(scalar_one_or_none=lambda: {mark.key: mark.entry()})
 
-    state = await report_signout_service._import_unfinished_state(_Session(), "family-uuid", WHOLE_FAMILY)  # type: ignore[arg-type]
+    state = json_of(await report_signout_service._import_unfinished_state(_Session(), "family-uuid", WHOLE_FAMILY))  # type: ignore[arg-type]
 
     # The snapshot's shape, its key kept: what wrote the entry is read from it again.
     assert state == {

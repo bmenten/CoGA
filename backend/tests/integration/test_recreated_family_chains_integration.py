@@ -44,6 +44,7 @@ from backend.app.core.config import settings
 from backend.tests._signed_record_fixture import quiet_body
 from backend.tests._signout_dialogs import no_finding_reviews
 from backend.tests.integration._datastores import admin_account, anchor_signing_seed
+from backend.app.schemas.signed_record import ReportSnapshotBody
 
 pytestmark = pytest.mark.integration
 
@@ -87,9 +88,9 @@ def test_a_family_made_again_under_its_id_keeps_its_chains_verifiable(monkeypatc
 
     async def _snapshot_body(
         session: Any, *, family_id: str, user: Any, project_id: Any = None, analysis_type: Any = None
-    ) -> dict[str, Any]:
+    ) -> ReportSnapshotBody:
         # The complete record of a family that holds no analysis and nothing gated.
-        return quiet_body(family_id=family_id, software={"version": "0.0.0-test", "git_sha": "trace13"})
+        return ReportSnapshotBody.model_validate(quiet_body(family_id=family_id, software={"version": "0.0.0-test", "git_sha": "trace13"}))
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _context)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).

@@ -830,23 +830,25 @@ class _FlagRead:
 async def _sign_out_reads(job: _Store) -> dict[str, Any] | None:
     """The import state a sign-out freezes and gates on (None: the gate is open)."""
     from backend.app.services import report_signout_service
+    from backend.tests._signed_record_fixture import json_of
 
-    return await report_signout_service._import_incomplete_state(
+    return json_of(await report_signout_service._import_incomplete_state(
         _FlagRead(job.incomplete),  # type: ignore[arg-type]
         FAMILY_UUID,
         WHOLE_FAMILY,
-    )
+    ))
 
 
 async def _unfinished_reads(job: _Store) -> dict[str, Any]:
     """The unfinished imports a sign-out freezes and gates on with the flag ({}: none)."""
     from backend.app.services import report_signout_service
+    from backend.tests._signed_record_fixture import json_of
 
-    return await report_signout_service._import_unfinished_state(
+    return json_of(await report_signout_service._import_unfinished_state(
         _FlagRead(job.unfinished or None),  # type: ignore[arg-type]
         FAMILY_UUID,
         WHOLE_FAMILY,
-    )
+    ))
 
 
 async def _import(job: _Store, job_id: str = JOB, conflict_mode: str = "overwrite") -> Any:

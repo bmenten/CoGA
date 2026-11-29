@@ -27,15 +27,21 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.schemas import ReportSignoutDetail, ReportSignoutRequest
+from backend.app.schemas.signed_record import (
+    SnapshotPackageSourceChange,
+    SnapshotReportedStructuralVariant,
+    SnapshotReportedVariant,
+)
 from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_registration as registration
 from backend.app.services import report_signout_service as rss
 from backend.app.services.access_control import SIGN_OUT_ROLE_DETAIL
+from backend.app.services.finding_review_pg import FindingReviews
 from backend.app.services.access_control import RecordNotVisible
 from backend.app.services.family_package_registration import ImportMarkShapeError
 from backend.app.services.nipt_quality_checks import PLASMA_PROFILE_VERDICTS
 from backend.app.services.report_code import parse_report_code, report_code
-from backend.app.services.signed_record_sections import FINDING_KINDS, RECORD_SECTIONS
+from backend.app.services.signed_record_sections import FINDING_KINDS, RECORD_SECTIONS, RecordSections
 from backend.app.services.family_package_records import package_sources
 from backend.app.services.analysis_scope import AnalysisScope, review_belongs
 from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
@@ -55,10 +61,12 @@ from backend.app.services.sample_integrity_qc import (
 )
 from backend.tests._query_results import MappingRows
 from backend.tests._signed_record_fixture import (
+    built,
     cnipt_section,
     complete_body,
     complete_snapshot,
     drift_entry,
+    json_of,
     module,
     nipt_section,
     no_snapshot_drift,
@@ -96,9 +104,9 @@ _REAL_PACKAGE_SOURCE_STATE = rss._package_source_changes_state
 @pytest.fixture(autouse=True)
 def _record_sections(monkeypatch):
     async def _sections(
-        session, *, context, reported, reported_structural, shared_nipt=None, scope=None, finding_kinds=None
+        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
     ):
-        return copy.deepcopy(_RECORD_SECTIONS)
+        return built(RecordSections, copy.deepcopy(_RECORD_SECTIONS))
 
     async def _code_free(session, code):
         return False  # no other record has the new record's report code
@@ -177,7 +185,7 @@ def _patch_common(
         }
 
     async def _reviews(session, family_uuid, _scope=None):
-        return [reported_variant()]
+        return built(list[SnapshotReportedVariant], [reported_variant()])
 
     async def _audit(*args, **kwargs):
         return None
@@ -774,7 +782,7 @@ def test_reported_variant_without_snapshot_gates_sign_out(monkeypatch) -> None:
     # classification) can't be drift-verified, so it must trip the drift gate rather than
     # sign out unchallenged.
     async def _reviews_no_snapshot(session, family_uuid, _scope=None):
-        return [reported_variant("9-9-A-G", acmg_class=None, evidence_snapshot=None)]
+        return built(list[SnapshotReportedVariant], [reported_variant("9-9-A-G", acmg_class=None, evidence_snapshot=None)])
 
     _patch_common(monkeypatch, drifted_count=0)
     monkeypatch.setattr(rss, "_reported_reviews", _reviews_no_snapshot)
@@ -806,7 +814,7 @@ def test_build_report_snapshot_freezes_software_identity(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     monkeypatch.setattr(rss.settings, "app_version", "1.2.3")
     monkeypatch.setattr(rss.settings, "git_sha", "abc1234def5")
-    body = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert body["software"] == {"version": "1.2.3", "git_sha": "abc1234def5"}
 
 
@@ -818,7 +826,7 @@ def test_software_identity_is_bound_into_content_hash(monkeypatch) -> None:
         _patch_common(monkeypatch, drifted_count=0)
         monkeypatch.setattr(rss.settings, "app_version", version)
         monkeypatch.setattr(rss.settings, "git_sha", sha)
-        body = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+        body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
         return rss._canonical_hash(body)
 
     assert _body_hash("1.0.0", "aaa") == _body_hash("1.0.0", "aaa")  # deterministic
@@ -883,7 +891,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
             }
 
         async def _reviews(session, family_uuid, _scope=None):
-            return [reported_variant()]
+            return built(list[SnapshotReportedVariant], [reported_variant()])
 
         async def _qc(
             session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
@@ -899,9 +907,9 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
         monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
 
     _patch(rows)
-    snap_a = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    snap_a = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _patch(list(reversed(rows)))
-    snap_b = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    snap_b = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
     assert rss._canonical_hash(snap_a) == rss._canonical_hash(snap_b)
     # The hashed snapshot orders the drift list by variant_id, not by input order.
@@ -1016,7 +1024,7 @@ def test_sample_qc_is_bound_into_content_hash(monkeypatch) -> None:
     # report is bound to what QC found. Hash the time-invariant snapshot BODY.
     def _body_hash(status: str) -> str:
         _patch_common(monkeypatch, drifted_count=0, qc_status=status)
-        body = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+        body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
         assert body["sample_qc"]["overall_status"] == status
         return rss._canonical_hash(body)
 
@@ -1728,7 +1736,7 @@ def test_snapshot_freezes_the_cut_offs_the_qc_verdict_was_judged_against(monkeyp
 
     monkeypatch.setattr(qts, "resolve_analysis_qc_thresholds", _resolve_by_analysis)
 
-    frozen = asyncio.run(rss._canonical_sequencing_qc(_Session(), _qc_context(), WHOLE_FAMILY))
+    frozen = json_of(asyncio.run(rss._canonical_sequencing_qc(_Session(), _qc_context(), WHOLE_FAMILY)))
 
     # The chip a reviewer saw said "warning" *relative to limits that can be changed
     # afterwards*. Without these, a signed report cannot say what its own QC display
@@ -1756,7 +1764,7 @@ def test_a_sign_out_of_one_analysis_freezes_its_own_sequencing_qc(monkeypatch) -
     monkeypatch.setattr(qts, "resolve_analysis_qc_thresholds", _resolve_by_analysis)
     scope = SignoutScope(analysis="short_read_wgs", own={}, held=frozenset({"long_read_wgs", "short_read_wgs"}))
 
-    frozen = asyncio.run(rss._canonical_sequencing_qc(_Session(), _qc_context(), scope))
+    frozen = json_of(asyncio.run(rss._canonical_sequencing_qc(_Session(), _qc_context(), scope)))
 
     assert list(frozen["analyses"]) == ["short_read_wgs"]
 
@@ -1769,7 +1777,7 @@ def test_snapshot_sequencing_qc_survives_an_unresolvable_profile(monkeypatch) ->
 
     monkeypatch.setattr(qts, "resolve_analysis_qc_thresholds", _explode)
 
-    frozen = asyncio.run(rss._canonical_sequencing_qc(_Session(), _qc_context(), WHOLE_FAMILY))
+    frozen = json_of(asyncio.run(rss._canonical_sequencing_qc(_Session(), _qc_context(), WHOLE_FAMILY)))
 
     # QC display is advisory; it has never been allowed to break sign-out. But the
     # frozen block must say the cut-offs could not be read: empty on its own is the
@@ -1888,24 +1896,25 @@ def test_reported_structural_variants_are_frozen_and_hashed(monkeypatch) -> None
     # snapshot must hold them: a reported CNV is signed as it is printed.
     def _body(structural):
         async def _sv_reviews(session, family_uuid, _scope=None):
-            return structural
+            return built(list[SnapshotReportedStructuralVariant], structural)
 
         _patch_common(monkeypatch, drifted_count=0)
         monkeypatch.setattr(rss, "_reported_structural_reviews", _sv_reviews)
-        return asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+        return json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
+    # With the class its review shows, by the family page's rule, as the reader freezes it
+    # (test_the_class_frozen_is_the_one_rule_of_the_family_page_worked_out_at_sign_out).
     cnv = reported_structural_variant(
         "DEL-1-1000-2000",
         classification="pathogenic",
         cnv_class="Pathogenic",
         cnv_point_total=1.0,
         cnv_acmg={"kind": "loss", "criteria": [], "point_total": None, "classification": None},
+        class_shown="Pathogenic - class 5",
     )
     with_cnv = _body([cnv])
     without = _body([])
-    # With the class its review shows, by the family page's rule: the class word as its label
-    #.
-    assert with_cnv["reported_structural_variants"] == [{**cnv, "class_shown": "Pathogenic - class 5"}]
+    assert with_cnv["reported_structural_variants"] == [cnv]
     assert without["reported_structural_variants"] == []
     assert rss._canonical_hash(with_cnv) != rss._canonical_hash(without)
 
@@ -1942,7 +1951,7 @@ def _patch_check(monkeypatch, *, reviews):
     _patch_common(monkeypatch, drifted_count=0)
 
     async def _reviews(session, family_uuid, _scope=None):
-        return [reported_variant(**item) for item in reviews]
+        return built(list[SnapshotReportedVariant], [reported_variant(**item) for item in reviews])
 
     async def _sequencing_qc(session, context, scope=None):
         return sequencing_qc()
@@ -1956,12 +1965,12 @@ def _no_finding_reviews(monkeypatch) -> None:
     # The repeat and Paraphase reviews (finding_review_pg), held constant: these checks are
     # about the other sections.
     async def _findings(session, context, sections, kinds=None):
-        return {
+        return built(FindingReviews, {
             "repeat_expansion_reviews": [],
             "paraphase_reviews": [],
             "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
             "unreviewed_findings": [],
-        }
+        })
 
     monkeypatch.setattr(rss, "finding_reviews_for_record", _findings)
 
@@ -1981,7 +1990,7 @@ def test_signout_check_without_any_signout(monkeypatch) -> None:
 
 def test_signout_check_matches_unchanged_content(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     # Per-sign-out fields and a newer build identity are not report content.
     signed = {**signed, "version": 3, "signed_out_by": "someone", "generated_at": "2026-09-01T10:00:00+00:00"}
     signed["software"] = {"version": "0.0.9", "git_sha": "old"}
@@ -2002,7 +2011,7 @@ def test_signout_check_names_what_the_signed_record_could_not_capture(monkeypatc
     # QC thresholds could not be read at sign-out, so the signed record froze an
     # explicit marker. The report page must say so beside the signed banner.
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     signed["sequencing_qc"] = {**signed["sequencing_qc"], "unavailable": "QC thresholds could not be resolved"}
     out = asyncio.run(
         rss.compare_report_with_latest_signout(
@@ -2016,7 +2025,7 @@ def test_signout_check_names_what_the_signed_record_could_not_capture(monkeypatc
 
 def test_signout_check_flags_a_review_changed_after_signout(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     # After sign-out, the analyst reclassifies the reported variant.
     _patch_check(monkeypatch, reviews=[{**_REVIEW, "acmg_class": "acmg_class_5"}])
     out = asyncio.run(
@@ -2032,7 +2041,7 @@ def test_signout_check_reads_a_section_the_record_does_not_hold_as_changed(monke
     # Every record holds every section, and each is compared whole: a record without one does
     # not hold what the report holds now, so the section reads as changed.
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     for key in ("reported_structural_variants", "sequencing_qc"):
         signed.pop(key)
     row = _signed_row(signed)
@@ -2230,7 +2239,7 @@ def test_the_import_gate_is_acknowledged_independently_of_drift_and_qc(monkeypat
 def test_the_import_state_is_bound_into_the_content_hash(monkeypatch) -> None:
     def _body_hash(flag) -> str:
         _patch_common(monkeypatch, drifted_count=0, import_incomplete=flag)
-        body = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+        body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
         assert body["import_incomplete"] == flag
         return rss._canonical_hash(body)
 
@@ -2285,7 +2294,7 @@ def _patch_source_change(monkeypatch, change) -> None:
     async def _change(session, family_uuid):
         assert family_uuid == "u1"
         changes = change if isinstance(change, list) else ([] if change is None else [change])
-        return [package_source_change(**entry) for entry in changes]
+        return built(list[SnapshotPackageSourceChange], [package_source_change(**entry) for entry in changes])
 
     monkeypatch.setattr(rss, "_package_source_changes_state", _change)
 
@@ -2409,7 +2418,7 @@ def test_the_package_folder_change_is_bound_into_the_content_hash_and_compared(m
     def _body(change):
         _patch_common(monkeypatch, drifted_count=0)
         _patch_source_change(monkeypatch, change)
-        return asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+        return json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
     assert rss._canonical_hash(_body(None)) == rss._canonical_hash(_body(None))
     assert rss._canonical_hash(_body(None)) != rss._canonical_hash(_body(_SOURCE_CHANGED))
@@ -2492,7 +2501,7 @@ def test_the_sign_out_reads_the_watchers_finding_and_checks_the_folder_itself(mo
 
         monkeypatch.setattr(rss, "family_package_source_changes", _watcher)
         monkeypatch.setattr(rss, "check_family_package_folders", _own)
-        return asyncio.run(_REAL_PACKAGE_SOURCE_STATE(None, "u1"))
+        return json_of(asyncio.run(_REAL_PACKAGE_SOURCE_STATE(None, "u1")))
 
     def one(watcher, own):
         found = _state([watcher] if watcher else [], [own] if own else [])
@@ -2531,7 +2540,7 @@ class _ScalarSession:
 
 def test_the_import_flag_is_read_from_the_family_metadata() -> None:
     session = _ScalarSession(dict(_INCOMPLETE_FLAG))
-    assert asyncio.run(rss._import_incomplete_state(session, "u1", WHOLE_FAMILY)) == _INCOMPLETE
+    assert json_of(asyncio.run(rss._import_incomplete_state(session, "u1", WHOLE_FAMILY))) == _INCOMPLETE
     sql, params = session.executed[0]
     assert "import_incomplete" in sql and "families" in sql
     assert params == {"family_uuid": "u1"}  # bound, never interpolated
@@ -2539,7 +2548,7 @@ def test_the_import_flag_is_read_from_the_family_metadata() -> None:
 
 def test_the_import_flag_reader_is_deterministic_and_reads_only_the_written_shape() -> None:
     def read(value):
-        return asyncio.run(rss._import_incomplete_state(_ScalarSession(value), "u1", WHOLE_FAMILY))
+        return json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(value), "u1", WHOLE_FAMILY)))
 
     # No flag: a complete import.
     assert read(None) is None
@@ -2593,7 +2602,7 @@ def test_the_import_flag_reader_is_deterministic_and_reads_only_the_written_shap
 def test_a_flag_of_failures_outside_any_import_job_still_gates(monkeypatch) -> None:
     # Single-file uploads that failed run in no import job: the flag reads and
     # gates the same, with no job to point to.
-    state = asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY))
+    state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
     assert state == _UPLOADS_INCOMPLETE
     assert "import job" not in rss._import_gate_message(state)
 
@@ -2742,7 +2751,7 @@ def test_a_failed_and_a_stopped_import_are_one_gate_with_one_acknowledgement(mon
 def test_the_unfinished_imports_are_bound_into_the_content_hash(monkeypatch) -> None:
     def _body_hash(unfinished) -> str:
         _patch_common(monkeypatch, drifted_count=0, import_unfinished=unfinished)
-        body = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+        body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
         assert body["import_unfinished"] == {key: unfinished_import(**entry) for key, entry in (unfinished or {}).items()}
         return rss._canonical_hash(body)
 
@@ -2756,10 +2765,10 @@ def test_the_unfinished_imports_are_bound_into_the_content_hash(monkeypatch) -> 
 
 def test_the_unfinished_import_reader_is_deterministic_and_reads_only_the_written_shape() -> None:
     def read(value):
-        return asyncio.run(rss._import_unfinished_state(_ScalarSession(value), "u1", WHOLE_FAMILY))
+        return json_of(asyncio.run(rss._import_unfinished_state(_ScalarSession(value), "u1", WHOLE_FAMILY)))
 
     session = _ScalarSession(copy.deepcopy(_UNFINISHED_ENTRIES))
-    assert asyncio.run(rss._import_unfinished_state(session, "u1", WHOLE_FAMILY)) == _UNFINISHED_FROZEN
+    assert json_of(asyncio.run(rss._import_unfinished_state(session, "u1", WHOLE_FAMILY))) == _UNFINISHED_FROZEN
     sql, params = session.executed[0]
     assert "import_unfinished" in sql and "families" in sql
     assert params == {"family_uuid": "u1"}  # bound, never interpolated
@@ -2818,7 +2827,7 @@ def test_a_failure_no_import_job_records_is_never_named_under_another_failures_j
             "sv": [_failure({"source": None, "samples": None}, None, None)],
         },
     }
-    state = asyncio.run(rss._import_incomplete_state(_ScalarSession(flag), "u1", WHOLE_FAMILY))
+    state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(flag), "u1", WHOLE_FAMILY)))
     assert state["failed_jobs"] == {"snv": _IMPORT_JOB_ID, "sv": None}
     message = rss._import_gate_message(state)
     assert (
@@ -2834,7 +2843,7 @@ def test_a_failure_no_import_job_records_is_never_named_under_another_failures_j
         f"job-earlier; snv in import job {_IMPORT_JOB_ID}."
     ) in rss._import_gate_message(state)
     # A flag that names no job for any dataset (each failed outside one) says nothing of jobs.
-    uploads = asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY))
+    uploads = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
     assert "import job" not in rss._import_gate_message(uploads)
 
 
@@ -2862,7 +2871,7 @@ def test_a_restore_that_did_not_finish_is_frozen_and_named_as_one() -> None:
         "whole_family": [{"dataset": "sv_sniffles", "scope": {"source": None, "samples": ["S1"]}}],
     }
     stored = {"job-r": restore, "upload-1": upload_mark, _STOPPED_JOB_ID: _UNFINISHED_ENTRIES[_STOPPED_JOB_ID]}
-    state = asyncio.run(rss._import_unfinished_state(_ScalarSession(stored), "u1", WHOLE_FAMILY))
+    state = json_of(asyncio.run(rss._import_unfinished_state(_ScalarSession(stored), "u1", WHOLE_FAMILY)))
 
     assert state["job-r"] == {
         "job_id": "job-r",
@@ -2914,7 +2923,7 @@ def test_the_gate_message_of_what_recorded_no_dataset_still_says_the_data_may_be
         "failed_analysis_types": {},
         "failed_scopes": {},
     }
-    state = asyncio.run(rss._import_incomplete_state(_ScalarSession(no_dataset), "u1", WHOLE_FAMILY))
+    state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(no_dataset), "u1", WHOLE_FAMILY)))
     assert rss._import_gate_message(state) == (
         "This family's data is incomplete: a package import (2026-10-02T09:12:00+00:00) did not "
         "complete, and which datasets it left out was not recorded. The report may lack data from "
@@ -2937,7 +2946,7 @@ def test_signout_check_flags_an_import_that_stopped_after_signout(monkeypatch) -
     # Signed complete; an import of the family has since stopped part-way. The page no
     # longer shows the data that was signed.
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _patch_check(monkeypatch, reviews=[_REVIEW])
     monkeypatch.setattr(
         rss, "_import_unfinished_state", lambda _session, _uuid, _scope: asyncio.sleep(0, result=dict(_UNFINISHED_FROZEN))
@@ -3136,7 +3145,7 @@ def test_signout_check_flags_an_import_completed_after_signout(monkeypatch) -> N
     # re-imported in full. The page no longer shows the data that was signed.
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _patch_import_state(monkeypatch, _INCOMPLETE)
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _patch_import_state(monkeypatch, None)
     out = asyncio.run(
         rss.compare_report_with_latest_signout(
@@ -3216,12 +3225,12 @@ def _patch_unreviewed(monkeypatch, findings: list[dict]) -> None:
     _patch_common(monkeypatch, drifted_count=0)
 
     async def _findings(session, context, sections, kinds=None):
-        return {
+        return built(FindingReviews, {
             "repeat_expansion_reviews": [],
             "paraphase_reviews": [],
             "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
             "unreviewed_findings": [unreviewed_finding(**finding) for finding in copy.deepcopy(findings)],
-        }
+        })
 
     monkeypatch.setattr(rss, "finding_reviews_for_record", _findings)
 
@@ -3356,7 +3365,7 @@ def test_signout_check_flags_an_hpo_ontology_loaded_after_sign_out(monkeypatch) 
     # Signed without an HPO module, none was loaded then: an ontology loaded since is a change.
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _patch_manifest(monkeypatch, _ASSEMBLY)
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _patch_manifest(monkeypatch, {**_ASSEMBLY, **_HPO})
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
@@ -3369,7 +3378,7 @@ def test_signout_check_flags_an_hpo_ontology_loaded_after_sign_out(monkeypatch) 
 def test_signout_check_flags_a_new_hpo_release(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _patch_manifest(monkeypatch, {**_ASSEMBLY, **_HPO})
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert {"key": "hpo", "version": "hp/releases/2026-06-06"}.items() <= next(
         m for m in signed["modules"] if m["key"] == "hpo"
     ).items()
@@ -3466,7 +3475,7 @@ def _patch_sv(monkeypatch, *, reported: list, structural_drifted: list, small_dr
         }
 
     async def _sv_reviews(session, family_uuid, _scope=None):
-        return [reported_structural_variant(**item) for item in reported]
+        return built(list[SnapshotReportedStructuralVariant], [reported_structural_variant(**item) for item in reported])
 
     monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
     monkeypatch.setattr(rss, "_reported_structural_reviews", _sv_reviews)
@@ -3576,7 +3585,7 @@ def test_unchanged_sv_evidence_needs_no_acknowledgement(monkeypatch) -> None:
 def test_the_reported_sv_evidence_is_frozen_into_the_content_hash(monkeypatch) -> None:
     def _body(evidence):
         _patch_sv(monkeypatch, reported=[_reported_sv(evidence_snapshot=evidence)], structural_drifted=[])
-        return asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+        return json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
     frozen = _body(_SV_EVIDENCE)
     assert frozen["reported_structural_variants"][0]["evidence_snapshot"] == _SV_EVIDENCE
@@ -3600,7 +3609,7 @@ def _as_now(monkeypatch, *, reported: list, structural_drifted: list) -> None:
 
 def test_signout_check_flags_sv_evidence_that_drifted_after_sign_out(monkeypatch) -> None:
     _as_now(monkeypatch, reported=[_reported_sv()], structural_drifted=[])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()))
     assert (out["matches"], out["not_captured"]) == (True, [])
 
@@ -3639,9 +3648,9 @@ _PANEL = {
 
 def _with_sections(monkeypatch, **overrides) -> None:
     async def _sections(
-        session, *, context, reported, reported_structural, shared_nipt=None, scope=None, finding_kinds=None
+        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
     ):
-        return {**copy.deepcopy(_RECORD_SECTIONS), **copy.deepcopy(overrides)}
+        return built(RecordSections, {**copy.deepcopy(_RECORD_SECTIONS), **copy.deepcopy(overrides)})
 
     monkeypatch.setattr(rss, "build_record_sections", _sections)
 
@@ -3708,7 +3717,7 @@ def test_a_family_of_one_analysis_signs_it_out_without_naming_it(monkeypatch) ->
 def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
     _with_sections(monkeypatch, gene_panels={"applied": [_PANEL]})
-    snapshot = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    snapshot = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
     for section in RECORD_SECTIONS:
         # Each is report content: the sign-out check compares it.
@@ -3752,9 +3761,9 @@ def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is
 )
 def test_each_new_section_is_bound_into_the_content_hash_and_compared(monkeypatch, change) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _with_sections(monkeypatch, **change)
-    current = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert rss._canonical_hash(current) != rss._canonical_hash(signed)
 
     out = asyncio.run(
@@ -3999,7 +4008,7 @@ def test_a_family_that_is_no_nipt_family_is_gated_and_audited_as_before(monkeypa
 def test_a_nipt_familys_results_are_bound_into_the_content_hash_and_compared(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _with_sections(monkeypatch, nipt=_nipt_section())
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4009,7 +4018,7 @@ def test_a_nipt_familys_results_are_bound_into_the_content_hash_and_compared(mon
     moved = _nipt_section()
     moved["fetal_fraction"] = {**moved["fetal_fraction"], "ff": 0.13, "ff_computed": 0.13}
     _with_sections(monkeypatch, nipt=moved)
-    current = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert rss._canonical_hash(current) != rss._canonical_hash(signed)
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
@@ -4035,7 +4044,7 @@ def test_a_nipt_coverage_note_gone_since_sign_out_is_a_change(monkeypatch) -> No
         )
 
     _with_sections(monkeypatch, nipt={**_nipt_section(), "coverage_notes": notes})
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert _check(signed)["matches"] is True
     _with_sections(monkeypatch, nipt={**_nipt_section(), "coverage_notes": {**notes, "notes": []}})
     out = _check(signed)
@@ -4045,7 +4054,7 @@ def test_a_nipt_coverage_note_gone_since_sign_out_is_a_change(monkeypatch) -> No
 def test_the_check_of_a_family_that_is_no_nipt_family_names_no_nipt_section(monkeypatch) -> None:
     # Neither the record nor the family's data holds it: not compared.
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4187,7 +4196,7 @@ def test_a_pgt_analysis_not_captured_at_sign_out_is_named_on_the_trail(monkeypat
 def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4197,7 +4206,7 @@ def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monk
     changed = copy.deepcopy(_PGT_ANALYSIS)
     changed["embryos"][0]["call"] = "unaffected_non_carrier"
     _with_sections(monkeypatch, pgt_analysis=changed)
-    current = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert rss._canonical_hash(current) != rss._canonical_hash(signed)
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
@@ -4210,7 +4219,7 @@ def test_signout_check_reads_embryo_calls_the_family_gained_since_sign_out_as_a_
     # Signed while the family had no embryo, so the record holds no embryo calls; the family's
     # data gives them now (an embryo added since): the section only one side holds is a change.
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert signed["pgt_analysis"] is None
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
     out = asyncio.run(
@@ -4223,7 +4232,7 @@ def test_signout_check_reads_embryo_calls_the_family_gained_since_sign_out_as_a_
 def test_signout_check_does_not_name_the_pgt_section_for_a_family_without_embryos(monkeypatch) -> None:
     # Neither the record nor the family's data holds it: it is no section of this family.
     _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4235,7 +4244,7 @@ def test_signout_check_says_when_a_family_lost_the_embryo_calls_its_record_holds
     # The record holds them; the family's data no longer gives them (its embryos removed).
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _with_sections(monkeypatch)
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
@@ -4263,7 +4272,7 @@ def test_signout_check_reads_a_changed_qc_verdict_or_threshold_as_a_change(monke
     _patch_check(monkeypatch, reviews=[_REVIEW])
     signed_analysis = _with_qc_verdict(_PGT_ANALYSIS)
     _with_sections(monkeypatch, pgt_analysis=signed_analysis)
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4412,7 +4421,7 @@ def test_a_family_without_ccnv_output_holds_no_cnipt_section(monkeypatch) -> Non
 def test_a_cnipt_familys_results_are_bound_into_the_content_hash_and_compared(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
     _with_sections(monkeypatch, cnipt=_cnipt_section())
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4490,7 +4499,7 @@ def _repeat_section(count_units: dict, *, count: int = 53, warning: dict | None 
 
 def _check_against(monkeypatch, signed_section: dict, current_section: dict) -> dict:
     _with_sections(monkeypatch, repeat_expansions=signed_section)
-    signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _with_sections(monkeypatch, repeat_expansions=current_section)
     return asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
@@ -4857,10 +4866,10 @@ def _stored_marks(monkeypatch, flag: Any, entries: Any) -> None:
     """The family's stored import marks, read and scoped as the sign-out reads them."""
 
     async def _flag(session, family_uuid, scope):
-        return rss.frozen_import_flag(copy.deepcopy(flag), scope)
+        return json_of(rss.frozen_import_flag(copy.deepcopy(flag), scope))
 
     async def _entries(session, family_uuid, scope):
-        return rss.frozen_unfinished_entries(copy.deepcopy(entries), scope)
+        return json_of(rss.frozen_unfinished_entries(copy.deepcopy(entries), scope))
 
     monkeypatch.setattr(rss, "_import_incomplete_state", _flag)
     monkeypatch.setattr(rss, "_import_unfinished_state", _entries)
@@ -4872,7 +4881,9 @@ def _monogenic_nipt_reviews(seen: dict, reviews: list[dict]):
 
     async def _reviews(session, family_uuid, scope):
         seen["review_scope"] = scope
-        return [dict(review) for review in reviews] if review_belongs(scope.analysis, scope.held, "monogenic_nipt") else []
+        if not review_belongs(scope.analysis, scope.held, "monogenic_nipt"):
+            return []
+        return built(list[SnapshotReportedVariant], [dict(review) for review in reviews])
 
     return _reviews
 
@@ -4894,16 +4905,19 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sections(
-        session, *, context, reported, reported_structural, shared_nipt=None, scope=None, finding_kinds=None
+        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
     ):
-        seen["sections"] = ([entry["variant_id"] for entry in reported], scope)
-        return copy.deepcopy(_RECORD_SECTIONS)
+        seen["sections"] = (list(reported_ids), scope)
+        return built(RecordSections, copy.deepcopy(_RECORD_SECTIONS))
 
     async def _changes(session, family_uuid):
-        return [
-            package_source_change(analysis_type="conventional_nipt", kind="gone"),
-            package_source_change(analysis_type="monogenic_nipt", kind="changed"),
-        ]
+        return built(
+            list[SnapshotPackageSourceChange],
+            [
+                package_source_change(analysis_type="conventional_nipt", kind="gone"),
+                package_source_change(analysis_type="monogenic_nipt", kind="changed"),
+            ],
+        )
 
     monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
@@ -4919,9 +4933,9 @@ def test_a_sign_out_of_one_analysis_freezes_and_checks_that_analysis_s_data_only
     # change and Sample QC.
     seen: dict = {}
     _scoped_patches(monkeypatch, seen)
-    snapshot = asyncio.run(
+    snapshot = json_of(asyncio.run(
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="conventional_nipt")
-    )
+    ))
     assert snapshot["analysis_type"] == "conventional_nipt"
     assert snapshot[rss.REPORTED_VARIANTS_SECTION] == []
     # The reviews and the drift read are the conventional NIPT's.
@@ -4955,9 +4969,9 @@ def test_a_sign_out_of_one_analysis_freezes_and_checks_that_analysis_s_data_only
 def test_the_other_analysis_s_sign_out_holds_its_own_part_of_the_same_family(monkeypatch) -> None:
     seen: dict = {}
     _scoped_patches(monkeypatch, seen)
-    snapshot = asyncio.run(
+    snapshot = json_of(asyncio.run(
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="monogenic_nipt")
-    )
+    ))
     assert [entry["variant_id"] for entry in snapshot[rss.REPORTED_VARIANTS_SECTION]] == ["1-1-A-G"]
     assert seen["drift_analysis"] == "monogenic_nipt" and seen["review_scope"].analysis == "monogenic_nipt"
     assert seen["qc"][0] == "monogenic_nipt"
@@ -4995,9 +5009,9 @@ def test_an_import_that_failed_only_another_analysis_s_datasets_leaves_this_one_
         imported_scopes={},
     )
     _stored_marks(monkeypatch, only_mnipt, {"job-3": _NIPTS_ENTRIES["job-3"]})
-    snapshot = asyncio.run(
+    snapshot = json_of(asyncio.run(
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="conventional_nipt")
-    )
+    ))
     # Not even a dataset of a type the conventional NIPT lists (ccnv): the failure is the
     # monogenic NIPT's import's.
     assert snapshot["import_incomplete"] is None
@@ -5008,7 +5022,7 @@ def test_a_family_of_one_analysis_is_checked_whole(monkeypatch) -> None:
     seen: dict = {}
     _scoped_patches(monkeypatch, seen)
     _holds(monkeypatch, "monogenic_nipt", package_imports={"monogenic_nipt": _two_nipt_records()["monogenic_nipt"]})
-    snapshot = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    snapshot = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert seen["qc"] == (None, None)
     assert seen["sections"][1].whole
     # Its reviews are the analysis's: its own, and the shared ones.
@@ -5051,7 +5065,7 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
         scopes={"snv": {"source": "nipt", "samples": None}},
         imported_scopes={},
     )
-    before = rss.frozen_import_flag(first, scope)
+    before = json_of(rss.frozen_import_flag(first, scope))
     # The conventional NIPT's import fails later, for a dataset of the same type and scope.
     later = registration.merged_import_failure(
         first,
@@ -5064,14 +5078,14 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
         imported_scopes={},
     )
     assert later["job_id"] == "job-2" and later["at"] == "2026-11-19T09:00:00+00:00"
-    assert rss.frozen_import_flag(later, scope) == before
+    assert json_of(rss.frozen_import_flag(later, scope)) == before
     # Its failure struck again by its own import: the flag's time and job stay the later
     # import's, the monogenic NIPT's record stays as it was.
     struck = registration.failures_left_after(
         later, {"qc": {"source": None, "samples": ["PLASMA"]}}, analysis_type="conventional_nipt"
     ).flag
     assert struck is not None and struck["at"] == "2026-11-19T09:00:00+00:00"
-    assert rss.frozen_import_flag(struck, scope) == before
+    assert json_of(rss.frozen_import_flag(struck, scope)) == before
     # An upload's failure (of no analysis) is every analysis's.
     upload = registration.merged_import_failure(
         later,
@@ -5083,7 +5097,7 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
         scopes={"sv_sniffles": {"source": None, "samples": ["PLASMA"]}},
         imported_scopes={},
     )
-    frozen = rss.frozen_import_flag(upload, scope)
+    frozen = json_of(rss.frozen_import_flag(upload, scope))
     assert frozen is not None
     assert frozen["failed_datasets"] == ["snv", "sv_sniffles"]
     assert frozen["failed_jobs"] == {"snv": "job-1", "sv_sniffles": None}
@@ -5098,9 +5112,9 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
     seen: dict = {}
     _scoped_patches(monkeypatch, seen)
     _no_finding_reviews(monkeypatch)
-    signed = asyncio.run(
+    signed = json_of(asyncio.run(
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="conventional_nipt")
-    )
+    ))
 
     monkeypatch.setattr(
         rss,
@@ -5231,7 +5245,7 @@ def test_the_reported_variants_are_the_analysis_s_own_reviews_and_the_shared_one
         {**_review_row("1-500-A-G", tags=["report"]), "analysis": "long_read_wgs", "classification": "Pathogenic"},
     ]
     session = _ReviewRowsSession(rows)
-    reported = asyncio.run(rss._reported_reviews(session, "u1", scope))
+    reported = json_of(asyncio.run(rss._reported_reviews(session, "u1", scope)))
     assert [(entry["variant_id"], entry["classification"]) for entry in reported] == [
         ("1-200-A-G", None),
         ("1-300-A-G", None),
@@ -5247,7 +5261,7 @@ def test_the_reported_variants_are_the_analysis_s_own_reviews_and_the_shared_one
     }
     # A sign-out of a family that holds no analysis reads every review, with no scope bound.
     session = _ReviewRowsSession([{**_review_row("1-100-A-G", tags=["report"]), "analysis": ""}])
-    assert [entry["variant_id"] for entry in asyncio.run(rss._reported_reviews(session, "u1", AnalysisScope()))] == [
+    assert [entry["variant_id"] for entry in json_of(asyncio.run(rss._reported_reviews(session, "u1", AnalysisScope())))] == [
         "1-100-A-G"
     ]
     assert session.executed[0][1] == {"family_uuid": "u1"}
@@ -5276,7 +5290,7 @@ def test_the_reported_svs_are_the_analysis_s_own_reviews_and_the_shared_ones() -
         _sv("1-400-900-DEL", "", ["report"]),
         _sv("1-400-900-DEL", "long_read_wgs", []),
     ]
-    reported = asyncio.run(rss._reported_structural_reviews(_ReviewRowsSession(rows), "u1", scope))
+    reported = json_of(asyncio.run(rss._reported_structural_reviews(_ReviewRowsSession(rows), "u1", scope)))
     assert [entry["variant_id"] for entry in reported] == ["1-200-900-DUP", "1-300-900-DEL"]
 
 
@@ -5291,7 +5305,7 @@ def test_a_variant_reported_through_its_pair_is_frozen_with_the_pair_review() ->
         # Tagged on its own review, in a pair that is not reported: no pair key.
         _review_row("1-200-A-G", tags=["report"], pair_tags=["review"], partner="1-201-A-G"),
     ]
-    reported = asyncio.run(rss._reported_reviews(_ReviewRowsSession(rows), "u1", AnalysisScope()))
+    reported = json_of(asyncio.run(rss._reported_reviews(_ReviewRowsSession(rows), "u1", AnalysisScope())))
 
     by_id = {entry["variant_id"]: entry for entry in reported}
     # In variant ID order: the record's order, the same on every read.
@@ -5308,6 +5322,7 @@ def test_a_variant_reported_through_its_pair_is_frozen_with_the_pair_review() ->
         "note": None,
         "evidence_snapshot": None,
         "compound_het": None,
+        "class_shown": None,
     }
     assert by_id["1-200-A-G"]["compound_het"] is None
     assert by_id["1-3001-A-G"]["tags"] == []
@@ -5329,7 +5344,7 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
     _patch_common(monkeypatch, drifted_count=0)
 
     async def _pair_reported(session, family_uuid, _scope=None):
-        return [
+        return built(list[SnapshotReportedVariant], [
             {
                 "variant_id": "1-3001-A-G",
                 "classification": None,
@@ -5346,11 +5361,12 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
                     "note": None,
                     "phase_status": None,
                 },
+                "class_shown": None,
             }
-        ]
+        ])
 
     monkeypatch.setattr(rss, "_reported_reviews", _pair_reported)
-    snapshot = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    snapshot = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert [entry["variant_id"] for entry in snapshot["reported_variants"]] == ["1-3001-A-G"]
     assert snapshot["drift"]["drifted"] == [no_snapshot_drift("1-3001-A-G")]
 
@@ -5441,9 +5457,36 @@ _OWNER_SV_CASES = [
 ]
 
 
+_READ_REPORTED_STRUCTURAL_REVIEWS = rss._reported_structural_reviews
+
+
+def _sv_review_row(
+    variant_id: str,
+    classification: str | None = None,
+    cnv_class: str | None = None,
+    cnv_point_total: float | None = None,
+    cnv_acmg: dict | None = None,
+    tags: list[str] | None = None,
+    note: str | None = None,
+    evidence_snapshot: dict | None = None,
+) -> dict:
+    """An SV review's row as Postgres returns it, shared by every analysis."""
+    return {
+        "variant_id": variant_id,
+        "analysis": "",
+        "classification": classification,
+        "cnv_class": cnv_class,
+        "cnv_point_total": cnv_point_total,
+        "cnv_acmg": cnv_acmg,
+        "tags": list(tags or []),
+        "note": note,
+        "cnv_evidence_snapshot": evidence_snapshot,
+    }
+
+
 def _patch_reported(monkeypatch, *, rows: list[dict], structural: list[dict] | None = None) -> None:
-    """The reported reviews read from ``rows`` by the real reader, as Postgres returns them, and
-    the reported SVs as given; every other section held constant (``_patch_check``)."""
+    """The reported reviews and SVs read from ``rows`` and ``structural`` by the real readers, as
+    Postgres returns them; every other section held constant (``_patch_check``)."""
     _patch_check(monkeypatch, reviews=[])
 
     async def _reviews(session, family_uuid, _scope=None):
@@ -5452,14 +5495,15 @@ def _patch_reported(monkeypatch, *, rows: list[dict], structural: list[dict] | N
         )
 
     async def _structural(session, family_uuid, _scope=None):
-        return [reported_structural_variant(**item) for item in copy.deepcopy(structural or [])]
+        rows = [_sv_review_row(**item) for item in copy.deepcopy(structural or [])]
+        return await _READ_REPORTED_STRUCTURAL_REVIEWS(_ReviewRowsSession(rows), family_uuid, _scope or AnalysisScope())
 
     monkeypatch.setattr(rss, "_reported_reviews", _reviews)
     monkeypatch.setattr(rss, "_reported_structural_reviews", _structural)
 
 
 def _snapshot_now() -> dict:
-    return asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
+    return json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
 
 def _checked_with_latest(signed: dict) -> dict:
@@ -5506,7 +5550,7 @@ def test_the_class_frozen_is_the_one_rule_of_the_family_page_worked_out_at_sign_
         # Tagged for the report besides, which shows no class.
         rows=[_classified_row("1-100-A-G", case["classification"], [*case["tags"], "report"])],
         structural=[
-            {"variant_id": "1-1000-5000-DEL---", "classification": case["classification"], "tags": case["tags"]}
+            {"variant_id": "1-1000-5000-DEL---", "classification": case["classification"], "tags": [*case["tags"], "report"]}
         ],
     )
     snapshot = _snapshot_now()

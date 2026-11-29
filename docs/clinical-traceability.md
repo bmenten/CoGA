@@ -448,10 +448,13 @@ item below (*One sign-out per analysis*).
 
 The snapshot has one definition, `backend/app/schemas/signed_record.py` (with
 `signed_record_findings.py` and `signed_record_nipt.py`): the Pydantic models of every key and
-section below. `build_report_snapshot` normalises what it assembled through them before the
-sign-out hashes and stores it, so the stored JSON is the models' JSON; a key the models do not
-name, or one they name that is missing, refuses the sign-out, and nothing is frozen that the
-signed view cannot show. The detail endpoint serves the snapshot as that model, and the
+section below. Each writer constructs its section's model, `build_report_snapshot` composes
+`ReportSnapshotBody` from them, and the sign-out hashes and stores the model's JSON; a value
+another module produced (a review's stored evidence, the annotation manifest, the drift check's
+entries) is validated into its model at that boundary. A key the models do not name, or one they
+name that is missing, refuses the sign-out, and the type checker (mypy with the `pydantic.mypy`
+plugin) refuses a writer that constructs a model with an argument it does not name, so nothing is
+frozen that the signed view cannot show. The detail endpoint serves the snapshot as that model, and the
 frontend reads it through the TypeScript types generated from it (`scripts/generate-api-types.py`,
 `frontend/src/lib/apiSchema.generated.ts`). Every key is present in every record: a section
 only one application's families hold (`pgt_analysis`, `nipt`, `cnipt`) is null in every other
@@ -1441,21 +1444,24 @@ analyses may hold reads the sign-out's scope (`SignoutScope`, which `build_recor
 given) for what a sign-out of one analysis freezes of it (*One sign-out per analysis*).
 
 1. **Its builder** in `backend/app/services/signed_record_sections.py`: an async function that
-   reads what the analysis showed the analyst and returns a JSON-safe, deterministic dict (lists
-   sorted, no clock, no random order: the sign-out check compares it right after sign-out,
+   reads what the analysis showed the analyst and constructs its model (step 2), deterministic
+   (lists sorted, no clock, no random order: the sign-out check compares it right after sign-out,
    through the JSONB round trip). Give it a `RecordSection` (its key, the words that name it, the
    fixed sentence frozen when it cannot be read, and for one application's section its
-   `application`), add it to `RECORD_SECTIONS` and call it in `build_record_sections` through
-   `_guarded`; one application's section is set null for every other family. It is then frozen
-   and hashed with the record, compared by `sign-out-check` (`REPORT_CONTENT_SECTIONS` holds every
-   key of `RECORD_SECTIONS`), and named in `not_captured` when it could not be read.
+   `application`), add it to `RECORD_SECTIONS`, give it its field of `RecordSections` and build it
+   in `build_record_sections` through `_guarded`; one application's section is set null for every
+   other family. It is then frozen and hashed with the record, compared by `sign-out-check`
+   (`REPORT_CONTENT_SECTIONS` holds every key of `RECORD_SECTIONS`), and named in `not_captured`
+   when it could not be read.
 2. **Its model** in `backend/app/schemas/signed_record.py` (the repeat and Paraphase models in
-   `signed_record_findings.py`, the NIPT ones in `signed_record_nipt.py`): a strict model of the
-   dict the builder returns, and its field of `ReportSnapshotBody`
-   (`Union[Unavailable, <its model>]`, with `None` for one application's section). Without it the
-   sign-out refuses the record. Then `python scripts/generate-api-types.py`, so the frontend's
-   types carry the section, and the section in `backend/tests/_signed_record_fixture.py`, which
-   `test_signed_record_schema.py` validates and round-trips.
+   `signed_record_findings.py`, the NIPT ones in `signed_record_nipt.py`): a strict model of what
+   the builder constructs, and its field of `ReportSnapshotBody`
+   (`Union[Unavailable, <its model>]`, with `None` for one application's section), which
+   `build_report_snapshot` passes from `RecordSections`. Without it the sign-out refuses the
+   record. Then `python scripts/generate-api-types.py`, so the frontend's types carry the section,
+   and the section in `backend/tests/_signed_record_fixture.py`, which `test_signed_record_schema.py`
+   validates and round-trips; a test's fake of a builder returns the model (`built`), and a test
+   reads a builder's result as the record stores it (`json_of`).
 3. **Its reading** in `frontend/src/pages/families/signedReportRecord.ts`: a field of
    `SignedReport` read through the generated type (`frontend/src/lib/apiSchema.generated.ts`,
    from the model) with `recordSection`, which gives the unavailable and recorded states (an

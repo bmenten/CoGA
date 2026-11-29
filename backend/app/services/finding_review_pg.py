@@ -24,7 +24,6 @@ it (409, REQ-TRACE-010); each change is a clinical audit event in the same trans
 
 from __future__ import annotations
 
-import copy
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -60,12 +59,27 @@ from .review_pg_utils import (
     _raise_on_stale_review,
     _save_time,
 )
+from ..schemas.signed_record import Unavailable
+from ..schemas.signed_record_findings import FindingKind as FindingModality
+from ..schemas.signed_record_findings import (
+    SnapshotFindingDrift,
+    SnapshotFindingDriftItem,
+    SnapshotFindingReview,
+    SnapshotFindingReviewDrift,
+    SnapshotParaphase,
+    SnapshotParaphaseReview,
+    SnapshotParaphaseReviewEvidence,
+    SnapshotRepeatExpansions,
+    SnapshotRepeatReview,
+    SnapshotRepeatReviewEvidence,
+    SnapshotUnreviewedFinding,
+    SnapshotUnreviewedSample,
+)
 from .signed_record_sections import (
     FINDING_KINDS,
-    PARAPHASE,
     PARAPHASE_FINDINGS,
-    REPEAT_EXPANSIONS,
     REPEAT_FINDINGS,
+    RecordSections,
     paraphase_results,
     repeat_expansion_calls,
 )
@@ -111,7 +125,7 @@ class FindingKind:
     """A kind of finding a review is of. ``table`` and ``key_column`` are fixed names from this
     module, never a request's, so the SQL built from them stays parameterized."""
 
-    modality: str
+    modality: FindingModality
     table: str
     key_column: str
     lock_scope: str
@@ -231,35 +245,28 @@ async def finding_review_summary(
 # --- The calls a review rests on ---------------------------------------------------
 
 
-def repeat_locus_evidence(section: Mapping[str, Any], locus_id: str) -> dict[str, Any] | None:
-    """The locus's entry in the record's repeat section (``repeat_expansion_calls``), or None
-    when the family has no call at it."""
-    for locus in section.get("loci") or []:
-        if isinstance(locus, Mapping) and str(locus.get("locus_id")) == locus_id:
-            return copy.deepcopy(dict(locus))
+def repeat_locus_evidence(section: SnapshotRepeatExpansions, locus_id: str) -> dict[str, Any] | None:
+    """The locus's entry in the record's repeat section (``repeat_expansion_calls``), as the
+    record's JSON, or None when the family has no call at it."""
+    for locus in section.loci:
+        if locus.locus_id == locus_id:
+            return locus.model_dump(mode="json")
     return None
 
 
-def paraphase_region_evidence(section: Mapping[str, Any], gene_symbol: str) -> dict[str, Any] | None:
-    """The region's entry in the record's Paraphase section (``paraphase_results``), without
-    the time each result was loaded: loading the same result again changes no call."""
-    for gene in section.get("genes") or []:
-        if isinstance(gene, Mapping) and str(gene.get("gene")) == gene_symbol:
-            entry = copy.deepcopy(dict(gene))
-            entry["samples"] = [
-                {key: value for key, value in sample.items() if key != "loaded_at"}
-                for sample in entry.get("samples") or []
-                if isinstance(sample, Mapping)
-            ]
-            return entry
+def paraphase_region_evidence(section: SnapshotParaphase, gene_symbol: str) -> dict[str, Any] | None:
+    """The region's entry in the record's Paraphase section (``paraphase_results``), as the
+    record's JSON without the time each result was loaded: loading the same result again
+    changes no call."""
+    for gene in section.genes:
+        if gene.gene == gene_symbol:
+            return gene.model_dump(mode="json", exclude={"samples": {"__all__": {"loaded_at"}}})
     return None
 
 
-def finding_evidence(kind: FindingKind, section: Any, key: str) -> dict[str, Any] | None:
-    """The calls a review of ``kind`` at ``key`` rests on, from the record's section."""
-    if not isinstance(section, Mapping):
-        return None
-    if kind is REPEAT:
+def finding_evidence(section: SnapshotRepeatExpansions | SnapshotParaphase, key: str) -> dict[str, Any] | None:
+    """The calls a review at ``key`` rests on, from the record's section, which says the kind."""
+    if isinstance(section, SnapshotRepeatExpansions):
         return repeat_locus_evidence(section, key)
     return paraphase_region_evidence(section, key)
 
@@ -609,89 +616,101 @@ async def upsert_finding_review(
 # --- What the sign-out freezes -----------------------------------------------------------
 
 
-def _readable(section: Any) -> bool:
-    return isinstance(section, Mapping) and "unavailable" not in section
-
-
 def _recorded_review(
     kind: FindingKind, row: Mapping[str, Any], drift: Mapping[str, Any]
-) -> dict[str, Any]:
+) -> SnapshotRepeatReview | SnapshotParaphaseReview:
+    """A review as the record freezes it, with the calls it froze (its stored evidence) and
+    whether they are the family's calls now (``drift``, :func:`finding_drift`)."""
     classification = row.get("classification") or None
     tags = _normalize_tags(row.get("tags") or [])
     updated_at = _as_utc(row.get("updated_at"))
-    return {
-        "key": str(row.get("key")),
-        "classification": classification,
-        "classification_label": kind.labels.get(classification) if classification else None,
-        "tags": tags,
-        "reported": REPORT_TAG in tags,
-        "note": str(row.get("note") or "").strip() or None,
-        "reviewed_by": row.get("updated_by"),
-        "reviewed_at": updated_at.isoformat() if updated_at else None,
-        "evidence_snapshot": row.get("evidence_snapshot"),
-        "drift": dict(drift),
-    }
+    review = SnapshotFindingReview(
+        key=str(row.get("key")),
+        classification=classification,
+        classification_label=kind.labels.get(classification) if classification else None,
+        tags=tags,
+        reported=REPORT_TAG in tags,
+        note=str(row.get("note") or "").strip() or None,
+        reviewed_by=row.get("updated_by"),
+        reviewed_at=updated_at.isoformat() if updated_at else None,
+        drift=SnapshotFindingDrift.model_validate(drift),
+    )
+    evidence = row.get("evidence_snapshot")
+    if kind is REPEAT:
+        return SnapshotRepeatReview(
+            **dict(review),
+            evidence_snapshot=SnapshotRepeatReviewEvidence.model_validate(evidence) if evidence is not None else None,
+        )
+    return SnapshotParaphaseReview(
+        **dict(review),
+        evidence_snapshot=SnapshotParaphaseReviewEvidence.model_validate(evidence) if evidence is not None else None,
+    )
 
 
-def _repeat_unreviewed(section: Mapping[str, Any], reviewed: set[str]) -> list[dict[str, Any]]:
-    findings: list[dict[str, Any]] = []
-    for locus in section.get("loci") or []:
-        if not isinstance(locus, Mapping) or str(locus.get("locus_id")) in reviewed:
+def _repeat_unreviewed(section: SnapshotRepeatExpansions, reviewed: set[str]) -> list[SnapshotUnreviewedFinding]:
+    findings: list[SnapshotUnreviewedFinding] = []
+    for locus in section.loci:
+        if locus.locus_id in reviewed:
             continue
-        samples = []
-        for call in locus.get("calls") or []:
-            if not isinstance(call, Mapping):
-                continue
-            near_boundary = any(
-                isinstance(allele, Mapping) and allele.get("count_unit_warning")
-                for allele in call.get("alleles") or []
-            )
-            if call.get("status") in ABNORMAL_REPEAT_STATUSES or near_boundary:
+        samples: list[SnapshotUnreviewedSample] = []
+        for call in locus.calls:
+            near_boundary = any(allele.count_unit_warning is not None for allele in call.alleles)
+            if call.status in ABNORMAL_REPEAT_STATUSES or near_boundary:
                 samples.append(
-                    {"sample": call.get("sample"), "status": call.get("status"), "near_boundary": near_boundary}
+                    SnapshotUnreviewedSample(sample=call.sample, status=call.status, near_boundary=near_boundary)
                 )
         if samples:
             findings.append(
-                {
-                    "kind": REPEAT.modality,
-                    "key": str(locus.get("locus_id")),
-                    "gene": locus.get("gene"),
-                    "status": locus.get("status"),
-                    "samples": samples,
-                }
+                SnapshotUnreviewedFinding(
+                    kind=REPEAT.modality,
+                    key=locus.locus_id,
+                    gene=locus.gene,
+                    status=locus.status,
+                    samples=samples,
+                )
             )
     return findings
 
 
-def _paraphase_unreviewed(section: Mapping[str, Any], reviewed: set[str]) -> list[dict[str, Any]]:
-    findings: list[dict[str, Any]] = []
-    for gene in section.get("genes") or []:
-        if not isinstance(gene, Mapping) or str(gene.get("gene")) in reviewed:
+def _paraphase_unreviewed(section: SnapshotParaphase, reviewed: set[str]) -> list[SnapshotUnreviewedFinding]:
+    findings: list[SnapshotUnreviewedFinding] = []
+    for gene in section.genes:
+        if gene.gene in reviewed:
             continue
         samples = [
-            {"sample": sample.get("sample"), "status": sample.get("status"), "near_boundary": False}
-            for sample in gene.get("samples") or []
-            if isinstance(sample, Mapping) and sample.get("status") in ABNORMAL_PARAPHASE_STATUSES
+            SnapshotUnreviewedSample(sample=sample.sample, status=sample.status, near_boundary=False)
+            for sample in gene.samples
+            if sample.status in ABNORMAL_PARAPHASE_STATUSES
         ]
         if samples:
             findings.append(
-                {
-                    "kind": PARAPHASE_REGION.modality,
-                    "key": str(gene.get("gene")),
-                    "gene": gene.get("region") or gene.get("gene"),
-                    "status": None,
-                    "samples": samples,
-                }
+                SnapshotUnreviewedFinding(
+                    kind=PARAPHASE_REGION.modality,
+                    key=gene.gene,
+                    gene=gene.region or gene.gene,
+                    status=None,
+                    samples=samples,
+                )
             )
     return findings
+
+
+@dataclass(frozen=True, slots=True)
+class FindingReviews:
+    """The four keys the sign-out adds to the record (:func:`finding_reviews_for_record`)."""
+
+    repeat_expansion_reviews: list[SnapshotRepeatReview]
+    paraphase_reviews: list[SnapshotParaphaseReview]
+    finding_review_drift: SnapshotFindingReviewDrift
+    unreviewed_findings: list[SnapshotUnreviewedFinding]
 
 
 async def finding_reviews_for_record(
     session: AsyncSession,
     context: FamilyMetadataContext,
-    sections: Mapping[str, Any],
+    sections: RecordSections,
     kinds: Collection[str] = FINDING_KINDS,
-) -> dict[str, Any]:
+) -> FindingReviews:
     """The four keys the sign-out adds to the record, from the record's own repeat and
     Paraphase sections (``sections``, as ``build_record_sections`` made them):
 
@@ -710,65 +729,64 @@ async def finding_reviews_for_record(
 
     Every list is sorted, so identical content hashes identically.
     """
-    record: dict[str, Any] = {}
-    drifted: list[dict[str, Any]] = []
+    repeat_reviews: list[SnapshotRepeatReview] = []
+    paraphase_reviews: list[SnapshotParaphaseReview] = []
+    drifted: list[SnapshotFindingDriftItem] = []
     checked = 0
-    unreviewed: list[dict[str, Any]] = []
-    for kind, held_as, section_key, record_key in (
-        (REPEAT, REPEAT_FINDINGS, REPEAT_EXPANSIONS.key, REPEAT_REVIEWS_SECTION),
-        (PARAPHASE_REGION, PARAPHASE_FINDINGS, PARAPHASE.key, PARAPHASE_REVIEWS_SECTION),
+    unreviewed: list[SnapshotUnreviewedFinding] = []
+    for kind, held_as, section in (
+        (REPEAT, REPEAT_FINDINGS, sections.repeat_expansions),
+        (PARAPHASE_REGION, PARAPHASE_FINDINGS, sections.paraphase),
     ):
         if held_as not in kinds:
-            record[record_key] = []
             continue
-        section = sections.get(section_key)
-        readable = _readable(section)
+        readable = not isinstance(section, Unavailable)
         rows = await finding_review_rows(
             session, kind, family_uuid=context.family_uuid, assembly_id=getattr(context, "assembly_id", None)
         )
-        recorded = []
         for key, row in sorted(rows.items()):
             if not bears_judgement(row):
                 continue
-            current = finding_evidence(kind, section, key) if readable else None
+            current = finding_evidence(section, key) if not isinstance(section, Unavailable) else None
             drift = finding_drift(row.get("evidence_snapshot"), current, readable=readable)
             entry = _recorded_review(kind, row, drift)
-            recorded.append(entry)
+            if isinstance(entry, SnapshotRepeatReview):
+                repeat_reviews.append(entry)
+            else:
+                paraphase_reviews.append(entry)
             checked += 1
             if drift["status"] != "unchanged":
                 drifted.append(
-                    {
-                        "kind": kind.modality,
-                        "key": entry["key"],
-                        "classification": entry["classification"],
-                        "reported": entry["reported"],
-                        "status": drift["status"],
-                        "changes": drift["changes"],
-                    }
+                    SnapshotFindingDriftItem(
+                        kind=kind.modality,
+                        key=entry.key,
+                        classification=entry.classification,
+                        reported=entry.reported,
+                        status=drift["status"],
+                        changes=drift["changes"],
+                    )
                 )
-        record[record_key] = recorded
         reviewed = {key for key, row in rows.items() if has_review_content(row)}
-        if not readable:
-            if section is not None:
-                unreviewed.append(
-                    {"kind": kind.modality, "key": None, "gene": None, "status": "unreadable", "samples": []}
-                )
+        if isinstance(section, Unavailable):
+            unreviewed.append(
+                SnapshotUnreviewedFinding(kind=kind.modality, key=None, gene=None, status="unreadable", samples=[])
+            )
             continue
-        assert isinstance(section, Mapping)
         unreviewed.extend(
             _repeat_unreviewed(section, reviewed)
-            if kind is REPEAT
+            if isinstance(section, SnapshotRepeatExpansions)
             else _paraphase_unreviewed(section, reviewed)
         )
-    record[FINDING_DRIFT_SECTION] = {
-        "checked": checked,
-        "drifted_count": len(drifted),
-        "drifted": sorted(drifted, key=lambda item: (item["kind"], item["key"])),
-    }
-    record[UNREVIEWED_FINDINGS_SECTION] = sorted(
-        unreviewed, key=lambda item: (item["kind"], item["key"] or "")
+    return FindingReviews(
+        repeat_expansion_reviews=repeat_reviews,
+        paraphase_reviews=paraphase_reviews,
+        finding_review_drift=SnapshotFindingReviewDrift(
+            checked=checked,
+            drifted_count=len(drifted),
+            drifted=sorted(drifted, key=lambda item: (item.kind, item.key)),
+        ),
+        unreviewed_findings=sorted(unreviewed, key=lambda item: (item.kind, item.key or "")),
     )
-    return record
 
 
 def unreviewed_finding_names(findings: Sequence[Mapping[str, Any]]) -> list[str]:

@@ -19,7 +19,7 @@ and what a result of a multiple pregnancy says of them:
   the number and a digest of the segments it read, and the segments files the track was loaded
   from, with their rows and when.
 
-A family without a ccnv output holds no ``cnipt`` key. A plasma without a result, or a result
+A family without a ccnv output holds ``cnipt`` null. A plasma without a result, or a result
 that applied a provisional bound, gates the sign-out under the Sample QC's acknowledgement
 (``cnipt_signout_concerns``), as the monogenic NIPT's failed quality checks do; so does the record
 of a conventional NIPT that froze no result.
@@ -43,6 +43,12 @@ from .cnipt_service import ccnv_plasma_rows, cnipt_pregnancy, family_cnipt_resul
 from .family_metadata_context import FamilyMetadataContext
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE, multiple_pregnancy_note, nipt_analysis_in_scope
 from .hash_chain import canonical_hash
+from ..schemas.signed_record_nipt import (
+    SnapshotCnipt,
+    SnapshotCniptInputs,
+    SnapshotCniptSample,
+    SnapshotCniptSegmentFile,
+)
 
 # The files each plasma's segments track was loaded from.
 _SEGMENT_FILES_SQL = text(
@@ -82,7 +88,7 @@ def _iso(value: Any) -> str | None:
     return str(value) if value is not None else None
 
 
-async def cnipt_results(session: AsyncSession, context: FamilyMetadataContext) -> dict[str, Any]:
+async def cnipt_results(session: AsyncSession, context: FamilyMetadataContext) -> SnapshotCnipt:
     """Each maternal plasma's result of the record's conventional NIPT (the analysis signed out,
     or the family's only one: ``nipt.nipt_analysis_in_scope``) as the cNIPT page shows it (the
     same object, from the same code), with the inputs it was computed from."""
@@ -94,39 +100,40 @@ async def cnipt_results(session: AsyncSession, context: FamilyMetadataContext) -
         raise LookupError("The family's ccnv output is of no conventional NIPT it holds")
     pregnancy = cnipt_pregnancy(context, analysis)
     plasmas = await family_cnipt_results(session, context, pregnancy)
-    files: dict[str, list[dict[str, Any]]] = {}
+    files: dict[str, list[SnapshotCniptSegmentFile]] = {}
     for row in (
         await session.execute(
             _SEGMENT_FILES_SQL, {"family_uuid": context.family_uuid, "source": pregnancy.source}
         )
     ).mappings():
         files.setdefault(str(row["sample_uuid"]), []).append(
-            {
-                "file": str(row.get("filename") or ""),
-                "rows": None if row.get("row_count") is None else int(row["row_count"]),
-                "loaded_at": _iso(row.get("uploaded_at")),
-            }
+            SnapshotCniptSegmentFile(
+                file=str(row.get("filename") or ""),
+                rows=None if row.get("row_count") is None else int(row["row_count"]),
+                loaded_at=_iso(row.get("uploaded_at")),
+            )
         )
-    samples: list[dict[str, Any]] = []
+    samples: list[SnapshotCniptSample] = []
     for plasma in plasmas:
         segments = _json_safe([dataclasses.asdict(segment) for segment in plasma.segments])
         samples.append(
-            {
+            SnapshotCniptSample(
+                # The page's own result, as JSONB keeps it (``_json_safe``), with the inputs.
                 **_json_safe(plasma.result.model_dump(mode="json")),
-                "inputs": {
-                    "qc_digest": canonical_hash(_json_safe(plasma.stored_qc.get("qc"))),
-                    "segments": len(segments),
-                    "segments_digest": canonical_hash(segments),
-                    "segment_files": files.get(plasma.sample_uuid, []),
-                },
-            }
+                inputs=SnapshotCniptInputs(
+                    qc_digest=canonical_hash(_json_safe(plasma.stored_qc.get("qc"))),
+                    segments=len(segments),
+                    segments_digest=canonical_hash(segments),
+                    segment_files=files.get(plasma.sample_uuid, []),
+                ),
+            )
         )
-    return {
-        "analysis": analysis,
-        "fetuses": list(pregnancy.fetuses),
-        "multiple_pregnancy_note": multiple_pregnancy_note(len(pregnancy.fetuses)),
-        "samples": samples,
-    }
+    return SnapshotCnipt(
+        analysis=analysis,
+        fetuses=list(pregnancy.fetuses),
+        multiple_pregnancy_note=multiple_pregnancy_note(len(pregnancy.fetuses)),
+        samples=samples,
+    )
 
 
 # The catalogue's labels name the application first ("cNIPT: fetal fraction"); the concern names

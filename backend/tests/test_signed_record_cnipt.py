@@ -15,6 +15,7 @@ import pytest
 
 from backend.app.services import cnipt_service
 from backend.app.services import signed_record_cnipt as src
+from backend.tests._signed_record_fixture import json_of
 from backend.app.services.hash_chain import canonical_hash
 from backend.app.services.family_package_records import suffixed_source
 from backend.tests._ccnv_output import qc_payload
@@ -113,7 +114,7 @@ async def test_the_section_freezes_the_page_result_with_its_inputs(monkeypatch: 
         ]
     )
 
-    section = await src.cnipt_results(session, context)  # type: ignore[arg-type]
+    section = json_of(await src.cnipt_results(session, context))  # type: ignore[arg-type]
 
     # The cNIPT page's object, from the same code, beside what it was computed from.
     pregnancy = cnipt_service.cnipt_pregnancy(context, CNIPT)
@@ -135,7 +136,7 @@ async def test_the_section_freezes_the_page_result_with_its_inputs(monkeypatch: 
     assert session.asked == [{"family_uuid": "family-uuid", "source": suffixed_source("ccnv", "ZW1")}]
     assert (section["analysis"], section["fetuses"], section["multiple_pregnancy_note"]) == (CNIPT, ["FETUS1"], None)
     # Deterministic, and as JSONB keeps it.
-    assert await src.cnipt_results(_Session(session.files), context) == {  # type: ignore[arg-type]
+    assert json_of(await src.cnipt_results(_Session(session.files), context)) == {  # type: ignore[arg-type]
         "analysis": CNIPT,
         "fetuses": ["FETUS1"],
         "multiple_pregnancy_note": None,
@@ -147,9 +148,9 @@ async def test_the_section_freezes_the_page_result_with_its_inputs(monkeypatch: 
 @pytest.mark.asyncio
 async def test_another_segment_reads_as_another_digest(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, configured=_EVERY_BOUND_SET)
-    first = await src.cnipt_results(_Session(), _context(_stored()))  # type: ignore[arg-type]
+    first = json_of(await src.cnipt_results(_Session(), _context(_stored())))  # type: ignore[arg-type]
     _install(monkeypatch, configured=_EVERY_BOUND_SET, segments=[_row("21", 0, 46_000_000, 0.071, zscore=9.0, call="gain")])
-    second = await src.cnipt_results(_Session(), _context(_stored()))  # type: ignore[arg-type]
+    second = json_of(await src.cnipt_results(_Session(), _context(_stored())))  # type: ignore[arg-type]
     assert first["samples"][0]["inputs"]["segments_digest"] != second["samples"][0]["inputs"]["segments_digest"]
 
 
@@ -166,7 +167,7 @@ def test_only_a_family_with_ccnv_output_holds_the_section() -> None:
 @pytest.mark.asyncio
 async def test_a_result_on_provisional_bounds_is_a_concern_of_the_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, configured={"cnipt.call_zscore": {"warn_value": 2.5, "error_value": 3.0}})
-    section = await src.cnipt_results(_Session(), _context(_stored()))  # type: ignore[arg-type]
+    section = json_of(await src.cnipt_results(_Session(), _context(_stored())))  # type: ignore[arg-type]
 
     assert src.cnipt_signout_concerns(section, of_cnipt=True) == [
         (
@@ -181,7 +182,7 @@ async def test_a_result_on_provisional_bounds_is_a_concern_of_the_sign_out(monke
 @pytest.mark.asyncio
 async def test_a_plasma_without_a_result_is_a_concern_of_the_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, configured=_EVERY_BOUND_SET)
-    section = await src.cnipt_results(_Session(), _context(_stored(effective_ff=0.031)))  # type: ignore[arg-type]
+    section = json_of(await src.cnipt_results(_Session(), _context(_stored(effective_ff=0.031))))  # type: ignore[arg-type]
 
     assert section["samples"][0]["status"] == "no_result"
     assert src.cnipt_signout_concerns(section, of_cnipt=True) == [
@@ -192,7 +193,7 @@ async def test_a_plasma_without_a_result_is_a_concern_of_the_sign_out(monkeypatc
 @pytest.mark.asyncio
 async def test_a_result_on_bounds_qa_set_raises_no_concern(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, configured=_EVERY_BOUND_SET)
-    section = await src.cnipt_results(_Session(), _context(_stored()))  # type: ignore[arg-type]
+    section = json_of(await src.cnipt_results(_Session(), _context(_stored())))  # type: ignore[arg-type]
     assert src.cnipt_signout_concerns(section, of_cnipt=True) == []
 
 

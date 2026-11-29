@@ -25,7 +25,10 @@ from backend.app.schemas import ReportSignoutRequest
 from backend.app.services import report_signout_service as rss
 from backend.app.services.hash_chain import canonical_json
 from backend.app.services.sample_integrity_qc import SampleIntegrityReport, SexCheck
+from backend.app.schemas.signed_record import SnapshotPackageSourceChange
+from backend.app.services.signed_record_sections import RecordSections
 from backend.tests._signed_record_fixture import (
+    built,
     clinvar_coga,
     drift_entry,
     module,
@@ -153,7 +156,10 @@ def family(monkeypatch) -> _Family:
 
     async def _package_source_change(session, family_uuid):
         # One analysis's folder (the family's package records hold one per analysis).
-        return [] if state.package_source_change is None else [copy.deepcopy(state.package_source_change)]
+        return built(
+            list[SnapshotPackageSourceChange],
+            [] if state.package_source_change is None else [copy.deepcopy(state.package_source_change)],
+        )
 
     async def _no_import_job(session, family_identifier):
         return None
@@ -162,9 +168,9 @@ def family(monkeypatch) -> _Family:
         return True
 
     async def _sections(
-        session, *, context, reported, reported_structural, shared_nipt=None, scope=None, finding_kinds=None
+        session, *, context, reported_ids, structural_ids, shared_nipt=None, scope=None, finding_kinds=None
     ):
-        return copy.deepcopy(_SECTIONS)
+        return built(RecordSections, copy.deepcopy(_SECTIONS))
 
     async def _code_free(session, code):
         return False

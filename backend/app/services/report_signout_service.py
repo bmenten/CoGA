@@ -49,7 +49,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
 from ..core.config import settings
-from ..schemas.signed_record import ReportSnapshot, ReportSnapshotBody
+from ..schemas.reviews import AcmgClassificationPayload, CnvAcmgClassificationPayload
+from ..schemas.signed_record import (
+    ReportSnapshot,
+    ReportSnapshotBody,
+    SnapshotClassificationDrift,
+    SnapshotCompoundHetPair,
+    SnapshotDrift,
+    SnapshotImportIncomplete,
+    SnapshotModule,
+    SnapshotPackageSourceChange,
+    SnapshotQcProfile,
+    SnapshotQcThreshold,
+    SnapshotReportedStructuralVariant,
+    SnapshotReportedVariant,
+    SnapshotSampleQc,
+    SnapshotSequencingQc,
+    SnapshotSequencingQcAnalysis,
+    SnapshotSequencingQcSample,
+    SnapshotSmallVariantEvidence,
+    SnapshotSoftware,
+    SnapshotStructuralClassificationDrift,
+    SnapshotStructuralDrift,
+    SnapshotStructuralEvidenceSnapshot,
+    SnapshotUnfinishedImport,
+)
 from .analysis_reviews import effective_reviews, scope_review_clause
 from .analysis_scope import AnalysisScope, analysis_scope
 from .review_pg_utils import review_class_label
@@ -58,7 +82,7 @@ from .annotation_manifest_service import (
     analysis_annotation_manifest,
 )
 from .assembly_scope import is_validated_assembly, off_scope_message, validated_assemblies
-from .classification_drift_service import counted_drift, evaluate_classification_drift
+from .classification_drift_service import NOTED, counted_drift, evaluate_classification_drift
 from .clinical_audit_service import audit_actor, compound_het_pair_state, record_clinical_event
 from .clinvar_releases import hold_current_clinvar_release
 from .family_analysis_types import analysis_type_of, family_analyses
@@ -204,14 +228,14 @@ def _signout_chain_payload(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _canonical_sample_qc(report: SampleIntegrityReport) -> dict[str, Any]:
-    """Deterministic dict of the Sample-integrity QC, for freezing into the snapshot.
+def _canonical_sample_qc(report: SampleIntegrityReport) -> SnapshotSampleQc:
+    """The Sample-integrity QC as the snapshot freezes it.
 
     The report is a pure function of the deterministically-ordered input genotypes
-    (counts/rates/inferred labels — no timestamps, no RNG), so ``dataclasses.asdict``
-    yields a structure that content-hashes reproducibly for identical clinical content.
+    (counts/rates/inferred labels — no timestamps, no RNG), so its fields content-hash
+    reproducibly for identical clinical content.
     """
-    return dataclasses.asdict(report)
+    return SnapshotSampleQc.model_validate(dataclasses.asdict(report))
 
 
 # Each concern the Sample-QC gate lists, in its 409 and in the sign-out's audit event, names
@@ -517,7 +541,7 @@ def _qc_gate_message(
     return " ".join(parts)
 
 
-def frozen_import_flag(raw: Any, scope: SignoutScope) -> dict[str, Any] | None:
+def frozen_import_flag(raw: Any, scope: SignoutScope) -> SnapshotImportIncomplete | None:
     """The family's stored ``import_incomplete`` flag (``raw``) as a sign-out of ``scope``
     freezes it, or None when it holds nothing of that scope.
 
@@ -541,20 +565,20 @@ def frozen_import_flag(raw: Any, scope: SignoutScope) -> dict[str, Any] | None:
     if flag is None:
         return None
     failed = sorted(set(flag["failed_datasets"]))
-    return {
-        "at": flag["at"],
-        "failed_datasets": failed,
-        "imported_datasets": sorted(set(flag["imported_datasets"])),
-        "job_id": flag["job_id"],
+    return SnapshotImportIncomplete(
+        at=flag["at"],
+        failed_datasets=failed,
+        imported_datasets=sorted(set(flag["imported_datasets"])),
+        job_id=flag["job_id"],
         # None: it failed outside an import job.
-        "failed_jobs": {name: flag["failed_jobs"][name] for name in failed},
-        "failed_analysis_types": {name: list(flag["failed_analysis_types"][name]) for name in failed},
-    }
+        failed_jobs={name: flag["failed_jobs"][name] for name in failed},
+        failed_analysis_types={name: list(flag["failed_analysis_types"][name]) for name in failed},
+    )
 
 
 async def _import_incomplete_state(
     session: AsyncSession, family_uuid: str, scope: SignoutScope
-) -> dict[str, Any] | None:
+) -> SnapshotImportIncomplete | None:
     """What the family's package imports left incomplete of the analysis signed out
     (``scope``), or None when nothing is (``frozen_import_flag``).
 
@@ -578,7 +602,7 @@ async def _import_incomplete_state(
     return frozen_import_flag(raw, scope)
 
 
-def frozen_unfinished_entries(raw: Any, scope: SignoutScope) -> dict[str, dict[str, Any]]:
+def frozen_unfinished_entries(raw: Any, scope: SignoutScope) -> dict[str, SnapshotUnfinishedImport]:
     """The family's stored ``import_unfinished`` map (``raw``) as a sign-out of ``scope``
     freezes it: each entry of the analysis signed out or of no analysis
     (``SignoutScope.holds_mark``), by its key, and each entry a failed overwrite's restore
@@ -591,26 +615,26 @@ def frozen_unfinished_entries(raw: Any, scope: SignoutScope) -> dict[str, dict[s
     the signed record describe it as that restore, not as an import that stopped. Only then
     is the key set. Raises ``ImportMarkShapeError`` for an entry in another shape
     (``family_package_registration.read_unfinished_entries``)."""
-    frozen: dict[str, dict[str, Any]] = {}
+    frozen: dict[str, SnapshotUnfinishedImport] = {}
     for key, entry in read_unfinished_entries(raw).items():
         # An upload's or a deletion's mark lists its items the same way, but is no restore.
         restore = unfinished_entry_writer(key) == "import" and is_whole_family_entry(entry)
         if not restore and not scope.holds_mark(entry[MARK_ANALYSIS_KEY]):
             continue
-        frozen[key] = {
-            "job_id": entry["job_id"],
-            "at": entry["at"],
-            MARK_ANALYSIS_KEY: entry[MARK_ANALYSIS_KEY],
-            "datasets": sorted(set(entry["datasets"])),
-            "finished_datasets": sorted(set(entry["finished_datasets"])),
-            "whole_family": restore,
-        }
+        frozen[key] = SnapshotUnfinishedImport(
+            job_id=entry["job_id"],
+            at=entry["at"],
+            analysis_type=entry[MARK_ANALYSIS_KEY],
+            datasets=sorted(set(entry["datasets"])),
+            finished_datasets=sorted(set(entry["finished_datasets"])),
+            whole_family=restore,
+        )
     return frozen
 
 
 async def _import_unfinished_state(
     session: AsyncSession, family_uuid: str, scope: SignoutScope
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, SnapshotUnfinishedImport]:
     """The writes of the family's data that began and did not finish, of the analysis signed
     out (``scope``), by their key in ``families.metadata.import_unfinished``; empty when there
     are none (``frozen_unfinished_entries``).
@@ -794,7 +818,7 @@ def _import_gate_message(
     )
 
 
-async def _package_source_changes_state(session: AsyncSession, family_uuid: str) -> list[dict[str, Any]]:
+async def _package_source_changes_state(session: AsyncSession, family_uuid: str) -> list[SnapshotPackageSourceChange]:
     """The change of each package folder the family's source files are served from, one per
     analysis it was imported for (``family_package_records``), against the delivery that
     analysis's data was last imported from whole (as a new family or with overwrite), each naming
@@ -814,7 +838,7 @@ async def _package_source_changes_state(session: AsyncSession, family_uuid: str)
     gate pass."""
     watcher = await family_package_source_changes(session, family_uuid)
     own = await check_family_package_folders(session, family_uuid)
-    return sign_out_source_changes(watcher, own)
+    return [SnapshotPackageSourceChange.model_validate(change) for change in sign_out_source_changes(watcher, own)]
 
 
 def _count_phrase(count: Any, noun: str) -> str | None:
@@ -1121,7 +1145,7 @@ async def _scoped_reviews(
 
 async def _reported_reviews(
     session: AsyncSession, family_uuid: str, scope: AnalysisScope
-) -> list[dict[str, Any]]:
+) -> list[SnapshotReportedVariant]:
     """The small variants tagged for the report in the analysis signed out (``scope``), each
     with its review as frozen.
 
@@ -1139,10 +1163,13 @@ async def _reported_reviews(
     The pair review that holds the tag is frozen with the variant (``compound_het``: the
     partner, the gene, the pair's classification, tags and note, and its phase), so the record
     says why a variant is reported whose own tags do not; a variant reported by its own tag
-    alone holds none. Each holds its classification text as stored; the class its review
-    shows is added by :func:`build_report_snapshot` (``class_shown``).
+    alone holds none. Each holds its classification text as stored and the class its review
+    shows (``class_shown``, :func:`review_pg_utils.review_class_label` over that text and the
+    tags, as the family page, the Variant Explorer and the classification filters read it; None
+    when the review shows no class: the report says *Not classified*). The ACMG record stays in
+    the entry as it was, shown beside the class as the score.
     """
-    reported: list[dict[str, Any]] = []
+    reported: list[SnapshotReportedVariant] = []
     for row in await _scoped_reviews(
         session,
         table="small_variant_reviews",
@@ -1154,47 +1181,47 @@ async def _reported_reviews(
         family_uuid=family_uuid,
         scope=scope,
     ):
-        if _REPORT_TAG not in (row["tags"] or []) and _REPORT_TAG not in (row["compound_het_tags"] or []):
+        tags = sorted(row["tags"] or [])
+        if _REPORT_TAG not in tags and _REPORT_TAG not in (row["compound_het_tags"] or []):
             continue
-        entry: dict[str, Any] = {
-            "variant_id": row["variant_id"],
-            # The classification text as stored, which the class shown is read from.
-            "classification": row["classification"],
-            "acmg_class": row["acmg_class"],
-            "acmg": row["acmg"],
-            "tags": sorted(row["tags"] or []),
-            "note": row["note"],
-            "evidence_snapshot": row["acmg_evidence_snapshot"],
-        }
         pair = compound_het_pair_state(row)
-        entry["compound_het"] = pair if pair is not None and _REPORT_TAG in pair["tags"] else None
-        reported.append(entry)
+        evidence = row["acmg_evidence_snapshot"]
+        reported.append(
+            SnapshotReportedVariant(
+                variant_id=row["variant_id"],
+                # The classification text as stored, which the class shown is read from.
+                classification=row["classification"],
+                acmg_class=row["acmg_class"],
+                acmg=AcmgClassificationPayload.model_validate(row["acmg"]) if row["acmg"] is not None else None,
+                tags=tags,
+                note=row["note"],
+                evidence_snapshot=(
+                    SnapshotSmallVariantEvidence.model_validate(evidence) if evidence is not None else None
+                ),
+                compound_het=(
+                    SnapshotCompoundHetPair.model_validate(pair)
+                    if pair is not None and _REPORT_TAG in pair["tags"]
+                    else None
+                ),
+                class_shown=review_class_label(row["classification"], tags),
+            )
+        )
     return reported
 
 
 async def _reported_structural_reviews(
     session: AsyncSession, family_uuid: str, scope: AnalysisScope
-) -> list[dict[str, Any]]:
+) -> list[SnapshotReportedStructuralVariant]:
     """Structural variants / CNVs tagged for the report in the analysis signed out
     (``scope``: its own reviews, else the shared ones, as for small variants), with their
     classification and the evidence its CNV scoring froze.
 
     The report page renders these beside the small variants, so the signed record freezes
-    them too. The class the review shows is added by :func:`build_report_snapshot`
-    (``class_shown``).
+    them too, each with the class the review shows (``class_shown``), as for the small
+    variants.
     """
-    return [
-        {
-            "variant_id": row["variant_id"],
-            "classification": row["classification"],
-            "cnv_class": row["cnv_class"],
-            "cnv_point_total": row["cnv_point_total"],
-            "cnv_acmg": row["cnv_acmg"],
-            "tags": sorted(row["tags"] or []),
-            "note": row["note"],
-            "evidence_snapshot": row["cnv_evidence_snapshot"],
-        }
-        for row in await _scoped_reviews(
+    reported: list[SnapshotReportedStructuralVariant] = []
+    for row in await _scoped_reviews(
             session,
             table="structural_variant_reviews",
             columns=(
@@ -1203,16 +1230,36 @@ async def _reported_structural_reviews(
             ),
             family_uuid=family_uuid,
             scope=scope,
+    ):
+        tags = sorted(row["tags"] or [])
+        if _REPORT_TAG not in tags:
+            continue
+        evidence = row["cnv_evidence_snapshot"]
+        reported.append(
+            SnapshotReportedStructuralVariant(
+                variant_id=row["variant_id"],
+                classification=row["classification"],
+                cnv_class=row["cnv_class"],
+                cnv_point_total=row["cnv_point_total"],
+                cnv_acmg=(
+                    CnvAcmgClassificationPayload.model_validate(row["cnv_acmg"]) if row["cnv_acmg"] is not None else None
+                ),
+                tags=tags,
+                note=row["note"],
+                evidence_snapshot=(
+                    SnapshotStructuralEvidenceSnapshot.model_validate(evidence) if evidence is not None else None
+                ),
+                class_shown=review_class_label(row["classification"], tags),
+            )
         )
-        if _REPORT_TAG in (row["tags"] or [])
-    ]
+    return reported
 
 
 async def _canonical_sequencing_qc(
     session: AsyncSession,
     context: FamilyMetadataContext,
     scope: SignoutScope,
-) -> dict[str, Any]:
+) -> SnapshotSequencingQc:
     """The sequencing-QC verdicts and the cut-offs in force, for freezing: per analysis that
     recorded the family's QC (``samples.metadata.sequencing_qc``, keyed as the package records
     are), of the analysis signed out (``scope``: its own, and that of a package that named
@@ -1237,7 +1284,7 @@ async def _canonical_sequencing_qc(
     analyses = sorted(
         {str(analysis) for by_analysis in recorded.values() for analysis in by_analysis if scope.holds_record(analysis)}
     )
-    frozen: dict[str, Any] = {}
+    frozen: dict[str, SnapshotSequencingQcAnalysis] = {}
     for analysis in analyses:
         try:
             resolved = await resolve_analysis_qc_thresholds(
@@ -1248,22 +1295,22 @@ async def _canonical_sequencing_qc(
             # Frozen as explicitly unavailable, so the signed record does not read like a
             # family imported without QC outputs. The marker appears only on failure, so the
             # hash of an ordinary snapshot is unchanged.
-            return {"analyses": {}, "unavailable": "QC thresholds could not be resolved"}
+            return SnapshotSequencingQc(analyses={}, unavailable="QC thresholds could not be resolved")
         thresholds = resolved["thresholds"]
-        samples: dict[str, Any] = {}
+        samples: dict[str, SnapshotSequencingQcSample] = {}
         for sample_id, by_analysis in recorded.items():
             metrics = by_analysis.get(analysis)
             evaluation = evaluate_sequencing_qc(metrics if isinstance(metrics, dict) else None, thresholds)
             if evaluation is not None:
-                samples[sample_id] = evaluation
-        frozen[analysis] = {
-            "profiles": resolved["profiles"],
+                samples[sample_id] = SnapshotSequencingQcSample.model_validate(evaluation)
+        frozen[analysis] = SnapshotSequencingQcAnalysis(
+            profiles=[SnapshotQcProfile.model_validate(profile) for profile in resolved["profiles"]],
             # Only the metrics that actually had a cut-off: an unconfigured metric gated
             # nothing, and listing it would imply otherwise.
-            "thresholds": {key: thresholds[key] for key in sorted(thresholds)},
-            "samples": {key: samples[key] for key in sorted(samples)},
-        }
-    return {"analyses": frozen, "unavailable": None}
+            thresholds={key: SnapshotQcThreshold.model_validate(thresholds[key]) for key in sorted(thresholds)},
+            samples={key: samples[key] for key in sorted(samples)},
+        )
+    return SnapshotSequencingQc(analyses=frozen, unavailable=None)
 
 
 def snapshot_gaps(snapshot: Mapping[str, Any] | None) -> list[dict[str, str]]:
@@ -1297,15 +1344,6 @@ def snapshot_gaps(snapshot: Mapping[str, Any] | None) -> list[dict[str, str]]:
             )
     gaps.extend(record_section_gaps(snapshot))
     return gaps
-
-
-def _with_class_shown(entry: Mapping[str, Any]) -> dict[str, Any]:
-    """A reported variant's entry with the class its review shows (``class_shown``):
-    :func:`review_pg_utils.review_class_label` over the review's classification text and tags
-    as stored, as the family page, the Variant Explorer and the classification filters read it.
-    None when the review shows no class: the report says *Not classified*. The ACMG record and
-    the CNV scoring stay in the entry as they were, and are shown beside it as the score."""
-    return {**entry, CLASS_SHOWN_KEY: review_class_label(entry.get("classification"), entry.get("tags"))}
 
 
 _FAMILY_METADATA = text("SELECT metadata FROM families WHERE id = CAST(:family_uuid AS uuid)")
@@ -1361,7 +1399,7 @@ async def build_report_snapshot(
     user: CurrentUser,
     project_id: str | None = None,
     analysis_type: str | None = None,
-) -> dict[str, Any]:
+) -> ReportSnapshotBody:
     """Assemble (but do not persist) the frozen report snapshot of one of the family's
     analyses (``analysis_type``, ``resolve_signout_analysis``; none for a family that holds
     none), as a sign-out of it freezes it: the record names its analysis."""
@@ -1399,71 +1437,73 @@ async def build_report_snapshot(
         genotype_source_held=None if scope.whole else lambda source: scope.holds("small_variants", [source]),
         analysis=None if scope.whole else analysis,
     )
-    # Each with the class its review shows, by the family page's rule.
-    reported = [
-        _with_class_shown(entry)
-        for entry in await _reported_reviews(session, context.family_uuid, context.scope)
-    ]
-    reported_structural = [
-        _with_class_shown(entry)
-        for entry in await _reported_structural_reviews(session, context.family_uuid, context.scope)
-    ]
+    reported = await _reported_reviews(session, context.family_uuid, context.scope)
+    reported_structural = await _reported_structural_reviews(session, context.family_uuid, context.scope)
     sequencing_qc = await _canonical_sequencing_qc(session, context, scope)
     import_incomplete = await _import_incomplete_state(session, context.family_uuid, scope)
     import_unfinished = await _import_unfinished_state(session, context.family_uuid, scope)
     package_source_changes = [
         change
         for change in await _package_source_changes_state(session, context.family_uuid)
-        if scope.holds_record(change["analysis_type"])
+        if scope.holds_record(change.analysis_type)
     ]
     # A reported classification with no frozen evidence snapshot cannot be drift-verified
     # (evaluate_classification_drift only checks reviews that HAVE a snapshot), so it would
     # otherwise clear the sign-out drift gate unchallenged. Surface each as a "no_snapshot"
     # drift entry so the gate requires acknowledgement.
     unsnapshotted = [
-        {
-            "variant_id": r["variant_id"],
-            "acmg_class": r.get("acmg_class"),
-            "classified_by": None,
-            "classified_at": None,
-            "status": "no_snapshot",
-            "annotation_version_from": None,
-            "annotation_version_to": None,
-            "clinvar_coga_from": None,
-            "clinvar_coga_to": None,
-            "changed": [],
-            "evidence_from": None,
-            "evidence_to": None,
-        }
-        for r in reported
-        if not r.get("evidence_snapshot")
+        SnapshotClassificationDrift(
+            variant_id=entry.variant_id,
+            acmg_class=entry.acmg_class,
+            classified_by=None,
+            classified_at=None,
+            status="no_snapshot",
+            annotation_version_from=None,
+            annotation_version_to=None,
+            clinvar_coga_from=None,
+            clinvar_coga_to=None,
+            changed=[],
+            evidence_from=None,
+            evidence_to=None,
+        )
+        for entry in reported
+        if entry.evidence_snapshot is None
     ]
+    # Sorted by the unique, stable variant_id so the hashed snapshot (content_hash) is
+    # reproducible for identical content — json.dumps(sort_keys) canonicalizes dict keys but
+    # never list-element order. Includes reported classifications with no snapshot
+    # ("no_snapshot"), which can't be drift-verified and so must gate. Scoped to the
+    # sign-out/hash path only — the live drift endpoint keeps its most-recent-first display
+    # order.
     drifted = sorted(
-        [*drift["drifted"], *unsnapshotted],
-        key=lambda item: item.get("variant_id") or "",
+        [*(SnapshotClassificationDrift.model_validate(entry) for entry in drift["drifted"]), *unsnapshotted],
+        key=lambda item: item.variant_id,
     )
     # The same for the reported structural variants and CNVs: their classification's
     # frozen evidence against the SV as it is now, and a reported one whose evidence was
     # never frozen (no CNV scoring saved) as "no_snapshot".
     structural = drift["structural"]
     structural_unsnapshotted = [
-        {
-            "variant_id": r["variant_id"],
-            "classification": r.get("classification"),
-            "cnv_class": r.get("cnv_class"),
-            "classified_by": None,
-            "classified_at": None,
-            "status": "no_snapshot",
-            "changed": [],
-            "evidence_from": None,
-            "evidence_to": None,
-        }
-        for r in reported_structural
-        if not r.get("evidence_snapshot")
+        SnapshotStructuralClassificationDrift(
+            variant_id=entry.variant_id,
+            classification=entry.classification,
+            cnv_class=entry.cnv_class,
+            classified_by=None,
+            classified_at=None,
+            status="no_snapshot",
+            changed=[],
+            evidence_from=None,
+            evidence_to=None,
+        )
+        for entry in reported_structural
+        if entry.evidence_snapshot is None
     ]
     structural_drifted = sorted(
-        [*structural["drifted"], *structural_unsnapshotted],
-        key=lambda item: item.get("variant_id") or "",
+        [
+            *(SnapshotStructuralClassificationDrift.model_validate(entry) for entry in structural["drifted"]),
+            *structural_unsnapshotted,
+        ],
+        key=lambda item: item.variant_id,
     )
     # The kinds of finding whose calls are the analysis's (the repeat calls, the Paraphase
     # results), by the sources they are stored under: the record of an analysis that holds none
@@ -1476,8 +1516,8 @@ async def build_report_snapshot(
     sections = await build_record_sections(
         session,
         context=context,
-        reported=reported,
-        reported_structural=reported_structural,
+        reported_ids=[entry.variant_id for entry in reported],
+        structural_ids=[entry.variant_id for entry in reported_structural],
         shared_nipt=shared_nipt,
         scope=scope,
         finding_kinds=finding_kinds,
@@ -1488,70 +1528,76 @@ async def build_report_snapshot(
     # no review, which the gate of unreviewed findings lists (finding_review_pg, from the
     # repeat and Paraphase sections just built).
     finding_reviews = await finding_reviews_for_record(session, context, sections, kinds=finding_kinds)
-    body = {
+    # The record's one definition (schemas/signed_record.py), composed from what each writer
+    # built: a key it does not name, or one it names that is missing, is refused here or by the
+    # type checker, so nothing is frozen that the signed view cannot show. What is hashed and
+    # stored is the model's JSON.
+    return ReportSnapshotBody(
         # What the record is: the analytical sign-off, to which the EPD's report refers.
-        "record_statement": ANALYTICAL_SIGN_OFF_STATEMENT,
-        "family_id": context.family_id,
+        record_statement=ANALYTICAL_SIGN_OFF_STATEMENT,
+        family_id=context.family_id,
         # The analysis it closes (None: a family that holds none, whose record covers it whole).
-        "analysis_type": analysis,
-        "assembly": manifest.get("assembly"),
-        "modules": manifest.get("modules", []),
+        analysis_type=analysis,
+        assembly=manifest["assembly"],
+        modules=[SnapshotModule.model_validate(module) for module in manifest["modules"]],
         # Build identity of the software that produced this snapshot, frozen into the
         # content hash so a signed report is bound to the exact code that made it.
         # These are build-time constants (no per-call/runtime-varying value), so the
         # hash stays deterministic for identical clinical content.
-        "software": {"version": settings.app_version, "git_sha": settings.git_sha},
-        "drift": {
-            "checked": drift["checked"] + len(unsnapshotted),
+        software=SnapshotSoftware(version=settings.app_version, git_sha=settings.git_sha),
+        drift=SnapshotDrift(
+            checked=drift["checked"] + len(unsnapshotted),
             # A ``noted`` entry is frozen with the others and not counted (B5).
-            "drifted_count": len(counted_drift(drifted)),
-            # Sorted by the unique, stable variant_id so the hashed snapshot
-            # (content_hash) is reproducible for identical content — json.dumps(sort_keys)
-            # canonicalizes dict keys but never list-element order. Includes reported
-            # classifications with no snapshot ("no_snapshot"), which can't be drift-
-            # verified and so must gate. Scoped to the sign-out/hash path only — the live
-            # drift endpoint keeps its most-recent-first display order.
-            "drifted": drifted,
-        },
+            drifted_count=sum(1 for entry in drifted if entry.status != NOTED),
+            drifted=drifted,
+        ),
         # The evidence drift of the structural-variant and CNV classifications, sorted and
         # gated like `drift`.
-        STRUCTURAL_DRIFT_SECTION: {
-            "checked": structural["checked"] + len(structural_unsnapshotted),
-            "drifted_count": len(structural_drifted),
-            "drifted": structural_drifted,
-        },
+        structural_drift=SnapshotStructuralDrift(
+            checked=structural["checked"] + len(structural_unsnapshotted),
+            drifted_count=len(structural_drifted),
+            drifted=structural_drifted,
+        ),
         # Sample-integrity QC (sample/pedigree-swap detection) frozen into the content
         # hash so the signed record proves QC was run and exactly what it found. A pure
         # function of the deterministically-ordered input genotypes, so it hashes stably.
-        "sample_qc": _canonical_sample_qc(qc_report),
+        sample_qc=_canonical_sample_qc(qc_report),
         # Sequencing QC and, crucially, the cut-offs it was judged against. These are
         # advisory — nothing is withheld from a report because of them — but the chip a
         # reviewer saw beside each sample said "warning" or nothing *relative to limits
         # that can be changed afterwards*. Without freezing them, a signed report cannot
         # say what its own QC display meant at the time.
-        "sequencing_qc": sequencing_qc,
+        sequencing_qc=sequencing_qc,
         # Whether the family's data loaded completely: None, or what a partly failed
         # package import left out. A report on partly loaded data can lack whole datasets,
         # so the signed record says which were missing when it was signed.
-        "import_incomplete": import_incomplete,
+        import_incomplete=import_incomplete,
         # The imports that began writing the family and stopped part-way ({}: none), with
         # the datasets each had not finished, which may be partly written or missing.
-        "import_unfinished": import_unfinished,
+        import_unfinished=import_unfinished,
         # Each package folder the family's source files are served from (one per analysis it was
         # imported for), changed or gone since that analysis's data was imported whole ([]: each
         # as imported, or no delivery's): the files added, removed and changed, or that the
         # source files are no longer available, or, once a superuser confirmed a gone folder as
         # archived, when, by whom and why; each naming its analysis.
-        "package_source_changes": package_source_changes,
-        REPORTED_VARIANTS_SECTION: reported,
-        REPORTED_STRUCTURAL_SECTION: reported_structural,
-        **sections,
-        **finding_reviews,
-    }
-    # The record's one definition (schemas/signed_record.py): a key it does not name, or one
-    # it names that is missing, refuses the sign-out, so nothing is frozen that the signed view
-    # cannot show. What is hashed and stored is the model's JSON.
-    return ReportSnapshotBody.model_validate(body).model_dump(mode="json")
+        package_source_changes=package_source_changes,
+        reported_variants=reported,
+        reported_structural_variants=reported_structural,
+        variant_descriptions=sections.variant_descriptions,
+        gene_panels=sections.gene_panels,
+        reference_data=sections.reference_data,
+        repeat_expansions=sections.repeat_expansions,
+        paraphase=sections.paraphase,
+        coverage_tracks=sections.coverage_tracks,
+        package_intake=sections.package_intake,
+        pgt_analysis=sections.pgt_analysis,
+        nipt=sections.nipt,
+        cnipt=sections.cnipt,
+        repeat_expansion_reviews=finding_reviews.repeat_expansion_reviews,
+        paraphase_reviews=finding_reviews.paraphase_reviews,
+        finding_review_drift=finding_reviews.finding_review_drift,
+        unreviewed_findings=finding_reviews.unreviewed_findings,
+    )
 
 
 # The highest version the family's ID has signed, in every family made under that ID, and
@@ -1717,9 +1763,11 @@ async def sign_out_report(
     # will be. Before the snapshot, so a refused sign-out costs nothing, and before the
     # sign-out chain's lock below, as every variant-write lock comes first.
     await _refuse_while_family_is_written(session, context)
-    snapshot_body = await build_report_snapshot(
+    body = await build_report_snapshot(
         session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
     )
+    # The gates read the record as it is stored: the model's JSON.
+    snapshot_body = body.model_dump(mode="json")
     # An import claimed while the snapshot was read may have written part of what it read.
     await _refuse_if_import_started(session, context)
 
@@ -1933,31 +1981,26 @@ async def sign_out_report(
     version = await _next_version(session, context.family_id, context.family_uuid)
     actor = audit_actor(user)
 
-    def _snapshot_at(moment: datetime) -> dict[str, Any]:
-        return {
-            **snapshot_body,
-            "version": version,
-            "generated_at": moment.isoformat(),
-            "signed_out_by": actor,
-            "acknowledged_drift": bool(drifted_count) and acknowledge_drift,
-            "drift_acknowledgement_reason": (
-                drift_reason if (drifted_count and acknowledge_drift) else None
-            ),
-            "acknowledged_qc": qc_blocks and acknowledge_qc,
-            "qc_acknowledgement_reason": qc_reason if (qc_blocks and acknowledge_qc) else None,
-            "acknowledged_import_incomplete": import_acknowledged,
-            "import_incomplete_acknowledgement_reason": (
-                import_reason if import_acknowledged else None
-            ),
-            "acknowledged_package_source_change": package_source_acknowledged,
-            "package_source_change_acknowledgement_reason": (
+    def _snapshot_at(moment: datetime) -> ReportSnapshot:
+        # The body as built, with its version, signer and each gate's acknowledgement.
+        return ReportSnapshot(
+            **dict(body),
+            version=version,
+            generated_at=moment.isoformat(),
+            signed_out_by=actor,
+            acknowledged_drift=bool(drifted_count) and acknowledge_drift,
+            drift_acknowledgement_reason=drift_reason if (drifted_count and acknowledge_drift) else None,
+            acknowledged_qc=qc_blocks and acknowledge_qc,
+            qc_acknowledgement_reason=qc_reason if (qc_blocks and acknowledge_qc) else None,
+            acknowledged_import_incomplete=import_acknowledged,
+            import_incomplete_acknowledgement_reason=import_reason if import_acknowledged else None,
+            acknowledged_package_source_change=package_source_acknowledged,
+            package_source_change_acknowledgement_reason=(
                 package_source_reason if package_source_acknowledged else None
             ),
-            "acknowledged_unreviewed_findings": unreviewed_acknowledged,
-            "unreviewed_findings_acknowledgement_reason": (
-                unreviewed_reason if unreviewed_acknowledged else None
-            ),
-        }
+            acknowledged_unreviewed_findings=unreviewed_acknowledged,
+            unreviewed_findings_acknowledgement_reason=unreviewed_reason if unreviewed_acknowledged else None,
+        )
 
     # The report code is made from the family, the version and the content hash
     # (report_code.py), and must name this record alone. Every sign-out takes this lock
@@ -1967,7 +2010,7 @@ async def sign_out_report(
         text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": _REPORT_CODE_LOCK}
     )
     for _attempt in range(_REPORT_CODE_ATTEMPTS):
-        snapshot = ReportSnapshot.model_validate(_snapshot_at(now)).model_dump(mode="json")
+        snapshot = _snapshot_at(now).model_dump(mode="json")
         content_hash = _canonical_hash(snapshot)
         code = report_code(context.family_id, version, content_hash)
         if code is not None and not await _report_code_taken(session, code):
@@ -2464,9 +2507,11 @@ async def compare_report_with_latest_signout(
             "checked_at": checked_at,
         }
     signed = _as_snapshot(row["snapshot"]) or {}
-    current = await build_report_snapshot(
-        session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
-    )
+    current = (
+        await build_report_snapshot(
+            session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
+        )
+    ).model_dump(mode="json")
     changed: list[str] = []
     for section in REPORT_CONTENT_SECTIONS:
         signed_value = signed.get(section)

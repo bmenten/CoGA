@@ -9,6 +9,7 @@ import pytest
 from backend.app.main import app
 from backend.app.routers import families_reports
 from backend.app.services import report_signout_service
+from backend.tests._signed_record_fixture import json_of
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.sample_integrity_qc import (
     IBS0_PARENT_CHILD_MAX,
@@ -632,7 +633,7 @@ async def test_the_paternity_check_serves_its_totals_under_what_they_count(monke
 
 
 def test_a_record_signed_now_stores_the_new_summary_and_neither_total() -> None:
-    stored = report_signout_service._canonical_sample_qc(_nipt_report())
+    stored = json_of(report_signout_service._canonical_sample_qc(_nipt_report()))
 
     assert stored["application"] == "nipt"
     assert stored["application_summary"] == profile_for("nipt").summary
@@ -868,7 +869,7 @@ def test_a_single_whose_two_samples_share_too_few_sites_gates_the_sign_out() -> 
 
     same = _pair(report, "PROBAND", "PROBAND2")
     assert (same.expected_relationship, same.status, same.informative_sites) == ("same-individual", "warn", 0)
-    assert report_signout_service._unverifiable_swap_checks(report_signout_service._canonical_sample_qc(report)) == [
+    assert report_signout_service._unverifiable_swap_checks(json_of(report_signout_service._canonical_sample_qc(report))) == [
         "Samples PROBAND and PROBAND2: too few shared sites to assess relatedness "
         "(kinship 0.000, IBS0 0.00%, 0 sites)."
     ]

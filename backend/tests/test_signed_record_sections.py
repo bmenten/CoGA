@@ -38,12 +38,15 @@ from backend.app.schemas import (
     VariantOut,
     VariantPage,
 )
+from backend.app.schemas.signed_record import SnapshotVariantDescriptions, Unavailable
+from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_sections as srs
 from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
 from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests import _paraphase_layouts
 from backend.tests._query_results import MappingRows as _Result
+from backend.tests._signed_record_fixture import built, cnipt_section, json_of, nipt_section
 
 
 class _Session:
@@ -153,14 +156,14 @@ def test_a_reported_variant_is_described_as_the_variant_list_serves_it(monkeypat
 
     monkeypatch.setattr(srs, "get_family_small_variants_page", _small_page)
     monkeypatch.setattr(srs, "get_family_structural_variants_page", _sv_page)
-    out = asyncio.run(
+    out = json_of(asyncio.run(
         srs.variant_descriptions(
             _Session(),
             _context(),
             small_ids=["1-2000-C-T"],
             structural_ids=["1-7000-12000-DEL---"],
         )
-    )
+    ))
 
     # The report's own list: every reported variant, up to the page maximum.
     assert asked == [
@@ -201,7 +204,7 @@ def test_a_reported_variant_is_described_as_the_variant_list_serves_it(monkeypat
         {"sample": "FATHER", "gt": "0/1", "cn": 1, "read_support": None, "qual": None, "filter": None},
         {"sample": "PROBAND", "gt": "0/1", "cn": 1, "read_support": 18, "qual": 60.0, "filter": None},
     ]
-    assert srs.described_genes(out) == ["BRCA2", "GENE_PATH", "N4BP2L1"]
+    assert srs.described_genes(built(SnapshotVariantDescriptions, out)) == ["BRCA2", "GENE_PATH", "N4BP2L1"]
 
 
 def test_a_family_without_reported_variants_reads_no_variant_list(monkeypatch) -> None:
@@ -210,7 +213,7 @@ def test_a_family_without_reported_variants_reads_no_variant_list(monkeypatch) -
 
     monkeypatch.setattr(srs, "get_family_small_variants_page", _must_not_read)
     monkeypatch.setattr(srs, "get_family_structural_variants_page", _must_not_read)
-    out = asyncio.run(srs.variant_descriptions(_Session(), _context(), small_ids=[], structural_ids=[]))
+    out = json_of(asyncio.run(srs.variant_descriptions(_Session(), _context(), small_ids=[], structural_ids=[])))
     assert out == {"small": [], "structural": []}
 
 
@@ -230,9 +233,9 @@ def test_the_gene_reference_names_the_release_each_source_answered_with() -> Non
             ]
         }
     )
-    out = asyncio.run(
+    out = json_of(asyncio.run(
         srs.gene_reference_releases(session, "asm", ["GENE_PATH", "BRCA2", "NOT_LOADED"])
-    )
+    ))
     assert out["genes"] == ["BRCA2", "GENE_PATH", "NOT_LOADED"]
     assert out["not_in_reference"] == ["NOT_LOADED"]
     assert out["sources"] == [
@@ -249,7 +252,7 @@ def test_the_gene_reference_names_the_release_each_source_answered_with() -> Non
 
 def test_no_reported_gene_reads_no_gene_reference() -> None:
     session = _Session()
-    out = asyncio.run(srs.gene_reference_releases(session, "asm", []))
+    out = json_of(asyncio.run(srs.gene_reference_releases(session, "asm", [])))
     assert out == {"genes": [], "sources": [], "not_in_reference": []}
     assert session.executed == []
 
@@ -270,7 +273,7 @@ def test_the_cnv_knowledgebase_is_named_by_its_latest_load() -> None:
             ]
         }
     )
-    assert asyncio.run(srs.clinical_cnv_release(session, "asm")) == {
+    assert json_of(asyncio.run(srs.clinical_cnv_release(session, "asm"))) == {
         "source": "clinical-cnv-kb",
         "release": "not stated",
         "release_date": None,
@@ -280,7 +283,7 @@ def test_the_cnv_knowledgebase_is_named_by_its_latest_load() -> None:
     }
     assert "dataset_type = 'clinical_cnvs'" in session.executed[0][0]
     # None loaded: said as none, not as an empty release.
-    assert asyncio.run(srs.clinical_cnv_release(_Session(), "asm")) is None
+    assert json_of(asyncio.run(srs.clinical_cnv_release(_Session(), "asm"))) is None
 
 
 # --- Repeat expansions and Paraphase ----------------------------------------------
@@ -361,7 +364,7 @@ def test_each_repeat_call_is_frozen_with_its_status_and_the_thresholds_behind_it
         return _repeat_table()
 
     monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _table)
-    out = asyncio.run(srs.repeat_expansion_calls(_Session({"FROM repeat_loci": _CATALOGUE_ROWS}), _context()))
+    out = json_of(asyncio.run(srs.repeat_expansion_calls(_Session({"FROM repeat_loci": _CATALOGUE_ROWS}), _context())))
 
     [locus] = out["loci"]
     assert (locus["locus_id"], locus["gene"], locus["status"]) == ("HD_HTT", "HTT", "pathogenic")
@@ -413,10 +416,10 @@ def test_each_repeat_call_is_frozen_with_its_status_and_the_thresholds_behind_it
 
 
 def test_the_repeat_catalogue_digest_moves_with_a_threshold() -> None:
-    same = asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": _CATALOGUE_ROWS})))
-    again = asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": _CATALOGUE_ROWS})))
+    same = json_of(asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": _CATALOGUE_ROWS}))))
+    again = json_of(asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": _CATALOGUE_ROWS}))))
     moved_rows = [dict(_CATALOGUE_ROWS[0], pathogenic_min=40), _CATALOGUE_ROWS[1]]
-    moved = asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": moved_rows})))
+    moved = json_of(asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": moved_rows}))))
     assert same == again
     assert moved["digest"] != same["digest"]
 
@@ -465,7 +468,7 @@ def test_each_paraphase_result_is_frozen_with_its_status_and_the_rule_behind_it(
         return _paraphase_table()
 
     monkeypatch.setattr(srs, "get_family_paraphase_table_response", _table)
-    out = asyncio.run(srs.paraphase_results(_Session(), _context()))
+    out = json_of(asyncio.run(srs.paraphase_results(_Session(), _context())))
 
     assert [gene["gene"] for gene in out["genes"]] == ["GBA", "RCCX", "SMN1"]
     smn = out["genes"][2]
@@ -498,7 +501,7 @@ def test_the_record_freezes_the_same_paraphase_calls_in_either_layout(payload) -
     # Paraphase 4 writes the region's own fields under region_specific_info: the record reads
     # the imported results through the page, as the sign-out does.
     session = _paraphase_layouts.StoredParaphaseSession(_paraphase_layouts.import_rows(payload))
-    out = asyncio.run(srs.paraphase_results(session, _paraphase_layouts.family_context()))
+    out = json_of(asyncio.run(srs.paraphase_results(session, _paraphase_layouts.family_context())))
 
     results = {gene["gene"]: gene["samples"][0] for gene in out["genes"]}
     assert (results["gba"]["status"], results["gba"]["fusion_count"]) == ("review", 1)
@@ -523,14 +526,14 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     monkeypatch.setattr(srs, "get_family_paraphase_table_response", _fails)
     monkeypatch.setattr(srs, "get_family_small_variants_page", _fails)
     session = _Session({"FROM repeat_loci": _CATALOGUE_ROWS})
-    sections = asyncio.run(
+    sections = json_of(asyncio.run(
         srs.build_record_sections(
             session,
             context=_context(),
-            reported=[{"variant_id": "1-2000-C-T"}],
-            reported_structural=[],
+            reported_ids=["1-2000-C-T"],
+            structural_ids=[],
         )
-    )
+    ))
 
     # Every section but another application's: this family has no embryo (the PGT section
     # is a PGT family's alone) and is no NIPT family.
@@ -575,14 +578,13 @@ def test_a_reference_data_part_that_cannot_be_read_is_named_on_its_own() -> None
 def test_what_a_section_cannot_use_is_left_out_not_guessed() -> None:
     # No descriptions, no genes; a gene-reference row for a gene not looked up is not counted;
     # no assembly, no knowledgebase; a count that is not one is none.
-    assert srs.described_genes({"unavailable": "The reported variants' descriptions could not be read."}) == []
-    assert srs.described_genes(None) == []
+    assert srs.described_genes(Unavailable(unavailable="The reported variants' descriptions could not be read.")) == []
     session = _Session(
         {"FROM gene_info": [{"hgnc_symbol": "OTHER", "source": "hgnc", "status": "success", "release": "r", "checksum": "c"}]}
     )
-    out = asyncio.run(srs.gene_reference_releases(session, "asm", ["GENE_PATH"]))
+    out = json_of(asyncio.run(srs.gene_reference_releases(session, "asm", ["GENE_PATH"])))
     assert out["sources"] == [] and out["not_in_reference"] == ["GENE_PATH"]
-    assert asyncio.run(srs.clinical_cnv_release(_Session(), None)) is None
+    assert json_of(asyncio.run(srs.clinical_cnv_release(_Session(), None))) is None
     assert srs._int_or_none("not a number") is None and srs._int_or_none(True) is None
     # An infinity is no whole number: int() raises OverflowError on it, which escaped.
     assert srs._int_or_none(float("inf")) is None and srs._int_or_none(float("-inf")) is None
@@ -612,14 +614,14 @@ def _sections_of(
     monkeypatch.setattr(srs, "get_family_small_variants_page", _no_page)
     monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _repeats)
     monkeypatch.setattr(srs, "get_family_paraphase_table_response", _paraphase)
-    return asyncio.run(
+    return json_of(asyncio.run(
         srs.build_record_sections(
             session,
             context=context if context is not None else _context(),
-            reported=reported.get("reported", []),
-            reported_structural=[],
+            reported_ids=reported.get("reported", []),
+            structural_ids=[],
         )
-    )
+    ))
 
 
 def test_a_nipt_family_holds_its_nipt_results_read_for_its_reported_variants(monkeypatch) -> None:
@@ -627,16 +629,16 @@ def test_a_nipt_family_holds_its_nipt_results_read_for_its_reported_variants(mon
 
     async def _nipt(session, context, *, reported_ids, shared_nipt=None):
         asked.append({"family": context.family_id, "reported": list(reported_ids)})
-        return {"fetal_fraction": {"ff": 0.12, "status": "pass"}}
+        return built(SnapshotNipt, nipt_section())
 
     monkeypatch.setattr(srs, "nipt_results", _nipt)
     session = _nipt_family_session()
-    sections = _sections_of(session, monkeypatch, reported=[{"variant_id": "1-1001-A-G"}])
+    sections = _sections_of(session, monkeypatch, reported=["1-1001-A-G"])
 
     # Every section without an application, and the NIPT one: this family has no embryo.
     assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
     assert sections["pgt_analysis"] is None and sections["cnipt"] is None
-    assert sections["nipt"] == {"fetal_fraction": {"ff": 0.12, "status": "pass"}}
+    assert sections["nipt"] == nipt_section()
     assert asked == [{"family": "FAM1", "reported": ["1-1001-A-G"]}]
     # In a savepoint of its own, as every section: eight for a family without one, nine here.
     assert session.savepoints == 10
@@ -739,9 +741,9 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
     monkeypatch.setattr(srs, "family_pgt_analysis", _analysis_of)
     session = _Session()
     context = _pgt_context("father", "mother", "embryo")
-    sections = asyncio.run(
-        srs.build_record_sections(session, context=context, reported=[], reported_structural=[])
-    )
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(session, context=context, reported_ids=[], structural_ids=[])
+    ))
 
     # The object the family page reads from GET /families/{id}/pgt-analysis, as JSON.
     assert sections["pgt_analysis"] == _analysis().model_dump(mode="json")
@@ -779,11 +781,11 @@ def test_a_family_without_an_embryo_holds_no_pgt_section(monkeypatch) -> None:
 
     _stub_other_sections(monkeypatch)
     monkeypatch.setattr(srs, "family_pgt_analysis", _never)
-    sections = asyncio.run(
+    sections = json_of(asyncio.run(
         srs.build_record_sections(
-            _Session(), context=_pgt_context("father", "mother", "proband"), reported=[], reported_structural=[]
+            _Session(), context=_pgt_context("father", "mother", "proband"), reported_ids=[], structural_ids=[]
         )
-    )
+    ))
     assert sections["pgt_analysis"] is None
 
 
@@ -824,7 +826,7 @@ def _haplotype_source(sample: str) -> dict[str, Any]:
 def test_a_nipt_familys_fetus_read_as_an_embryo_brings_no_pgt_section(monkeypatch) -> None:
     # The record held the PGT analysis of the fetus, a section of another application.
     async def _nipt(session, context, *, reported_ids, shared_nipt=None):
-        return {"fetal_fraction": {"ff": 0.12, "status": "pass"}}
+        return built(SnapshotNipt, nipt_section())
 
     async def _never(session, context):  # pragma: no cover - must not be read
         raise AssertionError("a NIPT fetus without haplotype blocks of its own is no PGT embryo")
@@ -843,7 +845,7 @@ def test_a_nipt_familys_fetus_read_as_an_embryo_brings_no_pgt_section(monkeypatc
     assert sections["pgt_analysis"] is None
     assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
     assert sections["pgt_analysis"] is None and sections["cnipt"] is None
-    assert sections["nipt"] == {"fetal_fraction": {"ff": 0.12, "status": "pass"}}
+    assert sections["nipt"] == nipt_section()
     # The embryo's blocks are looked up for the family, bound, never spliced in.
     [(sql, params)] = [
         (sql, params) for sql, params in session.executed if _HAPLOTYPE_SOURCES in sql
@@ -855,7 +857,7 @@ def test_a_nipt_family_whose_embryo_has_haplotype_blocks_keeps_the_pgt_section(m
     # Haplotype blocks of the embryo's own are what an embryo call reads: a family with them
     # is called on the family page, and its record holds the calls, whatever its analysis type.
     async def _nipt(session, context, *, reported_ids, shared_nipt=None):
-        return {"fetal_fraction": {"ff": 0.12, "status": "pass"}}
+        return built(SnapshotNipt, nipt_section())
 
     async def _analysis_of(session, context):
         return _analysis()
@@ -894,9 +896,9 @@ def test_a_pgt_analysis_that_cannot_be_read_is_frozen_as_unavailable_and_named(m
 
     _stub_other_sections(monkeypatch)
     monkeypatch.setattr(srs, "family_pgt_analysis", _fails)
-    sections = asyncio.run(
-        srs.build_record_sections(_Session(), context=_pgt_context("embryo"), reported=[], reported_structural=[])
-    )
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_pgt_context("embryo"), reported_ids=[], structural_ids=[])
+    ))
 
     assert sections["pgt_analysis"] == {"unavailable": "The PGT analysis's embryo results could not be read."}
     assert "secret" not in str(sections)
@@ -935,13 +937,13 @@ def _cnipt_family() -> types.SimpleNamespace:
 def test_a_family_with_ccnv_output_holds_the_cnipt_section(monkeypatch) -> None:
     async def results(_session, context):
         assert context.family_id == "FAM1"
-        return {"samples": [{"sample_id": "CFDNA1", "status": "result"}]}
+        return built(SnapshotCnipt, cnipt_section())
 
     monkeypatch.setattr(srs, "cnipt_results", results)
-    sections = asyncio.run(
-        srs.build_record_sections(_Session(), context=_cnipt_family(), reported=[], reported_structural=[])
-    )
-    assert sections["cnipt"] == {"samples": [{"sample_id": "CFDNA1", "status": "result"}]}
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(_Session(), context=_cnipt_family(), reported_ids=[], structural_ids=[])
+    ))
+    assert sections["cnipt"] == cnipt_section()
     assert sections["nipt"] is None and sections["pgt_analysis"] is None
 
 
@@ -951,9 +953,9 @@ def test_cnipt_results_that_cannot_be_read_are_frozen_as_unavailable_and_named(m
 
     monkeypatch.setattr(srs, "cnipt_results", results)
     session = _Session()
-    sections = asyncio.run(
-        srs.build_record_sections(session, context=_cnipt_family(), reported=[], reported_structural=[])
-    )
+    sections = json_of(asyncio.run(
+        srs.build_record_sections(session, context=_cnipt_family(), reported_ids=[], structural_ids=[])
+    ))
     assert sections["cnipt"] == {"unavailable": "The conventional NIPT results could not be read."}
     assert "SECRET" not in str(sections)
     assert {"section": "cnipt", "item": "Conventional NIPT results", "reason": "The conventional NIPT results could not be read."} in srs.record_section_gaps(sections)
@@ -1015,11 +1017,11 @@ def test_every_record_holds_the_repeat_and_paraphase_sections_with_the_analysis_
         scope = WHOLE_FAMILY if analysis is None else _germline_scope(analysis)
         session = _SourcesSession(["trgt"])
         kinds = asyncio.run(srs.finding_kinds_held(session, _context(), scope))
-        return asyncio.run(
+        return json_of(asyncio.run(
             srs.build_record_sections(
-                session, context=_context(), reported=[], reported_structural=[], scope=scope, finding_kinds=kinds
+                session, context=_context(), reported_ids=[], structural_ids=[], scope=scope, finding_kinds=kinds
             )
-        )
+        ))
 
     short_read, long_read, whole = _sections("short_read_wgs"), _sections("long_read_wgs"), _sections(None)
     # The long-read analysis's record, as the whole family's, holds the calls.
@@ -1037,10 +1039,10 @@ def test_every_record_holds_the_repeat_and_paraphase_sections_with_the_analysis_
 
 def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch) -> None:
     async def results(_session, _context):
-        return {"samples": []}
+        return built(SnapshotCnipt, cnipt_section())
 
     async def nipt(_session, _context, *, reported_ids, shared_nipt=None):
-        return {"plasma": []}
+        return built(SnapshotNipt, nipt_section())
 
     monkeypatch.setattr(srs, "cnipt_results", results)
     monkeypatch.setattr(srs, "nipt_results", nipt)
@@ -1048,19 +1050,19 @@ def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch)
     session = _Session({"FROM families": [{"metadata": {"analyses": sorted(held)}}]})
 
     def _sections(analysis: str) -> dict[str, Any]:
-        return asyncio.run(
+        return json_of(asyncio.run(
             srs.build_record_sections(
                 session,
                 context=_cnipt_family(),
-                reported=[],
-                reported_structural=[],
+                reported_ids=[],
+                structural_ids=[],
                 scope=SignoutScope(analysis=analysis, own={}, held=held),
             )
-        )
+        ))
 
     conventional, monogenic = _sections("conventional_nipt"), _sections("monogenic_nipt")
-    assert conventional["cnipt"] == {"samples": []} and conventional["nipt"] is None
-    assert monogenic["nipt"] == {"plasma": []} and monogenic["cnipt"] is None
+    assert conventional["cnipt"] == cnipt_section() and conventional["nipt"] is None
+    assert monogenic["nipt"] == nipt_section() and monogenic["cnipt"] is None
 
 
 # --- The delivered package and its corrections --------------------------------------
@@ -1104,7 +1106,7 @@ def test_the_record_names_the_delivered_package_and_every_correction_made_at_int
     }
     session = _Session({"package_imports": [{"package_imports": records}]})
 
-    intake = asyncio.run(srs.package_intake(session, _context()))  # type: ignore[arg-type]
+    intake = json_of(asyncio.run(srs.package_intake(session, _context())))  # type: ignore[arg-type]
 
     conventional = {
         "analysis_type": "conventional_nipt",
@@ -1161,7 +1163,7 @@ def test_a_sign_out_of_one_analysis_holds_its_own_delivery_and_one_of_no_analysi
         analysis="conventional_nipt", own={}, held=frozenset({"conventional_nipt", "monogenic_nipt"})
     )
     session = _Session({"package_imports": [{"package_imports": records}]})
-    intake = asyncio.run(srs.package_intake(session, _context(), scope))  # type: ignore[arg-type]
+    intake = json_of(asyncio.run(srs.package_intake(session, _context(), scope)))  # type: ignore[arg-type]
     assert [(entry["analysis_type"], entry["id"]) for entry in intake["deliveries"]] == [
         ("conventional_nipt", "d0"),
         ("unspecified", "d2"),
@@ -1178,5 +1180,5 @@ def test_a_sign_out_of_one_analysis_holds_its_own_delivery_and_one_of_no_analysi
     ],
 )
 def test_a_family_not_imported_from_a_delivery_holds_none(rows: list[dict[str, Any]]) -> None:
-    intake = asyncio.run(srs.package_intake(_Session({"package_imports": rows}), _context()))  # type: ignore[arg-type]
+    intake = json_of(asyncio.run(srs.package_intake(_Session({"package_imports": rows}), _context())))  # type: ignore[arg-type]
     assert intake == {"deliveries": []}

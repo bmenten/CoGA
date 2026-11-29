@@ -9,6 +9,8 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from pydantic import TypeAdapter
+
 STATEMENT = (
     "This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the "
     "medical sign-off of the patient report happens in the EPD, which refers to this record by "
@@ -977,8 +979,7 @@ def small_evidence(**overrides: Any) -> dict[str, Any]:
 
 
 def reported_variant(variant_id: str = "1-1-A-G", **overrides: Any) -> dict[str, Any]:
-    """A reported small variant as ``_reported_reviews`` reads it (``class_shown`` is added by
-    the snapshot builder)."""
+    """A reported small variant as ``_reported_reviews`` reads it."""
     return {
         "variant_id": variant_id,
         "classification": None,
@@ -988,6 +989,7 @@ def reported_variant(variant_id: str = "1-1-A-G", **overrides: Any) -> dict[str,
         "note": None,
         "evidence_snapshot": small_evidence(),
         "compound_het": None,
+        "class_shown": None,
         **overrides,
     }
 
@@ -1013,6 +1015,7 @@ def reported_structural_variant(variant_id: str = "1-7000-12000-DEL", **override
         "tags": ["report"],
         "note": None,
         "evidence_snapshot": structural_evidence_snapshot(),
+        "class_shown": None,
         **overrides,
     }
 
@@ -1226,3 +1229,18 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
         body["package_intake"]["deliveries"][0]["corrections"][0]["changes"][0]["before"] = epoch_ns
     body.update(overrides)
     return body
+
+
+# --- Between the builders' models and the record's JSON -------------------------------------
+
+
+def built(type_: Any, value: Any) -> Any:
+    """``value`` as a builder returns it: validated into the models the builder constructs (a
+    section's model, a list of entries, a ``RecordSections`` or a ``FindingReviews``), so a fake
+    of a builder returns what the builder returns."""
+    return TypeAdapter(type_).validate_python(value)
+
+
+def json_of(value: Any) -> Any:
+    """``value`` as the record stores it: the JSON of the models a builder constructed."""
+    return TypeAdapter(type(value)).dump_python(value, mode="json")

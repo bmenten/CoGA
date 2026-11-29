@@ -296,8 +296,8 @@ async def exercise(root: Path, monkeypatch):
                 signed = await build_report_snapshot(session, family_id=family, user=admin, project_id=project)
                 count = (await session.execute(text("SELECT count(*) FROM ancestry_results WHERE run_id IN (SELECT id FROM ancestry_runs WHERE family_identifier = :f)"),
                                                {"f": family})).scalar_one()
-            assert count == 6 and "coga-ancestry-pca" not in json.dumps(signed)
-            assert "ancestry" not in signed and first_run not in json.dumps(signed)
+            record = signed.model_dump_json()
+            assert count == 6 and "coga-ancestry-pca" not in record and first_run not in record
     finally:
         app.dependency_overrides.clear()
         await close_clickhouse_client()
