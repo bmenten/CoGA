@@ -51,7 +51,7 @@ import tempfile
 from contextlib import suppress
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, TypeGuard
+from typing import TypeGuard
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -65,6 +65,7 @@ from ..core.postgres import get_postgres_sessionmaker
 from ..schemas import ClinicalCnvKbJobOut, ClinicalCnvKbStatusOut
 from .access_control import CurrentUser, is_admin_user
 from .metadata_service import get_current_user_by_id
+from .reference_load_jobs import FAILED, JobClosed, JobTable
 from .reference_metadata_service import apply_reference_dataset_text
 
 logger = logging.getLogger(__name__)
@@ -83,7 +84,6 @@ _STALE_ERROR = (
     "it was probably restarted or redeployed. Request a new rebuild."
 )
 _SCRIPT_MISSING = "The clinical CNV knowledgebase build script is not available on the server."
-_FAILED = "status = 'failed', worker_id = NULL, completed_at = now(), error = :error"
 # The build writes the pinned source files it checked to this file in its temporary folder
 # (--sources-out), and the load records them.
 _SOURCES_FILE = "clinical_cnv_knowledgebase.sources.json"
@@ -238,35 +238,26 @@ _JOB_COLUMNS = (
 )
 
 
-async def _close_jobs_whose_worker_is_gone(session: AsyncSession) -> None:
-    """Close as failed an active job with no sign of its build for the stale window.
-
-    A running job's last sign is its heartbeat; a queued one's is its request, as its run
-    starts at once. The database clock judges both, as it stamped them. The caller commits.
-    """
-    closed = (
-        await session.execute(
-            text(
-                """
-                UPDATE clinical_cnv_kb_jobs
-                SET status = 'failed', worker_id = NULL, completed_at = now(), error = :error
-                WHERE status IN ('queued', 'running')
-                  AND COALESCE(heartbeat_at, requested_at)
-                      < now() - CAST(:stale_window AS interval)
-                RETURNING id::text AS id
-                """
-            ),
-            {"stale_window": CLINICAL_CNV_KB_STALE_HEARTBEAT, "error": _STALE_ERROR},
-        )
-    ).mappings().all()
-    for row in closed:
-        logger.warning("Closed clinical CNV knowledgebase rebuild %s: its worker is gone", row["id"])
+# The rebuild's job table (``reference_load_jobs``): claimed, written and closed as the
+# reference loads' jobs are.
+_JOBS = JobTable(
+    table="clinical_cnv_kb_jobs",
+    what="clinical CNV knowledgebase rebuild",
+    claimed=(
+        "assembly_id::text AS assembly_id, assembly_name, skip_clinvar, requested_by, "
+        "requested_by_id::text AS requested_by_id"
+    ),
+    stale_window=CLINICAL_CNV_KB_STALE_HEARTBEAT,
+    stale_error=_STALE_ERROR,
+    heartbeat_seconds=CLINICAL_CNV_KB_HEARTBEAT_SECONDS,
+    log=logger,
+)
 
 
 async def get_clinical_cnv_kb_status(session: AsyncSession) -> ClinicalCnvKbStatusOut:
     # What the admin page polls: a job whose worker is gone is closed here, so it no longer
     # shows as active and a new rebuild can be requested.
-    await _close_jobs_whose_worker_is_gone(session)
+    await _JOBS.close_stale(session)
     await session.commit()
     rows = (
         await session.execute(
@@ -323,7 +314,7 @@ async def queue_clinical_cnv_kb_rebuild(
     # partial unique index idx_clinical_cnv_kb_jobs_one_active (02_reference.sql). A job
     # whose worker is gone is closed first, in the same transaction.
     try:
-        await _close_jobs_whose_worker_is_gone(session)
+        await _JOBS.close_stale(session)
         row = (
             await session.execute(
                 text(
@@ -406,71 +397,6 @@ async def queue_clinical_cnv_kb_rebuild_if_missing(
     )
 
 
-async def _claim_job(job_id: str, worker_id: str) -> dict[str, Any] | None:
-    """Take the queued job for this worker: running, with its first heartbeat.
-
-    None when the job is no longer queued (or gone): it is not this worker's to run.
-    """
-    sessionmaker = get_postgres_sessionmaker()
-    async with sessionmaker() as session:
-        row = (
-            await session.execute(
-                text(
-                    """
-                    UPDATE clinical_cnv_kb_jobs
-                    SET status = 'running', worker_id = :worker_id,
-                        started_at = now(), heartbeat_at = now()
-                    WHERE id = CAST(:job_id AS uuid) AND status = 'queued'
-                    RETURNING assembly_id::text AS assembly_id, assembly_name, skip_clinvar, requested_by,
-                        requested_by_id::text AS requested_by_id
-                    """
-                ),
-                {"job_id": job_id, "worker_id": worker_id},
-            )
-        ).mappings().first()
-        await session.commit()
-    return dict(row) if row is not None else None
-
-
-async def _update_job(
-    job_id: str, worker_id: str | None, assignments: str, params: dict[str, Any]
-) -> bool:
-    """Write to the job while it is this worker's; False once it is not (it was closed).
-
-    Without a worker (a run that could not take its job), only a job still queued is written.
-    """
-    bound = {**params, "job_id": job_id}
-    if worker_id is not None:
-        owned = "worker_id = :worker_id"
-        bound["worker_id"] = worker_id
-    else:
-        owned = "status = 'queued'"
-    sessionmaker = get_postgres_sessionmaker()
-    async with sessionmaker() as session:
-        result = await session.execute(
-            text(
-                f"UPDATE clinical_cnv_kb_jobs SET {assignments} "
-                f"WHERE id = CAST(:job_id AS uuid) AND {owned} RETURNING id"
-            ),
-            bound,
-        )
-        written = result.first() is not None
-        await session.commit()
-    return written
-
-
-async def _record_failure(job_id: str, worker_id: str | None, error: str) -> None:
-    """Mark the job failed; when even that fails, say in the log which job is left active."""
-    try:
-        await _update_job(job_id, worker_id, _FAILED, {"error": error})
-    except Exception:
-        logger.exception(
-            "Clinical CNV knowledgebase rebuild %s could not be marked failed; it stays active "
-            "until it has been silent for the stale window and is closed",
-            job_id,
-        )
-
-
 async def _requester_refusal(requester_id: str | None, requested_by: str | None = None) -> str | None:
     """Why the rebuild is not run, or not loaded, for the account that asked for it: it no
     longer exists (its deletion unlinks the job), has been deactivated, or is no longer an
@@ -492,10 +418,6 @@ async def _requester_refusal(requester_id: str | None, requested_by: str | None 
     return None
 
 
-class _JobClosed(Exception):
-    """The job was closed while it ran (its worker taken for gone): no longer this worker's."""
-
-
 class _BuildTimedOut(TimeoutError):
     """The build outlived CLINICAL_CNV_KB_BUILD_TIMEOUT_SECONDS and was stopped."""
 
@@ -515,7 +437,7 @@ async def _await_build(process: asyncio.subprocess.Process, *, job_id: str, work
     """Wait for the build, heartbeating while it runs, and return its stderr.
 
     Stops the build when it outlives CLINICAL_CNV_KB_BUILD_TIMEOUT_SECONDS (_BuildTimedOut), or
-    when a heartbeat finds the job closed (_JobClosed). As with the family-import queue's
+    when a heartbeat finds the job closed (JobClosed). As with the family-import queue's
     periodic progress, a heartbeat that fails is logged and the build goes on.
     """
     loop = asyncio.get_running_loop()
@@ -536,12 +458,12 @@ async def _await_build(process: asyncio.subprocess.Process, *, job_id: str, work
             if output in done:
                 return output.result()[1] or b""
             try:
-                still_ours = await _update_job(job_id, worker_id, "heartbeat_at = now()", {})
+                still_ours = await _JOBS.update(job_id, worker_id, "heartbeat_at = now()", {})
             except Exception:
                 logger.exception("Clinical CNV knowledgebase rebuild heartbeat failed")
                 continue
             if not still_ours:
-                raise _JobClosed()
+                raise JobClosed()
     finally:
         # Stopped (timeout, closed job, server shutting down) or failed: no build outlives it.
         if not output.done():
@@ -561,7 +483,7 @@ async def _run_job(job_id: str) -> None:
     owner: str | None = None  # this worker, once it has taken the job
     tmp_dir: str | None = None
     try:
-        row = await _claim_job(job_id, worker_id)
+        row = await _JOBS.claim(job_id, worker_id)
         if row is None:
             logger.info("Clinical CNV knowledgebase rebuild %s is no longer queued; not started", job_id)
             return
@@ -574,11 +496,11 @@ async def _run_job(job_id: str) -> None:
                 "is no longer an active administrator",
                 job_id,
             )
-            await _update_job(job_id, owner, _FAILED, {"error": refusal})
+            await _JOBS.update(job_id, owner, FAILED, {"error": refusal})
             return
         script = _script_path()
         if script is None:
-            await _update_job(job_id, owner, _FAILED, {"error": _SCRIPT_MISSING})
+            await _JOBS.update(job_id, owner, FAILED, {"error": _SCRIPT_MISSING})
             return
 
         tmp_dir = tempfile.mkdtemp(prefix="cnv-kb-")
@@ -611,7 +533,7 @@ async def _run_job(job_id: str) -> None:
             # loaded, so the knowledgebase from before the rebuild stays as it was.
             reason = _failure_reason(log_tail)
             error = f"Knowledgebase build failed (exit {process.returncode})"
-            await _update_job(
+            await _JOBS.update(
                 job_id,
                 owner,
                 "status = 'failed', worker_id = NULL, completed_at = now(), error = :error, log = :log",
@@ -631,7 +553,7 @@ async def _run_job(job_id: str) -> None:
                 job_id,
                 type(exc).__name__,
             )
-            await _update_job(
+            await _JOBS.update(
                 job_id,
                 owner,
                 "status = 'failed', worker_id = NULL, completed_at = now(), error = :error, log = :log",
@@ -641,8 +563,8 @@ async def _run_job(job_id: str) -> None:
         # Replace the knowledgebase only while the job is still this worker's, and its
         # requester still an active administrator: the build ran for up to two hours, and an
         # account deleted, deactivated or demoted meanwhile has nothing loaded.
-        if not await _update_job(job_id, owner, "heartbeat_at = now()", {}):
-            raise _JobClosed()
+        if not await _JOBS.update(job_id, owner, "heartbeat_at = now()", {}):
+            raise JobClosed()
         refusal = await _requester_refusal(row.get("requested_by_id"), row.get("requested_by"))
         if refusal is not None:
             logger.warning(
@@ -650,7 +572,7 @@ async def _run_job(job_id: str) -> None:
                 "is no longer an active administrator",
                 job_id,
             )
-            await _update_job(
+            await _JOBS.update(
                 job_id,
                 owner,
                 "status = 'failed', worker_id = NULL, completed_at = now(), error = :error, log = :log",
@@ -674,14 +596,14 @@ async def _run_job(job_id: str) -> None:
                 source="clinical-cnv-kb",
                 source_version=release,
             )
-        await _update_job(
+        await _JOBS.update(
             job_id,
             owner,
             "status = 'completed', worker_id = NULL, completed_at = now(), "
             "inserted = :inserted, log = :log",
             {"inserted": result.inserted, "log": log_tail},
         )
-    except _JobClosed:
+    except JobClosed:
         logger.warning(
             "Clinical CNV knowledgebase rebuild %s was closed while it ran (its worker was taken "
             "for gone); stopped without loading it",
@@ -689,7 +611,7 @@ async def _run_job(job_id: str) -> None:
         )
     except Exception as exc:  # surfaced to the admin UI as the job's error
         logger.exception("Clinical CNV knowledgebase rebuild failed")
-        await _record_failure(job_id, owner, _failure_text(exc)[:2000])
+        await _JOBS.record_end(job_id, owner, "failed", _failure_text(exc)[:2000])
     finally:
         if tmp_dir is not None:
             shutil.rmtree(tmp_dir, ignore_errors=True)

@@ -131,14 +131,14 @@ def test_one_load_at_a_time(dgv, monkeypatch: pytest.MonkeyPatch) -> None:
             await _queue(dgv, sm, assembly)
         assert refused.value.status_code == 409
 
-        claimed = await dgv._claim_job(str(first.id), "worker-a")
+        claimed = await dgv._JOBS.claim(str(first.id), "worker-a")
         assert claimed is not None
         # A start's load is no account's.
         assert (claimed["requested_by"], claimed["requested_by_id"]) == (dgv.STARTUP_REQUESTER, None)
         with pytest.raises(HTTPException):
             await _queue(dgv, sm, assembly)
 
-        assert await dgv._update_job(str(first.id), "worker-a", _DONE, {}) is True
+        assert await dgv._JOBS.update(str(first.id), "worker-a", _DONE, {}) is True
         second = await _queue(dgv, sm, assembly)
         assert second.status == "queued" and second.id != first.id
 

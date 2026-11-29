@@ -46,6 +46,7 @@ from ..core.postgres import get_postgres_sessionmaker
 from ..schemas import DgvLoadJobOut, DgvLoadStatusOut, DgvPinnedReleaseOut
 from .access_control import CurrentUser, is_admin_user
 from .metadata_service import get_current_user_by_id
+from .reference_load_jobs import FAILED, JobClosed, JobTable
 from .reference_metadata_service import (
     _DGV_INSERT_CHUNK,
     insert_dgv_batch,
@@ -67,7 +68,6 @@ _STALE_ERROR = (
     f"{int(DGV_LOAD_STALE_HEARTBEAT.total_seconds() // 60)} minutes; the server running it was "
     "probably restarted or redeployed. Nothing was loaded; load the release again."
 )
-_FAILED = "status = 'failed', worker_id = NULL, completed_at = now(), error = :error"
 _PARSE_BLOCK = 1 << 20  # the download is parsed and inserted 1 MiB at a time
 # A read that waits this long for DGV is a stalled download, resumed from the byte it reached,
 # at most _MAX_RESUMES times.
@@ -99,13 +99,24 @@ class DgvFileRefused(RuntimeError):
     """The file DGV served is not the pinned release, or holds no DGV rows: nothing is loaded."""
 
 
-class _JobClosed(Exception):
-    """The job was closed while it ran (its worker taken for gone): no longer this worker's."""
-
-
 # Each queued load's task, kept until it ends: the event loop holds only a weak reference to a
 # task, and one nothing else refers to may be collected before it is done.
 _RUNNING: set[asyncio.Task[None]] = set()
+
+# The load's job table (``reference_load_jobs``): claimed, written and closed as the reference
+# loads' jobs are.
+_JOBS = JobTable(
+    table="dgv_load_jobs",
+    what="DGV load",
+    claimed=(
+        "assembly_id::text AS assembly_id, assembly_name, release, source_url, requested_by, "
+        "requested_by_id::text AS requested_by_id"
+    ),
+    stale_window=DGV_LOAD_STALE_HEARTBEAT,
+    stale_error=_STALE_ERROR,
+    heartbeat_seconds=DGV_LOAD_HEARTBEAT_SECONDS,
+    log=logger,
+)
 
 
 def pinned_release(assembly_name: str) -> DgvPinnedRelease | None:
@@ -195,33 +206,10 @@ def _releases() -> list[DgvPinnedReleaseOut]:
     ]
 
 
-async def _close_jobs_whose_worker_is_gone(session: AsyncSession) -> None:
-    """Close as failed an active job with no sign of its load for the stale window: a running
-    job's last sign is its heartbeat, a queued one's its request (its run starts at once). The
-    database clock judges both, as it stamped them. The caller commits."""
-    closed = (
-        await session.execute(
-            text(
-                """
-                UPDATE dgv_load_jobs
-                SET status = 'failed', worker_id = NULL, completed_at = now(), error = :error
-                WHERE status IN ('queued', 'running')
-                  AND COALESCE(heartbeat_at, requested_at)
-                      < now() - CAST(:stale_window AS interval)
-                RETURNING id::text AS id
-                """
-            ),
-            {"stale_window": DGV_LOAD_STALE_HEARTBEAT, "error": _STALE_ERROR},
-        )
-    ).mappings().all()
-    for row in closed:
-        logger.warning("Closed DGV load %s: its worker is gone", row["id"])
-
-
 async def get_dgv_load_status(session: AsyncSession) -> DgvLoadStatusOut:
     """The active load, the ten latest, and the release pinned per assembly, as the Reference
     page polls them. A job whose worker is gone is closed here first."""
-    await _close_jobs_whose_worker_is_gone(session)
+    await _JOBS.close_stale(session)
     await session.commit()
     rows = (
         await session.execute(
@@ -264,7 +252,7 @@ async def queue_dgv_load(
     if assembly_row is None:
         raise HTTPException(status_code=404, detail="Assembly not found")
     try:
-        await _close_jobs_whose_worker_is_gone(session)
+        await _JOBS.close_stale(session)
         row = (
             await session.execute(
                 text(
@@ -334,64 +322,6 @@ async def queue_dgv_load_if_missing(
             "Load it on the Reference page once that one has ended."
         )
     return job, f"The DGV {job.release} load for {assembly_name} has started in the background."
-
-
-async def _claim_job(job_id: str, worker_id: str) -> dict[str, Any] | None:
-    """Take the queued job for this worker: running, with its first heartbeat. None when the job
-    is no longer queued (or gone): it is not this worker's to run."""
-    async with get_postgres_sessionmaker()() as session:
-        row = (
-            await session.execute(
-                text(
-                    """
-                    UPDATE dgv_load_jobs
-                    SET status = 'running', worker_id = :worker_id,
-                        started_at = now(), heartbeat_at = now()
-                    WHERE id = CAST(:job_id AS uuid) AND status = 'queued'
-                    RETURNING assembly_id::text AS assembly_id, assembly_name, release, source_url,
-                        requested_by, requested_by_id::text AS requested_by_id
-                    """
-                ),
-                {"job_id": job_id, "worker_id": worker_id},
-            )
-        ).mappings().first()
-        await session.commit()
-    return dict(row) if row is not None else None
-
-
-async def _update_job(job_id: str, worker_id: str | None, assignments: str, params: dict[str, Any]) -> bool:
-    """Write to the job while it is this worker's; False once it is not (it was closed).
-    Without a worker (a run that could not take its job), only a job still queued is written."""
-    bound = {**params, "job_id": job_id}
-    if worker_id is not None:
-        owned = "worker_id = :worker_id"
-        bound["worker_id"] = worker_id
-    else:
-        owned = "status = 'queued'"
-    async with get_postgres_sessionmaker()() as session:
-        result = await session.execute(
-            text(
-                f"UPDATE dgv_load_jobs SET {assignments} "
-                f"WHERE id = CAST(:job_id AS uuid) AND {owned} RETURNING id"
-            ),
-            bound,
-        )
-        written = result.first() is not None
-        await session.commit()
-    return written
-
-
-async def _record_failure(job_id: str, worker_id: str | None, error: str) -> None:
-    """Mark the job failed; when even that fails, say in the log which job is left active."""
-    try:
-        await _update_job(job_id, worker_id, _FAILED, {"error": error})
-    except Exception as exc:  # noqa: BLE001 - logged by type; the job is closed as stale later
-        logger.error(
-            "DGV load %s could not be marked failed (%s); it stays active until it has been "
-            "silent for the stale window and is closed",
-            job_id,
-            describe_error(exc),
-        )
 
 
 async def _requester_refusal(job: dict[str, Any]) -> str | None:
@@ -544,31 +474,15 @@ async def load_dgv_release(
 
 
 def _progress_writer(job_id: str, worker_id: str) -> Callable[[int, int, int], Awaitable[None]]:
-    """The job's progress and heartbeat, written at most every DGV_LOAD_HEARTBEAT_SECONDS from a
-    session of its own. Raises ``_JobClosed`` once the job is no longer this worker's; a write
-    that fails is logged and the load goes on."""
-    loop = asyncio.get_running_loop()
-    last = loop.time()
+    """The load's progress (the bytes read of the file, the rows inserted), written with the
+    job's heartbeat as the job table's progress writer writes it."""
+    progress = _JOBS.progress(job_id, worker_id)
 
     async def write(bytes_read: int, bytes_total: int, inserted: int) -> None:
-        nonlocal last
-        now = loop.time()
-        if now - last < DGV_LOAD_HEARTBEAT_SECONDS:
-            return
-        last = now
-        try:
-            still_ours = await _update_job(
-                job_id,
-                worker_id,
-                "heartbeat_at = now(), bytes_read = :bytes_read, bytes_total = :bytes_total, "
-                "inserted = :inserted",
-                {"bytes_read": bytes_read, "bytes_total": bytes_total, "inserted": inserted},
-            )
-        except Exception as exc:  # noqa: BLE001 - logged by type only; the load goes on
-            logger.error("DGV load %s heartbeat failed (%s)", job_id, describe_error(exc))
-            return
-        if not still_ours:
-            raise _JobClosed()
+        await progress.write(
+            "bytes_read = :bytes_read, bytes_total = :bytes_total, inserted = :inserted",
+            {"bytes_read": bytes_read, "bytes_total": bytes_total, "inserted": inserted},
+        )
 
     return write
 
@@ -579,7 +493,7 @@ async def _run_job(job_id: str) -> None:
     worker_id = f"{os.getpid()}-{uuid4().hex}"
     owner: str | None = None  # this worker, once it has taken the job
     try:
-        job = await _claim_job(job_id, worker_id)
+        job = await _JOBS.claim(job_id, worker_id)
         if job is None:
             logger.info("DGV load %s is no longer queued; not started", job_id)
             return
@@ -590,14 +504,14 @@ async def _run_job(job_id: str) -> None:
                 "DGV load %s not run: the account that requested it is no longer an active administrator",
                 job_id,
             )
-            await _update_job(job_id, owner, _FAILED, {"error": refusal})
+            await _JOBS.update(job_id, owner, FAILED, {"error": refusal})
             return
         pin = pinned_release(job["assembly_name"])
         if pin is None or pin.url != job["source_url"]:
-            await _update_job(
+            await _JOBS.update(
                 job_id,
                 owner,
-                _FAILED,
+                FAILED,
                 {
                     "error": f"The DGV release pinned for {job['assembly_name']} is no longer the "
                     f"one this load was queued for. {_UNCHANGED} Load it again."
@@ -634,8 +548,8 @@ async def _run_job(job_id: str) -> None:
                 ) from exc
             # Commit only while the job is still this worker's, and its requester still an
             # active administrator: the load ran for minutes.
-            if not await _update_job(job_id, owner, "heartbeat_at = now()", {}):
-                raise _JobClosed()
+            if not await _JOBS.update(job_id, owner, "heartbeat_at = now()", {}):
+                raise JobClosed()
             refusal = await _requester_refusal(job)
             if refusal is not None:
                 logger.warning(
@@ -644,7 +558,7 @@ async def _run_job(job_id: str) -> None:
                     job_id,
                 )
                 await session.rollback()
-                await _update_job(job_id, owner, _FAILED, {"error": refusal})
+                await _JOBS.update(job_id, owner, FAILED, {"error": refusal})
                 return
             await record_reference_import(
                 session,
@@ -659,7 +573,7 @@ async def _run_job(job_id: str) -> None:
                 source_release_date=date.fromisoformat(pin.release),
             )
             await session.commit()
-        await _update_job(
+        await _JOBS.update(
             job_id,
             owner,
             "status = 'completed', worker_id = NULL, completed_at = now(), inserted = :inserted, "
@@ -667,7 +581,7 @@ async def _run_job(job_id: str) -> None:
             {"inserted": inserted, "bytes_read": pin.size_bytes},
         )
         logger.info("Loaded DGV %s for %s: %d variants", pin.release, job["assembly_name"], inserted)
-    except _JobClosed:
+    except JobClosed:
         logger.warning(
             "DGV load %s was closed while it ran (its worker was taken for gone); stopped without "
             "loading it",
@@ -675,12 +589,15 @@ async def _run_job(job_id: str) -> None:
         )
     except DgvFileRefused as exc:
         logger.error("DGV load %s refused its file", job_id)
-        await _record_failure(job_id, owner, error_text(exc)[:2000])
+        await _JOBS.record_end(job_id, owner, "failed", error_text(exc)[:2000])
     except httpx.HTTPError as exc:
         logger.error("DGV load %s could not download its file (%s)", job_id, describe_error(exc))
-        await _record_failure(
-            job_id, owner, f"The DGV file could not be downloaded ({describe_error(exc)}). {_UNCHANGED}"
+        await _JOBS.record_end(
+            job_id,
+            owner,
+            "failed",
+            f"The DGV file could not be downloaded ({describe_error(exc)}). {_UNCHANGED}",
         )
     except Exception as exc:  # noqa: BLE001 - the job's error names it by type; nothing is committed
         logger.error("DGV load %s failed (%s)", job_id, describe_error(exc))
-        await _record_failure(job_id, owner, f"The DGV load failed ({describe_error(exc)}). {_UNCHANGED}")
+        await _JOBS.record_end(job_id, owner, "failed", f"The DGV load failed ({describe_error(exc)}). {_UNCHANGED}")

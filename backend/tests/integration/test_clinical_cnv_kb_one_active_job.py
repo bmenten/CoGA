@@ -230,7 +230,7 @@ def test_a_rebuild_is_refused_while_another_is_queued_or_running(kb) -> None:
 
         # The claim its run makes. A request from here on is still refused: a second job
         # accepted now could never start.
-        claimed = await service._claim_job(str(first.id), "worker-a")
+        claimed = await service._JOBS.claim(str(first.id), "worker-a")
         assert claimed is not None
         # It gives the run the administrator who asked for the rebuild, by the account's id,
         # which the run checks before it builds and before it loads.
@@ -238,11 +238,11 @@ def test_a_rebuild_is_refused_while_another_is_queued_or_running(kb) -> None:
         assert (claimed["requested_by_id"], claimed["requested_by"]) == (requester.id, requester.email)
         assert await _refusal(service, sm, assembly) == 409  # while it is running
 
-        assert await service._update_job(str(first.id), "worker-a", _DONE, {}) is True
+        assert await service._JOBS.update(str(first.id), "worker-a", _DONE, {}) is True
         second = await _queue(service, sm, assembly)
         assert second.status == "queued" and second.id != first.id
         # Its own claim is not refused.
-        assert await service._claim_job(str(second.id), "worker-b") is not None
+        assert await service._JOBS.claim(str(second.id), "worker-b") is not None
 
         status = await _status(service, sm)
         assert status.active_job is not None and status.active_job.id == second.id
@@ -351,10 +351,10 @@ def test_a_closed_job_is_no_longer_its_old_workers(kb) -> None:
     async def test(sm, assembly: str) -> None:
         job = await _queue(service, sm, assembly)
         job_id = str(job.id)
-        assert await service._claim_job(job_id, "worker-a") is not None
-        assert await service._claim_job(job_id, "worker-b") is None  # only a queued job is taken
-        assert await service._update_job(job_id, "worker-b", "heartbeat_at = now()", {}) is False
-        assert await service._update_job(job_id, "worker-a", "heartbeat_at = now()", {}) is True
+        assert await service._JOBS.claim(job_id, "worker-a") is not None
+        assert await service._JOBS.claim(job_id, "worker-b") is None  # only a queued job is taken
+        assert await service._JOBS.update(job_id, "worker-b", "heartbeat_at = now()", {}) is False
+        assert await service._JOBS.update(job_id, "worker-a", "heartbeat_at = now()", {}) is True
 
         # Its worker falls silent past the window, and the status closes the job.
         async with sm() as s:
@@ -369,10 +369,10 @@ def test_a_closed_job_is_no_longer_its_old_workers(kb) -> None:
         assert (await _status(service, sm)).active_job is None
 
         # Should it come back, it finds the job no longer its own and changes nothing.
-        assert await service._update_job(job_id, "worker-a", "heartbeat_at = now()", {}) is False
-        assert await service._update_job(job_id, "worker-a", _DONE, {}) is False
+        assert await service._JOBS.update(job_id, "worker-a", "heartbeat_at = now()", {}) is False
+        assert await service._JOBS.update(job_id, "worker-a", _DONE, {}) is False
         # Without an owner, only a job still queued can be closed.
-        assert await service._update_job(job_id, None, "status = 'failed'", {}) is False
+        assert await service._JOBS.update(job_id, None, "status = 'failed'", {}) is False
         status, error = await _job_status(sm, job_id)
         assert status == "failed" and (error or "").startswith("Interrupted")
 

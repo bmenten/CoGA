@@ -64,6 +64,7 @@ from ..schemas import (
 )
 from .access_control import CurrentUser, is_admin_user
 from .clinical_audit_service import record_clinical_event
+from .reference_load_jobs import JobClosed, JobTable
 from .clinvar_download import (
     ClinvarFile,
     DownloadedClinvarFile,
@@ -114,9 +115,6 @@ _STALE_ERROR = (
     f"{int(CLINVAR_LOAD_STALE_HEARTBEAT.total_seconds() // 60)} minutes; the server running it "
     f"was probably restarted or redeployed. {_UNCHANGED} Load it again."
 )
-# How a load that released nothing ends: refused by its checks, or not completed.
-_REFUSED = "status = 'refused', worker_id = NULL, completed_at = now(), error = :error"
-_FAILED = "status = 'failed', worker_id = NULL, completed_at = now(), error = :error"
 
 
 def _requester_lost(lapse: str) -> str:
@@ -134,10 +132,6 @@ REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
 REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
 
 
-class _JobClosed(Exception):
-    """The job was closed while it ran (its worker taken for gone): no longer this worker's."""
-
-
 class _RequesterRefused(Exception):
     """The account that asked for the load may no longer run or release it; the message says
     why (``REQUESTER_*_ERROR``)."""
@@ -146,6 +140,21 @@ class _RequesterRefused(Exception):
 # Each queued load's task, kept until it ends: the event loop holds only a weak reference to a
 # task, and one nothing else refers to may be collected before it is done.
 _RUNNING: set[asyncio.Task[None]] = set()
+
+# The load's job table (``reference_load_jobs``): claimed, written and closed as the reference
+# loads' jobs are.
+_JOBS = JobTable(
+    table="clinvar_load_jobs",
+    what="ClinVar load",
+    claimed=(
+        "assembly_id::text AS assembly_id, assembly_name, requested_by, "
+        "requested_by_id::text AS requested_by_id"
+    ),
+    stale_window=CLINVAR_LOAD_STALE_HEARTBEAT,
+    stale_error=_STALE_ERROR,
+    heartbeat_seconds=CLINVAR_LOAD_HEARTBEAT_SECONDS,
+    log=logger,
+)
 
 
 def recorded_release(file: ClinvarFile, sha256: str) -> str:
@@ -197,34 +206,11 @@ def _release_out(release: ClinvarRelease | None) -> ClinvarReleaseOut | None:
     )
 
 
-async def _close_jobs_whose_worker_is_gone(session: AsyncSession) -> None:
-    """Close as failed an active job with no sign of its load for the stale window: a running
-    job's last sign is its heartbeat, a queued one's its request (its run starts at once). The
-    caller commits."""
-    closed = (
-        await session.execute(
-            text(
-                """
-                UPDATE clinvar_load_jobs
-                SET status = 'failed', worker_id = NULL, completed_at = now(), error = :error
-                WHERE status IN ('queued', 'running')
-                  AND COALESCE(heartbeat_at, requested_at)
-                      < now() - CAST(:stale_window AS interval)
-                RETURNING id::text AS id
-                """
-            ),
-            {"stale_window": CLINVAR_LOAD_STALE_HEARTBEAT, "error": _STALE_ERROR},
-        )
-    ).mappings().all()
-    for row in closed:
-        logger.warning("Closed ClinVar load %s: its worker is gone", row["id"])
-
-
 async def get_clinvar_load_status(session: AsyncSession) -> ClinvarLoadStatusOut:
     """Whether the daily check loads a newer release, the active load, the ten latest, and the
     current and previous release of each assembly ClinVar publishes a VCF for, as the Reference
     page polls them. A job whose worker is gone is closed here first."""
-    await _close_jobs_whose_worker_is_gone(session)
+    await _JOBS.close_stale(session)
     await session.commit()
     rows = (
         await session.execute(
@@ -285,7 +271,7 @@ async def _queue(
     else:
         requester, requester_id = requested_by, None
     try:
-        await _close_jobs_whose_worker_is_gone(session)
+        await _JOBS.close_stale(session)
         row = (
             await session.execute(
                 text(
@@ -388,65 +374,6 @@ async def queue_clinvar_load_if_missing(
     return job, f"The ClinVar load for {assembly_name} has started in the background."
 
 
-async def _claim_job(job_id: str, worker_id: str) -> dict[str, Any] | None:
-    """Take the queued job for this worker: running, with its first heartbeat. None when the job
-    is no longer queued (or gone): it is not this worker's to run."""
-    async with get_postgres_sessionmaker()() as session:
-        row = (
-            await session.execute(
-                text(
-                    """
-                    UPDATE clinvar_load_jobs
-                    SET status = 'running', worker_id = :worker_id,
-                        started_at = now(), heartbeat_at = now()
-                    WHERE id = CAST(:job_id AS uuid) AND status = 'queued'
-                    RETURNING assembly_id::text AS assembly_id, assembly_name, requested_by,
-                        requested_by_id::text AS requested_by_id
-                    """
-                ),
-                {"job_id": job_id, "worker_id": worker_id},
-            )
-        ).mappings().first()
-        await session.commit()
-    return dict(row) if row is not None else None
-
-
-async def _update_job(job_id: str, worker_id: str | None, assignments: str, params: dict[str, Any]) -> bool:
-    """Write to the job while it is this worker's; False once it is not (it was closed).
-    Without a worker (a run that could not take its job), only a job still queued is written."""
-    bound = {**params, "job_id": job_id}
-    if worker_id is not None:
-        owned = "worker_id = :worker_id"
-        bound["worker_id"] = worker_id
-    else:
-        owned = "status = 'queued'"
-    async with get_postgres_sessionmaker()() as session:
-        result = await session.execute(
-            text(
-                f"UPDATE clinvar_load_jobs SET {assignments} "
-                f"WHERE id = CAST(:job_id AS uuid) AND {owned} RETURNING id"
-            ),
-            bound,
-        )
-        written = result.first() is not None
-        await session.commit()
-    return written
-
-
-async def _record_end(job_id: str, worker_id: str | None, ended: str, error: str) -> None:
-    """End the job as ``ended`` says (``_REFUSED`` or ``_FAILED``), with its error; when even
-    that fails, say in the log which job is left active."""
-    try:
-        await _update_job(job_id, worker_id, ended, {"error": error})
-    except Exception as exc:  # noqa: BLE001 - logged by type; the job is closed as stale later
-        logger.error(
-            "ClinVar load %s could not be marked ended (%s); it stays active until it has been "
-            "silent for the stale window and is closed",
-            job_id,
-            describe_error(exc),
-        )
-
-
 async def _requester_refusal(job: dict[str, Any]) -> str | None:
     """Why the load is not run, or not released, for the account that asked for it: it no
     longer exists, has been deactivated, or is no longer an administrator. None while it is an
@@ -468,23 +395,21 @@ async def _requester_refusal(job: dict[str, Any]) -> str | None:
 
 
 class _Progress:
-    """The job's progress and heartbeat, written at most every CLINVAR_LOAD_HEARTBEAT_SECONDS
-    from a session of its own. Raises ``_JobClosed`` once the job is no longer this worker's; a
-    write that fails is logged and the load goes on."""
+    """What the load reports as it goes, each with the job's heartbeat, as the job table's
+    progress writer writes it: the download's bytes, and the records read, stored and skipped
+    by reason."""
 
     def __init__(self, job_id: str, worker_id: str) -> None:
-        self._job_id, self._worker_id = job_id, worker_id
-        self._loop = asyncio.get_running_loop()
-        self._last = self._loop.time()
+        self._writes = _JOBS.progress(job_id, worker_id)
 
     async def download(self, bytes_read: int, bytes_total: int | None) -> None:
-        await self._write(
+        await self._writes.write(
             "bytes_read = :bytes_read, bytes_total = :bytes_total",
             {"bytes_read": bytes_read, "bytes_total": bytes_total},
         )
 
     async def records(self, reader: ClinvarFileReader, stored: int, *, now: bool = False) -> None:
-        await self._write(
+        await self._writes.write(
             "records_read = :records_read, records_stored = :records_stored, "
             "records_skipped = CAST(:records_skipped AS jsonb)",
             {
@@ -494,21 +419,6 @@ class _Progress:
             },
             now=now,
         )
-
-    async def _write(self, assignments: str, params: dict[str, Any], *, now: bool = False) -> None:
-        moment = self._loop.time()
-        if not now and moment - self._last < CLINVAR_LOAD_HEARTBEAT_SECONDS:
-            return
-        self._last = moment
-        try:
-            still_ours = await _update_job(
-                self._job_id, self._worker_id, f"heartbeat_at = now(), {assignments}", params
-            )
-        except Exception as exc:  # noqa: BLE001 - logged by type only; the load goes on
-            logger.error("ClinVar load %s heartbeat failed (%s)", self._job_id, describe_error(exc))
-            return
-        if not still_ours:
-            raise _JobClosed()
 
 
 def _row_batches(path: Path, reader: ClinvarFileReader) -> Iterator[list[ClinvarRow]]:
@@ -620,9 +530,9 @@ async def _keep_only(assembly_name: str, kept: set[date]) -> None:
 
 
 async def _advance(job_id: str, owner: str, assignments: str, params: dict[str, Any]) -> None:
-    """Write the job's next step; ``_JobClosed`` once it is no longer this worker's."""
-    if not await _update_job(job_id, owner, f"heartbeat_at = now(), {assignments}", params):
-        raise _JobClosed()
+    """Write the job's next step; ``JobClosed`` once it is no longer this worker's."""
+    if not await _JOBS.update(job_id, owner, f"heartbeat_at = now(), {assignments}", params):
+        raise JobClosed()
 
 
 async def _drop_quietly(assembly_name: str, release: date) -> None:
@@ -681,7 +591,7 @@ async def _load(job_id: str, owner: str, job: dict[str, Any]) -> None:
         file = await newest_clinvar_file(http, assembly)
         found = {"release": file.release, "source_url": file.url}
         if current is not None and file.release <= current.release:
-            await _update_job(
+            await _JOBS.update(
                 job_id,
                 owner,
                 "status = 'unchanged', worker_id = NULL, completed_at = now(), "
@@ -706,7 +616,7 @@ async def _load(job_id: str, owner: str, job: dict[str, Any]) -> None:
         await _keep_only(assembly, {file.release} | ({current.release} if current else set()))
     except Exception as exc:  # noqa: BLE001 - released; the next load drops what is left
         logger.error("ClinVar releases of %s before the kept two not dropped (%s)", assembly, describe_error(exc))
-    await _update_job(job_id, owner, "status = 'completed', worker_id = NULL, completed_at = now()", {})
+    await _JOBS.update(job_id, owner, "status = 'completed', worker_id = NULL, completed_at = now()", {})
     logger.info("Released ClinVar %s for %s: %d alleles", file.release, assembly, stored)
 
 
@@ -716,7 +626,7 @@ async def _run_job(job_id: str) -> None:
     worker_id = f"{os.getpid()}-{uuid4().hex}"
     owner: str | None = None  # this worker, once it has taken the job
     try:
-        job = await _claim_job(job_id, worker_id)
+        job = await _JOBS.claim(job_id, worker_id)
         if job is None:
             logger.info("ClinVar load %s is no longer queued; not started", job_id)
             return
@@ -730,10 +640,10 @@ async def _run_job(job_id: str) -> None:
         except asyncio.TimeoutError:
             # Not the file's fault: a slow NCBI, or a load that hung. Not completed, not refused.
             logger.error("ClinVar load %s was stopped after %d seconds", job_id, timeout)
-            await _record_end(
+            await _JOBS.record_end(
                 job_id,
                 owner,
-                _FAILED,
+                "failed",
                 f"The ClinVar load was stopped after {timeout} seconds (CLINVAR_LOAD_TIMEOUT_SECONDS). {_UNCHANGED}",
             )
     except _RequesterRefused as exc:
@@ -742,8 +652,8 @@ async def _run_job(job_id: str) -> None:
             "active administrator",
             job_id,
         )
-        await _record_end(job_id, owner, _FAILED, error_text(exc))
-    except _JobClosed:
+        await _JOBS.record_end(job_id, owner, "failed", error_text(exc))
+    except JobClosed:
         logger.warning(
             "ClinVar load %s was closed while it ran (its worker was taken for gone); stopped "
             "without releasing it",
@@ -751,14 +661,14 @@ async def _run_job(job_id: str) -> None:
         )
     except ClinvarFileRefused as exc:
         logger.error("ClinVar load %s refused its file", job_id)
-        await _record_end(job_id, owner, _REFUSED, f"{error_text(exc)[:1800]} {_UNCHANGED}")
+        await _JOBS.record_end(job_id, owner, "refused", f"{error_text(exc)[:1800]} {_UNCHANGED}")
     except httpx.HTTPError as exc:
         # NCBI did not answer, answered with an error (a .md5 not published yet, a 5xx), or the
         # download broke off: the load was not completed, and its file not refused.
         logger.error("ClinVar load %s could not download its file (%s)", job_id, describe_error(exc))
-        await _record_end(
-            job_id, owner, _FAILED, f"The ClinVar file could not be downloaded ({describe_error(exc)}). {_UNCHANGED}"
+        await _JOBS.record_end(
+            job_id, owner, "failed", f"The ClinVar file could not be downloaded ({describe_error(exc)}). {_UNCHANGED}"
         )
     except Exception as exc:  # noqa: BLE001 - the job's error names it by type; nothing is released
         logger.error("ClinVar load %s failed (%s)", job_id, describe_error(exc))
-        await _record_end(job_id, owner, _FAILED, f"The ClinVar load failed ({describe_error(exc)}). {_UNCHANGED}")
+        await _JOBS.record_end(job_id, owner, "failed", f"The ClinVar load failed ({describe_error(exc)}). {_UNCHANGED}")

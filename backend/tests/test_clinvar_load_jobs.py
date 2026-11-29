@@ -300,8 +300,8 @@ class _World:
         monkeypatch.setattr(jobs, "clinvar_http_client", lambda: clinvar_http_client(transport))
         monkeypatch.setattr(jobs, "get_postgres_sessionmaker", _SessionMaker)
         monkeypatch.setattr(jobs, "recorded_clinvar_releases", self._recorded)
-        monkeypatch.setattr(jobs, "_claim_job", self._claim)
-        monkeypatch.setattr(jobs, "_update_job", self._update)
+        monkeypatch.setattr(jobs._JOBS, "claim", self._claim)
+        monkeypatch.setattr(jobs._JOBS, "update", self._update)
         monkeypatch.setattr(jobs, "_requester_refusal", self._refusal)
         monkeypatch.setattr(jobs, "_release", self._release)
         monkeypatch.setattr(jobs, "ensure_clinvar_table", self._ensure)
@@ -571,7 +571,7 @@ def test_a_job_closed_while_it_ran_releases_nothing(monkeypatch: pytest.MonkeyPa
         world.updates.append((assignments, params))
         return "records_stored" not in assignments
 
-    monkeypatch.setattr(jobs, "_update_job", closed)
+    monkeypatch.setattr(jobs._JOBS, "update", closed)
     world.run()
 
     assert world.released == [] and world.partitions == {} and world.dropped == [RELEASE]
@@ -584,7 +584,7 @@ def test_a_job_no_longer_queued_is_not_run(monkeypatch: pytest.MonkeyPatch) -> N
     async def taken(_job_id: str, _worker_id: str) -> None:
         return None
 
-    monkeypatch.setattr(jobs, "_claim_job", taken)
+    monkeypatch.setattr(jobs._JOBS, "claim", taken)
     world.run()
 
     assert world.updates == [] and world.partitions == {}

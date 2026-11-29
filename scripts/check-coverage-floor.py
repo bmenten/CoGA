@@ -140,6 +140,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/pgt_embryo_qc.py": 97.0,
     "backend/app/services/qc_threshold_service.py": 96.0,  # (99.5, 2026-11-03)
     # (97.6 measured locally: the repeat count-unit warning and QA's record)
+    "backend/app/services/reference_load_jobs.py": 95.0,  # (100.0 measured locally)
     "backend/app/services/repeat_count_units.py": 96.0,  # (99.1, 2026-11-03)
     # (100.0 measured locally: the report code the EPD report quotes)
     "backend/app/services/report_code.py": 97.0,

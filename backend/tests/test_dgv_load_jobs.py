@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from backend.app.core import config
 from backend.app.core.config import DgvPinnedRelease
 from backend.app.services import dgv_load_jobs as dgv
+from backend.app.services.reference_load_jobs import FAILED, JobClosed
 from backend.app.services.access_control import CurrentUser
 
 NOW = datetime(2026, 11, 4, tzinfo=timezone.utc)
@@ -497,8 +498,8 @@ class _Run:
         async def record(_session: Any, **kwargs: Any) -> None:
             self.recorded.append(kwargs)
 
-        monkeypatch.setattr(dgv, "_claim_job", claim)
-        monkeypatch.setattr(dgv, "_update_job", update)
+        monkeypatch.setattr(dgv._JOBS, "claim", claim)
+        monkeypatch.setattr(dgv._JOBS, "update", update)
         monkeypatch.setattr(dgv, "_requester_refusal", refusal)
         monkeypatch.setattr(dgv, "load_dgv_release", load or default_load)
         monkeypatch.setattr(dgv, "record_reference_import", record)
@@ -534,7 +535,7 @@ def test_a_refused_file_commits_nothing_and_says_why(monkeypatch: pytest.MonkeyP
     run.run()
 
     assert not run.session.committed and run.recorded == []
-    assert run.final[0] == dgv._FAILED and "not the pinned release" in run.final[1]["error"]
+    assert run.final[0] == FAILED and "not the pinned release" in run.final[1]["error"]
 
 
 def test_a_failed_download_commits_nothing_and_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -567,7 +568,7 @@ def test_a_requester_who_lost_their_rights_meanwhile_has_nothing_committed(monke
     run.run()
 
     assert run.session.rolled_back and not run.session.committed and run.recorded == []
-    assert run.final == (dgv._FAILED, {"error": dgv.REQUESTER_NOT_ADMIN_ERROR})
+    assert run.final == (FAILED, {"error": dgv.REQUESTER_NOT_ADMIN_ERROR})
 
 
 def test_a_requester_without_the_rights_has_nothing_downloaded(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -581,7 +582,7 @@ def test_a_requester_without_the_rights_has_nothing_downloaded(monkeypatch: pyte
     run.run()
 
     assert loads == [] and run.session.statements == []
-    assert run.final == (dgv._FAILED, {"error": dgv.REQUESTER_INACTIVE_ERROR})
+    assert run.final == (FAILED, {"error": dgv.REQUESTER_INACTIVE_ERROR})
 
 
 def test_a_load_queued_for_another_pin_is_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -604,7 +605,7 @@ def test_a_load_queued_for_another_pin_is_not_run(monkeypatch: pytest.MonkeyPatc
 
 def test_a_job_closed_while_it_loaded_commits_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     async def closed(*_args: Any, **_kwargs: Any) -> tuple[int, str]:
-        raise dgv._JobClosed()
+        raise JobClosed()
 
     run = _Run(monkeypatch, load=closed)
     run.run()
