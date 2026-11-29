@@ -614,7 +614,9 @@ def _run_job_with(monkeypatch: pytest.MonkeyPatch, row: dict[str, Any], execute:
     monkeypatch.setattr(package_import, "get_current_user_by_id", user)
     monkeypatch.setattr(package_import, "execute_family_package_import", execute)
     monkeypatch.setattr(package_import, "_update_job_progress", update_job_progress)
-    monkeypatch.setattr(package_import, "precompute_family_haplotype_lineage", lambda _context: asyncio.sleep(0))
+    monkeypatch.setattr(
+        package_import, "precompute_family_haplotype_lineage", lambda _session, _context: asyncio.sleep(0)
+    )
     monkeypatch.setattr(
         package_import, "build_family_metadata_context", lambda *_args, **_kwargs: asyncio.sleep(0)
     )

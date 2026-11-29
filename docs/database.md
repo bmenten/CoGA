@@ -1682,6 +1682,7 @@ process. Readers take no lock. A write that needs both locks takes the small-var
 | package import, from before its snapshot until it has finished or restored the family | both |
 | per-sample repeat-expansion and interval-track uploads (`POST /repeat-expansions/upload/{sample_id}`, `POST /bed/upload/{sample_id}/{bed_type}`): the import's restore rewrites those rows too | both |
 | admin delete of a sample's interval track, every caller's or (`?source=…`) one caller's, or its repeat calls (`DELETE /admin/data/samples/{sample_id}/{track type}`, `…/repeat_expansions`): the import's restore rewrites those rows too, and would undo the delete | both |
+| the genome-overview lineage precompute (`bed_service.precompute_family_haplotype_lineage`, run after a pedigree, member or region-of-interest edit and at the end of a package import), which rewrites the family's `haplotype_lineage` track: it tries for the locks (`try_lock_family_variant_writes`) instead of waiting, and while a writer or a sign-out holds one it writes nothing, since the next edit, or the import itself at its end, runs it again | both |
 | the demo loader (`scripts/load_demo_quartet.py`), for each upload it makes | as the upload's route |
 
 A package import holds one more lock, its family's import lock

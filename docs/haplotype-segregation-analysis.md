@@ -16,7 +16,10 @@ the genome overview on every page load. So:
 - **Genome overview** — served from a precompute. After a family import, a PED upload, a structure
   save, a member edit or a change of the ROI, CoGA runs the genome-wide IBD once in the background
   and stores it as a `haplotype_lineage` interval track (the two lane tags packed into the `origin`
-  column).
+  column). The track is rewritten under the family's write locks ("One write at a time per family"
+  in [database.md](database.md)), tried without waiting: while an import, upload, delete or
+  sign-out holds them, the run is skipped, and the next edit, or the import itself at its end,
+  makes the track again.
 - **Chromosome view and ROI** — computed on demand for the visible window only: cheap, with
   untruncated breakpoints where the clinical call is made.
 

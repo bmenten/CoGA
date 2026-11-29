@@ -38,6 +38,7 @@ from .family_package_registration import (
     mark_family_upload,
     record_family_upload,
 )
+from .family_variant_write_lock import VARIANT_TYPES, try_lock_family_variant_writes
 from .haplotype_block_builder import blocks_outdated
 from .haplotype_lineage_service import annotate_lineage, parent_or_child_links, relative_link_matches, relative_links
 from .haplotype_phase_correction import corrected_genotype_rows
@@ -1155,18 +1156,28 @@ def _lineage_interval_rows(
     return rows
 
 
-async def precompute_family_haplotype_lineage(context: FamilyMetadataContext) -> int:
+async def precompute_family_haplotype_lineage(
+    session: AsyncSession, context: FamilyMetadataContext
+) -> int | None:
     """Compute the genome-wide lineage once and persist it as the haplotype_lineage
     interval track (replacing any prior one), so the genome overview can serve
     precise relative colours without recomputing IBD on every request. Returns the
-    number of stored blocks. Intended to run in the background (upload / pedigree
-    edit); callers should log-and-ignore failures so a precompute hiccup never fails
-    the surrounding operation."""
+    number of stored blocks, or None when a writer holds the family's variants.
+
+    The track is rewritten under the family's write locks, taken in ``session``'s
+    transaction before the stored blocks are read and held until it ends: a package
+    import's restore and the interval-track uploads rewrite the family's tracks under the
+    same locks ("One write at a time per family"). They are tried, not waited for: an import
+    holds them for its whole run and runs this itself at its end, and the next edit runs it
+    again. Intended to run in the background (upload / pedigree edit); callers should
+    log-and-ignore failures so a precompute hiccup never fails the surrounding operation."""
     if not context.assembly_name:
         return 0
     sample_uuids = list(context.sample_uuid_to_name)
     if not sample_uuids:
         return 0
+    if not await try_lock_family_variant_writes(session, context.family_uuid, VARIANT_TYPES):
+        return None
     rows = await fetch_interval_track_rows(
         context.assembly_name,
         family_uuid=context.family_uuid,
@@ -1219,12 +1230,19 @@ async def precompute_family_lineage_safe(family_identifier: str, user: Any) -> N
                 session, family_identifier=family_identifier, user=user
             )
             family_uuid = context.family_uuid
-            stored = await precompute_family_haplotype_lineage(context)
-            logger.info(
-                "Re-precomputed genome-wide haplotype lineage for family %s: %s blocks",
-                family_uuid,
-                stored,
-            )
+            stored = await precompute_family_haplotype_lineage(session, context)
+            if stored is None:
+                logger.info(
+                    "Haplotype lineage precompute of family %s skipped: a write of its variants "
+                    "is running; the next edit runs it again",
+                    family_uuid,
+                )
+            else:
+                logger.info(
+                    "Re-precomputed genome-wide haplotype lineage for family %s: %s blocks",
+                    family_uuid,
+                    stored,
+                )
     except Exception:  # pragma: no cover - background best-effort
         logger.exception(
             "Background haplotype lineage precompute failed for family %s; genome "

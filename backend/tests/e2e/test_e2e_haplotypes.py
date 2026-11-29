@@ -139,7 +139,7 @@ async def _collect(root: Path, family_id: str) -> dict:
         context = await build_family_metadata_context(
             session=s, family_identifier=family_id, user=admin, project_id=project_id
         )
-        out["lineage_blocks"] = await precompute_family_haplotype_lineage(context)
+        out["lineage_blocks"] = await precompute_family_haplotype_lineage(s, context)
 
     # Endpoint serves the phased segments.
     transport = ASGITransport(app=app)
