@@ -1354,17 +1354,9 @@ missense Z.*). A group the snapshot did not freeze is left out.
 
 **What it cannot show, it says:**
 
-- A section frozen as unavailable shows as not captured, with its reason; one the view cannot read
-  (not in the record, or not an object) shows as not captured too (*it cannot be read here; the
-  downloaded record holds it as stored*), never as empty. A check or list the snapshot lacks reads
-  as *Not in the signed record*, never as none.
-- A list of a section that the view cannot read (a value that is not a list, an entry not of the
-  list's kind) is left out, and the section says so (*Part of … cannot be read here (N lists or
-  entries): it is left out below, and the downloaded record holds it as stored*).
-- A parents' phase correction near the ROI that it cannot read is said where that warning stands
-  (*A phase correction the record holds cannot be read here; …*), never dropped unsaid.
-- A reported variant without a description it can read, in a record holding descriptions it cannot
-  read, names both causes.
+- A section frozen as unavailable shows as not captured, with its reason, never as empty. A record
+  the detail endpoint cannot serve as `ReportSnapshot` is not rendered at all: the page says the
+  record cannot be read here and offers the download, which holds it as stored.
 - A record without `pgt_analysis`, `nipt` or `cnipt` is another application's family's: it shows no
   PGT, NIPT or conventional NIPT section.
 - A repeat or Paraphase section without a call names whose calls it holds: those of the analysis
@@ -1465,11 +1457,14 @@ given) for what a sign-out of one analysis freezes of it (*One sign-out per anal
    types carry the section, and the section in `backend/tests/_signed_record_fixture.py`, which
    `test_signed_record_schema.py` validates and round-trips.
 3. **Its reading** in `frontend/src/pages/families/signedReportRecord.ts`: a field of
-   `SignedReport` parsed with `parseRecordSection`, which gives the unavailable and recorded states
-   (an application's section is `absent` from another family's record, where it is null); and its
-   label in `REPORT_SECTION_LABELS`, which names the check's changed sections.
+   `SignedReport` read through the generated type (`frontend/src/lib/apiSchema.generated.ts`,
+   from the model) with `recordSection`, which gives the unavailable and recorded states (an
+   application's section is `absent` from another family's record, where it is null); and its
+   label in `REPORT_SECTION_LABELS`, which names the check's changed sections. The view renders
+   the generated type as it is; a `Signed*` type is added only where the record is read into
+   words, a label or an order.
 4. **Its rendering** in `SignedFamilyReport.tsx`, through `RecordSectionBlock`, which says what
-   a record could not capture or this view cannot read.
+   a record could not capture.
 5. **Its description** here, under *Sign-out* (*What the analysis looked at*), and in the in-app
    reference and handleiding chapter 11, with tests of each (`test_signed_record_sections.py`,
    `signedReportRecord.test.ts`, `FamilyReportPage.test.tsx`).

@@ -3,7 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
-import type { ReportSignoutRequest } from '../../lib/apiSchema.generated';
+import type {
+  ReportSignoutRequest,
+  SnapshotClassificationDrift,
+  SnapshotFindingDriftItem,
+  SnapshotStructuralClassificationDrift,
+  SnapshotUnreviewedFinding,
+} from '../../lib/apiSchema.generated';
 import { READ_ONLY_HINT, SIGN_OUT_ROLE_HINT } from '../../lib/familyAccess';
 import ModalDialog from '../../components/ModalDialog';
 import {
@@ -28,14 +34,6 @@ import {
   describeSignedDrift,
   describeSignedStructuralDrift,
   describeUnreviewedFinding,
-  parseDrift,
-  parseFindingDrift,
-  parseUnreviewedFindings,
-  type FindingDriftItem,
-  type UnreviewedFinding,
-  parseStructuralDrift,
-  type SignedDriftItem,
-  type SignedStructuralDriftItem,
 } from './signedReportRecord';
 
 /** What a page that signs a family out holds of the sign-out (`useReportSignOut`). */
@@ -206,9 +204,9 @@ export const useReportSignOut = (
   const [driftGate, setDriftGate] = useState<
     | (ShownConcerns & {
         message: string;
-        drifted: SignedDriftItem[];
-        structuralDrifted: SignedStructuralDriftItem[];
-        findingDrifted: FindingDriftItem[];
+        drifted: SnapshotClassificationDrift[];
+        structuralDrifted: SnapshotStructuralClassificationDrift[];
+        findingDrifted: SnapshotFindingDriftItem[];
       })
     | null
   >(null);
@@ -237,7 +235,7 @@ export const useReportSignOut = (
   const [packageSourceReason, setPackageSourceReason] = useState('');
   const [unreviewedGate, setUnreviewedGate] = useState<(ShownConcerns & {
     message: string;
-    findings: UnreviewedFinding[];
+    findings: SnapshotUnreviewedFinding[];
   }) | null>(null);
   const [unreviewedReason, setUnreviewedReason] = useState('');
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -334,9 +332,9 @@ export const useReportSignOut = (
       if (gate === 'evidence_drift') {
         const drift = detail as {
           message?: string;
-          drifted?: unknown;
-          structural_drifted?: unknown;
-          finding_drifted?: unknown;
+          drifted?: SnapshotClassificationDrift[];
+          structural_drifted?: SnapshotStructuralClassificationDrift[];
+          finding_drifted?: SnapshotFindingDriftItem[];
         };
         const shown = shownConcerns(detail);
         // Concerns that changed after the dialog showed them are acknowledged afresh: the
@@ -344,9 +342,9 @@ export const useReportSignOut = (
         if (shown.changed) setDriftReason('');
         setDriftGate({
           message: drift.message || 'Evidence has changed since some classifications were made.',
-          drifted: parseDrift({ drifted: drift.drifted })?.drifted ?? [],
-          structuralDrifted: parseStructuralDrift({ drifted: drift.structural_drifted })?.drifted ?? [],
-          findingDrifted: parseFindingDrift(drift.finding_drifted),
+          drifted: drift.drifted ?? [],
+          structuralDrifted: drift.structural_drifted ?? [],
+          findingDrifted: drift.finding_drifted ?? [],
           ...shown,
           vars,
         });
@@ -428,12 +426,12 @@ export const useReportSignOut = (
       // An abnormal repeat or Paraphase call without a review (REQ-TRACE-016): listed, and
       // acknowledged with a reason like the gates above.
       if (gate === 'unreviewed_findings') {
-        const unreviewed = detail as { message?: string; unreviewed_findings?: unknown };
+        const unreviewed = detail as { message?: string; unreviewed_findings?: SnapshotUnreviewedFinding[] };
         const shown = shownConcerns(detail);
         if (shown.changed) setUnreviewedReason('');
         setUnreviewedGate({
           message: unreviewed.message || 'Some repeat or Paraphase findings have no review.',
-          findings: parseUnreviewedFindings(unreviewed.unreviewed_findings),
+          findings: unreviewed.unreviewed_findings ?? [],
           ...shown,
           vars,
         });
@@ -560,13 +558,13 @@ export const useReportSignOut = (
                   </h3>
                   <ul className="report-drift-list" aria-labelledby="drift-concerns">
                     {driftGate.drifted.map((item, index) => (
-                      <li key={`${item.variantId}-${index}`}>
-                        <strong>{item.variantId}</strong> — {describeSignedDrift(item)}
+                      <li key={`${item.variant_id}-${index}`}>
+                        <strong>{item.variant_id}</strong> — {describeSignedDrift(item)}
                       </li>
                     ))}
                     {driftGate.structuralDrifted.map((item, index) => (
-                      <li key={`sv:${item.variantId}-${index}`}>
-                        <strong>{item.variantId}</strong> (structural variant) —{' '}
+                      <li key={`sv:${item.variant_id}-${index}`}>
+                        <strong>{item.variant_id}</strong> (structural variant) —{' '}
                         {describeSignedStructuralDrift(item)}
                       </li>
                     ))}

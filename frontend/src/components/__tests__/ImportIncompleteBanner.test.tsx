@@ -95,7 +95,7 @@ const OTHER_UNFINISHED: [string, unknown][] = [
   ['a job that is no text', { k: { ...UNFINISHED[STOPPED_JOB], job_id: 7 } }],
   ['datasets that are no list', { k: { ...UNFINISHED[STOPPED_JOB], datasets: 'snv' } }],
   ['finished datasets that are no list', { k: { ...UNFINISHED[STOPPED_JOB], finished_datasets: null } }],
-  ['whole_family that is neither its items nor true', { k: { ...UNFINISHED[STOPPED_JOB], whole_family: 'yes' } }],
+  ['whole_family that is neither its items nor a boolean', { k: { ...UNFINISHED[STOPPED_JOB], whole_family: 'yes' } }],
   ['an entry without the analysis it is of', { k: without(UNFINISHED[STOPPED_JOB], 'analysis_type') }],
   ['an analysis that is no name', { k: { ...UNFINISHED[STOPPED_JOB], analysis_type: '' } }],
 ];
@@ -434,11 +434,15 @@ describe('importUnfinishedFromMetadata', () => {
         wholeFamily: false,
       },
     ]);
-    // Frozen into a refusal or a signed record: no scopes, no items.
-    const frozen = without(UNFINISHED[STOPPED_JOB], 'scopes');
+    // Frozen into a refusal or a signed record: no scopes, no items, and whether the entry is a
+    // restore's.
+    const frozen = { ...without(UNFINISHED[STOPPED_JOB], 'scopes'), whole_family: false };
     expect(importUnfinishedFromMetadata({ import_unfinished: { [STOPPED_JOB]: frozen } })).toEqual(
       importUnfinishedFromMetadata({ import_unfinished: UNFINISHED }),
     );
+    expect(
+      importUnfinishedFromMetadata({ import_unfinished: { [STOPPED_JOB]: { ...frozen, whole_family: true } } })[0].wholeFamily,
+    ).toBe(true);
   });
 
   it('names as pending what the import had not finished', () => {

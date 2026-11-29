@@ -15,7 +15,7 @@ import type {
   ApiClinicalAudit,
   ApiStructuralClassificationDriftItem,
 } from '../../lib/apiTypes';
-import type { GeneProfileOut, HpoAnnotationOut } from '../../lib/apiSchema.generated';
+import type { GeneProfileOut, HpoAnnotationOut, ReportSignoutListOut } from '../../lib/apiSchema.generated';
 import {
   latestSignoutOf,
   useReportSignoutCheck,
@@ -33,7 +33,6 @@ import {
   variantAnalysisOf,
   withAnalysisParam,
 } from '../../lib/familyAnalyses';
-import type { ApiReportSignoutList } from '../../lib/apiTypes';
 import { signOutRefusal, useReportSignOut } from './reportSignOut';
 import {
   describeModuleVersions,
@@ -168,15 +167,7 @@ const modesOfInheritance = (profile?: GeneProfileResponse): string[] =>
 const describeClassificationDrift = (item: ApiClassificationDriftItem): string => {
   // Worded as the signed version words it.
   if (item.status === 'variant_missing') return 'no longer present in the data';
-  return (
-    describeSmallVariantDrift({
-      clinvarCogaFrom: item.clinvar_coga_from,
-      clinvarCogaTo: item.clinvar_coga_to,
-      changed: item.changed ?? [],
-      evidenceFrom: item.evidence_from ?? null,
-      evidenceTo: item.evidence_to ?? null,
-    }) ?? 'annotation set changed'
-  );
+  return describeSmallVariantDrift(item) ?? 'annotation set changed';
 };
 
 // What moved in the evidence of an SV/CNV classification, in the words of its inputs. A missing
@@ -210,7 +201,7 @@ const useFamilyRecord = (familyId: string | undefined) =>
  * (`reportPageAnalyses`) of a family that holds several, else that of the family's only analysis,
  * or of no analysis for a family that holds none.
  */
-const reportPageLatest = (list: ApiReportSignoutList | undefined, metadata: unknown) => {
+const reportPageLatest = (list: ReportSignoutListOut | undefined, metadata: unknown) => {
   const analyses = reportPageAnalyses(metadata);
   if (!analyses.length) return latestSignoutOf(list, soleAnalysis(metadata));
   return (

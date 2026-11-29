@@ -5,10 +5,21 @@ import { useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
-import type { ReportSignoutDetail } from '../../lib/apiSchema.generated';
+import type {
+  CniptFindingOut,
+  ReportSignoutDetail,
+  SnapshotCniptSample,
+  SnapshotIntakeChange,
+  SnapshotIntakeDelivery,
+  SnapshotNipt,
+  SnapshotNiptDiagnosticCandidate,
+  SnapshotPackageSourceChange,
+  SnapshotVariantDescriptions,
+} from '../../lib/apiSchema.generated';
 import { formatSoftwareVersion, useReportBuild } from '../../lib/appVersion';
 import { formatCnvPoints } from '../../lib/cnvAcmg/format';
 import { sexUnknownWarning } from '../../lib/embryoSegregation';
+import { repeatStatusLabel } from '../../lib/repeatStatus';
 import { isNotFoundError } from '../../lib/errorMessage';
 import PageState from '../../components/PageState';
 import { memberAddedOrRemoved } from '../../components/IntakeCorrectionsNotice';
@@ -33,6 +44,7 @@ import {
 } from './cniptResult';
 import type { ReportedClass } from './reportNarrative';
 import { NIPT_QUALITY_FAILURE_LABELS } from './NiptQcPanel';
+import { describeDiagnosticCriteria } from './NiptDiagnosticCandidates';
 import {
   failedDatasetWords,
   failuresByJob,
@@ -50,13 +62,15 @@ import {
 } from './reportSignoutQueries';
 import {
   ANALYTICAL_SIGN_OFF_STATEMENT,
+  categoryCountEntries,
+  countEntries,
   coverageTrackCaller,
   describeSignedDiagnosticCandidate,
   describeSignedGate,
   describeSignedQcMetric,
   describeSignedRecessivePair,
   describeSignedRecessiveStatus,
-  describeCatalogue,
+  describeAlleleRule,
   describeCnvKnowledgebase,
   describeCompoundHetPair,
   describeCoverageContent,
@@ -81,11 +95,13 @@ import {
   describeNiptFunnel,
   describeNiptVariant,
   describeNoCall,
+  describeParaphaseCatalogue,
   describePgtInheritance,
   describePgtInputs,
   describePgtMembers,
   describeMixedHomologsRule,
   describeQcThresholds,
+  describeRepeatCatalogue,
   describeRepeatLocusCalls,
   describeRepeatThresholds,
   describeReportSections,
@@ -97,6 +113,7 @@ import {
   describeSignedStructuralDrift,
   describeSmallVariantDescription,
   describeSmallVariantLocus,
+  describeStatusRule,
   describeStructuralVariantDescription,
   formatReportTime,
   geneReferenceSourceLabel,
@@ -108,23 +125,13 @@ import {
   paraphaseStatusWords,
   parseSignedReport,
   qcStatusLabel,
-  repeatStatusWords,
   reportViewSearch,
   type SignedAcknowledgement,
   type SignedGenotype,
-  type SignedIntakeChange,
-  type SignedNipt,
-  type SignedCniptFinding,
-  type SignedCniptSample,
-  type SignedIntakeDelivery,
-  type SignedPackageSourceChange,
   type SignedRecordSection,
   type SignedReport,
   type SignedSmallVariant,
   type SignedStructuralVariant,
-  type SignedVariantDescriptions,
-  packageSourceChangeWords,
-  type SignedNiptDiagnosticCandidate,
   splitNotedDrift,
 } from './signedReportRecord';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
@@ -142,9 +149,8 @@ const NOT_IN_RECORD_PER_VARIANT = 'Not in the signed record: the segregation, ge
 
 /**
  * A section of what the analysis looked at, in each of its states: not captured when it could
- * not be read, else as `children` renders it, said first when part of it cannot be read here (a
- * malformed list). Every section of signed_record_sections.py is shown through this,
- * so none drops out of the signed view without a trace.
+ * not be read, else as `children` renders it. Every section of signed_record_sections.py is shown
+ * through this, so none drops out of the signed view without a trace.
  */
 function RecordSectionBlock<T>({
   title,
@@ -168,16 +174,7 @@ function RecordSectionBlock<T>({
           Not captured: {what} could not be read when version {version} was signed ({section.reason}).
         </p>
       ) : (
-        <>
-          {section.malformed ? (
-            <p className="report-paragraph" role="note">
-              Part of {what} cannot be read here ({section.malformed}{' '}
-              {section.malformed === 1 ? 'list or entry' : 'lists or entries'}): it is left out below, and
-              the downloaded record holds it as stored.
-            </p>
-          ) : null}
-          {children(section.value)}
-        </>
+        children(section.value)
       )}
     </section>
   );
@@ -198,7 +195,7 @@ const GenotypeList: React.FC<{ genotypes: SignedGenotype[] }> = ({ genotypes }) 
 const VariantDescription: React.FC<{
   variantId: string;
   kind: 'small' | 'structural';
-  descriptions: SignedRecordSection<SignedVariantDescriptions>;
+  descriptions: SignedRecordSection<SnapshotVariantDescriptions>;
   version: number;
 }> = ({ variantId, kind, descriptions, version }) => {
   // One entry per callset or caller that calls the variant: what it is, where, and the
@@ -208,7 +205,7 @@ const VariantDescription: React.FC<{
       ? []
       : kind === 'small'
         ? descriptions.value.small
-            .filter((entry) => entry.variantId === variantId)
+            .filter((entry) => entry.variant_id === variantId)
             .map((entry) => ({
               source: entry.source,
               headline: describeSmallVariantDescription(entry),
@@ -216,7 +213,7 @@ const VariantDescription: React.FC<{
               genotypes: entry.genotypes,
             }))
         : descriptions.value.structural
-            .filter((entry) => entry.variantId === variantId)
+            .filter((entry) => entry.variant_id === variantId)
             .map((entry) => ({
               source: entry.source,
               headline: describeStructuralVariantDescription(entry),
@@ -232,22 +229,10 @@ const VariantDescription: React.FC<{
           {descriptions.reason}).
         </p>
       ) : !entries.length ? (
-        descriptions.state === 'recorded' && descriptions.malformed ? (
-          // Its entry may be one this view cannot read: which variant such an entry
-          // describes cannot be told, so neither cause is claimed.
-          <p className="report-paragraph" role="note">
-            The record holds no description of this variant that this view can read: it was not
-            in the family’s data when version {version} was signed, or its description is among
-            those this view cannot read ({descriptions.malformed}{' '}
-            {descriptions.malformed === 1 ? 'list or entry' : 'lists or entries'}; the downloaded
-            record holds them as stored).
-          </p>
-        ) : (
-          <p className="report-paragraph">
-            The record holds no description of this variant: it was not in the family’s data when
-            version {version} was signed.
-          </p>
-        )
+        <p className="report-paragraph">
+          The record holds no description of this variant: it was not in the family’s data when
+          version {version} was signed.
+        </p>
       ) : (
         entries.map((entry, index) => (
           <div key={`${entry.source ?? 'entry'}-${index}`} className="report-signed-description">
@@ -306,7 +291,7 @@ const describeSignedUnfinished = (entry: FamilyImportUnfinished): string => {
 };
 
 type CardContext = {
-  descriptions: SignedRecordSection<SignedVariantDescriptions>;
+  descriptions: SignedRecordSection<SnapshotVariantDescriptions>;
   version: number;
 };
 
@@ -330,103 +315,88 @@ const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardContext> 
 }) => (
   <article className="surface-card report-variant">
     <div className="report-variant-head">
-      <h2 className="section-title">{variant.variantId ?? 'An entry that cannot be read'}</h2>
+      <h2 className="section-title">{variant.variantId}</h2>
       <ReportClassificationChip value={smallVariantClass(variant)} scoring="acmg" />
     </div>
-    {variant.variantId === null ? (
-      <p className="report-paragraph" role="alert">
-        This entry of the signed record cannot be read here. The downloaded record holds it as
-        stored.
-      </p>
-    ) : (
-      <>
-        <VariantDescription
-          variantId={variant.variantId}
-          kind="small"
-          descriptions={descriptions}
-          version={version}
-        />
-        <div className="report-section">
-          <h3 className="report-subheading">Classification motivation</h3>
-          {variant.criteria.length ? (
-            <>
-              <ClassificationMotivationSentence
-                value={smallVariantClass(variant)}
-                scoring="acmg"
-                codes={variant.criteria.map((criterion) => criterion.code)}
-              />
-              <ul className="report-criteria-list">
-                {variant.criteria.map((criterion) => (
-                  <li
-                    key={criterion.code}
-                    className={`report-criterion report-criterion--${criterion.direction}`}
-                  >
-                    <span className="report-criterion-code">{criterion.code}</span>
-                    <span className="report-criterion-strength">{criterion.strengthLabel}</span>
-                    <span className="report-criterion-text">
-                      <strong>{criterion.name}.</strong> {criterion.description}
-                      {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="report-paragraph">
-              The signed record holds no ACMG/AMP criteria for this variant.
-            </p>
-          )}
-          {variant.unreadableCriteria ? (
-            <p className="report-paragraph" role="note">
-              {plural(variant.unreadableCriteria, 'criterion')} of this variant’s record cannot be
-              read here. The downloaded record holds them as stored.
-            </p>
-          ) : null}
-        </div>
-        <div className="report-section">
-          <h3 className="report-subheading">Evidence when classified</h3>
-          {variant.evidence ? (
-            <p className="report-paragraph">
-              The evidence was frozen when the variant was classified
-              {variant.evidence.capturedAt ? ` (${formatReportTime(variant.evidence.capturedAt)})` : ''}
-              {variant.evidence.annotationVersion
-                ? `, with annotation version ${variant.evidence.annotationVersion}`
-                : ''}
-              .
-            </p>
-          ) : (
-            <p className="report-paragraph">
-              No evidence was frozen for this classification: it was not saved through ACMG
-              classify.
-            </p>
-          )}
-          {variant.evidence && describeClinvarCoga(variant.evidence.clinvarCoga) ? (
-            <p className="report-paragraph">{describeClinvarCoga(variant.evidence.clinvarCoga)}.</p>
-          ) : null}
-          {variant.evidence && describeFrozenEvidenceValues(variant.evidence) ? (
-            <p className="report-paragraph">{describeFrozenEvidenceValues(variant.evidence)}</p>
-          ) : null}
-        </div>
-        {variant.note ? (
-          <div className="report-section">
-            <h3 className="report-subheading">Analyst note</h3>
-            <p className="report-paragraph report-note">{variant.note}</p>
-          </div>
+    <VariantDescription
+      variantId={variant.variantId}
+      kind="small"
+      descriptions={descriptions}
+      version={version}
+    />
+    <div className="report-section">
+      <h3 className="report-subheading">Classification motivation</h3>
+      {variant.criteria.length ? (
+        <>
+          <ClassificationMotivationSentence
+            value={smallVariantClass(variant)}
+            scoring="acmg"
+            codes={variant.criteria.map((criterion) => criterion.code)}
+          />
+          <ul className="report-criteria-list">
+            {variant.criteria.map((criterion) => (
+              <li
+                key={criterion.code}
+                className={`report-criterion report-criterion--${criterion.direction}`}
+              >
+                <span className="report-criterion-code">{criterion.code}</span>
+                <span className="report-criterion-strength">{criterion.strengthLabel}</span>
+                <span className="report-criterion-text">
+                  <strong>{criterion.name}.</strong> {criterion.description}
+                  {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="report-paragraph">
+          The signed record holds no ACMG/AMP criteria for this variant.
+        </p>
+      )}
+    </div>
+    <div className="report-section">
+      <h3 className="report-subheading">Evidence when classified</h3>
+      {variant.evidence ? (
+        <p className="report-paragraph">
+          The evidence was frozen when the variant was classified
+          {variant.evidence.capturedAt ? ` (${formatReportTime(variant.evidence.capturedAt)})` : ''}
+          {variant.evidence.annotationVersion
+            ? `, with annotation version ${variant.evidence.annotationVersion}`
+            : ''}
+          .
+        </p>
+      ) : (
+        <p className="report-paragraph">
+          No evidence was frozen for this classification: it was not saved through ACMG
+          classify.
+        </p>
+      )}
+      {variant.evidence && describeClinvarCoga(variant.evidence.clinvarCoga) ? (
+        <p className="report-paragraph">{describeClinvarCoga(variant.evidence.clinvarCoga)}.</p>
+      ) : null}
+      {variant.evidence && describeFrozenEvidenceValues(variant.evidence) ? (
+        <p className="report-paragraph">{describeFrozenEvidenceValues(variant.evidence)}</p>
+      ) : null}
+    </div>
+    {variant.note ? (
+      <div className="report-section">
+        <h3 className="report-subheading">Analyst note</h3>
+        <p className="report-paragraph report-note">{variant.note}</p>
+      </div>
+    ) : null}
+    {variant.compoundHet ? (
+      // The pair review whose report tag reports the variant, whatever its own tags.
+      <div className="report-section">
+        <h3 className="report-subheading">Compound-het pair</h3>
+        <p className="report-paragraph">{describeCompoundHetPair(variant.compoundHet)}</p>
+        {variant.compoundHet.note ? (
+          <p className="report-paragraph report-note">{variant.compoundHet.note}</p>
         ) : null}
-        {variant.compoundHet ? (
-          // The pair review whose report tag reports the variant, whatever its own tags.
-          <div className="report-section">
-            <h3 className="report-subheading">Compound-het pair</h3>
-            <p className="report-paragraph">{describeCompoundHetPair(variant.compoundHet)}</p>
-            {variant.compoundHet.note ? (
-              <p className="report-paragraph report-note">{variant.compoundHet.note}</p>
-            ) : null}
-          </div>
-        ) : null}
-        <p className="report-variant-locus">Tags: {variant.tags.join(', ') || 'none'}</p>
-        <p className="report-signed-absent-line">{NOT_IN_RECORD_PER_VARIANT}</p>
-      </>
-    )}
+      </div>
+    ) : null}
+    <p className="report-variant-locus">Tags: {variant.tags.join(', ') || 'none'}</p>
+    <p className="report-signed-absent-line">{NOT_IN_RECORD_PER_VARIANT}</p>
   </article>
 );
 
@@ -434,87 +404,58 @@ const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant } & Car
   variant,
   descriptions,
   version,
-}) => {
-  const title = variant.variantId;
-  return (
-    <article className="surface-card report-variant">
-      <div className="report-variant-head">
-        <h2 className="section-title">
-          {title ? `Structural variant ${title}` : 'An entry that cannot be read'}
-        </h2>
-        <ReportClassificationChip value={structuralVariantClass(variant)} scoring="cnv" />
-      </div>
-      {title === null ? (
-        <p className="report-paragraph" role="alert">
-          This entry of the signed record cannot be read here. The downloaded record holds it as
-          stored.
-        </p>
-      ) : (
+}) => (
+  <article className="surface-card report-variant">
+    <div className="report-variant-head">
+      <h2 className="section-title">Structural variant {variant.variantId}</h2>
+      <ReportClassificationChip value={structuralVariantClass(variant)} scoring="cnv" />
+    </div>
+    <VariantDescription variantId={variant.variantId} kind="structural" descriptions={descriptions} version={version} />
+    <div className="report-section">
+      <h3 className="report-subheading">Classification motivation</h3>
+      {variant.criteria.length ? (
         <>
-          {variant.variantId ? (
-            <VariantDescription
-              variantId={variant.variantId}
-              kind="structural"
-              descriptions={descriptions}
-              version={version}
-            />
-          ) : null}
-          <div className="report-section">
-            <h3 className="report-subheading">Classification motivation</h3>
-            {variant.criteria.length ? (
-              <>
-                <ClassificationMotivationSentence
-                  value={structuralVariantClass(variant)}
-                  scoring="cnv"
-                  codes={variant.criteria.map((criterion) => criterion.code)}
-                />
-                <ul className="report-criteria-list">
-                  {variant.criteria.map((criterion) => (
-                    <li key={criterion.code} className="report-criterion">
-                      <span className="report-criterion-code">{criterion.code}</span>
-                      <span className="report-criterion-strength">
-                        {criterion.points !== null ? `${formatCnvPoints(criterion.points)} pts` : 'points not recorded'}
-                      </span>
-                      <span className="report-criterion-text">
-                        <strong>{criterion.name}.</strong>
-                        {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="report-paragraph">
-                The signed record holds no ClinGen CNV criteria for this variant.
-              </p>
-            )}
-            {variant.unreadableCriteria ? (
-              <p className="report-paragraph" role="note">
-                {plural(variant.unreadableCriteria, 'criterion')} of this variant’s record cannot be
-                read here. The downloaded record holds them as stored.
-              </p>
-            ) : null}
-          </div>
-          {variant.note ? (
-            <div className="report-section">
-              <h3 className="report-subheading">Analyst note</h3>
-              <p className="report-paragraph report-note">{variant.note}</p>
-            </div>
-          ) : null}
-          <p className="report-variant-locus">Tags: {variant.tags.join(', ') || 'none'}</p>
-          <p className="report-signed-absent-line">{NOT_IN_RECORD_PER_VARIANT}</p>
+          <ClassificationMotivationSentence
+            value={structuralVariantClass(variant)}
+            scoring="cnv"
+            codes={variant.criteria.map((criterion) => criterion.code)}
+          />
+          <ul className="report-criteria-list">
+            {variant.criteria.map((criterion) => (
+              <li key={criterion.code} className="report-criterion">
+                <span className="report-criterion-code">{criterion.code}</span>
+                <span className="report-criterion-strength">
+                  {criterion.points !== null ? `${formatCnvPoints(criterion.points)} pts` : 'points not recorded'}
+                </span>
+                <span className="report-criterion-text">
+                  <strong>{criterion.name}.</strong>
+                  {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
         </>
+      ) : (
+        <p className="report-paragraph">
+          The signed record holds no ClinGen CNV criteria for this variant.
+        </p>
       )}
-    </article>
-  );
-};
+    </div>
+    {variant.note ? (
+      <div className="report-section">
+        <h3 className="report-subheading">Analyst note</h3>
+        <p className="report-paragraph report-note">{variant.note}</p>
+      </div>
+    ) : null}
+    <p className="report-variant-locus">Tags: {variant.tags.join(', ') || 'none'}</p>
+    <p className="report-signed-absent-line">{NOT_IN_RECORD_PER_VARIANT}</p>
+  </article>
+);
 
 /** The reference-data releases in one line, beside the modules in the footer. */
 const describeReferenceDataLine = (record: SignedReport | null): string => {
-  const reference = record?.referenceData;
-  if (!reference) return 'not in the signed record';
-  if (reference.state === 'unavailable') return `not captured (${reference.reason})`;
-  const { geneReference, clinicalCnvs, clinvarCoga } = reference.value;
+  if (!record) return 'not in the signed record';
+  const { geneReference, clinicalCnvs, clinvarCoga } = record.referenceData;
   const genes =
     geneReference.state === 'recorded'
       ? `gene reference ${describeGeneReferenceReleases(geneReference.value) ?? 'with no release recorded'}`
@@ -529,9 +470,9 @@ const describeReferenceDataLine = (record: SignedReport | null): string => {
       : 'ClinVar not captured';
   const panelApp =
     record.genePanels.state === 'recorded'
-      ? record.genePanels.value
+      ? record.genePanels.value.applied
           .filter((panel) => panel.source === 'panelapp')
-          .map((panel) => `${panel.name ?? panel.externalId} ${panel.externalVersion ?? 'version not stated'}`)
+          .map((panel) => `${panel.name ?? panel.external_id} ${panel.external_version ?? 'version not stated'}`)
       : [];
   return [genes, cnvs, clinvar, panelApp.length ? `PanelApp ${panelApp.join(', ')}` : null]
     .filter((part): part is string => Boolean(part))
@@ -543,7 +484,7 @@ const describeCoverageTracksLine = (record: SignedReport | null): string => {
   const coverage = record?.coverageTracks;
   if (!coverage) return 'not in the signed record';
   if (coverage.state === 'unavailable') return `not captured (${coverage.reason})`;
-  return describeCoverageTracks(coverage.value);
+  return describeCoverageTracks(coverage.value.tracks);
 };
 
 /**
@@ -564,7 +505,7 @@ const CoverageTracksSection: React.FC<{ record: SignedReport; version: number }>
       section={record.coverageTracks}
       version={version}
     >
-      {(tracks) =>
+      {({ tracks }) =>
         tracks.length ? (
           <>
             <p className="report-paragraph">
@@ -594,11 +535,11 @@ const CoverageTracksSection: React.FC<{ record: SignedReport; version: number }>
 const intakeValue = (value: unknown): string =>
   value === null || value === undefined ? 'not set' : typeof value === 'string' ? value : JSON.stringify(value);
 
-const IntakeChangeLine: React.FC<{ change: SignedIntakeChange }> = ({ change }) => {
+const IntakeChangeLine: React.FC<{ change: SnapshotIntakeChange }> = ({ change }) => {
   const member = memberAddedOrRemoved(change);
   return (
     <li>
-      <code>{change.path}</code>: {intakeValue(change.before)} → {intakeValue(change.after)}
+      <code>{change.path ?? 'a field'}</code>: {intakeValue(change.before)} → {intakeValue(change.after)}
       {change.kind === 'pipeline_used' ? <strong> (the pipeline used it)</strong> : null}
       {member ? <strong> (a member {member})</strong> : null}
     </li>
@@ -620,8 +561,8 @@ const PackageIntakeSection: React.FC<{ record: SignedReport; version: number }> 
   >
     {(intake) =>
       intake.deliveries.length ? (
-        intake.deliveries.map((delivery, index) => (
-          <IntakeDeliveryLines key={delivery.analysisType ?? index} delivery={delivery} />
+        intake.deliveries.map((delivery) => (
+          <IntakeDeliveryLines key={delivery.analysis_type} delivery={delivery} />
         ))
       ) : (
         <p className="report-paragraph">
@@ -634,16 +575,16 @@ const PackageIntakeSection: React.FC<{ record: SignedReport; version: number }> 
 );
 
 /** One analysis's delivered package and its corrections, as the record froze them. */
-const IntakeDeliveryLines: React.FC<{ delivery: SignedIntakeDelivery }> = ({ delivery }) => {
-  const label = analysisLabel(delivery.analysisType);
+const IntakeDeliveryLines: React.FC<{ delivery: SnapshotIntakeDelivery }> = ({ delivery }) => {
+  const label = analysisLabel(delivery.analysis_type);
   return (
     <>
       <p className="report-paragraph">
         The family’s {label ? `${label} ` : ''}data came from a delivered package
-        {delivery.runId ? ` of pipeline run ${delivery.runId}` : ''}
-        {delivery.packageFileSha256 ? ` (package file ${delivery.packageFileSha256.slice(0, 12)})` : ''}, imported{' '}
+        {delivery.run_id ? ` of pipeline run ${delivery.run_id}` : ''}
+        {delivery.package_file_sha256 ? ` (package file ${delivery.package_file_sha256.slice(0, 12)})` : ''}, imported{' '}
         {delivery.revision ? `as revision ${delivery.revision}, corrected in CoGA before its import` : 'as delivered'}
-        {delivery.packageSha256 ? ` (package ${delivery.packageSha256.slice(0, 12)})` : ''}. The pipeline’s file
+        {delivery.package_sha256 ? ` (package ${delivery.package_sha256.slice(0, 12)})` : ''}. The pipeline’s file
         itself was never changed.
       </p>
       {delivery.corrections.length ? (
@@ -674,71 +615,64 @@ const niptStatusLabel = (status: string | null): string =>
  * The notes of the coverage check without a per-target table, as the record froze them:
  * nothing with a per-target table, whose targets the check reads.
  */
-const NiptCoverageNotesLine: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
-  const notes = nipt.coverageNotes;
-  if (notes.state === 'unavailable') return <li>Coverage tracks not read as depth: not captured ({notes.reason}).</li>;
-  if (notes.value === null) return null;
-  return <li>Coverage tracks not read as depth: {describeNiptCoverageNotes(notes.value)}</li>;
-};
+const NiptCoverageNotesLine: React.FC<{ nipt: SnapshotNipt }> = ({ nipt }) =>
+  nipt.coverage_notes ? <li>Coverage tracks not read as depth: {describeNiptCoverageNotes(nipt.coverage_notes)}</li> : null;
 
-const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
-  const {
-    fetalFraction: ff,
-    expectedFetalReads: gate,
-    paternity,
-    fetalSex: sex,
-    plasmaSample: plasma,
-    targetCoverage: coverage,
-  } = nipt;
+const NiptResultsBody: React.FC<{ nipt: SnapshotNipt }> = ({ nipt }) => {
+  const { fetal_fraction: ff, target_coverage: coverage, diagnostic_panel: panel, panel_target_coverage: panelCoverage } = nipt;
+  const { expected_fetal_reads: gate, paternity, fetal_sex: sex, plasma_sample: plasma } = nipt.checks;
+  const candidates = nipt.diagnostic_candidates;
+  const artifacts = nipt.inputs.artifact_list;
+  const qualityFailures = countEntries(nipt.quality_failures);
+  const categoryCounts = categoryCountEntries(nipt.category_counts);
   return (
     <>
       <p className="report-paragraph">
-        The monogenic NIPT analysis of the maternal plasma {nipt.samples.maternalPlasma ?? 'sample'} against the
-        father {nipt.samples.father ?? 'sample'}
+        The monogenic NIPT analysis of the maternal plasma {nipt.samples.maternal_plasma} against the
+        father {nipt.samples.father}
         {nipt.samples.fetuses.length
           ? `, for ${nipt.samples.fetuses.length === 1 ? 'fetus' : 'fetuses'} ${nipt.samples.fetuses.join(' and ')}`
           : ''}
         {pregnancyOf(nipt.analysis) !== null ? ` of pregnancy ${pregnancyOf(nipt.analysis)}` : ''}, as CoGA computed it
         when this version was signed.
       </p>
-      <MultiplePregnancyNote note={nipt.multiplePregnancyNote} />
+      <MultiplePregnancyNote note={nipt.multiple_pregnancy_note} />
       <div className="report-section">
         <h3 className="report-subheading">Fetal fraction and quality checks</h3>
         <ul className="report-signed-list">
           <li>
-            Fetal fraction: {ff ? describeNiptFetalFraction(ff) : 'not in the record'} — {niptStatusLabel(ff?.status ?? null)}
-            {ff?.lowConfidence && ff.ffComputed !== null ? ' (low confidence: too few sites or a wide interval)' : ''}
-            {nipt.deNovoWindow && nipt.deNovoWindow.strictMin !== null && nipt.deNovoWindow.strictMax !== null
-              ? `; fetal window for de novo alleles ${pct(nipt.deNovoWindow.strictMin)}–${pct(nipt.deNovoWindow.strictMax)}`
+            Fetal fraction: {describeNiptFetalFraction(ff)} — {niptStatusLabel(ff.status)}
+            {ff.low_confidence && ff.ff_computed !== null ? ' (low confidence: too few sites or a wide interval)' : ''}
+            {nipt.de_novo_window && nipt.de_novo_window.strict_min !== null && nipt.de_novo_window.strict_max !== null
+              ? `; fetal window for de novo alleles ${pct(nipt.de_novo_window.strict_min)}–${pct(nipt.de_novo_window.strict_max)}`
               : ''}
           </li>
           <li>
-            Expected fetal reads: {niptStatusLabel(gate?.status ?? null)}
-            {gate ? ` — ${describeSignedGate(gate)}` : ' — not in the record'}
+            Expected fetal reads: {niptStatusLabel(gate.status)} — {describeSignedGate(gate)}
           </li>
           <li>
-            Paternity: {niptStatusLabel(paternity?.status ?? null)}
-            {paternity?.message ? ` — ${paternity.message}` : ''}
+            Paternity: {niptStatusLabel(paternity.status)}
+            {paternity.message ? ` — ${paternity.message}` : ''}
           </li>
           <li>
-            Fetal sex: {sex ? describeNiptFetalSex(sex) : 'not in the record'} — {niptStatusLabel(sex?.status ?? null)}
-            {sex?.status === 'fail' && sex.message ? ` — ${sex.message}` : ''}
+            Fetal sex: {describeNiptFetalSex(sex)} — {niptStatusLabel(sex.status)}
+            {sex.status === 'fail' && sex.message ? ` — ${sex.message}` : ''}
           </li>
           <li>
-            Maternal plasma sample: {niptStatusLabel(plasma?.status ?? null)}
-            {plasma?.message ? ` — ${plasma.message}` : ''}
+            Maternal plasma sample: {niptStatusLabel(plasma.status)}
+            {plasma.message ? ` — ${plasma.message}` : ''}
           </li>
           <li>
             Target coverage:{' '}
             {coverage
               ? `${describeNiptCoverage(coverage)}${
-                  coverage.fetalReadDepth !== null && coverage.belowFetalReadDepth !== null
-                    ? `; ${formatCount(coverage.belowFetalReadDepth)} below ${depth(coverage.fetalReadDepth)}, too thin for the expected fetal reads`
+                  coverage.fetal_read_depth !== null && coverage.below_fetal_read_depth !== null
+                    ? `; ${formatCount(coverage.below_fetal_read_depth)} below ${depth(coverage.fetal_read_depth)}, too thin for the expected fetal reads`
                     : ''
                 }${
-                  coverage.weakGenes.length
-                    ? `; genes with a weak target: ${coverage.weakGenes
-                        .map((gene) => `${gene.gene} (${gene.weakTargets ?? '?'} of ${gene.targets ?? '?'}, lowest mean ${depth(gene.minMean)})`)
+                  coverage.genes.length
+                    ? `; genes with a weak target: ${coverage.genes
+                        .map((gene) => `${gene.gene} (${gene.weak_targets} of ${gene.targets}, lowest mean ${depth(gene.min_mean)})`)
                         .join(', ')}`
                     : ''
                 }`
@@ -746,32 +680,28 @@ const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
           </li>
           <li>
             Diagnostic gene panel:{' '}
-            {nipt.diagnosticPanel
-              ? `${nipt.diagnosticPanel.name ?? nipt.diagnosticPanel.panelId ?? 'a panel'} (version ${
-                  nipt.diagnosticPanel.version ?? '?'
-                }, ${formatCount(nipt.diagnosticPanel.geneCount ?? 0)} genes${
-                  nipt.diagnosticPanel.genesDigest ? `, gene list digest ${nipt.diagnosticPanel.genesDigest.slice(0, 12)}` : ''
-                })`
+            {panel
+              ? `${panel.name} (version ${panel.version}, ${formatCount(panel.gene_count)} genes, gene list digest ${panel.genes_digest.slice(0, 12)})`
               : 'none was set: the analysis stated no scope'}
           </li>
-          {nipt.panelTargetCoverage ? (
+          {panelCoverage ? (
             <li>
-              Coverage of the panel&rsquo;s targets: {formatCount(nipt.panelTargetCoverage.targets ?? 0)} targets of{' '}
-              {formatCount(nipt.panelTargetCoverage.panelGenes ?? 0)} genes, {formatCount(nipt.panelTargetCoverage.belowCritical ?? 0)}{' '}
-              below {depth(nipt.panelTargetCoverage.criticalMeanDepth)}
-              {nipt.panelTargetCoverage.genesWithoutTarget.length
-                ? `; not tested (no capture target): ${nipt.panelTargetCoverage.genesWithoutTarget.join(', ')}`
+              Coverage of the panel&rsquo;s targets: {formatCount(panelCoverage.targets)} targets of{' '}
+              {formatCount(panelCoverage.panel_genes)} genes, {formatCount(panelCoverage.below_critical)} below{' '}
+              {depth(panelCoverage.critical_mean_depth)}
+              {panelCoverage.genes_without_target.length
+                ? `; not tested (no capture target): ${panelCoverage.genes_without_target.join(', ')}`
                 : ''}
-              {nipt.panelTargetCoverage.genesWithWeakTarget.length
-                ? `; genes with a weak target: ${nipt.panelTargetCoverage.genesWithWeakTarget
-                    .map((gene) => `${gene.gene} (${gene.weakTargets ?? '?'} of ${gene.targets ?? '?'}, lowest mean ${depth(gene.minMean)})`)
+              {panelCoverage.genes_with_weak_target.length
+                ? `; genes with a weak target: ${panelCoverage.genes_with_weak_target
+                    .map((gene) => `${gene.gene} (${gene.weak_targets} of ${gene.targets}, lowest mean ${depth(gene.min_mean)})`)
                     .join(', ')}`
                 : ''}
-              {nipt.panelTargetCoverage.fetalReadDepth !== null
-                ? `; genes with a target below ${depth(nipt.panelTargetCoverage.fetalReadDepth)}, too thin for the expected fetal reads: ${
-                    nipt.panelTargetCoverage.genesBelowFetalReadDepth.length
-                      ? nipt.panelTargetCoverage.genesBelowFetalReadDepth
-                          .map((gene) => `${gene.gene} (${gene.belowFetalReadDepth ?? '?'} of ${gene.targets ?? '?'})`)
+              {panelCoverage.fetal_read_depth !== null
+                ? `; genes with a target below ${depth(panelCoverage.fetal_read_depth)}, too thin for the expected fetal reads: ${
+                    panelCoverage.genes_below_fetal_read_depth.length
+                      ? panelCoverage.genes_below_fetal_read_depth
+                          .map((gene) => `${gene.gene} (${gene.below_fetal_read_depth ?? '?'} of ${gene.targets})`)
                           .join(', ')
                       : 'none'
                   }`
@@ -780,21 +710,19 @@ const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
           ) : null}
           <li>
             Diagnostic candidates:{' '}
-            {nipt.diagnosticCandidates ? (
+            {candidates ? (
               <>
-                {nipt.diagnosticCandidates.criteriaText ??
-                  nipt.diagnosticCandidates.criteriaReference ??
-                  'criteria not named'}
-                {nipt.diagnosticCandidates.capped
+                {describeDiagnosticCriteria(candidates.criteria)}
+                {candidates.capped
                   ? ' The scope held more variants than the analysis classifies at once: the lists may be incomplete.'
                   : ''}
                 <ul className="report-signed-list">
                   {(
                     [
-                      ['De novo', nipt.diagnosticCandidates.deNovo],
-                      ['Paternal', nipt.diagnosticCandidates.paternal],
-                      ['Maternal', nipt.diagnosticCandidates.maternal],
-                    ] as [string, SignedNiptDiagnosticCandidate[]][]
+                      ['De novo', candidates.de_novo],
+                      ['Paternal', candidates.paternal],
+                      ['Maternal', candidates.maternal],
+                    ] as [string, SnapshotNiptDiagnosticCandidate[]][]
                   ).map(([label, list]) => (
                     <li key={label}>
                       {label}: {list.length ? list.map(describeSignedDiagnosticCandidate).join('; ') : 'none'}
@@ -802,18 +730,13 @@ const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
                   ))}
                   <li>
                     Recessive genes:{' '}
-                    {nipt.diagnosticCandidates.recessiveGenes.length
-                      ? nipt.diagnosticCandidates.recessiveGenes
-                          .map(
-                            (gene) =>
-                              `${gene.gene ?? 'a gene'} (${describeSignedRecessiveStatus(gene)})${describeSignedRecessivePair(gene)}`,
-                          )
+                    {candidates.recessive_genes.length
+                      ? candidates.recessive_genes
+                          .map((gene) => `${gene.gene} (${describeSignedRecessiveStatus(gene)})${describeSignedRecessivePair(gene)}`)
                           .join('; ')
                       : 'none'}
-                    {nipt.diagnosticCandidates.recessiveVariants.length
-                      ? `; their qualifying alleles: ${nipt.diagnosticCandidates.recessiveVariants
-                          .map(describeSignedDiagnosticCandidate)
-                          .join('; ')}`
+                    {candidates.recessive_variants.length
+                      ? `; their qualifying alleles: ${candidates.recessive_variants.map(describeSignedDiagnosticCandidate).join('; ')}`
                       : ''}
                   </li>
                 </ul>
@@ -824,17 +747,17 @@ const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
           </li>
           <NiptCoverageNotesLine nipt={nipt} />
           <li>
-            Filters: {describeNiptFunnel(nipt.filterCounts)}
-            {nipt.qualityFailures.length
-              ? `; quality-filter failures: ${nipt.qualityFailures
+            Filters: {describeNiptFunnel(nipt.filter_counts)}
+            {qualityFailures.length
+              ? `; quality-filter failures: ${qualityFailures
                   .map(([reason, count]) => `${count} ${NIPT_QUALITY_FAILURE_LABELS[reason] ?? reason}`)
                   .join(', ')}`
               : ''}
           </li>
           <li>
             Categories:{' '}
-            {nipt.categoryCounts.length
-              ? nipt.categoryCounts
+            {categoryCounts.length
+              ? categoryCounts
                   .map(([category, count]) => `${CATEGORY_LABELS[category] ?? `Category ${category}`}: ${count}`)
                   .join('; ')
               : 'none recorded'}
@@ -843,25 +766,25 @@ const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
       </div>
       <div className="report-section">
         <h3 className="report-subheading">Reported variants in the NIPT analysis</h3>
-        {nipt.variants.length || nipt.notClassified.length ? (
+        {nipt.variants.length || nipt.not_classified.length ? (
           <ul className="report-signed-list">
             {nipt.variants.map((variant, index) => (
-              <li key={`${variant.variantId ?? 'variant'}-${variant.source ?? ''}-${index}`}>
-                <strong>{variant.variantId ?? 'An entry that cannot be read'}</strong>
+              <li key={`${variant.variant_id}-${variant.source ?? ''}-${index}`}>
+                <strong>{variant.variant_id}</strong>
                 {variant.genes.length ? ` (${variant.genes.join(', ')})` : ''}: {describeNiptVariant(variant)}
                 {variant.flags.length ? ` Flags: ${variant.flags.join(', ')}.` : ''}
               </li>
             ))}
-            {nipt.notClassified.map((entry) => (
-              <li key={`not-classified-${entry.variantId}`}>
-                <strong>{entry.variantId}</strong>: not classified — {NIPT_NOT_CLASSIFIED_REASONS[entry.reason] ?? entry.reason}.
+            {nipt.not_classified.map((entry) => (
+              <li key={`not-classified-${entry.variant_id}`}>
+                <strong>{entry.variant_id}</strong>: not classified — {NIPT_NOT_CLASSIFIED_REASONS[entry.reason] ?? entry.reason}.
               </li>
             ))}
           </ul>
         ) : (
           <p className="report-paragraph">No variant was tagged for reporting.</p>
         )}
-        {nipt.recessiveGenes.length ? (
+        {nipt.recessive_genes.length ? (
           <>
             <p className="report-paragraph">
               Fetal status of the genes in which the reported variants make both parents carriers, and of the
@@ -869,11 +792,11 @@ const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
               fetus whose sex is not known a carrier:
             </p>
             <ul className="report-signed-list">
-              {nipt.recessiveGenes.map((gene, index) => (
-                <li key={`${gene.gene ?? 'gene'}-${index}`}>
-                  <strong>{gene.gene ?? 'A gene'}</strong>: {describeSignedRecessiveStatus(gene)}
+              {nipt.recessive_genes.map((gene, index) => (
+                <li key={`${gene.gene}-${index}`}>
+                  <strong>{gene.gene}</strong>: {describeSignedRecessiveStatus(gene)}
                   {describeSignedRecessivePair(gene)}
-                  {gene.riskUsesPrior ? '; an inheritance the cfDNA did not tell is read at its Mendelian prior' : ''}
+                  {gene.risk_uses_prior ? '; an inheritance the cfDNA did not tell is read at its Mendelian prior' : ''}
                 </li>
               ))}
             </ul>
@@ -885,32 +808,25 @@ const NiptResultsBody: React.FC<{ nipt: SignedNipt }> = ({ nipt }) => {
         <ul className="report-signed-list">
           <li>
             Per-target coverage:{' '}
-            {nipt.targetTables.length
-              ? nipt.targetTables
+            {nipt.inputs.target_tables.length
+              ? nipt.inputs.target_tables
                   .map(
                     (table) =>
                       `${table.sample}: ${table.file ?? 'file not named'}${
                         table.targets !== null ? `, ${formatCount(table.targets)} targets` : ''
-                      }${table.loadedAt ? `, loaded ${formatReportTime(table.loadedAt)}` : ''}`,
+                      }${table.loaded_at ? `, loaded ${formatReportTime(table.loaded_at)}` : ''}`,
                   )
                   .join('; ')
               : 'no table was loaded'}
           </li>
           <li>
-            Artifact list:{' '}
-            {nipt.artifactList
-              ? `${nipt.artifactList.assayKey ?? 'scope not named'}, ${formatCount(nipt.artifactList.entries ?? 0)} alleles${
-                  nipt.artifactList.digest ? `, digest ${nipt.artifactList.digest.slice(0, 12)}` : ''
-                }; ${formatCount(nipt.artifactList.removed ?? 0)} left out of this analysis${
-                  nipt.artifactList.kept.length
-                    ? `; kept in for this family: ${nipt.artifactList.kept
-                        .map((entry) => `${entry.variantId} (${entry.reason})`)
-                        .join(', ')}`
-                    : ''
-                }`
-              : 'not in the record'}
+            Artifact list: {artifacts.assay_key}, {formatCount(artifacts.entries)} alleles, digest{' '}
+            {artifacts.digest.slice(0, 12)}; {formatCount(artifacts.removed)} left out of this analysis
+            {artifacts.kept.length
+              ? `; kept in for this family: ${artifacts.kept.map((entry) => `${entry.variant_id} (${entry.reason})`).join(', ')}`
+              : ''}
           </li>
-          <li>Model: {nipt.modelReference ?? 'not in the record'}.</li>
+          <li>Model: {nipt.model.reference}.</li>
         </ul>
       </div>
     </>
@@ -939,57 +855,52 @@ const NiptResults: React.FC<{ record: SignedReport; version: number }> = ({ reco
   ) : null;
 
 /** A finding as the record froze it: where, how large, ccnv's values and its verdict. */
-const describeCniptFinding = (finding: SignedCniptFinding): string => {
-  const where =
-    finding.chrom !== null && finding.start !== null && finding.end !== null
-      ? `chr${finding.chrom}:${formatCount(finding.start)}–${formatCount(finding.end)}`
-      : 'a segment';
-  const kind = finding.kind === 'chromosome' ? `aneuploidy (${finding.direction ?? '?'})` : `segmental ${finding.direction ?? ''}`.trim();
+const describeCniptFinding = (finding: CniptFindingOut): string => {
+  const where = `chr${finding.chrom}:${formatCount(finding.start)}–${formatCount(finding.end)}`;
+  const kind = finding.kind === 'chromosome' ? `aneuploidy (${finding.direction})` : `segmental ${finding.direction}`;
   const values = [
-    finding.sizeMb !== null ? `${finding.sizeMb} Mb` : null,
+    `${finding.size_mb} Mb`,
     kind,
-    finding.ratio !== null ? `log2 ratio ${Number(finding.ratio.toPrecision(3))}` : null,
+    `log2 ratio ${Number(finding.ratio.toPrecision(3))}`,
     finding.zscore !== null ? `z ${Number(finding.zscore.toPrecision(3))}` : null,
-    finding.impliedFf !== null
-      ? `implied FF ${percent(finding.impliedFf)}${finding.impliedFfRatio !== null ? ` (${finding.impliedFfRatio} × FF)` : ''}`
+    finding.implied_ff !== null
+      ? `implied FF ${percent(finding.implied_ff)}${finding.implied_ff_ratio !== null ? ` (${finding.implied_ff_ratio} × FF)` : ''}`
       : null,
     finding.discordant ? 'discordant by ccnv' : null,
-    finding.originCall ? `origin ${finding.originCall}` : null,
-  ].filter((part): part is string => Boolean(part));
+    finding.origin_call ? `origin ${finding.origin_call}` : null,
+  ].filter((part): part is string => part !== null);
   return `${where} (${values.join(', ')}): ${cniptVerdictLabel(finding.verdict)}${
     finding.reasons.length ? ` — ${finding.reasons.join('; ')}` : ''
   }`;
 };
 
-const CniptSampleBody: React.FC<{ sample: SignedCniptSample }> = ({ sample }) => {
+const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) => {
   const headline = new Set<string>(HEADLINE_TARGETS);
   const ordered = [
     ...HEADLINE_TARGETS.map((key) => sample.targets.find((target) => target.target === key)).filter(
-      (target): target is SignedCniptSample['targets'][number] => target !== undefined,
+      (target): target is SnapshotCniptSample['targets'][number] => target !== undefined,
     ),
     ...sample.targets.filter((target) => !headline.has(target.target) && target.verdict !== 'low_risk'),
   ];
   const otherLowRisk = sample.targets.filter((target) => !headline.has(target.target) && target.verdict === 'low_risk');
-  const ff = sample.fetalFraction;
+  const ff = sample.fetal_fraction;
   const estimates = [
-    ff.active !== null
-      ? `active ${percent(ff.active)}${ff.activeSe !== null ? ` ± ${percent(ff.activeSe)}` : ''}${ff.activeSource ? ` (${ff.activeSource})` : ''}`
-      : null,
+    `active ${percent(ff.active)}${ff.active_se !== null ? ` ± ${percent(ff.active_se)}` : ''}${ff.active_source ? ` (${ff.active_source})` : ''}`,
     ff.ffy !== null ? `FFY ${percent(ff.ffy)}` : null,
     ff.ffx !== null ? `FFX ${percent(ff.ffx)}` : null,
     ff.ffa !== null ? `FFA ${percent(ff.ffa)}` : null,
-    ff.ffSize !== null ? `from fragment sizes ${percent(ff.ffSize)}` : null,
-  ].filter((part): part is string => Boolean(part));
+    ff.ff_size !== null ? `from fragment sizes ${percent(ff.ff_size)}` : null,
+  ].filter((part): part is string => part !== null);
   const provisional = sample.bounds.filter((bound) => bound.provisional);
   return (
     <div className="report-section">
-      <h3 className="report-subheading">Maternal plasma {sample.sampleId}</h3>
+      <h3 className="report-subheading">Maternal plasma {sample.sample_id}</h3>
       {sample.status === 'no_result' ? (
         <p className="report-paragraph">
-          No result: {sample.noResultReasons.length ? sample.noResultReasons.join('; ') : 'no reason in the record'}.
+          No result: {sample.no_result_reasons.length ? sample.no_result_reasons.join('; ') : 'no reason in the record'}.
         </p>
       ) : null}
-      <ul className="report-signed-list" aria-label={`Result of ${sample.sampleId}`}>
+      <ul className="report-signed-list" aria-label={`Result of ${sample.sample_id}`}>
         {ordered.map((target) => (
           <li key={target.target}>
             {cniptTargetLabel(target.target)}
@@ -1007,19 +918,19 @@ const CniptSampleBody: React.FC<{ sample: SignedCniptSample }> = ({ sample }) =>
       <p className="report-paragraph">{CNIPT_CLAIM_NOTE}</p>
       <ul className="report-signed-list">
         <li>
-          Fetal fraction: {percent(ff.effective)} (effective){estimates.length ? `; ${estimates.join(', ')}` : ''}
+          Fetal fraction: {percent(ff.effective)} (effective); {estimates.join(', ')}
         </li>
         <li>
-          Fetal sex: {sample.fetalSex ?? 'not in the record'}; sex chromosomes {sample.sca.call ?? 'not called'}
+          Fetal sex: {sample.fetal_sex}; sex chromosomes {sample.sca.call}
           {sample.sca.confidence !== null ? ` (confidence ${percent(sample.sca.confidence, 2)})` : ''}
           {sample.gestation ? `; pregnancy ${sample.gestation}` : ''}
         </li>
-        <li>Resolution: {sample.limitsStatement ?? 'not in the record'}</li>
+        <li>Resolution: {sample.limits_of_detection.statement}</li>
         {sample.warnings.length ? <li>Warnings: {sample.warnings.join('; ')}</li> : null}
       </ul>
       <h4 className="report-subheading">Findings ({sample.findings.length})</h4>
       {sample.findings.length ? (
-        <ul className="report-signed-list" aria-label={`Findings of ${sample.sampleId}`}>
+        <ul className="report-signed-list" aria-label={`Findings of ${sample.sample_id}`}>
           {sample.findings.map((finding, index) => (
             <li key={`${finding.chrom}:${finding.start}:${index}`}>{describeCniptFinding(finding)}</li>
           ))}
@@ -1037,26 +948,24 @@ const CniptSampleBody: React.FC<{ sample: SignedCniptSample }> = ({ sample }) =>
       <ul className="report-signed-list">
         {sample.bounds.map((bound) => (
           <li key={bound.key}>
-            {bound.label}: {bound.warnValue !== null ? `warning ${boundValue(bound.warnValue, bound.unit)}, ` : ''}
-            error {boundValue(bound.errorValue, bound.unit)} ({bound.provisional ? 'provisional' : 'QA'})
+            {bound.label}: {bound.warn_value !== null ? `warning ${boundValue(bound.warn_value, bound.unit)}, ` : ''}
+            error {boundValue(bound.error_value, bound.unit)} ({bound.provisional ? 'provisional' : 'QA'})
           </li>
         ))}
       </ul>
       <h4 className="report-subheading">Inputs</h4>
       <ul className="report-signed-list">
         <li>
-          ccnv QC file: {sample.inputs.qcFile ?? 'not in the record'}
-          {sample.inputs.qcDigest ? ` (as kept, digest ${sample.inputs.qcDigest.slice(0, 12)})` : ''}
+          ccnv QC file: {sample.qc_file} (as kept, digest {sample.inputs.qc_digest.slice(0, 12)})
         </li>
         <li>
-          Segments read: {sample.inputs.segments ?? 'not in the record'}
-          {sample.inputs.segmentsDigest ? ` (digest ${sample.inputs.segmentsDigest.slice(0, 12)})` : ''}
-          {sample.inputs.segmentFiles.length
-            ? `, loaded from ${sample.inputs.segmentFiles
+          Segments read: {sample.inputs.segments} (digest {sample.inputs.segments_digest.slice(0, 12)})
+          {sample.inputs.segment_files.length
+            ? `, loaded from ${sample.inputs.segment_files
                 .map(
                   (file) =>
-                    `${file.file ?? 'a file'} (${file.rows !== null ? `${formatCount(file.rows)} rows` : 'rows not recorded'}${
-                      file.loadedAt ? `, ${formatReportTime(file.loadedAt)}` : ''
+                    `${file.file} (${file.rows !== null ? `${formatCount(file.rows)} rows` : 'rows not recorded'}${
+                      file.loaded_at ? `, ${formatReportTime(file.loaded_at)}` : ''
                     })`,
                 )
                 .join(', ')}`
@@ -1088,9 +997,9 @@ const CniptResults: React.FC<{ record: SignedReport; version: number }> = ({ rec
             z-score and fetal-fraction concordance, as CoGA computed it from ccnv&rsquo;s output when this version was
             signed.
           </p>
-          <MultiplePregnancyNote note={cnipt.multiplePregnancyNote} fetuses={cnipt.fetuses} />
+          <MultiplePregnancyNote note={cnipt.multiple_pregnancy_note} fetuses={cnipt.fetuses} />
           {cnipt.samples.length ? (
-            cnipt.samples.map((sample) => <CniptSampleBody key={sample.sampleId} sample={sample} />)
+            cnipt.samples.map((sample) => <CniptSampleBody key={sample.sample_id} sample={sample} />)
           ) : (
             <p className="report-paragraph">The record holds no maternal plasma.</p>
           )}
@@ -1114,7 +1023,7 @@ const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = 
       version={version}
     >
       {(analysis) => {
-        const roi = analysis.roi;
+        const roi = analysis.region_of_interest;
         const disease = describeDiseaseHaplotypes(analysis);
         const phaseCorrections = describeSignedPhaseCorrections(analysis);
         const members = describePgtMembers(analysis.members);
@@ -1122,11 +1031,10 @@ const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = 
           <>
             {roi ? (
               <p className="report-paragraph">
-                Each embryo’s call at the region of interest <strong>{roi.label ?? roi.query ?? 'not named'}</strong>{' '}
-                ({roi.chrom ?? '?'}:{roi.start?.toLocaleString() ?? '?'}–{roi.end?.toLocaleString() ?? '?'}), as the
-                family page showed it when version {version} was signed. Inheritance model:{' '}
-                {describePgtInheritance(analysis)}.{' '}
-                {analysis.blocksOutdated
+                Each embryo’s call at the region of interest <strong>{roi.label}</strong> ({roi.chrom}:
+                {roi.start.toLocaleString()}–{roi.end.toLocaleString()}), as the family page showed it when version{' '}
+                {version} was signed. Inheritance model: {describePgtInheritance(analysis)}.{' '}
+                {analysis.inputs.blocks_outdated
                   ? 'The haplotype blocks were built for another pedigree or other sexes than the family’s, so no embryo was called from them.'
                   : disease
                     ? `Disease haplotype at the ROI: ${disease}.`
@@ -1142,20 +1050,19 @@ const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = 
                 {phaseCorrections}
               </p>
             ) : null}
-            {analysis.qcThresholds && analysis.embryos.some((embryo) => embryo.qcVerdict) ? (
+            {analysis.embryos.some((embryo) => embryo.qc_verdict) ? (
               <p className="report-paragraph">
                 Each embryo’s phasing QC at the ROI was checked against these thresholds:{' '}
-                {describeQcThresholds(analysis.qcThresholds)}. A call that did not meet them carries a warning and
-                stands as called.
-                {describeMixedHomologsRule(analysis.qcThresholds) ? ` ${describeMixedHomologsRule(analysis.qcThresholds)}` : null}
+                {describeQcThresholds(analysis.rules.qc_thresholds)}. A call that did not meet them carries a warning
+                and stands as called. {describeMixedHomologsRule(analysis.rules.qc_thresholds)}
               </p>
             ) : null}
             {analysis.embryos.length ? (
               <ul className="report-signed-list">
                 {analysis.embryos.map((embryo, index) => {
                   const inherited = describeInherited(embryo.inherited);
-                  const warning = embryo.sexDependent
-                    ? sexUnknownWarning(embryo.sexDependent)
+                  const warning = embryo.sex_dependent
+                    ? sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female })
                     : describeNoCall(embryo, analysis);
                   return (
                     <li key={`${embryo.sample}-${index}`}>
@@ -1164,22 +1071,20 @@ const PgtAnalysisSection: React.FC<{ record: SignedReport; version: number }> = 
                       {inherited ? ` Inherited at the ROI: ${inherited}.` : ''}
                       {warning ? ` ${warning}` : ''}
                       {embryo.recombinations.length
-                        ? ` ⚠ Recombination inside the ROI or within ${(
-                            analysis.recombinationFlank ?? 0
-                          ).toLocaleString()} bp of it, at ${embryo.recombinations
+                        ? ` ⚠ Recombination inside the ROI or within ${analysis.rules.recombination_flank.toLocaleString()} bp of it, at ${embryo.recombinations
                             .map((at) => at.toLocaleString())
                             .join(', ')}.`
                         : ''}
                       {embryo.qc
                         ? ` QC at the ROI: ${describeEmbryoQc(embryo.qc)}.`
-                        : embryo.call && !analysis.blocksOutdated
+                        : embryo.call && !analysis.inputs.blocks_outdated
                           ? ` QC at the ROI: not counted (${
-                              analysis.markersTruncated
+                              analysis.inputs.markers_truncated
                                 ? 'the ROI and its flanks hold more sites than the marker review reads'
                                 : 'the embryo is not recorded as a child of the couple'
                             }).`
                           : ''}
-                      {embryo.qcVerdict ? ` ${describeSignedQcVerdict(embryo.qcVerdict)}` : ''}
+                      {embryo.qc_verdict ? ` ${describeSignedQcVerdict(embryo.qc_verdict)}` : ''}
                     </li>
                   );
                 })}
@@ -1214,17 +1119,15 @@ const AnalysisSections: React.FC<{ record: SignedReport; version: number }> = ({
       section={record.genePanels}
       version={version}
     >
-      {(panels) =>
+      {({ applied: panels }) =>
         panels.length ? (
           <>
             <p className="report-paragraph">
               The family’s searches applied {panels.length === 1 ? 'this gene-panel version' : 'these gene-panel versions'}:
             </p>
             <ul className="report-signed-list">
-              {panels.map((panel, index) => (
-                <li key={`${panel.panelId ?? 'panel'}-${panel.version ?? index}-${panel.externalVersion ?? ''}`}>
-                  {describeGenePanel(panel)}
-                </li>
+              {panels.map((panel) => (
+                <li key={`${panel.panel_id}-${panel.version}-${panel.external_version ?? ''}`}>{describeGenePanel(panel)}</li>
               ))}
             </ul>
           </>
@@ -1244,11 +1147,9 @@ const AnalysisSections: React.FC<{ record: SignedReport; version: number }> = ({
         <>
           <p className="report-paragraph">
             Each call’s status as CoGA classified it when this version was signed, against the
-            repeat catalogue of {describeCatalogue(repeats.catalogue, 'loci')}.
+            repeat catalogue of {describeRepeatCatalogue(repeats.catalogue)}.
           </p>
-          {repeats.countUnitMargin !== null ? (
-            <p className="report-paragraph">{describeCountUnitMargin(repeats.countUnitMargin)}</p>
-          ) : null}
+          <p className="report-paragraph">{describeCountUnitMargin(repeats.count_unit_margin)}</p>
           {/* Only where a count correction was frozen. */}
           {describeCountCorrections(repeats) ? (
             <p className="report-paragraph">{describeCountCorrections(repeats)}</p>
@@ -1256,12 +1157,12 @@ const AnalysisSections: React.FC<{ record: SignedReport; version: number }> = ({
           {repeats.loci.length ? (
             <ul className="report-signed-list">
               {repeats.loci.map((locus, index) => (
-                <li key={`${locus.locusId ?? 'locus'}-${index}`}>
+                <li key={`${locus.locus_id}-${index}`}>
                   <strong>
-                    {locus.gene ?? locus.locusId ?? 'A locus'}
-                    {locus.locusId && locus.locusId !== locus.gene ? ` (${locus.locusId})` : ''}
+                    {locus.gene ?? locus.locus_id}
+                    {locus.locus_id !== locus.gene ? ` (${locus.locus_id})` : ''}
                   </strong>
-                  {locus.disease ? `, ${locus.disease}` : ''}: {repeatStatusWords(locus.status)} ({describeRepeatThresholds(locus)}
+                  {locus.disease ? `, ${locus.disease}` : ''}: {repeatStatusLabel(locus.status)} ({describeRepeatThresholds(locus)}
                   {locus.motif ? `; motif ${locus.motif}` : ''}).{' '}
                   {describeRepeatLocusCalls(locus)}
                 </li>
@@ -1284,34 +1185,34 @@ const AnalysisSections: React.FC<{ record: SignedReport; version: number }> = ({
         <>
           <p className="report-paragraph">
             Each result’s status as CoGA read it when this version was signed, by the catalogue of{' '}
-            {describeCatalogue(paraphase.catalogue, 'regions')}.
+            {describeParaphaseCatalogue(paraphase.catalogue)}.
           </p>
           {paraphase.genes.length ? (
             <ul className="report-signed-list">
-              {paraphase.genes.map((gene, index) => (
-                <li key={`${gene.gene ?? 'gene'}-${index}`}>
-                  <strong>{gene.gene ?? 'A gene'}</strong>
-                  {gene.region ? ` (${gene.region})` : ''}
-                  {gene.statusRule || gene.alleleRule
-                    ? ` — ${[gene.statusRule, gene.alleleRule].filter(Boolean).join('; ')}`
-                    : ' — no automatic call'}
-                  .{' '}
-                  {gene.results
-                    .map(
-                      (result) =>
-                        `${result.sample}: ${paraphaseStatusWords(result.status)}${
-                          result.copyNumber.length
-                            ? ` (${result.copyNumber
-                                .map((metric) => `${metric.label} ${metric.value ?? 'no call'}`)
-                                .join(', ')})`
-                            : ''
-                        }${result.copyNumberSignal ? ', copy-number change' : ''}${
-                          result.alleleReading ? `, ${describeAlleleReading(result.alleleReading)}` : ''
-                        }`,
-                    )
-                    .join('; ') || 'No sample has a result.'}
-                </li>
-              ))}
+              {paraphase.genes.map((gene, index) => {
+                const rules = [describeStatusRule(gene.status_rule), describeAlleleRule(gene.allele_rule)].filter(
+                  (rule): rule is string => rule !== null,
+                );
+                return (
+                  <li key={`${gene.gene}-${index}`}>
+                    <strong>{gene.gene}</strong>
+                    {gene.region ? ` (${gene.region})` : ''}
+                    {rules.length ? ` — ${rules.join('; ')}` : ' — no automatic call'}.{' '}
+                    {gene.samples
+                      .map(
+                        (sample) =>
+                          `${sample.sample}: ${paraphaseStatusWords(sample.status)}${
+                            sample.copy_number.length
+                              ? ` (${sample.copy_number.map((metric) => `${metric.label} ${metric.value ?? 'no call'}`).join(', ')})`
+                              : ''
+                          }${sample.copy_number_signal ? ', copy-number change' : ''}${
+                            sample.allele_reading ? `, ${describeAlleleReading(sample.allele_reading)}` : ''
+                          }`,
+                      )
+                      .join('; ') || 'No sample has a result.'}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="report-paragraph">{callsOfTheRecord(record)} had no Paraphase results.</p>
@@ -1324,78 +1225,71 @@ const AnalysisSections: React.FC<{ record: SignedReport; version: number }> = ({
 
     <PackageIntakeSection record={record} version={version} />
 
-    <RecordSectionBlock
-      title="Reference-data releases"
-      what="the reference-data releases"
-      section={record.referenceData}
-      version={version}
-    >
-      {(reference) => (
-        <ul className="report-signed-list">
-          <li>
-            Gene reference, for the reported variants’ genes:{' '}
-            {reference.geneReference.state === 'recorded' ? (
-              <>
-                {describeGeneReferenceReleases(reference.geneReference.value) ?? 'no release recorded'}
-                {reference.geneReference.value.sources.length ? (
-                  <ul className="report-signed-list">
-                    {reference.geneReference.value.sources.map((source, index) => (
-                      <li key={`${source.source}-${index}`}>
-                        {geneReferenceSourceLabel(source.source)} {source.release ?? '(no release)'}
-                        {source.status ? ` — ${source.status}` : ''}: {source.genes.join(', ')}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {reference.geneReference.value.notInReference.length
-                  ? ` Not in the gene reference: ${reference.geneReference.value.notInReference.join(', ')}.`
-                  : ''}
-              </>
-            ) : reference.geneReference.state === 'unavailable' ? (
-              `not captured (${reference.geneReference.reason})`
-            ) : (
-              'not in the signed record'
-            )}
-          </li>
-          <li>
-            Clinical CNV knowledgebase:{' '}
-            {reference.clinicalCnvs.state === 'recorded'
-              ? describeCnvKnowledgebase(reference.clinicalCnvs.value)
-              : reference.clinicalCnvs.state === 'unavailable'
-                ? `not captured (${reference.clinicalCnvs.reason})`
-                : 'not in the signed record'}
-          </li>
-          <li>
-            ClinVar:{' '}
-            {reference.clinvarCoga.state === 'recorded'
-              ? describeClinvarRelease(reference.clinvarCoga.value)
-              : reference.clinvarCoga.state === 'unavailable'
-                ? `not captured (${reference.clinvarCoga.reason})`
-                : 'not in the signed record'}
-          </li>
-          <li>
-            PanelApp: each PanelApp panel’s version is listed with the panel, under Gene panels
-            applied.
-          </li>
-        </ul>
-      )}
-    </RecordSectionBlock>
+    <ReferenceDataSection record={record} />
   </>
 );
 
+/** The reference-data releases the analysis read, each part as the record froze it. */
+const ReferenceDataSection: React.FC<{ record: SignedReport }> = ({ record }) => {
+  const { geneReference, clinicalCnvs, clinvarCoga } = record.referenceData;
+  return (
+    <section className="surface-card report-signed-checks">
+      <h2 className="report-audit-heading">Reference-data releases</h2>
+      <ul className="report-signed-list">
+        <li>
+          Gene reference, for the reported variants’ genes:{' '}
+          {geneReference.state === 'recorded' ? (
+            <>
+              {describeGeneReferenceReleases(geneReference.value) ?? 'no release recorded'}
+              {geneReference.value.sources.length ? (
+                <ul className="report-signed-list">
+                  {geneReference.value.sources.map((source, index) => (
+                    <li key={`${source.source}-${index}`}>
+                      {geneReferenceSourceLabel(source.source)} {source.release ?? '(no release)'}
+                      {source.status ? ` — ${source.status}` : ''}: {source.genes.join(', ')}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {geneReference.value.not_in_reference.length
+                ? ` Not in the gene reference: ${geneReference.value.not_in_reference.join(', ')}.`
+                : ''}
+            </>
+          ) : (
+            `not captured (${geneReference.reason})`
+          )}
+        </li>
+        <li>
+          Clinical CNV knowledgebase:{' '}
+          {clinicalCnvs.state === 'recorded'
+            ? describeCnvKnowledgebase(clinicalCnvs.value)
+            : `not captured (${clinicalCnvs.reason})`}
+        </li>
+        <li>
+          ClinVar:{' '}
+          {clinvarCoga.state === 'recorded' ? describeClinvarRelease(clinvarCoga.value) : `not captured (${clinvarCoga.reason})`}
+        </li>
+        <li>
+          PanelApp: each PanelApp panel’s version is listed with the panel, under Gene panels
+          applied.
+        </li>
+      </ul>
+    </section>
+  );
+};
+
 /** One package folder's change as the record froze it, in the words of its analysis. */
-const SignedPackageSourceChangeLines: React.FC<{ change: SignedPackageSourceChange }> = ({ change }) => {
-  const label = analysisLabel(change.analysisType);
-  const whose = `The package folder the family’s ${label ? `${label} ` : ''}data came from`;
-  const folder = change.folder ? ` (${change.folder})` : '';
+const SignedPackageSourceChangeLines: React.FC<{ change: SnapshotPackageSourceChange }> = ({ change }) => {
+  const label = analysisLabel(change.analysis_type);
+  const whose = `The package folder the family’s ${label ? `${label} ` : ''}data came from (${change.folder})`;
   if (change.kind === 'gone' && change.archived) {
-    const { archivedAt, archivedBy, reason } = change.archived;
+    const { archived_at: archivedAt, archived_by: archivedBy, reason } = change.archived;
     return (
       <>
         <p className="report-paragraph">
-          {`${whose}${folder} was gone since its import, and had been confirmed as archived by ${archivedBy ?? 'unknown'}${
-            archivedAt ? ` on ${formatReportTime(archivedAt)}` : ''
-          }. Its source files (the read files IGV shows, the signal tracks and the QC report) were archived and no longer available; no acknowledgement was needed.`}
+          {`${whose} was gone since its import, and had been confirmed as archived by ${archivedBy} on ${formatReportTime(
+            archivedAt,
+          )}. Its source files (the read files IGV shows, the signal tracks and the QC report) were archived and no longer available; no acknowledgement was needed.`}
         </p>
         {reason ? <p className="report-paragraph">Reason: {reason}</p> : null}
       </>
@@ -1405,14 +1299,14 @@ const SignedPackageSourceChangeLines: React.FC<{ change: SignedPackageSourceChan
     <>
       <p className="report-paragraph">
         {change.kind === 'gone'
-          ? `${whose}${folder} was gone, or could not be read, since its import: the source files (the read files IGV shows, the signal tracks and the QC report) were no longer available.`
-          : `${whose}${folder} had ${describePackageSourceChange(packageSourceChangeWords(change))} since its import${
+          ? `${whose} was gone, or could not be read, since its import: the source files (the read files IGV shows, the signal tracks and the QC report) were no longer available.`
+          : `${whose} had ${describePackageSourceChange(change)} since its import${
               change.fingerprint ? ` (fingerprint ${change.fingerprint.slice(0, 12)}` : ''
-            }${change.fingerprint && change.importedFingerprint ? `, imported as ${change.importedFingerprint.slice(0, 12)})` : change.fingerprint ? ')' : ''}.`}
-        {change.detectedAt ? ` Found ${formatReportTime(change.detectedAt)}.` : ''}
-        {change.foundAtSignOut ? ' Found by the sign-out’s own check of the folder.' : ''}
+            }${change.fingerprint && change.imported_fingerprint ? `, imported as ${change.imported_fingerprint.slice(0, 12)})` : change.fingerprint ? ')' : ''}.`}
+        {change.detected_at ? ` Found ${formatReportTime(change.detected_at)}.` : ''}
+        {change.found_at_sign_out ? ' Found by the sign-out’s own check of the folder.' : ''}
       </p>
-      <PackageSourceChangePaths change={packageSourceChangeWords(change)} />
+      <PackageSourceChangePaths change={change} />
     </>
   );
 };
@@ -1425,7 +1319,6 @@ const SignedPackageSourceChangeLines: React.FC<{ change: SignedPackageSourceChan
  */
 const SignedPackageSource: React.FC<{ record: SignedReport }> = ({ record }) => {
   const changes = record.packageSourceChanges;
-  if (changes === 'absent') return <p className="report-paragraph">Not in the signed record.</p>;
   if (!changes.length) {
     return (
       <p className="report-paragraph">
@@ -1437,8 +1330,8 @@ const SignedPackageSource: React.FC<{ record: SignedReport }> = ({ record }) => 
   const acknowledged = changes.some((change) => !(change.kind === 'gone' && change.archived));
   return (
     <>
-      {changes.map((change, index) => (
-        <SignedPackageSourceChangeLines key={change.analysisType ?? index} change={change} />
+      {changes.map((change) => (
+        <SignedPackageSourceChangeLines key={change.analysis_type} change={change} />
       ))}
       {acknowledged ? (
         <p className="report-paragraph">
@@ -1451,49 +1344,38 @@ const SignedPackageSource: React.FC<{ record: SignedReport }> = ({ record }) => 
 
 /** The checks frozen at sign-out: Sample QC, sequencing QC and the import's completeness. */
 const SignedChecks: React.FC<{ record: SignedReport }> = ({ record }) => {
-  const { sampleQc, sequencingQc, importIncomplete, importUnfinished } = record;
-  const importUnreadable = importIncomplete === 'unreadable' || importUnfinished === 'unreadable';
-  const failedImport = importIncomplete === 'absent' || importIncomplete === 'unreadable' ? null : importIncomplete;
-  const unfinished = importUnfinished === 'absent' || importUnfinished === 'unreadable' ? [] : importUnfinished;
+  const { sampleQc, sequencingQc, importIncomplete: failedImport, importUnfinished: unfinished } = record;
   return (
     <section className="surface-card report-signed-checks">
       <h2 className="report-audit-heading">Checks at sign-out</h2>
       <div className="report-section">
         <h3 className="report-subheading">Sample QC</h3>
-        {sampleQc ? (
-          <>
-            <p className="report-paragraph">
-              Overall: <strong>{qcStatusLabel(sampleQc.overallStatus)}</strong>
-              {sampleQc.applicationLabel ? ` (${sampleQc.applicationLabel})` : ''}.
-            </p>
-            {sampleQc.checks.length ? (
-              <ul className="report-signed-list">
-                {sampleQc.checks.map((check, index) => (
-                  <li key={`${check.label}-${index}`}>
-                    {check.label}: {qcStatusLabel(check.status)}
-                    {check.message ? ` — ${check.message}` : ''}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {sampleQc.notes.map((note, index) => (
-              <p key={index} className="report-paragraph">
-                {note}
-              </p>
+        <p className="report-paragraph">
+          Overall: <strong>{qcStatusLabel(sampleQc.overallStatus)}</strong>
+          {sampleQc.applicationLabel ? ` (${sampleQc.applicationLabel})` : ''}.
+        </p>
+        {sampleQc.checks.length ? (
+          <ul className="report-signed-list">
+            {sampleQc.checks.map((check, index) => (
+              <li key={`${check.label}-${index}`}>
+                {check.label}: {qcStatusLabel(check.status)}
+                {check.message ? ` — ${check.message}` : ''}
+              </li>
             ))}
-            {acknowledgementLine(record.qcAcknowledgement) ? (
-              <p className="report-paragraph">{acknowledgementLine(record.qcAcknowledgement)}</p>
-            ) : null}
-          </>
-        ) : (
-          <p className="report-paragraph">Not in the signed record.</p>
-        )}
+          </ul>
+        ) : null}
+        {sampleQc.notes.map((note, index) => (
+          <p key={index} className="report-paragraph">
+            {note}
+          </p>
+        ))}
+        {acknowledgementLine(record.qcAcknowledgement) ? (
+          <p className="report-paragraph">{acknowledgementLine(record.qcAcknowledgement)}</p>
+        ) : null}
       </div>
       <div className="report-section">
         <h3 className="report-subheading">Sequencing QC</h3>
-        {!sequencingQc ? (
-          <p className="report-paragraph">Not in the signed record.</p>
-        ) : sequencingQc.unavailable ? (
+        {sequencingQc.unavailable ? (
           <p className="report-paragraph">
             The QC cut-offs could not be resolved when this version was signed (
             {sequencingQc.unavailable}), so the record holds no sequencing-QC verdicts.
@@ -1524,9 +1406,7 @@ const SignedChecks: React.FC<{ record: SignedReport }> = ({ record }) => {
       </div>
       <div className="report-section">
         <h3 className="report-subheading">Repeat and Paraphase calls without a review</h3>
-        {!record.findingReviews ? (
-          <p className="report-paragraph">Not in the signed record.</p>
-        ) : !record.findingReviews.unreviewed.length ? (
+        {!record.findingReviews.unreviewed.length ? (
           <p className="report-paragraph">Every abnormal repeat and Paraphase call had a review.</p>
         ) : (
           <>
@@ -1549,15 +1429,7 @@ const SignedChecks: React.FC<{ record: SignedReport }> = ({ record }) => {
       </div>
       <div className="report-section">
         <h3 className="report-subheading">Data import</h3>
-        {importIncomplete === 'absent' && importUnfinished === 'absent' ? (
-          <p className="report-paragraph">Not in the signed record.</p>
-        ) : importUnreadable ? (
-          <p className="report-paragraph">
-            The record’s import marks are not in the shape CoGA writes, so what the family’s data
-            lacked cannot be shown.{' '}
-            {acknowledgementLine(record.importAcknowledgement) ?? 'No acknowledgement is recorded.'}
-          </p>
-        ) : !failedImport && !unfinished.length ? (
+        {!failedImport && !unfinished.length ? (
           <p className="report-paragraph">The family’s data had imported completely.</p>
         ) : (
           <p className="report-paragraph">
@@ -1690,7 +1562,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
     );
   }
 
-  const record = parseSignedReport(detail.snapshot);
+  const record = detail.snapshot ? parseSignedReport(detail.snapshot) : null;
   const reportCode = detail.report_code ?? null;
   // Straight after the sign-out: the page that signed it says so, with the code (once).
   const justSigned = (location.state as { signedOut?: { version?: unknown } } | null)?.signedOut;
@@ -1734,25 +1606,18 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
     ]
       .filter(Boolean)
       .join(' ') || null;
-  const smallVariants = record?.reportedVariants ?? null;
-  const structuralVariants = record?.reportedStructuralVariants ?? null;
   // The repeat and Paraphase reviews whose calls had changed, were gone or could not be compared.
-  const findingDrift = (record?.findingReviews?.reviews ?? []).filter((review) => review.drift.status !== 'unchanged');
+  const findingDrift = (record?.findingReviews.reviews ?? []).filter((review) => review.drift.status !== 'unchanged');
   // The drift at sign-out of the small variants', the SV/CNV classifications and the repeat and
   // Paraphase reviews, counted as one.
   const driftedAtSignout =
-    (record?.drift?.driftedCount ?? 0) + (record?.structuralDrift?.driftedCount ?? 0) + findingDrift.length;
+    (record?.drift.drifted_count ?? 0) + (record?.structuralDrift.drifted_count ?? 0) + findingDrift.length;
   // The small variants' drift the sign-out counted, and apart the noted entries: a ClinVar review
   // status or stars that moved on the same classification, shown and not counted (B5).
-  const { counted: driftAtSignout, noted: notedAtSignout } = splitNotedDrift(record?.drift?.drifted ?? []);
-  const checkedCounts = [
-    record?.drift?.checked,
-    record?.structuralDrift?.checked,
-    record?.findingReviews ? record.findingReviews.reviews.length : undefined,
-  ].filter(
-    (value): value is number => typeof value === 'number',
-  );
-  const checkedAtSignout = checkedCounts.length ? checkedCounts.reduce((sum, value) => sum + value, 0) : null;
+  const { counted: driftAtSignout, noted: notedAtSignout } = splitNotedDrift(record?.drift.drifted ?? []);
+  const checkedAtSignout = record
+    ? record.drift.checked + record.structuralDrift.checked + record.findingReviews.reviews.length
+    : null;
 
   return (
     <div className="page-shell report-page report-page--signed space-y-6">
@@ -1940,13 +1805,9 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
         <>
           <section className="surface-card report-intro">
             <p className="report-paragraph">
-              Signed version {version} records{' '}
-              {smallVariants ? plural(smallVariants.length, 'reported small variant') : 'no list of reported small variants'}{' '}
-              and{' '}
-              {structuralVariants
-                ? plural(structuralVariants.length, 'reported structural variant')
-                : 'no list of reported structural variants'}{' '}
-              in family <strong>{record.familyId ?? familyId}</strong>.
+              Signed version {version} records {plural(record.reportedVariants.length, 'reported small variant')} and{' '}
+              {plural(record.reportedStructuralVariants.length, 'reported structural variant')} in family{' '}
+              <strong>{record.familyId}</strong>.
             </p>
             <p className="report-disclaimer">
               ACMG/AMP classifications are decision support and must be confirmed by a qualified
@@ -1977,9 +1838,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
 
           <section className="surface-card report-signed-drift">
             <h2 className="report-audit-heading">Evidence drift at sign-out</h2>
-            {!record.drift && !record.structuralDrift ? (
-              <p className="report-paragraph">Not in the signed record.</p>
-            ) : driftedAtSignout === 0 ? (
+            {driftedAtSignout === 0 ? (
               <p className="report-paragraph">
                 No reported classification had changed evidence when this version was signed
                 {checkedAtSignout !== null ? ` (${checkedAtSignout} checked)` : ''}.
@@ -1992,19 +1851,19 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
                 </p>
                 <ul className="report-drift-list">
                   {driftAtSignout.map((item, index) => (
-                    <li key={`${item.variantId}-${index}`}>
-                      <strong>{item.variantId}</strong> — {describeSignedDrift(item)}
-                      {item.classifiedBy ? (
-                        <span className="report-drift-meta"> (classified by {item.classifiedBy})</span>
+                    <li key={`${item.variant_id}-${index}`}>
+                      <strong>{item.variant_id}</strong> — {describeSignedDrift(item)}
+                      {item.classified_by ? (
+                        <span className="report-drift-meta"> (classified by {item.classified_by})</span>
                       ) : null}
                     </li>
                   ))}
-                  {(record.structuralDrift?.drifted ?? []).map((item, index) => (
-                    <li key={`sv:${item.variantId}-${index}`}>
-                      <strong>{item.variantId}</strong> (structural variant) —{' '}
+                  {record.structuralDrift.drifted.map((item, index) => (
+                    <li key={`sv:${item.variant_id}-${index}`}>
+                      <strong>{item.variant_id}</strong> (structural variant) —{' '}
                       {describeSignedStructuralDrift(item)}
-                      {item.classifiedBy ? (
-                        <span className="report-drift-meta"> (classified by {item.classifiedBy})</span>
+                      {item.classified_by ? (
+                        <span className="report-drift-meta"> (classified by {item.classified_by})</span>
                       ) : null}
                     </li>
                   ))}
@@ -2032,67 +1891,43 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
                 </p>
                 <ul className="report-drift-list">
                   {notedAtSignout.map((item, index) => (
-                    <li key={`noted:${item.variantId}-${index}`}>
-                      <strong>{item.variantId}</strong> — {describeSignedDrift(item)}
+                    <li key={`noted:${item.variant_id}-${index}`}>
+                      <strong>{item.variant_id}</strong> — {describeSignedDrift(item)}
                     </li>
                   ))}
                 </ul>
               </>
-            ) : null}
-            {record.drift && !record.structuralDrift ? (
-              <p className="report-paragraph">
-                The signed record holds no drift check of the structural-variant and CNV
-                classifications.
-              </p>
             ) : null}
           </section>
 
           <NiptResults record={record} version={version} />
           <CniptResults record={record} version={version} />
 
-          {smallVariants === null ? (
-            <section className="surface-card report-empty">
-              <p className="report-paragraph">
-                The signed record holds no list of reported small variants.
-              </p>
-            </section>
-          ) : (
-            smallVariants.map((variant, index) => (
-              <SmallVariantCard
-                key={`${variant.variantId ?? 'entry'}-${index}`}
-                variant={variant}
-                descriptions={record.variantDescriptions}
-                version={version}
-              />
-            ))
-          )}
-          {(structuralVariants ?? []).map((variant, index) => (
-            <StructuralVariantCard
-              key={`sv-${variant.variantId ?? 'entry'}-${index}`}
+          {record.reportedVariants.map((variant, index) => (
+            <SmallVariantCard
+              key={`${variant.variantId}-${index}`}
               variant={variant}
               descriptions={record.variantDescriptions}
               version={version}
             />
           ))}
-          {smallVariants?.length === 0 && (structuralVariants?.length ?? 0) === 0 ? (
+          {record.reportedStructuralVariants.map((variant, index) => (
+            <StructuralVariantCard
+              key={`sv-${variant.variantId}-${index}`}
+              variant={variant}
+              descriptions={record.variantDescriptions}
+              version={version}
+            />
+          ))}
+          {!record.reportedVariants.length && !record.reportedStructuralVariants.length ? (
             <section className="surface-card report-empty">
               <p className="report-paragraph">No variants were tagged for reporting in this version.</p>
             </section>
           ) : null}
 
-          {record.findingReviews ? (
-            <ReportedFindings
-              findings={record.findingReviews.reviews
-                .map(signedReportedFinding)
-                .filter((finding) => finding !== null)}
-            />
-          ) : (
-            <section className="surface-card report-empty">
-              <p className="report-paragraph">
-                Not in the signed record: the reviews of repeat loci and Paraphase regions.
-              </p>
-            </section>
-          )}
+          <ReportedFindings
+            findings={record.findingReviews.reviews.map(signedReportedFinding).filter((finding) => finding !== null)}
+          />
 
           <AnalysisSections record={record} version={version} />
 
@@ -2112,9 +1947,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
         <ReportSoftwareIdentity reportBuild={reportBuild} label="Rendered by:" />
         <p className="report-footer-versions">
           <span className="report-footer-label">Modules &amp; versions as signed:</span>{' '}
-          {!record?.modules
-            ? 'not in the signed record'
-            : (describeModuleVersions(record.modules) ?? 'none recorded')}
+          {record ? (describeModuleVersions(record.modules) ?? 'none recorded') : 'not in the signed record'}
         </p>
         <p className="report-footer-versions">
           <span className="report-footer-label">Reference data as signed:</span>{' '}

@@ -1,347 +1,397 @@
 // What the analysis looked at, as a signed record freezes it
-// (backend/app/services/signed_record_sections.py): shared by the tests of the record's
-// reading (signedReportRecord.test.ts) and of its signed view (FamilyReportPage.test.tsx).
+// (backend/app/services/signed_record_sections.py, `ReportSnapshot`): shared by the tests of the
+// record's reading (signedReportRecord.test.ts) and of its signed view (FamilyReportPage.test.tsx).
+// Each section satisfies the generated contract, so a fixture the contract has moved away from
+// fails to type-check.
+
+import type {
+  PgtAnalysisOut,
+  ReportSnapshot,
+  SnapshotCoverageTracks,
+  SnapshotGenePanels,
+  SnapshotGeneReference,
+  SnapshotParaphase,
+  SnapshotReferenceData,
+  SnapshotRepeatExpansions,
+  SnapshotVariantDescriptions,
+} from '../lib/apiSchema.generated';
 
 export const SIGNED_STATEMENT =
   'This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to this record by its report code.';
 
-export const SIGNED_ANALYSIS = {
-  record_statement: SIGNED_STATEMENT,
-  variant_descriptions: {
-    small: [
-      {
-        variant_id: '17-43000000-A-G',
-        source: 'clair3',
-        chrom: '17',
-        start: 43000000,
-        end: 43000001,
-        ref: 'A',
-        alt: 'G',
-        gene: 'GENE_PATH',
-        gene_id: 'ENSG01',
-        transcript: 'ENST01',
-        hgvsg: 'NC_000017.11:g.43000000A>G',
-        hgvsc: 'c.10A>G',
-        hgvsp: 'p.(Lys4Arg)',
-        consequence: 'missense_variant',
-        impact: 'MODERATE',
-        mane_select: true,
-        canonical: true,
-        genotypes: [
-          { sample: 'MOTHER', gt: '0/0', dp: 28, gq: 60, ad: null, af: null },
-          { sample: 'PROBAND', gt: '0/1', dp: 30, gq: null, ad: [15, 15], af: [0.5] },
-        ],
-      },
-      'not an entry',
-    ],
-    structural: [
-      {
-        variant_id: '2-1000-50000-DEL---',
-        source: 'needlr',
-        sv_type: 'DEL',
-        copy_change: 'loss',
-        chrom: '2',
-        start: 1000,
-        end: 50000,
-        length: 49000,
-        remote_chrom: null,
-        remote_start: null,
-        genes: ['GENE_DEL'],
-        cytoband: '2p25.3',
-        genotypes: [{ sample: 'PROBAND', gt: '0/1', cn: 1, read_support: 18, qual: 60, filter: null }],
-      },
-    ],
-  },
-  gene_panels: {
-    applied: [
-      {
-        panel_id: 'p1',
-        name: 'Epilepsy',
-        version: 2,
-        source: 'panelapp',
-        gene_count: 120,
-        external_id: '402',
-        external_version: '3.1',
-        external_version_created: '2026-08-01',
-        confidence_levels: ['3'],
-        source_updated_at: '2026-09-01T08:00:00+00:00',
-        first_applied_at: '2026-10-10T09:00:00+00:00',
-        first_applied_by: 'analyst',
-        first_search: 'small_variants',
-      },
-    ],
-  },
-  reference_data: {
-    gene_reference: {
-      genes: ['GENE_DEL', 'GENE_PATH', 'NOT_LOADED'],
-      sources: [
-        { source: 'clingen_dosage', status: 'success', release: '2026-09-30', checksum: 'dd', genes: ['GENE_DEL'] },
-        {
-          source: 'hgnc_complete_set',
-          status: 'success',
-          release: '2026-09-01',
-          checksum: 'aa',
-          genes: ['GENE_DEL', 'GENE_PATH'],
-        },
-        { source: 'clingen_dosage', status: 'missing', release: '2026-08-30', checksum: 'cc', genes: ['GENE_PATH'] },
+export const SIGNED_VARIANT_DESCRIPTIONS: SnapshotVariantDescriptions = {
+  small: [
+    {
+      variant_id: '17-43000000-A-G',
+      source: 'clair3',
+      chrom: '17',
+      start: 43000000,
+      end: 43000001,
+      ref: 'A',
+      alt: 'G',
+      gene: 'GENE_PATH',
+      gene_id: 'ENSG01',
+      transcript: 'ENST01',
+      hgvsg: 'NC_000017.11:g.43000000A>G',
+      hgvsc: 'c.10A>G',
+      hgvsp: 'p.(Lys4Arg)',
+      consequence: 'missense_variant',
+      impact: 'MODERATE',
+      mane_select: true,
+      canonical: true,
+      genotypes: [
+        { sample: 'MOTHER', gt: '0/0', dp: 28, gq: 60, ad: null, af: null },
+        { sample: 'PROBAND', gt: '0/1', dp: 30, gq: null, ad: [15, 15], af: [0.5] },
       ],
-      not_in_reference: ['NOT_LOADED'],
     },
-    clinical_cnvs: {
-      source: 'clinical-cnv-kb',
-      release: 'not stated',
-      release_date: null,
-      source_url: null,
-      loaded_at: '2026-10-01T09:00:00+00:00',
-      records: 1234,
+  ],
+  structural: [
+    {
+      variant_id: '2-1000-50000-DEL---',
+      source: 'needlr',
+      sv_type: 'DEL',
+      copy_change: 'loss',
+      chrom: '2',
+      start: 1000,
+      end: 50000,
+      length: 49000,
+      remote_chrom: null,
+      remote_start: null,
+      genes: ['GENE_DEL'],
+      cytoband: '2p25.3',
+      genotypes: [{ sample: 'PROBAND', gt: '0/1', cn: 1, read_support: 18, qual: 60, filter: null }],
     },
-    clinvar_coga: {
-      release: '2026-11-22',
-      source_version: '2026-11-22 (clinvar_20261122.vcf.gz, SHA-256 0123abcd)',
-      source_url: 'https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/clinvar_20261122.vcf.gz',
-      loaded_at: '2026-11-23T04:00:00+00:00',
-      records: 3,
+  ],
+};
+
+export const SIGNED_GENE_PANELS: SnapshotGenePanels = {
+  applied: [
+    {
+      panel_id: 'p1',
+      name: 'Epilepsy',
+      version: 2,
+      source: 'panelapp',
+      gene_count: 120,
+      external_id: '402',
+      external_version: '3.1',
+      external_version_created: '2026-08-01',
+      confidence_levels: ['3'],
+      source_updated_at: '2026-09-01T08:00:00+00:00',
+      first_applied_at: '2026-10-10T09:00:00+00:00',
+      first_applied_by: 'analyst',
+      first_search: 'small_variants',
     },
-  },
-  repeat_expansions: {
-    catalogue: { loci: 96, sources: ['CoGA built-in', 'STRchive'], digest: 'abcdef0123456789' },
-    // The near-boundary warnings (repeat_count_units.py): the margin in force and each allele's
-    // warning; QA's count corrections (CLIN-57): each locus's record, its correction (none here),
-    // and TRGT's own count beside each count classified.
-    count_unit_margin: 3,
-    loci: [
+  ],
+};
+
+export const SIGNED_GENE_REFERENCE: SnapshotGeneReference = {
+    genes: ['GENE_DEL', 'GENE_PATH', 'NOT_LOADED'],
+    sources: [
+      { source: 'clingen_dosage', status: 'success', release: '2026-09-30', checksum: 'dd', genes: ['GENE_DEL'] },
       {
-        locus_id: 'HD_HTT',
-        gene: 'HTT',
-        disease: 'Huntington disease',
-        inheritance: 'AD',
-        chrom: 'chr4',
-        start: 3074876,
-        end: 3074933,
-        motif: 'CAG',
-        thresholds: {
-          intermediate_min: 27,
-          premutation_min: null,
-          pathogenic_min: 36,
-          benign_min: null,
-          benign_max: null,
-          pathogenic_max: null,
-        },
-        status: 'pathogenic',
-        count_units: {
-          count_offset: 0,
-          reason: 'Report 7',
-          updated_by: 'qa-lead',
-          updated_at: '2026-10-15T09:00:00+00:00',
-        },
-        calls: [
-          {
-            sample: 'PROBAND',
-            genotype: '0/1',
-            status: 'pathogenic',
-            note: null,
-            alleles: [
-              {
-                repeat_count: 18,
-                trgt_repeat_count: 18,
-                bp_length: 54,
-                support_reads: null,
-                interruption_label: null,
-                status: 'normal',
-                count_unit_warning: null,
-              },
-              {
-                repeat_count: 40,
-                trgt_repeat_count: 40,
-                bp_length: 120,
-                support_reads: 12,
-                interruption_label: null,
-                status: 'pathogenic',
-                count_unit_warning: null,
-              },
-            ],
-          },
-        ],
+        source: 'hgnc_complete_set',
+        status: 'success',
+        release: '2026-09-01',
+        checksum: 'aa',
+        genes: ['GENE_DEL', 'GENE_PATH'],
       },
-      {
-        // A grey-zone 53, marked: a premutation of 55 can read 53.
-        locus_id: 'FXS_FMR1',
-        gene: 'FMR1',
-        disease: 'Fragile X syndrome',
-        inheritance: 'XLD',
-        chrom: 'chrX',
-        start: 147912049,
-        end: 147912111,
-        motif: 'CGG',
-        thresholds: {
-          intermediate_min: 45,
-          premutation_min: 55,
-          pathogenic_min: 201,
-          benign_min: 5,
-          benign_max: 44,
-          pathogenic_max: 2000,
+      { source: 'clingen_dosage', status: 'missing', release: '2026-08-30', checksum: 'cc', genes: ['GENE_PATH'] },
+    ],
+    not_in_reference: ['NOT_LOADED'],
+};
+
+export const SIGNED_REFERENCE_DATA: SnapshotReferenceData = {
+  gene_reference: SIGNED_GENE_REFERENCE,
+  clinical_cnvs: {
+    source: 'clinical-cnv-kb',
+    release: 'not stated',
+    release_date: null,
+    source_url: null,
+    loaded_at: '2026-10-01T09:00:00+00:00',
+    records: 1234,
+  },
+  clinvar_coga: {
+    release: '2026-11-22',
+    source_version: '2026-11-22 (clinvar_20261122.vcf.gz, SHA-256 0123abcd)',
+    source_url: 'https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/weekly/clinvar_20261122.vcf.gz',
+    loaded_at: '2026-11-23T04:00:00+00:00',
+    records: 3,
+  },
+};
+
+export const SIGNED_REPEAT_EXPANSIONS: SnapshotRepeatExpansions = {
+  catalogue: { loci: 96, sources: ['CoGA built-in', 'STRchive'], digest: 'abcdef0123456789' },
+  // The near-boundary warnings (repeat_count_units.py): the margin in force and each allele's
+  // warning; QA's count corrections (CLIN-57): each locus's record, its correction (none here),
+  // and TRGT's own count beside each count classified.
+  count_unit_margin: 3,
+  loci: [
+    {
+      locus_id: 'HD_HTT',
+      gene: 'HTT',
+      disease: 'Huntington disease',
+      inheritance: 'AD',
+      chrom: 'chr4',
+      start: 3074876,
+      end: 3074933,
+      motif: 'CAG',
+      thresholds: {
+        intermediate_min: 27,
+        premutation_min: null,
+        pathogenic_min: 36,
+        benign_min: null,
+        benign_max: null,
+        pathogenic_max: null,
+      },
+      status: 'pathogenic',
+      count_units: {
+        count_offset: 0,
+        reason: 'Report 7',
+        updated_by: 'qa-lead',
+        updated_at: '2026-10-15T09:00:00+00:00',
+      },
+      calls: [
+        {
+          sample: 'PROBAND',
+          genotype: '0/1',
+          status: 'pathogenic',
+          note: null,
+          alleles: [
+            {
+              repeat_count: 18,
+              trgt_repeat_count: 18,
+              bp_length: 54,
+              support_reads: null,
+              interruption_label: null,
+              status: 'normal',
+              count_unit_warning: null,
+            },
+            {
+              repeat_count: 40,
+              trgt_repeat_count: 40,
+              bp_length: 120,
+              support_reads: 12,
+              interruption_label: null,
+              status: 'pathogenic',
+              count_unit_warning: null,
+            },
+          ],
         },
-        status: 'intermediate',
-        count_units: { count_offset: 0, reason: null, updated_by: null, updated_at: null },
-        calls: [
-          {
-            sample: 'MOTHER',
-            genotype: '1/2',
-            status: 'intermediate',
-            note: null,
-            alleles: [
-              {
-                repeat_count: 30,
-                trgt_repeat_count: 30,
-                bp_length: 90,
-                support_reads: 20,
-                interruption_label: null,
-                status: 'normal',
-                count_unit_warning: null,
-              },
-              {
+      ],
+    },
+    {
+      // A grey-zone 53, marked: a premutation of 55 can read 53.
+      locus_id: 'FXS_FMR1',
+      gene: 'FMR1',
+      disease: 'Fragile X syndrome',
+      inheritance: 'XLD',
+      chrom: 'chrX',
+      start: 147912049,
+      end: 147912111,
+      motif: 'CGG',
+      thresholds: {
+        intermediate_min: 45,
+        premutation_min: 55,
+        pathogenic_min: 201,
+        benign_min: 5,
+        benign_max: 44,
+        pathogenic_max: 2000,
+      },
+      status: 'intermediate',
+      count_units: { count_offset: 0, reason: null, updated_by: null, updated_at: null },
+      calls: [
+        {
+          sample: 'MOTHER',
+          genotype: '1/2',
+          status: 'intermediate',
+          note: null,
+          alleles: [
+            {
+              repeat_count: 30,
+              trgt_repeat_count: 30,
+              bp_length: 90,
+              support_reads: 20,
+              interruption_label: null,
+              status: 'normal',
+              count_unit_warning: null,
+            },
+            {
+              repeat_count: 53,
+              trgt_repeat_count: 53,
+              bp_length: 159,
+              support_reads: 18,
+              interruption_label: null,
+              status: 'intermediate',
+              count_unit_warning: {
                 repeat_count: 53,
-                trgt_repeat_count: 53,
-                bp_length: 159,
-                support_reads: 18,
-                interruption_label: null,
-                status: 'intermediate',
-                count_unit_warning: {
-                  repeat_count: 53,
-                  margin: 3,
-                  boundaries: [{ repeat_count: 55, status: 'premutation' }],
-                },
+                margin: 3,
+                boundaries: [{ repeat_count: 55, status: 'premutation' }],
               },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  paraphase: {
-    catalogue: { regions: 14, digest: '0123456789abcdef' },
-    genes: [
-      {
-        gene: 'SMN1',
-        region_id: 'smn1_smn2',
-        region: 'SMN1/SMN2',
-        medically_relevant: true,
-        status_rule: { field: 'smn1_cn', pathogenic: { eq: 0 }, carrier: { eq: 1 }, normal: { gte: 2 } },
-        expected_copy_number: { smn1_cn: [1, 1] },
-        samples: [
-          {
-            sample: 'PROBAND',
-            status: 'carrier',
-            copy_number_signal: true,
-            total_cn: 3,
-            gene_cn: 1,
-            highest_total_cn: 3,
-            sample_sex: 'male',
-            copy_number: [{ key: 'smn1_cn', label: 'SMN1 CN', value: 1 }],
-            fusion_count: null,
-            allele_reading: null,
-            loaded_at: '2026-10-02T00:00:00+00:00',
-          },
-        ],
-      },
-      { gene: 'GBA', region_id: 'gba', region: 'GBA/GBAP1', medically_relevant: true, status_rule: null, samples: [] },
-      {
-        gene: 'RCCX',
-        region_id: 'rccx',
-        region: 'RCCX module',
-        medically_relevant: true,
-        status_rule: null,
-        allele_rule: {
-          field: 'annotated_alleles',
-          alleles: 2,
-          phasing_field: 'phasing_success',
-          normal: ['WT', 'pseudogene_deletion'],
-          normal_prefixes: ['duplication_WT_plus_'],
+            },
+          ],
         },
-        expected_copy_number: { total_cn: [2, 2] },
-        samples: [
-          {
-            sample: 'PROBAND',
-            status: 'review',
-            copy_number_signal: false,
-            total_cn: 4,
-            gene_cn: null,
-            highest_total_cn: 4,
-            sample_sex: 'male',
-            copy_number: [{ key: 'total_cn', label: 'Total CN', value: 4 }],
-            fusion_count: null,
-            allele_reading: { alleles: ['WT', 'deletion_P31L,G111Vfs'], phasing_success: true },
-            loaded_at: '2026-10-02T00:00:00+00:00',
-          },
-        ],
+      ],
+    },
+  ],
+};
+
+export const SIGNED_PARAPHASE: SnapshotParaphase = {
+  catalogue: { regions: 14, digest: '0123456789abcdef' },
+  genes: [
+    {
+      gene: 'SMN1',
+      region_id: 'smn1_smn2',
+      region: 'SMN1/SMN2',
+      medically_relevant: true,
+      status_rule: { field: 'smn1_cn', pathogenic: { eq: 0 }, carrier: { eq: 1 }, normal: { gte: 2 } },
+      allele_rule: null,
+      expected_copy_number: { smn1_cn: [1, 1] },
+      samples: [
+        {
+          sample: 'PROBAND',
+          status: 'carrier',
+          copy_number_signal: true,
+          total_cn: 3,
+          gene_cn: 1,
+          highest_total_cn: 3,
+          sample_sex: 'male',
+          copy_number: [{ key: 'smn1_cn', label: 'SMN1 CN', value: 1 }],
+          fusion_count: null,
+          allele_reading: null,
+          loaded_at: '2026-10-02T00:00:00+00:00',
+        },
+      ],
+    },
+    {
+      gene: 'GBA',
+      region_id: 'gba',
+      region: 'GBA/GBAP1',
+      medically_relevant: true,
+      status_rule: null,
+      allele_rule: null,
+      expected_copy_number: null,
+      samples: [],
+    },
+    {
+      gene: 'RCCX',
+      region_id: 'rccx',
+      region: 'RCCX module',
+      medically_relevant: true,
+      status_rule: null,
+      allele_rule: {
+        field: 'annotated_alleles',
+        alleles: 2,
+        phasing_field: 'phasing_success',
+        normal: ['WT', 'pseudogene_deletion'],
+        normal_prefixes: ['duplication_WT_plus_'],
       },
-    ],
-  },
-  // What each coverage track held (signed_record_sections.coverage_tracks).
-  coverage_tracks: {
-    tracks: [
-      {
-        sample: 'MOTHER',
-        source: 'web',
-        content: 'unknown',
-        files: [
-          {
-            file: 'MOTHER.bed',
-            rows: 2,
-            loaded_at: '2026-10-01T09:00:00+00:00',
-            loaded_from: 'package',
-            declared: 'unknown',
-            normalization: null,
-          },
-        ],
-      },
-      {
-        sample: 'PROBAND',
-        source: 'web',
-        content: 'read_depth',
-        files: [
-          {
-            file: 'PROBAND.upload.bed',
-            rows: 1200,
-            loaded_at: '2026-10-02T09:00:00+00:00',
-            loaded_from: 'upload',
-            declared: 'read_depth',
-            normalization: null,
-          },
-        ],
-      },
-      {
-        sample: 'PROBAND',
-        source: 'wisecondorx',
-        content: 'log2_ratio',
-        files: [
-          {
-            file: 'PROBAND_bins.bed',
-            rows: 3000,
-            loaded_at: '2026-10-01T09:00:00+00:00',
-            loaded_from: 'package',
-            declared: null,
-            normalization: null,
-          },
-        ],
-      },
-      'not a track',
-    ],
-  },
+      expected_copy_number: { total_cn: [2, 2] },
+      samples: [
+        {
+          sample: 'PROBAND',
+          status: 'review',
+          copy_number_signal: false,
+          total_cn: 4,
+          gene_cn: null,
+          highest_total_cn: 4,
+          sample_sex: 'male',
+          copy_number: [{ key: 'total_cn', label: 'Total CN', value: 4 }],
+          fusion_count: null,
+          allele_reading: { alleles: ['WT', 'deletion_P31L,G111Vfs'], phasing_success: true },
+          loaded_at: '2026-10-02T00:00:00+00:00',
+        },
+      ],
+    },
+  ],
+};
+
+// What each coverage track held (signed_record_sections.coverage_tracks).
+export const SIGNED_COVERAGE_TRACKS: SnapshotCoverageTracks = {
+  tracks: [
+    {
+      sample: 'MOTHER',
+      source: 'web',
+      content: 'unknown',
+      files: [
+        {
+          file: 'MOTHER.bed',
+          rows: 2,
+          loaded_at: '2026-10-01T09:00:00+00:00',
+          loaded_from: 'package',
+          declared: 'unknown',
+          normalization: null,
+        },
+      ],
+    },
+    {
+      sample: 'PROBAND',
+      source: 'web',
+      content: 'read_depth',
+      files: [
+        {
+          file: 'PROBAND.upload.bed',
+          rows: 1200,
+          loaded_at: '2026-10-02T09:00:00+00:00',
+          loaded_from: 'upload',
+          declared: 'read_depth',
+          normalization: null,
+        },
+      ],
+    },
+    {
+      sample: 'PROBAND',
+      source: 'wisecondorx',
+      content: 'log2_ratio',
+      files: [
+        {
+          file: 'PROBAND_bins.bed',
+          rows: 3000,
+          loaded_at: '2026-10-01T09:00:00+00:00',
+          loaded_from: 'package',
+          declared: null,
+          normalization: null,
+        },
+      ],
+    },
+  ],
+};
+
+export const SIGNED_ANALYSIS: Pick<
+  ReportSnapshot,
+  | 'record_statement'
+  | 'variant_descriptions'
+  | 'gene_panels'
+  | 'reference_data'
+  | 'repeat_expansions'
+  | 'paraphase'
+  | 'coverage_tracks'
+  | 'package_intake'
+> = {
+  record_statement: SIGNED_STATEMENT,
+  variant_descriptions: SIGNED_VARIANT_DESCRIPTIONS,
+  gene_panels: SIGNED_GENE_PANELS,
+  reference_data: SIGNED_REFERENCE_DATA,
+  repeat_expansions: SIGNED_REPEAT_EXPANSIONS,
+  paraphase: SIGNED_PARAPHASE,
+  coverage_tracks: SIGNED_COVERAGE_TRACKS,
+  package_intake: { deliveries: [] },
 };
 
 // The same repeat expansions with QA's correction of −1 at HTT, which TRGT reads one above the
 // usual count: TRGT's 19 and 41 were classified as 18 and 40 (CLIN-57).
-export const SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION = {
-  ...SIGNED_ANALYSIS.repeat_expansions,
-  loci: SIGNED_ANALYSIS.repeat_expansions.loci.map((locus) =>
+export const SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION: SnapshotRepeatExpansions = {
+  ...SIGNED_REPEAT_EXPANSIONS,
+  loci: SIGNED_REPEAT_EXPANSIONS.loci.map((locus) =>
     locus.locus_id === 'HD_HTT'
       ? {
           ...locus,
           count_units: { ...locus.count_units, count_offset: -1 },
           calls: locus.calls.map((call) => ({
             ...call,
-            alleles: call.alleles.map((allele) => ({ ...allele, trgt_repeat_count: allele.repeat_count + 1 })),
+            alleles: call.alleles.map((allele) => ({
+              ...allele,
+              trgt_repeat_count: allele.repeat_count === null ? null : allele.repeat_count + 1,
+            })),
           })),
         }
       : locus,
@@ -350,7 +400,7 @@ export const SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION = {
 
 // A PGT family's embryo calls at the ROI, as its record freezes them
 // (backend/app/services/pgt_analysis.py, the snapshot key pgt_analysis).
-export const SIGNED_PGT_ANALYSIS = {
+export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
   region_of_interest: { query: 'GENE1', label: 'GENE1', source: 'gene', chrom: '7', start: 30500000, end: 30600000 },
   window: { chrom: '7', start: 29500000, end: 31600000 },
   inheritance_model: { recorded: null, applied: 'AD', mode: 'dominant' },
@@ -396,8 +446,8 @@ export const SIGNED_PGT_ANALYSIS = {
         status: 'warning',
         sides: ['paternal'],
         findings: [
-          { measure: 'informative_sites', value: 40, threshold: 50 },
-          { measure: 'mendel_rate', value: 0.025, threshold: 0.02 },
+          { measure: 'informative_sites', value: 40, threshold: 50, flank: null },
+          { measure: 'mendel_rate', value: 0.025, threshold: 0.02, flank: null },
         ],
       },
       mixed_homologs: [],
@@ -441,7 +491,6 @@ export const SIGNED_PGT_ANALYSIS = {
       qc_verdict: { status: 'pass', sides: ['paternal'], findings: [] },
       mixed_homologs: [],
     },
-    { call: 'not a call' },
   ],
   inputs: {
     haplotype_sources: [
