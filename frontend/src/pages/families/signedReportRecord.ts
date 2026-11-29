@@ -89,6 +89,8 @@ const strings = (value: unknown): string[] => {
   return kept;
 };
 const has = (record: Json, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key);
+/** Whether the record holds the section: one application's section is null in every other record. */
+const holds = (record: Json, key: string): boolean => has(record, key) && record[key] !== null;
 
 // --- Reviews of repeat loci and Paraphase regions (finding_review_pg) -------------------
 
@@ -2782,11 +2784,11 @@ export const parseSignedReport = (snapshot: unknown): SignedReport | null => {
     paraphase: parseRecordSection(snapshot, 'paraphase', parseParaphase),
     coverageTracks: parseRecordSection(snapshot, 'coverage_tracks', parseCoverageTracks),
     packageIntake: parseRecordSection(snapshot, 'package_intake', parsePackageIntake),
-    pgtAnalysis: has(snapshot, 'pgt_analysis')
+    pgtAnalysis: holds(snapshot, 'pgt_analysis')
       ? parseRecordSection(snapshot, 'pgt_analysis', parsePgtAnalysis)
       : { state: 'absent' },
-    nipt: has(snapshot, 'nipt') ? parseRecordSection(snapshot, 'nipt', parseNipt) : { state: 'absent' },
-    cnipt: has(snapshot, 'cnipt') ? parseRecordSection(snapshot, 'cnipt', parseCnipt) : { state: 'absent' },
+    nipt: holds(snapshot, 'nipt') ? parseRecordSection(snapshot, 'nipt', parseNipt) : { state: 'absent' },
+    cnipt: holds(snapshot, 'cnipt') ? parseRecordSection(snapshot, 'cnipt', parseCnipt) : { state: 'absent' },
     findingReviews: parseFindingReviews(snapshot),
     unreviewedAcknowledgement: acknowledgement(
       snapshot,

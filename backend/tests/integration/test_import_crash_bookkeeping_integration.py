@@ -142,6 +142,7 @@ def test_the_unfinished_import_entries_are_written_and_removed_as_documented() -
             "analysis_type": "unspecified",
             "datasets": ["coverage", "snv"],
             "finished_datasets": ["snv"],
+            "whole_family": False,
         }
 
         # A failed import: the flag set and its own entry gone, in one statement.

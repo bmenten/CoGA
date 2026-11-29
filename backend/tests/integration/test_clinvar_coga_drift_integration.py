@@ -38,6 +38,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 
+from backend.tests._signed_record_fixture import sequencing_qc
 from backend.tests._signout_dialogs import no_finding_reviews
 from backend.tests.integration._clinvar_source import (
     StandInNcbi,
@@ -123,7 +124,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     async def _no_hydration(session, *, context, variants):
         return None

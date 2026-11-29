@@ -34,6 +34,9 @@ select = ["E9", "E402", "F", "B023", "B904", "ASYNC", "BLE001", "RUF100"]
 python_version = "3.12"
 files = [
     "backend/app/import_worker.py",
+    "backend/app/schemas/signed_record.py",
+    "backend/app/schemas/signed_record_findings.py",
+    "backend/app/schemas/signed_record_nipt.py",
     "backend/app/services/acmg_points.py",
     "backend/app/services/analysis_reviews.py",
     "backend/app/services/annotation_manifest_service.py",

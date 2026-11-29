@@ -454,7 +454,7 @@ def test_the_second_pregnancy_is_signed_out_on_its_own(run) -> None:
     assert "Multiple pregnancy (2 fetuses)" in snapshot["nipt"]["multiple_pregnancy_note"]
     # The first pregnancy's report tag is not the second's.
     assert snapshot["reported_variants"] == []
-    assert "cnipt" not in snapshot
+    assert snapshot["cnipt"] is None
 
 
 def test_an_overwrite_of_the_first_pregnancy_leaves_the_seconds_calls_as_they_were(run) -> None:

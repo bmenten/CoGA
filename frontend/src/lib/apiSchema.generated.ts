@@ -2459,6 +2459,8 @@ export interface IntegrityVerifyOut {
   reason: string | null;
 }
 
+export type JsonValue = unknown;
+
 export interface ManualPedFamilyCreate {
   family_id: string;
   members: ManualPedMemberCreate[];
@@ -4393,7 +4395,10 @@ export interface ReportSignoutCheckOut {
   checked_at: string;
 }
 
-/** A frozen, content-hashed report snapshot. */
+/**
+ * A frozen, content-hashed report snapshot (``schemas/signed_record.py``: the record's
+ * one definition, from which the frontend's types are generated).
+ */
 export interface ReportSignoutDetail {
   version: number;
   analysis_type: string | null;
@@ -4415,7 +4420,7 @@ export interface ReportSignoutDetail {
   unreviewed_findings_acknowledged: boolean | null;
   unreviewed_findings_acknowledgement_reason: string | null;
   verified: boolean | null;
-  snapshot: Record<string, unknown> | null;
+  snapshot: ReportSnapshot | null;
   not_captured: ReportSnapshotGapOut[];
 }
 
@@ -4477,6 +4482,55 @@ export interface ReportSignoutSummary {
   unreviewed_findings_acknowledged: boolean | null;
   unreviewed_findings_acknowledgement_reason: string | null;
   verified: boolean | null;
+}
+
+/**
+ * The record as signed and hashed: the body, its version, who signed it and when, and
+ * each gate's acknowledgement with its reason (``sign_out_report``).
+ */
+export interface ReportSnapshot {
+  record_statement: string;
+  family_id: string;
+  analysis_type: string | null;
+  assembly: string | null;
+  modules: SnapshotModule[];
+  software: SnapshotSoftware;
+  drift: SnapshotDrift;
+  structural_drift: SnapshotStructuralDrift;
+  sample_qc: SnapshotSampleQc;
+  sequencing_qc: SnapshotSequencingQc;
+  import_incomplete: SnapshotImportIncomplete | null;
+  import_unfinished: Record<string, SnapshotUnfinishedImport>;
+  package_source_changes: SnapshotPackageSourceChange[];
+  reported_variants: SnapshotReportedVariant[];
+  reported_structural_variants: SnapshotReportedStructuralVariant[];
+  variant_descriptions: Unavailable | SnapshotVariantDescriptions;
+  gene_panels: Unavailable | SnapshotGenePanels;
+  reference_data: SnapshotReferenceData;
+  repeat_expansions: Unavailable | SnapshotRepeatExpansions;
+  paraphase: Unavailable | SnapshotParaphase;
+  coverage_tracks: Unavailable | SnapshotCoverageTracks;
+  package_intake: Unavailable | SnapshotPackageIntake;
+  pgt_analysis: Unavailable | PgtAnalysisOut | null;
+  nipt: Unavailable | SnapshotNipt | null;
+  cnipt: Unavailable | SnapshotCnipt | null;
+  repeat_expansion_reviews: SnapshotRepeatReview[];
+  paraphase_reviews: SnapshotParaphaseReview[];
+  finding_review_drift: SnapshotFindingReviewDrift;
+  unreviewed_findings: SnapshotUnreviewedFinding[];
+  version: number;
+  generated_at: string;
+  signed_out_by: string;
+  acknowledged_drift: boolean;
+  drift_acknowledgement_reason: string | null;
+  acknowledged_qc: boolean;
+  qc_acknowledgement_reason: string | null;
+  acknowledged_import_incomplete: boolean;
+  import_incomplete_acknowledgement_reason: string | null;
+  acknowledged_package_source_change: boolean;
+  package_source_change_acknowledgement_reason: string | null;
+  acknowledged_unreviewed_findings: boolean;
+  unreviewed_findings_acknowledgement_reason: string | null;
 }
 
 /** A part of a signed snapshot that was frozen as unavailable, and why. */
@@ -4943,6 +4997,1099 @@ export interface SmallVariantUploadResult {
   insert_batch_size: number;
 }
 
+/** A panel version the family's searches applied (``panel_use_audit.applied_gene_panels``). */
+export interface SnapshotAppliedGenePanel {
+  panel_id: string;
+  name: string | null;
+  version: number;
+  source: string | null;
+  gene_count: number;
+  external_id: string | null;
+  external_version: string | null;
+  external_version_created: string | null;
+  confidence_levels: string[] | null;
+  source_updated_at: string | null;
+  first_applied_at: string | null;
+  first_applied_by: string | null;
+  first_search: string | null;
+}
+
+export interface SnapshotArchivedFolder {
+  archived_at: string;
+  archived_by: string;
+  reason: string;
+}
+
+/**
+ * A reported small-variant classification whose frozen evidence moved, cannot be verified,
+ * or was never frozen (``no_snapshot``); ``noted`` is frozen with the others and not counted.
+ */
+export interface SnapshotClassificationDrift {
+  variant_id: string;
+  acmg_class: string | null;
+  classified_by: string | null;
+  classified_at: string | null;
+  status: "drifted" | "noted" | "unknown" | "variant_missing" | "no_snapshot";
+  annotation_version_from: string | null;
+  annotation_version_to: string | null;
+  clinvar_coga_from: ClinvarCogaOut[] | null;
+  clinvar_coga_to: ClinvarCogaOut[] | null;
+  changed: string[];
+  evidence_from: Record<string, JsonValue> | null;
+  evidence_to: Record<string, JsonValue> | null;
+}
+
+export interface SnapshotClinicalCnvRelease {
+  source: string | null;
+  release: string | null;
+  release_date: string | null;
+  source_url: string | null;
+  loaded_at: string | null;
+  records: number | null;
+}
+
+export interface SnapshotClinvarRelease {
+  release: string;
+  source_version: string | null;
+  source_url: string | null;
+  loaded_at: string | null;
+  records: number | null;
+}
+
+export interface SnapshotCnipt {
+  analysis: string;
+  fetuses: string[];
+  multiple_pregnancy_note: string | null;
+  samples: SnapshotCniptSample[];
+}
+
+export interface SnapshotCniptInputs {
+  qc_digest: string;
+  segments: number;
+  segments_digest: string;
+  segment_files: SnapshotCniptSegmentFile[];
+}
+
+/**
+ * A maternal plasma's result as the cNIPT page shows it, with the inputs it was computed
+ * from.
+ */
+export interface SnapshotCniptSample {
+  sample_id: string;
+  qc_file: string;
+  status: "result" | "no_result";
+  no_result_reasons: string[];
+  fetal_fraction: CniptFetalFractionOut;
+  fetal_sex: string;
+  sca: CniptScaOut;
+  gestation: string | null;
+  limits_of_detection: CniptLimitsOut;
+  read_metrics: Record<string, number>;
+  warnings: string[];
+  targets: CniptTargetOut[];
+  findings: CniptFindingOut[];
+  bounds: CniptBoundOut[];
+  rule: CniptRuleOut;
+  inputs: SnapshotCniptInputs;
+}
+
+export interface SnapshotCniptSegmentFile {
+  file: string;
+  rows: number | null;
+  loaded_at: string | null;
+}
+
+/** The compound-het pair review that reports a variant (``clinical_audit_service``). */
+export interface SnapshotCompoundHetPair {
+  partner_variant_ids: string[];
+  gene: string | null;
+  classification: string | null;
+  tags: string[];
+  note: string | null;
+  phase_status: string | null;
+}
+
+/**
+ * QA's record of a locus's counting units: its count correction, the reason, by whom and
+ * when (CLIN-57).
+ */
+export interface SnapshotCountUnits {
+  count_offset: number;
+  reason: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface SnapshotCoverageFile {
+  file: string | null;
+  rows: number | null;
+  loaded_at: string | null;
+  loaded_from: string | null;
+  declared: string | null;
+  normalization: string | null;
+}
+
+export interface SnapshotCoverageTrack {
+  sample: string;
+  source: string;
+  content: "read_depth" | "log2_ratio" | "unknown";
+  files: SnapshotCoverageFile[];
+}
+
+export interface SnapshotCoverageTracks {
+  tracks: SnapshotCoverageTrack[];
+}
+
+export interface SnapshotDrift {
+  checked: number;
+  drifted_count: number;
+  drifted: SnapshotClassificationDrift[];
+}
+
+export interface SnapshotFetalSexCheck {
+  inferred_sex: string;
+  x_transmitted: number;
+  x_not_transmitted: number;
+  informative_sites: number;
+  status: "pass" | "warn" | "fail" | "skip";
+  message: string;
+}
+
+/** Whether the calls a review froze are the calls now (``finding_review_pg.finding_drift``). */
+export interface SnapshotFindingDrift {
+  status: "unchanged" | "changed" | "no_snapshot" | "not_found" | "unverifiable";
+  changes: string[];
+}
+
+export interface SnapshotFindingDriftItem {
+  kind: "repeat" | "paraphase";
+  key: string;
+  classification: string | null;
+  reported: boolean;
+  status: "changed" | "no_snapshot" | "not_found" | "unverifiable";
+  changes: string[];
+}
+
+export interface SnapshotFindingReviewDrift {
+  checked: number;
+  drifted_count: number;
+  drifted: SnapshotFindingDriftItem[];
+}
+
+export interface SnapshotGenePanels {
+  applied: SnapshotAppliedGenePanel[];
+}
+
+export interface SnapshotGeneReference {
+  genes: string[];
+  sources: SnapshotGeneReferenceSource[];
+  not_in_reference: string[];
+}
+
+export interface SnapshotGeneReferenceSource {
+  source: string;
+  status: string | null;
+  release: string | null;
+  checksum: string | null;
+  genes: string[];
+}
+
+/** What a partly failed package import left out (``report_signout_service.frozen_import_flag``). */
+export interface SnapshotImportIncomplete {
+  at: string;
+  failed_datasets: string[];
+  imported_datasets: string[];
+  job_id: string | null;
+  failed_jobs: Record<string, string | null>;
+  failed_analysis_types: Record<string, (string | null)[]>;
+}
+
+/** A field a correction changed in the delivered package, with its value before and after. */
+export interface SnapshotIntakeChange {
+  path: string | null;
+  kind: string | null;
+  before: JsonValue;
+  after: JsonValue;
+}
+
+export interface SnapshotIntakeCorrection {
+  revision: number | null;
+  reason: string | null;
+  by: string | null;
+  at: string | null;
+  changes: SnapshotIntakeChange[];
+}
+
+export interface SnapshotIntakeDelivery {
+  analysis_type: string;
+  id: string | null;
+  run_id: string | null;
+  package_file_sha256: string | null;
+  package_fingerprint: string | null;
+  revision: number | null;
+  package_sha256: string | null;
+  corrections: SnapshotIntakeCorrection[];
+}
+
+export interface SnapshotMendelianCheck {
+  child: string;
+  parents: string[];
+  informative_sites: number;
+  mendel_errors: number;
+  mendel_rate: number;
+  status: "pass" | "warn" | "fail" | "skip";
+  message: string;
+}
+
+/** A module of the analysis's annotation manifest, with the version it ran at. */
+export interface SnapshotModule {
+  key: string;
+  label: string;
+  version: string | null;
+  detail: string | null;
+  layer: "reference" | "pipeline";
+  by_modality: Record<string, string> | null;
+}
+
+export interface SnapshotNipt {
+  samples: SnapshotNiptSamples;
+  analysis: string;
+  multiple_pregnancy_note: string | null;
+  fetal_fraction: SnapshotNiptFetalFraction;
+  de_novo_window: SnapshotNiptDeNovoWindow | null;
+  category_counts: Record<string, number>;
+  filter_counts: Record<string, number>;
+  quality_failures: Record<string, number>;
+  checks: SnapshotNiptChecks;
+  target_coverage: SnapshotNiptTargetCoverage | null;
+  diagnostic_panel: SnapshotNiptDiagnosticPanel | null;
+  panel_target_coverage: SnapshotNiptPanelTargetCoverage | null;
+  diagnostic_candidates: SnapshotNiptDiagnosticCandidates | null;
+  coverage_notes: SnapshotNiptCoverageNotes | null;
+  variants: SnapshotNiptVariant[];
+  not_classified: SnapshotNiptNotClassified[];
+  recessive_genes: SnapshotNiptRecessiveGene[];
+  inputs: SnapshotNiptInputs;
+  model: SnapshotNiptModel;
+}
+
+export interface SnapshotNiptArtifactKept {
+  variant_id: string;
+  reason: string;
+}
+
+export interface SnapshotNiptArtifactList {
+  assay_key: string;
+  entries: number;
+  digest: string;
+  removed: number;
+  kept: SnapshotNiptArtifactKept[];
+}
+
+export interface SnapshotNiptCategoryQc {
+  denovo: number;
+  paternal_absent: number;
+  maternal_informative: number;
+  maternal_inherited: number;
+  maternal_inherited_rate: number;
+  status: "pass" | "warn" | "fail" | "skip";
+  message: string;
+}
+
+export interface SnapshotNiptChecks {
+  expected_fetal_reads: SnapshotNiptExpectedFetalReads;
+  paternity: SnapshotNiptPaternity;
+  fetal_sex: SnapshotNiptFetalSex;
+  plasma_sample: SnapshotNiptPlasmaSample;
+}
+
+/**
+ * The coverage check's notes over the plasma's coverage tracks, without a per-target
+ * table.
+ */
+export interface SnapshotNiptCoverageNotes {
+  gene: string | null;
+  panel: string | null;
+  regions: SnapshotNiptCoverageRegion[];
+  notes: string[];
+}
+
+export interface SnapshotNiptCoverageRegion {
+  label: string | null;
+  chrom: string;
+  start: number;
+  end: number;
+}
+
+export interface SnapshotNiptDeNovoTriage {
+  window: string;
+  score: number;
+  label: string;
+  reasons: string[];
+  other_cfdna_carriers: number;
+}
+
+export interface SnapshotNiptDeNovoWindow {
+  strict_min: number | null;
+  strict_max: number | null;
+  loose_min: number | null;
+  loose_max: number | null;
+}
+
+export interface SnapshotNiptDiagnosticCandidate {
+  variant_id: string;
+  genes: string[];
+  category: number | null;
+  cf_vaf: number | null;
+  cf_alt_reads: number | null;
+  cf_depth: number | null;
+  father_state: string | null;
+  paternal_transmission_probability: number | null;
+  maternal_allele_probability: number | null;
+  max_population_af: number | null;
+  impact: string | null;
+  spliceai_max: number | null;
+  clinvar_pathogenic: boolean;
+  other_cfdna_carriers: number;
+  other_fathers: number;
+  confidence: string;
+  flags: string[];
+}
+
+/** The locked diagnostic candidates (REQ-NIPT-020). */
+export interface SnapshotNiptDiagnosticCandidates {
+  criteria: SnapshotNiptDiagnosticCriteria;
+  panel_id: string | null;
+  capped: boolean;
+  de_novo: SnapshotNiptDiagnosticCandidate[];
+  paternal: SnapshotNiptDiagnosticCandidate[];
+  maternal: SnapshotNiptDiagnosticCandidate[];
+  recessive_genes: SnapshotNiptRecessiveGene[];
+  recessive_variants: SnapshotNiptDiagnosticCandidate[];
+}
+
+export interface SnapshotNiptDiagnosticCriteria {
+  rare_max_af_dominant: number;
+  rare_max_af_recessive: number;
+  effect_impacts: string[];
+  min_spliceai: number;
+  clinvar_max_af: number;
+  cohort_common_min_samples: number;
+  repeat_min_units: number;
+  reference: string;
+}
+
+/** The diagnostic gene panel's identity and the digest of its gene list. */
+export interface SnapshotNiptDiagnosticPanel {
+  panel_id: string;
+  name: string;
+  version: number;
+  source: string | null;
+  gene_count: number;
+  external_id: string | null;
+  external_version: string | null;
+  external_version_created: string | null;
+  confidence_levels: string[] | null;
+  source_updated_at: string | null;
+  genes_digest: string;
+}
+
+export interface SnapshotNiptExpectedFetalReads {
+  status: "pass" | "warn" | "fail";
+  message: string;
+  expected_reads: number | null;
+  median_depth: number | null;
+  fetal_fraction: number | null;
+  metric: string;
+  warn_value: number | null;
+  error_value: number | null;
+  provisional: boolean;
+}
+
+export interface SnapshotNiptFatherReads {
+  state: string | null;
+  vaf: number | null;
+  depth: number | null;
+}
+
+export interface SnapshotNiptFetalFraction {
+  ff: number | null;
+  ff_computed: number | null;
+  ff_median: number | null;
+  ci_low: number | null;
+  ci_high: number | null;
+  n_sites: number;
+  method: string;
+  low_confidence: boolean;
+  vaf_q05: number | null;
+  vaf_q95: number | null;
+  status: "pass" | "warn" | "fail";
+  message: string;
+}
+
+export interface SnapshotNiptFetalFractionRules {
+  hard_floor: number;
+  min_sites: number;
+  max_ci_halfwidth: number;
+}
+
+export interface SnapshotNiptFetalSex {
+  call: string;
+  status: "pass" | "warn" | "fail";
+  message: string;
+  paternal_x: string;
+  x_transmitted: number;
+  x_not_transmitted: number;
+  informative_sites: number;
+  chry: string;
+  chry_profile: string | null;
+  chry_fetal_fraction: number | null;
+}
+
+export interface SnapshotNiptInputs {
+  target_tables: SnapshotNiptTargetTable[];
+  artifact_list: SnapshotNiptArtifactList;
+}
+
+/** The model the analysis ran with: its validation, its constants and its quality filter. */
+export interface SnapshotNiptModel {
+  reference: string;
+  overdispersion: number;
+  maternal_het_bias: number;
+  background_error_rate: number;
+  maternal_allele_vaf_boundary: number;
+  quality_filter: Record<string, number | null>;
+  fetal_fraction: SnapshotNiptFetalFractionRules;
+}
+
+export interface SnapshotNiptNotClassified {
+  variant_id: string;
+  reason: string;
+}
+
+/** The coverage QC of the diagnostic panel's capture targets (REQ-NIPT-006, REQ-NIPT-019). */
+export interface SnapshotNiptPanelTargetCoverage {
+  targets: number;
+  median_mean: number | null;
+  q05_mean: number | null;
+  below_critical: number;
+  below_advisory: number;
+  zero_mean: number;
+  incomplete: number;
+  critical_mean_depth: number | null;
+  advisory_mean_depth: number | null;
+  fetal_read_depth: number | null;
+  below_fetal_read_depth: number | null;
+  panel_genes: number;
+  genes_without_target: string[];
+  genes_with_weak_target: SnapshotNiptTargetGene[];
+  genes_below_fetal_read_depth: SnapshotNiptTargetGene[];
+}
+
+export interface SnapshotNiptPaternity {
+  status: "pass" | "warn" | "fail";
+  message: string;
+  hom_alt_transmitted: number;
+  hom_alt_not_transmitted: number;
+  het_transmitted: number;
+  het_not_transmitted: number;
+  hom_alt_rate: number | null;
+  het_rate: number | null;
+}
+
+export interface SnapshotNiptPlasmaReads {
+  alt_reads: number | null;
+  depth: number | null;
+  depth_estimated: boolean;
+}
+
+export interface SnapshotNiptPlasmaSample {
+  status: "pass" | "warn" | "fail" | "unknown";
+  message: string;
+  profile: string | null;
+  x_ratio: number | null;
+  y_ratio: number | null;
+  y_targets: number | null;
+}
+
+export interface SnapshotNiptRecessiveAllele {
+  variant_id: string;
+  inherited_probability: number | null;
+  category: number | null;
+  note: string | null;
+}
+
+export interface SnapshotNiptRecessiveGene {
+  gene: string;
+  risk: number | null;
+  risk_uses_prior: boolean;
+  status: "affected" | "carrier" | "unaffected" | "carrier_or_unaffected" | "undetermined";
+  carrier_probability: number | null;
+  unaffected_probability: number | null;
+  mode: "autosomal" | "x_linked_daughter" | "x_linked_son" | "x_linked_sex_unknown";
+  maternal_variant_id: string | null;
+  paternal_variant_id: string | null;
+  maternal: SnapshotNiptRecessiveAllele[];
+  paternal: SnapshotNiptRecessiveAllele[];
+}
+
+export interface SnapshotNiptRecurrence {
+  carriers: number;
+  maternal: number;
+  paternal_low_vaf: number;
+  unexplained_low_vaf: number;
+  unexplained_median_vaf: number | null;
+  protection: string | null;
+}
+
+export interface SnapshotNiptSamples {
+  father: string;
+  maternal_plasma: string;
+  fetuses: string[];
+}
+
+/** The coverage QC of every capture target, and each gene with a weak target. */
+export interface SnapshotNiptTargetCoverage {
+  targets: number;
+  median_mean: number | null;
+  q05_mean: number | null;
+  below_critical: number;
+  below_advisory: number;
+  zero_mean: number;
+  incomplete: number;
+  critical_mean_depth: number | null;
+  advisory_mean_depth: number | null;
+  fetal_read_depth: number | null;
+  below_fetal_read_depth: number | null;
+  genes: SnapshotNiptTargetGene[];
+}
+
+export interface SnapshotNiptTargetGene {
+  gene: string;
+  targets: number;
+  weak_targets: number;
+  min_mean: number | null;
+  mean_of_means: number | null;
+  below_fetal_read_depth: number | null;
+}
+
+export interface SnapshotNiptTargetTable {
+  sample: string;
+  file: string | null;
+  targets: number | null;
+  loaded_at: string | null;
+}
+
+/** A reported variant as the NIPT variant list classifies it. */
+export interface SnapshotNiptVariant {
+  variant_id: string;
+  source: string | null;
+  chrom: string;
+  position: number;
+  ref: string;
+  alt: string;
+  genes: string[];
+  category: number | null;
+  category_label: string;
+  maternal_state: string;
+  fetal_inheritance: string;
+  expected_vaf: number | null;
+  observed_vaf: number | null;
+  confidence: number | null;
+  runner_up_category: number | null;
+  runner_up_confidence: number | null;
+  paternal_transmission_probability: number | null;
+  maternal_allele_probability: number | null;
+  fetal_hom_alt_probability: number | null;
+  fetal_genotype_posterior: Record<string, number | null> | null;
+  flags: string[];
+  quality_failures: string[];
+  plasma: SnapshotNiptPlasmaReads;
+  father: SnapshotNiptFatherReads;
+  de_novo: SnapshotNiptDeNovoTriage | null;
+  recurrence: SnapshotNiptRecurrence;
+}
+
+export interface SnapshotPackageIntake {
+  deliveries: SnapshotIntakeDelivery[];
+}
+
+export interface SnapshotPackageSourceChange {
+  delivery_id: string;
+  folder: string;
+  kind: "changed" | "gone";
+  imported_fingerprint: string | null;
+  fingerprint: string | null;
+  listed: boolean;
+  added: string[];
+  removed: string[];
+  changed: string[];
+  added_count: number | null;
+  removed_count: number | null;
+  changed_count: number | null;
+  detected_at: string | null;
+  found_at_sign_out: boolean;
+  archived: SnapshotArchivedFolder | null;
+  analysis_type: string;
+}
+
+export interface SnapshotParaphase {
+  catalogue: SnapshotParaphaseCatalogue;
+  genes: SnapshotParaphaseGene[];
+}
+
+/** What a region's allele rule read of a call, as Paraphase gave it. */
+export interface SnapshotParaphaseAlleleReading {
+  alleles: JsonValue;
+  phasing_success: JsonValue;
+}
+
+/** The catalogue of medically relevant Paraphase regions the statuses were read with. */
+export interface SnapshotParaphaseCatalogue {
+  regions: number;
+  digest: string;
+}
+
+export interface SnapshotParaphaseCopyNumber {
+  key: string;
+  label: string;
+  value: number | null;
+}
+
+/** A region's results, as a review's evidence froze them (``paraphase_region_evidence``). */
+export interface SnapshotParaphaseEvidenceGene {
+  gene: string;
+  region_id: string | null;
+  region: string | null;
+  medically_relevant: boolean;
+  status_rule: Record<string, JsonValue> | null;
+  allele_rule: Record<string, JsonValue> | null;
+  expected_copy_number: Record<string, number[]> | null;
+  samples: SnapshotParaphaseEvidenceSample[];
+}
+
+/**
+ * A member's Paraphase result at a region, as a review's evidence froze it: without the
+ * time it was loaded.
+ */
+export interface SnapshotParaphaseEvidenceSample {
+  sample: string;
+  status: string | null;
+  copy_number_signal: boolean;
+  total_cn: number | null;
+  gene_cn: number | null;
+  highest_total_cn: number | null;
+  sample_sex: string | null;
+  copy_number: SnapshotParaphaseCopyNumber[];
+  fusion_count: number | null;
+  allele_reading: SnapshotParaphaseAlleleReading | null;
+}
+
+export interface SnapshotParaphaseGene {
+  gene: string;
+  region_id: string | null;
+  region: string | null;
+  medically_relevant: boolean;
+  status_rule: Record<string, JsonValue> | null;
+  allele_rule: Record<string, JsonValue> | null;
+  expected_copy_number: Record<string, number[]> | null;
+  samples: SnapshotParaphaseSample[];
+}
+
+export interface SnapshotParaphaseReview {
+  key: string;
+  classification: string | null;
+  classification_label: string | null;
+  tags: string[];
+  reported: boolean;
+  note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  drift: SnapshotFindingDrift;
+  evidence_snapshot: SnapshotParaphaseReviewEvidence | null;
+}
+
+export interface SnapshotParaphaseReviewEvidence {
+  captured_at: string;
+  evidence: SnapshotParaphaseEvidenceGene;
+}
+
+/** A member's Paraphase result at a region, as the section freezes it. */
+export interface SnapshotParaphaseSample {
+  sample: string;
+  status: string | null;
+  copy_number_signal: boolean;
+  total_cn: number | null;
+  gene_cn: number | null;
+  highest_total_cn: number | null;
+  sample_sex: string | null;
+  copy_number: SnapshotParaphaseCopyNumber[];
+  fusion_count: number | null;
+  allele_reading: SnapshotParaphaseAlleleReading | null;
+  loaded_at: string | null;
+}
+
+export interface SnapshotPaternityCheck {
+  father: string;
+  hom_alt_transmitted: number;
+  hom_alt_not_transmitted: number;
+  het_transmitted: number;
+  het_not_transmitted: number;
+  status: "pass" | "warn" | "fail";
+  message: string;
+}
+
+export interface SnapshotQcMetric {
+  metric_key: string;
+  label: string;
+  unit: string;
+  direction: string;
+  value: number;
+  warn_value: number | null;
+  error_value: number | null;
+  verdict: "pass" | "warn" | "fail" | "skip";
+  warn_profile_key: string | null;
+  error_profile_key: string | null;
+}
+
+export interface SnapshotQcProfile {
+  key: string;
+  label: string;
+}
+
+export interface SnapshotQcThreshold {
+  warn_value: number | null;
+  error_value: number | null;
+  warn_profile_key: string | null;
+  error_profile_key: string | null;
+}
+
+/**
+ * The releases of the reference data the analysis read; a part is null when none is
+ * loaded for the assembly, and the fixed sentence when it could not be read.
+ */
+export interface SnapshotReferenceData {
+  gene_reference: Unavailable | SnapshotGeneReference;
+  clinical_cnvs: Unavailable | SnapshotClinicalCnvRelease | null;
+  clinvar_coga: Unavailable | SnapshotClinvarRelease | null;
+}
+
+export interface SnapshotRelatednessCheck {
+  sample_a: string;
+  sample_b: string;
+  expected_relationship: string;
+  inferred_relationship: string;
+  kinship: number;
+  ibs0_rate: number;
+  informative_sites: number;
+  status: "pass" | "warn" | "fail" | "skip";
+  message: string;
+}
+
+export interface SnapshotRepeatAllele {
+  repeat_count: number | null;
+  trgt_repeat_count: number | null;
+  bp_length: number | null;
+  support_reads: number | null;
+  interruption_label: string | null;
+  status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
+  count_unit_warning: RepeatCountUnitWarningOut | null;
+}
+
+export interface SnapshotRepeatCall {
+  sample: string;
+  genotype: string | null;
+  status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
+  note: string | null;
+  alleles: SnapshotRepeatAllele[];
+}
+
+/** The TRGT catalogue the calls were classified against, by its content. */
+export interface SnapshotRepeatCatalogue {
+  loci: number;
+  sources: string[];
+  digest: string;
+}
+
+export interface SnapshotRepeatExpansions {
+  catalogue: SnapshotRepeatCatalogue;
+  count_unit_margin: number;
+  loci: SnapshotRepeatLocus[];
+}
+
+export interface SnapshotRepeatLocus {
+  locus_id: string;
+  gene: string | null;
+  disease: string | null;
+  inheritance: string | null;
+  chrom: string;
+  start: number;
+  end: number;
+  motif: string | null;
+  thresholds: SnapshotRepeatThresholds;
+  status: "normal" | "review" | "not_assessed" | "intermediate" | "premutation" | "pathogenic" | "unknown";
+  count_units: SnapshotCountUnits;
+  calls: SnapshotRepeatCall[];
+}
+
+export interface SnapshotRepeatReview {
+  key: string;
+  classification: string | null;
+  classification_label: string | null;
+  tags: string[];
+  reported: boolean;
+  note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  drift: SnapshotFindingDrift;
+  evidence_snapshot: SnapshotRepeatReviewEvidence | null;
+}
+
+export interface SnapshotRepeatReviewEvidence {
+  captured_at: string;
+  evidence: SnapshotRepeatLocus;
+}
+
+export interface SnapshotRepeatThresholds {
+  intermediate_min: number | null;
+  premutation_min: number | null;
+  pathogenic_min: number | null;
+  benign_min: number | null;
+  benign_max: number | null;
+  pathogenic_max: number | null;
+}
+
+export interface SnapshotReportedStructuralVariant {
+  variant_id: string;
+  classification: string | null;
+  cnv_class: string | null;
+  cnv_point_total: number | null;
+  cnv_acmg: CnvAcmgClassificationPayload | null;
+  tags: string[];
+  note: string | null;
+  evidence_snapshot: SnapshotStructuralEvidenceSnapshot | null;
+  class_shown: string | null;
+}
+
+export interface SnapshotReportedVariant {
+  variant_id: string;
+  classification: string | null;
+  acmg_class: string | null;
+  acmg: AcmgClassificationPayload | null;
+  tags: string[];
+  note: string | null;
+  evidence_snapshot: SnapshotSmallVariantEvidence | null;
+  compound_het: SnapshotCompoundHetPair | null;
+  class_shown: string | null;
+}
+
+export interface SnapshotSampleQc {
+  overall_status: "pass" | "warn" | "fail" | "skip";
+  application: "wgs" | "pgt" | "nipt" | "cnipt" | "couple" | "single" | "unknown";
+  application_label: string;
+  application_summary: string;
+  genotype_source: string | null;
+  sex_checks: SnapshotSexCheck[];
+  relatedness_checks: SnapshotRelatednessCheck[];
+  mendelian_checks: SnapshotMendelianCheck[];
+  paternity_check: SnapshotPaternityCheck | null;
+  fetal_sex_check: SnapshotFetalSexCheck | null;
+  category_qc_check: SnapshotNiptCategoryQc | null;
+  autosomal_sites: number;
+  notes: string[];
+}
+
+/**
+ * Per analysis that recorded the family's QC; ``unavailable`` names why the cut-offs
+ * could not be resolved, with no analysis frozen.
+ */
+export interface SnapshotSequencingQc {
+  analyses: Record<string, SnapshotSequencingQcAnalysis>;
+  unavailable: string | null;
+}
+
+export interface SnapshotSequencingQcAnalysis {
+  profiles: SnapshotQcProfile[];
+  thresholds: Record<string, SnapshotQcThreshold>;
+  samples: Record<string, SnapshotSequencingQcSample>;
+}
+
+export interface SnapshotSequencingQcSample {
+  verdict: "pass" | "warn" | "fail" | "skip";
+  metrics: SnapshotQcMetric[];
+  breached: string[];
+}
+
+export interface SnapshotSexCheck {
+  sample_id: string;
+  recorded_sex: string;
+  inferred_sex: string;
+  x_het_rate: number | null;
+  x_sites: number;
+  status: "pass" | "warn" | "fail" | "skip";
+  message: string;
+}
+
+export interface SnapshotSmallVariantDescription {
+  variant_id: string;
+  source: string | null;
+  chrom: string;
+  start: number;
+  end: number;
+  ref: string | null;
+  alt: string | null;
+  gene: string | null;
+  gene_id: string | null;
+  transcript: string | null;
+  hgvsg: string | null;
+  hgvsc: string | null;
+  hgvsp: string | null;
+  consequence: string | null;
+  impact: string | null;
+  mane_select: boolean;
+  canonical: boolean;
+  genotypes: SnapshotSmallVariantGenotype[];
+}
+
+/**
+ * The evidence a small-variant classification rests on, as the review froze it
+ * (``small_variant_review_acmg.build_evidence_snapshot``): each group maps the fields of the
+ * writer's field tables to the values frozen; ``gene_constraint`` is null for any variant but a
+ * missense one.
+ */
+export interface SnapshotSmallVariantEvidence {
+  annotation_version: string | null;
+  annotation_set_hash: string | null;
+  clinvar_coga: ClinvarCogaOut[];
+  transcript_id: string | null;
+  consequence: Record<string, string | null>;
+  frequencies: Record<string, number | string[] | null>;
+  in_silico: Record<string, number | string | null>;
+  gene_constraint: Record<string, number | string | null> | null;
+  captured_at: string;
+}
+
+export interface SnapshotSmallVariantGenotype {
+  sample: string;
+  gt: string;
+  dp: number | null;
+  gq: number | null;
+  ad: number[] | null;
+  af: number[] | null;
+}
+
+export interface SnapshotSoftware {
+  version: string;
+  git_sha: string;
+}
+
+export interface SnapshotStructuralClassificationDrift {
+  variant_id: string;
+  classification: string | null;
+  cnv_class: string | null;
+  classified_by: string | null;
+  classified_at: string | null;
+  status: "drifted" | "unknown" | "variant_missing" | "no_snapshot";
+  changed: string[];
+  evidence_from: SnapshotStructuralEvidence | null;
+  evidence_to: SnapshotStructuralEvidence | null;
+}
+
+export interface SnapshotStructuralDrift {
+  checked: number;
+  drifted_count: number;
+  drifted: SnapshotStructuralClassificationDrift[];
+}
+
+/** The inputs a CNV classification read of an SV (``structural_variant_evidence``). */
+export interface SnapshotStructuralEvidence {
+  source: string | null;
+  sv_type: string;
+  chrom: string;
+  start: number;
+  end: number;
+  sv_len: number | null;
+  remote_chrom: string | null;
+  remote_start: number | null;
+  gene_symbols: string[];
+  gene_count: number;
+  pli: number | null;
+  inheritance: string | null;
+  annotation_hash: string;
+}
+
+/**
+ * The evidence a CNV classification rests on, as the review froze it
+ * (``structural_variant_evidence.build_structural_evidence_snapshot``).
+ */
+export interface SnapshotStructuralEvidenceSnapshot {
+  evidence: SnapshotStructuralEvidence;
+  evidence_hash: string;
+  versions: Record<string, string>;
+  captured_at: string;
+}
+
+export interface SnapshotStructuralGenotype {
+  sample: string;
+  gt: string;
+  cn: number | null;
+  read_support: number | null;
+  qual: number | null;
+  filter: string | null;
+}
+
+export interface SnapshotStructuralVariantDescription {
+  variant_id: string;
+  source: string | null;
+  sv_type: string;
+  copy_change: "loss" | "gain" | null;
+  chrom: string;
+  start: number;
+  end: number;
+  length: number | null;
+  remote_chrom: string | null;
+  remote_start: number | null;
+  genes: string[];
+  cytoband: string | null;
+  genotypes: SnapshotStructuralGenotype[];
+}
+
+/**
+ * A write of the family's data that began and did not finish; ``whole_family`` for the
+ * entry a failed overwrite's restore left.
+ */
+export interface SnapshotUnfinishedImport {
+  job_id: string | null;
+  at: string;
+  analysis_type: string | null;
+  datasets: string[];
+  finished_datasets: string[];
+  whole_family: boolean;
+}
+
+/**
+ * A repeat locus or Paraphase region with an abnormal call and no review (gate 7), or a
+ * section whose calls could not be read (``status`` ``unreadable``, no key).
+ */
+export interface SnapshotUnreviewedFinding {
+  kind: "repeat" | "paraphase";
+  key: string | null;
+  gene: string | null;
+  status: string | null;
+  samples: SnapshotUnreviewedSample[];
+}
+
+export interface SnapshotUnreviewedSample {
+  sample: string | null;
+  status: string | null;
+  near_boundary: boolean;
+}
+
+export interface SnapshotVariantDescriptions {
+  small: SnapshotSmallVariantDescription[];
+  structural: SnapshotStructuralVariantDescription[];
+}
+
 export interface SpeciesCreate {
   name: string;
   common_name: string;
@@ -5136,6 +6283,14 @@ export interface UiEventPageOut {
   page_size: number;
   total: number;
   items: UiEventOut[];
+}
+
+/**
+ * A section, or a part of one, that could not be read when the record was made: the
+ * fixed sentence frozen in its place (``signed_record_sections._guarded``).
+ */
+export interface Unavailable {
+  unavailable: string;
 }
 
 export interface UserCreate {

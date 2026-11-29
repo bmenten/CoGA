@@ -536,6 +536,7 @@ async def test_the_sign_out_freezes_an_uploads_mark_as_an_unfinished_entry() -> 
             "analysis_type": None,
             "datasets": ["sv_sniffles"],
             "finished_datasets": [],
+            "whole_family": False,
         }
     }
     assert family_package_registration.unfinished_entry_writer(mark.key) == "upload"

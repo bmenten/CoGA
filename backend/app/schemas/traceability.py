@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
+from .signed_record import ReportSnapshot
 from .variants import ClinvarCogaOut
 
 
@@ -280,9 +281,10 @@ class ReportSignoutSummary(BaseModel):
 
 
 class ReportSignoutDetail(ReportSignoutSummary):
-    """A frozen, content-hashed report snapshot."""
+    """A frozen, content-hashed report snapshot (``schemas/signed_record.py``: the record's
+    one definition, from which the frontend's types are generated)."""
 
-    snapshot: Optional[Dict[str, Any]] = None
+    snapshot: Optional[ReportSnapshot] = None
     # What this version's snapshot froze as unavailable. The report page renders a signed
     # version from its snapshot alone, so it names these.
     not_captured: List[ReportSnapshotGapOut] = Field(default_factory=list)

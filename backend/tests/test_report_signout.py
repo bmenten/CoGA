@@ -54,6 +54,24 @@ from backend.app.services.sample_integrity_qc import (
     profile_for,
 )
 from backend.tests._query_results import MappingRows
+from backend.tests._signed_record_fixture import (
+    cnipt_section,
+    complete_body,
+    complete_snapshot,
+    drift_entry,
+    module,
+    nipt_section,
+    no_snapshot_drift,
+    no_snapshot_structural_drift,
+    package_source_change,
+    unfinished_import,
+    unreviewed_finding,
+    record_sections,
+    reported_structural_variant,
+    reported_variant,
+    sequencing_qc,
+    structural_evidence_snapshot,
+)
 from backend.tests._signout_dialogs import (
     FirstSignoutSession,
     NoEarlierSignout,
@@ -67,18 +85,7 @@ from backend.tests._signout_dialogs import (
 # here do not serve, so every test gets these; the tests of the sections themselves are in
 # test_signed_record_sections.py (the coverage tracks' in test_signed_record_coverage_tracks.py),
 # and the tests below that need others patch their own.
-_RECORD_SECTIONS = {
-    "variant_descriptions": {"small": [], "structural": []},
-    "gene_panels": {"applied": []},
-    "reference_data": {
-        "gene_reference": {"genes": [], "sources": [], "not_in_reference": []},
-        "clinical_cnvs": None,
-    },
-    "repeat_expansions": {"catalogue": {"loci": 0, "sources": [], "digest": "0" * 64}, "loci": []},
-    "paraphase": {"catalogue": {"regions": 0, "digest": "0" * 64}, "genes": []},
-    "coverage_tracks": {"tracks": []},
-    "package_intake": {"delivery": None},
-}
+_RECORD_SECTIONS = record_sections()
 
 
 # The real readers, kept before the fixture below stands a stub in for them.
@@ -126,6 +133,11 @@ def _user():
     return types.SimpleNamespace(username="lab-signer", email="b@x.org", id=None, role="supervisor")
 
 
+def _concern(entry: dict) -> dict:
+    """A drift entry as the gate's refusal lists it: without who saved its review last and when."""
+    return {key: value for key, value in entry.items() if key not in ("classified_by", "classified_at")}
+
+
 def _through_the_dialogs(session, **kwargs):
     """``rss.sign_out_report`` as the sign-out dialogs call it: each acknowledgement in
     ``kwargs`` given once its gate refuses, with the fingerprint of the concerns the refusal
@@ -154,18 +166,18 @@ def _patch_common(
         return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", sample_rows=[])
 
     async def _manifest(session, context, *, analysis):
-        return {"assembly": "GRCh38", "modules": [{"key": "clinvar", "version": "2026-05"}]}
+        return {"assembly": "GRCh38", "modules": [module()]}
 
     async def _drift(session, *, family_id, user, project_id=None, analysis=None):
         return {
             "checked": drifted_count,
             "drifted_count": drifted_count,
-            "drifted": [{"variant_id": "x"}] * drifted_count,
+            "drifted": [drift_entry() for _ in range(drifted_count)],
             "structural": _NO_STRUCTURAL_DRIFT,
         }
 
     async def _reviews(session, family_uuid, _scope=None):
-        return [{"variant_id": "1-1-A-G", "acmg_class": "acmg_class_4", "evidence_snapshot": {"annotation_set_hash": "h"}}]
+        return [reported_variant()]
 
     async def _audit(*args, **kwargs):
         return None
@@ -186,7 +198,7 @@ def _patch_common(
     async def _unfinished_state(session, family_uuid, scope):
         # The imports that stopped part-way (default: none).
         assert family_uuid == "u1"
-        return dict(import_unfinished or {})
+        return {key: unfinished_import(**entry) for key, entry in (import_unfinished or {}).items()}
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
@@ -722,7 +734,7 @@ def test_sign_out_blocks_unacknowledged_drift(monkeypatch) -> None:
     detail = excinfo.value.detail
     assert detail["gate"] == "evidence_drift"
     assert detail["message"].startswith("2 classification(s) have evidence that changed")
-    assert detail["drifted"] == [{"variant_id": "x"}, {"variant_id": "x"}]
+    assert detail["drifted"] == [_concern(drift_entry()), _concern(drift_entry())]
     assert not _wrote_a_signout(session) and audited == {}
 
 
@@ -733,7 +745,7 @@ def test_sign_out_proceeds_when_clean(monkeypatch) -> None:
     )
     assert out["version"] == 1
     assert len(out["content_hash"]) == 64
-    assert out["snapshot"]["modules"] == [{"key": "clinvar", "version": "2026-05"}]
+    assert out["snapshot"]["modules"] == [module()]
     assert out["snapshot"]["acknowledged_drift"] is False
 
 
@@ -762,7 +774,7 @@ def test_reported_variant_without_snapshot_gates_sign_out(monkeypatch) -> None:
     # classification) can't be drift-verified, so it must trip the drift gate rather than
     # sign out unchallenged.
     async def _reviews_no_snapshot(session, family_uuid, _scope=None):
-        return [{"variant_id": "9-9-A-G", "acmg_class": None}]  # no snapshot
+        return [reported_variant("9-9-A-G", acmg_class=None, evidence_snapshot=None)]
 
     _patch_common(monkeypatch, drifted_count=0)
     monkeypatch.setattr(rss, "_reported_reviews", _reviews_no_snapshot)
@@ -771,9 +783,7 @@ def test_reported_variant_without_snapshot_gates_sign_out(monkeypatch) -> None:
     assert excinfo.value.status_code == 409
     assert excinfo.value.detail["gate"] == "evidence_drift"
     assert "cannot be verified" in excinfo.value.detail["message"]
-    assert excinfo.value.detail["drifted"] == [
-        {"variant_id": "9-9-A-G", "acmg_class": None, "status": "no_snapshot"}
-    ]
+    assert excinfo.value.detail["drifted"] == [_concern(no_snapshot_drift("9-9-A-G"))]
 
     # Acknowledging the drift lets it proceed, and the no_snapshot entry is counted.
     _patch_common(monkeypatch, drifted_count=0)
@@ -853,8 +863,8 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
     # canonical hash sorts dict keys but not list element order, so the snapshot must
     # order the drift list by the unique variant_id.
     rows = [
-        {"variant_id": "2-200-C-T", "acmg_class": "acmg_class_3"},
-        {"variant_id": "1-100-A-G", "acmg_class": "acmg_class_4"},
+        drift_entry("2-200-C-T", acmg_class="acmg_class_3"),
+        drift_entry("1-100-A-G", acmg_class="acmg_class_4"),
     ]
 
     def _patch(drift_rows):
@@ -862,10 +872,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
             return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", sample_rows=[])
 
         async def _manifest(session, context, *, analysis):
-            return {
-                "assembly": "GRCh38",
-                "modules": [{"key": "clinvar", "version": "2026-05"}],
-            }
+            return {"assembly": "GRCh38", "modules": [module()]}
 
         async def _drift(session, *, family_id, user, project_id=None, analysis=None):
             return {
@@ -876,7 +883,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
             }
 
         async def _reviews(session, family_uuid, _scope=None):
-            return [{"variant_id": "1-1-A-G", "acmg_class": "acmg_class_4", "evidence_snapshot": {"annotation_set_hash": "h"}}]
+            return [reported_variant()]
 
         async def _qc(
             session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
@@ -1740,7 +1747,7 @@ def test_snapshot_freezes_the_cut_offs_the_qc_verdict_was_judged_against(monkeyp
     # A sample with no recorded QC contributes nothing rather than a fabricated pass.
     assert "NOQC" not in long_read["samples"]
     # Only a failed lookup carries the marker: an ordinary snapshot holds none.
-    assert "unavailable" not in frozen
+    assert frozen["unavailable"] is None
 
 
 def test_a_sign_out_of_one_analysis_freezes_its_own_sequencing_qc(monkeypatch) -> None:
@@ -1790,7 +1797,7 @@ def test_snapshot_gaps_list_what_the_record_could_not_capture() -> None:
         {"section": "modules", "item": "Monarch", "reason": "lookup failed"},
     ]
     complete = {
-        "modules": [{"key": "clinvar", "version": "2026-05"}],
+        "modules": [module()],
         "sequencing_qc": {"analyses": {}},
     }
     assert rss.snapshot_gaps(complete) == []
@@ -1838,7 +1845,7 @@ def test_sign_out_audit_records_what_the_snapshot_could_not_capture(monkeypatch)
 
 def test_a_complete_sign_out_records_no_gaps(monkeypatch) -> None:
     async def _complete_qc(session, context, scope):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     _patch_common(monkeypatch, drifted_count=0)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _complete_qc)
@@ -1887,16 +1894,13 @@ def test_reported_structural_variants_are_frozen_and_hashed(monkeypatch) -> None
         monkeypatch.setattr(rss, "_reported_structural_reviews", _sv_reviews)
         return asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
 
-    cnv = {
-        "variant_id": "DEL-1-1000-2000",
-        "variant_key": 7,
-        "classification": "pathogenic",
-        "cnv_class": "Pathogenic",
-        "cnv_point_total": 1.0,
-        "cnv_acmg": {"criteria": []},
-        "tags": ["report"],
-        "note": None,
-    }
+    cnv = reported_structural_variant(
+        "DEL-1-1000-2000",
+        classification="pathogenic",
+        cnv_class="Pathogenic",
+        cnv_point_total=1.0,
+        cnv_acmg={"kind": "loss", "criteria": [], "point_total": None, "classification": None},
+    )
     with_cnv = _body([cnv])
     without = _body([])
     # With the class its review shows, by the family page's rule: the class word as its label
@@ -1938,10 +1942,10 @@ def _patch_check(monkeypatch, *, reviews):
     _patch_common(monkeypatch, drifted_count=0)
 
     async def _reviews(session, family_uuid, _scope=None):
-        return reviews
+        return [reported_variant(**item) for item in reviews]
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     monkeypatch.setattr(rss, "_reported_reviews", _reviews)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
@@ -1962,7 +1966,7 @@ def _no_finding_reviews(monkeypatch) -> None:
     monkeypatch.setattr(rss, "finding_reviews_for_record", _findings)
 
 
-_REVIEW = {"variant_id": "1-1-A-G", "acmg_class": "acmg_class_4", "evidence_snapshot": {"annotation_set_hash": "h"}}
+_REVIEW = reported_variant()
 
 
 def test_signout_check_without_any_signout(monkeypatch) -> None:
@@ -2257,6 +2261,8 @@ _SOURCE_CHANGED = {
     "removed_count": 0,
     "changed_count": 1,
     "detected_at": "2026-11-11T10:00:00+00:00",
+    "found_at_sign_out": False,
+    "archived": None,
 }
 _SOURCE_GONE = {
     **_SOURCE_CHANGED,
@@ -2278,7 +2284,8 @@ def _patch_source_change(monkeypatch, change) -> None:
 
     async def _change(session, family_uuid):
         assert family_uuid == "u1"
-        return change if isinstance(change, list) else ([] if change is None else [change])
+        changes = change if isinstance(change, list) else ([] if change is None else [change])
+        return [package_source_change(**entry) for entry in changes]
 
     monkeypatch.setattr(rss, "_package_source_changes_state", _change)
 
@@ -2629,6 +2636,8 @@ _UNFINISHED = {
         "finished_datasets": ["apcad", "qdnaseq"],
     }
 }
+# As the sign-out freezes each entry (frozen_unfinished_entries).
+_UNFINISHED_FROZEN = {key: unfinished_import(**entry) for key, entry in _UNFINISHED.items()}
 # As family_package_registration.ImportMark records it: with each dataset's scope too, which
 # is not frozen.
 _UNFINISHED_ENTRIES = {
@@ -2655,7 +2664,7 @@ def test_an_import_that_stopped_part_way_blocks_sign_out(monkeypatch) -> None:
     detail = excinfo.value.detail
     assert detail["gate"] == "import_incomplete"
     assert detail["import_incomplete"] is None
-    assert detail["import_unfinished"] == _UNFINISHED
+    assert detail["import_unfinished"] == _UNFINISHED_FROZEN
     message = detail["message"]
     assert "stopped before it finished" in message
     assert "haplotypes may be partly written or missing (apcad, qdnaseq had finished)" in message
@@ -2679,13 +2688,13 @@ def test_an_acknowledged_stopped_import_is_frozen_and_audited(monkeypatch) -> No
     )
 
     snapshot = out["snapshot"]
-    assert snapshot["import_unfinished"] == _UNFINISHED
+    assert snapshot["import_unfinished"] == _UNFINISHED_FROZEN
     assert snapshot["import_incomplete"] is None
     assert snapshot["acknowledged_import_incomplete"] is True
     assert snapshot["import_incomplete_acknowledgement_reason"] == _IMPORT_ACK_REASON
     assert out["content_hash"] == rss._canonical_hash(snapshot)
     assert out["import_incomplete_acknowledged"] is True
-    assert captured["after"]["import_unfinished"] == _UNFINISHED
+    assert captured["after"]["import_unfinished"] == _UNFINISHED_FROZEN
     assert captured["after"]["acknowledged_import_incomplete"] is True
     assert ", incomplete import acknowledged" in captured["summary"]
 
@@ -2727,14 +2736,14 @@ def test_a_failed_and_a_stopped_import_are_one_gate_with_one_acknowledgement(mon
         )
     )
     assert out["snapshot"]["import_incomplete"] == _INCOMPLETE
-    assert out["snapshot"]["import_unfinished"] == _UNFINISHED
+    assert out["snapshot"]["import_unfinished"] == _UNFINISHED_FROZEN
 
 
 def test_the_unfinished_imports_are_bound_into_the_content_hash(monkeypatch) -> None:
     def _body_hash(unfinished) -> str:
         _patch_common(monkeypatch, drifted_count=0, import_unfinished=unfinished)
         body = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
-        assert body["import_unfinished"] == (unfinished or {})
+        assert body["import_unfinished"] == {key: unfinished_import(**entry) for key, entry in (unfinished or {}).items()}
         return rss._canonical_hash(body)
 
     assert _body_hash(None) == _body_hash({})
@@ -2750,7 +2759,7 @@ def test_the_unfinished_import_reader_is_deterministic_and_reads_only_the_writte
         return asyncio.run(rss._import_unfinished_state(_ScalarSession(value), "u1", WHOLE_FAMILY))
 
     session = _ScalarSession(copy.deepcopy(_UNFINISHED_ENTRIES))
-    assert asyncio.run(rss._import_unfinished_state(session, "u1", WHOLE_FAMILY)) == _UNFINISHED
+    assert asyncio.run(rss._import_unfinished_state(session, "u1", WHOLE_FAMILY)) == _UNFINISHED_FROZEN
     sql, params = session.executed[0]
     assert "import_unfinished" in sql and "families" in sql
     assert params == {"family_uuid": "u1"}  # bound, never interpolated
@@ -2865,8 +2874,8 @@ def test_a_restore_that_did_not_finish_is_frozen_and_named_as_one() -> None:
     }
     # An upload's mark lists its items the same way, but is no restore; a stopped import's
     # entry is frozen unchanged.
-    assert "whole_family" not in state["upload-1"]
-    assert state[_STOPPED_JOB_ID] == _UNFINISHED[_STOPPED_JOB_ID]
+    assert state["upload-1"]["whole_family"] is False
+    assert state[_STOPPED_JOB_ID] == unfinished_import(**_UNFINISHED[_STOPPED_JOB_ID])
 
     message = rss._import_gate_message(None, {"job-r": state["job-r"]})
     assert message == (
@@ -2931,7 +2940,7 @@ def test_signout_check_flags_an_import_that_stopped_after_signout(monkeypatch) -
     signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
     _patch_check(monkeypatch, reviews=[_REVIEW])
     monkeypatch.setattr(
-        rss, "_import_unfinished_state", lambda _session, _uuid, _scope: asyncio.sleep(0, result=dict(_UNFINISHED))
+        rss, "_import_unfinished_state", lambda _session, _uuid, _scope: asyncio.sleep(0, result=dict(_UNFINISHED_FROZEN))
     )
     out = asyncio.run(
         rss.compare_report_with_latest_signout(
@@ -2945,50 +2954,42 @@ def test_signout_check_flags_an_import_that_stopped_after_signout(monkeypatch) -
 # A stored sign-out row, its content hash and row hash pinned: verification hashes the record
 # as stored and never rebuilds it, whatever it holds. Synthetic, and shorter than a record a
 # sign-out writes (it holds none of the analysis sections).
-_PRE_GATE_SIGNED_AT = "2026-09-29T17:43:01.402810+00:00"
-_PRE_GATE_SNAPSHOT = {
-    "acknowledged_drift": False,
-    "acknowledged_qc": False,
-    "assembly": "GRCh38",
-    "drift": {"checked": 1, "drifted": [], "drifted_count": 0},
-    "drift_acknowledgement_reason": None,
+_SIGNED_AT = "2026-09-29T17:43:01.402810+00:00"
+# A signed version as stored: the complete record (``_signed_record_fixture``), signed by this
+# signer at that time, with nothing acknowledged and its import complete, as the extracted
+# columns of its row say (``_signed_row``).
+_SIGNED_SNAPSHOT = {
+    **complete_snapshot(),
     "family_id": "FAM1",
-    "generated_at": _PRE_GATE_SIGNED_AT,
-    "modules": [{"key": "clinvar", "version": "2026-05"}],
-    "qc_acknowledgement_reason": None,
-    "reported_structural_variants": [],
-    "reported_variants": [
-        {
-            "acmg": None,
-            "acmg_class": "acmg_class_4",
-            "evidence_snapshot": {"annotation_set_hash": "h"},
-            "note": None,
-            "tags": ["report"],
-            "variant_id": "1-1-A-G",
-        }
-    ],
-    "sample_qc": {
-        "application": "unknown",
-        "application_label": "",
-        "application_summary": "",
-        "autosomal_sites": 0,
-        "category_qc_check": None,
-        "fetal_sex_check": None,
-        "genotype_source": None,
-        "mendelian_checks": [],
-        "notes": [],
-        "overall_status": "pass",
-        "paternity_check": None,
-        "relatedness_checks": [],
-        "sex_checks": [],
-    },
-    "sequencing_qc": {"profile_key": "wgs", "profile_label": "WGS", "samples": {}, "thresholds": {}},
+    "generated_at": _SIGNED_AT,
     "signed_out_by": "lab-signer",
     "software": {"git_sha": "0123abc", "version": "1.4.0"},
     "version": 1,
+    "import_incomplete": None,
+    "acknowledged_drift": False,
+    "drift_acknowledgement_reason": None,
+    "acknowledged_qc": False,
+    "qc_acknowledgement_reason": None,
+    "acknowledged_import_incomplete": False,
+    "import_incomplete_acknowledgement_reason": None,
+    "acknowledged_package_source_change": False,
+    "package_source_change_acknowledgement_reason": None,
+    "acknowledged_unreviewed_findings": False,
+    "unreviewed_findings_acknowledgement_reason": None,
 }
-_PRE_GATE_CONTENT_HASH = "7ccf7e25e4773927e95ec18d35fcb52f565c97e16f3c8d49872a3f950557634b"
-_PRE_GATE_ROW_HASH = "e19cb1bbe92d6dfed10002412d70424b36b50502a1696dd1b2063f6877d53c45"
+_SIGNED_CONTENT_HASH = rss._canonical_hash(_SIGNED_SNAPSHOT)
+_SIGNED_ROW_HASH = rss.chain_row_hash(
+    None,
+    rss._signout_chain_payload(
+        {
+            "version": 1,
+            "content_hash": _SIGNED_CONTENT_HASH,
+            "signed_out_at": datetime.fromisoformat(_SIGNED_AT),
+            "signed_out_by": "lab-signer",
+            "family_identifier": "FAM1",
+        }
+    ),
+)
 
 
 class _RowsSession:
@@ -3006,17 +3007,17 @@ class _RowsSession:
         )
 
 
-def _pre_gate_row() -> dict:
+def _stored_row() -> dict:
     return {
         "version": 1,
         "id": "1",
         "signed_out_by": "lab-signer",
-        "signed_out_at": datetime.fromisoformat(_PRE_GATE_SIGNED_AT),
-        "content_hash": _PRE_GATE_CONTENT_HASH,
+        "signed_out_at": datetime.fromisoformat(_SIGNED_AT),
+        "content_hash": _SIGNED_CONTENT_HASH,
         "family_identifier": "FAM1",
         # Read back from JSONB the way it was written.
-        "snapshot": json.loads(json.dumps(_PRE_GATE_SNAPSHOT)),
-        "row_hash": _PRE_GATE_ROW_HASH,
+        "snapshot": json.loads(json.dumps(_SIGNED_SNAPSHOT)),
+        "row_hash": _SIGNED_ROW_HASH,
         "prev_hash": None,
         # What Postgres extracts from a snapshot that lacks the keys: NULL.
         "software_version": "1.4.0",
@@ -3042,14 +3043,14 @@ def _detail_of(monkeypatch, row: dict) -> dict:
 
 def test_a_signed_version_names_what_its_record_could_not_capture(monkeypatch) -> None:
     snapshot = {
-        **_PRE_GATE_SNAPSHOT,
+        **_SIGNED_SNAPSHOT,
         "modules": [
-            {"key": "clinvar", "label": "ClinVar", "version": "2026-05"},
-            {"key": "monarch", "label": "Monarch", "version": "unavailable", "detail": "lookup failed"},
+            module(),
+            module(key="monarch", label="Monarch", version="unavailable", detail="lookup failed"),
         ],
-        "sequencing_qc": {"thresholds": {}, "samples": {}, "unavailable": "QC thresholds could not be resolved"},
+        "sequencing_qc": {"analyses": {}, "unavailable": "QC thresholds could not be resolved"},
     }
-    row = {**_pre_gate_row(), "snapshot": snapshot, "content_hash": rss._canonical_hash(snapshot)}
+    row = {**_stored_row(), "snapshot": snapshot, "content_hash": rss._canonical_hash(snapshot)}
 
     detail = _detail_of(monkeypatch, row)
 
@@ -3061,34 +3062,35 @@ def test_a_signed_version_names_what_its_record_could_not_capture(monkeypatch) -
 
 
 def test_a_complete_signed_version_names_nothing_missing(monkeypatch) -> None:
-    assert _detail_of(monkeypatch, _pre_gate_row())["not_captured"] == []
+    assert _detail_of(monkeypatch, _stored_row())["not_captured"] == []
 
 
 def test_a_signed_version_read_back_as_text_is_served_as_the_record(monkeypatch) -> None:
     # A driver without the jsonb codec hands the snapshot back as JSON text. It is verified
     # and served as the object it is, which the page renders and the schema declares.
-    row = {**_pre_gate_row(), "snapshot": json.dumps(_PRE_GATE_SNAPSHOT)}
+    row = {**_stored_row(), "snapshot": json.dumps(_SIGNED_SNAPSHOT)}
 
     detail = _detail_of(monkeypatch, row)
 
     assert detail["verified"] is True
-    assert detail["snapshot"] == _PRE_GATE_SNAPSHOT
-    assert ReportSignoutDetail.model_validate(detail).snapshot == _PRE_GATE_SNAPSHOT
+    assert detail["snapshot"] == _SIGNED_SNAPSHOT
+    served = ReportSignoutDetail.model_validate(detail).snapshot
+    assert served is not None and served.model_dump(mode="json") == _SIGNED_SNAPSHOT
 
 
 def test_a_signed_version_whose_record_was_changed_is_served_unverified(monkeypatch, caplog) -> None:
     # The stored snapshot no longer hashes to its content hash (edited out of band): the
     # record is still served, for an auditor to inspect, but flagged unverified and logged.
-    row = {**_pre_gate_row(), "snapshot": {**_PRE_GATE_SNAPSHOT, "reported_variants": []}}
+    row = {**_stored_row(), "snapshot": {**_SIGNED_SNAPSHOT, "reported_variants": []}}
 
     with caplog.at_level("ERROR", logger=rss.logger.name):
         detail = _detail_of(monkeypatch, row)
 
     assert detail["verified"] is False
     assert detail["snapshot"]["reported_variants"] == []
-    assert detail["content_hash"] == _PRE_GATE_CONTENT_HASH
+    assert detail["content_hash"] == _SIGNED_CONTENT_HASH
     [record] = [r for r in caplog.records if "content hash mismatch" in r.getMessage()]
-    assert record.signout_version == 1 and record.stored_content_hash == _PRE_GATE_CONTENT_HASH
+    assert record.signout_version == 1 and record.stored_content_hash == _SIGNED_CONTENT_HASH
     assert record.recomputed_content_hash == rss._canonical_hash(row["snapshot"])
     # The family by its UUID, never its ID.
     assert record.family_uuid == "u1" and not hasattr(record, "family_id")
@@ -3156,7 +3158,7 @@ def test_the_sign_out_endpoint_passes_the_import_acknowledgement_on(monkeypatch)
         return {
             "version": 1,
             "signed_out_by": "lab-signer",
-            "signed_out_at": datetime.fromisoformat(_PRE_GATE_SIGNED_AT),
+            "signed_out_at": datetime.fromisoformat(_SIGNED_AT),
             "content_hash": "h" * 64,
         }
 
@@ -3199,7 +3201,13 @@ _UNREVIEWED = [
         "status": "premutation",
         "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
     },
-    {"kind": "paraphase", "key": "smn1", "gene": "SMN1", "samples": [{"sample": "PROBAND", "status": "carrier"}]},
+    {
+        "kind": "paraphase",
+        "key": "smn1",
+        "gene": "SMN1",
+        "status": None,
+        "samples": [{"sample": "PROBAND", "status": "carrier", "near_boundary": False}],
+    },
 ]
 _UNREVIEWED_REASON = "Both calls are outside the referral question; reviewed with the lab director."
 
@@ -3212,7 +3220,7 @@ def _patch_unreviewed(monkeypatch, findings: list[dict]) -> None:
             "repeat_expansion_reviews": [],
             "paraphase_reviews": [],
             "finding_review_drift": {"checked": 0, "drifted_count": 0, "drifted": []},
-            "unreviewed_findings": copy.deepcopy(findings),
+            "unreviewed_findings": [unreviewed_finding(**finding) for finding in copy.deepcopy(findings)],
         }
 
     monkeypatch.setattr(rss, "finding_reviews_for_record", _findings)
@@ -3415,7 +3423,6 @@ _SV_EVIDENCE = {
 def _reported_sv(evidence_snapshot=_SV_EVIDENCE, **overrides) -> dict:
     return {
         "variant_id": _SV_ID,
-        "variant_key": 7,
         "classification": "Pathogenic - class 5",
         "cnv_class": "cnv_class_5",
         "cnv_point_total": 1.0,
@@ -3450,7 +3457,7 @@ def _patch_sv(monkeypatch, *, reported: list, structural_drifted: list, small_dr
         return {
             "checked": small_drifted,
             "drifted_count": small_drifted,
-            "drifted": [{"variant_id": "x"}] * small_drifted,
+            "drifted": [drift_entry() for _ in range(small_drifted)],
             "structural": {
                 "checked": len(reported),
                 "drifted_count": len(structural_drifted),
@@ -3459,7 +3466,7 @@ def _patch_sv(monkeypatch, *, reported: list, structural_drifted: list, small_dr
         }
 
     async def _sv_reviews(session, family_uuid, _scope=None):
-        return [dict(item) for item in reported]
+        return [reported_structural_variant(**item) for item in reported]
 
     monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
     monkeypatch.setattr(rss, "_reported_structural_reviews", _sv_reviews)
@@ -3533,7 +3540,7 @@ def test_a_reported_sv_without_frozen_evidence_blocks_sign_out(monkeypatch) -> N
         )
     )
     assert out["snapshot"]["structural_drift"]["drifted"] == [
-        {"variant_id": _SV_ID, "classification": "Pathogenic - class 5", "cnv_class": "cnv_class_5", "status": "no_snapshot"}
+        no_snapshot_structural_drift(_SV_ID, classification="Pathogenic - class 5", cnv_class="cnv_class_5")
     ]
 
 
@@ -3585,7 +3592,7 @@ def _as_now(monkeypatch, *, reported: list, structural_drifted: list) -> None:
         return []
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"profile_key": "wgs", "profile_label": "WGS", "thresholds": {}, "samples": {}}
+        return sequencing_qc()
 
     monkeypatch.setattr(rss, "_reported_reviews", _no_small_reviews)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
@@ -3707,8 +3714,9 @@ def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is
         # Each is report content: the sign-out check compares it.
         assert section.key in rss.REPORT_CONTENT_SECTIONS
         # The family here is no PGT family (it has no embryo) and no NIPT family, so it
-        # holds every section but those of one application.
-        assert (section.key in snapshot) is (section.application is None), section.key
+        # holds every section, those of one application as null.
+        assert section.key in snapshot, section.key
+        assert (snapshot[section.key] is None) is (section.application is not None), section.key
     assert snapshot["gene_panels"] == {"applied": [_PANEL]}
     assert snapshot["record_statement"] == (
         "This record is the analytical sign-off in CoGA, which closes and freezes the analysis; "
@@ -3723,19 +3731,21 @@ def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is
     "change",
     [
         {"gene_panels": {"applied": [{**_PANEL, "version": 3}]}},
+        {"variant_descriptions": {"small": [complete_body()["variant_descriptions"]["small"][0]], "structural": []}},
         {
-            "variant_descriptions": {
-                "small": [{"variant_id": "1-1-A-G", "genotypes": [{"sample": "P", "gt": "1/1"}]}],
-                "structural": [],
+            "repeat_expansions": {
+                "catalogue": {"loci": 1, "sources": [], "digest": "1" * 64},
+                "count_unit_margin": 5,
+                "loci": [],
             }
         },
-        {"repeat_expansions": {"catalogue": {"loci": 1, "sources": [], "digest": "1" * 64}, "loci": []}},
         {"paraphase": {"catalogue": {"regions": 1, "digest": "1" * 64}, "genes": []}},
-        {"package_intake": {"delivery": {"id": "d1", "revision": 1, "corrections": []}}},
+        {"package_intake": {"deliveries": [complete_body()["package_intake"]["deliveries"][0]]}},
         {
             "reference_data": {
                 "gene_reference": {"genes": [], "sources": [], "not_in_reference": []},
-                "clinical_cnvs": {"loaded_at": "2026-10-13"},
+                "clinical_cnvs": complete_body()["reference_data"]["clinical_cnvs"],
+                "clinvar_coga": None,
             }
         },
     ],
@@ -3767,37 +3777,42 @@ _NO_FF = "Not estimated, from 3 category-7 sites (an estimate needs at least 5).
 def _nipt_section(*, ff: str = "pass", fetal_sex: str = "pass", plasma: str = "pass", panel: bool = True) -> dict:
     """A NIPT family's ``nipt`` section, each check with the verdict given, and its diagnostic
     gene panel (``panel``: False for none)."""
-    return {
-        "samples": {"father": "FATHER1", "maternal_plasma": "CFDNA1", "fetus": None},
-        "diagnostic_panel": (
-            {"panel_id": "0d1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "name": "NIPT diagnostic", "version": 3}
-            if panel
-            else None
-        ),
-        "fetal_fraction": {
+    section = nipt_section(samples={"father": "FATHER1", "maternal_plasma": "CFDNA1", "fetuses": []})
+    section["diagnostic_panel"] = (
+        {**section["diagnostic_panel"], "panel_id": "0d1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "name": "NIPT diagnostic", "version": 3}
+        if panel
+        else None
+    )
+    section["fetal_fraction"].update(
+        {
             "ff": 0.12 if ff != "fail" else 0.0,
             "ff_computed": 0.12 if ff != "fail" else None,
             "n_sites": 40 if ff != "fail" else 3,
             "status": ff,
             "message": _NO_FF if ff == "fail" else "12.0% (95% CI 10.9%–13.1%) from 40 category-7 sites.",
-        },
-        "checks": {
-            "paternity": {"status": "pass", "message": "Paternity supported (61 of 122 (50%) of his het alleles seen (half expected))."},
-            "fetal_sex": {
-                "call": {"pass": "female", "warn": "indeterminate", "fail": "discordant"}[fetal_sex],
-                "status": fetal_sex,
-                "message": _DISCORDANT if fetal_sex == "fail" else "Female, read from the father's X alleles.",
-            },
-            "plasma_sample": {
-                "status": plasma,
-                "message": _MALE_DNA if plasma == "fail" else "Female plasma with a male fetal chrY signal.",
-                "profile": "male_like_not_maternal_plasma" if plasma == "fail" else "female_with_male_fetal_signal",
-            },
-        },
-        "variants": [],
-        "not_classified": [],
-        "recessive_genes": [],
-    }
+        }
+    )
+    section["checks"]["paternity"].update(
+        {"status": "pass", "message": "Paternity supported (61 of 122 (50%) of his het alleles seen (half expected))."}
+    )
+    section["checks"]["fetal_sex"].update(
+        {
+            "call": {"pass": "female", "warn": "indeterminate", "fail": "discordant"}[fetal_sex],
+            "status": fetal_sex,
+            "message": _DISCORDANT if fetal_sex == "fail" else "Female, read from the father's X alleles.",
+        }
+    )
+    section["checks"]["plasma_sample"].update(
+        {
+            "status": plasma,
+            "message": _MALE_DNA if plasma == "fail" else "Female plasma with a male fetal chrY signal.",
+            "profile": "male_like_not_maternal_plasma" if plasma == "fail" else "female_with_male_fetal_signal",
+        }
+    )
+    # QA's bound, not a provisional one: the gate's own concern is tested apart.
+    section["checks"]["expected_fetal_reads"]["provisional"] = False
+    section.update({"variants": [], "not_classified": [], "recessive_genes": []})
+    return section
 
 
 _NIPT_REFUSED = [
@@ -3953,7 +3968,12 @@ def test_an_acknowledged_nipt_check_is_frozen_and_audited(monkeypatch) -> None:
             **_nipt_section(ff="warn", fetal_sex="warn"),
             "checks": {
                 **_nipt_section(fetal_sex="warn")["checks"],
-                "plasma_sample": {"status": "unknown", "message": "No per-target coverage: no sex profile."},
+                "plasma_sample": {
+                    **_nipt_section()["checks"]["plasma_sample"],
+                    "status": "unknown",
+                    "message": "No per-target coverage: no sex profile.",
+                    "profile": None,
+                },
             },
         },
     ],
@@ -3972,7 +3992,7 @@ def test_a_family_that_is_no_nipt_family_is_gated_and_audited_as_before(monkeypa
     _patch_common(monkeypatch, drifted_count=0)
     captured = _capture_audit(monkeypatch)
     out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
-    assert "nipt" not in out["snapshot"]
+    assert out["snapshot"]["nipt"] is None
     assert captured["after"]["nipt_failed_checks"] == []
 
 
@@ -4099,17 +4119,38 @@ _PGT_ANALYSIS = {
                 "paternal_markers_right": 3,
                 "maternal_markers_left": 1,
                 "maternal_markers_right": 1,
+                "paternal_discordance": 0.0,
+                "maternal_discordance": 0.0,
             },
+            "qc_verdict": None,
+            "mixed_homologs": [],
         }
     ],
-    "inputs": {"haplotype_sources": [], "blocks_read": 4, "blocks_digest": "d" * 64, "markers_truncated": False},
-    "rules": {"window_flank": 1_000_000, "recombination_flank": 250_000, "phase_switch_uncertainty": 2_000_000},
+    "inputs": {
+        "haplotype_sources": [],
+        "blocks_read": 4,
+        "blocks_digest": "d" * 64,
+        "blocks_outdated": False,
+        "markers_truncated": False,
+    },
+    "rules": {
+        "window_flank": 1_000_000,
+        "recombination_flank": 250_000,
+        "phase_switch_uncertainty": 2_000_000,
+        "qc_thresholds": {
+            "min_informative_sites": 20,
+            "max_mendel_rate": 0.02,
+            "min_markers_per_flank": 6,
+            "max_marker_discordance": 0.1,
+            "min_discordance_markers": 20,
+        },
+    },
 }
 
 
 def _no_sequencing_qc(monkeypatch) -> None:
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
 
@@ -4170,7 +4211,7 @@ def test_signout_check_reads_embryo_calls_the_family_gained_since_sign_out_as_a_
     # data gives them now (an embryo added since): the section only one side holds is a change.
     _patch_check(monkeypatch, reviews=[_REVIEW])
     signed = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
-    assert "pgt_analysis" not in signed
+    assert signed["pgt_analysis"] is None
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
@@ -4186,7 +4227,7 @@ def test_signout_check_does_not_name_the_pgt_section_for_a_family_without_embryo
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
-    assert "pgt_analysis" not in signed
+    assert signed["pgt_analysis"] is None
     assert out["matches"] is True and out["changed_sections"] == []
 
 
@@ -4252,23 +4293,23 @@ def _cnipt_bound(key: str, label: str, *, provisional: bool) -> dict:
 def _cnipt_section(*, status: str = "result", provisional: bool = False) -> dict:
     """A conventional NIPT family's ``cnipt`` section: one plasma, with the status given, its
     bounds QA's or provisional."""
-    return {
-        "samples": [
-            {
-                "sample_id": "CFDNA1",
-                "qc_file": "CFDNA1_qc.json",
-                "status": status,
-                "no_result_reasons": ["the fetal fraction (3.1%) is below 4.0%"] if status == "no_result" else [],
-                "targets": [{"target": "21", "verdict": "no_result" if status == "no_result" else "low_risk", "reasons": []}],
-                "findings": [],
-                "bounds": [
-                    _cnipt_bound("cnipt.fetal_fraction", "cNIPT: fetal fraction", provisional=provisional),
-                    _cnipt_bound("cnipt.sca_confidence", "cNIPT: sex-chromosome call confidence", provisional=provisional),
-                ],
-                "inputs": {"qc_digest": "0" * 64, "segments": 1, "segments_digest": "1" * 64, "segment_files": []},
-            }
-        ]
+    sample = {
+        **cnipt_section()["samples"][0],
+        "sample_id": "CFDNA1",
+        "qc_file": "CFDNA1_qc.json",
+        "status": status,
+        "no_result_reasons": ["the fetal fraction (3.1%) is below 4.0%"] if status == "no_result" else [],
+        "targets": [
+            {"target": "21", "verdict": "no_result" if status == "no_result" else "low_risk", "reasons": [], "claimed": True}
+        ],
+        "findings": [],
+        "bounds": [
+            _cnipt_bound("cnipt.fetal_fraction", "cNIPT: fetal fraction", provisional=provisional),
+            _cnipt_bound("cnipt.sca_confidence", "cNIPT: sex-chromosome call confidence", provisional=provisional),
+        ],
+        "inputs": {"qc_digest": "0" * 64, "segments": 1, "segments_digest": "1" * 64, "segment_files": []},
     }
+    return cnipt_section(samples=[sample])
 
 
 def test_a_cnipt_plasma_without_a_result_gates_the_sign_out_under_the_sample_qc(monkeypatch) -> None:
@@ -4364,7 +4405,7 @@ def test_a_family_without_ccnv_output_holds_no_cnipt_section(monkeypatch) -> Non
     _patch_common(monkeypatch, drifted_count=0)
     captured = _capture_audit(monkeypatch)
     out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
-    assert "cnipt" not in out["snapshot"]
+    assert out["snapshot"]["cnipt"] is None
     assert captured["after"]["cnipt_concerns"] == []
 
 
@@ -4437,8 +4478,8 @@ def _repeat_section(count_units: dict, *, count: int = 53, warning: dict | None 
                         "status": "intermediate",
                         "note": None,
                         "alleles": [
-                            {"repeat_count": 30, "bp_length": 90, "support_reads": 20, "interruption_label": None, "status": "normal", "count_unit_warning": None},
-                            {"repeat_count": count, "bp_length": count * 3, "support_reads": 18, "interruption_label": None, "status": "intermediate", "count_unit_warning": warning},
+                            {"repeat_count": 30, "trgt_repeat_count": 30, "bp_length": 90, "support_reads": 20, "interruption_label": None, "status": "normal", "count_unit_warning": None},
+                            {"repeat_count": count, "trgt_repeat_count": count, "bp_length": count * 3, "support_reads": 18, "interruption_label": None, "status": "intermediate", "count_unit_warning": warning},
                         ],
                     }
                 ],
@@ -4807,6 +4848,7 @@ def _frozen_entry(key: str, **extra: Any) -> dict:
         "analysis_type": entry["analysis_type"],
         "datasets": entry["datasets"],
         "finished_datasets": entry["finished_datasets"],
+        "whole_family": False,
         **extra,
     }
 
@@ -4859,8 +4901,8 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
 
     async def _changes(session, family_uuid):
         return [
-            {"analysis_type": "conventional_nipt", "kind": "gone"},
-            {"analysis_type": "monogenic_nipt", "kind": "changed"},
+            package_source_change(analysis_type="conventional_nipt", kind="gone"),
+            package_source_change(analysis_type="monogenic_nipt", kind="changed"),
         ]
 
     monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
@@ -4907,7 +4949,7 @@ def test_a_sign_out_of_one_analysis_freezes_and_checks_that_analysis_s_data_only
         "upload-u1": _frozen_entry("upload-u1"),
         "job-4": _frozen_entry("job-4", whole_family=True),
     }
-    assert snapshot["package_source_changes"] == [{"analysis_type": "conventional_nipt", "kind": "gone"}]
+    assert snapshot["package_source_changes"] == [package_source_change(analysis_type="conventional_nipt", kind="gone")]
 
 
 def test_the_other_analysis_s_sign_out_holds_its_own_part_of_the_same_family(monkeypatch) -> None:
@@ -4932,7 +4974,7 @@ def test_the_other_analysis_s_sign_out_holds_its_own_part_of_the_same_family(mon
         "upload-u1": _frozen_entry("upload-u1"),
         "job-4": _frozen_entry("job-4", whole_family=True),
     }
-    assert snapshot["package_source_changes"] == [{"analysis_type": "monogenic_nipt", "kind": "changed"}]
+    assert snapshot["package_source_changes"] == [package_source_change(analysis_type="monogenic_nipt", kind="changed")]
     # Its gate names the analysis of what it holds.
     message = rss._import_gate_message(snapshot["import_incomplete"], snapshot["import_unfinished"])
     assert "failed for snv (monogenic NIPT)" in message
@@ -5265,8 +5307,9 @@ def test_a_variant_reported_through_its_pair_is_frozen_with_the_pair_review() ->
         "tags": ["report"],
         "note": None,
         "evidence_snapshot": None,
+        "compound_het": None,
     }
-    assert "compound_het" not in by_id["1-200-A-G"]
+    assert by_id["1-200-A-G"]["compound_het"] is None
     assert by_id["1-3001-A-G"]["tags"] == []
     assert by_id["1-3001-A-G"]["compound_het"] == {
         "partner_variant_ids": ["1-10000-A-G"],
@@ -5289,21 +5332,27 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
         return [
             {
                 "variant_id": "1-3001-A-G",
+                "classification": None,
                 "acmg_class": None,
                 "acmg": None,
                 "tags": [],
                 "note": None,
                 "evidence_snapshot": None,
-                "compound_het": {"partner_variant_ids": ["1-10000-A-G"], "tags": ["report"]},
+                "compound_het": {
+                    "partner_variant_ids": ["1-10000-A-G"],
+                    "gene": None,
+                    "classification": None,
+                    "tags": ["report"],
+                    "note": None,
+                    "phase_status": None,
+                },
             }
         ]
 
     monkeypatch.setattr(rss, "_reported_reviews", _pair_reported)
     snapshot = asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user()))
     assert [entry["variant_id"] for entry in snapshot["reported_variants"]] == ["1-3001-A-G"]
-    assert snapshot["drift"]["drifted"] == [
-        {"variant_id": "1-3001-A-G", "acmg_class": None, "status": "no_snapshot"}
-    ]
+    assert snapshot["drift"]["drifted"] == [no_snapshot_drift("1-3001-A-G")]
 
 
 # --- The class each reported variant's review showed -------------------------------
@@ -5326,7 +5375,7 @@ _READ_REPORTED_REVIEWS = rss._reported_reviews
 
 # An ACMG classification of class 4 (PVS1 alone scores 8 points).
 _ACMG_CLASS_4 = {
-    "criteria": [{"code": "PVS1", "strength": "very_strong", "accepted": True}],
+    "criteria": [{"code": "PVS1", "strength": "very_strong", "accepted": True, "evidence": None, "auto_suggested": False}],
     "point_total": 8,
     "classification": "Likely pathogenic - class 4",
     "vus_tier": None,
@@ -5375,7 +5424,7 @@ _OWNER_SV_CASES = [
             "cnv_acmg": _CNV_CLASS_5,
             "tags": ["report"],
             # Frozen with the scoring, so the SV/CNV drift lists it not.
-            "evidence_snapshot": {"source": "needlr"},
+            "evidence_snapshot": structural_evidence_snapshot(source="needlr"),
         },
         "Pathogenic - class 5",
     ),
@@ -5403,7 +5452,7 @@ def _patch_reported(monkeypatch, *, rows: list[dict], structural: list[dict] | N
         )
 
     async def _structural(session, family_uuid, _scope=None):
-        return copy.deepcopy(structural or [])
+        return [reported_structural_variant(**item) for item in copy.deepcopy(structural or [])]
 
     monkeypatch.setattr(rss, "_reported_reviews", _reviews)
     monkeypatch.setattr(rss, "_reported_structural_reviews", _structural)

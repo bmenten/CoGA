@@ -649,8 +649,8 @@ def test_a_nipt_record_holds_no_pgt_section_for_its_fetus(pair_signed) -> None:
     # analysis of it, a section of another application.
     snapshot = _pair_snapshot(pair_signed)
     assert snapshot["sample_qc"]["application"] == "nipt"
-    assert "nipt" in snapshot
-    assert "pgt_analysis" not in snapshot
+    assert snapshot["nipt"] is not None
+    assert snapshot["pgt_analysis"] is None
     check = ok_json(pair_signed, "check")
     assert (check["matches"], check["changed_sections"]) == (True, []), check
 

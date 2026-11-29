@@ -534,9 +534,9 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
 
     # Every section but another application's: this family has no embryo (the PGT section
     # is a PGT family's alone) and is no NIPT family.
-    assert set(sections) == {section.key for section in srs.RECORD_SECTIONS if section.application is None}
-    assert srs.PGT_ANALYSIS.key not in sections
-    assert srs.NIPT_RESULTS.key not in sections
+    assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
+    assert sections[srs.PGT_ANALYSIS.key] is None
+    assert sections[srs.NIPT_RESULTS.key] is None
     # A fixed sentence, never the error's text, which may quote what it read.
     assert sections["variant_descriptions"] == {"unavailable": srs.VARIANT_DESCRIPTIONS.unavailable}
     assert sections["paraphase"] == {"unavailable": srs.PARAPHASE.unavailable}
@@ -634,9 +634,8 @@ def test_a_nipt_family_holds_its_nipt_results_read_for_its_reported_variants(mon
     sections = _sections_of(session, monkeypatch, reported=[{"variant_id": "1-1001-A-G"}])
 
     # Every section without an application, and the NIPT one: this family has no embryo.
-    assert set(sections) == {
-        section.key for section in srs.RECORD_SECTIONS if section.application in (None, "nipt")
-    }
+    assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
+    assert sections["pgt_analysis"] is None and sections["cnipt"] is None
     assert sections["nipt"] == {"fetal_fraction": {"ff": 0.12, "status": "pass"}}
     assert asked == [{"family": "FAM1", "reported": ["1-1001-A-G"]}]
     # In a savepoint of its own, as every section: eight for a family without one, nine here.
@@ -655,8 +654,8 @@ def test_a_family_that_is_no_nipt_family_holds_no_nipt_key(monkeypatch, analysis
 
     monkeypatch.setattr(srs, "nipt_results", _must_not_read)
     sections = _sections_of(_nipt_family_session(analysis_type), monkeypatch)
-    assert "nipt" not in sections
-    assert set(sections) == {section.key for section in srs.RECORD_SECTIONS if section.application is None}
+    assert sections["nipt"] is None
+    assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
 
 
 def test_nipt_results_that_cannot_be_read_are_frozen_as_unavailable_and_named(monkeypatch) -> None:
@@ -768,9 +767,8 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
         "min_discordance_markers": 20,
     }
     # Every section without an application, and the PGT one: this family is no NIPT family.
-    assert set(sections) == {
-        section.key for section in srs.RECORD_SECTIONS if section.application in (None, "pgt")
-    }
+    assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
+    assert sections["nipt"] is None and sections["cnipt"] is None
     # In a savepoint of its own, like every section.
     assert session.savepoints == 10
 
@@ -786,7 +784,7 @@ def test_a_family_without_an_embryo_holds_no_pgt_section(monkeypatch) -> None:
             _Session(), context=_pgt_context("father", "mother", "proband"), reported=[], reported_structural=[]
         )
     )
-    assert "pgt_analysis" not in sections
+    assert sections["pgt_analysis"] is None
 
 
 def _nipt_family_with_a_fetus() -> types.SimpleNamespace:
@@ -842,10 +840,9 @@ def test_a_nipt_familys_fetus_read_as_an_embryo_brings_no_pgt_section(monkeypatc
     )
     sections = _sections_of(session, monkeypatch, context=_nipt_family_with_a_fetus())
 
-    assert "pgt_analysis" not in sections
-    assert set(sections) == {
-        section.key for section in srs.RECORD_SECTIONS if section.application in (None, "nipt")
-    }
+    assert sections["pgt_analysis"] is None
+    assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
+    assert sections["pgt_analysis"] is None and sections["cnipt"] is None
     assert sections["nipt"] == {"fetal_fraction": {"ff": 0.12, "status": "pass"}}
     # The embryo's blocks are looked up for the family, bound, never spliced in.
     [(sql, params)] = [
@@ -945,7 +942,7 @@ def test_a_family_with_ccnv_output_holds_the_cnipt_section(monkeypatch) -> None:
         srs.build_record_sections(_Session(), context=_cnipt_family(), reported=[], reported_structural=[])
     )
     assert sections["cnipt"] == {"samples": [{"sample_id": "CFDNA1", "status": "result"}]}
-    assert "nipt" not in sections and "pgt_analysis" not in sections
+    assert sections["nipt"] is None and sections["pgt_analysis"] is None
 
 
 def test_cnipt_results_that_cannot_be_read_are_frozen_as_unavailable_and_named(monkeypatch) -> None:
@@ -1062,8 +1059,8 @@ def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch)
         )
 
     conventional, monogenic = _sections("conventional_nipt"), _sections("monogenic_nipt")
-    assert conventional["cnipt"] == {"samples": []} and "nipt" not in conventional
-    assert monogenic["nipt"] == {"plasma": []} and "cnipt" not in monogenic
+    assert conventional["cnipt"] == {"samples": []} and conventional["nipt"] is None
+    assert monogenic["nipt"] == {"plasma": []} and monogenic["cnipt"] is None
 
 
 # --- The delivered package and its corrections --------------------------------------

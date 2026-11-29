@@ -15,7 +15,6 @@ import copy
 import hashlib
 import json
 import types
-from datetime import datetime, timezone
 from typing import Any
 
 import pytest
@@ -26,16 +25,19 @@ from backend.app.schemas import ReportSignoutRequest
 from backend.app.services import report_signout_service as rss
 from backend.app.services.hash_chain import canonical_json
 from backend.app.services.sample_integrity_qc import SampleIntegrityReport, SexCheck
+from backend.tests._signed_record_fixture import (
+    clinvar_coga,
+    drift_entry,
+    module,
+    record_sections,
+    sequencing_qc,
+    structural_drift_entry,
+    structural_evidence_snapshot,
+    unfinished_import,
+)
 from backend.tests._signout_dialogs import FirstSignoutSession
 
-_SECTIONS = {
-    "variant_descriptions": {"small": [], "structural": []},
-    "gene_panels": {"applied": []},
-    "reference_data": {"gene_reference": {"genes": [], "sources": [], "not_in_reference": []}, "clinical_cnvs": None},
-    "repeat_expansions": {"catalogue": {"loci": 0, "sources": [], "digest": "0" * 64}, "loci": []},
-    "paraphase": {"catalogue": {"regions": 0, "digest": "0" * 64}, "genes": []},
-    "coverage_tracks": {"tracks": []},
-}
+_SECTIONS = record_sections()
 _REASON = "Reviewed with the laboratory director; the concerns listed do not affect this report."
 _DRIFT_REASON = "The evidence that moved does not change the classifications listed."
 _IMPORT_REASON = "SV calls are not part of this referral."
@@ -50,35 +52,30 @@ def _sex_mismatch(sample: str) -> SexCheck:
 
 def _drifted(variant_id: str, **change) -> dict:
     """A drifted classification as evaluate_classification_drift reports it."""
-    entry = {
-        "variant_id": variant_id,
-        "acmg_class": "acmg_class_4",
-        "classified_by": "analyst-a",
-        "classified_at": datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc),
-        "status": "drifted",
-        "annotation_version_from": "vep-112",
-        "annotation_version_to": "vep-113",
-        "clinvar_from": "uncertain_significance",
-        "clinvar_to": "uncertain_significance",
-        "changed": ["gnomad_af", "annotations"],
-        "evidence_from": {"gnomad_af": 0.0001},
-        "evidence_to": {"gnomad_af": 0.012},
-    }
+    entry = drift_entry(
+        variant_id,
+        classified_by="analyst-a",
+        classified_at="2026-10-01T09:00:00+00:00",
+        annotation_version_from="vep-112",
+        annotation_version_to="vep-113",
+        changed=["gnomad_af", "annotations"],
+        evidence_from={"gnomad_af": 0.0001},
+        evidence_to={"gnomad_af": 0.012},
+    )
     entry.update(change)
     return entry
 
 
-_STRUCTURAL_DRIFTED = {
-    "variant_id": "1-7000-12000-DEL",
-    "classification": "likely_pathogenic",
-    "cnv_class": "likely_pathogenic",
-    "classified_by": "analyst-b",
-    "classified_at": datetime(2026, 10, 2, 9, 0, tzinfo=timezone.utc),
-    "status": "drifted",
-    "changed": ["gene_symbols"],
-    "evidence_from": {"source": "needlr", "gene_symbols": ["BRCA2"]},
-    "evidence_to": {"source": "needlr", "gene_symbols": ["BRCA2", "N4BP2L1"]},
-}
+_STRUCTURAL_DRIFTED = structural_drift_entry(
+    "1-7000-12000-DEL",
+    classification="likely_pathogenic",
+    cnv_class="likely_pathogenic",
+    classified_by="analyst-b",
+    classified_at="2026-10-02T09:00:00+00:00",
+    changed=["gene_symbols"],
+    evidence_from=structural_evidence_snapshot(source="needlr", gene_symbols=["BRCA2"], gene_count=1)["evidence"],
+    evidence_to=structural_evidence_snapshot(source="needlr", gene_symbols=["BRCA2", "N4BP2L1"], gene_count=2)["evidence"],
+)
 _JOB_1 = "3f6c1a2e-8b4d-4e5f-9a7b-1c2d3e4f5a6b"
 _JOB_2 = "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
@@ -122,7 +119,7 @@ def family(monkeypatch) -> _Family:
         return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", sample_rows=[])
 
     async def _manifest(session, context, *, analysis):
-        return {"assembly": "GRCh38", "modules": [{"key": "clinvar", "version": "2026-05"}]}
+        return {"assembly": "GRCh38", "modules": [module()]}
 
     async def _drift(session, *, family_id, user, project_id=None, analysis=None):
         return {
@@ -146,7 +143,7 @@ def family(monkeypatch) -> _Family:
         return []
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     async def _import_incomplete(session, family_uuid, scope):
         return copy.deepcopy(state.import_incomplete)
@@ -299,7 +296,7 @@ def test_the_fingerprint_reads_no_order_and_no_time(family) -> None:
     # and an import flag written again at another time: the concerns did not change.
     family.drifted = [_drifted("1-100-A-G")]
     _status, before = _refusal()
-    family.drifted = [_drifted("1-100-A-G", classified_by="analyst-c", classified_at=datetime(2026, 10, 27, tzinfo=timezone.utc))]
+    family.drifted = [_drifted("1-100-A-G", classified_by="analyst-c", classified_at="2026-10-27T00:00:00+00:00")]
     _status, after = _refusal()
     assert after["concerns_fingerprint"] == before["concerns_fingerprint"]
 
@@ -373,14 +370,17 @@ def test_a_drift_that_arose_after_the_dialog_is_refused_with_the_new_concerns(fa
 
     # The classification shown drifts further: its ClinVar significance moves too. What moved
     # is part of the concern the dialog listed.
-    family.drifted = [_drifted("1-100-A-G", clinvar_to="pathogenic", changed=["clinvar", "gnomad_af", "annotations"])]
+    pathogenic = [clinvar_coga(classification="Pathogenic")]
+    family.drifted = [
+        _drifted("1-100-A-G", clinvar_coga_to=pathogenic, changed=["clinvar_coga", "gnomad_af", "annotations"])
+    ]
     status, moved = _refusal(
         acknowledge_drift=True,
         drift_acknowledgement_reason=_DRIFT_REASON,
         drift_concerns_fingerprint=_shown(shown),
     )
     assert status == 409 and moved["concerns_changed"] is True
-    assert moved["drifted"][0]["clinvar_to"] == "pathogenic"
+    assert moved["drifted"][0]["clinvar_coga_to"] == pathogenic
 
     out = _sign_out(
         acknowledge_drift=True,
@@ -388,7 +388,7 @@ def test_a_drift_that_arose_after_the_dialog_is_refused_with_the_new_concerns(fa
         drift_concerns_fingerprint=moved["concerns_fingerprint"],
     )
     assert out["snapshot"]["acknowledged_drift"] is True
-    assert out["snapshot"]["drift"]["drifted"][0]["clinvar_to"] == "pathogenic"
+    assert out["snapshot"]["drift"]["drifted"][0]["clinvar_coga_to"] == pathogenic
     assert family.audited[-1]["after"]["drift_concerns_fingerprint"] == moved["concerns_fingerprint"]
 
 
@@ -415,13 +415,9 @@ def test_an_import_failure_that_arose_after_the_dialog_is_refused_with_the_new_c
 
     # An import that stops part-way is a concern of the same gate.
     family.import_unfinished = {
-        _JOB_2: {
-            "job_id": _JOB_2,
-            "at": "2026-10-27T12:00:00+00:00",
-            "analysis_type": "unspecified",
-            "datasets": ["coverage"],
-            "finished_datasets": [],
-        }
+        _JOB_2: unfinished_import(
+            job_id=_JOB_2, at="2026-10-27T12:00:00+00:00", analysis_type="unspecified", datasets=["coverage"]
+        )
     }
     status, stopped = _refusal(
         acknowledge_import_incomplete=True,
@@ -456,6 +452,8 @@ _SOURCE_CHANGED = {
     "removed_count": 0,
     "changed_count": 1,
     "detected_at": "2026-11-11T10:00:00+00:00",
+    "found_at_sign_out": False,
+    "archived": None,
     "analysis_type": "unspecified",
 }
 _SOURCE_REASON = "The CRAM was re-aligned with the same reads."

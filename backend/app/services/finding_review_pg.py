@@ -669,7 +669,7 @@ def _paraphase_unreviewed(section: Mapping[str, Any], reviewed: set[str]) -> lis
         if not isinstance(gene, Mapping) or str(gene.get("gene")) in reviewed:
             continue
         samples = [
-            {"sample": sample.get("sample"), "status": sample.get("status")}
+            {"sample": sample.get("sample"), "status": sample.get("status"), "near_boundary": False}
             for sample in gene.get("samples") or []
             if isinstance(sample, Mapping) and sample.get("status") in ABNORMAL_PARAPHASE_STATUSES
         ]
@@ -679,6 +679,7 @@ def _paraphase_unreviewed(section: Mapping[str, Any], reviewed: set[str]) -> lis
                     "kind": PARAPHASE_REGION.modality,
                     "key": str(gene.get("gene")),
                     "gene": gene.get("region") or gene.get("gene"),
+                    "status": None,
                     "samples": samples,
                 }
             )
@@ -749,7 +750,9 @@ async def finding_reviews_for_record(
         reviewed = {key for key, row in rows.items() if has_review_content(row)}
         if not readable:
             if section is not None:
-                unreviewed.append({"kind": kind.modality, "key": None, "status": "unreadable", "samples": []})
+                unreviewed.append(
+                    {"kind": kind.modality, "key": None, "gene": None, "status": "unreadable", "samples": []}
+                )
             continue
         assert isinstance(section, Mapping)
         unreviewed.extend(

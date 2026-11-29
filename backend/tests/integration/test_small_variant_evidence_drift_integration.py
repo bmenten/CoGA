@@ -42,6 +42,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
+from backend.tests._signed_record_fixture import sequencing_qc
 from backend.tests._signout_dialogs import no_finding_reviews
 from backend.tests.integration._datastores import (
     fresh_assembly,
@@ -161,7 +162,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     async def _no_hydration(session, *, context, variants):
         return None
@@ -457,7 +458,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     async def _no_hydration(session, *, context, variants):
         return None
@@ -612,7 +613,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
                 "lof_flags": None,
                 "nmd": None,
             }
-            assert "gene_constraint" not in frozen_stop and metrics[_STOP_GAINED]["gene_missense_z"] == 2.95
+            assert frozen_stop["gene_constraint"] is None and metrics[_STOP_GAINED]["gene_missense_z"] == 2.95
 
             # (b) Read back from JSONB, unchanged evidence is current.
             async with sm() as s:
@@ -690,7 +691,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
                 "lof_flags": None,
                 "nmd": None,
             }
-            assert "gene_constraint" not in reported[_STOP_GAINED]
+            assert reported[_STOP_GAINED]["gene_constraint"] is None
             signed_drift = {entry["variant_id"]: entry for entry in signed["drift"]["drifted"]}
             assert signed_drift[_MISSENSE]["changed"] == ["gene_missense_z"]
             assert signed_drift[_MISSENSE]["evidence_to"]["gene_missense_z"] == 3.52

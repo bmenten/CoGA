@@ -33,6 +33,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 
+from backend.tests._signed_record_fixture import module, sequencing_qc
 from backend.tests._signout_dialogs import no_finding_reviews
 
 pytestmark = pytest.mark.integration
@@ -69,7 +70,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
         return _context()
 
     async def _manifest(session, context, *, analysis):
-        return {"assembly": "GRCh38", "modules": [{"key": "clinvar", "version": "2026-05"}]}
+        return {"assembly": "GRCh38", "modules": [module()]}
 
     async def _drift(session, *, family_id, user, project_id=None, analysis=None):
         return {
@@ -86,7 +87,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sequencing_qc(session, context, scope=None):
-        return {"analyses": {}}
+        return sequencing_qc()
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).

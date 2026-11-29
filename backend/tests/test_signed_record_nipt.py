@@ -12,6 +12,7 @@ only: a per-sample callset of a father and a maternal plasma at a fetal fraction
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import hashlib
 import json
@@ -43,6 +44,7 @@ from backend.app.services.nipt_analysis import NIPT_MODEL_REFERENCE, NiptQuality
 from backend.app.services.nipt_quality_checks import nipt_quality_checks
 from backend.app.services.nipt_target_coverage import TargetCoverageRow
 from backend.app.services.sample_integrity_qc import evaluate_nipt_category_qc
+from backend.tests._signed_record_fixture import record_sections, reported_variant
 from backend.tests._clinvar_release_fakes import READ
 from backend.tests._nipt_service_fakes import (
     as_loaded,
@@ -1284,21 +1286,18 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
         return {**nothing, "structural": dict(nothing)}
 
     async def reported(_session, _family_uuid, _scope=None):
-        return [{"variant_id": "7-100-A-G", "acmg_class": "acmg_class_4", "evidence_snapshot": {"annotation_set_hash": "h"}}]
+        return [reported_variant("7-100-A-G")]
 
     async def nothing_reported(_session, _family_uuid, _scope=None):
         return []
 
     async def sequencing_qc(_session, _context, _scope=None):
-        return {"analyses": {}}
+        return {"analyses": {}, "unavailable": None}
 
     async def complete(_session, _family_uuid, _scope):
         return None
 
     async def unfinished(_session, _family_uuid, _scope):
-        return {}
-
-    async def section(*_args, **_kwargs):
         return {}
 
     for module in (nipt_service, sample_integrity_service, rss):
@@ -1322,8 +1321,20 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
         return []
 
     monkeypatch.setattr(rss, "_package_source_changes_state", as_imported)
-    for name in ("variant_descriptions", "_gene_panels", "reference_data", "repeat_expansion_calls",
-                 "paraphase_results", "coverage_tracks"):
+    # Every other section as a family with nothing to freeze holds it.
+    empty = record_sections()
+    for name, key in (
+        ("variant_descriptions", "variant_descriptions"),
+        ("_gene_panels", "gene_panels"),
+        ("reference_data", "reference_data"),
+        ("repeat_expansion_calls", "repeat_expansions"),
+        ("paraphase_results", "paraphase"),
+        ("coverage_tracks", "coverage_tracks"),
+    ):
+
+        async def section(*_args, _value=empty[key], **_kwargs):
+            return copy.deepcopy(_value)
+
         monkeypatch.setattr(srs, name, section)
 
     async def no_pgt_section(*_args, **_kwargs):  # pragma: no cover - must not be read
@@ -1366,7 +1377,7 @@ async def test_a_sign_out_reads_one_nipt_analysis_for_its_sample_qc_and_its_reco
     qc, section = snapshot["sample_qc"], snapshot["nipt"]
     assert qc["application"] == "nipt" and "NIPT cfDNA analysis could not run." not in qc["notes"]
     # The fetus is an embryo member without haplotype blocks: no PGT section.
-    assert "pgt_analysis" not in snapshot
+    assert snapshot["pgt_analysis"] is None
     paternity = section["checks"]["paternity"]
     counts = ("hom_alt_transmitted", "hom_alt_not_transmitted", "het_transmitted", "het_not_transmitted")
     assert qc["paternity_check"] == {

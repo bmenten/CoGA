@@ -40,15 +40,15 @@ of its own:
   2026-11-10). A family not imported from a delivery holds ``{"deliveries": []}``;
 * ``pgt_analysis`` — in a PGT family (one with an embryo) only: the PGT analysis at the ROI,
   each embryo's call with what it rests on, as the family page shows it (``pgt_analysis``,
-  REQ-PGT-005). A family without an embryo has no such key, and nor has a monogenic NIPT
-  family none of whose embryos has haplotype blocks of its own: its fetus is an embryo
-  member without data of its own.
+  REQ-PGT-005). Null for a family without an embryo, and for a monogenic NIPT family none of
+  whose embryos has haplotype blocks of its own: its fetus is an embryo member without data of
+  its own.
 * ``nipt`` — in a monogenic NIPT family only: its NIPT analysis as the NIPT page shows it, the
   reported variants' classification among it, and the inputs it ran with
-  (``signed_record_nipt``). Another family has no such key.
+  (``signed_record_nipt``). Null in another family's record.
 * ``cnipt`` — in a family that holds a ccnv output only (a conventional NIPT): each maternal
   plasma's result as the cNIPT page shows it, with the bounds it applied and the inputs it
-  read (``signed_record_cnipt``). Another family has no such key.
+  read (``signed_record_cnipt``). Null in another family's record.
 
 A section with an ``application`` is held by that application's families alone. Every
 section is built inside a savepoint. A section that cannot be read is frozen as
@@ -140,7 +140,7 @@ class RecordSection:
     label: str
     unavailable: str
     # The application whose families alone hold the section ("pgt", "nipt", "cnipt"); None: every
-    # family. A family of another application holds no such key.
+    # family. In the record of a family of another application the section is null.
     application: str | None = None
 
 
@@ -1059,8 +1059,12 @@ async def build_record_sections(
             session, context, None if PARAPHASE_FINDINGS in finding_kinds else FamilyParaphaseTableOut()
         ),
     )
-    # Read outside a savepoint of its own: whether the record holds the key at all cannot be
-    # frozen as unavailable.
+    # One application's section each, null in every other family's record. Whether a family
+    # is of the application is read outside a savepoint of its own: it cannot be frozen as
+    # unavailable.
+    sections[PGT_ANALYSIS.key] = None
+    sections[NIPT_RESULTS.key] = None
+    sections[CNIPT_RESULTS.key] = None
     nipt = await is_nipt_family(session, context)
     # A monogenic NIPT family's fetus is a member of its own role (``fetus``), no embryo; a NIPT
     # family that holds an embryo member too holds the PGT section only where an embryo has

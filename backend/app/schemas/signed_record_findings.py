@@ -1,0 +1,237 @@
+"""The signed record's repeat-expansion and Paraphase sections, and the reviews of their
+findings (``signed_record``: the snapshot these belong to).
+
+The sections freeze every call as the repeat and Paraphase pages classify it
+(``signed_record_sections.repeat_expansion_calls``, ``paraphase_results``). A review of a locus
+or region froze the calls it rests on when it was saved (``finding_review_pg``): a repeat
+review's evidence is the locus entry whole; a Paraphase review's is the region's entry without
+the time each result was loaded, which no call depends on.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, List, Literal, Optional, Union
+
+from pydantic import BaseModel, ConfigDict, JsonValue
+
+from .tracks import RepeatCountUnitWarningOut, RepeatStatus
+
+Number = Union[int, float]
+FindingKind = Literal["repeat", "paraphase"]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# --- Repeat expansions ---------------------------------------------------------------------
+
+
+class SnapshotRepeatCatalogue(_Strict):
+    """The TRGT catalogue the calls were classified against, by its content."""
+
+    loci: int
+    sources: List[str]
+    digest: str
+
+
+class SnapshotRepeatThresholds(_Strict):
+    intermediate_min: Optional[int]
+    premutation_min: Optional[int]
+    pathogenic_min: Optional[int]
+    benign_min: Optional[int]
+    benign_max: Optional[int]
+    pathogenic_max: Optional[int]
+
+
+class SnapshotCountUnits(_Strict):
+    """QA's record of a locus's counting units: its count correction, the reason, by whom and
+    when (CLIN-57)."""
+
+    count_offset: int
+    reason: Optional[str]
+    updated_by: Optional[str]
+    updated_at: Optional[str]
+
+
+class SnapshotRepeatAllele(_Strict):
+    repeat_count: Optional[int]
+    trgt_repeat_count: Optional[int]
+    bp_length: Optional[int]
+    support_reads: Optional[int]
+    interruption_label: Optional[str]
+    status: RepeatStatus
+    count_unit_warning: Optional[RepeatCountUnitWarningOut]
+
+
+class SnapshotRepeatCall(_Strict):
+    sample: str
+    genotype: Optional[str]
+    status: RepeatStatus
+    note: Optional[str]
+    alleles: List[SnapshotRepeatAllele]
+
+
+class SnapshotRepeatLocus(_Strict):
+    locus_id: str
+    gene: Optional[str]
+    disease: Optional[str]
+    inheritance: Optional[str]
+    chrom: str
+    start: int
+    end: int
+    motif: Optional[str]
+    thresholds: SnapshotRepeatThresholds
+    status: RepeatStatus
+    count_units: SnapshotCountUnits
+    calls: List[SnapshotRepeatCall]
+
+
+class SnapshotRepeatExpansions(_Strict):
+    catalogue: SnapshotRepeatCatalogue
+    count_unit_margin: int
+    loci: List[SnapshotRepeatLocus]
+
+
+# --- Paraphase ----------------------------------------------------------------------------
+
+
+class SnapshotParaphaseCatalogue(_Strict):
+    """The catalogue of medically relevant Paraphase regions the statuses were read with."""
+
+    regions: int
+    digest: str
+
+
+class SnapshotParaphaseCopyNumber(_Strict):
+    key: str
+    label: str
+    value: Optional[Number]
+
+
+class SnapshotParaphaseAlleleReading(_Strict):
+    """What a region's allele rule read of a call, as Paraphase gave it."""
+
+    alleles: JsonValue
+    phasing_success: JsonValue
+
+
+class SnapshotParaphaseEvidenceSample(_Strict):
+    """A member's Paraphase result at a region, as a review's evidence froze it: without the
+    time it was loaded."""
+
+    sample: str
+    status: Optional[str]
+    copy_number_signal: bool
+    total_cn: Optional[int]
+    gene_cn: Optional[int]
+    highest_total_cn: Optional[int]
+    sample_sex: Optional[str]
+    copy_number: List[SnapshotParaphaseCopyNumber]
+    fusion_count: Optional[int]
+    allele_reading: Optional[SnapshotParaphaseAlleleReading]
+
+
+class SnapshotParaphaseSample(SnapshotParaphaseEvidenceSample):
+    """A member's Paraphase result at a region, as the section freezes it."""
+
+    loaded_at: Optional[str]
+
+
+class SnapshotParaphaseEvidenceGene(_Strict):
+    """A region's results, as a review's evidence froze them (``paraphase_region_evidence``)."""
+
+    gene: str
+    region_id: Optional[str]
+    region: Optional[str]
+    medically_relevant: bool
+    # The region catalogue's rules, as it states them.
+    status_rule: Optional[Dict[str, JsonValue]]
+    allele_rule: Optional[Dict[str, JsonValue]]
+    expected_copy_number: Optional[Dict[str, List[Number]]]
+    samples: List[SnapshotParaphaseEvidenceSample]
+
+
+class SnapshotParaphaseGene(SnapshotParaphaseEvidenceGene):
+    samples: List[SnapshotParaphaseSample]  # type: ignore[assignment]
+
+
+class SnapshotParaphase(_Strict):
+    catalogue: SnapshotParaphaseCatalogue
+    genes: List[SnapshotParaphaseGene]
+
+
+# --- The reviews of repeat loci and Paraphase regions (REQ-TRACE-017) ---------------------------
+
+
+FindingDriftStatus = Literal["unchanged", "changed", "no_snapshot", "not_found", "unverifiable"]
+
+
+class SnapshotFindingDrift(_Strict):
+    """Whether the calls a review froze are the calls now (``finding_review_pg.finding_drift``)."""
+
+    status: FindingDriftStatus
+    changes: List[str]
+
+
+class SnapshotRepeatReviewEvidence(_Strict):
+    captured_at: str
+    evidence: SnapshotRepeatLocus
+
+
+class SnapshotParaphaseReviewEvidence(_Strict):
+    captured_at: str
+    evidence: SnapshotParaphaseEvidenceGene
+
+
+class _FindingReview(_Strict):
+    key: str
+    classification: Optional[str]
+    classification_label: Optional[str]
+    tags: List[str]
+    reported: bool
+    note: Optional[str]
+    reviewed_by: Optional[str]
+    reviewed_at: Optional[str]
+    drift: SnapshotFindingDrift
+
+
+class SnapshotRepeatReview(_FindingReview):
+    evidence_snapshot: Optional[SnapshotRepeatReviewEvidence]
+
+
+class SnapshotParaphaseReview(_FindingReview):
+    evidence_snapshot: Optional[SnapshotParaphaseReviewEvidence]
+
+
+class SnapshotFindingDriftItem(_Strict):
+    kind: FindingKind
+    key: str
+    classification: Optional[str]
+    reported: bool
+    status: Literal["changed", "no_snapshot", "not_found", "unverifiable"]
+    changes: List[str]
+
+
+class SnapshotFindingReviewDrift(_Strict):
+    checked: int
+    drifted_count: int
+    drifted: List[SnapshotFindingDriftItem]
+
+
+class SnapshotUnreviewedSample(_Strict):
+    sample: Optional[str]
+    status: Optional[str]
+    # A repeat call within the count-unit margin of a classification boundary.
+    near_boundary: bool
+
+
+class SnapshotUnreviewedFinding(_Strict):
+    """A repeat locus or Paraphase region with an abnormal call and no review (gate 7), or a
+    section whose calls could not be read (``status`` ``unreadable``, no key)."""
+
+    kind: FindingKind
+    key: Optional[str]
+    gene: Optional[str]
+    status: Optional[str]
+    samples: List[SnapshotUnreviewedSample]
