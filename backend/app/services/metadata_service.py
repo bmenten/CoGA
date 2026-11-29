@@ -1769,8 +1769,7 @@ async def update_family_project_assignments(
 
     Its small and structural variants move with it (``family_project_variants``): before the
     new links commit, each project it is added to gets a copy of them, and once they have,
-    the rows under the projects it left go. A family moved to another project used to keep
-    its variants under the old one, where no reader of it looked: its pages showed none.
+    the rows under the projects it left go.
 
     The change waits for a write of the family's variants that is running (an import holds the
     locks for its whole run) and keeps the next one out until it has committed. A project on
