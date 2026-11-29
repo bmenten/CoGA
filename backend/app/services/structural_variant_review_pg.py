@@ -34,6 +34,7 @@ from .review_pg_utils import (
     _has_stored_record,
     _lock_review,
     _raise_on_stale_review,
+    _save_time,
     _json_payload,
     _merge_tag_metadata,
     _note_authorship,
@@ -463,7 +464,9 @@ async def upsert_structural_variant_review(
         cnv_blob = existing.get("cnv_acmg") or None
         cnv_point_total = existing.get("cnv_point_total")
         cnv_class = existing.get("cnv_class")
-    now = datetime.now(timezone.utc)
+    # Taken under the lock, after the reads: a review this save writes is never stamped
+    # earlier than the version it replaces (the review read, and the row written).
+    now = _save_time(existing, reviews.own)
 
     async def _audit(new_state: dict[str, Any] | None) -> None:
         # The before -> after of this save in the immutable clinical audit trail, on the
@@ -556,7 +559,8 @@ async def upsert_structural_variant_review(
             "cnv_class": cnv_class,
         }
     )
-    await session.commit()
+    # Read back in the save's transaction, before the commit: a save that did not store the
+    # review is refused and commits nothing, the clinical audit events it wrote included.
     refreshed = (
         await _fetch_scoped_review(
             session,
@@ -567,6 +571,7 @@ async def upsert_structural_variant_review(
     ).own
     if refreshed is None:
         raise HTTPException(status_code=500, detail="Review update failed")
+    await session.commit()
     return _serialize_review(refreshed)
 
 
