@@ -163,7 +163,7 @@ page is an administrator's alone.
   small-variant page.
 - **NIPT artefact list** — the alleles that recur as an artefact in the cfDNA of one assay, one list per
   assembly and assay scope. Every monogenic NIPT analysis of the assay removes them, except an allele
-  its annotation marks as more than 5% frequent or that ClinVar may call pathogenic, which stays in,
+  its annotation marks as more than 5% frequent or that ClinVar calls pathogenic or likely pathogenic, which stays in,
   flagged. **Add an entry** or remove one; **Preview** the auto-seed, the alleles that are an
   unexplained low-VAF call in at least the number of cfDNA samples you give (the preview writes
   nothing), then **Seed the list**; or **Import** the NIPT-M pipeline's table of recurrent artefacts.

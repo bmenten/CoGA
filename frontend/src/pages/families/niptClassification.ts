@@ -303,7 +303,7 @@ export interface NiptRecurrenceCounts {
 }
 
 const RECURRENCE_PROTECTION_LABELS: Record<string, string> = {
-  clinvar: 'ClinVar may call it pathogenic',
+  clinvar: 'ClinVar calls it (likely) pathogenic',
   common: 'common in the population',
 };
 

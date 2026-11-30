@@ -254,16 +254,18 @@ def _nipt_record(clinvar: str) -> SmallVariantRecord:
 
 
 @pytest.mark.parametrize(
-    ("annotated", "coga", "read", "may_assert", "protection"),
+    ("annotated", "coga", "read", "pathogenic", "protection"),
     [
         ("Benign", _value("A"), ["Pathogenic"], True, "clinvar"),
         ("Pathogenic", _value("A", classification="Benign"), ["Benign"], False, None),
+        # A conflicting record is no pathogenic call: ClinVar's aggregate says that its submitters
+        # disagree, whichever way (the owner's decision of 2026-11-30).
         (
             "Benign",
             _value("A", classification="Conflicting_classifications_of_pathogenicity"),
             ["Conflicting_classifications_of_pathogenicity"],
-            True,
-            "clinvar",
+            False,
+            None,
         ),
         ("Pathogenic", _value("A", status="not_in_release", classification=None), [], False, None),
         ("Pathogenic", None, [], False, None),
@@ -271,14 +273,14 @@ def _nipt_record(clinvar: str) -> SmallVariantRecord:
     ids=["coga-pathogenic", "coga-benign", "coga-conflict", "not-in-release", "no-release"],
 )
 def test_the_nipt_readers_read_the_releases_clinvar_alone(
-    annotated: str, coga: ClinvarCogaOut | None, read: list[str], may_assert: bool, protection: str | None
+    annotated: str, coga: ClinvarCogaOut | None, read: list[str], pathogenic: bool, protection: str | None
 ) -> None:
     from backend.app.services import nipt_service
 
     record = _nipt_record(annotated)
 
     assert nipt_service.clinvar_read(coga) == read
-    assert nipt_service.triage_annotation(record, coga).clinvar_pathogenic is may_assert
+    assert nipt_service.triage_annotation(record, coga).clinvar_pathogenic is pathogenic
     assert nipt_service.artifact_protection(record, coga) == protection
 
 
@@ -302,7 +304,7 @@ def test_the_diagnostic_candidates_read_a_strict_pathogenic_classification_in_th
 
     assert strict("Benign", _value("A", classification="Likely_pathogenic")) is True
     assert strict("Pathogenic", _value("A", classification="Uncertain_significance")) is False
-    # A conflicting record may assert pathogenic, but is not strictly pathogenic.
+    # A conflicting record is not pathogenic, here as in every NIPT reader.
     assert strict("Benign", _value("A", classification="Conflicting_classifications_of_pathogenicity")) is False
     # The annotation's pathogenic call alone is none.
     assert strict("Pathogenic", None) is False
@@ -316,8 +318,8 @@ def test_the_artifact_lists_protection_reads_the_release_alone(monkeypatch: pyte
 
     async def values(read: Any, variant_ids: Any) -> dict[str, ClinvarCogaOut]:
         asked.append((read.release, list(variant_ids)))
-        # 1-100 pathogenic, 1-200 benign, 1-500 conflicting; 1-300 not held; 1-400 held only
-        # in a combination.
+        # 1-100 pathogenic, 1-200 benign, 1-500 conflicting (no pathogenic call); 1-300 not
+        # held; 1-400 held only in a combination.
         return {
             "1-100-G-A": _value("A"),
             "1-200-G-A": _value("A", classification="Benign"),
@@ -331,7 +333,7 @@ def test_the_artifact_lists_protection_reads_the_release_alone(monkeypatch: pyte
 
     protected = asyncio.run(cfv._clinvar_protected(ClinvarCogaRead("GRCh38", RELEASE, True), variant_ids))
 
-    assert protected == {"1-100-G-A", "1-500-G-A"}
+    assert protected == {"1-100-G-A"}
     assert asked == [(RELEASE, variant_ids)]
 
 

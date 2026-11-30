@@ -60,7 +60,9 @@ const FamilyModuleNav: React.FC<{
     {
       key: 'small-variants',
       label: 'Small variants',
-      available: presence.hasSmallVariants,
+      // A monogenic NIPT family reads its plasma and father calls on the NIPT page, never on
+      // the small-variant page (the owner's decision of 2026-11-30).
+      available: presence.hasSmallVariants && !isMonogenicNipt,
       withProject: true,
       withAnalysis: true,
     },

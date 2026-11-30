@@ -163,7 +163,7 @@ describe('ChromosomeViewPage', () => {
       samples: { PROBAND: EVERY_TRACK, MOTHER: tracks(), FATHER: tracks('coverage', 'variants') },
     });
 
-    renderPage('/families/F1/chromosome/1?start=100&end=200&origin=small&project_id=p1&sample_filter=PROBAND:het');
+    renderPage('/families/F1/chromosome/1?start=100&end=200&origin=small-variants&project_id=p1&sample_filter=PROBAND:het');
 
     await waitFor(() => expect(screen.getByTestId('chromosome-sidebar')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId('chromosome-workspace')).toHaveTextContent('100:200'));
@@ -180,7 +180,7 @@ describe('ChromosomeViewPage', () => {
     expect(availabilityCall).toContain('sample_filter=PROBAND%3Ahet');
 
     expect(visibleSamples()).toEqual(['PROBAND', 'FATHER', 'MOTHER']);
-    expect(lastWorkspaceProps().backDest).toBe('/families/F1/small-variants?origin=small&sample_filter=PROBAND%3Ahet&project_id=p1');
+    expect(lastWorkspaceProps().backDest).toBe('/families/F1/small-variants?origin=small-variants&sample_filter=PROBAND%3Ahet&project_id=p1');
 
     fireEvent.click(screen.getByRole('button', { name: 'Select region' }));
 

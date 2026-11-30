@@ -990,7 +990,10 @@ def _clinvar(classification: str | None, status: str = "in_release") -> ClinvarC
 def test_what_protects_a_listed_artefact() -> None:
     record = _record("7-1-A-G", [])
     assert artifact_protection(record, _clinvar("Likely_pathogenic")) == "clinvar"
-    assert artifact_protection(record, _clinvar("Conflicting_classifications_of_pathogenicity")) == "clinvar"
+    assert artifact_protection(record, _clinvar("Pathogenic/Likely_pathogenic")) == "clinvar"
+    # A conflicting record says that submitters disagree: it is no pathogenic call, whatever
+    # submissions it holds (the owner's decision of 2026-11-30).
+    assert artifact_protection(record, _clinvar("Conflicting_classifications_of_pathogenicity")) is None
     assert artifact_protection(
         _record("7-1-A-G", [], annotations=[{"population_frequencies": {"gnomad_popmax_af": 0.2}}]), None
     ) == "common"

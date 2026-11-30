@@ -335,7 +335,7 @@ class NiptRecurrenceOut(BaseModel):
     lower where that father carries it, and ``unexplained_low_vaf`` lower where no parent
     does: the mark of a recurrent artefact, at a median fraction of
     ``unexplained_median_vaf``. ``protection`` names why the recurrence filter keeps the
-    variant whatever its count: ``clinvar`` (a ClinVar record may call it pathogenic) or
+    variant whatever its count: ``clinvar`` (ClinVar calls it (likely) pathogenic) or
     ``common`` (a population frequency above 5%)."""
 
     other_samples: int
@@ -582,7 +582,7 @@ class NiptArtifactAutoSeedOut(NiptArtifactAutoSeedPreviewOut):
 class NiptArtifactImportOut(BaseModel):
     """What an artefact-table import did: the rows it read, those the table does not flag
     as artefacts or could not read, the alleles it added, and those it refused because
-    their annotation is common or may assert pathogenic in ClinVar."""
+    their annotation is common or ClinVar calls them (likely) pathogenic."""
 
     rows_read: int
     not_flagged: int

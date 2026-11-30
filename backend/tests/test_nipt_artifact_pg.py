@@ -185,7 +185,13 @@ async def test_artifact_candidates_never_hold_a_clinvar_pathogenic_variant(
 
     monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", fake_execute)
 
-    assert await _candidates(clinvar_coga=READ) == [("1-100-A-G", 9), ("1-500-A-G", 6), ("1-600-A-G", 5)]
+    # A conflicting record is no pathogenic call: its allele is seeded like a VUS.
+    assert await _candidates(clinvar_coga=READ) == [
+        ("1-100-A-G", 9),
+        ("1-400-A-G", 7),
+        ("1-500-A-G", 6),
+        ("1-600-A-G", 5),
+    ]
     # One lookup of the candidates' alleles, and no annotation read.
     assert lookups == [{allele_key(variant_id) for variant_id, _count in recurrent}]
     assert len(queries) == 1 and "variants/annotation_index" not in queries[0]

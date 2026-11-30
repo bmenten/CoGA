@@ -137,6 +137,7 @@ describe('SmallVariantResults', () => {
           <SmallVariantResults
             data={page([counted, uncounted])}
             familyId="FAM1"
+            listPage="small-variants"
             locationSearch=""
             members={[]}
             onPageChange={() => {}}

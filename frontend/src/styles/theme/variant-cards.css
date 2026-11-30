@@ -208,6 +208,17 @@ button.sv-second-hit-badge--del:hover {
   overflow-wrap: anywhere;
 }
 
+/* A chip that is a link (ClinGen's HI and TS) keeps its chip colours and underlines on hover. */
+a.variant-card-chip {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.variant-card-chip:hover,
+a.variant-card-chip:focus-visible {
+  text-decoration: underline;
+}
+
 .variant-card-chip--neutral {
   border-color: var(--color-border);
   background: var(--color-surface-muted);

@@ -3333,11 +3333,11 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
   label `recurrent (<recurrent_filter_profile>)`. An allele already on the list keeps its source
   and label and takes the table's count.
 - The auto-seed's protections hold. Not listed: an allele whose annotation on the assembly has a
-  gnomAD or TopMed frequency above 5%, or whose ClinVar in the release CoGA loads may assert
-  pathogenic (pathogenic, likely pathogenic or conflicting). An allele no family on the assembly
+  gnomAD or TopMed frequency above 5%, or that ClinVar, in the release CoGA loads, calls
+  pathogenic or likely pathogenic (a conflicting record is no pathogenic call). An allele no family on the assembly
   carries has no frequency there to check; its ClinVar is checked all the same. Each family's
-  analysis checks its listed alleles again, and keeps one its own annotation marks common or whose
-  ClinVar may assert pathogenic, flagged `artifact_list_protected`. An allele without a frequency
+  analysis checks its listed alleles again, and keeps one its own annotation marks common or that
+  ClinVar calls (likely) pathogenic, flagged `artifact_list_protected`. An allele without a frequency
   and without a ClinVar record in CoGA's release is not protected: review the list.
 - The table's count matters: a family's analysis also keeps a listed allele its father carries, at
   most 30% of the plasma's reads (or no plasma call), when the list counts it in at most 3 cfDNA

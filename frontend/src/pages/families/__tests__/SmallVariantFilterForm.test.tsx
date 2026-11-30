@@ -3,7 +3,7 @@
 // monogenic NIPT. The markup is recorded (__snapshots__), so splitting the form into
 // section components must reproduce it exactly: every section, label, control, value
 // and summary. Update the snapshot only for an intended change to the form's markup.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { expect, test, vi } from 'vitest';
@@ -225,6 +225,34 @@ test('marks the NIPT categories row by every filter it holds', () => {
     .closest('details') as HTMLElement;
   expect(row).toHaveClass('variant-filter-dropdown--active');
   expect(row.querySelector('.variant-filter-dropdown-meta')).toHaveTextContent('1 active');
+});
+
+// The NIPT page's one place for recurrence in CoGA: the callset filter sits in the Recurrence row
+// with the plasma calls' recurrence, not under Frequency as on the family small-variant page.
+test('offers the NIPT list’s recurrence filters in one row, apart from Frequency', () => {
+  renderWith({
+    mode: 'nipt',
+    familyAware: false,
+    unsupportedFilters: NIPT_UNSUPPORTED_FILTERS,
+    draftFilters: { ...createEmptySmallFilters(), max_callset_families: '1', max_unexplained_recurrence: '2' },
+    sampleDraftFilters: {},
+    categoryLabels: { 1: 'De novo' },
+    niptInheritancePresets: [{ value: 'de_novo', label: 'De novo', categories: '' }],
+  });
+  const row = screen
+    .getByText('Recurrence in the assay', { selector: '.variant-filter-dropdown-title' })
+    .closest('details') as HTMLElement;
+  expect(row).toHaveClass('variant-filter-dropdown--active');
+  expect(row.querySelector('.variant-filter-dropdown-meta')).toHaveTextContent('2 active');
+  expect(within(row).getByRole('spinbutton', { name: 'Max other families (callset)' })).toHaveValue(1);
+  expect(within(row).getByRole('spinbutton', { name: 'Max unexplained recurrence' })).toHaveValue(2);
+  // The artifact list is explained first, as what is applied before either filter.
+  expect(row).toHaveTextContent(/artifact list is applied before any filter/);
+  const frequency = screen
+    .getByText('Frequency', { selector: '.variant-filter-dropdown-title' })
+    .closest('details') as HTMLElement;
+  expect(within(frequency).queryByText('CoGA callset')).not.toBeInTheDocument();
+  expect(frequency).not.toHaveClass('variant-filter-dropdown--active');
 });
 
 test('offers "Expand all" only once the advanced filters are shown', () => {

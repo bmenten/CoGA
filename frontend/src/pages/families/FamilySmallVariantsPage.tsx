@@ -569,6 +569,7 @@ const FamilySmallVariantsPage: React.FC = () => {
         assemblyVersion={assemblyVersion}
         data={data}
         familyId={familyId}
+        listPage="small-variants"
         locationSearch={location.search}
         members={members}
         relationships={family?.relationships}

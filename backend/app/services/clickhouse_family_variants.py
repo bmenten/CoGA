@@ -70,10 +70,10 @@ from .variant_ranking_cache import (
     panel_members_digest,
     store_ranking,
 )
+from .nipt_diagnostic_filters import clinvar_strictly_pathogenic
 from .variant_prioritization import (
     RANK_BY_COMBINED_SCORE,
     RankBy,
-    clinvar_may_assert_pathogenic,
     priority_order_key,
     score_structural_variant,
     score_variant,
@@ -930,10 +930,10 @@ async def fetch_recurrent_artifact_candidates(
 
     - a variant flagged at import as more than 5% frequent in gnomAD or TopMed
       (``is_gnomad_gt_5_percent``);
-    - a variant whose ClinVar classification in CoGA's release (``clinvar_coga``) carries or
-      may carry a pathogenic or likely pathogenic assertion (``clinvar_may_assert_pathogenic``:
-      P, LP and every conflicting record; ``_clinvar_protected``). A familial founder variant recurs in a disease-focused panel below 5%, and is the last
-      thing an artifact list may hold.
+    - a variant whose ClinVar classification in CoGA's release (``clinvar_coga``) is
+      pathogenic or likely pathogenic (``clinvar_strictly_pathogenic``: P and LP, never a
+      conflicting record; ``_clinvar_protected``). A familial founder variant recurs in a
+      disease-focused panel below 5%, and is the last thing an artifact list may hold.
     """
     if not assembly_name or min_unexplained_samples < 1 or not carrier_samples:
         return []
@@ -971,14 +971,14 @@ async def fetch_recurrent_artifact_candidates(
 
 
 async def _clinvar_protected(read: ClinvarCogaRead, variant_ids: Sequence[str]) -> set[str]:
-    """The variants of ``variant_ids`` whose ClinVar may assert pathogenic
-    (``clinvar_may_assert_pathogenic``): their classification in CoGA's release ``read``; a
+    """The variants of ``variant_ids`` that ClinVar calls pathogenic or likely pathogenic
+    (``clinvar_strictly_pathogenic``): their classification in CoGA's release ``read``; a
     variant the release does not hold has none."""
     coga = await clinvar_coga_by_variant_id(read, variant_ids)
     return {
         variant_id
         for variant_id in variant_ids
-        if clinvar_may_assert_pathogenic([clinvar_classification(coga.get(variant_id)) or ""])
+        if clinvar_strictly_pathogenic([clinvar_classification(coga.get(variant_id))])
     }
 
 
@@ -1014,10 +1014,11 @@ async def fetch_artifact_protection_flags(
     chunk_size: int = 5_000,
 ) -> dict[str, str]:
     """The variants of ``variant_ids`` an artifact list may never hold, with the reason:
-    ``clinvar`` (its ClinVar in CoGA's release may assert pathogenic: ``_clinvar_protected``) or ``common`` (a gnomAD or TopMed frequency above ``common_af``
-    in any of its annotations on the assembly, the auto-seed's ``is_gnomad_gt_5_percent``).
-    A variant no family on the assembly carries has no annotation here: it is listed unless
-    CoGA's release holds it may-be-pathogenic."""
+    ``clinvar`` (ClinVar calls it (likely) pathogenic in CoGA's release: ``_clinvar_protected``)
+    or ``common`` (a gnomAD or TopMed frequency above ``common_af`` in any of its annotations on
+    the assembly, the auto-seed's ``is_gnomad_gt_5_percent``). A variant no family on the
+    assembly carries has no annotation here: it is listed unless CoGA's release holds it
+    (likely) pathogenic."""
     if not assembly_name or not variant_ids:
         return {}
     population_afs = await _pooled_population_afs(assembly_name, variant_ids, chunk_size=chunk_size)

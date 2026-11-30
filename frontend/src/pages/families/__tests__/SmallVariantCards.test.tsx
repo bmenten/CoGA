@@ -613,6 +613,7 @@ describe('SmallVariantCards', () => {
           haploinsufficiency: 'Sufficient Evidence for Haploinsufficiency',
           triplosensitivity_score: 0,
           triplosensitivity: 'No Evidence for Triplosensitivity',
+          gene_url: 'https://search.clinicalgenome.org/kb/genes/HGNC:1',
           report_url: 'https://search.clinicalgenome.org/kb/gene-dosage/HGNC:1',
         },
       },
@@ -626,6 +627,7 @@ describe('SmallVariantCards', () => {
           haploinsufficiency: 'Gene Associated with Autosomal Recessive Phenotype',
           triplosensitivity_score: null,
           triplosensitivity: null,
+          gene_url: 'https://search.clinicalgenome.org/kb/genes/GENE4',
           report_url: null,
         },
       },
@@ -640,25 +642,32 @@ describe('SmallVariantCards', () => {
     const recessive = within(line).getByText('Autosomal recessive');
     expect(recessive).toHaveClass('variant-card-moi--recessive');
     expect(recessive).toHaveAttribute('title', 'Autosomal recessive: ClinGen Definitive, GenCC Definitive');
-    // ClinGen's dosage scores in a word, the report one click away.
-    expect(within(line).getByText('HI 3 · sufficient')).toHaveAttribute(
-      'title',
-      'Haploinsufficiency: Sufficient Evidence for Haploinsufficiency',
+    // "ClinGen" opens the gene's page; each dosage score, in a word, opens the dosage curation.
+    expect(within(line).getByRole('link', { name: 'ClinGen' })).toHaveAttribute(
+      'href',
+      'https://search.clinicalgenome.org/kb/genes/HGNC:1',
     );
-    expect(within(line).getByText('TS 0 · no evidence')).toBeInTheDocument();
-    expect(within(line).getByRole('link', { name: 'ClinGen dosage' })).toHaveAttribute(
+    const hi = within(line).getByRole('link', { name: 'HI 3 · sufficient' });
+    expect(hi).toHaveAttribute('title', 'Haploinsufficiency: Sufficient Evidence for Haploinsufficiency');
+    expect(hi).toHaveAttribute('href', 'https://search.clinicalgenome.org/kb/gene-dosage/HGNC:1');
+    expect(within(line).getByRole('link', { name: 'TS 0 · no evidence' })).toHaveAttribute(
       'href',
       'https://search.clinicalgenome.org/kb/gene-dosage/HGNC:1',
     );
 
     expect(curationLine(container, 1)).toHaveTextContent('InheritanceNone curated in GenCC or ClinGen');
-    expect(curationLine(container, 1)).not.toHaveTextContent('ClinGen dosage');
-    // GENE3 has no line; GENE4's is its dosage alone, without a link or a TS chip.
+    expect(within(curationLine(container, 1)).queryByRole('link', { name: 'ClinGen' })).not.toBeInTheDocument();
+    // GENE3 has no line; GENE4's is its dosage alone: the gene's page, a chip that is no link
+    // (ClinGen names no curation page), and no TS chip.
     expect(container.querySelectorAll('.variant-card-gene-curation')).toHaveLength(3);
     const dosageOnly = curationLine(container, 2);
     expect(dosageOnly).not.toHaveTextContent('Inheritance');
-    expect(within(dosageOnly).getByText('HI 30 · AR phenotype')).toBeInTheDocument();
-    expect(within(dosageOnly).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(dosageOnly).getByRole('link', { name: 'ClinGen' })).toHaveAttribute(
+      'href',
+      'https://search.clinicalgenome.org/kb/genes/GENE4',
+    );
+    expect(within(dosageOnly).getByText('HI 30 · AR phenotype').tagName).toBe('SPAN');
+    expect(within(dosageOnly).queryByRole('link', { name: /^HI/ })).not.toBeInTheDocument();
     expect(within(dosageOnly).queryByText(/^TS/)).not.toBeInTheDocument();
   });
 
@@ -888,8 +897,9 @@ describe('SmallVariantCards', () => {
     // VEP's, 3′-shifted on its RefSeq accession, rather than the change derived from the record.
     expect(screen.getByText('NC_000013.11:g.32316463del')).toBeInTheDocument();
     expect(screen.queryByText('chr13:g.32316462del')).not.toBeInTheDocument();
-    fireEvent.mouseEnter(screen.getByText('HGVS.g'));
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/as VEP wrote it/);
+    // Labelled plainly, without a note to hover.
+    expect(screen.getByText('HGVS.g').tagName).toBe('DT');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('marks each prediction in seqr’s colours, and leaves the gene’s constraint unmarked', () => {
@@ -1011,10 +1021,8 @@ describe('SmallVariantCards', () => {
 
     expect(screen.getByText('chr13:g.32316461G>A')).toBeInTheDocument();
     expect(screen.getByText('(13q13.1)')).toBeInTheDocument();
-    // Labelled HGVS.g beside HGVS.c and HGVS.p; its note says it is not HGVS-normalised.
-    fireEvent.mouseEnter(screen.getByText('HGVS.g'));
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/Not HGVS-normalised/);
-    fireEvent.mouseLeave(screen.getByText('HGVS.g'));
+    // Labelled HGVS.g beside HGVS.c and HGVS.p, without a note to hover.
+    expect(screen.getByText('HGVS.g').tagName).toBe('DT');
     expect(screen.queryByText('Genomic change')).not.toBeInTheDocument();
     // HGVS.c without the transcript accession, which the transcript above names; and only
     // there, not beside the gene in the headline.
@@ -1709,13 +1717,15 @@ describe('SmallVariantCards collapse', () => {
     mockGeneProfile([]);
   });
 
-  it('folds a card from its foot to its heading and change, and opens it from the caret', async () => {
+  it('folds a card from its caret to its heading and change, and opens it again from it', async () => {
     const onToggleReviewTag = vi.fn(async () => undefined);
     const onEditReview = vi.fn();
     const { container } = renderTwo(onToggleReviewTag, onEditReview);
     const [first, second] = Array.from(container.querySelectorAll('article')) as HTMLElement[];
 
-    await userEvent.click(within(first).getByRole('button', { name: 'Collapse' }));
+    // The caret is the one control that folds a card: no Collapse button at its foot.
+    expect(within(first).queryByRole('button', { name: 'Collapse' })).not.toBeInTheDocument();
+    await userEvent.click(within(first).getByRole('button', { name: 'Collapse the card of BRCA2' }));
     expect(first).toHaveClass('variant-card--collapsed');
     expect(first.querySelector('.variant-card-cols')).toBeNull();
     expect(first.querySelector('.variant-card-footer')).toBeNull();
@@ -1733,9 +1743,6 @@ describe('SmallVariantCards collapse', () => {
     expect(first).not.toHaveClass('variant-card--collapsed');
     expect(first.querySelector('.variant-card-cols')).not.toBeNull();
     expect(within(first).queryByText('c.100A>G · p.Lys34Glu')).not.toBeInTheDocument();
-
-    await userEvent.click(within(first).getByRole('button', { name: 'Collapse the card of BRCA2' }));
-    expect(first.querySelector('.variant-card-cols')).toBeNull();
 
     expect(onToggleReviewTag).not.toHaveBeenCalled();
     expect(onEditReview).not.toHaveBeenCalled();
@@ -1773,8 +1780,8 @@ describe('SmallVariantCards collapse', () => {
       'true',
     );
 
-    // Folded from its foot, it is the excluded heading and bar again.
-    await userEvent.click(within(card).getByRole('button', { name: 'Collapse' }));
+    // Folded from the same caret, it is the excluded heading and bar again.
+    await userEvent.click(within(card).getByRole('button', { name: /hide the excluded card of PKD1/i }));
     expect(card.querySelector('.variant-card-cols')).toBeNull();
     expect(within(card).getByText('Excluded')).toBeInTheDocument();
   });

@@ -494,12 +494,11 @@ async def auto_seed_nipt_artifacts(
 
     Protected, never seeded whatever its count: a variant more than 5% frequent in gnomAD
     or TopMed (the import-time ``is_gnomad_gt_5_percent`` flag), one whose classification in
-    CoGA's ClinVar release carries a pathogenic or likely pathogenic assertion (Pathogenic,
-    Likely_pathogenic, their combinations and low-penetrance forms), and every
-    "conflicting classifications/interpretations" record, which may hold a P/LP submission
-    (``clinvar_may_assert_pathogenic``). A familial founder variant (CFTR F508del is ~1% in
-    gnomAD) is a maternal or paternal call in a disease-focused panel; seeded, it would be
-    excluded from every analysis.
+    CoGA's ClinVar release is pathogenic or likely pathogenic (Pathogenic, Likely_pathogenic,
+    their combinations and low-penetrance forms; never a conflicting record:
+    ``nipt_diagnostic_filters.clinvar_strictly_pathogenic``). A familial founder variant (CFTR
+    F508del is ~1% in gnomAD) is a maternal or paternal call in a disease-focused panel; seeded,
+    it would be excluded from every analysis.
 
     Known limits; review the auto entries before relying on them. A family without a
     father's sample, or whose father's call fails the quality floors, cannot explain its
@@ -730,7 +729,7 @@ async def import_nipt_artifact_table(
     artifact list of a scope, as curated entries, and audit the import as one event.
 
     The auto-seed's protections hold: an allele whose annotation on the assembly is
-    common (gnomAD or TopMed above 5%) or may assert pathogenic in ClinVar is never
+    common (gnomAD or TopMed above 5%) or that ClinVar calls (likely) pathogenic is never
     added. An allele no family on the assembly carries has no annotation to check; it is
     added, and each family's analysis checks it again with the family's own annotation
     (``nipt_service.family_artifact_ids``: a listed allele the family's annotation marks

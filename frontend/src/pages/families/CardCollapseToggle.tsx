@@ -41,14 +41,4 @@ export const useCollapsedCards = () => {
   return { isCollapsed: (id: string) => collapsed.has(id), toggle };
 };
 
-/**
- * A card folded from its foot shrinks to its heading above the reader: that heading is brought
- * back into view once the fold is drawn, with the next card under it.
- */
-export const keepCardHeadingInView = (card: Element | null) => {
-  window.requestAnimationFrame(() => {
-    if (card && typeof card.scrollIntoView === 'function') card.scrollIntoView({ block: 'nearest' });
-  });
-};
-
 export default CardCollapseToggle;

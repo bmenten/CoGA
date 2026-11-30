@@ -26,6 +26,7 @@ import ChromosomeViewWorkspace from './ChromosomeViewWorkspace';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import { roiOnAssembly, searchWithResolvedProject, useTrackWidth } from './viewerShared';
 import { apiPath, raw } from '../../lib/apiPath';
+import { isSmallVariantListPage } from '../families/smallVariantResultUtils';
 import { routePath } from '../../lib/routePath';
 
 type ChromInfo = Pick<ChromosomeOut, 'chr' | 'size'>;
@@ -182,14 +183,13 @@ const ChromosomeViewPage: React.FC = () => {
     return params.toString();
   }, [resolvedSearch]);
 
+  // Back to the list the view was opened from: `origin` names a small-variant list's page (the
+  // family small-variant page or the monogenic NIPT page); without one, the structural-variant
+  // page.
   const backDest = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    const origin = params.get('origin');
-    const suffix = raw(backSearch ? `?${backSearch}` : '');
-    if (origin === 'small') {
-      return routePath`/families/${familyId}/small-variants${suffix}`;
-    }
-    return routePath`/families/${familyId}/structural-variants${suffix}`;
+    const origin = new URLSearchParams(location.search).get('origin');
+    const list = isSmallVariantListPage(origin) ? origin : 'structural-variants';
+    return routePath`/families/${familyId}/${list}${raw(backSearch ? `?${backSearch}` : '')}`;
   }, [backSearch, familyId, location.search]);
 
   const genomeViewHref = useMemo(

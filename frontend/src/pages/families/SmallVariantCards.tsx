@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import InfoTip from '../../components/InfoTip';
 import ModalDialog from '../../components/ModalDialog';
 import api from '../../lib/api';
 import type { GeneProfileOut, GeneTranscriptOut } from '../../lib/apiSchema.generated';
@@ -20,12 +19,11 @@ import {
   buildSmallVariantExternalLinks,
   buildSmallVariantGeneInfoHref,
   buildSmallVariantNavigation,
+  type SmallVariantListPage,
   buildSvSecondHitHref,
   cardReviewTagKeys,
   formatFrequency,
   formatCompoundHetPhaseStatus,
-  GENOMIC_CHANGE_NOTE,
-  VEP_HGVSG_NOTE,
   formatGenomicChange,
   formatLocus,
   formatPredictionScore,
@@ -46,7 +44,7 @@ import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeRow, type Genotyp
 import { FindingLinks } from './FindingCard';
 import ReviewAnnotations from './ReviewAnnotations';
 import ExcludedCardBar, { useUnfoldedExcludedCards } from './ExcludedCardBar';
-import CardCollapseToggle, { keepCardHeadingInView, useCollapsedCards } from './CardCollapseToggle';
+import CardCollapseToggle, { useCollapsedCards } from './CardCollapseToggle';
 import SvSecondHitBadge from './SvSecondHitBadge';
 import VariantPriorityBlock from './VariantPriorityBlock';
 import NiptClassificationBlock from './NiptClassificationBlock';
@@ -693,6 +691,8 @@ export interface SmallVariantCardListProps {
   // The NIPT list's samples: a NIPT variant's genotypes show the plasma's and the father's
   // reads as the analysis read them, without the fetus (niptGenotypeEntries).
   niptTrio?: NiptTrio | null;
+  // The page the list is on, where a card's IGV and chromosome-view links lead back to.
+  listPage?: SmallVariantListPage;
 }
 
 /**
@@ -793,6 +793,7 @@ export function SmallVariantCard({
   onToggleReviewTag,
   rankedBy = null,
   niptTrio = null,
+  listPage,
 }: SmallVariantCardProps) {
   const key = cardKey ?? variant._id;
   const { locus, igvHref, viewHref } = buildSmallVariantNavigation({
@@ -800,6 +801,7 @@ export function SmallVariantCard({
     familyId,
     locationSearch,
     projectId,
+    listPage,
   });
   const geneInfoHref = buildSmallVariantGeneInfoHref(variant, familyId, projectId);
   const externalLinks = buildSmallVariantExternalLinks({
@@ -1115,17 +1117,9 @@ export function SmallVariantCard({
               />
               <dl className="variant-card-mini-dl">
                 <div>
-                  {/* VEP's HGVSg where the annotation has it; else derived from the
-                      VCF record, which the label's note says is not normalised. */}
-                  <dt>
-                    <InfoTip
-                      staticChild
-                      label={variant.hgvsg ? VEP_HGVSG_NOTE : GENOMIC_CHANGE_NOTE}
-                      className="variant-card-term"
-                    >
-                      HGVS.g
-                    </InfoTip>
-                  </dt>
+                  {/* VEP's HGVSg where the annotation has it; else derived from the VCF record
+                      (smallVariantResultUtils.formatGenomicChange). */}
+                  <dt>HGVS.g</dt>
                   <dd>
                     {variant.hgvsg || genomicChange || '—'}
                     {variant.cytoband ? (
@@ -1318,18 +1312,6 @@ export function SmallVariantCard({
                 onClick={() => onAcmgClassify(variant)}
               >
                 ACMG classify
-              </button>
-              {/* Done with this card: it folds to its heading, and the next one is up. */}
-              <button
-                type="button"
-                className="variant-review-link"
-                onClick={(event) => {
-                  const card = event.currentTarget.closest('article');
-                  toggleFold();
-                  keepCardHeadingInView(card);
-                }}
-              >
-                Collapse
               </button>
             </div>
             {/* The links every finding card has, in the same order (FindingLinks). */}

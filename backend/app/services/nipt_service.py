@@ -144,13 +144,11 @@ from .analysis_gene_panel import (
     set_analysis_gene_panel,
 )
 from .nipt_diagnostic_filters import (
-    CohortSide,
     DiagnosticAnnotation,
     NiptDiagnosticCriteria,
     clinvar_override,
     clinvar_strictly_pathogenic,
     dominant_failures,
-    is_cohort_common,
     is_repeat_context_indel,
     recessive_failures,
 )
@@ -168,7 +166,6 @@ from .nipt_triage import (
     repeat_units,
     triage_de_novo,
 )
-from .variant_prioritization import clinvar_may_assert_pathogenic
 from .clinvar_coga import (
     ClinvarCogaRead,
     attach_clinvar_coga,
@@ -652,13 +649,14 @@ def triage_annotation(record: SmallVariantRecord, clinvar_coga: ClinvarCogaOut |
     """What the de novo triage reads of a record's annotation: its most severe impact,
     its highest SpliceAI delta score and population frequency (the parser keeps all but
     ``gnomad_af`` under ``population_frequencies``; VEP MAX_AF is ``gnomad_popmax_af``),
-    whether it is known (an rsID), and whether a ClinVar record may assert it pathogenic,
-    read in CoGA's release (``clinvar_read``; ``clinvar_coga`` the value of its ALT)."""
+    whether it is known (an rsID), and whether ClinVar calls it pathogenic or likely pathogenic
+    with no benign or conflicting assertion (``clinvar_strictly_pathogenic``), read in CoGA's
+    release (``clinvar_read``; ``clinvar_coga`` the value of its ALT)."""
     impact: str | None = None
     spliceai: float | None = None
     population_af: float | None = None
     known = bool(record.rsid)
-    clinvar_pathogenic = clinvar_may_assert_pathogenic(clinvar_read(clinvar_coga))
+    clinvar_pathogenic = clinvar_strictly_pathogenic(clinvar_read(clinvar_coga))
     for annotation in record.annotations or []:
         value = str(annotation.get("impact") or "").upper()
         if value in _IMPACT_RANK and (impact is None or _IMPACT_RANK[value] > _IMPACT_RANK[impact]):
@@ -684,10 +682,11 @@ def triage_annotation(record: SmallVariantRecord, clinvar_coga: ClinvarCogaOut |
 
 
 # The artifact list's protections (nipt_artifact_pg): an allele common in the population
-# or with a ClinVar record that may assert it pathogenic is never an artefact. They are
-# checked on the assembly's annotation when an allele is listed, but an allele no family
-# carried then went unchecked, and an annotation can change: each family's analysis checks
-# its listed alleles again with its own annotation.
+# or that ClinVar calls pathogenic or likely pathogenic (``clinvar_strictly_pathogenic``: never
+# a conflicting record) is never an artefact. They are checked on the assembly's annotation
+# when an allele is listed, but an allele no family carried then went unchecked, and an
+# annotation can change: each family's analysis checks its listed alleles again with its own
+# annotation.
 ARTIFACT_PROTECTION_COMMON_AF = 0.05
 ARTIFACT_LIST_PROTECTED_FLAG = "artifact_list_protected"
 # A listed allele the family's father carries is his allele, not an artefact, when the
@@ -1683,8 +1682,8 @@ async def _serve_variant_outs(
 def hidden_as_recurrent(item: NiptClassifiedVariant, max_unexplained: int) -> bool:
     """Whether the recurrence filter leaves ``item`` out: an unexplained low-VAF call in
     more than ``max_unexplained`` other cfDNA samples of the assay, and nothing protects it
-    (``artifact_protection``: a ClinVar record that may call it pathogenic, such as a de
-    novo hotspot, or a common allele)."""
+    (``artifact_protection``: ClinVar calls it (likely) pathogenic, such as a de novo hotspot,
+    or it is a common allele)."""
     recurrence = item.recurrence
     if recurrence is None:
         raise RuntimeError("NIPT variant was filtered on recurrence before its count")
@@ -1766,7 +1765,6 @@ async def get_family_nipt_variants(
     review_tags: list[str] | None = None,
     exclude_review_tags: list[str] | None = None,
     max_unexplained_recurrence: int | None = None,
-    exclude_cohort_common: bool = False,
     panel_search: str = "nipt_variants",
     analysis: str | None = None,
 ) -> NiptVariantsResult:
@@ -1793,10 +1791,10 @@ async def get_family_nipt_variants(
     (``NiptRecurrence``). ``max_unexplained_recurrence`` leaves out, after the view and the
     categories, the variants that are an unexplained low-VAF call in more of them
     (``hidden_as_recurrent``), as recurrent artefacts; in the recessive view, the genes with no
-    other carrier variant. ``exclude_cohort_common`` leaves out, before the view, the alleles the
-    locked criteria read as an unannotated common allele (``_cohort_common``), so that the
-    recessive view pairs none of them; one that is common only by the cohort count of a father's
-    allele stays, and is never counted as the father's.
+    other carrier variant. The other families of the ``nipt`` callset that carry an allele are
+    the search's own callset recurrence filter (``max_callset_families``, in the SQL of step 2);
+    the report's cohort rule (``nipt_diagnostic_filters.is_cohort_common``) is the locked
+    criteria's alone, which ``get_family_nipt_diagnostic_candidates`` applies.
 
     ``page_size`` None gives every classified variant of the search, as the CSV export
     writes them; ``panel_search`` names the search on the family's audit trail when it
@@ -1900,15 +1898,13 @@ async def get_family_nipt_variants(
     classified = await family.classify(records, trio, qc, min_confidence=min_confidence)
 
     recurrence_scope = await _recurrence_scope(session, context, assay_key, qc)
-    common = await _cohort_common(classified, recurrence_scope) if exclude_cohort_common else _CohortCommon()
-    classified = [item for item in classified if item.record.variant_id not in common.plasma]
     gene_total: int | None = None
     variant_total: int | None = None
     if inheritance == RECESSIVE_AT_RISK:
         # The pairing reads every carrier variant of the search, as the report and the signed
         # record pair them; the categories and the recurrence filter choose the genes listed,
         # each with every carrier variant of its own. A page holds genes.
-        genes = _recessive_view(classified, qc, not_paternal=common.father)
+        genes = _recessive_view(classified, qc)
         carriers = [item for gene in genes for item in gene.variants]
         shown = {
             item.record.variant_id
@@ -1949,41 +1945,6 @@ async def get_family_nipt_variants(
         not_classified=not_classified,
         clinvar_coga_release=family.inputs.clinvar_coga.release,
     )
-
-
-@dataclass(frozen=True, slots=True)
-class _CohortCommon:
-    """The variants the locked criteria read as an unannotated common allele (a paralogue, a
-    repeat-length allele, an MNV gnomAD lists as its SNVs), by variant id: read off the plasma
-    (``plasma``: left out of every view) and as the father's allele of the recessive pairing
-    (``father``: never counted as the father's). ``father`` holds ``plasma``."""
-
-    plasma: frozenset[str] = frozenset()
-    father: frozenset[str] = frozenset()
-
-
-async def _cohort_common(items: list[NiptClassifiedVariant], scope: _RecurrenceScope) -> _CohortCommon:
-    """Of ``items``, those the locked criteria read as an unannotated common allele
-    (``nipt_diagnostic_filters.is_cohort_common``: no population frequency, recurring in
-    ``cohort_common_min_samples`` families of the assay or more, counted as the R validation
-    counts them, ``cohort_count``), unless ClinVar calls them pathogenic (``clinvar_override``),
-    as the report's recessive pairing reads them."""
-    criteria = NiptDiagnosticCriteria()
-    unannotated = [
-        item for item in items if triage_annotation(item.record, item.clinvar_coga).max_population_af is None
-    ]
-    await _attach_recurrence(unannotated, scope)
-    annotations = {item.record.variant_id: diagnostic_annotation(item) for item in unannotated}
-    protected = {variant_id for variant_id, annotation in annotations.items() if clinvar_override(annotation, criteria)}
-
-    def common(side: CohortSide) -> frozenset[str]:
-        return frozenset(
-            variant_id
-            for variant_id, annotation in annotations.items()
-            if variant_id not in protected and is_cohort_common(annotation, criteria, side)
-        )
-
-    return _CohortCommon(plasma=common("plasma"), father=common("father"))
 
 
 async def _shown(

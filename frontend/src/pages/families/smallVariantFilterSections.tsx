@@ -585,6 +585,7 @@ export const DEFAULT_OPEN_SECTIONS = {
   annotations: false,
   inSilico: false,
   frequency: false,
+  recurrence: false,
   callQuality: false,
   locations: false,
   exclude: false,
@@ -615,6 +616,11 @@ export interface FilterSectionForm
   ) => (event: SyntheticEvent<HTMLDetailsElement>) => void;
   summarizeSection: (count: number, emptyLabel: string) => string;
   offers: (key: keyof SmallFilterState) => boolean;
+  /**
+   * The monogenic NIPT page: the callset recurrence filter sits in its Recurrence section with
+   * the plasma calls' recurrence, not under Frequency as on the family small-variant page.
+   */
+  nipt: boolean;
   handleDraftFieldChange: (
     event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
   ) => void;
@@ -648,7 +654,7 @@ export const SECTION_FILTER_COUNTS: Record<
   (
     form: Pick<
       FilterSectionForm,
-      'draftFilters' | 'activeGenotypeMemberCount' | 'activeQualityMemberCount' | 'offers'
+      'draftFilters' | 'activeGenotypeMemberCount' | 'activeQualityMemberCount' | 'offers' | 'nipt'
     >,
   ) => number
 > = {
@@ -659,7 +665,7 @@ export const SECTION_FILTER_COUNTS: Record<
     (draftFilters.expanded_carrier_screening === 'true' ? 1 : 0) +
     countNonEmpty(draftFilters.inheritance, draftFilters.type, draftFilters.source, draftFilters.ps),
   // The NIPT categories and everything else that row sets: the inheritance view and its
-  // options, the minimum confidence and the recurrence limit.
+  // options and the minimum confidence.
   categories: ({ draftFilters }) =>
     parseCommaSeparatedValues(draftFilters.category).length +
     countNonEmpty(
@@ -667,8 +673,6 @@ export const SECTION_FILTER_COUNTS: Record<
       draftFilters.de_novo_priority,
       draftFilters.include_not_inherited,
       draftFilters.min_confidence,
-      draftFilters.max_unexplained_recurrence,
-      draftFilters.exclude_cohort_common,
     ),
   pathogenicity: ({ draftFilters }) =>
     parseCommaSeparatedValues(draftFilters.clinvar).length,
@@ -694,7 +698,7 @@ export const SECTION_FILTER_COUNTS: Record<
       draftFilters.sift,
       draftFilters.polyphen,
     ),
-  frequency: ({ draftFilters, offers }) =>
+  frequency: ({ draftFilters, offers, nipt }) =>
     countNonEmpty(
       draftFilters.max_gnomad_af,
       draftFilters.max_gnomad_exomes_af,
@@ -704,7 +708,11 @@ export const SECTION_FILTER_COUNTS: Record<
       draftFilters.max_gnomad_ac,
       draftFilters.max_gnomad_hom_count,
       draftFilters.max_gnomad_hemi_count,
-    ) + (offers('max_callset_families') ? countNonEmpty(draftFilters.max_callset_families) : 0),
+    ) + (offers('max_callset_families') && !nipt ? countNonEmpty(draftFilters.max_callset_families) : 0),
+  // The NIPT page's recurrence filters: the families of the callset that carry the allele and
+  // the plasmas it is an unexplained low-VAF call in.
+  recurrence: ({ draftFilters }) =>
+    countNonEmpty(draftFilters.max_callset_families, draftFilters.max_unexplained_recurrence),
   callQuality: ({ draftFilters, activeQualityMemberCount }) =>
     activeQualityMemberCount + (draftFilters.pass_only === 'true' ? 1 : 0),
   locations: ({ draftFilters }) =>
@@ -1178,8 +1186,57 @@ export const NiptCategoriesFilterSection = ({ form }: { form: FilterSectionForm 
             placeholder="0.00"
           />
         </label>
+      </div>
+    </FilterSection>
+  );
+};
+
+/**
+ * The NIPT page's one place for recurrence in CoGA: what the assay's artifact list already
+ * removed, and the two filters that leave out an allele other pregnancies carry. The family
+ * small-variant page has the callset filter under Frequency; here it sits beside the plasma
+ * calls' recurrence, which only this list counts.
+ */
+export const NiptRecurrenceFilterSection = ({ form }: { form: FilterSectionForm }) => {
+  const { draftFilters, handleDraftFieldChange, handleSectionToggle, openSections, summarizeSection } = form;
+  return (
+    <FilterSection
+      title="Recurrence in the assay"
+      open={openSections.recurrence}
+      onToggle={handleSectionToggle('recurrence')}
+      active={SECTION_FILTER_COUNTS.recurrence(form) > 0}
+      meta={summarizeSection(SECTION_FILTER_COUNTS.recurrence(form), 'Off')}
+    >
+      <div className="variant-filter-dropdown-content">
+        <p className="table-subtle">
+          The assay&apos;s artifact list is applied before any filter: its alleles are out of this analysis (the
+          header&apos;s <em>Artifact-filtered</em> count) unless ClinVar calls one (likely) pathogenic, it is common in
+          the population, or this family&apos;s father carries it. The two filters below narrow the list further,
+          and both keep an allele ClinVar calls (likely) pathogenic.
+        </p>
         <label className="analysis-field-label">
-          Hide recurrent low-VAF calls: unexplained in more than … other cfDNA samples
+          Leave out an allele that more than … other NIPT families carry
+          <input
+            type="number"
+            name="max_callset_families"
+            aria-label="Max other families (callset)"
+            inputMode="numeric"
+            min={0}
+            step={1}
+            value={draftFilters.max_callset_families}
+            onChange={handleDraftFieldChange}
+            placeholder="off"
+          />
+        </label>
+        <p className="table-subtle">
+          A family carries the allele when its plasma or its father has a call of it, whatever the allele fraction:
+          an allele many pregnancies carry is a polymorphism or an artefact of the assay (an MNV gnomAD lists as its
+          SNVs, a homopolymer or repeat-length indel, a paralogue), not a rare one. Every monogenic NIPT family counts,
+          in every project; this family does not. The <em>Recessive (both parents carrier)</em> preset sets 1: an
+          allele 3 pregnancies carry is left out.
+        </p>
+        <label className="analysis-field-label">
+          Leave out an allele that is an unexplained low-VAF call in more than … other plasmas
           <input
             type="number"
             name="max_unexplained_recurrence"
@@ -1192,23 +1249,10 @@ export const NiptCategoriesFilterSection = ({ form }: { form: FilterSectionForm 
           />
         </label>
         <p className="table-subtle">
-          A call below 25% that no parent of its family explains, in another cfDNA sample of this assay (every
-          project), is the mark of a recurrent artefact. An allele ClinVar may call pathogenic, or a common one, stays
-          listed.
-        </p>
-        <label className="analysis-checkbox">
-          <input
-            type="checkbox"
-            checked={draftFilters.exclude_cohort_common === 'true'}
-            onChange={(event) => setDraftFilterValue('exclude_cohort_common', event.target.checked ? 'true' : '')}
-          />
-          <span>Leave out alleles without a population frequency that 3 or more families of this assay carry</span>
-        </label>
-        <p className="table-subtle">
-          The report&apos;s rule: such an allele is an unannotated common one (a paralogue, a repeat-length allele, an
-          MNV gnomAD lists as its SNVs), not a rare one. An allele read off the plasma counts the plasmas that show it;
-          the father&apos;s allele, those or the fathers that carry it, whichever are more. An allele ClinVar calls
-          pathogenic stays listed.
+          Narrower: only a call below 25% that no parent of its family explains counts, the mark of a recurrent
+          artefact in the fetal window. A maternal call or an allele that family&apos;s father carries never counts,
+          however many plasmas hold it. Each card&apos;s <em>Other cfDNA samples</em> shows this count; it is also how
+          to find candidates for the artifact list.
         </p>
       </div>
     </FilterSection>
@@ -1656,6 +1700,7 @@ export const FrequencyFilterSection = ({ form }: { form: FilterSectionForm }) =>
     draftFilters,
     handleDraftFieldChange,
     handleSectionToggle,
+    nipt,
     offers,
     openSections,
     setDraftFilterValue,
@@ -1790,7 +1835,7 @@ export const FrequencyFilterSection = ({ form }: { form: FilterSectionForm }) =>
               </label>
             </div>
           </div>
-          {offers('max_callset_families') ? (
+          {offers('max_callset_families') && !nipt ? (
             <div className="variant-frequency-column">
               <ColumnTitle
                 label="CoGA callset"

@@ -606,12 +606,14 @@ describe('FamilyDetailPage', () => {
     expect(asked).toContainEqual(expect.stringMatching(/structural-variants\?count_only=true.*analysis=conventional_nipt%3AZW2/));
     expect(asked).toContainEqual(expect.stringMatching(/small-variants\?count_only=true.*analysis=monogenic_nipt%3AZW1/));
 
-    // The analyses' links keep the analysis read, where the page they open reads one.
+    // The analyses' links keep the analysis read, where the page they open reads one. A
+    // monogenic NIPT family's calls are read on the NIPT page: no Small variants link.
     await waitForVariantWorkspaceReady();
     const analyses = screen.getByRole('navigation', { name: 'Variant analyses' });
-    expect(within(analyses).getByRole('link', { name: 'Small variants' })).toHaveAttribute(
+    expect(within(analyses).queryByRole('link', { name: 'Small variants' })).not.toBeInTheDocument();
+    expect(within(analyses).getByRole('link', { name: 'Monogenic NIPT' })).toHaveAttribute(
       'href',
-      '/families/F1/small-variants?project_id=p1&analysis=monogenic_nipt%3AZW1',
+      '/families/F1/nipt?analysis=monogenic_nipt%3AZW1',
     );
     expect(within(analyses).getByRole('link', { name: 'Variant summary' })).toHaveAttribute(
       'href',

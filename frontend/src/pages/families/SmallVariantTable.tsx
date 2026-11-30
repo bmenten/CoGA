@@ -12,6 +12,7 @@ import {
 import {
   buildSmallVariantGeneInfoHref,
   buildSmallVariantNavigation,
+  type SmallVariantListPage,
   buildSvSecondHitHref,
   formatCompoundHetPhaseStatus,
   getClinvarHighlightTone,
@@ -46,6 +47,8 @@ interface SmallVariantTableProps {
   // The NIPT list's samples: a NIPT variant's genotypes give the plasma's allele fraction and
   // the father's genotype class, without the fetus (niptCompactGenotypes).
   niptTrio?: NiptTrio | null;
+  // The page the list is on, where a row's IGV and chromosome-view links lead back to.
+  listPage?: SmallVariantListPage;
 }
 
 const MAX_ALLELE_DISPLAY_LENGTH = 48;
@@ -82,6 +85,7 @@ export default function SmallVariantTable({
   onToggleReviewTag,
   rankedBy = null,
   niptTrio = null,
+  listPage,
 }: SmallVariantTableProps) {
   // A reader in the family's projects sees the review but cannot change it.
   const readOnly = useFamilyReadOnly();
@@ -168,6 +172,7 @@ export default function SmallVariantTable({
               familyId,
               locationSearch,
               projectId,
+              listPage,
             });
             const geneInfoHref = buildSmallVariantGeneInfoHref(variant, familyId, projectId);
             const compactGenotypes =
