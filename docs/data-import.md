@@ -1573,6 +1573,33 @@ file in that folder (a `<sample>_phased.bam` beside it). For the family callset 
 `source_format: deepvariant`, the caller its header names, and `exclude_filters`, as for the
 long-read per-sample callsets (below).
 
+A trio on nf-cmgg/lrsvar (ONT) has no family callset: each sample has its own, as a couple's
+([Per-sample callsets of a long-read couple](#per-sample-callsets-of-a-long-read-couple)), and a
+folder of its own in each dataset:
+
+```text
+FAM001/
+  coga-package.json, pedigree.ped
+  bams/PROBAND/PROBAND.cram (+ .crai)                     and MOTHER's, FATHER1's
+  snv/PROBAND/annotation/PROBAND_annot.vcf.gz (+ .tbi)    Clair3, phased with longphase, VEP-annotated
+  sv/PROBAND/needlr/PROBAND_sv_phased.needLR.4.0.vcf.gz   the proband's, with the parents' genotypes
+  repeats/PROBAND/PROBAND_tr.vcf.gz, paraphase/PROBAND/PROBAND.paraphase.json
+  mito/snv/PROBAND/PROBAND.vcf.gz (+ .tbi)                mitorsaw's chrM calls
+  mito/annotation/PROBAND/PROBAND_annot.txt               their mutserve annotation
+  wisecondorx/PROBAND/PROBAND_{bins,segments}.bed
+  qc/report/PROBAND/PROBAND_FAM001_qc_report.html         the pipeline's QC report of the sample
+  qc/nanoplot/PROBAND/…, qc/depth/PROBAND/PROBAND.mosdepth.summary.txt
+  pipeline_info/software_versions.yaml, params_*.json, execution_{report,trace}_*
+```
+
+- Discover links the pipeline's own QC report of a sample
+  (`qc/report/<sample>/<sample>_<family>_qc_report.html`) before a MultiQC or NanoPlot report.
+- mitorsaw writes one allele per mitochondrial haplotype it found (`1|1|1|1`, `0|0|1|0`). The
+  filters read a call whose alleles are all the variant's as homozygous and any other as
+  heterozygous; the mtDNA workspace reads the heteroplasmy from the call's `VAF`, so a call such as
+  `1|1|1` at a VAF of 0.90 is homozygous to the filters and heteroplasmic in the workspace.
+- The run's methylation, Exomiser and joint Sniffles2 output are not read.
+
 A family on conventional short-read WGS (Illumina, analysis `short_read_wgs`, SR-WGS) has its PED,
 its joint callset (GATK HaplotypeCaller per sample, joint-genotyped with GenotypeGVCFs) twice at
 the top of the folder, and a folder per sample for its alignment:

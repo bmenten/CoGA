@@ -1085,6 +1085,44 @@ def test_alignments_are_found_in_a_folder_per_sample(tmp_path: Path) -> None:
     assert "FATHER1" not in item.samples
 
 
+def test_the_pipelines_own_qc_report_of_a_sample_is_linked_before_nanoplots(tmp_path: Path) -> None:
+    for sample in TRIO:
+        _touch(tmp_path / f"qc/nanoplot/{sample}/{sample}NanoPlot-report.html")
+    # nf-cmgg/lrsvar's own report of each sample, named after the sample and the family;
+    # the father's is missing.
+    for sample in ("PROBAND", "MOTHER"):
+        _touch(tmp_path / f"qc/report/{sample}/{sample}_{TRIO_FAMILY}_qc_report.html")
+
+    payload, _availability = _trio_payload(tmp_path)
+
+    reports = {sample: entry["report"] for sample, entry in payload["datasets"]["qc"]["per_sample"].items()}
+    assert reports == {
+        "PROBAND": f"qc/report/PROBAND/PROBAND_{TRIO_FAMILY}_qc_report.html",
+        "MOTHER": f"qc/report/MOTHER/MOTHER_{TRIO_FAMILY}_qc_report.html",
+        "FATHER1": "qc/nanoplot/FATHER1/FATHER1NanoPlot-report.html",
+    }
+
+
+def test_the_chrm_calls_of_a_sample_and_their_annotation_are_found_under_mito_snv(tmp_path: Path) -> None:
+    # nf-cmgg/lrsvar: mitorsaw's calls under mito/snv/<sample>/, the mutserve annotation
+    # named <sample>_annot.txt.
+    for sample in TRIO:
+        _touch(tmp_path / f"mito/snv/{sample}/{sample}.vcf.gz")
+        _touch(tmp_path / f"mito/snv/{sample}/{sample}.vcf.gz.tbi")
+        _touch(tmp_path / f"mito/annotation/{sample}/{sample}_annot.txt")
+
+    payload, _availability = _trio_payload(tmp_path)
+
+    assert payload["datasets"]["mito"]["per_sample"] == {
+        sample: {
+            "vcf": f"mito/snv/{sample}/{sample}.vcf.gz",
+            "index": f"mito/snv/{sample}/{sample}.vcf.gz.tbi",
+            "annotation_tsv": f"mito/annotation/{sample}/{sample}_annot.txt",
+        }
+        for sample in TRIO
+    }
+
+
 def test_a_family_vcf_of_deepvariant_calls_is_named_by_its_caller_without_its_non_variant_records(
     tmp_path: Path,
 ) -> None:
