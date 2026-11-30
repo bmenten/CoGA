@@ -160,7 +160,7 @@
 - **Surgical Updates:** When fixing bugs, prioritize small, targeted changes and adding a corresponding test case.
 - **Mandatory `/thermo-nuclear-code-quality-review`**
 Before executing `git commit`, pushing code, or opening a PR:
-- Execute the `thermo-nuclear-code-quality-review` skill (.agents/thermo-nuclear-code-quality-review).
+- Execute the `thermo-nuclear-code-quality-review` skill (`.agents/skills/thermo-nuclear-code-quality-review/SKILL.md`, which Claude Code loads through `.claude/skills/`).
 - Conduct an extremely rigorous, uncompromising review of staged changes against the baseline standards:
   1. **Structural Simplification ("Code Judo")**: Actively seek structural reframings that delete branches, helpers, and layers altogether while preserving behavior. Prefer solutions that make the code feel inevitable.
   2. **1,000-Line File Boundary**: Never push a file from under 1,000 lines to over 1,000 lines without decomposing into subcomponents, helpers, or modules first.

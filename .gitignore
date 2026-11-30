@@ -8,8 +8,10 @@ Thumbs.db
 .env.*
 !.env.example
 
-# Claude Code session state and worktrees
-.claude/
+# Claude Code's local state (settings.local.json, the desktop app's worktrees), but not the
+# project skills it loads from .claude/skills/, which link to .agents/skills/.
+.claude/*
+!.claude/skills/
 
 # Python
 __pycache__/
