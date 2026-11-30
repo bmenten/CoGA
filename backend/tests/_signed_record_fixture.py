@@ -1231,6 +1231,105 @@ def quiet_body(*, family_id: str = "FAM001", epoch_ns: float | None = None, **ov
     return body
 
 
+def sex_check(sample_id: str, **overrides: Any) -> dict[str, Any]:
+    """A Sample-QC sex check (``sample_integrity_qc.SexCheck``), passed unless overridden."""
+    return {
+        "sample_id": sample_id,
+        "recorded_sex": "female",
+        "inferred_sex": "female",
+        "x_het_rate": None,
+        "x_sites": 0,
+        "status": "pass",
+        "message": "",
+        **overrides,
+    }
+
+
+def relatedness_check(sample_a: str, sample_b: str, **overrides: Any) -> dict[str, Any]:
+    return {
+        "sample_a": sample_a,
+        "sample_b": sample_b,
+        "expected_relationship": "parent-child",
+        "inferred_relationship": "parent-child",
+        "kinship": 0.25,
+        "ibs0_rate": 0.0,
+        "informative_sites": 1000,
+        "status": "pass",
+        "message": "",
+        **overrides,
+    }
+
+
+def mendelian_check(child: str, parents: list[str], **overrides: Any) -> dict[str, Any]:
+    return {
+        "child": child,
+        "parents": list(parents),
+        "informative_sites": 1000,
+        "mendel_errors": 0,
+        "mendel_rate": 0.0,
+        "status": "pass",
+        "message": "",
+        **overrides,
+    }
+
+
+def paternity_check(father: str, **overrides: Any) -> dict[str, Any]:
+    return {
+        "father": father,
+        "hom_alt_transmitted": 100,
+        "hom_alt_not_transmitted": 0,
+        "het_transmitted": 100,
+        "het_not_transmitted": 100,
+        "status": "pass",
+        "message": "",
+        **overrides,
+    }
+
+
+def fetal_sex_check(**overrides: Any) -> dict[str, Any]:
+    return {
+        "inferred_sex": "female",
+        "x_transmitted": 0,
+        "x_not_transmitted": 0,
+        "informative_sites": 0,
+        "status": "pass",
+        "message": "",
+        **overrides,
+    }
+
+
+def category_qc_check(**overrides: Any) -> dict[str, Any]:
+    return {
+        "denovo": 0,
+        "paternal_absent": 0,
+        "maternal_informative": 1000,
+        "maternal_inherited": 0,
+        "maternal_inherited_rate": 0.0,
+        "status": "pass",
+        "message": "",
+        **overrides,
+    }
+
+
+def sample_qc(**overrides: Any) -> dict[str, Any]:
+    """A Sample-QC report as the snapshot freezes it (``_canonical_sample_qc``): without a check
+    unless overridden."""
+    return {
+        **copy.deepcopy(SNAPSHOT_BODY["sample_qc"]),
+        # A WGS family's, unless overridden: a NIPT family without its cfDNA checks is a concern.
+        "application": "wgs",
+        "application_label": "WGS",
+        "sex_checks": [],
+        "relatedness_checks": [],
+        "mendelian_checks": [],
+        "paternity_check": None,
+        "fetal_sex_check": None,
+        "category_qc_check": None,
+        "notes": [],
+        **overrides,
+    }
+
+
 # --- Between the builders' models and the record's JSON -------------------------------------
 
 

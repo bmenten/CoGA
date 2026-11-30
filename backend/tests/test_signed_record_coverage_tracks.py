@@ -48,7 +48,7 @@ from backend.app.services.family_package_common import (
     ParsedPed,
 )
 from backend.tests._query_results import MappingRows as _Result
-from backend.tests._signed_record_fixture import json_of, quiet_body
+from backend.tests._signed_record_fixture import SIGNOUT_FIELDS, built, json_of, quiet_body
 from backend.app.schemas.signed_record import ReportSnapshotBody
 
 FAMILY = "FAM_COV"
@@ -376,7 +376,7 @@ def test_coverage_tracks_that_cannot_be_read_are_frozen_as_unavailable_and_named
     # A fixed sentence, never the error's text, which may quote what it read.
     assert sections["coverage_tracks"] == {"unavailable": "The coverage tracks could not be read."}
     assert "secret" not in str(sections)
-    assert srs.record_section_gaps(sections) == [
+    assert srs.record_section_gaps(built(ReportSnapshotBody, quiet_body(**sections))) == [
         {"section": "coverage_tracks", "item": "Coverage tracks", "reason": "The coverage tracks could not be read."}
     ]
 
@@ -406,7 +406,7 @@ class _LatestSignout:
 
     def __init__(self, snapshot: dict[str, Any]) -> None:
         # Stored the way sign_out_report stores it: JSON-encoded, read back from JSONB.
-        self.row = {"version": 3, "content_hash": "h" * 64, "snapshot": json.loads(json.dumps(snapshot))}
+        self.row = {"version": 3, "content_hash": "h" * 64, "snapshot": json.loads(json.dumps({**SIGNOUT_FIELDS, **snapshot}))}
 
     async def execute(self, *args: Any, **kwargs: Any) -> _Result:
         return _Result([self.row])
@@ -477,14 +477,6 @@ def test_the_check_names_coverage_tracks_that_changed_since_sign_out(monkeypatch
     assert out["matches"] is False
     assert out["changed_sections"] == ["coverage_tracks"]
 
-
-def test_a_record_without_the_section_reads_as_changed(monkeypatch) -> None:
-    # Every record holds the section: one without it does not hold what the family's data
-    # holds now, and the check compares the section whole.
-    signed = _body(_SIGNED_TRACKS)
-    signed.pop("coverage_tracks")
-    out = _check(monkeypatch, signed=signed, current=_body(_SIGNED_TRACKS))
-    assert (out["matches"], out["changed_sections"]) == (False, ["coverage_tracks"])
 
 
 def test_coverage_tracks_not_captured_at_sign_out_are_named_by_the_check(monkeypatch) -> None:

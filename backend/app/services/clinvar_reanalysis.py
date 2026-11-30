@@ -41,8 +41,12 @@ from .analysis_scope import AnalysisScope
 from .classification_drift_service import clinvar_coga_move
 from .clinvar_coga import Locus, clinvar_coga_read, clinvar_coga_values, locus_of_variant_id
 from .family_analysis_types import family_analyses
+from ..schemas.signed_record import (
+    SnapshotClassificationDrift,
+    SnapshotReportedVariant,
+    SnapshotSmallVariantEvidence,
+)
 from .report_code import report_code
-from .report_signout_service import CLASS_SHOWN_KEY
 from .review_pg_utils import review_class_label
 
 @dataclass(frozen=True, slots=True)
@@ -56,12 +60,12 @@ class _Signed:
     signed_out_at: datetime
     report_code: str
     assembly: str | None
-    reported_variants: list[Mapping[str, Any]]
+    reported_variants: list[SnapshotReportedVariant]
     # Each variant's ClinVar (CoGA) at sign-out where the drift section names it: a
     # classification that had drifted or been noted then.
-    at_signout: Mapping[str, list[Mapping[str, Any]]]
+    at_signout: Mapping[str, list[ClinvarCogaOut]]
 
-    def seen(self, variant_id: str, frozen: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    def seen(self, variant_id: str, frozen: list[ClinvarCogaOut]) -> list[ClinvarCogaOut]:
         """A variant's ClinVar (CoGA) as this signed version saw it, its value ``frozen`` with
         the classification unless the drift section names another."""
         return self.at_signout.get(variant_id, frozen)
@@ -75,7 +79,7 @@ class _Frozen:
     variant_id: str
     reported: bool
     classification: str | None
-    clinvar_coga: list[Mapping[str, Any]]
+    clinvar_coga: list[ClinvarCogaOut]
 
 
 async def _require_project(session: AsyncSession, project_id: str, user: CurrentUser) -> str:
@@ -124,11 +128,12 @@ async def _latest_signed(session: AsyncSession, project: str) -> list[_Signed]:
                 signed_out_at=row["signed_out_at"],
                 report_code=code,
                 assembly=row["assembly"],
-                reported_variants=row["reported_variants"],
+                # The record's entries, as the signed record holds them.
+                reported_variants=[SnapshotReportedVariant.model_validate(entry) for entry in row["reported_variants"]],
                 at_signout={
-                    str(entry["variant_id"]): entry["clinvar_coga_to"]
-                    for entry in row["drifted"]
-                    if entry.get("clinvar_coga_to") is not None
+                    entry.variant_id: entry.clinvar_coga_to
+                    for entry in (SnapshotClassificationDrift.model_validate(item) for item in row["drifted"])
+                    if entry.clinvar_coga_to is not None
                 },
             )
         )
@@ -140,17 +145,15 @@ def _reported(signed: _Signed) -> list[_Frozen]:
     version saw it; a variant with no evidence frozen has none to compare, and is left out."""
     frozen: list[_Frozen] = []
     for entry in signed.reported_variants:
-        evidence = entry.get("evidence_snapshot")
-        if evidence is None:
+        if entry.evidence_snapshot is None:
             continue
-        variant_id = str(entry["variant_id"])
         frozen.append(
             _Frozen(
                 signed=signed,
-                variant_id=variant_id,
+                variant_id=entry.variant_id,
                 reported=True,
-                classification=entry.get(CLASS_SHOWN_KEY),
-                clinvar_coga=signed.seen(variant_id, evidence["clinvar_coga"]),
+                classification=entry.class_shown,
+                clinvar_coga=signed.seen(entry.variant_id, entry.evidence_snapshot.clinvar_coga),
             )
         )
     return frozen
@@ -186,15 +189,14 @@ async def _classified(session: AsyncSession, signed: Sequence[_Signed]) -> list[
         reviews = by_family.get(item.family_uuid, [])
         if not reviews:
             continue
-        reported = {str(entry["variant_id"]) for entry in item.reported_variants}
+        reported = {entry.variant_id for entry in item.reported_variants}
         scope = AnalysisScope(analysis=item.analysis, held=family_analyses(reviews[0]["metadata"]))
         for variant_id, review in sorted(effective_reviews(reviews, scope).items()):
-            snapshot = review["acmg_evidence_snapshot"]
-            if (
-                variant_id in reported
-                or snapshot is None
-                or datetime.fromisoformat(snapshot["captured_at"]) > item.signed_out_at
-            ):
+            if variant_id in reported or review["acmg_evidence_snapshot"] is None:
+                continue
+            # The evidence as the review froze it (small_variant_review_acmg).
+            evidence = SnapshotSmallVariantEvidence.model_validate(review["acmg_evidence_snapshot"])
+            if datetime.fromisoformat(evidence.captured_at) > item.signed_out_at:
                 continue
             frozen.append(
                 _Frozen(
@@ -202,7 +204,7 @@ async def _classified(session: AsyncSession, signed: Sequence[_Signed]) -> list[
                     variant_id=variant_id,
                     reported=False,
                     classification=review_class_label(review["classification"], review["tags"]),
-                    clinvar_coga=item.seen(variant_id, snapshot["clinvar_coga"]),
+                    clinvar_coga=item.seen(variant_id, evidence.clinvar_coga),
                 )
             )
     return frozen
@@ -228,8 +230,10 @@ async def clinvar_reanalysis_list(session: AsyncSession, *, project_id: str, use
             continue
         now = await clinvar_coga_values(read, [locus for _variant, locus in pairs])
         for (variant, _locus), values in zip(pairs, now):
+            # Compared as the drift check compares them: each ALT's value as JSON.
+            frozen_values = [value.model_dump(mode="json") for value in variant.clinvar_coga]
             current = [value.model_dump(mode="json") for value in values]
-            if clinvar_coga_move(variant.clinvar_coga, current) != "classification":
+            if clinvar_coga_move(frozen_values, current) != "classification":
                 continue
             items.append(
                 ClinvarReanalysisItemOut(
@@ -241,7 +245,7 @@ async def clinvar_reanalysis_list(session: AsyncSession, *, project_id: str, use
                     variant_id=variant.variant_id,
                     reported=variant.reported,
                     classification=variant.classification,
-                    clinvar_coga_frozen=[ClinvarCogaOut.model_validate(value) for value in variant.clinvar_coga],
+                    clinvar_coga_frozen=variant.clinvar_coga,
                     clinvar_coga_now=values,
                 )
             )

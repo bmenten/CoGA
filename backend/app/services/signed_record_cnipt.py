@@ -34,7 +34,7 @@ from __future__ import annotations
 import dataclasses
 import math
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +43,8 @@ from .cnipt_service import ccnv_plasma_rows, cnipt_pregnancy, family_cnipt_resul
 from .family_metadata_context import FamilyMetadataContext
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE, multiple_pregnancy_note, nipt_analysis_in_scope
 from .hash_chain import canonical_hash
+from ..schemas.cnipt import CniptBoundOut
+from ..schemas.signed_record import Unavailable
 from ..schemas.signed_record_nipt import (
     SnapshotCnipt,
     SnapshotCniptInputs,
@@ -143,17 +145,13 @@ _LABEL_PREFIX = "cNIPT: "
 _SUBJECT = "Conventional NIPT"
 
 
-def _provisional_labels(bounds: Any) -> list[str]:
-    if not isinstance(bounds, list):
-        return []
-    return [
-        str(bound.get("label") or bound.get("key")).removeprefix(_LABEL_PREFIX)
-        for bound in bounds
-        if isinstance(bound, Mapping) and bound.get("provisional")
-    ]
+def _provisional_labels(bounds: Sequence[CniptBoundOut]) -> list[str]:
+    return [(bound.label or bound.key).removeprefix(_LABEL_PREFIX) for bound in bounds if bound.provisional]
 
 
-def cnipt_signout_concerns(section: Any, *, of_cnipt: bool) -> list[tuple[str | None, str]]:
+def cnipt_signout_concerns(
+    section: SnapshotCnipt | Unavailable | None, *, of_cnipt: bool
+) -> list[tuple[str | None, str]]:
     """What in a record's ``cnipt`` section gates the sign-out, each as (what it is about, why):
     a plasma without a result, with its reasons, and a result that applied a provisional bound,
     which QA has not set, with those bounds. They gate it like a failed Sample QC check, under
@@ -162,22 +160,20 @@ def cnipt_signout_concerns(section: Any, *, of_cnipt: bool) -> list[tuple[str | 
     The record of a conventional NIPT (``of_cnipt``) is gated too when it froze no result: a
     section that could not be read, none, or one that holds no plasma. The analysis's result is
     what its sign-out closes. [] for the record of another analysis without the section."""
-    if not isinstance(section, Mapping) or section.get("unavailable"):
+    if section is None or isinstance(section, Unavailable):
         if not of_cnipt:
             return []
-        why = "could not be read" if isinstance(section, Mapping) else "were not read"
+        why = "could not be read" if isinstance(section, Unavailable) else "were not read"
         return [(_SUBJECT, f"The results {why}: the record holds no result of a maternal plasma.")]
     concerns: list[tuple[str | None, str]] = []
-    if of_cnipt and not any(isinstance(sample, Mapping) for sample in section.get("samples") or []):
+    if of_cnipt and not section.samples:
         concerns.append((_SUBJECT, "No maternal plasma of the analysis holds a ccnv result."))
-    for sample in section.get("samples") or []:
-        if not isinstance(sample, Mapping):
-            continue
-        subject = f"Sample {sample.get('sample_id')} (cNIPT maternal plasma)"
-        if sample.get("status") == "no_result":
-            reasons = [str(reason).rstrip(".") for reason in sample.get("no_result_reasons") or []]
+    for sample in section.samples:
+        subject = f"Sample {sample.sample_id} (cNIPT maternal plasma)"
+        if sample.status == "no_result":
+            reasons = [reason.rstrip(".") for reason in sample.no_result_reasons]
             concerns.append((subject, f"No result — {'; '.join(reasons) or 'no reason recorded'}."))
-        provisional = _provisional_labels(sample.get("bounds"))
+        provisional = _provisional_labels(sample.bounds)
         if provisional:
             concerns.append(
                 (

@@ -26,7 +26,8 @@ import pytest
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
-from backend.app.schemas.signed_record import SnapshotReportedVariant, Unavailable
+from backend.app.schemas.signed_record import SnapshotReportedVariant, SnapshotSampleQc, Unavailable
+from backend.app.schemas.signed_record_nipt import SnapshotNipt
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.signed_record_sections import RecordSections
 from backend.app.services import nipt_service
@@ -46,7 +47,7 @@ from backend.app.services.nipt_analysis import NIPT_MODEL_REFERENCE, NiptQuality
 from backend.app.services.nipt_quality_checks import nipt_quality_checks
 from backend.app.services.nipt_target_coverage import TargetCoverageRow
 from backend.app.services.sample_integrity_qc import evaluate_nipt_category_qc
-from backend.tests._signed_record_fixture import built, json_of, record_sections, reported_variant
+from backend.tests._signed_record_fixture import built, json_of, nipt_section, record_sections, reported_variant
 from backend.tests._clinvar_release_fakes import READ
 from backend.tests._nipt_service_fakes import (
     as_loaded,
@@ -922,7 +923,7 @@ async def test_a_failed_check_computed_from_the_data_is_frozen_with_its_verdict(
     section = await _section([])
     assert section["checks"]["plasma_sample"]["status"] == "fail"
     assert section["checks"]["fetal_sex"]["paternal_x"] == "female"
-    assert srn.nipt_signout_concerns(section) == [
+    assert _concerns(section) == [
         (
             f"Sample {PLASMA} (maternal plasma)",
             "Male DNA (chrY at the autosomal level, chrX low): this sample cannot be maternal plasma.",
@@ -932,7 +933,7 @@ async def test_a_failed_check_computed_from_the_data_is_frozen_with_its_verdict(
     _wire(monkeypatch, sites=[*_gene_sites(), *_paternal_x_sites()], gate_bounds=QA_GATE_BOUND)
     section = await _section([])
     assert (section["checks"]["fetal_sex"]["call"], section["checks"]["fetal_sex"]["status"]) == ("discordant", "fail")
-    assert [subject for subject, _message in srn.nipt_signout_concerns(section)] == ["NIPT fetal sex"]
+    assert [subject for subject, _message in _concerns(section)] == ["NIPT fetal sex"]
 
 
 # --- The family and its trio ------------------------------------------------------------
@@ -1023,27 +1024,34 @@ def _checked(
     ff: str = "pass",
     fetal_sex: str = "pass",
     plasma: str = "pass",
-    sample: str | None = PLASMA,
     panel: bool = True,
     gate: str = "pass",
     provisional: bool = False,
 ) -> dict:
-    return {
-        "samples": {"maternal_plasma": sample},
-        "diagnostic_panel": {"panel_id": _PANEL_ID, "name": "NIPT diagnostic", "version": 3} if panel else None,
-        "fetal_fraction": {"status": ff, "message": "Not estimated, from 2 category-7 sites (an estimate needs at least 5)."},
-        "checks": {
-            "expected_fetal_reads": {
-                "status": gate,
-                "message": "30 expected fetal reads, below 40: a fetal-specific allele may be missed.",
-                "expected_reads": 30.0,
-                "error_value": 40.0,
-                "provisional": provisional,
-            },
-            "fetal_sex": {"status": fetal_sex, "message": "The two signals disagree."},
-            "plasma_sample": {"status": plasma, "message": "Male DNA: this sample cannot be maternal plasma."},
-        },
-    }
+    """A section with the verdicts given, as the writer freezes it."""
+    section = nipt_section()
+    section["samples"]["maternal_plasma"] = PLASMA
+    section["diagnostic_panel"] = (
+        {**section["diagnostic_panel"], "panel_id": _PANEL_ID, "name": "NIPT diagnostic", "version": 3} if panel else None
+    )
+    section["fetal_fraction"].update(
+        status=ff, message="Not estimated, from 2 category-7 sites (an estimate needs at least 5)."
+    )
+    section["checks"]["expected_fetal_reads"].update(
+        status=gate,
+        message="30 expected fetal reads, below 40: a fetal-specific allele may be missed.",
+        expected_reads=30.0,
+        error_value=40.0,
+        provisional=provisional,
+    )
+    section["checks"]["fetal_sex"].update(status=fetal_sex, message="The two signals disagree.")
+    section["checks"]["plasma_sample"].update(status=plasma, message="Male DNA: this sample cannot be maternal plasma.")
+    return section
+
+
+def _concerns(section: dict | None) -> list[tuple[str | None, str]]:
+    """``nipt_signout_concerns`` over the section as the record holds it."""
+    return srn.nipt_signout_concerns(built(SnapshotNipt | Unavailable | None, section))
 
 
 @pytest.mark.asyncio
@@ -1067,7 +1075,7 @@ async def test_the_record_freezes_the_diagnostic_panel_and_its_targets_coverage(
     assert [gene["gene"] for gene in coverage["genes_below_fetal_read_depth"]] == ["GENEA"]
     assert coverage["below_fetal_read_depth"] == 1
     # Its panel set, the NIPT gates nothing.
-    assert srn.nipt_signout_concerns(section) == []
+    assert _concerns(section) == []
 
 
 @pytest.mark.asyncio
@@ -1077,13 +1085,13 @@ async def test_without_a_diagnostic_panel_the_record_says_so_and_the_sign_out_as
     _wire(monkeypatch, gate_bounds=QA_GATE_BOUND)
     section = await _section([], _Session(panel=False))
     assert (section["diagnostic_panel"], section["panel_target_coverage"]) == (None, None)
-    assert srn.nipt_signout_concerns(section) == [
+    assert _concerns(section) == [
         (
             "NIPT diagnostic panel",
             "no diagnostic gene panel is set: the analysis states no scope. Set one on the NIPT page.",
         )
     ]
-    assert srn.nipt_signout_concerns(_checked(panel=False)) == srn.nipt_signout_concerns(section)
+    assert _concerns(_checked(panel=False)) == _concerns(section)
 
 
 @pytest.mark.asyncio
@@ -1134,25 +1142,21 @@ async def test_the_qc_gate_is_frozen_with_the_bound_it_applied(monkeypatch: pyte
         )
     ).expected_fetal_reads
     assert (page.status, page.message) == (gate["status"], gate["message"])
-    assert srn.nipt_signout_concerns(section) == []
+    assert _concerns(section) == []
     # Too few reads for a stricter bound QA set: the check fails and the sign-out asks why.
     _wire(monkeypatch, gate_bounds={"mnipt.expected_fetal_reads": {"warn_value": None, "error_value": 500.0}})
     section = await _section([])
     gate = section["checks"]["expected_fetal_reads"]
     assert gate["status"] == "fail" and "Consider a redraw." in gate["message"]
-    assert srn.nipt_signout_concerns(section) == [("NIPT expected fetal reads", gate["message"])]
+    assert _concerns(section) == [("NIPT expected fetal reads", gate["message"])]
 
 
 def test_each_nipt_check_that_failed_gates_the_sign_out_naming_what_it_read() -> None:
-    assert srn.nipt_signout_concerns(_checked(ff="fail", fetal_sex="fail", plasma="fail", gate="fail")) == [
+    assert _concerns(_checked(ff="fail", fetal_sex="fail", plasma="fail", gate="fail")) == [
         ("NIPT fetal fraction", "Not estimated, from 2 category-7 sites (an estimate needs at least 5)."),
         ("NIPT expected fetal reads", "30 expected fetal reads, below 40: a fetal-specific allele may be missed."),
         ("NIPT fetal sex", "The two signals disagree."),
         (f"Sample {PLASMA} (maternal plasma)", "Male DNA: this sample cannot be maternal plasma."),
-    ]
-    # A plasma sample the record does not name.
-    assert srn.nipt_signout_concerns(_checked(plasma="fail", sample=None)) == [
-        ("NIPT maternal plasma sample", "Male DNA: this sample cannot be maternal plasma.")
     ]
 
 
@@ -1163,24 +1167,22 @@ def test_each_nipt_check_that_failed_gates_the_sign_out_naming_what_it_read() ->
         _checked(ff="warn", fetal_sex="warn", plasma="warn", gate="warn"),
         _checked(plasma="unknown"),
         None,
-        "not a section",
-        {"fetal_fraction": None, "checks": "garbled", "samples": None, "diagnostic_panel": {"panel_id": _PANEL_ID}},
     ],
 )
 def test_nipt_checks_that_did_not_fail_or_cannot_be_read_do_not_gate(section: Any) -> None:
-    assert srn.nipt_signout_concerns(section) == []
+    assert _concerns(section) == []
 
 
 def test_a_gate_on_a_provisional_bound_asks_why_until_qa_sets_it() -> None:
     # Passed, but on the provisional bound: the sign-out asks for a reason, as for the
     # conventional NIPT's provisional bounds; failed, the failure says so too.
-    assert srn.nipt_signout_concerns(_checked(provisional=True)) == [
+    assert _concerns(_checked(provisional=True)) == [
         (
             "NIPT expected fetal reads",
             "the QC gate rests on a provisional bound of 40 expected fetal reads, which QA has not set.",
         )
     ]
-    assert srn.nipt_signout_concerns(_checked(gate="fail", provisional=True)) == [
+    assert _concerns(_checked(gate="fail", provisional=True)) == [
         (
             "NIPT expected fetal reads",
             "30 expected fetal reads, below 40: a fetal-specific allele may be missed. "
@@ -1192,7 +1194,7 @@ def test_a_gate_on_a_provisional_bound_asks_why_until_qa_sets_it() -> None:
     untold["checks"]["expected_fetal_reads"].update(
         expected_reads=None, message="Not assessed: the plasma has no per-target coverage table."
     )
-    assert srn.nipt_signout_concerns(untold) == [
+    assert _concerns(untold) == [
         ("NIPT expected fetal reads", "Not assessed: the plasma has no per-target coverage table.")
     ]
 
@@ -1200,7 +1202,7 @@ def test_a_gate_on_a_provisional_bound_asks_why_until_qa_sets_it() -> None:
 def test_nipt_results_that_could_not_be_read_gate_the_sign_out() -> None:
     # A record without its NIPT results verifies none of its checks: a fetal fraction not
     # estimated or a failed QC gate would otherwise pass unseen.
-    assert srn.nipt_signout_concerns({"unavailable": "The NIPT results could not be read."}) == [
+    assert _concerns({"unavailable": "The NIPT results could not be read."}) == [
         (
             "NIPT results",
             "The NIPT results could not be read. The record holds no NIPT result, so none of its quality checks is "
@@ -1210,16 +1212,10 @@ def test_nipt_results_that_could_not_be_read_gate_the_sign_out() -> None:
 
 
 def test_a_failed_check_without_its_message_still_gives_a_reason() -> None:
-    bare = {
-        "fetal_fraction": {"status": "fail"},
-        "checks": {
-            "expected_fetal_reads": {"status": "fail"},
-            "fetal_sex": {"status": "fail"},
-            "plasma_sample": {"status": "fail"},
-        },
-        "diagnostic_panel": {"panel_id": _PANEL_ID},
-    }
-    assert [message for _subject, message in srn.nipt_signout_concerns(bare)] == [
+    bare = _checked(ff="fail", gate="fail", fetal_sex="fail", plasma="fail")
+    for check in (bare["fetal_fraction"], *bare["checks"].values()):
+        check["message"] = ""
+    assert [message for _subject, message in _concerns(bare)] == [
         "not estimated.",
         "too few expected fetal reads.",
         "the two signals disagree.",
@@ -1491,7 +1487,7 @@ async def test_a_database_error_in_the_sample_qc_nipt_step_leaves_the_sign_out_r
     assert qc["notes"] == ["NIPT cfDNA analysis could not run."]
     assert (qc["paternity_check"], qc["fetal_sex_check"], qc["category_qc_check"]) == (None, None, None)
     assert "permission denied" not in json.dumps(snapshot)
-    assert rss._unverifiable_swap_checks(qc) == [
+    assert rss._unverifiable_swap_checks(built(SnapshotSampleQc, qc)) == [
         "NIPT sample integrity could not be assessed — the trio could not be resolved or the cfDNA "
         "analysis did not run (no paternity or maternal-lineage check)."
     ]

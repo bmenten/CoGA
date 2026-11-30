@@ -29,6 +29,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import text
 
 from backend.app.services import hash_chain
@@ -674,8 +675,21 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
                 detail = await rss.get_report_signout(s, family_id=label, version=1, user=user)
                 assert detail["verified"] is True, detail
 
-            # Tamper the snapshot (content_hash unchanged) → on-read verified=False, but the
-            # record is still returned (must not raise) so an auditor can inspect it.
+            # Tamper a value of the snapshot (content_hash unchanged) → on-read verified=False,
+            # but the record is still returned (must not raise) so an auditor can inspect it.
+            async with sm() as s:
+                await tamper_behind_the_trigger(
+                    s, "report_signouts",
+                    "UPDATE report_signouts SET snapshot = "
+                    "jsonb_set(snapshot, '{record_statement}', '\"ALTERED\"') "
+                    "WHERE family_identifier = :fl AND version = 1",
+                    {"fl": label},
+                )
+                detail2 = await rss.get_report_signout(s, family_id=label, version=1, user=user)
+                assert detail2["verified"] is False, detail2
+                assert detail2["snapshot"].record_statement == "ALTERED"
+            # Tamper past the record's shape (a key it does not hold): the read refuses it with
+            # a fixed sentence, and the chain verification names the record.
             async with sm() as s:
                 await tamper_behind_the_trigger(
                     s, "report_signouts",
@@ -684,8 +698,11 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
                     "WHERE family_identifier = :fl AND version = 1",
                     {"fl": label},
                 )
-                detail2 = await rss.get_report_signout(s, family_id=label, version=1, user=user)
-                assert detail2["verified"] is False, detail2
+                with pytest.raises(HTTPException) as refused:
+                    await rss.get_report_signout(s, family_id=label, version=1, user=user)
+                assert refused.value.status_code == 500 and refused.value.detail == rss._UNREADABLE_RECORD
+                chain = await rss.verify_report_signout_chain(s, label)
+                assert chain.verified is False, chain
         finally:
             await close_postgres_engine()
 

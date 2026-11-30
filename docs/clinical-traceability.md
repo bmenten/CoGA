@@ -454,9 +454,14 @@ another module produced (a review's stored evidence, the annotation manifest, th
 entries) is validated into its model at that boundary. A key the models do not name, or one they
 name that is missing, refuses the sign-out, and the type checker (mypy with the `pydantic.mypy`
 plugin) refuses a writer that constructs a model with an argument it does not name, so nothing is
-frozen that the signed view cannot show. The detail endpoint serves the snapshot as that model, and the
-frontend reads it through the TypeScript types generated from it (`scripts/generate-api-types.py`,
-`frontend/src/lib/apiSchema.generated.ts`). Every key is present in every record: a section
+frozen that the signed view cannot show. The readers read the record as that model too: the
+sign-out's gates read the body the writers built, and the sign-out check, the detail and the
+ClinVar re-analysis read a stored record back as `ReportSnapshot` (a stored record is the model's
+JSON; one altered past that shape is refused by the detail read with a fixed sentence, never read
+around, and the chain verification names it). The detail endpoint serves the snapshot as
+that model, and the frontend reads it through the TypeScript types generated from it
+(`scripts/generate-api-types.py`, `frontend/src/lib/apiSchema.generated.ts`). Every key is
+present in every record: a section
 only one application's families hold (`pgt_analysis`, `nipt`, `cnipt`) is null in every other
 record, and a section that could not be read is the fixed sentence frozen in its place
 (`{"unavailable": …}`).

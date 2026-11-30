@@ -98,6 +98,7 @@ from ..schemas import (
 from ..schemas.pgt import PgtAnalysisOut
 from ..schemas.signed_record import (
     Number,
+    ReportSnapshotBody,
     SnapshotAppliedGenePanel,
     SnapshotClinicalCnvRelease,
     SnapshotClinvarRelease,
@@ -1157,27 +1158,19 @@ async def pgt_embryo_results(session: AsyncSession, context: FamilyMetadataConte
     return await family_pgt_analysis(session, context)
 
 
-def record_section_gaps(snapshot: Mapping[str, Any]) -> list[dict[str, str]]:
+def record_section_gaps(snapshot: ReportSnapshotBody) -> list[dict[str, str]]:
     """The sections of ``snapshot`` frozen as unavailable, with the sentence frozen for each."""
     gaps: list[dict[str, str]] = []
     for section in RECORD_SECTIONS:
-        value = snapshot.get(section.key)
-        if not isinstance(value, Mapping):
-            continue
-        if value.get("unavailable"):
-            gaps.append(
-                {"section": section.key, "item": section.label, "reason": str(value["unavailable"])}
-            )
+        value = getattr(snapshot, section.key)
+        if isinstance(value, Unavailable):
+            gaps.append({"section": section.key, "item": section.label, "reason": value.unavailable})
             continue
         if section is REFERENCE_DATA:
             for part, (label, _sentence) in REFERENCE_DATA_PARTS.items():
-                part_value = value.get(part)
-                if isinstance(part_value, Mapping) and part_value.get("unavailable"):
+                part_value = getattr(value, part)
+                if isinstance(part_value, Unavailable):
                     gaps.append(
-                        {
-                            "section": f"{section.key}.{part}",
-                            "item": label,
-                            "reason": str(part_value["unavailable"]),
-                        }
+                        {"section": f"{section.key}.{part}", "item": label, "reason": part_value.unavailable}
                     )
     return gaps

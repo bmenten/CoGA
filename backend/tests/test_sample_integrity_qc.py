@@ -9,7 +9,8 @@ import pytest
 from backend.app.main import app
 from backend.app.routers import families_reports
 from backend.app.services import report_signout_service
-from backend.tests._signed_record_fixture import json_of
+from backend.app.schemas.signed_record import SnapshotSampleQc
+from backend.tests._signed_record_fixture import built, json_of, relatedness_check, sample_qc
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.sample_integrity_qc import (
     IBS0_PARENT_CHILD_MAX,
@@ -869,7 +870,7 @@ def test_a_single_whose_two_samples_share_too_few_sites_gates_the_sign_out() -> 
 
     same = _pair(report, "PROBAND", "PROBAND2")
     assert (same.expected_relationship, same.status, same.informative_sites) == ("same-individual", "warn", 0)
-    assert report_signout_service._unverifiable_swap_checks(json_of(report_signout_service._canonical_sample_qc(report))) == [
+    assert report_signout_service._unverifiable_swap_checks(report_signout_service._canonical_sample_qc(report)) == [
         "Samples PROBAND and PROBAND2: too few shared sites to assess relatedness "
         "(kinship 0.000, IBS0 0.00%, 0 sites)."
     ]
@@ -900,17 +901,20 @@ def test_a_profile_without_relatedness_compares_only_the_samples_of_one_person()
 
 
 def test_a_same_individual_pair_with_too_few_sites_gates_the_sign_out() -> None:
-    qc = {
-        "relatedness_checks": [
-            {
-                "sample_a": "MOTHER",
-                "sample_b": "MOTHER2",
-                "expected_relationship": "same-individual",
-                "informative_sites": MIN_RELATEDNESS_SITES - 1,
-                "message": "Too few shared sites to assess relatedness.",
-            }
-        ]
-    }
+    qc = built(
+        SnapshotSampleQc,
+        sample_qc(
+            relatedness_checks=[
+                relatedness_check(
+                    "MOTHER",
+                    "MOTHER2",
+                    expected_relationship="same-individual",
+                    informative_sites=MIN_RELATEDNESS_SITES - 1,
+                    message="Too few shared sites to assess relatedness.",
+                )
+            ]
+        ),
+    )
 
     assert report_signout_service._unverifiable_swap_checks(qc) == [
         "Samples MOTHER and MOTHER2: too few shared sites to assess relatedness."

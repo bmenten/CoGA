@@ -41,9 +41,10 @@ import dataclasses
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
+from typing import Any, Iterable, Iterator, Mapping, Sequence, Union
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,17 +57,23 @@ from ..schemas.signed_record import (
     SnapshotClassificationDrift,
     SnapshotCompoundHetPair,
     SnapshotDrift,
+    SnapshotFetalSexCheck,
     SnapshotImportIncomplete,
+    SnapshotMendelianCheck,
     SnapshotModule,
+    SnapshotNiptCategoryQc,
+    SnapshotPaternityCheck,
     SnapshotPackageSourceChange,
     SnapshotQcProfile,
     SnapshotQcThreshold,
+    SnapshotRelatednessCheck,
     SnapshotReportedStructuralVariant,
     SnapshotReportedVariant,
     SnapshotSampleQc,
     SnapshotSequencingQc,
     SnapshotSequencingQcAnalysis,
     SnapshotSequencingQcSample,
+    SnapshotSexCheck,
     SnapshotSmallVariantEvidence,
     SnapshotSoftware,
     SnapshotStructuralClassificationDrift,
@@ -82,19 +89,12 @@ from .annotation_manifest_service import (
     analysis_annotation_manifest,
 )
 from .assembly_scope import is_validated_assembly, off_scope_message, validated_assemblies
-from .classification_drift_service import NOTED, counted_drift, evaluate_classification_drift
+from .classification_drift_service import NOTED, evaluate_classification_drift
 from .clinical_audit_service import audit_actor, compound_het_pair_state, record_clinical_event
 from .clinvar_releases import hold_current_clinvar_release
 from .family_analysis_types import analysis_type_of, family_analyses
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
-from .finding_review_pg import (
-    FINDING_DRIFT_SECTION,
-    PARAPHASE_REVIEWS_SECTION,
-    REPEAT_REVIEWS_SECTION,
-    UNREVIEWED_FINDINGS_SECTION,
-    finding_reviews_for_record,
-    unreviewed_finding_names,
-)
+from .finding_review_pg import finding_reviews_for_record, unreviewed_finding_names
 from .family_package_registration import (
     MARK_ANALYSIS_KEY,
     analysis_import_flag,
@@ -110,7 +110,6 @@ from .nipt_service import SharedNiptAnalysis
 from .package_changed_after_import import (
     check_family_package_folders,
     family_package_source_changes,
-    gates_a_sign_out,
     sign_out_source_changes,
 )
 from .family_package_records import analysis_data_words, analysis_label
@@ -123,8 +122,6 @@ from .report_code import (
 from .signed_record_cnipt import cnipt_signout_concerns
 from .signed_record_nipt import nipt_signout_concerns
 from .signed_record_sections import (
-    CNIPT_RESULTS,
-    NIPT_RESULTS,
     RECORD_SECTIONS,
     build_record_sections,
     finding_kinds_held,
@@ -160,21 +157,6 @@ _QC_BLOCKING_STATUSES = {"fail"}
 # non-asserted/"unrelated" pair).
 _ASSERTED_RELATIONSHIPS = frozenset({"parent-child", "sibling", SAME_INDIVIDUAL_RELATION})
 
-# The snapshot section holding the SV/CNV evidence drift.
-STRUCTURAL_DRIFT_SECTION = "structural_drift"
-
-# The sections of the reported variants, and the key, in each entry, of the class its review
-# showed when it was signed (the owner's decision of 2026-11-10): the class the family
-# page shows by the one rule (``review_pg_utils.review_class_label``: a bare class word in the
-# text, else the most severe ACMG class tag, else the text), worked out here from the review as
-# stored, never taken from the request. A small variant's entry freezes its classification text
-# beside it (an SV's froze it already), so the record holds what the class was read from. The
-# live report and the signed view show this class, "Not classified" when there is none, and the
-# ACMG record's (or the CNV scoring's) class beside it as the score when that is another class.
-REPORTED_VARIANTS_SECTION = "reported_variants"
-REPORTED_STRUCTURAL_SECTION = "reported_structural_variants"
-CLASS_SHOWN_KEY = "class_shown"
-
 # What a signed record is, frozen into it and said on the report page (owner decision of
 # 2026-10-14). The report code is not in the record: it is made from the record's content
 # hash.
@@ -194,6 +176,12 @@ _REPORT_CODE_LOCK = "report-code"
 # The 404 a report code gets when no record has it, and when its record is outside the
 # caller's projects: the two must read the same.
 _UNKNOWN_REPORT_CODE = "No signed record has this report code."
+# A stored record altered past the record's shape: the signed view cannot render it, and the
+# chain verification names it.
+_UNREADABLE_RECORD = (
+    "The stored record is not the signed record's JSON: it was altered after it was signed. "
+    "The sign-out chain's verification names it."
+)
 
 
 def _canonical_hash(snapshot: dict[str, Any]) -> str:
@@ -247,33 +235,21 @@ def _join_ids(ids: list[str]) -> str:
     return ids[0] if len(ids) == 1 else f"{', '.join(ids[:-1])} and {ids[-1]}"
 
 
-def _sample_named(check: Mapping[str, Any]) -> str | None:
-    sample = check.get("sample_id")
-    return f"Sample {sample}" if sample else None
+def _sample_named(check: SnapshotSexCheck) -> str:
+    return f"Sample {check.sample_id}"
 
 
-def _pair_named(check: Mapping[str, Any]) -> str | None:
-    sample_a, sample_b = check.get("sample_a"), check.get("sample_b")
-    return f"Samples {sample_a} and {sample_b}" if sample_a and sample_b else None
+def _pair_named(check: SnapshotRelatednessCheck) -> str:
+    return f"Samples {check.sample_a} and {check.sample_b}"
 
 
-def _child_named(check: Mapping[str, Any]) -> str | None:
-    child = check.get("child")
-    if not child:
-        return None
-    parents = [str(parent) for parent in check.get("parents") or [] if parent]
-    return f"Sample {child} (child of {_join_ids(parents)})" if parents else f"Sample {child}"
+def _child_named(check: SnapshotMendelianCheck) -> str:
+    parents = [parent for parent in check.parents if parent]
+    return f"Sample {check.child} (child of {_join_ids(parents)})" if parents else f"Sample {check.child}"
 
 
-def _father_named(check: Mapping[str, Any]) -> str | None:
-    father = check.get("father")
-    return f"Sample {father} (father)" if father else None
-
-
-def _nothing_named(check: Mapping[str, Any]) -> None:
-    """Fetal sex and the category distribution are read from the cfDNA as a whole; their
-    checks hold no sample to name."""
-    return None
+def _father_named(check: SnapshotPaternityCheck) -> str:
+    return f"Sample {check.father} (father)"
 
 
 # A first word that stays capitalised after the name: a name, not a sentence's capital.
@@ -295,107 +271,100 @@ def _named(subject: str | None, message: str) -> str:
     return f"{subject}: {message}"
 
 
-# The Sample-QC checks in the order the Sample QC page lists them: where the snapshot's
-# ``sample_qc`` holds them, what names each one's subject, and what a failed one is called
-# when it holds no message of its own.
-_QC_CHECK_LISTS = (
-    ("sex_checks", _sample_named, "Sex check"),
-    ("relatedness_checks", _pair_named, "Relatedness check"),
-    ("mendelian_checks", _child_named, "Mendelian check"),
-)
-_QC_SINGLE_CHECKS = (
-    ("paternity_check", _father_named, "NIPT paternity check"),
-    ("fetal_sex_check", _nothing_named, "NIPT fetal-sex check"),
-    ("category_qc_check", _nothing_named, "NIPT category-distribution check"),
-)
+# A Sample-QC check, each with a verdict and a message (``sample_integrity_qc``).
+_QcCheck = Union[
+    SnapshotSexCheck,
+    SnapshotRelatednessCheck,
+    SnapshotMendelianCheck,
+    SnapshotPaternityCheck,
+    SnapshotFetalSexCheck,
+    SnapshotNiptCategoryQc,
+]
 
 
-def _qc_checks(
-    qc: Mapping[str, Any],
-) -> Iterator[tuple[Mapping[str, Any], Callable[[Mapping[str, Any]], str | None], str]]:
-    """Each Sample-QC check, with what names its subject and what it is called."""
-    for key, subject, kind in _QC_CHECK_LISTS:
-        for check in qc.get(key) or []:
-            yield check, subject, kind
-    for key, subject, kind in _QC_SINGLE_CHECKS:
-        check = qc.get(key)
-        if check:
-            yield check, subject, kind
+def _qc_checks(qc: SnapshotSampleQc) -> Iterator[tuple[_QcCheck, str | None, str]]:
+    """Each Sample-QC check, in the order the Sample QC page lists them, with what names its
+    subject and what it is called. Fetal sex and the category distribution are read from the
+    cfDNA as a whole: their checks hold no sample to name."""
+    for sex_check in qc.sex_checks:
+        yield sex_check, _sample_named(sex_check), "Sex check"
+    for relatedness_check in qc.relatedness_checks:
+        yield relatedness_check, _pair_named(relatedness_check), "Relatedness check"
+    for mendelian_check in qc.mendelian_checks:
+        yield mendelian_check, _child_named(mendelian_check), "Mendelian check"
+    if qc.paternity_check is not None:
+        yield qc.paternity_check, _father_named(qc.paternity_check), "NIPT paternity check"
+    if qc.fetal_sex_check is not None:
+        yield qc.fetal_sex_check, None, "NIPT fetal-sex check"
+    if qc.category_qc_check is not None:
+        yield qc.category_qc_check, None, "NIPT category-distribution check"
 
 
 def _qc_failure_summary(
-    qc: dict[str, Any],
-    nipt_failed: list[str] | None = None,
-    cnipt_concerns: list[str] | None = None,
+    qc: SnapshotSampleQc, nipt_failed: list[str], cnipt_concerns: list[str]
 ) -> dict[str, Any]:
     """Compact summary of the concerning QC checks, for the 409 acknowledge prompt, each
     naming its sample, pair or child; then the NIPT quality checks that failed and the
     conventional NIPT's concerns."""
     messages = [
-        _named(subject(check), check["message"])
+        _named(subject, check.message)
         for check, subject, _kind in _qc_checks(qc)
-        if check.get("status") in ("warn", "fail") and check.get("message")
+        if check.status in ("warn", "fail") and check.message
     ]
-    messages.extend(nipt_failed or [])
-    messages.extend(cnipt_concerns or [])
+    messages.extend(nipt_failed)
+    messages.extend(cnipt_concerns)
     return {
-        "overall_status": qc.get("overall_status"),
-        "application_label": qc.get("application_label"),
+        "overall_status": qc.overall_status,
+        "application_label": qc.application_label,
         "messages": messages,
     }
 
 
-def _failed_qc_checks(qc: Mapping[str, Any]) -> list[str]:
+def _failed_qc_checks(qc: SnapshotSampleQc) -> list[str]:
     """The Sample-QC checks that failed (a detected mismatch), each named as the gate lists
     it. One without a message of its own is listed all the same, by what it is: no failure
     is left out of the list the sign-out dialog shows."""
     return [
-        _named(subject(check), check.get("message") or f"{kind} failed.")
+        _named(subject, check.message or f"{kind} failed.")
         for check, subject, kind in _qc_checks(qc)
-        if check.get("status") == "fail"
+        if check.status == "fail"
     ]
 
 
-def _warning_qc_checks(qc: Mapping[str, Any], unverifiable: list[str]) -> list[str]:
+def _warning_qc_checks(qc: SnapshotSampleQc, unverifiable: list[str]) -> list[str]:
     """The Sample-QC checks that warn, each named as the gate lists it, but for those that
     are among the checks that could not run (``unverifiable``, named the same way): each
     concern is listed once, in its own group. A warning does not gate on its own."""
     could_not_run = set(unverifiable)
     warnings: list[str] = []
     for check, subject, _kind in _qc_checks(qc):
-        if check.get("status") == "warn" and check.get("message"):
-            named = _named(subject(check), check["message"])
+        if check.status == "warn" and check.message:
+            named = _named(subject, check.message)
             if named not in could_not_run:
                 warnings.append(named)
     return warnings
 
 
-def _nipt_failed_checks(snapshot: Mapping[str, Any]) -> list[str]:
+def _nipt_failed_checks(body: ReportSnapshotBody) -> list[str]:
     """The NIPT quality checks of a NIPT family's record that failed (no fetal-fraction
     estimate, too few expected fetal reads or a QC gate on the provisional bound, fetal-sex
     signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel),
     each as the gate lists it. A NIPT family is signed out with its NIPT results, and a check that
     failed gates the sign-out like a failed Sample QC check; [] for any other family."""
-    return [
-        _named(subject, message)
-        for subject, message in nipt_signout_concerns(snapshot.get(NIPT_RESULTS.key))
-    ]
+    return [_named(subject, message) for subject, message in nipt_signout_concerns(body.nipt)]
 
 
-def _cnipt_concerns(snapshot: Mapping[str, Any]) -> list[str]:
+def _cnipt_concerns(body: ReportSnapshotBody) -> list[str]:
     """What of a conventional NIPT family's record gates the sign-out (signed_record_cnipt): a
     maternal plasma without a result, a result that rests on provisional bounds QA has not set,
     and a conventional NIPT's record that froze no result, each as the gate lists it. Signed out
     with its cNIPT results, the family is gated by them like a failed Sample QC check, under the
     same acknowledgement; [] for any other family."""
-    of_cnipt = analysis_type_of(snapshot.get("analysis_type")) == CONVENTIONAL_NIPT_ANALYSIS_TYPE
-    return [
-        _named(subject, message)
-        for subject, message in cnipt_signout_concerns(snapshot.get(CNIPT_RESULTS.key), of_cnipt=of_cnipt)
-    ]
+    of_cnipt = analysis_type_of(body.analysis_type) == CONVENTIONAL_NIPT_ANALYSIS_TYPE
+    return [_named(subject, message) for subject, message in cnipt_signout_concerns(body.cnipt, of_cnipt=of_cnipt)]
 
 
-def _unverifiable_swap_checks(qc: dict[str, Any]) -> list[str]:
+def _unverifiable_swap_checks(qc: SnapshotSampleQc) -> list[str]:
     """Asserted swap-relevant QC checks that COULD NOT RUN (too few informative sites).
 
     A genuine mismatch rolls up to "fail" (which already blocks). But a swap that
@@ -411,54 +380,43 @@ def _unverifiable_swap_checks(qc: dict[str, Any]) -> list[str]:
     none of whose cfDNA checks ran name no sample: neither holds one.
     """
     reasons: list[str] = []
-    for check in qc.get("relatedness_checks") or []:
+    for relatedness in qc.relatedness_checks:
         if (
-            check.get("expected_relationship") in _ASSERTED_RELATIONSHIPS
-            and int(check.get("informative_sites") or 0) < MIN_RELATEDNESS_SITES
+            relatedness.expected_relationship in _ASSERTED_RELATIONSHIPS
+            and relatedness.informative_sites < MIN_RELATEDNESS_SITES
         ):
             reasons.append(
                 _named(
-                    _pair_named(check),
-                    check.get("message")
-                    or (
-                        f"Relatedness (expected {check.get('expected_relationship')}) could "
-                        "not be verified."
-                    ),
+                    _pair_named(relatedness),
+                    relatedness.message
+                    or f"Relatedness (expected {relatedness.expected_relationship}) could not be verified.",
                 )
             )
     # Mendelian checks are only generated for asserted child+parent(s), so any with too
     # few informative sites is an unverifiable asserted trio — distinct from an elevated
     # but measurable error rate, which is a ran-and-concerning "warn" we leave alone.
-    for check in qc.get("mendelian_checks") or []:
-        if int(check.get("informative_sites") or 0) < MIN_MENDEL_SITES:
+    for mendelian in qc.mendelian_checks:
+        if mendelian.informative_sites < MIN_MENDEL_SITES:
             reasons.append(
-                _named(
-                    _child_named(check),
-                    check.get("message") or "Mendelian consistency could not be verified.",
-                )
+                _named(_child_named(mendelian), mendelian.message or "Mendelian consistency could not be verified.")
             )
-    paternity = qc.get("paternity_check")
-    if paternity and paternity_unverifiable(
-        hom_alt_informative=int(paternity.get("hom_alt_transmitted") or 0)
-        + int(paternity.get("hom_alt_not_transmitted") or 0),
-        het_informative=int(paternity.get("het_transmitted") or 0)
-        + int(paternity.get("het_not_transmitted") or 0),
+    paternity = qc.paternity_check
+    if paternity is not None and paternity_unverifiable(
+        hom_alt_informative=paternity.hom_alt_transmitted + paternity.hom_alt_not_transmitted,
+        het_informative=paternity.het_transmitted + paternity.het_not_transmitted,
     ):
         reasons.append(
             _named(
                 _father_named(paternity),
-                paternity.get("message")
+                paternity.message
                 or "NIPT paternity could not be verified (too few paternal-informative sites).",
             )
         )
     # The NIPT category QC silently reports "pass" when the maternal-transmission block
     # is skipped for too few maternal-informative sites — i.e. a wrong/absent mother is
     # not caught. Treat that unverifiable maternal lineage as gating.
-    category = qc.get("category_qc_check")
-    if (
-        category
-        and int(category.get("maternal_informative") or 0) < MIN_MATERNAL_TRANSMISSION_SITES
-    ):
+    category = qc.category_qc_check
+    if category is not None and category.maternal_informative < MIN_MATERNAL_TRANSMISSION_SITES:
         reasons.append(
             "NIPT maternal lineage could not be verified (too few maternal-informative "
             "sites) — possible wrong mother."
@@ -470,23 +428,19 @@ def _unverifiable_swap_checks(qc: dict[str, Any]) -> list[str]:
     # made for such a sample — the sample absent from its callset, or no usable chrX — is
     # an otherwise-ungated swap gap. (A sex MISmatch already rolls up to "fail".)
     anchored: set[str] = set()
-    for check in qc.get("relatedness_checks") or []:
-        if check.get("expected_relationship") in _ASSERTED_RELATIONSHIPS:
-            anchored.add(check.get("sample_a"))
-            anchored.add(check.get("sample_b"))
-    for check in qc.get("mendelian_checks") or []:
-        anchored.add(check.get("child"))
-        anchored.update(check.get("parents") or [])
-    for check in qc.get("sex_checks") or []:
-        if check.get("inferred_sex") == "indeterminate" and check.get("sample_id") not in anchored:
+    for relatedness in qc.relatedness_checks:
+        if relatedness.expected_relationship in _ASSERTED_RELATIONSHIPS:
+            anchored.update((relatedness.sample_a, relatedness.sample_b))
+    for mendelian in qc.mendelian_checks:
+        anchored.add(mendelian.child)
+        anchored.update(mendelian.parents)
+    for sex_check in qc.sex_checks:
+        if sex_check.inferred_sex == "indeterminate" and sex_check.sample_id not in anchored:
             reasons.append(
                 _named(
-                    _sample_named(check),
-                    check.get("message")
-                    or (
-                        "Sex/identity could not be verified, and no relatedness check "
-                        "anchors this sample."
-                    ),
+                    _sample_named(sex_check),
+                    sex_check.message
+                    or "Sex/identity could not be verified, and no relatedness check anchors this sample.",
                 )
             )
 
@@ -494,11 +448,7 @@ def _unverifiable_swap_checks(qc: dict[str, Any]) -> list[str]:
     # NEITHER ran — the maternal/paternal trio could not be resolved, or the cfDNA
     # analysis failed — a prenatal report would otherwise sign out with no identity
     # evidence at all (the checks are None and nothing rolls up to "fail").
-    if (
-        qc.get("application") == "nipt"
-        and qc.get("paternity_check") is None
-        and qc.get("category_qc_check") is None
-    ):
+    if qc.application == "nipt" and qc.paternity_check is None and qc.category_qc_check is None:
         reasons.append(
             "NIPT sample integrity could not be assessed — the trio could not be resolved "
             "or the cfDNA analysis did not run (no paternity or maternal-lineage check)."
@@ -686,14 +636,13 @@ def _failed_dataset_words(name: str, analyses: Iterable[Any]) -> str:
     return f"{name} ({', '.join(labels)})" if labels else name
 
 
-def _unfinished_import_clause(entry: Mapping[str, Any], key: str = "") -> str:
+def _unfinished_import_clause(entry: SnapshotUnfinishedImport, key: str = "") -> str:
     """One unfinished import, as the gate message names it, with the analysis it was of. An
     entry a single-file upload, or a deletion of the family's data, left is named for what
     wrote it, which its key says (``family_package_registration.unfinished_entry_writer``):
     the snapshot freezes the key with the entry."""
-    when = f" ({entry['at']})" if entry.get("at") else ""
-    finished = list(entry.get("finished_datasets") or [])
-    pending = [name for name in entry.get("datasets") or [] if name not in finished]
+    when = f" ({entry.at})"
+    pending = [name for name in entry.datasets if name not in entry.finished_datasets]
     writer = unfinished_entry_writer(key)
     if writer != "import":
         what = "a single-file upload" if writer == "upload" else "a deletion of this family's data"
@@ -701,12 +650,12 @@ def _unfinished_import_clause(entry: Mapping[str, Any], key: str = "") -> str:
         if pending:
             what += f", so {', '.join(pending)} may be partly written or missing"
         return f"{what}."
-    job_id = entry.get("job_id")
-    if entry.get("whole_family"):
+    job_id = entry.job_id
+    if entry.whole_family:
         # A failed overwrite whose restore did not finish: it rewrites the family's rows table
         # by table, whichever import or upload wrote them.
         what = (
-            f"{_import_words(entry.get(MARK_ANALYSIS_KEY))}{when} failed, and putting this "
+            f"{_import_words(entry.analysis_type)}{when} failed, and putting this "
             "family's data back did not finish"
         )
         if pending:
@@ -715,47 +664,41 @@ def _unfinished_import_clause(entry: Mapping[str, Any], key: str = "") -> str:
                 f"upload wrote {'it' if len(pending) == 1 else 'them'}"
             )
         return f"{what}." + (f" Import job {job_id} records its failure." if job_id else "")
-    what = f"{_import_words(entry.get(MARK_ANALYSIS_KEY))}{when} stopped before it finished"
+    what = f"{_import_words(entry.analysis_type)}{when} stopped before it finished"
     if pending:
         what += f", so {', '.join(pending)} may be partly written or missing"
-        if finished:
-            what += f" ({', '.join(finished)} had finished)"
+        if entry.finished_datasets:
+            what += f" ({', '.join(entry.finished_datasets)} had finished)"
     return f"{what}." + (f" Import job {job_id} records how far it got." if job_id else "")
 
 
 def _import_gate_message(
-    state: Mapping[str, Any] | None,
-    unfinished: Mapping[str, Mapping[str, Any]] | None = None,
+    state: SnapshotImportIncomplete | None,
+    unfinished: Mapping[str, SnapshotUnfinishedImport] | None = None,
 ) -> str:
-    stopped = sorted(
-        (unfinished or {}).items(),
-        key=lambda item: (str(item[1].get("at") or ""), str(item[1].get("job_id") or "")),
-    )
+    stopped = sorted((unfinished or {}).items(), key=lambda item: (item[1].at, item[1].job_id or ""))
     findings: list[str] = []
     if state is not None:
-        failed = list(state.get("failed_datasets") or [])
-        imported = list(state.get("imported_datasets") or [])
-        analyses = state.get("failed_analysis_types") or {}
-        when = f" ({state['at']})" if state.get("at") else ""
+        failed = list(state.failed_datasets)
+        when = f" ({state.at})"
         if failed:
-            named = [_failed_dataset_words(name, analyses.get(name) or ()) for name in failed]
+            named = [_failed_dataset_words(name, state.failed_analysis_types.get(name) or ()) for name in failed]
             what = f"the package import{when} failed for {', '.join(named)}"
-            if imported:
-                what += f" ({', '.join(imported)} did import)"
+            if state.imported_datasets:
+                what += f" ({', '.join(state.imported_datasets)} did import)"
         else:
             what = (
                 f"a package import{when} did not complete, and which datasets it left out "
                 "was not recorded"
             )
-        jobs = state.get("failed_jobs")
         by_job: dict[str, list[str]] = {}
         without_job: list[str] = []
-        if isinstance(jobs, Mapping):
-            for name in failed:
-                if jobs.get(name):
-                    by_job.setdefault(str(jobs[name]), []).append(str(name))
-                else:
-                    without_job.append(str(name))
+        for name in failed:
+            job_of_failure = state.failed_jobs.get(name)
+            if job_of_failure:
+                by_job.setdefault(job_of_failure, []).append(name)
+            else:
+                without_job.append(name)
         if by_job and without_job:
             # A failure no import job records beside one a job does: the flag's job is not
             # its. Only then is it named: with no job beside it, no job is named
@@ -777,15 +720,15 @@ def _import_gate_message(
                 f"{', '.join(names)} in import job {job_id}"
                 for job_id, names in sorted(by_job.items(), key=lambda item: item[1])
             ) + "."
-        elif state.get("job_id"):
-            job = f" Each dataset's error is recorded in import job {state['job_id']}."
+        elif state.job_id:
+            job = f" Each dataset's error is recorded in import job {state.job_id}."
         else:
             job = ""
         findings.append(f"{what}. The report may lack data from what failed.{job}")
-    findings.extend(_unfinished_import_clause(entry, str(key)) for key, entry in stopped)
-    writers = {unfinished_entry_writer(str(key)) for key, _entry in stopped}
+    findings.extend(_unfinished_import_clause(entry, key) for key, entry in stopped)
+    writers = {unfinished_entry_writer(key) for key, _entry in stopped}
     remedies: list[str] = []
-    if any(entry.get("whole_family") for _key, entry in stopped):
+    if any(entry.whole_family for _key, entry in stopped):
         # A restore that did not finish lists every dataset of the family, those of an import
         # that stopped included.
         remedies.append(
@@ -841,19 +784,19 @@ async def _package_source_changes_state(session: AsyncSession, family_uuid: str)
     return [SnapshotPackageSourceChange.model_validate(change) for change in sign_out_source_changes(watcher, own)]
 
 
-def _count_phrase(count: Any, noun: str) -> str | None:
-    return f"{count} {noun}" if isinstance(count, int) and count else None
+def _count_phrase(count: int | None, noun: str) -> str | None:
+    return f"{count} {noun}" if count else None
 
 
-def _package_source_gate_message(change: Mapping[str, Any]) -> str:
-    folder = f" ({change['folder']})" if change.get("folder") else ""
-    data = analysis_data_words(change.get("analysis_type"))
+def _package_source_gate_message(change: SnapshotPackageSourceChange) -> str:
+    folder = f" ({change.folder})" if change.folder else ""
+    data = analysis_data_words(change.analysis_type)
     found = (
         " This sign-out's own check of the folder found it; the import watcher has not yet."
-        if change.get("found_at_sign_out")
+        if change.found_at_sign_out
         else ""
     )
-    if change.get("kind") == "gone":
+    if change.kind == "gone":
         return (
             f"The package folder {data} was imported from{folder} is gone, or cannot "
             "be read, since its import: the source files CoGA serves from it (the read files IGV "
@@ -862,13 +805,13 @@ def _package_source_gate_message(change: Mapping[str, Any]) -> str:
             "it as archived in Deliveries, or acknowledge with a reason to sign out anyway."
             f"{found}"
         )
-    if change.get("listed"):
+    if change.listed:
         parts = [
             part
             for part in (
-                _count_phrase(change.get("added_count"), "file(s) added"),
-                _count_phrase(change.get("removed_count"), "removed"),
-                _count_phrase(change.get("changed_count"), "changed in size or time"),
+                _count_phrase(change.added_count, "file(s) added"),
+                _count_phrase(change.removed_count, "removed"),
+                _count_phrase(change.changed_count, "changed in size or time"),
             )
             if part
         ]
@@ -885,13 +828,11 @@ def _package_source_gate_message(change: Mapping[str, Any]) -> str:
     )
 
 
-def _package_source_concerns(changes: list[Mapping[str, Any]]) -> dict[str, Any]:
+def _package_source_concerns(changes: Sequence[SnapshotPackageSourceChange]) -> dict[str, Any]:
     """What the gate of the changed package folders lists: each change, as gating, without when
     it was found."""
     return {
-        "package_source_changes": [
-            {key: value for key, value in change.items() if key != "detected_at"} for change in changes
-        ]
+        "package_source_changes": [change.model_dump(mode="json", exclude={"detected_at"}) for change in changes]
     }
 
 
@@ -912,7 +853,7 @@ _FINGERPRINT_FIELDS = {
 
 # What a drift entry holds of the review rather than of its drift: who saved it last, and
 # when. A note or a tag saved on a drifted classification changes them; its drift stays.
-_REVIEW_SAVED = ("classified_by", "classified_at")
+_REVIEW_SAVED = {"classified_by", "classified_at"}
 
 
 def _as_json(value: Any) -> Any:
@@ -937,41 +878,36 @@ def concerns_fingerprint(gate: str, concerns: Mapping[str, Any]) -> str:
     return canonical_hash({"gate": gate, "concerns": canonical})
 
 
-def _drift_concerns(snapshot_body: Mapping[str, Any]) -> dict[str, Any]:
+def _drift_concerns(body: ReportSnapshotBody) -> dict[str, Any]:
     """The classifications the drift gate lists, the small variants' and the SVs'/CNVs' apart,
-    each as the snapshot freezes it but for who saved its review last and when."""
-    return _as_json(
-        {
-            "drifted": [
-                {key: value for key, value in entry.items() if key not in _REVIEW_SAVED}
-                for entry in counted_drift(snapshot_body["drift"]["drifted"])
-            ],
-            "structural_drifted": [
-                {key: value for key, value in entry.items() if key not in _REVIEW_SAVED}
-                for entry in snapshot_body[STRUCTURAL_DRIFT_SECTION]["drifted"]
-            ],
-            # The repeat and Paraphase reviews whose frozen calls are no longer the family's
-            # (REQ-TRACE-015). They hold no time of their review.
-            "finding_drifted": list(snapshot_body[FINDING_DRIFT_SECTION]["drifted"]),
-        }
-    )
+    each as the snapshot freezes it but for who saved its review last and when; a ``noted``
+    small-variant entry is frozen and not listed (B5). The repeat and Paraphase reviews whose
+    frozen calls are no longer the family's (REQ-TRACE-015) hold no time of their review."""
+    return {
+        "drifted": [
+            entry.model_dump(mode="json", exclude=_REVIEW_SAVED)
+            for entry in body.drift.drifted
+            if entry.status != NOTED
+        ],
+        "structural_drifted": [
+            entry.model_dump(mode="json", exclude=_REVIEW_SAVED) for entry in body.structural_drift.drifted
+        ],
+        "finding_drifted": [entry.model_dump(mode="json") for entry in body.finding_review_drift.drifted],
+    }
 
 
 def _import_concerns(
-    import_incomplete: Mapping[str, Any] | None, import_unfinished: Mapping[str, Any]
+    import_incomplete: SnapshotImportIncomplete | None, import_unfinished: Mapping[str, SnapshotUnfinishedImport]
 ) -> dict[str, Any]:
     """What the import gate lists: the flag of an import that partly failed and the entries of
     those that did not finish, each without the time it was written. The gate's message names
     the time; the jobs and the datasets say which failure it is."""
     return {
         "import_incomplete": (
-            None
-            if import_incomplete is None
-            else {key: value for key, value in import_incomplete.items() if key != "at"}
+            None if import_incomplete is None else import_incomplete.model_dump(mode="json", exclude={"at"})
         ),
         "import_unfinished": {
-            str(key): {field: value for field, value in dict(entry).items() if field != "at"}
-            for key, entry in import_unfinished.items()
+            key: entry.model_dump(mode="json", exclude={"at"}) for key, entry in import_unfinished.items()
         },
     }
 
@@ -1313,7 +1249,7 @@ async def _canonical_sequencing_qc(
     return SnapshotSequencingQc(analyses=frozen, unavailable=None)
 
 
-def snapshot_gaps(snapshot: Mapping[str, Any] | None) -> list[dict[str, str]]:
+def snapshot_gaps(snapshot: ReportSnapshotBody) -> list[dict[str, str]]:
     """The parts a report snapshot records as unavailable, with the reason.
 
     A lookup that failed while the snapshot was built is frozen as an explicit marker,
@@ -1321,25 +1257,22 @@ def snapshot_gaps(snapshot: Mapping[str, Any] | None) -> list[dict[str, str]]:
     the audit event and the report page can say what the signed record lacks, a section of
     what the analysis looked at included (``signed_record_sections``).
     """
-    if not isinstance(snapshot, Mapping):
-        return []
     gaps: list[dict[str, str]] = []
-    sequencing_qc = snapshot.get("sequencing_qc")
-    if isinstance(sequencing_qc, Mapping) and sequencing_qc.get("unavailable"):
+    if snapshot.sequencing_qc.unavailable:
         gaps.append(
             {
                 "section": "sequencing_qc",
                 "item": "Sequencing-QC cut-offs",
-                "reason": str(sequencing_qc["unavailable"]),
+                "reason": snapshot.sequencing_qc.unavailable,
             }
         )
-    for module in snapshot.get("modules") or []:
-        if isinstance(module, Mapping) and module.get("version") == UNAVAILABLE_MODULE_VERSION:
+    for module in snapshot.modules:
+        if module.version == UNAVAILABLE_MODULE_VERSION:
             gaps.append(
                 {
                     "section": "modules",
-                    "item": str(module.get("label") or module.get("key") or "module"),
-                    "reason": str(module.get("detail") or "version could not be read"),
+                    "item": module.label or module.key,
+                    "reason": module.detail or "version could not be read",
                 }
             )
     gaps.extend(record_section_gaps(snapshot))
@@ -1766,18 +1699,14 @@ async def sign_out_report(
     body = await build_report_snapshot(
         session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
     )
-    # The gates read the record as it is stored: the model's JSON.
-    snapshot_body = body.model_dump(mode="json")
     # An import claimed while the snapshot was read may have written part of what it read.
     await _refuse_if_import_started(session, context)
 
     # One gate, one acknowledgement: the small-variant, the SV/CNV and the repeat and Paraphase
     # review drift together (REQ-TRACE-015).
-    structural_drifted_count = snapshot_body[STRUCTURAL_DRIFT_SECTION]["drifted_count"]
-    finding_drifted_count = snapshot_body[FINDING_DRIFT_SECTION]["drifted_count"]
-    drifted_count = (
-        snapshot_body["drift"]["drifted_count"] + structural_drifted_count + finding_drifted_count
-    )
+    structural_drifted_count = body.structural_drift.drifted_count
+    finding_drifted_count = body.finding_review_drift.drifted_count
+    drifted_count = body.drift.drifted_count + structural_drifted_count + finding_drifted_count
     drift_parts = [
         f"{structural_drifted_count} of them structural-variant or CNV classifications"
         if structural_drifted_count
@@ -1791,7 +1720,7 @@ async def sign_out_report(
     )
     # The refusal lists the classifications it counts, as the other gates' refusals list
     # their concerns, and as the acknowledgement covers them.
-    drift_concerns = _drift_concerns(snapshot_body)
+    drift_concerns = _drift_concerns(body)
     drift_refusal = {
         "message": (
             f"{drifted_count} classification(s){structural_part} have evidence that "
@@ -1817,8 +1746,8 @@ async def sign_out_report(
     # is acknowledged independently). Only a hard "fail" blocks (TF-06 H4 sample/pedigree
     # swap, S5 catastrophic); acknowledging requires a non-empty reason, which — like the
     # QC verdict itself — is frozen into the content hash below.
-    sample_qc = snapshot_body["sample_qc"]
-    qc_status = sample_qc["overall_status"]
+    sample_qc = body.sample_qc
+    qc_status = sample_qc.overall_status
     qc_hard_fail = qc_status in _QC_BLOCKING_STATUSES
     # A swap that manifests as MISSING data leaves the swap-relevant check unable to run
     # (it never becomes "fail"); gate those unverifiable asserted-pedigree checks too so
@@ -1827,10 +1756,10 @@ async def sign_out_report(
     # A NIPT family's NIPT quality checks that failed (signed_record_nipt): its record holds
     # the NIPT results, and male DNA as the maternal plasma or fetal-sex signals that
     # disagree are sample-integrity concerns (TF-06 H4) the same acknowledgement covers.
-    nipt_failed = _nipt_failed_checks(snapshot_body)
+    nipt_failed = _nipt_failed_checks(body)
     # A conventional NIPT family's plasmas without a result, and results that rest on
     # provisional bounds (signed_record_cnipt): the same acknowledgement covers them.
-    cnipt_concerns = _cnipt_concerns(snapshot_body)
+    cnipt_concerns = _cnipt_concerns(body)
     qc_blocks = qc_hard_fail or bool(qc_unverifiable) or bool(nipt_failed) or bool(cnipt_concerns)
     # Every concern of the refusal, each in its own group, as the sign-out dialog lists them
     # before the reason is written, and as the audit event records what the acknowledgement
@@ -1869,14 +1798,14 @@ async def sign_out_report(
     # so a report that could lack whole datasets is never signed out without a warning. An
     # import that stopped part-way (its process ended) left
     # no flag, only its import_unfinished entry: the same gate, one acknowledgement.
-    import_incomplete: Mapping[str, Any] | None = snapshot_body.get("import_incomplete")
-    import_unfinished: Mapping[str, Any] = snapshot_body.get("import_unfinished") or {}
+    import_incomplete = body.import_incomplete
+    import_unfinished = body.import_unfinished
     import_gated = import_incomplete is not None or bool(import_unfinished)
     import_concerns = _import_concerns(import_incomplete, import_unfinished)
     import_refusal = {
         "message": _import_gate_message(import_incomplete, import_unfinished),
-        "import_incomplete": import_incomplete,
-        "import_unfinished": import_unfinished,
+        # The import state as the record freezes it.
+        **body.model_dump(mode="json", include={"import_incomplete", "import_unfinished"}),
     }
     if import_gated and not acknowledge_import_incomplete:
         raise _gate_refusal(IMPORT_GATE, import_refusal, import_concerns)
@@ -1897,15 +1826,15 @@ async def sign_out_report(
     # imported. A warning to acknowledge with a reason, frozen into the content hash; the sign-out
     # stays possible. A gone folder a superuser confirmed as archived does not warn: the snapshot
     # records it.
-    package_source_changes: list[Mapping[str, Any]] = list(snapshot_body.get("package_source_changes") or [])
-    # One per analysis whose folder changed (a gone folder confirmed as archived does not gate).
-    package_source_gating = [change for change in package_source_changes if gates_a_sign_out(change)]
+    package_source_changes = body.package_source_changes
+    # One per analysis whose folder changed: every change but a gone folder confirmed as archived.
+    package_source_gating = [change for change in package_source_changes if change.archived is None]
     package_source_gated = bool(package_source_gating)
     package_source_archived = len(package_source_gating) < len(package_source_changes)
     package_source_concerns = _package_source_concerns(package_source_gating)
     package_source_refusal = {
         "message": " ".join(_package_source_gate_message(change) for change in package_source_gating),
-        "package_source_changes": package_source_gating,
+        "package_source_changes": [change.model_dump(mode="json") for change in package_source_gating],
     }
     if package_source_gated and not acknowledge_package_source_change:
         raise _gate_refusal(PACKAGE_SOURCE_GATE, package_source_refusal, package_source_concerns)
@@ -1926,8 +1855,8 @@ async def sign_out_report(
     # Unreviewed-findings gate (REQ-TRACE-016, TF-06 H1): each repeat locus and Paraphase region
     # with an abnormal call and no review, which the analyst acknowledges with a reason. Its
     # concerns are the record's own list, which holds no time.
-    unreviewed = list(snapshot_body[UNREVIEWED_FINDINGS_SECTION])
-    unreviewed_concerns = {"unreviewed_findings": unreviewed}
+    unreviewed = body.unreviewed_findings
+    unreviewed_concerns = {"unreviewed_findings": [finding.model_dump(mode="json") for finding in unreviewed]}
     unreviewed_refusal = {
         "message": (
             f"{len(unreviewed)} repeat locus/loci or Paraphase region(s) hold an abnormal call "
@@ -2059,10 +1988,10 @@ async def sign_out_report(
             "prev_hash": prev_hash,
         },
     )
-    gaps = snapshot_gaps(snapshot_body)
+    gaps = snapshot_gaps(body)
     # The analysis the record closes, named on the trail as the record names it (none: a family
     # that holds no analysis, signed out whole).
-    signed_analysis = snapshot_body["analysis_type"]
+    signed_analysis = body.analysis_type
     analysis_words = (
         f" of the {analysis_label(signed_analysis) or signed_analysis}" if signed_analysis else ""
     )
@@ -2076,9 +2005,9 @@ async def sign_out_report(
         action="sign_out",
         summary=(
             f"Report{analysis_words} signed out (v{version}, report code {code}) — "
-            f"{len(snapshot_body['reported_variants'])} "
+            f"{len(body.reported_variants)} "
             f"reported variant(s), "
-            f"{len(snapshot_body['reported_structural_variants'])} reported structural "
+            f"{len(body.reported_structural_variants)} reported structural "
             f"variant(s){', drift acknowledged' if snapshot['acknowledged_drift'] else ''}"
             f"{', QC override acknowledged' if snapshot['acknowledged_qc'] else ''}"
             f"{', incomplete import acknowledged' if import_acknowledged else ''}"
@@ -2094,16 +2023,13 @@ async def sign_out_report(
             "content_hash": content_hash,
             # The code the EPD report quotes for this record (report_code.py).
             "report_code": code,
-            "software_version": snapshot_body["software"]["version"],
-            "git_sha": snapshot_body["software"]["git_sha"],
-            "reported_count": len(snapshot_body["reported_variants"]),
-            "reported_structural_count": len(snapshot_body["reported_structural_variants"]),
+            "software_version": body.software.version,
+            "git_sha": body.software.git_sha,
+            "reported_count": len(body.reported_variants),
+            "reported_structural_count": len(body.reported_structural_variants),
             # The repeat and Paraphase reviews the record marks reported.
             "reported_finding_count": sum(
-                1
-                for section in (REPEAT_REVIEWS_SECTION, PARAPHASE_REVIEWS_SECTION)
-                for entry in snapshot_body[section]
-                if entry.get("reported")
+                1 for review in (*body.repeat_expansion_reviews, *body.paraphase_reviews) if review.reported
             ),
             # Every classification the drift gate counted, and how many are SVs or CNVs.
             "drifted_count": drifted_count,
@@ -2124,22 +2050,22 @@ async def sign_out_report(
             "qc_warnings": qc_warnings,
             # What the family's import left out when it was signed (None: nothing), the
             # imports that stopped part-way ({}: none), and the override of that gate.
-            "import_incomplete": import_incomplete,
-            "import_unfinished": import_unfinished,
+            "import_incomplete": snapshot["import_incomplete"],
+            "import_unfinished": snapshot["import_unfinished"],
             "acknowledged_import_incomplete": import_acknowledged,
             "import_incomplete_acknowledgement_reason": snapshot[
                 "import_incomplete_acknowledgement_reason"
             ],
             # The change after its import of each package folder the family's data came from
             # ([]: each as imported), and the override of that gate.
-            "package_source_changes": package_source_changes,
+            "package_source_changes": snapshot["package_source_changes"],
             "acknowledged_package_source_change": package_source_acknowledged,
             "package_source_change_acknowledgement_reason": snapshot[
                 "package_source_change_acknowledgement_reason"
             ],
             # The abnormal repeat and Paraphase calls without a review, as the gate listed them,
             # and its override.
-            "unreviewed_findings": unreviewed,
+            "unreviewed_findings": snapshot["unreviewed_findings"],
             "acknowledged_unreviewed_findings": unreviewed_acknowledged,
             "unreviewed_findings_acknowledgement_reason": snapshot[
                 "unreviewed_findings_acknowledgement_reason"
@@ -2180,16 +2106,14 @@ async def sign_out_report(
         "report_code": code,
         # Surface the frozen identity at top level so the POST response matches the
         # GET list/detail contract (which extracts it from the JSONB snapshot).
-        "software_version": snapshot_body["software"]["version"],
-        "git_sha": snapshot_body["software"]["git_sha"],
+        "software_version": body.software.version,
+        "git_sha": body.software.git_sha,
         "drift_acknowledged": snapshot["acknowledged_drift"],
         "drift_acknowledgement_reason": snapshot["drift_acknowledgement_reason"],
         "import_incomplete_failed_datasets": (
-            import_incomplete.get("failed_datasets") if import_incomplete is not None else None
+            import_incomplete.failed_datasets if import_incomplete is not None else None
         ),
-        "import_incomplete_job_id": (
-            import_incomplete.get("job_id") if import_incomplete is not None else None
-        ),
+        "import_incomplete_job_id": import_incomplete.job_id if import_incomplete is not None else None,
         "import_incomplete_acknowledged": import_acknowledged,
         "import_incomplete_acknowledgement_reason": snapshot[
             "import_incomplete_acknowledgement_reason"
@@ -2327,9 +2251,16 @@ async def get_report_signout(
             },
         )
     detail = _serialize_signout(record)
-    # The report page renders a signed version from its snapshot alone, so it must be able
-    # to say what that record lacks — for any version, not only the latest.
-    detail["not_captured"] = snapshot_gaps(record["snapshot"])
+    # The record as stored is the model's JSON; the page renders a signed version from it
+    # alone, so the detail says what that record lacks: for any version, not only the latest.
+    # A record altered past that shape (its hash mismatch is logged above) cannot be rendered:
+    # the read says so, with nothing of what it holds.
+    try:
+        snapshot = ReportSnapshot.model_validate(record["snapshot"])
+    except ValidationError as exc:
+        raise HTTPException(status_code=500, detail=_UNREADABLE_RECORD) from exc
+    detail["snapshot"] = snapshot
+    detail["not_captured"] = snapshot_gaps(snapshot)
     return detail
 
 
@@ -2394,10 +2325,10 @@ async def find_report_signout_by_code(
 REPORT_CONTENT_SECTIONS = (
     "assembly",
     "modules",
-    REPORTED_VARIANTS_SECTION,
-    REPORTED_STRUCTURAL_SECTION,
+    "reported_variants",
+    "reported_structural_variants",
     "drift",
-    STRUCTURAL_DRIFT_SECTION,
+    "structural_drift",
     "sample_qc",
     "sequencing_qc",
     "import_incomplete",
@@ -2405,10 +2336,10 @@ REPORT_CONTENT_SECTIONS = (
     "package_source_changes",
     # The repeat and Paraphase reviews, their drift, and the abnormal calls without a review
     # (finding_review_pg).
-    REPEAT_REVIEWS_SECTION,
-    PARAPHASE_REVIEWS_SECTION,
-    FINDING_DRIFT_SECTION,
-    UNREVIEWED_FINDINGS_SECTION,
+    "repeat_expansion_reviews",
+    "paraphase_reviews",
+    "finding_review_drift",
+    "unreviewed_findings",
     # What the analysis looked at (signed_record_sections): the variant descriptions, the
     # gene panels applied, the reference-data releases, the repeat expansions, the
     # Paraphase results, the coverage tracks, the delivered package and its corrections at
@@ -2420,6 +2351,11 @@ REPORT_CONTENT_SECTIONS = (
 # NIPT results) that neither the record nor the family's current data holds is no section of
 # this family and is not compared. The record's statement of what it is ("record_statement")
 # is not report content either: it is the same sentence for every record of one build.
+
+
+def _section_json(record: ReportSnapshotBody, section: str) -> Any:
+    """A section of the record as it is stored: the model's JSON of that key."""
+    return record.model_dump(mode="json", include={section})[section]
 
 
 def _section_fingerprint(value: Any) -> str:
@@ -2506,16 +2442,15 @@ async def compare_report_with_latest_signout(
             "not_captured": [],
             "checked_at": checked_at,
         }
-    signed = _as_snapshot(row["snapshot"]) or {}
-    current = (
-        await build_report_snapshot(
-            session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
-        )
-    ).model_dump(mode="json")
+    # The record as stored is the model's JSON: read as the model, compared as the JSON.
+    signed = ReportSnapshot.model_validate(_as_snapshot(row["snapshot"]))
+    current = await build_report_snapshot(
+        session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
+    )
     changed: list[str] = []
     for section in REPORT_CONTENT_SECTIONS:
-        signed_value = signed.get(section)
-        current_value = current.get(section)
+        signed_value = _section_json(signed, section)
+        current_value = _section_json(current, section)
         if signed_value is None and current_value is None:
             # Another application's section (the PGT embryo calls of a family without an
             # embryo or of a NIPT family's fetus, the NIPT results of a family that is no

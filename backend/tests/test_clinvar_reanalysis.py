@@ -28,6 +28,7 @@ import pytest
 from backend.app.schemas import ClinvarCogaOut
 from backend.app.services import clinvar_reanalysis as reanalysis
 from backend.app.services.clinvar_coga import ClinvarCogaRead
+from backend.tests._signed_record_fixture import drift_entry, reported_variant, small_evidence
 
 PROJECT = "00000000-0000-4000-8000-00000000000a"
 FAMILY = "00000000-0000-4000-8000-0000000000f1"
@@ -45,11 +46,12 @@ def _value(classification: str | None, *, release: date = FROZEN, review: str = 
 
 
 def _reported(variant_id: str, clinvar_coga: list[dict[str, Any]] | None) -> dict[str, Any]:
-    return {
-        "variant_id": variant_id,
-        "class_shown": "VUS - class 3",
-        "evidence_snapshot": None if clinvar_coga is None else {"clinvar_coga": clinvar_coga},
-    }
+    """A reported variant as the record holds it, its evidence frozen with ``clinvar_coga``."""
+    return reported_variant(
+        variant_id,
+        class_shown="VUS - class 3",
+        evidence_snapshot=None if clinvar_coga is None else small_evidence(clinvar_coga=clinvar_coga),
+    )
 
 
 def _signed(analysis: str | None, reported: list[dict[str, Any]], drifted: list[dict[str, Any]]) -> dict[str, Any]:
@@ -62,7 +64,8 @@ def _signed(analysis: str | None, reported: list[dict[str, Any]], drifted: list[
         "analysis": analysis,
         "assembly": "GRCh38",
         "reported_variants": reported,
-        "drifted": drifted,
+        # Each drift entry as the record holds it.
+        "drifted": [drift_entry(**entry) for entry in drifted],
     }
 
 
@@ -75,7 +78,11 @@ def _review(
     captured_at: datetime = CLASSIFIED_AT,
 ) -> dict[str, Any]:
     """A review as Postgres holds it; ``clinvar_coga`` None for one without an ACMG classification."""
-    snapshot = None if clinvar_coga is None else {"clinvar_coga": clinvar_coga, "captured_at": captured_at.isoformat()}
+    snapshot = (
+        None
+        if clinvar_coga is None
+        else small_evidence(clinvar_coga=clinvar_coga, captured_at=captured_at.isoformat())
+    )
     return {
         "family_uuid": FAMILY,
         "analysis": analysis,

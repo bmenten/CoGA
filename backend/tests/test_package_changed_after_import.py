@@ -1003,9 +1003,8 @@ def test_an_archived_change_is_read_with_its_archiving_and_does_not_gate_a_sign_
     raised = followed.source_change_out({"kind": "gone", "delivery_id": "d1"})
 
     assert out is not None and out["archived"] == {"archived_at": "t", "archived_by": "superuser", "reason": "r"}
-    assert followed.gates_a_sign_out(out) is False
-    assert raised is not None and raised["archived"] is None and followed.gates_a_sign_out(raised) is True
-    assert followed.gates_a_sign_out(None) is False
+    # The sign-out gates on every change but an archived one (report_signout_service).
+    assert raised is not None and raised["archived"] is None
 
 
 # --- a sign-out's own check of the folder ---------------------------------------------------------
@@ -1087,7 +1086,7 @@ async def test_a_sign_out_finds_a_folder_changed_since_its_reference_with_what_c
     )
     assert change["fingerprint"] == fingerprints.package_fingerprint(served, kept_manifest_sha256=None).sha256
     assert (change["listed"], change["added"], change["changed"]) == (True, ["b.txt"], [])
-    assert followed.gates_a_sign_out(change) is True
+    assert change["archived"] is None
 
 
 @pytest.mark.asyncio
@@ -1148,7 +1147,7 @@ async def test_a_sign_out_never_passes_a_folder_gone_unreadable_slow_unrecorded_
 
     for change in (gone, unrecorded, unserved, unreadable, timed_out):
         assert change is not None and change["kind"] == "gone" and change["found_at_sign_out"] is True
-        assert followed.gates_a_sign_out(change) is True
+        assert change["archived"] is None
 
 
 @pytest.mark.asyncio
@@ -1188,7 +1187,7 @@ def test_a_sign_out_keeps_the_watchers_finding_unless_its_own_check_finds_someth
     # An archived folder still gone stays archived; one back otherwise is a change.
     assert combine(archived, own_gone) == archived and combine(archived, None) == archived
     assert combine(archived, own_other) == own_other
-    assert followed.gates_a_sign_out(combine(archived, own_gone)) is False
+    assert combine(archived, own_gone)["archived"] is not None
 
 
 # --- an update keeps the change: the reference is followed in the folder the record names now ---

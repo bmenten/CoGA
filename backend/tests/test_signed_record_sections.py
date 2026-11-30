@@ -38,7 +38,7 @@ from backend.app.schemas import (
     VariantOut,
     VariantPage,
 )
-from backend.app.schemas.signed_record import SnapshotVariantDescriptions, Unavailable
+from backend.app.schemas.signed_record import ReportSnapshotBody, SnapshotVariantDescriptions, Unavailable
 from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_sections as srs
@@ -46,7 +46,7 @@ from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
 from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.tests import _paraphase_layouts
 from backend.tests._query_results import MappingRows as _Result
-from backend.tests._signed_record_fixture import built, cnipt_section, json_of, nipt_section
+from backend.tests._signed_record_fixture import built, cnipt_section, json_of, nipt_section, quiet_body
 
 
 class _Session:
@@ -552,7 +552,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     # The reference data names no gene when no variant could be described.
     assert sections["reference_data"]["gene_reference"]["genes"] == []
 
-    gaps = rss.snapshot_gaps({**sections, "modules": []})
+    gaps = rss.snapshot_gaps(_record(**sections, modules=[]))
     assert gaps == [
         {"section": "variant_descriptions", "item": "Variant descriptions", "reason": srs.VARIANT_DESCRIPTIONS.unavailable},
         {"section": "paraphase", "item": "Paraphase results", "reason": srs.PARAPHASE.unavailable},
@@ -560,12 +560,13 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
 
 
 def test_a_reference_data_part_that_cannot_be_read_is_named_on_its_own() -> None:
-    snapshot = {
-        "reference_data": {
+    snapshot = _record(
+        reference_data={
             "gene_reference": {"unavailable": srs.REFERENCE_DATA_PARTS["gene_reference"][1]},
             "clinical_cnvs": None,
+            "clinvar_coga": None,
         }
-    }
+    )
     assert srs.record_section_gaps(snapshot) == [
         {
             "section": "reference_data.gene_reference",
@@ -597,6 +598,11 @@ def test_what_a_section_cannot_use_is_left_out_not_guessed() -> None:
 
 def _nipt_family_session(analysis_type: str | None = "monogenic_nipt") -> _Session:
     return _Session({"FROM families": [{"metadata": {"analyses": [analysis_type]} if analysis_type else {}}]})
+
+
+def _record(**sections: Any) -> ReportSnapshotBody:
+    """A record that holds ``sections``, every other part quiet."""
+    return built(ReportSnapshotBody, quiet_body(**sections))
 
 
 def _sections_of(
@@ -668,7 +674,7 @@ def test_nipt_results_that_cannot_be_read_are_frozen_as_unavailable_and_named(mo
     sections = _sections_of(_nipt_family_session(), monkeypatch)
     assert sections["nipt"] == {"unavailable": "The NIPT results could not be read."}
     assert "CFDNA_SECRET" not in str(sections)
-    assert srs.record_section_gaps(sections) == [
+    assert srs.record_section_gaps(_record(**sections)) == [
         {"section": "nipt", "item": "NIPT results", "reason": "The NIPT results could not be read."}
     ]
 
@@ -902,7 +908,7 @@ def test_a_pgt_analysis_that_cannot_be_read_is_frozen_as_unavailable_and_named(m
 
     assert sections["pgt_analysis"] == {"unavailable": "The PGT analysis's embryo results could not be read."}
     assert "secret" not in str(sections)
-    assert srs.record_section_gaps(sections) == [
+    assert srs.record_section_gaps(_record(**sections)) == [
         {
             "section": "pgt_analysis",
             "item": "PGT embryo results",
@@ -958,7 +964,7 @@ def test_cnipt_results_that_cannot_be_read_are_frozen_as_unavailable_and_named(m
     ))
     assert sections["cnipt"] == {"unavailable": "The conventional NIPT results could not be read."}
     assert "SECRET" not in str(sections)
-    assert {"section": "cnipt", "item": "Conventional NIPT results", "reason": "The conventional NIPT results could not be read."} in srs.record_section_gaps(sections)
+    assert {"section": "cnipt", "item": "Conventional NIPT results", "reason": "The conventional NIPT results could not be read."} in srs.record_section_gaps(_record(**sections))
 
 
 def _germline_scope(analysis: str) -> SignoutScope:

@@ -47,7 +47,8 @@ from backend.app.services import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.signout_scope import WHOLE_FAMILY
 from backend.tests._family_import_state_fakes import FamilyImportState
-from backend.tests._signed_record_fixture import json_of
+from backend.app.schemas.signed_record import SnapshotUnfinishedImport
+from backend.tests._signed_record_fixture import built, json_of
 
 _FAMILY = FamilyMetadataContext(
     family_uuid="family-uuid",
@@ -471,12 +472,19 @@ _DELETION_KEY = "deletion-9f8e7d6c5b4a39281706f5e4d3c2b1a0"
 
 def _frozen(at: str, datasets: list[str]) -> dict[str, Any]:
     """An entry as the sign-out freezes it (``_import_unfinished_state``)."""
-    return {"job_id": None, "at": at, "analysis_type": None, "datasets": datasets, "finished_datasets": []}
+    return {
+        "job_id": None,
+        "at": at,
+        "analysis_type": None,
+        "datasets": datasets,
+        "finished_datasets": [],
+        "whole_family": False,
+    }
 
 
 def test_the_gate_message_names_a_single_file_upload_that_did_not_finish() -> None:
     message = report_signout_service._import_gate_message(
-        None, {_UPLOAD_KEY: _frozen("2026-10-14T08:30:00+00:00", ["sv_sniffles"])}
+        None, built(dict[str, SnapshotUnfinishedImport], {_UPLOAD_KEY: _frozen("2026-10-14T08:30:00+00:00", ["sv_sniffles"])})
     )
 
     assert message == (
@@ -490,16 +498,17 @@ def test_the_gate_message_names_a_single_file_upload_that_did_not_finish() -> No
 def test_the_gate_message_names_a_deletion_and_an_import_apart() -> None:
     message = report_signout_service._import_gate_message(
         None,
-        {
+        built(dict[str, SnapshotUnfinishedImport], {
             "job-1": {
                 "job_id": "job-1",
                 "at": "2026-10-13T09:00:00+00:00",
                 "analysis_type": "long_read_wgs",
                 "datasets": ["coverage"],
                 "finished_datasets": [],
+                "whole_family": False,
             },
             _DELETION_KEY: _frozen("2026-10-14T09:00:00+00:00", ["cnv", "sv_needlr"]),
-        },
+        }),
     )
 
     assert (

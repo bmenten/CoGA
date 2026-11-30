@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from backend.app.schemas import ParaphaseReviewUpdate, RepeatExpansionReviewUpdate
 from backend.app.schemas.reviews import ParaphaseReviewClassification, RepeatReviewClassification
 from backend.app.services import clinical_audit_service as audit
-from backend.app.schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatExpansions
+from backend.app.schemas.signed_record_findings import SnapshotParaphase, SnapshotRepeatExpansions, SnapshotUnreviewedFinding
 from backend.app.services import finding_review_pg as frp
 from backend.app.services.signed_record_sections import RecordSections
 from backend.tests._signed_record_fixture import built, json_of, record_sections
@@ -402,7 +402,7 @@ def test_the_gate_lists_each_abnormal_call_without_a_review(monkeypatch) -> None
             "samples": [{"sample": "MOTHER", "status": "premutation", "near_boundary": False}],
         },
     ]
-    assert frp.unreviewed_finding_names(record["unreviewed_findings"]) == [
+    assert frp.unreviewed_finding_names(built(list[SnapshotUnreviewedFinding], record["unreviewed_findings"])) == [
         "SMN1 (Paraphase region): PROBAND carrier",
         "ATXN1 (repeat locus): MOTHER normal (near a boundary)",
         "FMR1 (repeat locus): MOTHER premutation",
@@ -425,7 +425,7 @@ def test_calls_that_could_not_be_read_are_listed_as_such(monkeypatch) -> None:
     assert record["unreviewed_findings"] == [
         {"kind": "repeat", "key": None, "gene": None, "status": "unreadable", "samples": []}
     ]
-    assert frp.unreviewed_finding_names(record["unreviewed_findings"]) == ["the repeat locus calls could not be read"]
+    assert frp.unreviewed_finding_names(built(list[SnapshotUnreviewedFinding], record["unreviewed_findings"])) == ["the repeat locus calls could not be read"]
 
 
 def test_a_family_without_an_assembly_has_no_reviews_but_its_abnormal_calls_are_listed(monkeypatch) -> None:
