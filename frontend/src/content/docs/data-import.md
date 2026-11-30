@@ -270,6 +270,23 @@ CoGA reads the family call set as DeepVariant's own calls, stored under the call
 sample's alignment, not a `<sample>_phased.bam` beside it. When the run was started several times, it names
 the pipeline records of the last run that completed.
 
+A trio on nf-cmgg/lrsvar has no family call set: each sample has its own, read together as a couple's are,
+and a folder of its own in each dataset:
+
+```text
+FAM001/
+  bams/       PROBAND/PROBAND.cram (+ .crai)                     and MOTHER's, FATHER1's
+  snv/        PROBAND/annotation/PROBAND_annot.vcf.gz (+ .tbi)   Clair3, VEP-annotated
+  sv/         PROBAND/needlr/PROBAND_sv_phased.needLR.4.0.vcf.gz the proband's, with the parents' genotypes
+  mito/       snv/PROBAND/PROBAND.vcf.gz + annotation/PROBAND/PROBAND_annot.txt   mitorsaw, mutserve
+  wisecondorx/PROBAND/PROBAND_{bins,segments}.bed
+  qc/         report/PROBAND/PROBAND_FAM001_qc_report.html, nanoplot/PROBAND/…, depth/PROBAND/…
+```
+
+CoGA links the pipeline's own QC report of each sample before a MultiQC or NanoPlot report. mitorsaw writes
+one allele per mitochondrial haplotype (`1|1|1|1`, `0|0|1|0`): the filters read a call whose alleles are all
+the variant's as homozygous, while the mtDNA workspace reads the heteroplasmy from the call's `VAF`.
+
 A family on conventional short-read WGS (Illumina, the SR-WGS analysis) has its PED, its joint GATK call
 set twice at the top of the folder, and a folder per sample for its alignment:
 

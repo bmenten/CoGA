@@ -30,6 +30,8 @@ from backend.app.services.family_variant_filters import SmallVariantQueryFilters
         # multi-allelic
         ("1/2", "het"), ("0/2", "het"), ("2|1", "het"), ("2/2", "hom_alt"),
         ("10/12", "het"), ("12/12", "hom_alt"), ("0/10", "het"),
+        # chrM, one allele per mitochondrial haplotype the caller found (mitorsaw)
+        ("1|1|1|1", "hom_alt"), ("1|1|1", "hom_alt"), ("0|0|1|0", "het"), ("0|1|1", "het"),
         # half calls: an ALT allele is a carrier; a half reference call is unknown
         ("./1", "het"), ("1|.", "het"), ("./0", "no_call"),
         # no-calls and non-genotypes

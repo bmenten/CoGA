@@ -452,15 +452,20 @@ NAMING_SCHEMES: dict[str, dict[str, Any]] = {
                 "vcf": [
                     "mito/{sample_id}/{sample_id}.vcf.gz",
                     "mito/{sample_id}.vcf.gz",
+                    # nf-cmgg/lrsvar: mitorsaw's chrM calls of the sample.
+                    "mito/snv/{sample_id}/{sample_id}.vcf.gz",
                 ],
                 "index": [
                     "mito/{sample_id}/{sample_id}.vcf.gz.tbi",
                     "mito/{sample_id}/{sample_id}.vcf.gz.csi",
                     "mito/{sample_id}.vcf.gz.tbi",
+                    "mito/snv/{sample_id}/{sample_id}.vcf.gz.tbi",
                 ],
                 "annotation_tsv": [
                     "mito/annotation/{sample_id}/{sample_id}_snv_annot.txt",
                     "mito/{sample_id}/annotation/{sample_id}_snv_annot.txt",
+                    # nf-cmgg/lrsvar names its mutserve annotation of the chrM calls without `snv`.
+                    "mito/annotation/{sample_id}/{sample_id}_annot.txt",
                 ],
                 "sv_vcf": [
                     "mito/{sample_id}/{sample_id}_sv.vcf.gz",
@@ -513,9 +518,11 @@ NAMING_SCHEMES: dict[str, dict[str, Any]] = {
                 ],
             },
             "qc": {
-                # MultiQC first: the pipeline is moving from per-sample NanoPlot to a
-                # MultiQC report, and whichever exists is the one to link.
+                # The first that exists is the one to link: the pipeline's own report of the
+                # sample (nf-cmgg/lrsvar writes <sample>_<family>_qc_report.html, which
+                # summarises its NanoPlot and mosdepth), then MultiQC's, then NanoPlot's.
                 "report": [
+                    "qc/report/{sample_id}/{sample_id}_{family_id}_qc_report.html",
                     "qc/multiqc/{sample_id}/multiqc_report.html",
                     "qc/multiqc/multiqc_report.html",
                     "qc/nanoplot/{sample_id}/{sample_id}NanoPlot-report.html",
