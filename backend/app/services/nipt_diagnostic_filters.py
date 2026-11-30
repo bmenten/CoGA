@@ -96,9 +96,10 @@ def cohort_count(annotation: DiagnosticAnnotation, side: CohortSide = "plasma") 
 
 def clinvar_strictly_pathogenic(values: Iterable[str | None]) -> bool:
     """Whether ClinVar calls the allele pathogenic or likely pathogenic and asserts nothing
-    benign or conflicting, over every significance its annotations hold (the R pipeline's rule;
-    stricter than ``variant_prioritization.clinvar_may_assert_pathogenic``, which also reads a
-    conflict as possibly pathogenic)."""
+    benign or conflicting, over every significance its annotations hold: the R pipeline's rule,
+    and CoGA's one reading of a ClinVar classification in Python (the SQL filters read the
+    release's classification terms the same way). A conflicting record is never pathogenic:
+    its aggregate says that submitters disagree, whichever way."""
     pathogenic = False
     for value in values:
         text = (value or "").strip().lower()

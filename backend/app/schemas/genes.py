@@ -168,13 +168,15 @@ class GeneDosageSensitivityOut(BaseModel):
     A score is ClinGen's: 3 sufficient evidence, 2 emerging evidence, 1 little evidence, 0 no
     evidence, 30 gene associated with an autosomal recessive phenotype, 40 dosage sensitivity
     unlikely; None where the curation states none. The texts are the curation's own words.
-    ``report_url`` is ClinGen's page for the curation, where the curation names one.
+    ``gene_url`` is ClinGen's page of the gene; ``report_url`` its page of the dosage curation,
+    where the curation names one.
     """
 
     haploinsufficiency_score: Optional[int] = None
     haploinsufficiency: Optional[str] = None
     triplosensitivity_score: Optional[int] = None
     triplosensitivity: Optional[str] = None
+    gene_url: str
     report_url: Optional[str] = None
 
 

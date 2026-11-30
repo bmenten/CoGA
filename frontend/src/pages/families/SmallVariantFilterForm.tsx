@@ -30,6 +30,7 @@ import {
   SvSecondHitFilterSection,
   InheritanceFilterSection,
   NiptCategoriesFilterSection,
+  NiptRecurrenceFilterSection,
   PathogenicityFilterSection,
   AnnotationsFilterSection,
   InSilicoFilterSection,
@@ -444,6 +445,7 @@ const SmallVariantFilterForm = ({
     handleSectionToggle,
     members,
     membersWithoutCallsNote,
+    nipt: mode === 'nipt',
     niptInheritancePresets,
     offers,
     openSections,
@@ -469,7 +471,7 @@ const SmallVariantFilterForm = ({
       ) {
         return familyAware;
       }
-      if (section === 'categories') return mode === 'nipt';
+      if (section === 'categories' || section === 'recurrence') return mode === 'nipt';
       return true;
     },
   );
@@ -658,6 +660,8 @@ const SmallVariantFilterForm = ({
         <InSilicoFilterSection form={form} />
 
         <FrequencyFilterSection form={form} />
+
+        {mode === 'nipt' ? <NiptRecurrenceFilterSection form={form} /> : null}
 
         {/* Per-member call minimums: a family's members only (as Inheritance). */}
         {familyAware ? <CallQualityFilterSection form={form} /> : null}

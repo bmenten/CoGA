@@ -133,7 +133,7 @@ def de_novo_window(ff: FetalFractionEstimate) -> DeNovoWindow | None:
 class DeNovoAnnotation:
     """What the triage reads of a variant's annotation: its most severe impact, highest
     SpliceAI delta score, highest population allele frequency, whether it is known (an
-    rsID), and whether a ClinVar record may assert it pathogenic."""
+    rsID), and whether ClinVar calls it pathogenic or likely pathogenic."""
 
     impact: str | None = None
     spliceai_max: float | None = None

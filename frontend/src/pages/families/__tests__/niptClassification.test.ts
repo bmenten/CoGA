@@ -139,7 +139,7 @@ describe("how an allele recurs in the assay's other cfDNA samples", () => {
   it('says what keeps a protected variant listed whatever its count', () => {
     const kept = { ...counts, carriers: 3, maternal: 0, paternal_low_vaf: 0, protection: 'clinvar' };
     expect(recurrenceText(kept)).toBe(
-      'unexplained low-VAF in 3 of 31 other cfDNA samples (median 1.3%) · kept by the recurrence filter: ClinVar may call it pathogenic',
+      'unexplained low-VAF in 3 of 31 other cfDNA samples (median 1.3%) · kept by the recurrence filter: ClinVar calls it (likely) pathogenic',
     );
     expect(recurrenceShortText(kept)).toBe('recurrent 3/31 (kept)');
     expect(recurrenceText({ ...kept, protection: 'common' })).toContain('common in the population');

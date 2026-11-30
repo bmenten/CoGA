@@ -182,7 +182,6 @@ const buildSearchParams = (f: SmallFilterState): Record<string, unknown> => {
   if (f.include_not_inherited === 'true') params.include_not_inherited = true;
   str('de_novo_priority', f.de_novo_priority);
   numeric('max_unexplained_recurrence', f.max_unexplained_recurrence);
-  if (f.exclude_cohort_common === 'true') params.exclude_cohort_common = true;
   return params;
 };
 
@@ -797,6 +796,7 @@ const FamilyNiptPage: React.FC = () => {
           assemblyVersion={assemblyVersion}
           data={variantPage}
           familyId={familyId}
+          listPage="nipt"
           locationSearch={location.search}
           members={members}
           relationships={family?.relationships}

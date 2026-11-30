@@ -119,46 +119,57 @@ const DOSAGE_SCORE_WORDS: Record<number, string> = {
 const dosageTone = (score: number | null) =>
   score === 3 ? 'critical' : score === 2 ? 'warning' : score === 40 ? 'success' : 'neutral';
 
+// The HI or TS chip opens ClinGen's dosage curation of the gene, where ClinGen names its page.
 const DosageChip = ({
   curation,
   score,
   text,
+  reportUrl,
 }: {
   curation: 'HI' | 'TS';
   score: number | null;
   text: string | null;
+  reportUrl: string | null;
 }) => {
   if (score === null && !text) return null;
   const word = score !== null ? DOSAGE_SCORE_WORDS[score] : text;
-  return (
-    <span
-      className={`variant-card-chip variant-card-chip--${dosageTone(score)}`}
-      title={`${curation === 'HI' ? 'Haploinsufficiency' : 'Triplosensitivity'}: ${text ?? `score ${score}`}`}
-    >
-      {curation}
-      {score !== null ? ` ${score}` : ''}
-      {word ? ` · ${word}` : ''}
+  const className = `variant-card-chip variant-card-chip--${dosageTone(score)}`;
+  const title = `${curation === 'HI' ? 'Haploinsufficiency' : 'Triplosensitivity'}: ${text ?? `score ${score}`}`;
+  const label = `${curation}${score !== null ? ` ${score}` : ''}${word ? ` · ${word}` : ''}`;
+  return reportUrl ? (
+    <a href={reportUrl} target="_blank" rel="noreferrer" className={className} title={title}>
+      {label}
+    </a>
+  ) : (
+    <span className={className} title={title}>
+      {label}
     </span>
   );
 };
 
 const DosageCuration = ({ dosage }: { dosage: GeneDosageSensitivityOut }) => (
   <span className="variant-card-gene-fact">
-    {dosage.report_url ? (
-      <a
-        href={dosage.report_url}
-        target="_blank"
-        rel="noreferrer"
-        className="variant-card-col-key variant-card-gene-fact-link"
-        title="Open the curation in ClinGen"
-      >
-        ClinGen dosage
-      </a>
-    ) : (
-      <span className="variant-card-col-key">ClinGen dosage</span>
-    )}
-    <DosageChip curation="HI" score={dosage.haploinsufficiency_score} text={dosage.haploinsufficiency} />
-    <DosageChip curation="TS" score={dosage.triplosensitivity_score} text={dosage.triplosensitivity} />
+    <a
+      href={dosage.gene_url}
+      target="_blank"
+      rel="noreferrer"
+      className="variant-card-col-key variant-card-gene-fact-link"
+      title="Open the gene in ClinGen"
+    >
+      ClinGen
+    </a>
+    <DosageChip
+      curation="HI"
+      score={dosage.haploinsufficiency_score}
+      text={dosage.haploinsufficiency}
+      reportUrl={dosage.report_url}
+    />
+    <DosageChip
+      curation="TS"
+      score={dosage.triplosensitivity_score}
+      text={dosage.triplosensitivity}
+      reportUrl={dosage.report_url}
+    />
   </span>
 );
 

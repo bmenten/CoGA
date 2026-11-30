@@ -10,7 +10,8 @@ ID**, the laboratory's ID of the pregnancy. Add the father, the cfDNA sample as 
 **cfDNA (maternal plasma)**) and the fetus as the proband: CoGA records it as the pregnancy's fetus
 (role `fetus`), which has no data of its own and is neither a proband nor an embryo. A package import
 does the same when its package says `analysis_type: monogenic_nipt` and names the pregnancy
-(`pregnancy_id`). The family page then shows a **Monogenic NIPT** button.
+(`pregnancy_id`). The family page then offers **Monogenic NIPT** in place of **Small variants**: the
+plasma and father calls are read on the NIPT page, never on the small-variant page.
 
 The data is the NIPT-M pipeline's output: a single-sample VCF of the plasma and one of the father, with
 a per-target coverage table for each (`coverage_<sample>.txt`). The package import finds them by the sample
@@ -72,8 +73,8 @@ its data, reviews and sign-out are its own.
   page. They are the small-variant page's *Pathogenicity*, *Annotations*, *In silico*, *Frequency*,
   *Locations* and *Exclude* filters and its review tags (*Review and curation*: the tags, not the
   classification or saved notes), plus **Maternal/fetal categories** (tick any of the eight; each
-  shows its count), a minimum classification confidence, **Hide recurrent low-VAF calls** and the
-  report's cohort rule (below), and an **Inheritance** view:
+  shows its count), a minimum classification confidence, **Recurrence in the assay** (below), and an
+  **Inheritance** view:
   - *De novo in the fetus*: calls in the fetal window without a supported call in the father, triaged
     and ranked by score. **List de novo candidates of priority** picks high, high and medium, or every
     candidate.
@@ -85,7 +86,7 @@ its data, reviews and sign-out are its own.
     parent's when the sex is not known), each as a card as in the expanded carrier screen: which of its
     variants the fetus inherited (both, one of the two, neither), the pair that status rests on, and the
     fetal status with its probabilities. The status reads every carrier variant: the categories and
-    **Hide recurrent low-VAF calls** choose which genes are listed, not their status.
+    the recurrence filters choose which genes are listed, not their status.
 - **Each variant** carries its category, the plasma reads, the father's genotype, the probabilities
   that the fetus inherited the paternal or maternal allele or is homozygous, a de novo candidate's
   priority, any flags and **Other cfDNA samples**: in how many other cfDNA samples of the assay, in
@@ -95,20 +96,25 @@ its data, reviews and sign-out are its own.
   classification in the ClinVar release CoGA loads, the one release the analysis read: the value
   its triage, protections, candidates, ClinVar filters and the ACMG classification's PP5 and BP6
   read. The ClinVar in the callsets' annotation is neither shown nor used. As on the small-variant
-  page, the diseases its gene is linked to are named under the card's heading, and **Collapse** folds
-  a card you are done with to its heading.
-- **Hide recurrent low-VAF calls** leaves out the variants that are an unexplained low-VAF call in more
-  than the number of other cfDNA samples you give. A variant that ClinVar may call pathogenic, or that
-  is common in the population, stays listed, marked *kept by the recurrence filter*. The filter narrows
-  the list only; the fetal fraction and the classifications do not change. The count grows with every
-  pregnancy imported, so it is also how you find candidates for the assay's artifact list.
-- **Leave out alleles without a population frequency that 3 or more families of this assay carry**
-  applies the report's rule: such an allele (often an MNV, an indel in a homopolymer or repeat, or a
-  paralogue) is common in the assay, not rare. An allele seen in the plasma counts the plasmas that
-  show it; the father's allele counts those or the fathers that carry it, whichever are more. An
-  allele ClinVar calls pathogenic stays listed. It can
-  hide a pathogenic allele that gnomAD does not list and ClinVar does not call pathogenic once 3
-  pregnancies of the assay carry it: turn it off to check a gene that matters.
+  page, the diseases its gene is linked to are named under the card's heading, and the caret before
+  the heading folds a card you are done with.
+- **Recurrence in the assay** is the one place for what other pregnancies carry. The assay's artifact
+  list is applied before any filter (the header's *Artifact-filtered* count); an allele it lists stays
+  in, flagged, only when ClinVar calls it pathogenic or likely pathogenic, it is common in the
+  population, or this family's father carries it. Two filters then narrow the list. Both keep an
+  allele ClinVar calls pathogenic or likely pathogenic (a conflicting record is not pathogenic), marked
+  *kept by the recurrence filter*; neither changes the fetal fraction, a classification or the report.
+- **Leave out an allele that more than … other NIPT families carry**: a family carries an allele when
+  its plasma or its father has a call of it. An allele many pregnancies carry (often an MNV, an indel
+  in a homopolymer or repeat, or a paralogue) is a polymorphism or an artefact of the assay, not rare,
+  whether or not gnomAD lists it. The *Recessive (both parents carrier)* preset sets 1, so an allele 3
+  pregnancies carry is left out. It can hide a rare allele of a founder population once 3 pregnancies
+  of the assay carry it: turn it off to check a gene that matters.
+- **Leave out an allele that is an unexplained low-VAF call in more than … other plasmas** is
+  narrower: only a call below 25% that no parent of its family explains counts, the mark of a
+  recurrent artefact in the fetal window. A maternal call, or an allele that family's father carries,
+  never counts. *Other cfDNA samples* on each card shows this count; it grows with every pregnancy
+  imported, so it is also how you find candidates for the assay's artifact list.
 - **Download CSV**, above the variants, saves the list as a CSV file: every variant the list
   classifies, in its order, with its ClinVar, category, reads, probabilities, de novo triage
   and recurrence, and on every row the fetal fraction and, for a multiple pregnancy, the
@@ -123,10 +129,9 @@ The built-in presets **De novo** and **Paternal, inherited** set a view with hig
 gnomAD frequency of 1% or less (a ClinVar pathogenic or likely pathogenic record overrides both); **De
 novo** also leaves out ClinVar benign and likely benign. **Recessive (both parents carrier)** reads the
 parents as the expanded carrier screen reads a couple: the *BeGECS v3* panel, high or moderate impact, a
-gnomAD frequency below 5%, an allele that at most one other family carries in the NIPT calls (*Other
-families ≤ 1*, under **Frequency**; every pregnancy's calls are one callset), a ClinVar pathogenic or
-likely pathogenic record overriding these three, ClinVar benign and likely benign left out, and the
-report's cohort rule. The page opens
+gnomAD frequency below 5%, an allele that at most one other NIPT family carries (under **Recurrence
+in the assay**; every pregnancy's calls are one callset), a ClinVar pathogenic or likely pathogenic
+record overriding these three, and ClinVar benign and likely benign left out. The page opens
 on **De novo** on the **Mendeliome** panel, named under the presets as *Active filter: De novo,
 Mendeliome panel* (*default*), as on the small-variant page. Pick a narrower panel if you need one. A
 link with its own filters, such as **Back to NIPT**, opens on those.

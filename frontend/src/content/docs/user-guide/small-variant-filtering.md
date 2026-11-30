@@ -226,8 +226,9 @@ means CoGA's copy of Monarch and OMIM holds none for the gene.
 The line below names the gene's **Inheritance**: each mode a GenCC or ClinGen curation classified
 Definitive, Strong, Moderate or Supportive gives it, dominant and recessive each in a colour of its
 own. Hover a mode for the curations behind it. *None curated in GenCC or ClinGen* means the gene has a
-disease but no such curation. Where ClinGen has curated the gene's dosage, **ClinGen dosage** shows its
-haploinsufficiency (HI) and triplosensitivity (TS) scores and opens the curation. A gene on the ACMG
+disease but no such curation. Where ClinGen has curated the gene's dosage, **ClinGen** opens the gene's
+page in ClinGen, and the haploinsufficiency (HI) and triplosensitivity (TS) chips beside it open the
+dosage curation. A gene on the ACMG
 secondary-findings list has a chip such as *ACMG SF v3.3*; hover it for the list's phenotype, category,
 inheritance and variants to report. *The ACMG SF list could not be read* means no chip does not tell
 you the gene is off the list; the gene page says which.

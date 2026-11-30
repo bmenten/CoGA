@@ -319,7 +319,7 @@ Flags appear as chips on the variant card.
 | `no_alt_signal` | The allele is not present in the cfDNA, and the father does not carry it or has no usable call. |
 | `maternal_inference_indel`, `allele_balance_outlier` | See the maternal probability above. |
 | `father_call_…`, `plasma_call_…` | The other sample's call was looked up in another representation (see above). |
-| `artifact_list_protected` | The site is on the assay's artifact list, but the family's own annotation marks it common, ClinVar may call it pathogenic, or the family's father carries it, so it stays in (see *Artifact list*). |
+| `artifact_list_protected` | The site is on the assay's artifact list, but the family's own annotation marks it common, ClinVar calls it pathogenic or likely pathogenic, or the family's father carries it, so it stays in (see *Artifact list*). |
 | `off_target` | The site lies outside every capture target of the plasma's per-target coverage table: off-target reads. It is listed and classified, but it is no fetal-fraction site and no de novo candidate (paternity and the fetal sex count no site without the plasma's target depth either). |
 | `x_nonpar_female_fetus`, `x_nonpar_male_fetus` | chrX outside the pseudo-autosomal regions, classified for a daughter or a son (see *chrX and the fetal sex*). |
 | `father_het_call_on_x` | The father has a het call on chrX outside the pseudo-autosomal regions, where he has one X: an artefact, read as no call. |
@@ -377,7 +377,7 @@ the window is a maternal allele, one below it noise: both are left out (*outside
 A candidate in the window that a cfDNA sample of another family of the assay carries is *recurrent in
 other samples* and left out, as the R pipeline does. That sample's call must have at least 5 alt reads
 and 1% of the reads, so a few reads crossed over between the samples of a run do not count. A
-candidate that a ClinVar record may call pathogenic is never left out this way: a de novo hotspot
+candidate ClinVar calls pathogenic or likely pathogenic is never left out this way: a de novo hotspot
 recurs between pregnancies tested on one panel. **List de novo candidates of priority** sets the lowest
 priority listed. Candidates are ranked by score.
 
@@ -472,10 +472,10 @@ The presets combine the views with the usual filters:
   ClinVar rules;
 - **Recessive (both parents carrier)**: the recessive view as the expanded carrier screen reads a couple:
   the gene panel named *BeGECS v3* (every gene without one), HIGH or MODERATE impact, gnomAD below 5%,
-  at most one other family carrying the allele in the `nipt` callset (*Other families ≤ 1*: the plasma
-  and father calls of every pregnancy, of any family, are one callset), ClinVar pathogenic or likely
-  pathogenic overriding the impact, the frequency and that recurrence, ClinVar benign and likely benign
-  left out, and the report's cohort rule (below).
+  at most one other NIPT family carrying the allele (*Leave out an allele that more than 1 other NIPT
+  families carry*, under *Recurrence in the assay*: the plasma and father calls of every pregnancy, of
+  any family, are one callset, `nipt`), ClinVar pathogenic or likely pathogenic overriding the impact,
+  the frequency and that recurrence, and ClinVar benign and likely benign left out.
 
 The page opens on **De novo**, on the analysis's diagnostic gene panel (without one, on the **Mendeliome**), unless its link carries a search of its own.
 
@@ -761,9 +761,9 @@ Neither the import nor the seed ever lists:
 
 - a common variant (a population frequency above 5% recorded at import): the FF estimate relies on
   these sites;
-- a variant with a ClinVar pathogenic or likely pathogenic record, or with a conflicting record, which
-  may hold a pathogenic submission. A familial founder variant recurs in a disease-focused panel, and a
-  listed variant is left out of every analysis of the assay.
+- a variant with a ClinVar pathogenic or likely pathogenic record (a conflicting record is no
+  pathogenic call: ClinVar's aggregate says that its submitters disagree). A familial founder variant
+  recurs in a disease-focused panel, and a listed variant is left out of every analysis of the assay.
 
 The protections are checked when an allele is imported or seeded: the frequency on the annotation of
 the families on the assembly, ClinVar in the ClinVar release CoGA loads. An allele no family carried
@@ -803,30 +803,36 @@ and each such call is read as one of three:
   shown with the median allele fraction of these calls. A real polymorphism is almost never
   unexplained, however many pregnancies carry it.
 
-**Hide recurrent low-VAF calls**, under *Maternal/fetal categories*, leaves out the variants that are an
-unexplained low-VAF call in more than the number you give of the other samples. It never hides a
-variant that a ClinVar record may call pathogenic (a de novo hotspot recurs between pregnancies) or
-that is common in the population (above 5%): the card says *kept by the recurrence filter*. The filter
-only narrows the list. The fetal fraction, the funnel and every classification stay the artifact list's
-(see *Artifact list*), and the report does not apply it.
+**Recurrence in the assay**, the NIPT page's own filter section, holds the two filters that leave out
+an allele other pregnancies carry; the artifact list (see *Artifact list*) is applied before either.
+Both keep an allele ClinVar calls pathogenic or likely pathogenic in the release CoGA loads (a
+conflicting record is no pathogenic call): the card says *kept by the recurrence filter*. Both only
+narrow the list: the fetal fraction, the funnel and every classification stay the artifact list's, and
+the report does not apply them.
 
-The count grows as more pregnancies of the assay are imported. Use it to find artefacts, and to
-propose candidates for the artifact list, which stays the reviewed, audited filter of the analysis.
+**Leave out an allele that more than … other NIPT families carry** is the small-variant page's callset
+recurrence filter (*Other families ≤*, under *Frequency* there), read over the `nipt` callset: the
+plasma and father calls of every pregnancy, of any family, in every project, are one callset, and a
+family carries the allele when any of them has a call of it, whatever the allele fraction. An allele
+many pregnancies carry is a polymorphism or an artefact of the capture assay (an MNV gnomAD lists as
+its SNVs, an indel in a homopolymer or a repeat whose length varies, a paralogue), not a rare one,
+whether or not gnomAD lists it. The *Recessive (both parents carrier)* preset sets 1: an allele 3
+pregnancies carry is left out, the page's reading of the report's cohort rule (*The locked diagnostic
+candidates*), which the report applies by its own count to the alleles without a population frequency.
 
-**Leave out alleles without a population frequency that 3 or more families of this assay carry**,
-under the same heading, applies the report's cohort rule. A gnomAD frequency filter lets an allele
-without a frequency through, and in a capture assay such an allele is often one nearly every pregnancy
-carries: an MNV (gnomAD lists its SNVs), an indel in a homopolymer or a repeat whose length varies, a
-paralogue. Carried by 3 or more families of the assay, counted as the report counts them (above), it
-is read as common, not rare, and the recessive view pairs it with nothing; one common only as the
-father's allele stays listed and is never paired as his. An allele ClinVar calls pathogenic stays. The
-*Recessive (both parents carrier)* preset turns the rule on; the classification does not change.
+> **The filter can hide a pathogenic allele.** An allele ClinVar does not call pathogenic (or does not
+> match, as for an MNV or an indel written otherwise) is left out as soon as 3 pregnancies carry it,
+> related pregnancies included: a founder allele of a population gnomAD covers poorly. The count is
+> fixed, so the filter grows stricter as the assay's samples grow. Turn it off to check a gene that
+> matters; the threshold is still to be settled before diagnostic use.
 
-> **The rule can hide a pathogenic allele.** An allele that gnomAD does not list and ClinVar does not
-> call pathogenic (or does not match, as for an MNV or an indel written otherwise) is left out as soon
-> as 3 pregnancies of the assay carry it, related pregnancies included. The count is fixed, so the
-> rule grows stricter as the assay's samples grow. Turn it off to check a gene that matters; the
-> threshold is still to be settled before diagnostic use.
+**Leave out an allele that is an unexplained low-VAF call in more than … other plasmas** is narrower:
+it counts only the other cfDNA samples in which the allele is a call below 25% that no parent of that
+family explains, the mark of a recurrent artefact in the fetal window (above). A maternal call, or an
+allele that family's father carries, never counts, however many plasmas hold it. The filter also keeps
+an allele common in the population (above 5%). The count grows as more pregnancies of the assay are
+imported: use it to find artefacts, and to propose candidates for the artifact list, which stays the
+reviewed, audited filter of the analysis.
 The signed record holds each reported variant's recurrence counts as they were at sign-out.
 
 Limits: a father's call written as another representation of the allele (an MNV over it, or its

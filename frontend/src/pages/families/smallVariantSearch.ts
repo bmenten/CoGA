@@ -292,16 +292,14 @@ export type SmallFilterState = {
   // Monogenic NIPT only: the maternal/fetal category multi-select, the minimum
   // classification confidence, whether the paternal and maternal views also list the
   // alleles the fetus did not inherit ('true'), the lowest de novo priority listed
-  // (high, medium or low), the recurrence filter: the most other cfDNA samples of the
-  // assay a listed variant may be an unexplained low-VAF call in, and the locked criteria's
-  // cohort rule ('true': an allele without a population frequency that 3 or more families of the
-  // assay carry is left out as common). Never set by the small-variant UI.
+  // (high, medium or low), and the recurrence filter: the most other cfDNA samples of the
+  // assay a listed variant may be an unexplained low-VAF call in. Never set by the
+  // small-variant UI.
   category: string;
   min_confidence: string;
   include_not_inherited: string;
   de_novo_priority: string;
   max_unexplained_recurrence: string;
-  exclude_cohort_common: string;
 };
 
 export type ActiveSmallFilterChip =
@@ -642,7 +640,6 @@ export const SMALL_VARIANT_UNSUPPORTED_FILTERS: ReadonlySet<keyof SmallFilterSta
   'include_not_inherited',
   'de_novo_priority',
   'max_unexplained_recurrence',
-  'exclude_cohort_common',
 ]);
 
 /**
@@ -682,7 +679,6 @@ const UNAPPLIED_FILTER_NAMES: Partial<Record<keyof SmallFilterState, string>> = 
   include_not_inherited: 'not-inherited-alleles',
   de_novo_priority: 'de novo priority',
   max_unexplained_recurrence: 'recurrence',
-  exclude_cohort_common: 'cohort-common',
 };
 
 const unappliedFilterName = (chip: ActiveSmallFilterChip): string => {
@@ -763,7 +759,6 @@ const SMALL_FILTER_LABELS: Record<keyof SmallFilterState, string> = {
   include_not_inherited: 'Also not inherited',
   de_novo_priority: 'De novo priority from',
   max_unexplained_recurrence: 'Max unexplained recurrence',
-  exclude_cohort_common: 'Common in the assay left out',
 };
 
 const SAMPLE_FIELD_LABELS: Record<Exclude<keyof SmallVariantSampleFilter, 'gt'>, string> = {
@@ -920,7 +915,6 @@ export const createEmptySmallFilters = (): SmallFilterState => ({
   include_not_inherited: '',
   de_novo_priority: '',
   max_unexplained_recurrence: '',
-  exclude_cohort_common: '',
 });
 
 const buildDefaultSampleFilters = (
@@ -1072,8 +1066,11 @@ const buildPresetState = (
   // view: a variant three families of the callset carry (this one and two others) is a recurrent
   // artefact of the caller and its chemistry, unless ClinVar holds it (likely) pathogenic. The
   // ClinVar P/LP override lifts it as it lifts the preset's impact, frequency and in-silico
-  // cut-offs (the owner's decisions of 2026-11-28). The NIPT de novo and paternal views read a
-  // plasma call's recurrence in the assay themselves (`max_unexplained_recurrence`).
+  // cut-offs (the owner's decisions of 2026-11-28). In the NIPT recessive view this is also the
+  // page's reading of the report's cohort rule: an allele 3 pregnancies of the `nipt` callset
+  // carry is an unannotated common one (a paralogue, a repeat-length allele, an MNV gnomAD lists
+  // as its SNVs), with or without a population frequency. The NIPT de novo and paternal views
+  // read a plasma call's recurrence in the assay themselves (`max_unexplained_recurrence`).
   const leaveOutCallsetRecurrent = () => {
     filters.max_callset_families = '1';
     filters.clinvar_pathogenic_override = 'true';
@@ -1119,11 +1116,7 @@ const buildPresetState = (
     // parents carry a variant, and the X-linked variants of either parent. The backend's
     // recessive_at_risk view lists each gene with every carrier variant and the fetal status
     // (none, one or both inherited).
-    // An allele without a population frequency that 3 or more families of the assay carry is an
-    // unannotated common allele (a paralogue, a repeat-length allele, an MNV gnomAD lists as its
-    // SNVs), as the report's locked criteria read it: it is paired with nothing.
     filters.inheritance = 'recessive_at_risk';
-    filters.exclude_cohort_common = 'true';
     setCarrierScreenVariants();
     leaveOutCallsetRecurrent();
   } else if (preset === 'expanded_carrier_screening') {
@@ -1352,7 +1345,6 @@ export const buildSmallVariantQueryParams = (
   if (currentFilters.max_unexplained_recurrence) {
     params.set('max_unexplained_recurrence', currentFilters.max_unexplained_recurrence);
   }
-  if (currentFilters.exclude_cohort_common === 'true') params.set('exclude_cohort_common', 'true');
   parseCommaSeparatedValues(currentFilters.category).forEach((value) => {
     params.append('category', value);
   });

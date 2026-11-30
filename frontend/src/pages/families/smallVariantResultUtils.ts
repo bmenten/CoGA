@@ -17,6 +17,7 @@ import {
   type SmallVariantTagDefinition,
 } from './smallVariantSearch';
 import { raw, routePath } from '../../lib/routePath';
+import type { FamilyModuleKey } from './FamilyModuleNav';
 
 /**
  * A variant total as the page shows it. An estimated total is a lower bound, marked `+`.
@@ -150,17 +151,11 @@ export const formatLocus = (variant: Pick<SmallVariant, 'chr' | 'start' | 'end'>
 
 // The card's HGVS.g is VEP's own (the annotation's HGVSg) where the pipeline ran VEP with
 // --hgvsg. Without it, the card derives the change in g. notation from the VCF-style
-// chr/pos/ref/alt the API returns, which is not HGVS-normalised, and the label's note says so:
-// the reference is named by its UCSC-style chromosome rather than a versioned RefSeq accession,
-// a change in a repeat is not shifted 3′, and a duplication is written as an insertion,
-// because deciding `dup` or shifting needs the flanking reference sequence the client does
-// not have. The assembly is stated on the analysis page.
-export const VEP_HGVSG_NOTE = 'The genomic HGVS as VEP wrote it in the annotation (HGVSg).';
-
-export const GENOMIC_CHANGE_NOTE =
-  'The change in g. notation from the VCF record, as the annotation has no HGVSg. Not ' +
-  'HGVS-normalised: no 3′ shift, a duplication is written as an insertion, and the ' +
-  'chromosome is named rather than its RefSeq accession.';
+// chr/pos/ref/alt the API returns, which is not HGVS-normalised: the reference is named by
+// its UCSC-style chromosome rather than a versioned RefSeq accession, a change in a repeat
+// is not shifted 3′, and a duplication is written as an insertion, because deciding `dup`
+// or shifting needs the flanking reference sequence the client does not have. The assembly
+// is stated on the analysis page.
 
 // VEP writes HGVSc and HGVSp on their accession (`ENST00000357654.9:c.68_69del`,
 // `ENSP00000350283.3:p.Glu23ValfsTer17`). The card names the transcript once, above them, and
@@ -581,21 +576,33 @@ export const buildGnomadSvRegionHref = ({
   )}?dataset=${svDataset}`;
 };
 
+/**
+ * The family pages a list of small variants is on: the family small-variant page, or the
+ * monogenic NIPT page, whose cards are the same. IGV and the chromosome view lead back to it,
+ * named by its route (`origin` on the chromosome view's link).
+ */
+export const SMALL_VARIANT_LIST_PAGES = ['small-variants', 'nipt'] as const satisfies readonly FamilyModuleKey[];
+export type SmallVariantListPage = (typeof SMALL_VARIANT_LIST_PAGES)[number];
+export const isSmallVariantListPage = (value: string | null): value is SmallVariantListPage =>
+  (SMALL_VARIANT_LIST_PAGES as readonly string[]).includes(value ?? '');
+
 export const buildSmallVariantNavigation = ({
   variant,
   familyId,
   locationSearch,
   projectId,
+  listPage = 'small-variants',
 }: {
   variant: SmallVariant;
   familyId?: string;
   locationSearch: string;
   projectId?: string;
+  listPage?: SmallVariantListPage;
 }) => {
   const chr = prefixedChromosome(variant.chr);
   const locus = `${chr}:${Math.max(1, variant.start)}-${Math.max(variant.start, variant.end)}`;
   const backSearch = locationSearch.startsWith('?') ? locationSearch.slice(1) : locationSearch;
-  const igvBackPath = routePath`/families/${familyId}/small-variants${raw(backSearch ? `?${backSearch}` : '')}`;
+  const igvBackPath = routePath`/families/${familyId}/${listPage}${raw(backSearch ? `?${backSearch}` : '')}`;
   const igvHref = routePath`/families/${familyId}/igv?locus=${locus}${raw(
     projectId ? `&project_id=${encodeURIComponent(projectId)}` : '',
   )}${raw(backSearch ? `&back=${encodeURIComponent(backSearch)}` : '')}&back_path=${igvBackPath}`;
@@ -606,7 +613,7 @@ export const buildSmallVariantNavigation = ({
     const params = new URLSearchParams(locationSearch);
     params.set('start', String(start));
     params.set('end', String(end));
-    params.set('origin', 'small');
+    params.set('origin', listPage);
     if (projectId) params.set('project_id', projectId);
     return routePath`/families/${familyId}/chromosome/${chrom}${raw(`?${params.toString()}`)}`;
   })();

@@ -749,20 +749,38 @@ def test_disease_links_serve_clingens_own_dosage_curation_before_dbnsfps_copy() 
             entry.dosage.haploinsufficiency,
             entry.dosage.triplosensitivity_score,
             entry.dosage.triplosensitivity,
+            entry.dosage.gene_url,
             entry.dosage.report_url,
         )
 
+    # ClinGen's gene page by the curation's HGNC ID (by the symbol without one), as the gene
+    # page's external link writes it; its dosage page where the curation names one.
     assert [dosage(entry) for entry in links] == [
         (
             3,
             "Sufficient Evidence for Haploinsufficiency",
             0,
             "No Evidence for Triplosensitivity",
+            "https://search.clinicalgenome.org/kb/genes/HGNC%3A1",
             "https://search.clinicalgenome.org/kb/gene-dosage/HGNC:1",
         ),
         # dbNSFP's copy writes the score; its words come from the description.
-        (30, "Gene associated with autosomal recessive phenotype", None, None, None),
-        (40, "Dosage Sensitivity Unlikely", 1, "Little Evidence for Triplosensitivity", None),
+        (
+            30,
+            "Gene associated with autosomal recessive phenotype",
+            None,
+            None,
+            "https://search.clinicalgenome.org/kb/genes/GENE2",
+            None,
+        ),
+        (
+            40,
+            "Dosage Sensitivity Unlikely",
+            1,
+            "Little Evidence for Triplosensitivity",
+            "https://search.clinicalgenome.org/kb/genes/HGNC%3A3",
+            None,
+        ),
         None,
         None,
     ]

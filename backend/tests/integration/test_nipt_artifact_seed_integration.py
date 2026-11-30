@@ -8,7 +8,7 @@ it from every analysis. Every call here is a low-VAF call (5%) that no father ex
 mark the auto-seed counts (how maternal and paternal calls are read:
 ``e2e/test_e2e_nipt_artifact_auto_seed.py``). This seeds a fixture with one variant of each
 kind and checks that each assay lists only its own recurrent, non-common variants without a
-ClinVar P/LP (or conflicting) record, counting a sample once however many rows hold its call.
+ClinVar P/LP record, counting a sample once however many rows hold its call.
 ClinVar is CoGA's release's: a release of the test's own assembly, stored in ClickHouse and
 read as the assembly's current one; an annotation's ClinVar is not read.
 
@@ -172,10 +172,10 @@ def test_auto_seed_lists_only_the_assays_recurrent_non_common_non_pathogenic_var
                     record("1-400-A-G", [cf1, cf2, cf3, cf4], ref_calls=[cf5]),
                     # Four carriers, the first of them again in another row (below): counted once.
                     record("1-500-A-G", [cf1, cf2, cf3, cf4]),
-                    # Recurrent, rare (gnomAD 1.2%) and P/LP in the release, or a conflicting
-                    # record that may hold a P/LP submission: never seeded.
+                    # Recurrent, rare (gnomAD 1.2%) and P/LP in the release: never seeded.
                     record("1-600-A-G", [cf1, cf2, cf3, cf4, cf5]),
                     record("1-700-A-G", [cf1, cf2, cf3, cf4, cf5]),
+                    # A conflicting record is no pathogenic call: seeded like a VUS.
                     record("1-800-A-G", [cf1, cf2, cf3, cf4, cf5]),
                     # A recurrent VUS is not protected, whatever its annotation says.
                     record("1-900-A-G", [cf1, cf2, cf3, cf4, cf5], annotated_clinvar="Pathogenic"),
@@ -211,10 +211,11 @@ def test_auto_seed_lists_only_the_assays_recurrent_non_common_non_pathogenic_var
                     session, assembly_id=assembly_id, assay_key="PANEL_X"
                 )
 
-            assert (default["seeded"], default["min_unexplained_samples"]) == (2, 5)
-            assert [variant["variant_id"] for variant in default["variants"]] == ["1-100-A-G", "1-900-A-G"]
+            assert (default["seeded"], default["min_unexplained_samples"]) == (3, 5)
+            assert [variant["variant_id"] for variant in default["variants"]] == ["1-100-A-G", "1-800-A-G", "1-900-A-G"]
             assert [(r["variant_id"], r["recurrence_count"], r["source"]) for r in default_rows] == [
                 ("1-100-A-G", 5, "auto"),
+                ("1-800-A-G", 5, "auto"),
                 ("1-900-A-G", 5, "auto"),
             ]
             # The other panel's own recurrence is its artifact; the WGS carriers never count.

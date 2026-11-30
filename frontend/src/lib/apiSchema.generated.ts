@@ -1721,13 +1721,15 @@ export interface GeneDiseaseOmimOut {
  * A score is ClinGen's: 3 sufficient evidence, 2 emerging evidence, 1 little evidence, 0 no
  * evidence, 30 gene associated with an autosomal recessive phenotype, 40 dosage sensitivity
  * unlikely; None where the curation states none. The texts are the curation's own words.
- * ``report_url`` is ClinGen's page for the curation, where the curation names one.
+ * ``gene_url`` is ClinGen's page of the gene; ``report_url`` its page of the dosage curation,
+ * where the curation names one.
  */
 export interface GeneDosageSensitivityOut {
   haploinsufficiency_score: number | null;
   haploinsufficiency: string | null;
   triplosensitivity_score: number | null;
   triplosensitivity: string | null;
+  gene_url: string;
   report_url: string | null;
 }
 
@@ -2771,7 +2773,7 @@ export interface NiptArtifactDeleteOut {
 /**
  * What an artefact-table import did: the rows it read, those the table does not flag
  * as artefacts or could not read, the alleles it added, and those it refused because
- * their annotation is common or may assert pathogenic in ClinVar.
+ * their annotation is common or ClinVar calls them (likely) pathogenic.
  */
 export interface NiptArtifactImportOut {
   rows_read: number;
@@ -3183,7 +3185,7 @@ export interface NiptRecessiveGeneOut {
  * lower where that father carries it, and ``unexplained_low_vaf`` lower where no parent
  * does: the mark of a recurrent artefact, at a median fraction of
  * ``unexplained_median_vaf``. ``protection`` names why the recurrence filter keeps the
- * variant whatever its count: ``clinvar`` (a ClinVar record may call it pathogenic) or
+ * variant whatever its count: ``clinvar`` (ClinVar calls it (likely) pathogenic) or
  * ``common`` (a population frequency above 5%).
  */
 export interface NiptRecurrenceOut {

@@ -206,6 +206,10 @@ describe('FamilyCaseHeader', () => {
       'href',
       '/families/F1/nipt/report?project_id=p1&panel_id=panel-1',
     );
+    // Its plasma and father calls are read on the NIPT page: the row offers no Small variants.
+    const nav = screen.getByRole('navigation', { name: 'Variant analyses' });
+    expect(within(nav).getByRole('link', { name: 'Monogenic NIPT' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).queryByRole('link', { name: 'Small variants' })).not.toBeInTheDocument();
   });
 
   it("offers a conventional NIPT family's cNIPT result page with the project, before the variant summary", async () => {

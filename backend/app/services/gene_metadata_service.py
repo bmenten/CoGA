@@ -229,14 +229,7 @@ def _build_external_links(
             ),
         ),
         GeneExternalLinkOut(label="PubMed", href=f"https://pubmed.ncbi.nlm.nih.gov/?term={pubmed_query}"),
-        GeneExternalLinkOut(
-            label="ClinGen",
-            href=(
-                f"https://search.clinicalgenome.org/kb/genes/{quote(hgnc_id)}"
-                if hgnc_id
-                else f"https://search.clinicalgenome.org/kb/genes/{quote(symbol)}"
-            ),
-        ),
+        GeneExternalLinkOut(label="ClinGen", href=clingen_gene_url(symbol, hgnc_id)),
         GeneExternalLinkOut(
             label="GenCC",
             href=(
@@ -545,10 +538,15 @@ def _clean_text(value: Any) -> str | None:
     return " ".join(str(value or "").split()) or None
 
 
-def _dosage_entry(value: Any) -> GeneDosageSensitivityOut | None:
+def clingen_gene_url(symbol: str, hgnc_id: str | None) -> str:
+    """ClinGen's page of the gene: by its HGNC ID, else by its symbol."""
+    return f"https://search.clinicalgenome.org/kb/genes/{quote(hgnc_id or symbol)}"
+
+
+def _dosage_entry(symbol: str, value: Any) -> GeneDosageSensitivityOut | None:
     """ClinGen's dosage curation of the gene, from ClinGen's own file where the gene reference
     holds it (both curations, the report page), else dbNSFP's copy of its haploinsufficiency
-    score. None when neither states a curation."""
+    score, each with ClinGen's page of the gene. None when neither states a curation."""
     if not isinstance(value, list):
         return None
     entries = [entry for entry in value if isinstance(entry, dict)]
@@ -573,6 +571,7 @@ def _dosage_entry(value: Any) -> GeneDosageSensitivityOut | None:
             haploinsufficiency=haploinsufficiency,
             triplosensitivity_score=ts_score,
             triplosensitivity=triplosensitivity,
+            gene_url=clingen_gene_url(symbol, _clean_text(entry.get("hgnc_id"))),
             report_url=report if report is not None and _WEB_URL_PATTERN.fullmatch(report) else None,
         )
     return None
@@ -686,7 +685,7 @@ async def list_gene_disease_links(
                 reference.get(key, {}).get("gencc_assertions"),
                 reference.get(key, {}).get("clingen_validity_assertions"),
             ),
-            dosage=_dosage_entry(reference.get(key, {}).get("clingen_dosage_assertions")),
+            dosage=_dosage_entry(symbol, reference.get(key, {}).get("clingen_dosage_assertions")),
             acmg_secondary_finding=_acmg_secondary_finding_entry(
                 reference.get(key, {}).get("acmg_secondary_finding"),
                 reference.get(key, {}).get("acmg_sf_status"),

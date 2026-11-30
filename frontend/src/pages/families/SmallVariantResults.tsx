@@ -18,7 +18,7 @@ import SmallVariantGroupCards from './SmallVariantGroupCards';
 import SmallVariantReviewDialog from './SmallVariantReviewDialog';
 import SmallVariantTable from './SmallVariantTable';
 import { RankedByNote } from './RankByField';
-import { formatVariantTotal } from './smallVariantResultUtils';
+import { formatVariantTotal, type SmallVariantListPage } from './smallVariantResultUtils';
 import { GNOMAD_COUNT_NOTE_DETAIL, gnomadCountNote } from './gnomadCountNotes';
 import { apiPath, raw } from '../../lib/apiPath';
 import type { ApiFamilyRelationship } from '../../lib/apiTypes';
@@ -63,6 +63,9 @@ type SmallVariantResultsProps = {
   assemblyVersion?: string;
   data?: SmallVariantPage;
   familyId?: string;
+  // The page the list is on (the family small-variant page or the monogenic NIPT page), where
+  // IGV and the chromosome view lead back to.
+  listPage: SmallVariantListPage;
   locationSearch: string;
   members: FamilyMember[];
   // The family's pedigree links, for the ACMG de novo criteria (PS2/PM6).
@@ -115,6 +118,7 @@ export default function SmallVariantResults({
   assemblyVersion,
   data,
   familyId,
+  listPage,
   locationSearch,
   members,
   relationships,
@@ -182,6 +186,7 @@ export default function SmallVariantResults({
   const cardProps: SmallVariantCardListProps = {
     members,
     familyId,
+    listPage,
     projectId,
     locationSearch,
     speciesName,

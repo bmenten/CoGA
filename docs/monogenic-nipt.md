@@ -252,9 +252,9 @@ it.
   (the R pipeline's score and priorities). Other cfDNA carriers of the assay are the candidate's
   recurrence `carriers` (see *Recurrence in other cfDNA samples*): a call of at least 5 alt reads and
   1% of the reads, so crossed-over reads do not count. Unlike the R
-  pipeline, a candidate a ClinVar record may call pathogenic (`triage_annotation`,
-  `clinvar_may_assert_pathogenic`) is never `excluded_recurrent`: a de novo hotspot recurs between
-  pregnancies. ClinVar is the allele's classification in the ClinVar release CoGA loads
+  pipeline, a candidate ClinVar calls pathogenic or likely pathogenic (`triage_annotation`,
+  `nipt_diagnostic_filters.clinvar_strictly_pathogenic`: never a conflicting record) is never
+  `excluded_recurrent`: a de novo hotspot recurs between pregnancies. ClinVar is the allele's classification in the ClinVar release CoGA loads
   (`nipt_service.clinvar_read`, `clinvar_coga.clinvar_classification`), as everywhere for small
   variants; the callsets' annotated ClinVar is not read, and an allele the release does not hold
   has none. The release is the one the analysis reads (`NiptAnalysisInputs.clinvar_coga`), so a new
@@ -332,17 +332,11 @@ Both take FF from `filter_sites_and_estimate_ff` over all family records.
   3. classified without the quality filter (failures flagged `quality:<reason>`), skipping
      artifact-list sites;
   4. `min_confidence`;
-  5. on request (`exclude_cohort_common`, set by the *Recessive (both parents carrier)* preset), the
-     locked criteria's cohort rule (`_cohort_common`): an allele without a population frequency that
-     `cohort_common_min_samples` (3) families of the assay carry, counted as the report counts them
-     (*The locked diagnostic candidates*), is an unannotated common allele and is left out, unless
-     ClinVar calls it pathogenic (`clinvar_override`); one common only by the count of a father's
-     allele stays, and the recessive view never counts it as the father's (`not_paternal`);
-  6. the view (`inheritance`: `de_novo`, `paternal_dominant`, `maternal_dominant`,
+  5. the view (`inheritance`: `de_novo`, `paternal_dominant`, `maternal_dominant`,
      `recessive_at_risk`, with `include_not_inherited` and `de_novo_priority`);
-  7. the category filter;
-  8. the recurrence filter (`max_unexplained_recurrence`, see *Recurrence in other cfDNA samples*);
-  9. paging, and each listed variant's recurrence and payload (`_serve_variant_outs`): the
+  6. the category filter;
+  7. the recurrence filter (`max_unexplained_recurrence`, see *Recurrence in other cfDNA samples*);
+  8. paging, and each listed variant's recurrence and payload (`_serve_variant_outs`): the
      small-variant list's, hydrated as there, with its ClinVar per ALT from the release the
      analysis read, its own ClinVar fields the shown ALT's (`clinvar_coga.attach_clinvar_coga`).
      The page names that release (`clinvar_coga_release`), so its ClinVar chip, the export's
@@ -350,9 +344,11 @@ Both take FF from `filter_sites_and_estimate_ff` over all family records.
      analysis's decisions read. Without a page size (`page_size=None`) the list holds every
      classified variant: the CSV export.
 
-  The recessive view pairs every carrier variant steps 4 and 5 keep, as the report and the signed
-  record pair them, so that a gene's status does not depend on the filters that follow; steps 7 and 8
-  then keep the genes with a carrier variant they keep. Its results are genes (`NiptRecessiveGene`): a page holds genes, each with every carrier variant of its own
+  The recessive view pairs every carrier variant step 4 keeps, as the report and the signed record
+  pair them, so that a gene's status does not depend on the filters that follow; steps 6 and 7 then
+  keep the genes with a carrier variant they keep. The report's cohort rule
+  (`nipt_diagnostic_filters.is_cohort_common`) is the locked criteria's alone: the page applies the
+  callset recurrence filter of step 2 instead. Its results are genes (`NiptRecessiveGene`): a page holds genes, each with every carrier variant of its own
   (`variant_groups`, `group_type` `nipt_recessive_gene`), `total` counts the genes and `gene_total` and
   `variant_total` the genes and their variants on every page; the export lists their variants gene by
   gene. The NIPT page shows each gene as a card (`SmallVariantGroupCards`, as the expanded carrier
@@ -363,7 +359,8 @@ Both take FF from `filter_sites_and_estimate_ff` over all family records.
   carrier)* preset reads the parents as the expanded carrier screen reads a couple: the gene panel
   named *BeGECS v3* (every gene without one), HIGH/MODERATE impact, gnomAD AF and popmax at most 5%,
   ClinVar P/LP overriding the impact and frequency cut-offs, ClinVar benign and likely benign left out,
-  and the cohort rule (step 5): a frequency ceiling lets an allele without a population frequency
+  and at most one other family carrying the allele in the `nipt` callset (step 2), the page's reading
+  of the report's cohort rule: a frequency ceiling lets an allele without a population frequency
   through, and in a capture assay such an allele is often one every pregnancy carries (an MNV gnomAD
   lists as its SNVs, a homopolymer or repeat-length indel, a paralogue).
   The maternal and recessive views read the parents'
@@ -532,10 +529,10 @@ the samples tagged `assay: nipt_cfdna` whose monogenic NIPT panel resolves to th
 It drops:
 
 - variants with `is_gnomad_gt_5_percent`;
-- variants whose ClinVar passes `clinvar_may_assert_pathogenic` (`variant_prioritization.py`: a
-  whole-word "pathogenic", or any conflicting record, because the per-submission `CLNSIGCONF`
-  breakdown is not imported), read in CoGA's current release (`_clinvar_protected`); an allele the
-  release does not hold has no ClinVar.
+- variants ClinVar calls pathogenic or likely pathogenic
+  (`nipt_diagnostic_filters.clinvar_strictly_pathogenic`: a whole-word "pathogenic" and no benign or
+  conflicting term, so a conflicting record is seeded like a VUS), read in CoGA's current release
+  (`_clinvar_protected`); an allele the release does not hold has no ClinVar.
 
 The preview (`preview_auto_seed_nipt_artifacts`) reads what the seed would write now, by the same
 reading (`_auto_seed_candidates`: the same samples, rules, threshold and protections), and writes
@@ -550,7 +547,7 @@ a polymorphism can still reach the threshold: review the auto entries.
 
 The import applies the same two protections through `fetch_artifact_protection_flags`
 (`clickhouse_family_variants.py`: a population frequency above 5%, or a ClinVar classification in
-CoGA's release that may assert pathogenic). The frequency is read from every annotation of the
+CoGA's release that is pathogenic or likely pathogenic). The frequency is read from every annotation of the
 allele on the assembly, whichever family's import wrote it, from `annotation_index` at the allele's
 chromosome and position (the index's sort key), so an allele no family carried has no frequency
 to check; its ClinVar is checked in the release all the same. Each family's analysis therefore
@@ -595,8 +592,8 @@ filter, every classified variant is counted once before the page is cut.
 
 **The recurrence filter** (`max_unexplained_recurrence`, `hidden_as_recurrent`) leaves out a variant
 that is an unexplained low-VAF call in more than that many other samples, unless
-`artifact_protection` keeps it: a ClinVar record that may call it pathogenic (a de novo hotspot recurs
-between pregnancies) or a population frequency above 5%. `recurrence.protection` says which. It
+`artifact_protection` keeps it: ClinVar calls it pathogenic or likely pathogenic (a de novo hotspot
+recurs between pregnancies) or a population frequency above 5%. `recurrence.protection` says which. It
 narrows the list as the category filter does; the analysis, its FF and its funnel are the artifact
 list's alone, so the filter never changes a classification.
 

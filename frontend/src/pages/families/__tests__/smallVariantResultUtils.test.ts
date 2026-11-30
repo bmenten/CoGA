@@ -705,6 +705,20 @@ describe('the mitochondrion in a small variant locus', () => {
       expect(igvHref).toContain('locus=chrM%3A3243-3243');
     }
   });
+});
+
+describe('the way back from IGV and the chromosome view', () => {
+  const variant = smallVariant({ _id: 'v', chr: '7', start: 100, end: 100, type: 'SNV' });
+
+  it('leads to the family small-variant page unless the list is the NIPT page’s', () => {
+    const family = buildSmallVariantNavigation({ variant, familyId: 'F1', locationSearch: '?gene=BRCA1', projectId: 'p1' });
+    expect(family.igvHref).toContain(`back_path=${encodeURIComponent('/families/F1/small-variants?gene=BRCA1')}`);
+    expect(family.viewHref).toBe('/families/F1/chromosome/7?gene=BRCA1&start=0&end=1000100&origin=small-variants&project_id=p1');
+
+    const nipt = buildSmallVariantNavigation({ variant, familyId: 'F1', locationSearch: '?gene=BRCA1', listPage: 'nipt' });
+    expect(nipt.igvHref).toContain(`back_path=${encodeURIComponent('/families/F1/nipt?gene=BRCA1')}`);
+    expect(nipt.viewHref).toBe('/families/F1/chromosome/7?gene=BRCA1&start=0&end=1000100&origin=nipt');
+  });
 
   it('keeps every other name as written', () => {
     expect(formatLocus(smallVariant({ _id: '7-100', chr: '7', start: 100, end: 101, type: 'SNV' }))).toBe('chr7:100-101');
