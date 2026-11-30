@@ -33,7 +33,8 @@ import pytest
 from backend.app.schemas import FamilyRepeatExpansionTableOut, RepeatExpansionRowOut, RepeatExpansionSampleCallOut
 from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_sections as srs
-from backend.tests._signed_record_fixture import json_of
+from backend.app.schemas.signed_record import ReportSnapshotBody
+from backend.tests._signed_record_fixture import built, json_of, quiet_body
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.repeat_count_units import COUNT_UNIT_MARGIN
 from backend.tests._query_results import MappingRows as _Result
@@ -379,5 +380,6 @@ def test_a_record_or_a_correction_since_sign_out_changes_what_the_check_compares
 
 def test_the_warnings_and_qas_records_are_no_gap() -> None:
     section = _freeze([_table_row(PROBAND_UUID, [30, 53], locus_id="FXS_FMR1", gene="FMR1", locus=FMR1)])
-    assert srs.record_section_gaps({"repeat_expansions": section}) == []
-    assert rss.snapshot_gaps({"repeat_expansions": section}) == []
+    record = built(ReportSnapshotBody, quiet_body(repeat_expansions=section))
+    assert srs.record_section_gaps(record) == []
+    assert rss.snapshot_gaps(record) == []

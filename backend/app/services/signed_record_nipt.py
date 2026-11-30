@@ -764,11 +764,7 @@ async def nipt_results(
     )
 
 
-def _mapping(value: Any) -> Mapping[str, Any]:
-    return value if isinstance(value, Mapping) else {}
-
-
-def nipt_signout_concerns(section: Any) -> list[tuple[str | None, str]]:
+def nipt_signout_concerns(section: SnapshotNipt | Unavailable | None) -> list[tuple[str | None, str]]:
     """The NIPT quality checks of a record's ``nipt`` section that failed, each as (what it
     is about, why): no fetal-fraction estimate, too few expected fetal reads (or a QC gate that
     rests on a provisional bound QA has not set), fetal-sex signals that disagree, male DNA
@@ -781,55 +777,48 @@ def nipt_signout_concerns(section: Any) -> list[tuple[str | None, str]]:
     Paternity is not among them: the Sample QC reads it from the same analysis, and its gate
     already acts on it (``sample_qc.paternity_check``).
     """
-    if not isinstance(section, Mapping):
+    if section is None:
         return []
-    if section.get("unavailable"):
+    if isinstance(section, Unavailable):
         # The section's own fixed sentence (results not read, or a trio not resolved).
-        why = str(section.get("unavailable")).rstrip(".")
+        why = section.unavailable.rstrip(".")
         return [("NIPT results", f"{why}. The record holds no NIPT result, so none of its quality checks is verified.")]
     concerns: list[tuple[str | None, str]] = []
-    fetal_fraction = section.get("fetal_fraction")
-    if isinstance(fetal_fraction, Mapping) and fetal_fraction.get("status") == "fail":
-        concerns.append(("NIPT fetal fraction", str(fetal_fraction.get("message") or "not estimated.")))
-    checks = _mapping(section.get("checks"))
-    gate = checks.get("expected_fetal_reads")
-    if isinstance(gate, Mapping):
-        if gate.get("status") == "fail":
-            reason = str(gate.get("message") or "too few expected fetal reads.")
-            # Below a provisional bound: say so (a gate that could not be told compared none).
-            if gate.get("provisional") and gate.get("expected_reads") is not None:
-                reason += " The bound is provisional: QA has not set it."
-            concerns.append(("NIPT expected fetal reads", reason))
-        elif gate.get("provisional"):
-            bound = gate.get("error_value")
-            concerns.append(
-                (
-                    "NIPT expected fetal reads",
-                    f"the QC gate rests on a provisional bound of {bound:g} expected fetal reads, "
-                    "which QA has not set."
-                    if isinstance(bound, (int, float))
-                    else "the QC gate rests on a provisional bound, which QA has not set.",
-                )
-            )
-    fetal_sex = checks.get("fetal_sex")
-    if isinstance(fetal_sex, Mapping) and fetal_sex.get("status") == "fail":
+    if section.fetal_fraction.status == "fail":
+        concerns.append(("NIPT fetal fraction", section.fetal_fraction.message or "not estimated."))
+    gate = section.checks.expected_fetal_reads
+    if gate.status == "fail":
+        reason = gate.message or "too few expected fetal reads."
+        # Below a provisional bound: say so (a gate that could not be told compared none).
+        if gate.provisional and gate.expected_reads is not None:
+            reason += " The bound is provisional: QA has not set it."
+        concerns.append(("NIPT expected fetal reads", reason))
+    elif gate.provisional:
         concerns.append(
-            ("NIPT fetal sex", str(fetal_sex.get("message") or "the two signals disagree."))
+            (
+                "NIPT expected fetal reads",
+                f"the QC gate rests on a provisional bound of {gate.error_value:g} expected fetal reads, "
+                "which QA has not set."
+                if gate.error_value is not None
+                else "the QC gate rests on a provisional bound, which QA has not set.",
+            )
         )
-    if section.get("diagnostic_panel") is None:
+    fetal_sex = section.checks.fetal_sex
+    if fetal_sex.status == "fail":
+        concerns.append(("NIPT fetal sex", fetal_sex.message or "the two signals disagree."))
+    if section.diagnostic_panel is None:
         concerns.append(
             (
                 "NIPT diagnostic panel",
                 "no diagnostic gene panel is set: the analysis states no scope. Set one on the NIPT page.",
             )
         )
-    plasma = checks.get("plasma_sample")
-    if isinstance(plasma, Mapping) and plasma.get("status") == "fail":
-        sample = _mapping(section.get("samples")).get("maternal_plasma")
+    plasma = section.checks.plasma_sample
+    if plasma.status == "fail":
         concerns.append(
             (
-                f"Sample {sample} (maternal plasma)" if sample else "NIPT maternal plasma sample",
-                str(plasma.get("message") or "this sample cannot be maternal plasma."),
+                f"Sample {section.samples.maternal_plasma} (maternal plasma)",
+                plasma.message or "this sample cannot be maternal plasma.",
             )
         )
     return concerns

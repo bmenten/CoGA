@@ -28,9 +28,13 @@ from fastapi import HTTPException
 
 from backend.app.schemas import ReportSignoutDetail, ReportSignoutRequest
 from backend.app.schemas.signed_record import (
+    ReportSnapshotBody,
+    SnapshotImportIncomplete,
     SnapshotPackageSourceChange,
     SnapshotReportedStructuralVariant,
     SnapshotReportedVariant,
+    SnapshotSampleQc,
+    SnapshotUnfinishedImport,
 )
 from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_registration as registration
@@ -61,17 +65,26 @@ from backend.app.services.sample_integrity_qc import (
 )
 from backend.tests._query_results import MappingRows
 from backend.tests._signed_record_fixture import (
+    SIGNOUT_FIELDS,
     built,
+    category_qc_check,
     cnipt_section,
+    fetal_sex_check,
     complete_body,
     complete_snapshot,
     drift_entry,
     json_of,
+    mendelian_check,
     module,
     nipt_section,
     no_snapshot_drift,
     no_snapshot_structural_drift,
     package_source_change,
+    paternity_check,
+    quiet_body,
+    relatedness_check,
+    sample_qc,
+    sex_check,
     unfinished_import,
     unreviewed_finding,
     record_sections,
@@ -1512,44 +1525,42 @@ def test_a_reason_reads_on_from_the_name_it_starts_with(message, reads) -> None:
     assert rss._named(None, message) == message
 
 
-def test_a_check_without_its_message_or_its_samples_still_gives_its_reason() -> None:
-    qc = {
-        "relatedness_checks": [
-            {"sample_a": "CHILD", "sample_b": "FATHER", "expected_relationship": "parent-child",
-             "informative_sites": 0},
-            {"expected_relationship": "sibling", "informative_sites": 0,
-             "message": "Too few shared sites to assess relatedness."},
+def _qc(**checks) -> SnapshotSampleQc:
+    return built(SnapshotSampleQc, sample_qc(**checks))
+
+
+def test_a_check_without_its_message_still_gives_its_reason() -> None:
+    qc = _qc(
+        relatedness_checks=[relatedness_check("CHILD", "FATHER", informative_sites=0)],
+        mendelian_checks=[
+            mendelian_check("CHILD", ["MOTHER"], informative_sites=0),
+            mendelian_check("SIB", [], informative_sites=0, message="Too few informative sites for a reliable estimate."),
         ],
-        "mendelian_checks": [
-            {"child": "CHILD", "parents": ["MOTHER"], "informative_sites": 0},
-            {"child": "SIB", "parents": [], "informative_sites": 0,
-             "message": "Too few informative sites for a reliable estimate."},
-            {"parents": ["MOTHER"], "informative_sites": 0,
-             "message": "Too few informative sites for a reliable estimate."},
-        ],
-        "paternity_check": {"father": "FATHER", "hom_alt_transmitted": 0},
-        "sex_checks": [{"sample_id": "AUNT", "inferred_sex": "indeterminate"}],
-    }
+        paternity_check=paternity_check(
+            "FATHER", hom_alt_transmitted=0, hom_alt_not_transmitted=0, het_transmitted=0, het_not_transmitted=0
+        ),
+        sex_checks=[sex_check("AUNT", inferred_sex="indeterminate")],
+    )
 
     assert rss._unverifiable_swap_checks(qc) == [
         "Samples CHILD and FATHER: relatedness (expected parent-child) could not be verified.",
-        "Too few shared sites to assess relatedness.",
         "Sample CHILD (child of MOTHER): Mendelian consistency could not be verified.",
         "Sample SIB: too few informative sites for a reliable estimate.",
-        "Too few informative sites for a reliable estimate.",
         "Sample FATHER (father): NIPT paternity could not be verified (too few "
         "paternal-informative sites).",
         "Sample AUNT: sex/identity could not be verified, and no relatedness check anchors this "
         "sample.",
     ]
-    # The prompt lists only checks with a message; one without its sample reads as it is.
+    # The prompt lists only checks with a message, each named.
     summary = rss._qc_failure_summary(
-        {
-            "sex_checks": [{"sample_id": "AUNT", "status": "warn"}],
-            "paternity_check": {"status": "warn", "message": "Paternal transmission off its expectation."},
-        }
+        _qc(
+            sex_checks=[sex_check("AUNT", status="warn")],
+            paternity_check=paternity_check("FATHER", status="warn", message="Paternal transmission off its expectation."),
+        ),
+        [],
+        [],
     )
-    assert summary["messages"] == ["Paternal transmission off its expectation."]
+    assert summary["messages"] == ["Sample FATHER (father): paternal transmission off its expectation."]
 
 
 # ---------------------------------------------------------------------------
@@ -1671,16 +1682,14 @@ def test_a_sign_out_the_qc_does_not_gate_audits_its_warnings_and_no_other_concer
 def test_a_failed_check_without_its_message_is_listed_by_what_it_is() -> None:
     # No failure is left out of the list the dialog shows: one without a message of its own
     # is named by what it is. A warning without one has nothing to say, as in the summary.
-    qc = {
-        "sex_checks": [{"sample_id": "CHILD", "status": "fail"}],
-        "relatedness_checks": [
-            {"sample_a": "CHILD", "sample_b": "FATHER", "status": "fail", "message": ""}
-        ],
-        "mendelian_checks": [{"child": "CHILD", "parents": ["FATHER", "MOTHER"], "status": "fail"}],
-        "paternity_check": {"father": "FATHER", "status": "fail"},
-        "fetal_sex_check": {"status": "warn"},
-        "category_qc_check": {"status": "fail"},
-    }
+    qc = _qc(
+        sex_checks=[sex_check("CHILD", status="fail")],
+        relatedness_checks=[relatedness_check("CHILD", "FATHER", status="fail")],
+        mendelian_checks=[mendelian_check("CHILD", ["FATHER", "MOTHER"], status="fail")],
+        paternity_check=paternity_check("FATHER", status="fail"),
+        fetal_sex_check=fetal_sex_check(status="warn"),
+        category_qc_check=category_qc_check(status="fail"),
+    )
 
     assert rss._failed_qc_checks(qc) == [
         "Sample CHILD: sex check failed.",
@@ -1793,23 +1802,22 @@ _QC_GAP = {
 
 
 def test_snapshot_gaps_list_what_the_record_could_not_capture() -> None:
-    snapshot = {
-        "modules": [
-            {"key": "clinvar", "label": "ClinVar", "version": "2026-05"},
-            {"key": "monarch", "label": "Monarch", "version": "unavailable", "detail": "lookup failed"},
-        ],
-        "sequencing_qc": {"analyses": {}, "unavailable": "QC thresholds could not be resolved"},
-    }
+    snapshot = built(
+        ReportSnapshotBody,
+        quiet_body(
+            modules=[
+                module(),
+                module(key="monarch", label="Monarch", version="unavailable", detail="lookup failed"),
+            ],
+            sequencing_qc={"analyses": {}, "unavailable": "QC thresholds could not be resolved"},
+        ),
+    )
     assert rss.snapshot_gaps(snapshot) == [
         _QC_GAP,
         {"section": "modules", "item": "Monarch", "reason": "lookup failed"},
     ]
-    complete = {
-        "modules": [module()],
-        "sequencing_qc": {"analyses": {}},
-    }
+    complete = built(ReportSnapshotBody, quiet_body(modules=[module()], sequencing_qc=sequencing_qc()))
     assert rss.snapshot_gaps(complete) == []
-    assert rss.snapshot_gaps(None) == []
 
 
 def _capture_audit(monkeypatch) -> dict:
@@ -1944,7 +1952,11 @@ def _signed_row(snapshot: dict) -> dict:
     import json as _json
 
     # Stored the way sign_out_report stores it: JSON-encoded, read back from JSONB.
-    return {"version": 3, "content_hash": "h" * 64, "snapshot": _json.loads(_json.dumps(snapshot, default=str))}
+    return {
+        "version": 3,
+        "content_hash": "h" * 64,
+        "snapshot": _json.loads(_json.dumps({**SIGNOUT_FIELDS, **snapshot}, default=str)),
+    }
 
 
 def _patch_check(monkeypatch, *, reviews):
@@ -1959,6 +1971,14 @@ def _patch_check(monkeypatch, *, reviews):
     monkeypatch.setattr(rss, "_reported_reviews", _reviews)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     _no_finding_reviews(monkeypatch)
+
+
+def _gate_message(state: dict | None = None, unfinished: dict | None = None) -> str:
+    """``_import_gate_message`` over the frozen state as the record holds it."""
+    return rss._import_gate_message(
+        None if state is None else built(SnapshotImportIncomplete, state),
+        None if unfinished is None else built(dict[str, SnapshotUnfinishedImport], unfinished),
+    )
 
 
 def _no_finding_reviews(monkeypatch) -> None:
@@ -2036,19 +2056,6 @@ def test_signout_check_flags_a_review_changed_after_signout(monkeypatch) -> None
     assert out["matches"] is False
     assert out["changed_sections"] == ["reported_variants"]
 
-
-def test_signout_check_reads_a_section_the_record_does_not_hold_as_changed(monkeypatch) -> None:
-    # Every record holds every section, and each is compared whole: a record without one does
-    # not hold what the report holds now, so the section reads as changed.
-    _patch_check(monkeypatch, reviews=[_REVIEW])
-    signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
-    for key in ("reported_structural_variants", "sequencing_qc"):
-        signed.pop(key)
-    row = _signed_row(signed)
-
-    out = asyncio.run(rss.compare_report_with_latest_signout(_CheckSession(row), family_id="FAM1", user=_user()))
-    assert out["matches"] is False
-    assert out["changed_sections"] == ["reported_structural_variants", "sequencing_qc"]
 
 
 # ---------------------------------------------------------------------------
@@ -2604,7 +2611,7 @@ def test_a_flag_of_failures_outside_any_import_job_still_gates(monkeypatch) -> N
     # gates the same, with no job to point to.
     state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
     assert state == _UPLOADS_INCOMPLETE
-    assert "import job" not in rss._import_gate_message(state)
+    assert "import job" not in _gate_message(state)
 
     _patch_common(monkeypatch, drifted_count=0, import_incomplete=state)
     with pytest.raises(HTTPException) as excinfo:
@@ -2803,13 +2810,13 @@ def test_the_unfinished_import_reader_is_deterministic_and_reads_only_the_writte
 def test_the_gate_message_names_each_failed_datasets_job() -> None:
     # A later failure keeps an earlier one's failed dataset: each error is in its own job.
     state = {**_INCOMPLETE, "failed_jobs": {"snv": _IMPORT_JOB_ID, "sv": "job-earlier"}}
-    message = rss._import_gate_message(state)
+    message = _gate_message(state)
     assert (
         f"Each dataset's error is recorded in its import job: snv in import job {_IMPORT_JOB_ID}; "
         "sv in import job job-earlier." in message
     )
     # One job for all: the sentence it always had.
-    assert f"Each dataset's error is recorded in import job {_IMPORT_JOB_ID}." in rss._import_gate_message(
+    assert f"Each dataset's error is recorded in import job {_IMPORT_JOB_ID}." in _gate_message(
         _INCOMPLETE
     )
 
@@ -2829,7 +2836,7 @@ def test_a_failure_no_import_job_records_is_never_named_under_another_failures_j
     }
     state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(flag), "u1", WHOLE_FAMILY)))
     assert state["failed_jobs"] == {"snv": _IMPORT_JOB_ID, "sv": None}
-    message = rss._import_gate_message(state)
+    message = _gate_message(state)
     assert (
         "No import job records the error of sv, which failed in a single-file upload or in an "
         f"import run outside a job. Each other dataset's error is recorded in import job {_IMPORT_JOB_ID}."
@@ -2841,10 +2848,10 @@ def test_a_failure_no_import_job_records_is_never_named_under_another_failures_j
     assert (
         "Each other dataset's error is recorded in its import job: coverage in import job "
         f"job-earlier; snv in import job {_IMPORT_JOB_ID}."
-    ) in rss._import_gate_message(state)
+    ) in _gate_message(state)
     # A flag that names no job for any dataset (each failed outside one) says nothing of jobs.
     uploads = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(dict(_UPLOADS_INCOMPLETE_FLAG)), "u1", WHOLE_FAMILY)))
-    assert "import job" not in rss._import_gate_message(uploads)
+    assert "import job" not in _gate_message(uploads)
 
 
 def test_a_restore_that_did_not_finish_is_frozen_and_named_as_one() -> None:
@@ -2886,7 +2893,7 @@ def test_a_restore_that_did_not_finish_is_frozen_and_named_as_one() -> None:
     assert state["upload-1"]["whole_family"] is False
     assert state[_STOPPED_JOB_ID] == unfinished_import(**_UNFINISHED[_STOPPED_JOB_ID])
 
-    message = rss._import_gate_message(None, {"job-r": state["job-r"]})
+    message = _gate_message(None, {"job-r": state["job-r"]})
     assert message == (
         "This family's data is incomplete: an import of this family's long-read WGS data "
         "(2026-10-13T09:00:00+00:00) failed, and "
@@ -2900,13 +2907,17 @@ def test_a_restore_that_did_not_finish_is_frozen_and_named_as_one() -> None:
     assert "stopped before it finished" not in message
 
 
+_AT = "2026-10-02T09:12:00+00:00"
+
+
 def test_the_gate_message_of_a_stopped_import_that_recorded_nothing() -> None:
-    message = rss._import_gate_message(None, {"run-1": {"job_id": None, "at": None, "datasets": [], "finished_datasets": []}})
-    assert message.startswith("This family's data is incomplete: an import stopped before it finished.")
+    stopped = unfinished_import(job_id=None, at=_AT, analysis_type=None, datasets=[], finished_datasets=[])
+    message = _gate_message(None, {"run-1": stopped})
+    assert message.startswith(f"This family's data is incomplete: an import ({_AT}) stopped before it finished.")
     assert "import job" not in message.lower()
     # Only a failed import: the message it always had.
-    failed_only = rss._import_gate_message(_INCOMPLETE)
-    assert failed_only == rss._import_gate_message(_INCOMPLETE, {})
+    failed_only = _gate_message(_INCOMPLETE)
+    assert failed_only == _gate_message(_INCOMPLETE, {})
     assert "overwrite" not in failed_only
 
 
@@ -2924,7 +2935,7 @@ def test_the_gate_message_of_what_recorded_no_dataset_still_says_the_data_may_be
         "failed_scopes": {},
     }
     state = json_of(asyncio.run(rss._import_incomplete_state(_ScalarSession(no_dataset), "u1", WHOLE_FAMILY)))
-    assert rss._import_gate_message(state) == (
+    assert _gate_message(state) == (
         "This family's data is incomplete: a package import (2026-10-02T09:12:00+00:00) did not "
         "complete, and which datasets it left out was not recorded. The report may lack data from "
         "what failed. Re-run the import to complete it, or acknowledge with a reason to sign out "
@@ -2932,12 +2943,15 @@ def test_the_gate_message_of_what_recorded_no_dataset_still_says_the_data_may_be
     )
     # A deletion of the family's data that did not finish and names no dataset, and a restore
     # that did not finish with every dataset done, are each named for what they were.
-    assert rss._import_gate_message(
-        None, {"deletion-1": {"job_id": None, "at": None, "datasets": [], "finished_datasets": []}}
-    ).startswith("This family's data is incomplete: a deletion of this family's data did not finish. Upload")
-    restore = {"job_id": None, "at": None, "datasets": ["snv"], "finished_datasets": ["snv"], "whole_family": True}
-    assert rss._import_gate_message(None, {"job-r": restore}).startswith(
-        "This family's data is incomplete: an import failed, and putting this family's data back did "
+    deletion = unfinished_import(job_id=None, at=_AT, analysis_type=None, datasets=[], finished_datasets=[])
+    assert _gate_message(None, {"deletion-1": deletion}).startswith(
+        f"This family's data is incomplete: a deletion of this family's data ({_AT}) did not finish. Upload"
+    )
+    restore = unfinished_import(
+        job_id=None, at=_AT, analysis_type=None, datasets=["snv"], finished_datasets=["snv"], whole_family=True
+    )
+    assert _gate_message(None, {"job-r": restore}).startswith(
+        f"This family's data is incomplete: an import ({_AT}) failed, and putting this family's data back did "
         "not finish. Import this family again in full, with overwrite"
     )
 
@@ -3082,7 +3096,7 @@ def test_a_signed_version_read_back_as_text_is_served_as_the_record(monkeypatch)
     detail = _detail_of(monkeypatch, row)
 
     assert detail["verified"] is True
-    assert detail["snapshot"] == _SIGNED_SNAPSHOT
+    assert json_of(detail["snapshot"]) == _SIGNED_SNAPSHOT
     served = ReportSignoutDetail.model_validate(detail).snapshot
     assert served is not None and served.model_dump(mode="json") == _SIGNED_SNAPSHOT
 
@@ -3096,13 +3110,28 @@ def test_a_signed_version_whose_record_was_changed_is_served_unverified(monkeypa
         detail = _detail_of(monkeypatch, row)
 
     assert detail["verified"] is False
-    assert detail["snapshot"]["reported_variants"] == []
+    assert detail["snapshot"].reported_variants == []
     assert detail["content_hash"] == _SIGNED_CONTENT_HASH
     [record] = [r for r in caplog.records if "content hash mismatch" in r.getMessage()]
     assert record.signout_version == 1 and record.stored_content_hash == _SIGNED_CONTENT_HASH
     assert record.recomputed_content_hash == rss._canonical_hash(row["snapshot"])
     # The family by its UUID, never its ID.
     assert record.family_uuid == "u1" and not hasattr(record, "family_id")
+
+
+def test_a_signed_version_altered_past_its_shape_is_refused(monkeypatch, caplog) -> None:
+    # A key the record does not hold was written into the stored snapshot: the signed view
+    # cannot render it, and the read says so with nothing of what the record holds.
+    row = {**_stored_row(), "snapshot": {**_SIGNED_SNAPSHOT, "note": "ALTERED"}}
+
+    with caplog.at_level("ERROR", logger=rss.logger.name), pytest.raises(HTTPException) as excinfo:
+        _detail_of(monkeypatch, row)
+
+    assert excinfo.value.status_code == 500
+    assert excinfo.value.detail == rss._UNREADABLE_RECORD
+    assert "ALTERED" not in excinfo.value.detail
+    # The hash mismatch is logged, as for any altered record.
+    assert any("content hash mismatch" in r.getMessage() for r in caplog.records)
 
 
 def test_a_signed_version_the_family_does_not_have_is_404(monkeypatch) -> None:
@@ -4397,17 +4426,21 @@ def test_a_conventional_nipt_record_that_froze_no_result_gates_the_sign_out() ->
     # The sign-out of a conventional NIPT closes its result: a section that could not be read,
     # none, or one without a plasma is a concern; another analysis's record without one is not.
     unread = {"unavailable": "The conventional NIPT results could not be read."}
-    assert rss._cnipt_concerns({"analysis_type": "conventional_nipt:ZW1", "cnipt": unread}) == [
+
+    def _concerns(analysis_type: str | None, cnipt: dict | None) -> list[str]:
+        return rss._cnipt_concerns(built(ReportSnapshotBody, quiet_body(analysis_type=analysis_type, cnipt=cnipt)))
+
+    assert _concerns("conventional_nipt:ZW1", unread) == [
         "Conventional NIPT: the results could not be read: the record holds no result of a maternal plasma."
     ]
-    assert rss._cnipt_concerns({"analysis_type": "conventional_nipt:ZW1"}) == [
+    assert _concerns("conventional_nipt:ZW1", None) == [
         "Conventional NIPT: the results were not read: the record holds no result of a maternal plasma."
     ]
-    assert rss._cnipt_concerns({"analysis_type": "conventional_nipt:ZW1", "cnipt": {"samples": []}}) == [
+    assert _concerns("conventional_nipt:ZW1", cnipt_section(samples=[])) == [
         "Conventional NIPT: no maternal plasma of the analysis holds a ccnv result."
     ]
-    assert rss._cnipt_concerns({"analysis_type": "monogenic_nipt:ZW1", "cnipt": unread}) == []
-    assert rss._cnipt_concerns({"analysis_type": None}) == []
+    assert _concerns("monogenic_nipt:ZW1", unread) == []
+    assert _concerns(None, None) == []
 
 
 def test_a_family_without_ccnv_output_holds_no_cnipt_section(monkeypatch) -> None:
@@ -4937,7 +4970,7 @@ def test_a_sign_out_of_one_analysis_freezes_and_checks_that_analysis_s_data_only
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="conventional_nipt")
     ))
     assert snapshot["analysis_type"] == "conventional_nipt"
-    assert snapshot[rss.REPORTED_VARIANTS_SECTION] == []
+    assert snapshot["reported_variants"] == []
     # The reviews and the drift read are the conventional NIPT's.
     assert seen["drift_analysis"] == "conventional_nipt"
     assert seen["review_scope"].analysis == "conventional_nipt"
@@ -4972,7 +5005,7 @@ def test_the_other_analysis_s_sign_out_holds_its_own_part_of_the_same_family(mon
     snapshot = json_of(asyncio.run(
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="monogenic_nipt")
     ))
-    assert [entry["variant_id"] for entry in snapshot[rss.REPORTED_VARIANTS_SECTION]] == ["1-1-A-G"]
+    assert [entry["variant_id"] for entry in snapshot["reported_variants"]] == ["1-1-A-G"]
     assert seen["drift_analysis"] == "monogenic_nipt" and seen["review_scope"].analysis == "monogenic_nipt"
     assert seen["qc"][0] == "monogenic_nipt"
     assert snapshot["import_incomplete"] == {
@@ -4990,7 +5023,7 @@ def test_the_other_analysis_s_sign_out_holds_its_own_part_of_the_same_family(mon
     }
     assert snapshot["package_source_changes"] == [package_source_change(analysis_type="monogenic_nipt", kind="changed")]
     # Its gate names the analysis of what it holds.
-    message = rss._import_gate_message(snapshot["import_incomplete"], snapshot["import_unfinished"])
+    message = _gate_message(snapshot["import_incomplete"], snapshot["import_unfinished"])
     assert "failed for snv (monogenic NIPT)" in message
     assert "an import of this family's monogenic NIPT data (2026-11-19T10:00:00+00:00) stopped" in message
 
@@ -5028,7 +5061,7 @@ def test_a_family_of_one_analysis_is_checked_whole(monkeypatch) -> None:
     # Its reviews are the analysis's: its own, and the shared ones.
     assert seen["review_scope"].analysis == "monogenic_nipt"
     assert seen["review_scope"].held == frozenset({"monogenic_nipt"})
-    assert [entry["variant_id"] for entry in snapshot[rss.REPORTED_VARIANTS_SECTION]] == ["1-1-A-G"]
+    assert [entry["variant_id"] for entry in snapshot["reported_variants"]] == ["1-1-A-G"]
     # Every mark, the flag as stored.
     assert snapshot["import_incomplete"] == {
         "at": "2026-11-19T09:00:00+00:00",

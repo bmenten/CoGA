@@ -381,7 +381,7 @@ def test_service_nipt_database_error_is_rolled_back_to_its_savepoint(monkeypatch
     assert "permission denied" not in _frozen(report) and "nipt_artifact_variants" not in _frozen(report)
     assert any(
         reason.startswith("NIPT sample integrity could not be assessed")
-        for reason in _unverifiable_swap_checks(json_of(_canonical_sample_qc(report)))
+        for reason in _unverifiable_swap_checks(_canonical_sample_qc(report))
     )
 
 
@@ -480,7 +480,7 @@ def test_service_nipt_parent_sex_that_could_not_be_read_warns_and_gates_sign_out
     assert "DB::Exception" not in _frozen(report)
     # The gate holds each parent by name: the same sentence twice named neither,
     # with one colon (it read "Sample FATHER: sex could not be checked: the …").
-    assert _unverifiable_swap_checks(json_of(_canonical_sample_qc(report))) == [
+    assert _unverifiable_swap_checks(_canonical_sample_qc(report)) == [
         "Sample FATHER: the genotypes could not be loaded, so the sex could not be checked.",
         "Sample MOTHER: the genotypes could not be loaded, so the sex could not be checked.",
     ]
@@ -555,7 +555,7 @@ def test_service_a_nipt_family_whose_trio_is_not_resolved_runs_no_cfdna_check(mo
     assert (report.sex_checks, report.notes, report.overall_status) == ([], [], "skip")
     assert any(
         reason.startswith("NIPT sample integrity could not be assessed")
-        for reason in _unverifiable_swap_checks(json_of(_canonical_sample_qc(report)))
+        for reason in _unverifiable_swap_checks(_canonical_sample_qc(report))
     )
 
 
@@ -596,11 +596,12 @@ def test_service_nipt_parents_without_chrx_calls_warn_and_are_named(monkeypatch)
     ]
     assert report.overall_status == "warn"
     assert report.notes == [f"Sex could not be checked for samples FATHER and MOTHER. {_NOT_A_PASS}"]
-    frozen = json_of(_canonical_sample_qc(report))
+    qc = _canonical_sample_qc(report)
+    frozen = json_of(qc)
     assert frozen["overall_status"] == "warn"
     assert frozen["notes"] == report.notes
     # Each parent named in the gate's reason, while the check keeps its own message.
-    assert _unverifiable_swap_checks(frozen) == [
+    assert _unverifiable_swap_checks(qc) == [
         "Sample FATHER: no chrX genotypes available for sex inference.",
         "Sample MOTHER: no chrX genotypes available for sex inference.",
     ]
@@ -626,9 +627,10 @@ def test_service_trio_without_chrx_calls_warns_and_the_signed_snapshot_records_i
     assert report.overall_status == "warn"
     note = f"Sex could not be checked for samples CHILD, FATHER and MOTHER. {_NOT_A_PASS}"
     assert report.notes == [note]
-    frozen = json_of(_canonical_sample_qc(report))
+    qc = _canonical_sample_qc(report)
+    frozen = json_of(qc)
     assert (frozen["overall_status"], frozen["notes"]) == ("warn", [note])
-    assert _unverifiable_swap_checks(frozen) == []
+    assert _unverifiable_swap_checks(qc) == []
 
 
 def _trio_sample(*, autosome=None, drop=None):
@@ -826,12 +828,13 @@ def test_service_sexes_a_pgt_family_without_chrx_genotypes_from_the_ngsbits_call
     assert report.notes == []
     assert report.overall_status == "pass"
     # The signed record freezes the checks with their messages, which say what was read.
-    frozen = json_of(_canonical_sample_qc(report))
+    qc = _canonical_sample_qc(report)
+    frozen = json_of(qc)
     assert [(c["sample_id"], c["status"], c["message"]) for c in frozen["sex_checks"]] == [
         (c.sample_id, c.status, c.message) for c in report.sex_checks
     ]
     assert (frozen["overall_status"], frozen["notes"]) == ("pass", [])
-    assert _failed_qc_checks(frozen) == [] and _unverifiable_swap_checks(frozen) == []
+    assert _failed_qc_checks(qc) == [] and _unverifiable_swap_checks(qc) == []
 
 
 def test_service_fails_a_recorded_sex_the_ngsbits_call_contradicts(monkeypatch) -> None:
@@ -845,7 +848,7 @@ def test_service_fails_a_recorded_sex_the_ngsbits_call_contradicts(monkeypatch) 
     mother = next(c for c in report.sex_checks if c.sample_id == "MOTHER1")
     assert (mother.recorded_sex, mother.inferred_sex, mother.status) == ("female", "male", "fail")
     assert report.overall_status == "fail"
-    assert _failed_qc_checks(json_of(_canonical_sample_qc(report))) == [
+    assert _failed_qc_checks(_canonical_sample_qc(report)) == [
         "Sample MOTHER1: recorded female but the reads indicate male (ngs-bits chrY/chrX read ratio "
         "0.1050, 10,500 chrY and 100,000 chrX reads, from the pipeline; no chrX genotypes) — possible "
         "sample swap or mislabel."

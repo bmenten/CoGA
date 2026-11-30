@@ -110,11 +110,6 @@ PARAPHASE_CLASSIFICATION_LABELS: dict[str, str] = {
 ABNORMAL_REPEAT_STATUSES = frozenset({"pathogenic", "premutation", "review", "not_assessed"})
 ABNORMAL_PARAPHASE_STATUSES = frozenset({"pathogenic", "carrier", "review"})
 
-# The sections the sign-out adds to the record (report_signout_service.build_report_snapshot).
-REPEAT_REVIEWS_SECTION = "repeat_expansion_reviews"
-PARAPHASE_REVIEWS_SECTION = "paraphase_reviews"
-FINDING_DRIFT_SECTION = "finding_review_drift"
-UNREVIEWED_FINDINGS_SECTION = "unreviewed_findings"
 
 # How many differences a drift names, each "path: before → after"; more are counted.
 _MAX_CHANGES = 20
@@ -789,18 +784,17 @@ async def finding_reviews_for_record(
     )
 
 
-def unreviewed_finding_names(findings: Sequence[Mapping[str, Any]]) -> list[str]:
+def unreviewed_finding_names(findings: Sequence[SnapshotUnreviewedFinding]) -> list[str]:
     """Each unreviewed finding in a line of words, for the gate's message."""
     names = []
     for finding in findings:
-        noun = REPEAT.noun if finding.get("kind") == REPEAT.modality else PARAPHASE_REGION.noun
-        if finding.get("key") is None:
+        noun = REPEAT.noun if finding.kind == REPEAT.modality else PARAPHASE_REGION.noun
+        if finding.key is None:
             names.append(f"the {noun} calls could not be read")
             continue
         samples = ", ".join(
-            f"{sample.get('sample')} {sample.get('status')}"
-            + (" (near a boundary)" if sample.get("near_boundary") else "")
-            for sample in finding.get("samples") or []
+            f"{sample.sample} {sample.status}" + (" (near a boundary)" if sample.near_boundary else "")
+            for sample in finding.samples
         )
-        names.append(f"{finding.get('gene') or finding.get('key')} ({noun}): {samples}")
+        names.append(f"{finding.gene or finding.key} ({noun}): {samples}")
     return names

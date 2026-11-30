@@ -818,11 +818,6 @@ def source_change_out(raw: Any) -> dict[str, Any] | None:
     }
 
 
-def gates_a_sign_out(change: Mapping[str, Any] | None) -> bool:
-    """Whether a change warns a sign-out: every change but a gone folder confirmed as archived."""
-    return change is not None and change.get("archived") is None
-
-
 def _of_analysis(analysis: Any, change: Mapping[str, Any] | None) -> dict[str, Any] | None:
     return None if change is None else {**change, "analysis_type": str(analysis)}
 

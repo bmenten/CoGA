@@ -24,12 +24,12 @@ import pytest
 from backend.app.schemas import ClinvarCogaOut
 from backend.app.services import classification_drift_service as cds
 from backend.app.services import signed_record_sections as sections
-from backend.tests._signed_record_fixture import json_of
+from backend.tests._signed_record_fixture import drift_entry, json_of, quiet_body
 from backend.app.services import small_variant_review_acmg as acmg
 from backend.app.services.clinvar_coga import ClinvarCogaRead
 from backend.app.services.clinvar_releases import ClinvarRelease
-from backend.app.services.finding_review_pg import FINDING_DRIFT_SECTION
-from backend.app.services.report_signout_service import STRUCTURAL_DRIFT_SECTION, _drift_concerns
+from backend.app.schemas.signed_record import ReportSnapshotBody
+from backend.app.services.report_signout_service import _drift_concerns
 
 _WHEN = datetime(2026, 11, 27, tzinfo=timezone.utc)
 
@@ -178,20 +178,18 @@ def test_a_snapshot_without_a_readable_value_cannot_be_verified(frozen: Any) -> 
 
 
 def test_a_noted_entry_is_not_held_against_the_sign_out() -> None:
-    body = {
-        "drift": {
-            "drifted": [
-                {"variant_id": "1-100-G-A", "status": "noted", "changed": [], "classified_by": "alice"},
-                {"variant_id": "2-200-C-A", "status": "drifted", "changed": ["clinvar_coga"], "classified_by": "alice"},
-            ]
-        },
-        STRUCTURAL_DRIFT_SECTION: {"drifted": []},
-        FINDING_DRIFT_SECTION: {"drifted": []},
-    }
+    noted = drift_entry("1-100-G-A", status="noted", changed=[])
+    drifted = drift_entry("2-200-C-A", status="drifted", changed=["clinvar_coga"])
+    body = ReportSnapshotBody.model_validate(
+        quiet_body(drift={"checked": 2, "drifted_count": 1, "drifted": [noted, drifted]})
+    )
 
     concerns = _drift_concerns(body)
 
-    assert concerns["drifted"] == [{"variant_id": "2-200-C-A", "status": "drifted", "changed": ["clinvar_coga"]}]
+    # Without who saved the review last and when, which a note or a tag changes.
+    assert concerns["drifted"] == [
+        {key: value for key, value in drifted.items() if key not in ("classified_by", "classified_at")}
+    ]
 
 
 def test_the_signed_record_names_the_release_it_was_signed_with(monkeypatch: pytest.MonkeyPatch) -> None:
