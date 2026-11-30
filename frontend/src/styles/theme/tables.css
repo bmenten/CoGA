@@ -167,7 +167,7 @@ button.table-link:hover {
   gap: 0.25rem;
   border-radius: var(--radius-control);
   border: 1px solid var(--color-border);
-  background: var(--color-surface-muted);
+  background: var(--color-chip-fill);
   padding: 0 0.3125rem;
   font-size: var(--fs-2xs);
   font-weight: 500;

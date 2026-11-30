@@ -177,7 +177,7 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding-bottom: 0.375rem;
-  border-bottom: 1px solid var(--color-row-rule);
+  border-bottom: 1px solid var(--color-border-inset);
 }
 
 /* A folded pair card is its top bar alone, without the rule under it. */
