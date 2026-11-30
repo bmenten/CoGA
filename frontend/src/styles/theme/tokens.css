@@ -70,6 +70,12 @@
   --color-border: #dfe3e8;
   --color-border-strong: #c9d0d7;
   --color-row-rule: #edf0f2;
+  /* Inside a card: a panel paler than its card, the hairlines between its parts and a neutral
+     chip's fill are translucent, so that on a ClinVar-tinted card they take its tint and the
+     card keeps one hue. */
+  --color-surface-inset: rgba(255, 255, 255, 0.55);
+  --color-border-inset: rgba(31, 35, 40, 0.1);
+  --color-chip-fill: rgba(31, 35, 40, 0.045);
 
   --color-variant-default: var(--color-gray);
   --color-variant-del: #8d3f44;

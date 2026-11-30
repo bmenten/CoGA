@@ -7,7 +7,9 @@ import { themeRules } from './themeSource';
  * background: light red for (likely) pathogenic, light orange for a conflict that lists a
  * (likely) pathogenic classification, light green for (likely) benign. The other
  * findings' cards share the rail classes (FindingCard: a pathogenic repeat, an mtDNA variant)
- * but keep the white card. jsdom applies no stylesheet, so this reads the rules themselves.
+ * but keep the white card. The panels inside a card (the analysts' annotations, the NIPT
+ * classification, a compound-het pair's summary) are paler than the card in its own hue, never
+ * a colour of their own. jsdom applies no stylesheet, so this reads the rules themselves.
  */
 
 const RULES = themeRules();
@@ -44,5 +46,12 @@ describe("the ClinVar tint of a small variant's card", () => {
     expect(backgroundOf('.variant-card--clinvar-pathogenic')).toBeNull();
     expect(backgroundOf('.variant-card--clinvar-benign')).toBeNull();
     expect(backgroundOf('.variant-card--clinvar-warning')).toBeNull();
+  });
+
+  it('keeps the panels inside a card paler than the card, in its own hue', () => {
+    for (const panel of ['.variant-card-review', '.nipt-classification-block', '.variant-compound-het-summary']) {
+      expect(backgroundOf(panel)).toBe('var(--color-surface-inset)');
+    }
+    expect(tokenValue('--color-surface-inset')).toMatch(/^rgba\(255, 255, 255, 0\.\d+\)$/);
   });
 });

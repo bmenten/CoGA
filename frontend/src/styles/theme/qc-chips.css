@@ -8,7 +8,7 @@
 
 .table-chip--neutral {
   border-color: var(--color-border);
-  background: var(--color-surface-muted);
+  background: var(--color-chip-fill);
   color: var(--color-text-muted);
 }
 
