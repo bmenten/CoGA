@@ -115,7 +115,7 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
     async def _context(session, *, family_identifier, user, project_id=None, analysis=None):
         return types.SimpleNamespace(
             family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", assembly_id=_ASSEMBLY_ID,
-            scope=AnalysisScope(),
+            scope=AnalysisScope(), sample_rows=[], relationship_rows=[],
         )
 
     class _Result:
@@ -180,7 +180,8 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
     # family anyway), and no variant is looked up.
     async def _no_assembly(session, *, family_identifier, user, project_id=None, analysis=None):
         return types.SimpleNamespace(
-            family_uuid="u1", family_id="FAM1", assembly_name=None, assembly_id=None, scope=AnalysisScope()
+            family_uuid="u1", family_id="FAM1", assembly_name=None, assembly_id=None, scope=AnalysisScope(),
+            sample_rows=[], relationship_rows=[],
         )
 
     async def _never(**_kwargs):

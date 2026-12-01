@@ -165,7 +165,7 @@ describe('cnvAcmg evaluate', () => {
     // The server keeps a point value within its criterion's range (cnv_acmg_points.clamp_points):
     // a suggestion outside it would be shown and sent at one value and scored at another.
     const inputs: CnvVariantInput[] = [
-      { type: 'DEL', gene: 'GENEX', genePli: 0.99, geneCount: 30, inheritance: 'de novo' },
+      { type: 'DEL', gene: 'GENEX', genePli: 0.99, geneCount: 30, inheritance: 'de_novo' },
       { type: 'DUP:TANDEM', gene: 'GENEX', genePli: 0.95, geneCount: 60, inheritance: 'maternal' },
       { type: 'CNV', gene: null, geneCount: 0 },
       { type: 'INV', gene: 'GENEX', genePli: 0.99, geneCount: 12 },
@@ -183,6 +183,23 @@ describe('cnvAcmg evaluate', () => {
       ),
     );
     expect(outside).toEqual([]);
+  });
+
+  it("reads section 5 from the inheritance the parents' calls give the SV", () => {
+    const section5 = (inheritance: string | null) =>
+      evaluateCnv({ type: 'DEL', gene: 'GENEX', inheritance }).filter((s) => s.code.startsWith('5'));
+
+    expect(section5('de_novo')).toEqual([
+      {
+        code: '5B',
+        points: 0.3,
+        evidence: "De novo by the parents' calls (assumed — confirm with parental testing for 5A).",
+      },
+    ]);
+    expect(section5('maternal')).toEqual([
+      { code: '5F', points: 0, evidence: "Inherited by the parents' calls (maternal)." },
+    ]);
+    expect(section5(null)).toEqual([]);
   });
 
   it('builds a full selection list with saved precedence', () => {

@@ -73,7 +73,7 @@ When you save a classification, CoGA freezes the evidence it rests on:
     gene's profile, or the VCF's own `MISSENSE_Z` when the profile holds none. PP2 reads it for no
     other variant, so none is frozen for one.
 - **ACMG (CNV)** (a structural variant or CNV): what the CNV classifier reads (the type, the genes the
-  event overlaps and their number, the pLI and the annotated inheritance), with the event's caller and
+  event overlaps and their number, the pLI and the inheritance the parents' calls give it), with the event's caller and
   position, a fingerprint of its annotation, and the annotation versions its genes came from. The
   classifier reads no clinical CNVs, dosage scores or DGV; you score those criteria yourself. When
   several callers call the same event (for example a NeedlR call and an uploaded Sniffles call), each

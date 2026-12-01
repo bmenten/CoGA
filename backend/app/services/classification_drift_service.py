@@ -42,6 +42,7 @@ from .analysis_reviews import effective_reviews, scope_review_clause
 from .clickhouse_small_variants import get_small_variant_family_record
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .access_control import CurrentUser
+from .clickhouse_variant_queries import _family_pedigree
 from .clickhouse_variant_records import _status_terms
 from .clinvar_coga import clinvar_coga_by_id, clinvar_coga_read
 from .hash_chain import canonical_json
@@ -405,6 +406,8 @@ async def evaluate_structural_classification_drift(
     )
     rows: Sequence[Any] = [reviews[variant_id] for variant_id in sorted(reviews)]
 
+    # The pedigree an SV's inheritance is read through, as when the evidence was frozen.
+    pedigree = _family_pedigree(context)
     drifted: list[dict[str, Any]] = []
     checked = 0
     for row in rows:
@@ -418,7 +421,9 @@ async def evaluate_structural_classification_drift(
         current_records = await fetch_structural_variant_records(
             context, str(row["variant_id"]), source=frozen_evidence_source(snapshot)
         )
-        diff = diff_structural_evidence(snapshot, current_records[0] if current_records else None)
+        diff = diff_structural_evidence(
+            snapshot, current_records[0] if current_records else None, pedigree
+        )
         if diff["status"] == "current":
             continue
         drifted.append(_structural_drift_entry(dict(row), diff))

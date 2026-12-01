@@ -6,10 +6,7 @@ import { ACMG_CRITERIA_BY_CODE, STRENGTH_LABELS, type AcmgStrength } from '../..
 import { formatCnvPoints } from '../../lib/cnvAcmg/format';
 import { formatLocus, formatPredictionScore } from './smallVariantResultUtils';
 import { normalizeReviewClassification, type FamilyMember, type SmallVariant } from './smallVariantSearch';
-import type {
-  StructuralVariant,
-  StructuralVariantFamilyMember,
-} from './structuralVariantSearch';
+import type { StructuralVariant } from './structuralVariantSearch';
 import { memberLabel } from '../../lib/familyMembers';
 import { joinWithAnd } from '../../lib/format';
 
@@ -327,15 +324,20 @@ export const describeStructuralFrequency = (variant: StructuralVariant): string 
   return `has a ${joinWithAnd(parts)}`;
 };
 
-export const buildStructuralSegregationSentence = (
-  variant: StructuralVariant,
-  members: StructuralVariantFamilyMember[] = [],
-): string | null => {
-  const inheritance = variant.annotation_extra?.inheritance?.trim();
-  if (!inheritance) return null;
-  const affected = members.filter((member) => member.affected).map((member) => member.sample_id);
-  const affectedClause = affected.length
-    ? ` in ${joinWithAnd(affected)}`
-    : '';
-  return `The call is annotated as ${inheritance.replace(/_/g, ' ')}${affectedClause}.`;
+// How the report names an SV's inheritance, which the server reads from the parents' calls
+// (structural_variant_inheritance), comma-joined when its children differ.
+const STRUCTURAL_INHERITANCE_PHRASES: Partial<Record<string, string>> = {
+  de_novo: 'de novo',
+  maternal: 'inherited from the mother',
+  paternal: 'inherited from the father',
+  inherited: 'carried by both parents',
+};
+
+export const buildStructuralSegregationSentence = (variant: StructuralVariant): string | null => {
+  const phrases = (variant.annotation_extra?.inheritance ?? '')
+    .split(',')
+    .map((value) => STRUCTURAL_INHERITANCE_PHRASES[value.trim()])
+    .filter((phrase): phrase is string => Boolean(phrase));
+  if (!phrases.length) return null;
+  return `The parents' calls show it as ${joinWithAnd(phrases)}.`;
 };

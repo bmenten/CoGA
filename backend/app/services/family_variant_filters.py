@@ -8,6 +8,7 @@ import re
 from typing import List
 
 from .genotypes import HET, HOM_ALT, HOM_REF, GenotypeClass, classify_genotype
+from .structural_variant_inheritance import StructuralInheritance
 
 
 GENOTYPE_TOKEN_PATTERN = re.compile(r"absent|hom_alt|hom_ref|hom|het|ref|wt|\.\/\.|[0-9.][/|][0-9.]")
@@ -72,7 +73,8 @@ class StructuralVariantQueryFilters:
     remote_start: int | None = None
     gene: str | None = None
     panel_id: str | None = None
-    inheritance: str | None = None
+    # The SV's inheritance in a child, read from the parents' calls (structural_variant_inheritance).
+    inheritance: StructuralInheritance | None = None
     phenotype: str | None = None
     hpo: str | None = None
     moi: str | None = None

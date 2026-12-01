@@ -217,7 +217,7 @@ Copy-number variants are classified according to the **2019 ClinGen CNV standard
 - Points are **continuous** (e.g. +0.90 or −0.60). Many criteria have an allowed range within which the reviewer picks a value.
 - The classes: **≥ 0.99** pathogenic, **0.90 to 0.98** likely pathogenic, **−0.89 to 0.89** VUS, **−0.98 to −0.90** likely benign, **≤ −0.99** benign.
 
-The evaluator is cautious. It proposes only on the basis of what the SV reliably carries: overlapping genes, gene constraint, annotated inheritance and the number of genes. As with small variants, the server **caps and recalculates**: it keeps every value within the range of its criterion before adding up. A criterion that occurs twice is refused (`400`). Otherwise it would count twice, beyond its range: 2B at 0.90 twice would give 1.80, pathogenic instead of likely pathogenic. The catalogues are in the frontend and in `cnv_acmg_points.py`; `test_acmg_frontend_parity.py` fails if their codes, sections or ranges differ. Unlike for small variants, there is no analogue of BA1.
+The evaluator is cautious. It proposes only on the basis of what the SV reliably carries: overlapping genes, gene constraint, the inheritance from the parents' calls and the number of genes. As with small variants, the server **caps and recalculates**: it keeps every value within the range of its criterion before adding up. A criterion that occurs twice is refused (`400`). Otherwise it would count twice, beyond its range: 2B at 0.90 twice would give 1.80, pathogenic instead of likely pathogenic. The catalogues are in the frontend and in `cnv_acmg_points.py`; `test_acmg_frontend_parity.py` fails if their codes, sections or ranges differ. Unlike for small variants, there is no analogue of BA1.
 
 **Separate proposals per kind.** The dialog keeps a separate form for loss and for gain. Each gets the proposals the evaluator computes for that kind: the section 3 ladder according to that kind's thresholds, and 2H (from the pLI) only for loss. Switching kind therefore never brings in the criteria, points or notes of the other kind. A manual change stays with the kind in which it was made, and is still there after switching back. Only the kind shown is saved.
 
@@ -247,7 +247,7 @@ Every change to a review, of a small variant, an SV or a CNV, writes a before-an
 
 **The evidence snapshot of a CNV.** An SV has no annotation-set hash in ClickHouse. When a CNV classification is saved, CoGA therefore freezes in `cnv_evidence_snapshot` (on `structural_variant_reviews`):
 
-- the values the CNV evaluator reads: the type, the overlapping genes and their number, the pLI and the annotated inheritance;
+- the values the CNV evaluator reads: the type, the overlapping genes and their number, the pLI and the inheritance from the parents' calls;
 - the event itself: the caller, the chromosome, the start, the end, the length and the breakpoint partner;
 - a hash of the SV's full annotation, and the time;
 - the versions the evidence comes from: that of the SV callset in the annotation manifest of the analysis whose call it is, the reference assembly and the gene loci.

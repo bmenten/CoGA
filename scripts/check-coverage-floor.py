@@ -179,6 +179,7 @@ MODULE_FLOORS: dict[str, float] = {
     # mitochondrial, repeat and annotation-manifest services share)
     "backend/app/services/stored_values.py": 97.0,
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/structural_variant_inheritance.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/structural_variant_review_pg.py": 95.0,  # (98.3, 2026-11-03) CNV ACMG persistence
     # (100.0 measured locally: the copy-loss rule of the SV
     # second hit and the SV ranking)
@@ -233,6 +234,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/report_signout_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/small_variant_review_tags.py": 94.0,  # (97.9, 2026-11-03)
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/structural_variant_inheritance.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/structural_variant_review_pg.py": 95.0,  # (98.3, 2026-11-03) CNV ACMG persistence
     # (100.0 measured locally: how many other families carry an SV, the count and the filter
     # whose SQL the smoke job runs on its real ClickHouse)

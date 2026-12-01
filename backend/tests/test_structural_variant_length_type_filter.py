@@ -39,6 +39,7 @@ from backend.app.services.clickhouse_variant_records import (
     StructuralVariantCall,
     StructuralVariantRecord,
 )
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_package_common import ParsedPed
 from backend.app.services.family_package_variants import (
@@ -188,11 +189,15 @@ def test_the_chromosome_filter_names_chrm_by_either_name_as_the_sql_does() -> No
     record = _sv("sv", "DEL", start=100, length=100)
     filters = StructuralVariantQueryFilters(page=1, page_size=100)
     for stored, named in (("chrM", "MT"), ("MT", "chrM"), ("M", "mt"), ("chr1", "1")):
-        assert _structural_record_matches(replace(record, chr=stored), replace(filters, chromosome=named), [], []), (
+        assert _structural_record_matches(
+            replace(record, chr=stored), replace(filters, chromosome=named), [], [], pedigree=FamilyPedigree()
+        ), (
             stored,
             named,
         )
-    assert not _structural_record_matches(replace(record, chr="chr1"), replace(filters, chromosome="2"), [], [])
+    assert not _structural_record_matches(
+        replace(record, chr="chr1"), replace(filters, chromosome="2"), [], [], pedigree=FamilyPedigree()
+    )
 
 
 # --------------------------------------------------------------------------- #

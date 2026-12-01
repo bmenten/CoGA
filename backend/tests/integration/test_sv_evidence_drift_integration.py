@@ -54,7 +54,11 @@ _NEEDLR_ONLY = "needlr_DEL_18_60000000"
 _REASON = "TXNL1 left the gene list after the re-annotation; class 5 rests on TCF4 alone."
 
 
-def _context(family_uuid: str, family_id: str, project: str, samples=("PROBAND",), assembly=_ASSEMBLY):
+def _context(
+    family_uuid: str, family_id: str, project: str, samples=("PROBAND", "MOTHER", "FATHER"), assembly=_ASSEMBLY
+):
+    """The family as the services read it: PROBAND and her parents, the pedigree linking them,
+    whose calls give an SV its inheritance."""
     from backend.app.services.family_metadata_context import FamilyMetadataContext
 
     return FamilyMetadataContext(
@@ -67,6 +71,17 @@ def _context(family_uuid: str, family_id: str, project: str, samples=("PROBAND",
         affected_sample_names=list(samples),
         assembly_id=None,
         assembly_name=assembly,
+        relationship_rows=[
+            {
+                "relationship_type": "parent_child",
+                "sample_id_a": parent,
+                "sample_id_b": "PROBAND",
+                "role_a": parent.lower(),
+                "role_b": "child",
+            }
+            for parent in ("MOTHER", "FATHER")
+            if parent in samples and "PROBAND" in samples
+        ],
     )
 
 
@@ -77,6 +92,11 @@ def _sv(genes: list[str], *, variant_id: str = _SV_ID, sample: str = "PROBAND"):
     )
 
     info = {"SVTYPE": "DEL", "Genes": ",".join(genes), "pLI": "0.99", "Inheritance": "de_novo"}
+    # The proband carries it, NeedlR found it in neither parent: de novo by the calls.
+    parents = [
+        StructuralVariantCall(sample=parent, gt="./.", qual=60.0, read_support=0, filter="PASS")
+        for parent in ("MOTHER", "FATHER")
+    ]
     return StructuralVariantRecord(
         variant_key=None,
         variant_id=variant_id,
@@ -92,7 +112,7 @@ def _sv(genes: list[str], *, variant_id: str = _SV_ID, sample: str = "PROBAND"):
         filters=["PASS"],
         gene_symbols=list(genes),
         annotations=[{"source": "needlr", "ref": "N", "alt": "<DEL>", "info": info}],
-        calls=[StructuralVariantCall(sample=sample, gt="0/1", qual=60.0, read_support=12, filter="PASS")],
+        calls=[StructuralVariantCall(sample=sample, gt="0/1", qual=60.0, read_support=12, filter="PASS"), *parents],
     )
 
 
@@ -136,8 +156,11 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
         structural_evidence,
     )
 
+    from backend.app.services.clickhouse_variant_queries import _family_pedigree
+
     family_uuid, project = str(uuid4()), str(uuid4())
     ctx = _context(family_uuid, "FAM-SV-EVIDENCE", project)
+    pedigree = _family_pedigree(ctx)
 
     async def _run() -> None:
         try:
@@ -155,9 +178,11 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
                     ctx, StructuralVariantQueryFilters(page=1, page_size=10)
                 )
             }
-            # What is frozen is what the page gives the classification dialog, row by row.
-            assert structural_evidence(fetched) == structural_evidence(page[(_SV_ID, "needlr")])
-            evidence = structural_evidence(fetched)
+            # What is frozen is what the page gives the classification dialog, row by row,
+            # with the calls the page lists.
+            assert fetched.calls == page[(_SV_ID, "needlr")].calls
+            assert structural_evidence(fetched, pedigree) == structural_evidence(page[(_SV_ID, "needlr")], pedigree)
+            evidence = structural_evidence(fetched, pedigree)
             assert (evidence["gene_symbols"], evidence["gene_count"]) == (["TCF4", "TXNL1"], 2)
             assert (evidence["pli"], evidence["inheritance"], evidence["sv_type"]) == (0.99, "de_novo", "DEL")
             assert (evidence["chrom"], evidence["start"], evidence["end"]) == ("18", 55_000_000, 55_400_000)
@@ -165,8 +190,8 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
             # The upload's call of the deletion, under the same id, is a row of its own,
             # with the upload's evidence.
             [upload] = await fetch_structural_variant_records(ctx, _SV_ID, source="sniffles")
-            assert structural_evidence(upload) == structural_evidence(page[(_SV_ID, "sniffles")])
-            upload_evidence = structural_evidence(upload)
+            assert structural_evidence(upload, pedigree) == structural_evidence(page[(_SV_ID, "sniffles")], pedigree)
+            upload_evidence = structural_evidence(upload, pedigree)
             assert (
                 upload_evidence["source"],
                 upload_evidence["gene_symbols"],
@@ -509,6 +534,7 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
     from backend.app.schemas import CnvAcmgClassificationPayload, CnvAcmgCriterion, StructuralVariantReviewUpdate
     from backend.app.services import annotation_manifest_service as ams
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
+    from backend.app.services.clickhouse_variant_queries import _family_pedigree
     from backend.app.services.structural_variant_evidence import structural_evidence
     from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
 
@@ -561,12 +587,12 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
 
             await _save(_SV_ID, source="needlr")
             needlr_snapshot, _ = await _stored(_SV_ID)
-            assert needlr_snapshot["evidence"] == structural_evidence(rows["needlr"])
+            assert needlr_snapshot["evidence"] == structural_evidence(rows["needlr"], _family_pedigree(ctx))
             assert (needlr_snapshot["evidence"]["pli"], needlr_snapshot["evidence"]["inheritance"]) == (0.99, "de_novo")
 
             await _save(_SV_ID, source="sniffles")
             upload_snapshot, events = await _stored(_SV_ID)
-            assert upload_snapshot["evidence"] == structural_evidence(rows["sniffles"])
+            assert upload_snapshot["evidence"] == structural_evidence(rows["sniffles"], _family_pedigree(ctx))
 
             for named, status in (({}, 422), ({"source": "spectre"}, 404)):
                 with pytest.raises(HTTPException) as refused:
@@ -599,6 +625,7 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
         ensure_clickhouse_variant_tables,
         replace_family_structural_variants,
     )
+    from backend.app.services.clickhouse_variant_queries import _family_pedigree
     from backend.app.services.structural_variant_evidence import build_structural_evidence_snapshot
 
     family_uuid, project = _upload_keyed_lower(), str(uuid4())
@@ -618,7 +645,9 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
             sm = get_postgres_sessionmaker()
             rows = await _two_caller_family(sm, family_uuid, label, project)
             # The evidence a classification made on the NeedlR row freezes.
-            frozen = build_structural_evidence_snapshot(rows["needlr"], {}, captured_at=datetime.now(timezone.utc))
+            frozen = build_structural_evidence_snapshot(
+                rows["needlr"], {}, pedigree=_family_pedigree(ctx), captured_at=datetime.now(timezone.utc)
+            )
             async with sm() as s:
                 await s.execute(
                     text(

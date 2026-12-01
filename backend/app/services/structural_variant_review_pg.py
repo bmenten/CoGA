@@ -45,6 +45,7 @@ from .review_pg_utils import (
     review_shows_class,
 )
 from .small_variant_review_tags import list_small_variant_tag_definitions
+from .clickhouse_variant_queries import _family_pedigree
 from .clickhouse_variant_records import StructuralVariantRecord
 from .structural_variant_evidence import (
     build_structural_evidence_snapshot,
@@ -518,7 +519,9 @@ async def upsert_structural_variant_review(
 
     # Kept with a scoring the save leaves out; replaced (or cleared) with one it sends.
     if evidence_source is not None:
-        cnv_evidence_snapshot = build_structural_evidence_snapshot(*evidence_source, captured_at=now)
+        cnv_evidence_snapshot = build_structural_evidence_snapshot(
+            *evidence_source, pedigree=_family_pedigree(context), captured_at=now
+        )
     elif cnv_requested:
         cnv_evidence_snapshot = None
     else:

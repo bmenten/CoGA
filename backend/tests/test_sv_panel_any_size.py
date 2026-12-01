@@ -49,6 +49,7 @@ from backend.app.services.clickhouse_variant_records import (
     StructuralVariantCall,
     StructuralVariantRecord,
 )
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_service import get_family_track_availability_for_user
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
@@ -352,7 +353,7 @@ def _kept(panel: PanelFilterConstraints, records: list[StructuralVariantRecord])
 
     query = StructuralVariantQueryFilters(page=1, page_size=100)
     match = _StructuralPanelMatch(panel)
-    return {record.variant_id for record in records if _structural_record_matches(record, query, [], [], panel=match)}
+    return {record.variant_id for record in records if _structural_record_matches(record, query, [], [], pedigree=FamilyPedigree(), panel=match)}
 
 
 @pytest.mark.parametrize("panel", list(_PANELS))
@@ -396,13 +397,15 @@ def test_panel_genes_match_by_gene_symbol() -> None:
     # A gene panel keeps an SV whose annotation names one of its genes, in any capitals.
     record = _sv("DEL-1", "chr1", 100, 200, ["BRCA1", "NBR2"])
     filters = StructuralVariantQueryFilters(page=1, page_size=100)
-    assert _structural_record_matches(record, filters, [], [], panel=_gene_panel("brca1")) is True
-    assert _structural_record_matches(record, filters, [], [], panel=_gene_panel("TP53")) is False
+    assert _structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree(), panel=_gene_panel("brca1")) is True
+    assert _structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree(), panel=_gene_panel("TP53")) is False
 
 
 def test_no_panel_is_unconstrained_by_gene() -> None:
     record = _sv("DEL-1", "chr1", 100, 200, ["BRCA1"])
-    assert _structural_record_matches(record, StructuralVariantQueryFilters(page=1, page_size=100), [], []) is True
+    assert _structural_record_matches(
+        record, StructuralVariantQueryFilters(page=1, page_size=100), [], [], pedigree=FamilyPedigree()
+    ) is True
 
 
 # --------------------------------------------------------------------------- #

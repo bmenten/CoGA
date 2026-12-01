@@ -58,6 +58,7 @@ from backend.app.services import variant_upload_service
 from backend.app.services.clickhouse_variant_ids import build_structural_variant_id
 from backend.app.services.clickhouse_variant_queries import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import SampleMetadataContext
 from backend.app.services.family_package_common import ParsedPed, PedMember
 from backend.app.services.family_package_variants import (
@@ -523,7 +524,7 @@ def _row(sv_type: str, start: int, end: int, sv_len: int | None) -> StructuralVa
     ],
 )
 def test_a_translocation_has_no_length_in_the_list(row: StructuralVariantRecord, length: int | None) -> None:
-    assert _structural_variant_out(row, selected_samples=[]).length == length
+    assert _structural_variant_out(row, selected_samples=[], pedigree=FamilyPedigree()).length == length
 
 
 @pytest.mark.parametrize(

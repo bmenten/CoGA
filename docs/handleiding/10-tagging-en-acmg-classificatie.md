@@ -217,7 +217,7 @@ Kopieaantalvarianten worden geclassificeerd volgens de **ClinGen-CNV-standaard v
 - Punten zijn **continu** (bv. +0,90 of −0,60). Veel criteria hebben een toegestaan bereik waarbinnen de reviewer een waarde kiest.
 - De klassen: **≥ 0,99** pathogeen, **0,90 tot 0,98** waarschijnlijk pathogeen, **−0,89 tot 0,89** VUS, **−0,98 tot −0,90** waarschijnlijk benigne, **≤ −0,99** benigne.
 
-De evaluator is voorzichtig. Hij stelt alleen voor op basis van wat de SV betrouwbaar meedraagt: overlappende genen, genconstraint, geannoteerde overerving en het aantal genen. Net als bij small variants **begrenst en herberekent** de server: hij houdt elke waarde binnen het bereik van haar criterium voordat hij optelt. Een criterium dat twee keer voorkomt, weigert hij (`400`). Anders zou het twee keer tellen, voorbij zijn bereik: 2B op 0,90 twee keer zou 1,80 geven, pathogeen in plaats van waarschijnlijk pathogeen. De catalogi staan in de frontend en in `cnv_acmg_points.py`; `test_acmg_frontend_parity.py` faalt als hun codes, secties of bereiken verschillen. Anders dan bij small variants bestaat er geen analoog van BA1.
+De evaluator is voorzichtig. Hij stelt alleen voor op basis van wat de SV betrouwbaar meedraagt: overlappende genen, genconstraint, de overerving uit de calls van de ouders en het aantal genen. Net als bij small variants **begrenst en herberekent** de server: hij houdt elke waarde binnen het bereik van haar criterium voordat hij optelt. Een criterium dat twee keer voorkomt, weigert hij (`400`). Anders zou het twee keer tellen, voorbij zijn bereik: 2B op 0,90 twee keer zou 1,80 geven, pathogeen in plaats van waarschijnlijk pathogeen. De catalogi staan in de frontend en in `cnv_acmg_points.py`; `test_acmg_frontend_parity.py` faalt als hun codes, secties of bereiken verschillen. Anders dan bij small variants bestaat er geen analoog van BA1.
 
 **Eigen voorstellen per soort.** De dialoog houdt een eigen formulier bij voor verlies en voor winst. Elk krijgt de voorstellen die de evaluator voor die soort berekent: de trap van sectie 3 volgens de drempels van die soort, en 2H (uit de pLI) alleen bij verlies. Wie van soort wisselt, krijgt dus nooit de criteria, punten of notities van de andere soort. Een wijziging met de hand blijft bij de soort waarin ze gemaakt werd, en staat er nog na terugwisselen. Alleen de getoonde soort wordt bewaard.
 
@@ -247,7 +247,7 @@ Elke wijziging van een review, van een small variant, een SV of een CNV, schrijf
 
 **Het bewijssnapshot van een CNV.** Een SV heeft in ClickHouse geen hash van de annotatieset. Bij het opslaan van een CNV-classificatie bevriest CoGA daarom in `cnv_evidence_snapshot` (op `structural_variant_reviews`):
 
-- de waarden die de CNV-evaluator leest: het type, de overlappende genen en hun aantal, de pLI en de geannoteerde overerving;
+- de waarden die de CNV-evaluator leest: het type, de overlappende genen en hun aantal, de pLI en de overerving uit de calls van de ouders;
 - de gebeurtenis zelf: de caller, het chromosoom, het begin, het einde, de lengte en de breukpuntpartner;
 - een hash van de volledige annotatie van de SV, en het tijdstip;
 - de versies waar het bewijs vandaan komt: die van de SV-callset in het annotatiemanifest van de analyse waarvan de call is, de referentie-assembly en de genloci.

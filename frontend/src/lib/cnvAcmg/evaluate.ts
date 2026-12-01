@@ -1,7 +1,7 @@
 // Auto-suggest ClinGen CNV evidence from the structural variant's available data.
 // Conservative by design: it fires only on signals the SV payload reliably carries
-// (gene overlap, gene constraint, annotated inheritance). The analyst confirms and
-// completes the rest in the modal.
+// (gene overlap, gene constraint, the inheritance the parents' calls give it). The analyst
+// confirms and completes the rest in the modal.
 
 import { svKind } from '../svKind';
 import { cnvCriterionMap } from './criteria';
@@ -11,6 +11,7 @@ export interface CnvVariantInput {
   type?: string | null;
   gene?: string | null;
   genePli?: number | null;
+  /** The SV's inheritance, read from the parents' calls (``annotation_extra.inheritance``). */
   inheritance?: string | null;
   /** Number of protein-coding genes the event overlaps (for section-3 scoring). */
   geneCount?: number | null;
@@ -111,14 +112,14 @@ export const evaluateCnv = (
     out.push({
       code: '5B',
       points: map['5B']?.maxPoints ?? 0.3,
-      evidence: 'Annotated de novo (assumed — confirm with parental testing for 5A).',
+      evidence: "De novo by the parents' calls (assumed — confirm with parental testing for 5A).",
     });
   } else if (
     inh.includes('maternal') ||
     inh.includes('paternal') ||
     inh.includes('inherited')
   ) {
-    out.push({ code: '5F', points: 0, evidence: `Annotated as ${inh}.` });
+    out.push({ code: '5F', points: 0, evidence: `Inherited by the parents' calls (${inh.replace(/_/g, ' ')}).` });
   }
 
   return out;

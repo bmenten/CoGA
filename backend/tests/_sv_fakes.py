@@ -28,6 +28,7 @@ from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
     StructuralVariantRecord,
 )
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 
@@ -70,7 +71,7 @@ def stored_sv_row(record: StructuralVariantRecord, key: int) -> tuple[Any, ...]:
 def kept_by_record_filter(records: Iterable[StructuralVariantRecord], **filters: Any) -> list[str]:
     """The ids of ``records`` the SV record filter keeps for ``filters``, in order."""
     query = StructuralVariantQueryFilters(page=1, page_size=100, **filters)
-    return [record.variant_id for record in records if _structural_record_matches(record, query, [], [])]
+    return [record.variant_id for record in records if _structural_record_matches(record, query, [], [], pedigree=FamilyPedigree())]
 
 
 def proband_family() -> FamilyMetadataContext:

@@ -1,8 +1,9 @@
 """A CNV classification freezes the evidence of the caller's row it was made on (E2E).
 
 A package's NeedlR call of a deletion and an uploaded Sniffles call of it have one SV id, as two uploads' calls of one event do, and share its review. Each caller's call
-is a row of its own on the SV page, with its own evidence: NeedlR annotates the genes, their pLI
-and the inheritance; the upload's genes come from the gene loci, and it carries neither. The save
+is a row of its own on the SV page, with its own evidence: NeedlR annotates the genes and their
+pLI, and its parents' calls give the inheritance; the upload's genes come from the gene loci, and
+it has neither a pLI nor an inheritance. The save
 freezes the evidence of the row the classification was made on, and the drift check reads that
 row again.
 
@@ -12,7 +13,7 @@ through ``POST /structural-variants/upload/{sample_id}``, calls too; a gene row 
 deletion for the upload, and removed afterwards. Then, over HTTP:
 
 * the SV page lists the shared deletion twice, a row per caller, with their own genes, pLI and
-  inheritance;
+  inheritance, the inheritance read from the parents' calls and not from NeedlR's label;
 * a CNV classification saved through ``PUT …/structural-variants/{variant_id}/review`` naming
   the NeedlR row's caller freezes the NeedlR row's evidence, as the page served it, and the
   drift check (``GET …/classification-drift``) reads it as current; a re-upload that changes the
@@ -293,6 +294,8 @@ def test_needlr_and_the_upload_list_the_shared_deletion_as_a_row_each(run) -> No
     source, genes, pli, inheritance = _served_evidence(rows[(_SHARED, "sniffles")])
     assert (source, pli, inheritance) == ("sniffles", None, None)
     assert _SEEDED_GENE in genes and "E2E_TRACE_A" not in genes
+    # NeedlR labels the other deletion maternal; the parents' calls it holds lack it: de novo.
+    assert (rows[(_NEEDLR_ONLY, "needlr")].get("annotation_extra") or {}).get("inheritance") == "de_novo"
 
 
 def test_a_classification_on_the_needlr_row_freezes_the_needlr_rows_evidence(run) -> None:
@@ -343,4 +346,5 @@ def test_a_save_naming_no_caller_takes_the_one_row_of_an_sv_one_caller_calls(run
     assert run["one_caller_save"]["status"] == 200, run["one_caller_save"]["text"]
     served = _rows(run["svs"])[(_NEEDLR_ONLY, "needlr")]
     assert _frozen_evidence(run["one_caller_snapshot"]) == _served_evidence(served)
-    assert _frozen_evidence(run["one_caller_snapshot"]) == ("needlr", ["E2E_TRACE_C"], 0.12, "maternal")
+    # NeedlR labels it maternal; the parents' calls lack it, and the evidence freezes de novo.
+    assert _frozen_evidence(run["one_caller_snapshot"]) == ("needlr", ["E2E_TRACE_C"], 0.12, "de_novo")

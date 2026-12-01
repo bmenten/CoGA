@@ -487,7 +487,7 @@ const StructuralVariantFilterForm = ({
                   <option value="de_novo">De novo</option>
                   <option value="maternal">Maternal</option>
                   <option value="paternal">Paternal</option>
-                  <option value="inherited">Inherited</option>
+                  <option value="inherited">Inherited (both parents)</option>
                 </select>
               </label>
             </>
