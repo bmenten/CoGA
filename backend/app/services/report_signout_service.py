@@ -120,11 +120,11 @@ from .report_code import (
     report_code,
 )
 from .signed_record_cnipt import cnipt_signout_concerns
+from .signed_record_findings import finding_kinds_held
 from .signed_record_nipt import nipt_signout_concerns
 from .signed_record_sections import (
     RECORD_SECTIONS,
     build_record_sections,
-    finding_kinds_held,
     record_section_gaps,
 )
 from .sample_integrity_qc import (

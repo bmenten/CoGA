@@ -1,7 +1,7 @@
 // A signed record's repeat calls (REQ-DIAG-004, REQ-TRACE-007), worded for the signed view as the
 // repeat page words them: a locus's thresholds, each sample's call with TRGT's own count beside a
 // count QA's correction changed and the counts near a boundary, and QA's count correction at the
-// locus, as `signed_record_sections.py` froze them. `signedReportRecord.ts` reads the section.
+// locus, as `signed_record_findings.py` froze them. `signedReportRecord.ts` reads the section.
 
 import type {
   SnapshotCountUnits,

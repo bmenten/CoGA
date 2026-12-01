@@ -2,10 +2,11 @@
 findings (``signed_record``: the snapshot these belong to).
 
 The sections freeze every call as the repeat and Paraphase pages classify it
-(``signed_record_sections.repeat_expansion_calls``, ``paraphase_results``). A review of a locus
-or region froze the calls it rests on when it was saved (``finding_review_pg``): a repeat
-review's evidence is the locus entry whole; a Paraphase review's is the region's entry without
-the time each result was loaded, which no call depends on.
+(``services/signed_record_findings.py``: ``repeat_expansion_calls``, ``paraphase_results``). A
+review of a locus or region froze the calls it rests on when it was saved
+(``finding_review_pg``): a repeat review's evidence is the locus entry whole; a Paraphase
+review's is the region's entry without the time each result was loaded, which no call depends
+on.
 """
 
 from __future__ import annotations

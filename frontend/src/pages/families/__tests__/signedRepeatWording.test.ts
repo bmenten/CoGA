@@ -5,7 +5,7 @@ import { SIGNED_REPEAT_EXPANSIONS } from '../../../test/signedAnalysisFixture';
 import { describeCountUnitMargin, describeCountUnits, describeRepeatCall, describeRepeatLocusCalls } from '../signedRepeatWording';
 
 // Each repeat call's near-boundary warning and each locus's QA count correction, as the signed view
-// words them in the repeat page's words (signed_record_sections.repeat_expansion_calls,
+// words them in the repeat page's words (signed_record_findings.repeat_expansion_calls,
 // repeat_count_units.py).
 describe('the repeat calls as worded', () => {
   it('says the warning beside the call in the repeat page’s words, and each locus’s record', () => {
