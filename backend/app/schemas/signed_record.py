@@ -42,7 +42,7 @@ from .signed_record_findings import (
     SnapshotUnreviewedFinding,
 )
 from .signed_record_nipt import SnapshotCnipt, SnapshotNipt
-from .variants import ClinvarCogaOut
+from .variants import ClinvarCogaOut, SvGeneLocationKind
 
 # A number as the record froze it: an integer or a float, each kept as it is.
 Number = Union[int, float]
@@ -438,6 +438,28 @@ class SnapshotStructuralGenotype(SnapshotModel):
     filter: Optional[str]
 
 
+class SnapshotSvGeneOverlap(SnapshotModel):
+    """One gene a structural variant overlaps by the assembly's transcripts, read on one of its
+    transcripts, as the SV list served it (``SvGeneOverlapBase``)."""
+
+    gene: str
+    transcript_id: str
+    mane_select: bool
+    exon_count: int
+    exons: List[int]
+    introns: List[int]
+    whole_transcript: bool
+
+
+class SnapshotSvGeneLocation(SnapshotModel):
+    """Where a structural variant lies against the assembly's transcripts, and the genes it
+    overlaps on them in the order its card ranked them (``sv_gene_ranking``): the first headed the
+    card; its genes empty when intergenic."""
+
+    location: SvGeneLocationKind
+    genes: List[SnapshotSvGeneOverlap]
+
+
 class SnapshotStructuralVariantDescription(SnapshotModel):
     variant_id: str
     source: Optional[str]
@@ -449,7 +471,11 @@ class SnapshotStructuralVariantDescription(SnapshotModel):
     length: Optional[int]
     remote_chrom: Optional[str]
     remote_start: Optional[int]
-    genes: List[str]
+    # The genes its annotation names (``gene_symbols``), which can include genes beside it.
+    annotated_genes: List[str]
+    # Where it lies against the assembly's transcripts, with the genes it overlaps; null where the
+    # assembly holds none, which says nothing of the genes.
+    gene_location: Optional[SnapshotSvGeneLocation]
     cytoband: Optional[str]
     genotypes: List[SnapshotStructuralGenotype]
 

@@ -356,12 +356,12 @@ function StructuralVariantCard({
                   <dt>Caller</dt>
                   <dd>{variant.source || '—'}</dd>
                 </div>
-                {/* The gene the report, the signed record and the ACMG (CNV) classification name the
-                    SV by, the first its caller lists, where it is not the gene heading the card. */}
+                {/* The gene the report and the ACMG (CNV) classification name the SV by, the first
+                    its caller lists, where it is not the gene heading the card. */}
                 {reportedAs ? (
                   <div>
                     <dt>Reported as</dt>
-                    <dd title="The first gene the caller lists, which the report, the signed record and the ACMG (CNV) classification name">
+                    <dd title="The first gene the caller lists, which the report and the ACMG (CNV) classification name">
                       {reportedAs} (caller&rsquo;s gene)
                     </dd>
                   </div>

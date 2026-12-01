@@ -114,7 +114,41 @@ def _small(variant_id: str, *, source: str = "clair3", **fields: Any) -> Variant
     )
 
 
-def _sv(variant_id: str, *, source: str = "needlr") -> VariantOut:
+def _overlap(gene: str, *, exons: list[int], introns: list[int], whole: bool) -> dict[str, Any]:
+    """One gene an SV overlaps, as the SV list serves it (its gene reference facts left empty)."""
+    return {
+        "gene": gene,
+        "transcript_id": f"ENST_{gene}",
+        "mane_select": True,
+        "exon_count": 4,
+        "exons": exons,
+        "introns": introns,
+        "whole_transcript": whole,
+        "dosage": None,
+        "ranked_dosage": "haploinsufficiency",
+        "ranked_dosage_score": None,
+        "inheritance": [],
+        "diseases": [],
+        "disease": "none",
+        "pli": None,
+        "acmg_secondary_finding": {"status": "not_listed"},
+    }
+
+
+# The SV spans GENE_SV whole and lies in an intron of BRCA2; its annotation names BRCA2 and the
+# gene beside it, N4BP2L1. The list serves GENE_SV first, as it ranks an exonic gene first.
+_SV_GENE_LOCATION: dict[str, Any] = {
+    "location": "exonic",
+    "genes": [
+        _overlap("GENE_SV", exons=[1, 2, 3, 4], introns=[], whole=True),
+        _overlap("BRCA2", exons=[], introns=[2], whole=False),
+    ],
+}
+
+
+def _sv(
+    variant_id: str, *, source: str = "needlr", gene_location: dict[str, Any] | None = _SV_GENE_LOCATION
+) -> VariantOut:
     return VariantOut.model_validate(
         {
             "_id": variant_id,
@@ -128,6 +162,7 @@ def _sv(variant_id: str, *, source: str = "needlr") -> VariantOut:
             "gene_symbols": ["BRCA2", "N4BP2L1"],
             "copy_change": "loss",
             "annotation_extra": {"cytoband": "13q13.1"},
+            "gene_location": gene_location,
             "genotypes": [
                 GenotypeOut(sample="PROBAND", gt="0/1", cn=1, read_support=18, qual=60.0),
                 GenotypeOut(sample="FATHER", gt="0/1", cn=1),
@@ -198,13 +233,66 @@ def test_a_reported_variant_is_described_as_the_variant_list_serves_it(monkeypat
     [sv] = out["structural"]
     assert (sv["sv_type"], sv["chrom"], sv["start"], sv["end"], sv["length"]) == ("DEL", "1", 7000, 12000, 5000)
     assert sv["copy_change"] == "loss"
-    assert sv["genes"] == ["BRCA2", "N4BP2L1"]
+    # The genes its annotation names, and the genes it overlaps in the order its card ranked them.
+    assert sv["annotated_genes"] == ["BRCA2", "N4BP2L1"]
+    assert sv["gene_location"] == {
+        "location": "exonic",
+        "genes": [
+            {
+                "gene": "GENE_SV",
+                "transcript_id": "ENST_GENE_SV",
+                "mane_select": True,
+                "exon_count": 4,
+                "exons": [1, 2, 3, 4],
+                "introns": [],
+                "whole_transcript": True,
+            },
+            {
+                "gene": "BRCA2",
+                "transcript_id": "ENST_BRCA2",
+                "mane_select": True,
+                "exon_count": 4,
+                "exons": [],
+                "introns": [2],
+                "whole_transcript": False,
+            },
+        ],
+    }
     assert sv["cytoband"] == "13q13.1"
     assert sv["genotypes"] == [
         {"sample": "FATHER", "gt": "0/1", "cn": 1, "read_support": None, "qual": None, "filter": None},
         {"sample": "PROBAND", "gt": "0/1", "cn": 1, "read_support": 18, "qual": 60.0, "filter": None},
     ]
-    assert srs.described_genes(built(SnapshotVariantDescriptions, out)) == ["BRCA2", "GENE_PATH", "N4BP2L1"]
+    # The gene reference's releases are frozen for every gene the card read, named or overlapped.
+    assert srs.described_genes(built(SnapshotVariantDescriptions, out)) == [
+        "BRCA2",
+        "GENE_PATH",
+        "GENE_SV",
+        "N4BP2L1",
+    ]
+
+
+@pytest.mark.parametrize(
+    "gene_location",
+    [
+        # An SV between genes overlaps none, whatever genes its annotation names beside it.
+        {"location": "intergenic", "genes": []},
+        # On an assembly without transcripts no location is read, which says nothing of the genes.
+        None,
+    ],
+)
+def test_an_sv_overlapping_no_gene_freezes_the_genes_its_annotation_names(monkeypatch, gene_location) -> None:
+    async def _sv_page(session, *, context, page, page_size, filters):
+        return VariantPage(total=1, variants=[_sv("1-7000-12000-DEL---", gene_location=gene_location)])
+
+    monkeypatch.setattr(srs, "get_family_structural_variants_page", _sv_page)
+    out = json_of(asyncio.run(
+        srs.variant_descriptions(_Session(), _context(), small_ids=[], structural_ids=["1-7000-12000-DEL---"])
+    ))
+
+    [sv] = out["structural"]
+    assert (sv["gene_location"], sv["annotated_genes"]) == (gene_location, ["BRCA2", "N4BP2L1"])
+    assert srs.described_genes(built(SnapshotVariantDescriptions, out)) == ["BRCA2", "N4BP2L1"]
 
 
 def test_a_family_without_reported_variants_reads_no_variant_list(monkeypatch) -> None:

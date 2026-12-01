@@ -114,9 +114,10 @@ those it spans whole by triplosensitivity and those a breakpoint lies in by hapl
 many have a disease and how many have a pLI of 0.9 or more. **All N genes, ranked** opens the list of
 every gene with its exons or intron, ClinGen curation, pLI, inheritance and diseases. The table's
 *Gene location* and the CSV's *Exons or introns* list the genes in the same order. An SV between
-genes is headed by none, whatever gene its caller names beside it. The ranking changes only what is
-read first: the table's and the CSV's *Gene*, the **ACMG (CNV)** suggestions, the report and the
-signed record keep the genes the caller names. Where the card is headed by another gene, its
-*Reported as* names the caller's gene, and the **ACMG (CNV)** title marks it as such.
+genes is headed by none, whatever gene its caller names beside it. The ranking changes no score,
+filter or classification: the table's and the CSV's *Gene*, the **ACMG (CNV)** suggestions and the
+report keep the genes the caller names. The signed version holds both: the genes the caller names,
+and the genes the SV overlaps in the card's order. Where the card is headed by another gene, its *Reported as*
+names the caller's gene, and the **ACMG (CNV)** title marks it as such.
 
 [ACMG classification reference (rules, points, mtDNA, CNV)](/docs/reference/acmg-classification "further-reading")
