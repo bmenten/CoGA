@@ -155,7 +155,10 @@ its MANE transcript is left out.
   HGVS, *Canonical only*, *MANE only*, *LoF only*, the ClinVar status, the genotypes. So a variant ClinVar classified pathogenic after the pipeline
   annotated the callset is not left out.
 - The *ClinVar status* filter, under **Pathogenicity**, keeps a variant with an allele ClinVar gives
-  a status you ticked. The excluded ClinVar statuses, under **Exclude**, leave a variant out only when
+  a status you ticked. Its *ClinVar qualifier* options keep a variant ClinVar classifies with *Low
+  penetrance* (whatever classification it qualifies) or as a *Risk allele* (established, likely or
+  uncertain); they are offered to keep, not to leave out, as a pathogenic allele with low penetrance
+  would go too. The excluded ClinVar statuses, under **Exclude**, leave a variant out only when
   ClinVar gives every one of its alleles an excluded status: a multi-allelic variant with one
   pathogenic allele is never hidden for another allele's benign status. The monogenic NIPT page reads
   them the same way, with the ClinVar P/LP override.
@@ -213,7 +216,11 @@ the variant pathogenic or likely pathogenic, light green when it calls it benign
 Classifications that disagree, such as *uncertain significance & likely pathogenic*, are a conflict:
 light orange when one of them is pathogenic or likely pathogenic. Any other conflicting, uncertain or
 other ClinVar status, or none, leaves the card white. In the table a row is tinted the same way, more
-faintly, and the ClinVar chip takes the same colour.
+faintly, and the ClinVar chip takes the same colour. Beside it, a *Low penetrance* chip says that
+ClinVar classifies the allele with low penetrance, so a carrier without the disorder is expected, and a
+*Risk allele* chip that ClinVar classifies it as a risk allele. In the ranking, dominant with
+incomplete penetrance weighs as dominant for a variant ClinVar classifies with low penetrance, as it
+does in a gene known for incomplete penetrance.
 
 A card shows one ClinVar value, labelled **ClinVar**: the classification of the ALT the card
 describes, with its stars, in the release CoGA loaded (see *ClinVar*, above). It links to its

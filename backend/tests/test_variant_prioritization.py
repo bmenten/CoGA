@@ -214,18 +214,43 @@ def test_an_unaffected_carrier_weighs_between_dominant_and_no_mode() -> None:
 def test_in_a_gene_known_for_incomplete_penetrance_an_unaffected_carrier_weighs_as_dominant() -> None:
     # The gene is on the current gene penetrance list: an unaffected member who carries the
     # variant is what the gene leads one to expect.
-    lifted = segregation_weight([MODE_DOMINANT_INCOMPLETE_PENETRANCE], incomplete_penetrance_gene=True)
+    lifted = segregation_weight([MODE_DOMINANT_INCOMPLETE_PENETRANCE], reduced_penetrance=True)
     assert lifted == segregation_weight([MODE_DOMINANT]) == 0.85
     # The list lifts that mode alone: every other weight is as it was.
     for modes in ([], [MODE_DOMINANT], [MODE_HOM_RECESSIVE], ["no_such_mode"]):
-        assert segregation_weight(modes, incomplete_penetrance_gene=True) == segregation_weight(modes)
-    assert segregation_weight([], evaluated=False, incomplete_penetrance_gene=True) == 1.0
+        assert segregation_weight(modes, reduced_penetrance=True) == segregation_weight(modes)
+    assert segregation_weight([], evaluated=False, reduced_penetrance=True) == 1.0
     scored = score_variant(
         impact="HIGH", clinvar=None, cadd_phred=None, revel=None, spliceai_max=None, lof="HC",
         gnomad_popmax_af=None, gnomad_af=None, segregation_modes=[MODE_DOMINANT_INCOMPLETE_PENETRANCE],
         phenotype_score=None, incomplete_penetrance_gene=True,
     )
     assert (scored.segregation_weight, scored.incomplete_penetrance_gene) == (0.85, True)
+
+
+@pytest.mark.parametrize(
+    ("clinvar", "weight"),
+    [
+        # ClinVar's low penetrance, in whichever classification it qualifies.
+        ("Pathogenic,_low_penetrance", 0.85),
+        ("Likely_pathogenic,_low_penetrance", 0.85),
+        ("Pathogenic/Pathogenic,_low_penetrance", 0.85),
+        ("Pathogenic", 0.7),
+        ("Established_risk_allele", 0.7),
+        (None, 0.7),
+    ],
+)
+def test_a_variant_clinvar_classifies_with_low_penetrance_weighs_an_unaffected_carrier_as_dominant(
+    clinvar: str | None, weight: float
+) -> None:
+    scored = score_variant(
+        impact="HIGH", clinvar=clinvar, cadd_phred=None, revel=None, spliceai_max=None, lof="HC",
+        gnomad_popmax_af=None, gnomad_af=None, segregation_modes=[MODE_DOMINANT_INCOMPLETE_PENETRANCE],
+        phenotype_score=None,
+    )
+    assert scored.segregation_weight == weight
+    assert scored.clinvar_low_penetrance is (weight == 0.85)
+    assert scored.incomplete_penetrance_gene is False
 
 
 def test_segregation_neutral_when_not_evaluated() -> None:

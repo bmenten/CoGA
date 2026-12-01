@@ -3067,6 +3067,7 @@ async def _rank_small_variants(
             phenotype_score=round(phenotype_value, 4) if phenotype_value is not None else None,
             segregation_modes=scored.segregation_modes,
             incomplete_penetrance_gene=scored.incomplete_penetrance_gene,
+            clinvar_low_penetrance=scored.clinvar_low_penetrance,
             phenotype_gene=variant.gene if gene_score else None,
             phenotype_matches=phenotype_matches,
         )

@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
+from .clickhouse_variant_records import clinvar_low_penetrance
 from .sv_copy_change import COPY_GAIN, COPY_LOSS, CopyChange, sv_kind
 
 # Segregation modes (compatible inheritance patterns given the pedigree).
@@ -40,11 +41,11 @@ _SEG_WEIGHTS: Final[Mapping[str, float]] = {
     MODE_DOMINANT: 0.85,
     MODE_DOMINANT_INCOMPLETE_PENETRANCE: 0.7,
 }
-# In a gene known for incomplete penetrance (the current gene penetrance list), an unaffected
-# member who carries the variant is what the gene leads one to expect: dominant with incomplete
-# penetrance weighs as dominant (the owner's decision of 2026-12-01: the list ranks, it does not
-# filter).
-_SEG_WEIGHTS_INCOMPLETE_PENETRANCE_GENE: Final[Mapping[str, float]] = {
+# Where penetrance is known to be reduced (the gene is on the current gene penetrance list, or
+# ClinVar classifies the variant with low penetrance), an unaffected member who carries the
+# variant is what one expects: dominant with incomplete penetrance weighs as dominant (the
+# owner's decision of 2026-12-01: the list ranks, it does not filter).
+_SEG_WEIGHTS_REDUCED_PENETRANCE: Final[Mapping[str, float]] = {
     **_SEG_WEIGHTS,
     MODE_DOMINANT_INCOMPLETE_PENETRANCE: _SEG_WEIGHTS[MODE_DOMINANT],
 }
@@ -101,6 +102,7 @@ class VariantScore:
     combined_score: float
     segregation_modes: list[str] = field(default_factory=list)
     incomplete_penetrance_gene: bool = False
+    clinvar_low_penetrance: bool = False
 
 
 def pathogenicity_score(
@@ -197,17 +199,15 @@ def frequency_score(
     return 0.0
 
 
-def segregation_weight(
-    modes: list[str], *, evaluated: bool = True, incomplete_penetrance_gene: bool = False
-) -> float:
-    """The weight of the variant's strongest mode; in a gene known for incomplete penetrance
-    (``incomplete_penetrance_gene``), dominant with incomplete penetrance weighs as dominant."""
+def segregation_weight(modes: list[str], *, evaluated: bool = True, reduced_penetrance: bool = False) -> float:
+    """The weight of the variant's strongest mode; where penetrance is known to be reduced
+    (``reduced_penetrance``), dominant with incomplete penetrance weighs as dominant."""
     # When segregation cannot be evaluated (no affected individuals in the pedigree),
     # it is neutral rather than a penalty — otherwise every variant would be uniformly
     # down-weighted while phenotype is still scored, skewing the ranking.
     if not evaluated:
         return _SEG_WEIGHT_STRONG
-    weights = _SEG_WEIGHTS_INCOMPLETE_PENETRANCE_GENE if incomplete_penetrance_gene else _SEG_WEIGHTS
+    weights = _SEG_WEIGHTS_REDUCED_PENETRANCE if reduced_penetrance else _SEG_WEIGHTS
     return max((weights.get(mode, _SEG_WEIGHT_NONE) for mode in modes), default=_SEG_WEIGHT_NONE)
 
 
@@ -359,8 +359,11 @@ def score_variant(
         gene_missense_z=gene_missense_z,
     )
     frequency = frequency_score(gnomad_popmax_af=gnomad_popmax_af, gnomad_af=gnomad_af)
+    low_penetrance = clinvar_low_penetrance(clinvar)
     seg_weight = segregation_weight(
-        segregation_modes, evaluated=segregation_evaluated, incomplete_penetrance_gene=incomplete_penetrance_gene
+        segregation_modes,
+        evaluated=segregation_evaluated,
+        reduced_penetrance=incomplete_penetrance_gene or low_penetrance,
     )
     variant_score = pathogenicity * frequency * seg_weight
     combined = combine(variant_score, phenotype_score)
@@ -373,4 +376,5 @@ def score_variant(
         combined_score=combined,
         segregation_modes=list(segregation_modes),
         incomplete_penetrance_gene=incomplete_penetrance_gene,
+        clinvar_low_penetrance=low_penetrance,
     )

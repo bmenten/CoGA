@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ClinvarCogaOut } from '../apiSchema.generated';
-import { clinvarClass, clinvarLowPenetrance, clinvarReleaseLabel, clinvarValueText } from '../clinvar';
+import { clinvarClass, clinvarLowPenetrance, clinvarReleaseLabel, clinvarRiskAllele, clinvarValueText } from '../clinvar';
 
 describe('clinvarClass', () => {
   it.each([
@@ -103,5 +103,18 @@ describe('clinvarLowPenetrance', () => {
 
   it('leaves the class to the classifications the significance lists', () => {
     expect(clinvarClass('Pathogenic,_low_penetrance')).toBe('pathogenic');
+  });
+});
+
+describe('clinvarRiskAllele', () => {
+  it.each([
+    ['Established_risk_allele', true],
+    ['Likely_risk_allele', true],
+    ['Uncertain_risk_allele', true],
+    ['risk_factor', false],
+    ['Pathogenic,_low_penetrance', false],
+    [null, false],
+  ] as const)('reads %s as a risk allele: %s', (significance, risk) => {
+    expect(clinvarRiskAllele(significance)).toBe(risk);
   });
 });

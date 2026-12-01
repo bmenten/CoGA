@@ -6588,6 +6588,7 @@ export interface VariantPriorityOut {
   phenotype_score: number | null;
   segregation_modes: string[];
   incomplete_penetrance_gene: boolean;
+  clinvar_low_penetrance: boolean;
   phenotype_gene: string | null;
   phenotype_matches: PhenotypeTermRefOut[];
   rank: number | null;

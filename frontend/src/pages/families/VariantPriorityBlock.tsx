@@ -18,11 +18,15 @@ export default function VariantPriorityBlock({
   const modes = (priority.segregation_modes || [])
     .map((mode) => SEGREGATION_MODE_LABELS[mode] || mode)
     .join(', ');
-  // Dominant with incomplete penetrance, in a gene on the current gene penetrance list: the
-  // ranking weighs it as dominant (variant_prioritization.segregation_weight).
+  // Dominant with incomplete penetrance where penetrance is known to be reduced (the gene is on
+  // the current gene penetrance list, or ClinVar says low penetrance): the ranking weighs it as
+  // dominant (variant_prioritization.segregation_weight), and the note says why.
+  const reducedPenetrance = [
+    priority.incomplete_penetrance_gene ? 'the gene is known for incomplete penetrance' : null,
+    priority.clinvar_low_penetrance ? 'ClinVar classifies the variant with low penetrance' : null,
+  ].filter(Boolean);
   const weighedAsDominant =
-    priority.incomplete_penetrance_gene &&
-    (priority.segregation_modes || []).includes('dominant_incomplete_penetrance');
+    reducedPenetrance.length > 0 && (priority.segregation_modes || []).includes('dominant_incomplete_penetrance');
   const matched = (priority.phenotype_matches || [])
     .map((match) => match.label || match.hpo_id)
     .slice(0, 5);
@@ -77,7 +81,7 @@ export default function VariantPriorityBlock({
       )}
       {weighedAsDominant ? (
         <p className="variant-card-priority-note">
-          Weighed as dominant: the gene is known for incomplete penetrance, so an unaffected carrier is expected.
+          Weighed as dominant: {reducedPenetrance.join(' and ')}, so an unaffected carrier is expected.
         </p>
       ) : null}
       {matched.length ? (

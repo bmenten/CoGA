@@ -279,11 +279,22 @@ CLINVAR_CONFLICT_TERMS: tuple[str, ...] = (
     _normalized_status_term("Conflicting_interpretations_of_pathogenicity"),
 )
 
+# ClinVar's qualifier of a classification whose carriers often do not show the disorder
+# ("Pathogenic,_low_penetrance", "Likely_pathogenic,_low_penetrance"), as the import stores it.
+CLINVAR_LOW_PENETRANCE_TERM = _normalized_status_term("low_penetrance")
+# ClinVar's risk alleles, which raise the risk of a disorder rather than cause it, as stored.
+CLINVAR_RISK_ALLELE_TERMS: tuple[str, ...] = tuple(
+    _normalized_status_term(term)
+    for term in ("Established_risk_allele", "Likely_risk_allele", "Uncertain_risk_allele")
+)
+
 # The ClinVar filter's options that ClinVar words otherwise, and the stored terms each one
 # reads (``_status_filter_terms``): the filter form's "Conflicting classifications" is
-# ClinVar's conflict.
+# ClinVar's conflict, its "Risk allele" each of ClinVar's risk alleles. Its "Low penetrance"
+# is ClinVar's own term.
 _CLINVAR_FILTER_OPTION_TERMS: dict[str, tuple[str, ...]] = {
     _normalized_status_term("Conflicting classifications"): CLINVAR_CONFLICT_TERMS,
+    _normalized_status_term("Risk allele"): CLINVAR_RISK_ALLELE_TERMS,
 }
 
 # The transcripts *MANE only* keeps: MANE Select and MANE Plus Clinical. Each flag is an
@@ -324,6 +335,12 @@ def _status_terms(value: Any) -> set[str]:
         for part in _STATUS_TERM_SEPARATORS.split(str(value or ""))
         if (normalized := _normalized_status_term(part))
     }
+
+
+def clinvar_low_penetrance(classification: str | None) -> bool:
+    """Whether a ClinVar classification is qualified with low penetrance: a carrier without the
+    disorder is expected, which the ranking's segregation weight reads."""
+    return CLINVAR_LOW_PENETRANCE_TERM in _status_terms(classification)
 
 
 def _status_filter_terms(values: Sequence[str]) -> tuple[str, ...]:

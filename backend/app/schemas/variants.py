@@ -186,9 +186,12 @@ class VariantPriorityOut(BaseModel):
     segregation_weight: float
     phenotype_score: Optional[float] = None
     segregation_modes: List[str] = Field(default_factory=list)
-    # The variant's gene is on the current list of genes known for incomplete penetrance, so
-    # dominant with incomplete penetrance weighs as dominant (`segregation_weight`).
+    # The variant's gene is on the current list of genes known for incomplete penetrance
+    # (`incomplete_penetrance_gene`), or CoGA's ClinVar release classifies it with low penetrance
+    # (`clinvar_low_penetrance`): either way dominant with incomplete penetrance weighs as
+    # dominant (`segregation_weight`).
     incomplete_penetrance_gene: bool = False
+    clinvar_low_penetrance: bool = False
     phenotype_gene: Optional[str] = None
     phenotype_matches: List[PhenotypeTermRefOut] = Field(default_factory=list)
     rank: Optional[int] = None

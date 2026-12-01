@@ -763,6 +763,51 @@ describe('SmallVariantCards', () => {
     expect(container.querySelectorAll('.variant-card-gene-curation')).toHaveLength(1);
   });
 
+  it.each([
+    ['Pathogenic,_low_penetrance', ['Low penetrance']],
+    ['Established_risk_allele', ['Risk allele']],
+    ['Pathogenic', []],
+  ])('marks ClinVar %s with its qualifier chips', async (clinvar, chips) => {
+    mockDiseaseLinks({});
+    const { container } = renderCards(
+      <SmallVariantCards
+        variants={[
+          smallVariant({
+            _id: 'qualified-var',
+            chr: '13',
+            start: 32316461,
+            end: 32316461,
+            type: 'SNV',
+            gene: 'GENE1',
+            ref: 'G',
+            alt: 'A',
+            genotypes: [],
+            clinvar,
+          }),
+        ]}
+        members={[]}
+        familyId="F1"
+        projectId="P1"
+        locationSearch=""
+        tags={[]}
+        onEditReview={vi.fn()}
+        onAcmgClassify={vi.fn()}
+        onToggleReviewTag={vi.fn(async () => undefined)}
+      />,
+    );
+
+    const heading = container.querySelector<HTMLElement>('.variant-card-headtags');
+    expect(heading).not.toBeNull();
+    for (const label of ['Low penetrance', 'Risk allele']) {
+      const chip = within(heading as HTMLElement).queryByText(label);
+      if (chips.includes(label)) {
+        expect(chip).toHaveClass('variant-card-chip--warning');
+      } else {
+        expect(chip).not.toBeInTheDocument();
+      }
+    }
+  });
+
   it('keeps the card the primary view and the disclosure strictly extra', async () => {
     renderCards(
         <SmallVariantCards
@@ -1616,6 +1661,7 @@ describe('SmallVariantCards', () => {
                 phenotype_score: 0.07,
                 segregation_modes: ['homozygous_recessive'],
                 incomplete_penetrance_gene: false,
+                clinvar_low_penetrance: false,
                 phenotype_gene: 'ANTXR2',
                 phenotype_matches: [
                   { hpo_id: 'HP:0000851', label: 'Congenital hypothyroidism' },
