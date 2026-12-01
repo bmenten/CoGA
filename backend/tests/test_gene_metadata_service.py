@@ -145,6 +145,12 @@ def test_external_links_use_the_uniprot_accession_we_hold() -> None:
     assert links["UniProt"] == "https://www.uniprot.org/uniprotkb/P38398/entry"
 
 
+def test_external_links_open_decipher_on_its_protein_browser() -> None:
+    links = _links({})
+
+    assert links["DECIPHER"] == "https://www.deciphergenomics.org/gene/BRCA1/overview/protein-genomic-info"
+
+
 def test_external_links_add_ccds_and_a_ucsc_gene_page() -> None:
     links = _links(BRCA1_EXTRA)
 

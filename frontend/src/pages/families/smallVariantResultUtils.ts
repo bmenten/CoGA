@@ -824,7 +824,7 @@ export const buildSmallVariantExternalLinks = ({
     variant.gene
       ? {
           label: 'DECIPHER',
-          href: `https://www.deciphergenomics.org/gene/${encodeURIComponent(variant.gene)}`,
+          href: `https://www.deciphergenomics.org/gene/${encodeURIComponent(variant.gene)}/overview/protein-genomic-info`,
         }
       : null,
     ucscDb

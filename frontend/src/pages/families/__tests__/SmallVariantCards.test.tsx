@@ -349,7 +349,11 @@ describe('SmallVariantCards', () => {
     expect(omim).toHaveAttribute('target', '_blank');
     expect(omim).toHaveAttribute('rel', 'noreferrer');
     const decipher = within(nav).getByRole('link', { name: 'DECIPHER' });
-    expect(decipher).toHaveAttribute('href', 'https://www.deciphergenomics.org/gene/BRCA2');
+    // DECIPHER's protein browser for the gene, not its overview.
+    expect(decipher).toHaveAttribute(
+      'href',
+      'https://www.deciphergenomics.org/gene/BRCA2/overview/protein-genomic-info',
+    );
     expect(decipher).toHaveAttribute('target', '_blank');
     // Only once on the card: not under the in-silico predictions.
     expect(screen.getAllByRole('link', { name: 'OMIM' })).toHaveLength(1);
