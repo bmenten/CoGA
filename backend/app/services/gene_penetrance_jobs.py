@@ -45,6 +45,7 @@ from ..core.config import settings
 from ..core.postgres import get_postgres_sessionmaker
 from ..schemas import GenePenetranceListOut, GenePenetranceLoadJobOut, GenePenetranceStatusOut
 from .access_control import CurrentUser
+from .gene_penetrance import current_gene_penetrance_list, penetrance_list_genes
 from .gene_penetrance_sources import (
     HpoAnnotation,
     PanelappRead,
@@ -100,11 +101,6 @@ _JOB_COLUMNS = (
     "id::text AS id, status, requested_by, requested_at, started_at, completed_at, hpo_release, "
     "panelapp_entries_read, panelapp_entries_total, list_id::text AS list_id, error"
 )
-_LIST_COLUMNS = (
-    "id::text AS id, loaded_at, loaded_by, hpo_release, hpo_annotation_version, hpo_phenotype_sha256, "
-    "hpo_genes_to_disease_sha256, panelapp_read_at, panelapp_entries, content_sha256, hpo_genes, "
-    "panelapp_genes"
-)
 # Ends the job, in the transaction that stores (or finds) its list, while it is this worker's,
 # with the PanelApp entries it read.
 _END_WITH_LIST = text(
@@ -120,28 +116,6 @@ _END_WITH_LIST = text(
 
 def _job_out(row: RowMapping) -> GenePenetranceLoadJobOut:
     return GenePenetranceLoadJobOut(**dict(row))
-
-
-async def current_gene_penetrance_list(session: AsyncSession) -> RowMapping | None:
-    """The current list, the newest stored, without its genes; None before the first load."""
-    return (
-        await session.execute(
-            text(f"SELECT {_LIST_COLUMNS} FROM gene_penetrance_lists ORDER BY loaded_at DESC LIMIT 1")
-        )
-    ).mappings().first()
-
-
-async def _list_out(session: AsyncSession, row: RowMapping) -> GenePenetranceListOut:
-    genes = (
-        await session.execute(
-            text(
-                "SELECT gene_symbol, hgnc_id, hpo_diseases, panelapp_panels FROM gene_penetrance_genes "
-                "WHERE list_id = CAST(:list_id AS uuid) ORDER BY gene_symbol"
-            ),
-            {"list_id": row["id"]},
-        )
-    ).mappings().all()
-    return GenePenetranceListOut.model_validate({**row, "genes": [dict(gene) for gene in genes]})
 
 
 async def get_gene_penetrance_status(session: AsyncSession) -> GenePenetranceStatusOut:
@@ -161,7 +135,13 @@ async def get_gene_penetrance_status(session: AsyncSession) -> GenePenetranceSta
         weekly_load=settings.gene_penetrance_weekly_load,
         active_job=next((job for job in jobs if job.status in ("queued", "running")), None),
         recent_jobs=jobs,
-        current=await _list_out(session, current) if current is not None else None,
+        current=(
+            GenePenetranceListOut.model_validate(
+                {**current, "genes": await penetrance_list_genes(session, str(current["id"]))}
+            )
+            if current is not None
+            else None
+        ),
     )
 
 

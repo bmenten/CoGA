@@ -142,6 +142,8 @@ CoGA loads a ClinVar release itself: per assembly (GRCh37, GRCh38) NCBI's weekly
 
 CoGA keeps a list of the genes known for incomplete penetrance (the owner's decisions of 2026-12-01). It comes from two sources: every gene HPO's `genes_to_disease.txt` links to a disease that `phenotype.hpoa` annotates with *Incomplete penetrance* (`HP:0003829`), whatever the kind of link, and every gene a PanelApp (Genomics England) panel rates green with penetrance *Incomplete*. Neither source is complete: a gene on neither is therefore not known to be fully penetrant. The page *Organisms and assemblies* (`/reference-data`) shows under **Genes with incomplete penetrance** the current list, with its genes and what each source said about each gene. **Load now** starts a load (`gene_penetrance_load_jobs`).
 
+CoGA reads the current list where the gene of a small variant matters for segregation, never as a filter: in the ranking, dominant with incomplete penetrance in a gene on the list weighs as dominant (chapter 12), the variant card shows an *Incomplete penetrance* chip, the ACMG suggestion then offers BS2 for review only (chapter 10), and the annotation manifest records the list (`gene_penetrance`), so a signed record names the list its analysis read.
+
 - The load reads HPO's newest release, and refuses it when the annotation file does not annotate that release (`#hpo-version`) or names no version of its own (`#version`).
 - It reads every gene entry of PanelApp, in pages of 100 and at most one page a second. When PanelApp asks it to wait (429 or 503), it waits as long as asked. A read in which the number of entries does not match what PanelApp counts is refused.
 - It refuses a source that names fewer than half the genes it named in the current list.

@@ -13,6 +13,7 @@ import { clinvarClass } from '../clinvar';
 import { classifyGenotype } from '../genotypes';
 import { ACMG_CRITERIA_BY_CODE, STRENGTH_LABELS } from './criteria';
 import { parentsOf } from './pedigree';
+import { reducedPenetranceReason } from './penetrance';
 import type {
   AcmgCriterionCode,
   AcmgDeNovoPhenotypeTier,
@@ -35,7 +36,8 @@ import type {
 // novo rule; `gene_missense_z` the gene profile's gnomAD missense Z and
 // `annotation_extra` the VCF's own MISSENSE_Z (its `gene_missense_z`), which PP2 reads;
 // `gnomad_annotated` the gnomAD datasets the variant's callset was annotated with, which PM2
-// reads for a variant without a gnomAD frequency.
+// reads for a variant without a gnomAD frequency; `gene_incomplete_penetrance` the gene's entry on
+// the current gene penetrance list, which BS2 reads.
 export type AcmgVariantInput = Partial<
   Pick<
     VariantOut,
@@ -53,6 +55,7 @@ export type AcmgVariantInput = Partial<
     | 'gnomad_af'
     | 'gnomad_annotated'
     | 'gnomad_hom_count'
+    | 'gene_incomplete_penetrance'
     | 'gene_missense_z'
     | 'annotation_extra'
     | 'revel'
@@ -340,9 +343,19 @@ export function evaluateAcmg(
   // ---- BS2: observed homozygous in population; ruled out when gnomAD counts none. An
   //      annotation without a homozygote count says nothing either way, so BS2 is left
   //      unmarked for the analyst to check in gnomAD, never "No homozygotes observed"
-  //      for a count the pipeline did not write. ----
+  //      for a count the pipeline did not write. Where a healthy homozygote is expected (the
+  //      gene is known for incomplete penetrance, or ClinVar says low penetrance), BS2 is
+  //      offered at supporting strength for review, never applied. ----
   const homCount = variant.gnomad_hom_count;
-  if (homCount != null && homCount > 0) {
+  const reducedPenetrance = reducedPenetranceReason(variant);
+  if (homCount != null && homCount > 0 && reducedPenetrance) {
+    add(
+      'BS2',
+      'supporting',
+      `${homCount} homozygote(s) in gnomAD, but ${reducedPenetrance}: a homozygote without the disorder is not unexpected.`,
+      'consider',
+    );
+  } else if (homCount != null && homCount > 0) {
     const recessive = isRecessiveGene(gene);
     add(
       'BS2',

@@ -11,6 +11,7 @@ from .common import (
 from .hpo import (
     PhenotypeTermRefOut,
 )
+from .reference import GenePenetranceGeneOut
 from .reviews import (
     SmallVariantCompoundHetReviewOut,
     SmallVariantReviewOut,
@@ -185,6 +186,9 @@ class VariantPriorityOut(BaseModel):
     segregation_weight: float
     phenotype_score: Optional[float] = None
     segregation_modes: List[str] = Field(default_factory=list)
+    # The variant's gene is on the current list of genes known for incomplete penetrance, so
+    # dominant with incomplete penetrance weighs as dominant (`segregation_weight`).
+    incomplete_penetrance_gene: bool = False
     phenotype_gene: Optional[str] = None
     phenotype_matches: List[PhenotypeTermRefOut] = Field(default_factory=list)
     rank: Optional[int] = None
@@ -265,6 +269,11 @@ class VariantOut(ApiDocumentModel):
     gnomad_hom_count: Optional[int] = None
     gene_pli: Optional[float] = None
     gene_missense_z: Optional[float] = None
+    # Small variants: the gene's entry on the current list of genes known for incomplete
+    # penetrance (gene_penetrance_lists), with the HPO diseases and PanelApp panels that name it;
+    # None for a gene the list does not name, or before the first list: never a sign of full
+    # penetrance.
+    gene_incomplete_penetrance: Optional[GenePenetranceGeneOut] = None
     population_frequencies: Dict[str, float] = Field(default_factory=dict)
     cadd_raw: Optional[float] = None
     cadd_phred: Optional[float] = None

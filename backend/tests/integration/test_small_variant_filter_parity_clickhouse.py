@@ -59,6 +59,8 @@ from uuid import uuid4
 
 import pytest
 
+from backend.tests._gene_penetrance_fakes import no_penetrance_list
+
 pytestmark = pytest.mark.integration
 
 _ASSEMBLY = "GRCh38"
@@ -1112,6 +1114,7 @@ def test_the_page_keeps_the_same_variants_plain_and_ranked(
     monkeypatch.setattr(family_variants, "store_ranking", _none)
     monkeypatch.setattr(family_variants, "find_superset_candidates", _no_supersets)
     monkeypatch.setattr(family_variants, "_fetch_gene_constraint_metric_map", _empty)
+    monkeypatch.setattr(family_variants, "gene_penetrance_of", no_penetrance_list)
 
     async def _run() -> dict[str, frozenset[str]]:
         try:
@@ -1593,6 +1596,7 @@ def _stub_page(monkeypatch: pytest.MonkeyPatch, case: _Case, store: _RankingStor
     monkeypatch.setattr(family_variants, "_attach_sv_second_hits", _none)
     monkeypatch.setattr(family_variants, "_affected_present_hpo", _no_phenotypes)
     monkeypatch.setattr(family_variants, "_fetch_gene_constraint_metric_map", _empty)
+    monkeypatch.setattr(family_variants, "gene_penetrance_of", no_penetrance_list)
     # The family's SV-hit genes come from its SVs' gene index (built in Postgres): the case
     # names them.
     monkeypatch.setattr(family_variants, "_ensure_family_sv_gene_index", _none)

@@ -58,8 +58,9 @@ for a family that holds several, 422 otherwise), and its audit event names it to
 `GET /families/{family_id}/annotation-manifest` returns one manifest per analysis the family holds
 (`analyses`), each merged with what CoGA itself loaded: the reference assembly, the gene-loci source
 (`gene_loci`: GENCODE, or the UCSC table used when GENCODE could not be fetched), CoGA's current
-ClinVar release (`clinvar_coga`), the Monarch release, and the HPO release with the SHA-256 of the
-ontology file its terms came from
+ClinVar release (`clinvar_coga`), the Monarch release, the HPO release with the SHA-256 of the
+ontology file its terms came from, and the current list of genes known for incomplete penetrance
+(`gene_penetrance`)
 ([how each is read](annotation-provenance.md#the-reference-modules)). The pages show each
 analysis's list; a sign-out of an analysis freezes that analysis's.
 

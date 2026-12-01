@@ -421,11 +421,17 @@ class _ProvenanceSession:
     """Answers the four platform-module lookups, or fails them all."""
 
     def __init__(
-        self, *, fail: bool, hpo_row: dict | None = _HPO_RELEASE_ROW, clinvar_row: dict | None = None
+        self,
+        *,
+        fail: bool,
+        hpo_row: dict | None = _HPO_RELEASE_ROW,
+        clinvar_row: dict | None = None,
+        penetrance_row: dict | None = None,
     ) -> None:
         self.fail = fail
         self.hpo_row = hpo_row  # None: no HPO ontology is loaded
         self.clinvar_row = clinvar_row  # None: no ClinVar release is loaded
+        self.penetrance_row = penetrance_row  # None: no gene penetrance list is loaded
         self.savepoints = 0
 
     def begin_nested(self):
@@ -445,6 +451,8 @@ class _ProvenanceSession:
             )
         if "FROM hpo_term" in str(statement):
             return _ProvenanceResult(row=self.hpo_row)
+        if "FROM gene_penetrance_lists" in str(statement):
+            return _ProvenanceResult(row=self.penetrance_row)
         return _ProvenanceResult(scalar="2026-03-01")
 
 
@@ -495,7 +503,29 @@ def test_the_reference_module_list_names_every_platform_module() -> None:
     # "not loaded then" rather than "not looked up" (report_signout_service).
     modules = asyncio.run(ams._platform_modules(_ProvenanceSession(fail=True), _ASSEMBLY_ID))
     assert set(modules) == set(ams.REFERENCE_MODULE_KEYS)
-    assert ams.REFERENCE_MODULE_KEYS == ("assembly", "gene_loci", "clinvar_coga", "monarch", "hpo")
+    assert ams.REFERENCE_MODULE_KEYS == ("assembly", "gene_loci", "clinvar_coga", "monarch", "hpo", "gene_penetrance")
+
+
+def test_the_gene_penetrance_list_is_recorded_with_what_it_read() -> None:
+    # The list the ranking's segregation weight and the BS2 suggestion read: the day it was
+    # stored, HPO's release and annotation version, PanelApp's read and the list's SHA-256.
+    row = {
+        "loaded_at": datetime(2026, 11, 30, 4, 10, tzinfo=timezone.utc),
+        "hpo_release": date(2026, 9, 1),
+        "hpo_annotation_version": "2026-09-02",
+        "panelapp_read_at": datetime(2026, 11, 30, 4, 9, tzinfo=timezone.utc),
+        "panelapp_entries": 32794,
+        "content_sha256": "cd" * 32,
+    }
+    modules = asyncio.run(ams._platform_modules(_ProvenanceSession(fail=False, penetrance_row=row), None))
+    assert modules["gene_penetrance"] == {
+        "version": "2026-11-30",
+        "detail": (
+            "HPO 2026-09-01 (annotations 2026-09-02); PanelApp read 2026-11-30 (32794 gene entries); "
+            f"list SHA-256 {'cd' * 32}"
+        ),
+    }
+    assert ams.module_label("gene_penetrance") == "Genes with incomplete penetrance (HPO, PanelApp)"
 
 
 def test_the_clinvar_release_coga_loaded_is_a_module_of_its_own() -> None:
@@ -543,14 +573,16 @@ def test_a_failed_platform_lookup_is_recorded_not_dropped(caplog) -> None:
         "clinvar_coga": marker,
         "monarch": marker,
         "hpo": marker,
+        "gene_penetrance": marker,
     }
     # Each lookup is its own savepoint, so a failed statement cannot abort the
     # sign-out transaction around it.
-    assert session.savepoints == 4
+    assert session.savepoints == 5
     assert "Reference-assembly provenance lookup failed" in caplog.text
     assert "Gene-locus provenance lookup failed" in caplog.text
     assert "Monarch-release provenance lookup failed" in caplog.text
     assert "HPO-release provenance lookup failed" in caplog.text
+    assert "Gene penetrance list provenance lookup failed (RuntimeError)" in caplog.text
     # The manifest (and so the report footer and the snapshot) shows them as such.
     listed = {m["key"]: (m["version"], m["detail"]) for m in ams._module_list({}, modules)}
     assert listed == {
@@ -559,6 +591,7 @@ def test_a_failed_platform_lookup_is_recorded_not_dropped(caplog) -> None:
         "clinvar_coga": ("unavailable", "lookup failed"),
         "monarch": ("unavailable", "lookup failed"),
         "hpo": ("unavailable", "lookup failed"),
+        "gene_penetrance": ("unavailable", "lookup failed"),
     }
 
 

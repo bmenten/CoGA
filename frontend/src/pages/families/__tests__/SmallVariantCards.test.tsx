@@ -707,6 +707,62 @@ describe('SmallVariantCards', () => {
     expect(container.querySelectorAll('.variant-card-gene-curation')).toHaveLength(2);
   });
 
+  it('says that the gene is known for incomplete penetrance, and which sources name it', async () => {
+    mockDiseaseLinks({});
+    const { container } = renderCards(
+      <SmallVariantCards
+        variants={[
+          smallVariant({
+            _id: 'pena-var',
+            chr: '13',
+            start: 32316461,
+            end: 32316461,
+            type: 'SNV',
+            gene: 'PENA',
+            ref: 'G',
+            alt: 'A',
+            genotypes: [],
+            gene_incomplete_penetrance: {
+              gene_symbol: 'PENA',
+              hgnc_id: 'HGNC:1',
+              hpo_diseases: [{ id: 'OMIM:100001', name: 'Disorder one', association: 'MENDELIAN' }],
+              panelapp_panels: [{ id: 7, name: 'Panel seven', version: '2.3' }],
+            },
+          }),
+          smallVariant({
+            _id: 'other-var',
+            chr: '13',
+            start: 32316462,
+            end: 32316462,
+            type: 'SNV',
+            gene: 'OTHER',
+            ref: 'G',
+            alt: 'A',
+            genotypes: [],
+          }),
+        ]}
+        members={[]}
+        familyId="F1"
+        projectId="P1"
+        locationSearch=""
+        tags={[]}
+        onEditReview={vi.fn()}
+        onAcmgClassify={vi.fn()}
+        onToggleReviewTag={vi.fn(async () => undefined)}
+      />,
+    );
+
+    const chip = await within(container).findByText('Incomplete penetrance');
+    expect(chip).toHaveAttribute(
+      'title',
+      'Known for incomplete penetrance (HPO, PanelApp)\nHPO: Disorder one (OMIM:100001)\nPanelApp: Panel seven v2.3',
+    );
+    expect(curationLine(container, 0)).toContainElement(chip);
+    // A gene the list does not name shows nothing: no source is complete, so it is no sign of
+    // full penetrance.
+    expect(container.querySelectorAll('.variant-card-gene-curation')).toHaveLength(1);
+  });
+
   it('keeps the card the primary view and the disclosure strictly extra', async () => {
     renderCards(
         <SmallVariantCards
@@ -1559,6 +1615,7 @@ describe('SmallVariantCards', () => {
                 segregation_weight: 1,
                 phenotype_score: 0.07,
                 segregation_modes: ['homozygous_recessive'],
+                incomplete_penetrance_gene: false,
                 phenotype_gene: 'ANTXR2',
                 phenotype_matches: [
                   { hpo_id: 'HP:0000851', label: 'Congenital hypothyroidism' },

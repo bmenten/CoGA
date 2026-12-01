@@ -84,7 +84,9 @@ and **Collapse all** open or close every row.
   priority* and *Any affected* presets set it. *Dominant, incomplete penetrance* asks one copy of
   every affected member, as *De novo/dominant* does, but does not hold the unaffected members to
   reference: a variant that a healthy parent also carries is kept, for every gene. In the ranking
-  such a variant weighs less than a dominant one and more than one that fits no pattern.
+  such a variant weighs less than a dominant one and more than one that fits no pattern, except in a
+  gene known for incomplete penetrance (the chip below), where it weighs as dominant and the score
+  breakdown says so.
 - **Annotations** groups the VEP consequences as seqr does: nonsense, essential splice site,
   frameshift, missense, in frame, synonymous, extended splice site, other, motif feature and regulatory
   feature. A group's own box ticks or clears all its terms. Beside them are the VEP impacts (HIGH,
@@ -234,7 +236,10 @@ page in ClinGen, and the haploinsufficiency (HI) and triplosensitivity (TS) chip
 dosage curation. A gene on the ACMG
 secondary-findings list has a chip such as *ACMG SF v3.3*; hover it for the list's phenotype, category,
 inheritance and variants to report. *The ACMG SF list could not be read* means no chip does not tell
-you the gene is off the list; the gene page says which.
+you the gene is off the list; the gene page says which. A gene known for incomplete penetrance has an
+*Incomplete penetrance* chip: HPO links it to a disease with incomplete penetrance, or a PanelApp panel
+rates it green and Incomplete; hover it for those diseases and panels. Neither source is complete, so
+no chip is no sign of full penetrance.
 
 The card's columns:
 

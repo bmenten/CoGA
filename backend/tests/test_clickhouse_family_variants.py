@@ -53,6 +53,7 @@ import backend.app.services.clickhouse_family_variants as _cfv
 from backend.app.services.genotypes import genotype_vocabulary
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
 from backend.tests._segregation_flags import flag, members_of
+from backend.tests._gene_penetrance_fakes import no_penetrance_list
 
 
 @pytest.fixture(autouse=True)
@@ -420,6 +421,9 @@ async def test_get_family_small_variants_page_uses_clickhouse_pagination(
         fake_get_metric_map,
     )
     monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    )
+    monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._fetch_small_variant_summary",
         fake_fetch_summary,
     )
@@ -498,6 +502,9 @@ async def test_get_family_small_variants_page_filters_simple_sample_gt_in_clickh
         "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    )
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
         context=_family_context(),
@@ -566,6 +573,9 @@ async def test_get_family_small_variants_page_uses_bounded_total_without_countin
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
         fake_get_metric_map,
+    )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
     )
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._fetch_small_variant_summary",
@@ -726,6 +736,9 @@ async def test_get_family_small_variants_page_filters_vep_annotations_in_clickho
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
         fake_get_metric_map,
+    )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
     )
 
     page = await get_family_small_variants_page(
@@ -1703,6 +1716,9 @@ async def test_get_family_small_variants_page_applies_compound_het_inheritance(
         "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    )
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
         context=_family_context(),
@@ -1784,6 +1800,9 @@ async def test_get_family_small_variants_page_returns_pair_groups_and_singletons
         "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    )
 
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
@@ -1858,6 +1877,9 @@ async def test_the_grouped_view_lists_every_variant_with_the_compound_het_pairs_
     )
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map", fake_empty
+    )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
     )
 
     page = await get_family_small_variants_page(
@@ -1954,6 +1976,9 @@ async def test_get_family_small_variants_page_supports_coga_like_inheritance_mod
         fake_get_metric_map,
     )
     monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    )
+    monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._count_small_variant_rows_bounded",
         fake_count_small_variant_rows_bounded,
     )
@@ -2048,6 +2073,9 @@ async def test_get_family_small_variants_page_excludes_review_tags(
         fake_get_metric_map,
     )
     monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    )
+    monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._count_small_variant_rows_bounded",
         fake_count_small_variant_rows_bounded,
     )
@@ -2105,6 +2133,9 @@ async def test_small_variant_track_mode_samples_across_filtered_region(
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
         fake_get_metric_map,
+    )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
     )
 
     page = await get_family_small_variants_page(
@@ -2205,6 +2236,7 @@ async def test_prioritized_small_variants_tie_order_is_deterministic(
         monkeypatch.setattr(m + "_serve_subpanel_from_superset", _none)
         monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch)
         monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
+        monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
         monkeypatch.setattr(m + "_segregation_modes_by_variant", lambda *a, **k: {})
         monkeypatch.setattr(m + "canonical_filters", lambda *a, **k: {})
         monkeypatch.setattr(m + "store_ranking", _none)
@@ -2302,6 +2334,7 @@ async def test_prioritized_ranking_cache_misses_after_the_family_variant_data_ch
     monkeypatch.setattr(m + "_serve_subpanel_from_superset", _none)
     monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch)
     monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
+    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
     monkeypatch.setattr(m + "_segregation_modes_by_variant", lambda *a, **k: {})
     monkeypatch.setattr(m + "_hydrate_small_variant_outs", _none)
 
@@ -2919,6 +2952,7 @@ def _patch_small_candidate_path(monkeypatch: pytest.MonkeyPatch, *, candidates: 
     monkeypatch.setattr(m + "list_matching_small_variant_review_ids", _empty_list)
     monkeypatch.setattr(m + "get_small_variant_review_map", _empty)
     monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
+    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
     return limits
 
 
@@ -2952,6 +2986,7 @@ async def test_expanded_carrier_screening_keeps_each_partners_x_linked_variant(
     monkeypatch.setattr(m + "list_matching_small_variant_review_ids", _empty_list)
     monkeypatch.setattr(m + "get_small_variant_review_map", _empty)
     monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
+    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
 
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
@@ -3025,6 +3060,7 @@ async def test_a_carrier_screen_counts_its_variants_and_genes_apart_from_its_res
     monkeypatch.setattr(m + "list_matching_small_variant_review_ids", _empty_list)
     monkeypatch.setattr(m + "get_small_variant_review_map", _empty)
     monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
+    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
 
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]

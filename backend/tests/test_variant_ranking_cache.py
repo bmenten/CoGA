@@ -194,13 +194,20 @@ def test_the_reference_versions_name_the_loaded_hpo_ontology(monkeypatch) -> Non
     async def _loaded(session):
         return {"release_version": "hp/releases/2026-06-06", "release_date": None, "imported_at": imported_at}
 
+    async def _penetrance_list(session):
+        return {"id": "list-1"}
+
     monkeypatch.setattr(vrc, "get_loaded_hpo_release", _loaded)
+    monkeypatch.setattr(vrc, "current_gene_penetrance_list", _penetrance_list)
     session = _GeneInfoSession()
     context = types.SimpleNamespace(assembly_id="a1")
     assert asyncio.run(vrc._reference_versions(session, context)) == {
         "hpo_release": "hp/releases/2026-06-06",
         "hpo_imported_at": imported_at,
         "gene_info_updated_at": "2026-06-08T10:00:00",
+        # The segregation weight reads the current list of genes known for incomplete
+        # penetrance: a new list reorders the ranking.
+        "gene_penetrance_list": "list-1",
     }
     assert session.params == [{"assembly_id": "a1"}]
 
@@ -208,10 +215,12 @@ def test_the_reference_versions_name_the_loaded_hpo_ontology(monkeypatch) -> Non
         return None
 
     monkeypatch.setattr(vrc, "get_loaded_hpo_release", _none_loaded)
+    monkeypatch.setattr(vrc, "current_gene_penetrance_list", _none_loaded)
     assert asyncio.run(vrc._reference_versions(_GeneInfoSession(), context)) == {
         "hpo_release": None,
         "hpo_imported_at": None,
         "gene_info_updated_at": "2026-06-08T10:00:00",
+        "gene_penetrance_list": None,
     }
 
 

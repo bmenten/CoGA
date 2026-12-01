@@ -44,6 +44,7 @@ Each row is keyed by `inputs_hash`, a SHA-256 over everything that changes the r
 | The Monarch release | `monarch_gene_disease.release_version` |
 | The loaded HPO ontology: its release and import time | the most recently written `hpo_term` row (`release_version`, `updated_at`), read as the signed record reads it ([annotation-provenance.md](annotation-provenance.md#the-reference-modules)) |
 | Gene constraint (pLI, missense-Z) | the latest `gene_info.updated_at` for the assembly |
+| The genes known for incomplete penetrance, which the segregation weight reads | the current list's id (`gene_penetrance_lists`, the newest): a new list moves every key |
 | The review-filter state | the query's review-tag and excluded-variant sets |
 | The assembly and the scoring version | the family, and `_ALGORITHM_VERSION` in `variant_ranking_cache.py` |
 
@@ -421,6 +422,9 @@ alongside its pairs, come from the SQL the inheritance filter itself applies: th
 (`_fetch_small_variant_rows(segregation_flags=True)`, built by `_small_segregation_flag_columns` from
 `_small_inheritance_mode_clauses`), so the ranking and the filter cannot read a mode apart. Only the
 trio de novo, which no search filters by, and the compound-het pairing are worked out in Python.
+In a gene on the current list of genes known for incomplete penetrance (`gene_penetrance_of`, asked
+once for every candidate's gene), dominant with incomplete penetrance weighs as dominant, and the
+priority says the gene is on the list (`incomplete_penetrance_gene`).
 
 The candidates a ranking reads are the rows the SQL keeps: no filter is applied a second time in
 Python.

@@ -26,6 +26,7 @@ from backend.app.services import variant_ranking_cache as vrc
 from backend.app.services.clickhouse_variant_queries import _split_gene_terms, _variant_overlaps_regions
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region, SmallVariantRecord
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+from backend.tests._gene_penetrance_fakes import no_penetrance_list
 
 _SEARCH = "backend.app.services.clickhouse_family_variants."
 
@@ -165,4 +166,5 @@ def install_ranking_storage(
     monkeypatch.setattr(_SEARCH + "store_ranking", store)
     monkeypatch.setattr(_SEARCH + "find_superset_candidates", supersets)
     monkeypatch.setattr(_SEARCH + "_fetch_gene_constraint_metric_map", no_metrics)
+    monkeypatch.setattr(_SEARCH + "gene_penetrance_of", no_penetrance_list)
     monkeypatch.setattr(_SEARCH + "_hydrate_small_variant_outs", nothing)

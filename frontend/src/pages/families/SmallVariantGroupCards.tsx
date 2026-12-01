@@ -390,7 +390,10 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
                   {...geneDiseaseState}
                   onShowAll={() => list.setCardDetailsOpen(firstCardKey, true)}
                 />
-                <GeneCurationLine links={geneDiseaseState.links} />
+                <GeneCurationLine
+                  links={geneDiseaseState.links}
+                  penetrance={group.variants[0]?.gene_incomplete_penetrance}
+                />
 
                 {view.lines}
 
