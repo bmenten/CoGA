@@ -37,17 +37,19 @@ import { signOutRefusal, useReportSignOut } from './reportSignOut';
 import {
   describeModuleVersions,
   describeReportSections,
-  describeMissingStructuralCall,
-  describeSmallVariantDrift,
-  describeStructuralEvidenceChange,
   formatReportTime,
   LIVE_REPORT_SIGN_OFF_STATEMENT,
   liveReportSignedNotice,
   liveReportSignedState,
   parseSignedVersionParam,
   reportViewSearch,
-  splitNotedDrift,
 } from './signedReportRecord';
+import {
+  describeMissingStructuralCall,
+  describeSmallVariantDrift,
+  describeStructuralEvidenceChange,
+  splitNotedDrift,
+} from './signedDriftWording';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import { formatLocus } from './smallVariantResultUtils';
 import {

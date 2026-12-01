@@ -534,6 +534,6 @@ Deze keten is de technische invulling van de eis tot traceerbaarheid onder de IV
 | `backend/db/schema/postgres/04_traceability.sql` · `05_grants.sql` | De tabellen, triggers en rechten |
 | `frontend/src/pages/families/FamilyReportPage.tsx` · `FamilyNiptReportPage.tsx` | De rapportpagina's |
 | `frontend/src/pages/families/reportSignOut.tsx` | De ondertekenknop en de poortdialogen |
-| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedVariantDescriptions.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | Een ondertekende versie, getekend uit haar bevroren snapshot |
+| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedSmallVariantEvidence.ts` · `signedVariantDescriptions.ts` · `signedDriftWording.ts` · `signedQcWording.ts` · `signedRepeatWording.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | Een ondertekende versie, getekend uit haar bevroren snapshot |
 | `frontend/src/pages/families/ReportClassification.tsx` · `reportNarrative.ts` | De klasse van een gerapporteerde variant met de score ernaast, live en ondertekend |
 | `frontend/src/lib/appVersion.ts` · `frontend/src/lib/deviceLabel.ts` | De draaiende build en het label in de voetteksten |

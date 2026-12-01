@@ -16,21 +16,16 @@ import {
 } from '../../components/ImportIncompleteBanner';
 import { ACMG_CRITERIA_BY_CODE, STRENGTH_LABELS, type AcmgCriterionDef, type AcmgStrength } from '../../lib/acmg';
 import { cnvCriterionMap } from '../../lib/cnvAcmg';
-import { formatQcLimit, formatQcMetricValue } from '../../lib/qcMetricValue';
-import { QC_STATUS_LABEL } from '../../lib/qcStatus';
-import type { ApiSmallVariantEvidence, ApiStructuralEvidence, QcStatus } from '../../lib/apiTypes';
+import type { QcStatus } from '../../lib/apiTypes';
 import type {
   AcmgClassificationPayload,
-  ClinvarCogaOut,
   PgtAnalysisOut,
   ReportSnapshot,
   SnapshotAppliedGenePanel,
-  SnapshotClassificationDrift,
   SnapshotClinicalCnvRelease,
   SnapshotClinvarRelease,
   SnapshotCnipt,
   SnapshotCompoundHetPair,
-  SnapshotCountUnits,
   SnapshotCoverageTrack,
   SnapshotCoverageTracks,
   SnapshotDrift,
@@ -47,7 +42,6 @@ import type {
   SnapshotParaphaseEvidenceGene,
   SnapshotParaphaseReview,
   SnapshotQcMetric,
-  SnapshotRepeatCall,
   SnapshotRepeatCatalogue,
   SnapshotRepeatExpansions,
   SnapshotRepeatLocus,
@@ -56,25 +50,27 @@ import type {
   SnapshotReportedVariant,
   SnapshotSampleQc,
   SnapshotSequencingQc,
-  SnapshotStructuralClassificationDrift,
   SnapshotStructuralDrift,
   SnapshotUnreviewedFinding,
   SnapshotVariantDescriptions,
   Unavailable,
 } from '../../lib/apiSchema.generated';
-import { clinvarReleaseLabel, clinvarValueText } from '../../lib/clinvar';
 import { coverageSourceLabel } from '../../lib/coverageSources';
 import { formatCount, joinWithAnd } from '../../lib/format';
+import { formatCorrectedCounts } from '../../lib/repeatStatus';
+import { scoreBesideClass } from './reportNarrative';
 import {
-  COUNT_UNIT_MARK,
-  describeCountOffset,
-  describeCountUnitWarning,
-  formatCorrectedCounts,
-  repeatStatusLabel,
-} from '../../lib/repeatStatus';
-import { formatAlleleFrequency, scoreBesideClass } from './reportNarrative';
-import { formatCompoundHetPhaseStatus, formatLocus } from './smallVariantResultUtils';
+  asText,
+  CONSEQUENCE_FIELDS,
+  evidenceValues,
+  FREQUENCY_FIELDS,
+  GENE_CONSTRAINT_FIELDS,
+  IN_SILICO_FIELDS,
+  missenseZSource,
+  type SignedEvidence,
+} from './signedSmallVariantEvidence';
 import { sourceBase } from '../../lib/pregnancySources';
+import { formatCompoundHetPhaseStatus } from './smallVariantResultUtils';
 
 // --- The sections of the record ---------------------------------------------------------
 
@@ -246,32 +242,6 @@ export interface SignedAcmgCriterion {
   evidence: string | null;
 }
 
-/** A frozen value (a frequency, a score, the consequence), written as the report writes it (null: no value). */
-export interface SignedEvidenceValue {
-  label: string;
-  value: string | null;
-}
-
-/** What `build_evidence_snapshot` froze when the variant was classified, written for the signed view. */
-export interface SignedEvidence {
-  /** Each ALT's ClinVar in CoGA's release, as the classification froze it. */
-  clinvarCoga: ClinvarCogaOut[];
-  annotationVersion: string | null;
-  capturedAt: string;
-  /** The primary transcript the consequence, frequencies and scores were read from. */
-  transcriptId: string | null;
-  consequence: SignedEvidenceValue[];
-  frequencies: SignedEvidenceValue[];
-  inSilico: SignedEvidenceValue[];
-  /** The gene's missense Z PP2 read, which is frozen for a missense variant only; null for any other. */
-  geneConstraint: SignedEvidenceValue[] | null;
-  /**
-   * Where that missense Z came from: 'gene_profile', 'vcf' (the VCF's own MISSENSE_Z, read when
-   * the gene profile held none), or null when neither held one.
-   */
-  geneConstraintSource: string | null;
-}
-
 export interface SignedSmallVariant {
   variantId: string;
   /**
@@ -339,99 +309,6 @@ const acmgCriteria = (acmg: AcmgClassificationPayload | null): SignedAcmgCriteri
       };
     });
 
-// The consequence, frequencies and in-silico scores a small-variant classification's evidence
-// freezes from its primary transcript, and its gene's missense Z (backend
-// `small_variant_review_acmg.small_variant_evidence`), in the order a reviewer reads them, each
-// with how the report writes it: an allele frequency as the variant description does, a count
-// whole, a score to its digits, a consequence or a prediction as annotated, a list of names
-// joined. The groups are open maps keyed by field, so each value is read for its field's kind.
-interface EvidenceField {
-  key: string;
-  label: string;
-  format: 'frequency' | 'count' | 'text' | 'names' | number;
-}
-
-// The consequence term(s), the impact and LOFTEE's loss-of-function call, as the variant card
-// names it (LoF HC).
-const CONSEQUENCE_FIELDS: EvidenceField[] = [
-  { key: 'effect', label: 'consequence', format: 'text' },
-  { key: 'impact', label: 'impact', format: 'text' },
-  { key: 'lof', label: 'LoF', format: 'text' },
-  // LOFTEE's flags and VEP's NMD prediction, which make PVS1 Consider.
-  { key: 'lof_flags', label: 'LoF flags', format: 'text' },
-  { key: 'nmd', label: 'NMD', format: 'text' },
-  // Frozen for a multi-allelic record only: the ALT the values are of.
-  { key: 'alt_allele', label: 'of ALT', format: 'text' },
-];
-
-const FREQUENCY_FIELDS: EvidenceField[] = [
-  { key: 'gnomad_af', label: 'gnomAD AF', format: 'frequency' },
-  // The gnomAD datasets the variant's callset was annotated with, which say whether a variant
-  // without a gnomAD AF is absent from gnomAD (PM2).
-  { key: 'gnomad_annotated', label: 'gnomAD datasets', format: 'names' },
-  { key: 'gnomad_exomes_af', label: 'gnomAD exomes AF', format: 'frequency' },
-  { key: 'gnomad_genomes_af', label: 'gnomAD genomes AF', format: 'frequency' },
-  { key: 'gnomad_popmax_af', label: 'gnomAD popmax AF', format: 'frequency' },
-  { key: 'max_af', label: 'VEP MAX_AF', format: 'frequency' },
-  { key: 'gnomad_faf95_af', label: 'gnomAD FAF95', format: 'frequency' },
-  { key: 'topmed_af', label: 'TOPMed AF', format: 'frequency' },
-  { key: 'gnomad_ac', label: 'gnomAD allele count', format: 'count' },
-  { key: 'gnomad_hom_count', label: 'gnomAD homozygotes', format: 'count' },
-  { key: 'gnomad_hemi_count', label: 'gnomAD hemizygotes', format: 'count' },
-  // Frozen for a chrM variant only: the mtDNA population frequencies the mtDNA criteria read.
-  { key: 'gnomad_mt_af_hom', label: 'gnomAD-MT homoplasmic AF', format: 'frequency' },
-  { key: 'gnomad_mt_af_het', label: 'gnomAD-MT heteroplasmic AF', format: 'frequency' },
-  { key: 'helix_af_hom', label: 'HelixMTdb homoplasmic AF', format: 'frequency' },
-  { key: 'helix_af_het', label: 'HelixMTdb heteroplasmic AF', format: 'frequency' },
-];
-
-const IN_SILICO_FIELDS: EvidenceField[] = [
-  { key: 'cadd_phred', label: 'CADD', format: 1 },
-  { key: 'revel', label: 'REVEL', format: 3 },
-  { key: 'spliceai_max', label: 'SpliceAI', format: 2 },
-  { key: 'sift', label: 'SIFT', format: 'text' },
-  { key: 'polyphen', label: 'PolyPhen', format: 'text' },
-  { key: 'alpha_missense_class', label: 'AlphaMissense class', format: 'text' },
-  { key: 'alpha_missense_pathogenicity', label: 'AlphaMissense score', format: 3 },
-];
-
-// The gene's missense constraint the PP2 suggestion reads: frozen for a missense variant only,
-// with where it came from (MISSENSE_Z_SOURCE_KEY).
-const GENE_CONSTRAINT_FIELDS: EvidenceField[] = [{ key: 'gene_missense_z', label: 'gnomAD missense Z', format: 2 }];
-
-// The source of the frozen missense Z: the gene's profile, else the VCF's own
-// MISSENSE_Z.
-const MISSENSE_Z_SOURCE_KEY = 'gene_missense_z_source';
-const MISSENSE_Z_SOURCE_LABEL: Record<string, string> = { gene_profile: 'gene profile', vcf: 'VCF' };
-
-/** A value of an evidence map read as text: null for none, or for a value of another kind. */
-const asText = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null);
-
-const missenseZSource = (constraint: Record<string, unknown> | null): string | null =>
-  asText(constraint?.[MISSENSE_Z_SOURCE_KEY]);
-
-const missenseZSourceLabel = (source: unknown): string | null => {
-  const value = asText(source);
-  return value === null ? null : (MISSENSE_Z_SOURCE_LABEL[value] ?? value);
-};
-
-// A value of the wrong kind for its field is not guessed: it reads as no value.
-const formatEvidenceValue = (field: EvidenceField, value: unknown): string | null => {
-  if (field.format === 'text') return asText(value);
-  if (field.format === 'names') {
-    const names = Array.isArray(value) ? value.filter((item): item is string => asText(item) !== null) : [];
-    return names.length ? names.join(' and ') : null;
-  }
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  if (field.format === 'frequency') return formatAlleleFrequency(value);
-  return typeof field.format === 'number' ? value.toFixed(field.format) : String(value);
-};
-
-const evidenceValues = (group: Record<string, unknown>, fields: EvidenceField[]): SignedEvidenceValue[] =>
-  fields
-    .filter((field) => field.key in group)
-    .map((field) => ({ label: field.label, value: formatEvidenceValue(field, group[field.key]) }));
-
 const smallVariant = (entry: SnapshotReportedVariant): SignedSmallVariant => {
   const evidence = entry.evidence_snapshot;
   return {
@@ -481,6 +358,22 @@ const structuralVariant = (entry: SnapshotReportedStructuralVariant): SignedStru
     tags: entry.tags,
     note: entry.note,
   };
+};
+
+/**
+ * The compound-het pair review that put a small variant in the report, as the record froze it:
+ * "Reported through its compound-het pair review: paired with 1-3001-A-G in GENE_RECESS (phase
+ * unknown); the pair is tagged report." Its note is shown apart.
+ */
+export const describeCompoundHetPair = (pair: SnapshotCompoundHetPair): string => {
+  const partners = pair.partner_variant_ids.length ? joinWithAnd(pair.partner_variant_ids) : 'no recorded partner';
+  const phase = formatCompoundHetPhaseStatus(pair.phase_status);
+  const tags = pair.tags.length ? `tagged ${joinWithAnd(pair.tags)}` : 'not tagged';
+  return `Reported through its compound-het pair review: paired with ${partners}${
+    pair.gene ? ` in ${pair.gene}` : ''
+  } (${phase.charAt(0).toLowerCase()}${phase.slice(1)}); the pair is ${tags}${
+    pair.classification ? ` and classified ${pair.classification}` : ''
+  }.`;
 };
 
 // --- The checks at sign-out ------------------------------------------------------------
@@ -766,9 +659,10 @@ export const describeReportSections = (sections: string[]): string =>
   joinWithAnd(sections.map((section) => REPORT_SECTION_LABELS[section] ?? section));
 
 // --- Wording of what the analysis looked at --------------------------------------------
-// (The reported variants' descriptions are worded in `signedVariantDescriptions.ts`, a NIPT
-// family's NIPT results in `signedNiptWording.ts` and the PGT embryo results in
-// `signedPgtWording.ts`.)
+// (The reported variants' descriptions are worded in `signedVariantDescriptions.ts`, their frozen
+// evidence in `signedSmallVariantEvidence.ts` and what moved in it in `signedDriftWording.ts`; the
+// QC in `signedQcWording.ts`, the repeat calls in `signedRepeatWording.ts`, a NIPT family's NIPT
+// results in `signedNiptWording.ts` and the PGT embryo results in `signedPgtWording.ts`.)
 
 /** A panel version the analysis applied, and the release it was read from. */
 export const describeGenePanel = (panel: SnapshotAppliedGenePanel): string => {
@@ -788,77 +682,6 @@ export const describeGenePanel = (panel: SnapshotAppliedGenePanel): string => {
     : '';
   return `${head}${source}${first}`;
 };
-
-/** A locus's thresholds as the record froze them: "grey zone from 27, pathogenic from 36". */
-export const describeRepeatThresholds = (locus: SnapshotRepeatLocus): string => {
-  const parts = [
-    locus.thresholds.intermediate_min !== null ? `grey zone from ${locus.thresholds.intermediate_min}` : null,
-    locus.thresholds.premutation_min !== null ? `premutation from ${locus.thresholds.premutation_min}` : null,
-    locus.thresholds.pathogenic_min !== null ? `pathogenic from ${locus.thresholds.pathogenic_min}` : null,
-  ].filter((part): part is string => part !== null);
-  return parts.length ? parts.join(', ') : 'no thresholds';
-};
-
-/** An allele's size as frozen: its count, with TRGT's own where QA's correction changed it. */
-const describeRepeatAlleleSize = (allele: SnapshotRepeatCall['alleles'][number]): string => {
-  if (allele.repeat_count === null) return allele.bp_length !== null ? `${allele.bp_length} bp` : '?';
-  return allele.trgt_repeat_count !== null && allele.trgt_repeat_count !== allele.repeat_count
-    ? `${allele.repeat_count} (TRGT ${allele.trgt_repeat_count})`
-    : String(allele.repeat_count);
-};
-
-/**
- * One sample's call: "PROBAND 0/1: 18, 40 repeats — Pathogenic", with TRGT's own count beside a
- * count QA's correction changed ("17 (TRGT 18), 39 (TRGT 40) repeats"), and beside it each of its
- * counts the record froze near a boundary, in the repeat page's words: "… — Grey zone ⚠ Near a
- * boundary: 53 is within 3 repeats of 55 (Premutation)".
- */
-export const describeRepeatCall = (call: SnapshotRepeatCall): string => {
-  const sizes = call.alleles.map(describeRepeatAlleleSize).join(', ');
-  const warnings = call.alleles.flatMap((allele) =>
-    allele.count_unit_warning ? [describeCountUnitWarning(allele.count_unit_warning)] : [],
-  );
-  return `${call.sample} ${call.genotype ?? 'no call'}${sizes ? `: ${sizes} repeats` : ''} — ${repeatStatusLabel(call.status)}${
-    call.note ? ` (${call.note})` : ''
-  }${warnings.length ? ` ⚠ ${COUNT_UNIT_MARK}: ${warnings.join(', ')}` : ''}`;
-};
-
-/**
- * QA's count correction at a locus as the record froze it: "TRGT's count −1 — Offset from VAL-7
- * (qa-lead, 2026-10-20 09:30 UTC)", "none — Checked on TRGT 5 (…)", or "none (no QA record)".
- */
-export const describeCountUnits = (units: SnapshotCountUnits): string => {
-  const state = describeCountOffset(units.count_offset) ?? 'none';
-  if (!units.reason) return `${state} (no QA record)`;
-  const recorded = [units.updated_by, units.updated_at ? formatReportTime(units.updated_at) : null]
-    .filter((part): part is string => Boolean(part))
-    .join(', ');
-  return `${state} — ${units.reason}${recorded ? ` (${recorded})` : ''}`;
-};
-
-/**
- * A locus's calls on one line, as the signed view lists them, and QA's count correction there:
- * "PROBAND 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: …; MOTHER 1/2: 30, 40 repeats —
- * Normal. Count correction: none (no QA record)."
- */
-export const describeRepeatLocusCalls = (locus: SnapshotRepeatLocus): string => {
-  const calls = locus.calls.map(describeRepeatCall).join('; ');
-  const units = `Count correction: ${describeCountUnits(locus.count_units)}.`;
-  return calls ? `${calls}. ${units}` : units;
-};
-
-/** Why a count was marked near a boundary, said once for the section. */
-export const describeCountUnitMargin = (margin: number): string =>
-  `A count within ${margin} repeats of a classification boundary was marked ⚠ ${COUNT_UNIT_MARK}: TRGT’s count need not be the clinical repeat number the cut-offs count, and a difference of that size could change its status. The status stands as classified.`;
-
-/**
- * Why a count differs from TRGT's, said once for the section, where the record froze a count
- * correction at any locus (CLIN-57); null where none was recorded.
- */
-export const describeCountCorrections = (repeats: SnapshotRepeatExpansions): string | null =>
-  repeats.loci.some((locus) => locus.count_units.count_offset !== 0)
-    ? 'Where QA had recorded a count correction for a locus, each count there is TRGT’s count with that correction, the count its status was classified from; TRGT’s own count follows in brackets.'
-    : null;
 
 const catalogueWords = (count: number, noun: string, sources: string[], digest: string): string =>
   `${count} ${noun}${sources.length ? ` (${sources.join(', ')})` : ''}, digest ${digest.slice(0, 12)}`;
@@ -1040,268 +863,6 @@ export const describeCoverageFiles = (track: SnapshotCoverageTrack): string =>
         .join(', '),
     )
     .join('; ') || 'no file recorded';
-
-// --- Wording of the reported variants ----------------------------------------------------
-
-/**
- * The compound-het pair review that put a small variant in the report, as the record froze it:
- * "Reported through its compound-het pair review: paired with 1-3001-A-G in GENE_RECESS (phase
- * unknown); the pair is tagged report." Its note is shown apart.
- */
-export const describeCompoundHetPair = (pair: SnapshotCompoundHetPair): string => {
-  const partners = pair.partner_variant_ids.length ? joinWithAnd(pair.partner_variant_ids) : 'no recorded partner';
-  const phase = formatCompoundHetPhaseStatus(pair.phase_status);
-  const tags = pair.tags.length ? `tagged ${joinWithAnd(pair.tags)}` : 'not tagged';
-  return `Reported through its compound-het pair review: paired with ${partners}${
-    pair.gene ? ` in ${pair.gene}` : ''
-  } (${phase.charAt(0).toLowerCase()}${phase.slice(1)}); the pair is ${tags}${
-    pair.classification ? ` and classified ${pair.classification}` : ''
-  }.`;
-};
-
-/** A QC verdict in the words the Sample QC page uses. */
-export const qcStatusLabel = (status: string | null): string =>
-  status ? (QC_STATUS_LABEL[status as QcStatus] ?? status) : 'not recorded';
-
-/** Each ALT's ClinVar value in words, named by its release: "ClinVar 2026-11-22: Likely
- * pathogenic ★★★☆ (reviewed by expert panel)"; null for none. */
-export const describeClinvarCoga = (values: ClinvarCogaOut[] | null): string | null => {
-  if (!values?.length) return null;
-  return values
-    .map((value) => {
-      const of = values.length > 1 ? ` for ${value.alt}` : '';
-      const status = value.status === 'in_release' && value.review_status ? ` (${value.review_status})` : '';
-      return `${clinvarReleaseLabel(value.release)}${of}: ${clinvarValueText(value)}${status}`;
-    })
-    .join('; ');
-};
-
-/** What moved in each ALT's ClinVar value: "ClinVar 2026-11-15: Likely pathogenic ★★★☆,
- * reviewed by expert panel → ClinVar 2026-11-22: Pathogenic ★★★☆, reviewed by expert panel";
- * null when no ALT's classification, stars or review status moved. */
-export const describeClinvarCogaChange = (
-  from: ClinvarCogaOut[] | null | undefined,
-  to: ClinvarCogaOut[] | null | undefined,
-): string | null => {
-  if (!from) return null;
-  const now = new Map((to ?? []).map((value) => [value.alt, value]));
-  const of = (alt: string) => (from.length > 1 ? ` for ${alt}` : '');
-  const said = (entry: ClinvarCogaOut | undefined) =>
-    entry
-      ? `${clinvarReleaseLabel(entry.release)}${of(entry.alt)}: ${clinvarValueText(entry)}${
-          entry.review_status ? `, ${entry.review_status}` : ''
-        }`
-      : 'n/a';
-  const parts = from.flatMap((value) => {
-    const current = now.get(value.alt);
-    if (
-      current &&
-      value.classification === current.classification &&
-      value.stars === current.stars &&
-      value.review_status === current.review_status
-    ) {
-      return [];
-    }
-    return [`${said(value)} → ${said(current)}`];
-  });
-  return parts.length ? parts.join('; ') : null;
-};
-
-/**
- * The sentence of a classification's frozen gene missense Z, naming where PP2 read it: "From its
- * gene's profile: gnomAD missense Z 3.52." or "From the VCF's MISSENSE_Z, as its gene's profile
- * held none: …"; null when the record holds none.
- */
-const describeFrozenMissenseZ = (evidence: SignedEvidence, list: (values: SignedEvidenceValue[]) => string) => {
-  if (!evidence.geneConstraint?.length) return null;
-  const values = list(evidence.geneConstraint);
-  if (evidence.geneConstraintSource === 'gene_profile') return `From its gene's profile: ${values}.`;
-  if (evidence.geneConstraintSource === 'vcf') return `From the VCF's MISSENSE_Z, as its gene's profile held none: ${values}.`;
-  if (evidence.geneConstraintSource !== null) return `From ${evidence.geneConstraintSource}: ${values}.`;
-  return evidence.geneConstraint.every((entry) => entry.value === null)
-    ? "Neither its gene's profile nor the VCF held a gnomAD missense Z."
-    : `${values}, from a source the record does not name.`;
-};
-
-/**
- * The frozen consequence, frequencies and in-silico scores of a classification and its gene's
- * missense Z, as the signed view writes them: "Read from its primary transcript ENST…:
- * consequence stop_gained, impact HIGH and LoF HC; population frequencies gnomAD AF 3.10e-5, …;
- * in silico scores CADD 24.3, …. From its gene's profile: gnomAD missense Z 3.52." A group
- * the record does not hold is left out; null when it holds none.
- */
-export const describeFrozenEvidenceValues = (evidence: SignedEvidence): string | null => {
-  const list = (values: SignedEvidenceValue[]) =>
-    joinWithAnd(values.map((entry) => `${entry.label} ${entry.value ?? 'not annotated'}`));
-  const groups = [
-    evidence.consequence.length ? list(evidence.consequence) : null,
-    evidence.frequencies.length ? `population frequencies ${list(evidence.frequencies)}` : null,
-    evidence.inSilico.length ? `in silico scores ${list(evidence.inSilico)}` : null,
-  ].filter((group): group is string => group !== null);
-  const sentences = [
-    groups.length
-      ? `Read from its primary transcript${evidence.transcriptId ? ` ${evidence.transcriptId}` : ''}: ${groups.join('; ')}.`
-      : null,
-    describeFrozenMissenseZ(evidence, list),
-  ].filter((sentence): sentence is string => sentence !== null);
-  return sentences.length ? sentences.join(' ') : null;
-};
-
-/**
- * What moved in a small-variant classification's frozen values ("consequence stop_gained →
- * stop_gained&splice_region_variant; REVEL 0.412 → 0.951; gnomAD missense Z 2.95 → 3.52");
- * null when none of them moved. A missense Z read from another source names both sources
- * ("gnomAD missense Z 3.52 (gene profile) → 3.52 (VCF)"). The live report and the
- * signed version both describe drift this way.
- */
-export const describeSmallVariantEvidenceChange = (
-  changed: string[],
-  from: ApiSmallVariantEvidence | null,
-  to: ApiSmallVariantEvidence | null,
-): string | null => {
-  const parts: string[] = [];
-  if (changed.includes('transcript_id')) {
-    parts.push(`primary transcript ${asText(from?.transcript_id) ?? 'n/a'} → ${asText(to?.transcript_id) ?? 'n/a'}`);
-  }
-  // A missense Z read from another source names each side's source, also when its value stayed.
-  const sourceMoved = changed.includes(MISSENSE_Z_SOURCE_KEY);
-  const namesSource = (field: EvidenceField) => sourceMoved && GENE_CONSTRAINT_FIELDS.includes(field);
-  const written = (field: EvidenceField, value: string | null, evidence: ApiSmallVariantEvidence | null) => {
-    const source = namesSource(field) ? missenseZSourceLabel(evidence?.[MISSENSE_Z_SOURCE_KEY]) : null;
-    return `${value ?? 'n/a'}${source ? ` (${source})` : ''}`;
-  };
-  [...CONSEQUENCE_FIELDS, ...FREQUENCY_FIELDS, ...IN_SILICO_FIELDS, ...GENE_CONSTRAINT_FIELDS]
-    .filter((field) => changed.includes(field.key) || namesSource(field))
-    .forEach((field) => {
-      let before = formatEvidenceValue(field, from?.[field.key]);
-      let after = formatEvidenceValue(field, to?.[field.key]);
-      // Two values that differ past the digits the report writes are written in full.
-      if (before !== null && before === after && changed.includes(field.key)) {
-        before = String(from?.[field.key]);
-        after = String(to?.[field.key]);
-      }
-      parts.push(`${field.label} ${written(field, before, from)} → ${written(field, after, to)}`);
-    });
-  return parts.length ? parts.join('; ') : null;
-};
-
-/**
- * What moved in a small-variant classification's evidence: its ClinVar in CoGA's release, then
- * its values. The live drift check and the signed record list an entry the same way.
- */
-export const describeSmallVariantDrift = (
-  item: Pick<SnapshotClassificationDrift, 'clinvar_coga_from' | 'clinvar_coga_to' | 'changed' | 'evidence_from' | 'evidence_to'>,
-): string | null => {
-  const parts = [
-    describeClinvarCogaChange(item.clinvar_coga_from, item.clinvar_coga_to),
-    describeSmallVariantEvidenceChange(item.changed, item.evidence_from, item.evidence_to),
-  ].filter((part): part is string => part !== null);
-  return parts.length ? parts.join('; ') : null;
-};
-
-/**
- * A drift list split into the entries the sign-out counts and the `noted` ones: only the review
- * status or the stars of CoGA's same ClinVar classification moved (the owner's decision B5), shown
- * apart from the drift.
- */
-export const splitNotedDrift = <T extends { status: string }>(items: T[]): { counted: T[]; noted: T[] } => ({
-  counted: items.filter((item) => item.status !== 'noted'),
-  noted: items.filter((item) => item.status === 'noted'),
-});
-
-/** Why a classification counted as drift, or was noted, when the version was signed. */
-export const describeSignedDrift = (item: SnapshotClassificationDrift): string => {
-  if (item.status === 'variant_missing') return 'no longer present in the data';
-  if (item.status === 'no_snapshot') return 'no frozen evidence (not saved through ACMG classify)';
-  if (item.status === 'unknown') return 'its evidence could not be compared';
-  return describeSmallVariantDrift(item) ?? 'annotation set changed';
-};
-
-/**
- * The inputs an SV/CNV classification's evidence names, as the live drift check
- * (`ApiStructuralEvidence`) and the signed record (`SnapshotStructuralEvidence`) both hold them.
- */
-export type StructuralEvidenceFields = Pick<
-  ApiStructuralEvidence,
-  'source' | 'sv_type' | 'chrom' | 'start' | 'end' | 'gene_symbols' | 'pli' | 'inheritance'
->;
-
-const genesOf = (evidence: StructuralEvidenceFields | null): string =>
-  evidence?.gene_symbols?.length ? evidence.gene_symbols.join(', ') : 'none';
-
-const pliOf = (evidence: StructuralEvidenceFields | null): string =>
-  typeof evidence?.pli === 'number' ? evidence.pli.toFixed(3) : 'n/a';
-
-const locusOf = (evidence: StructuralEvidenceFields | null): string =>
-  evidence && typeof evidence.start === 'number' && typeof evidence.end === 'number'
-    ? formatLocus({ chr: String(evidence.chrom ?? ''), start: evidence.start, end: evidence.end })
-    : 'n/a';
-
-/**
- * What moved in an SV/CNV classification's evidence, in the words of its inputs ("genes A, B →
- * A; pLI 0.990 → 0.410"); null when none of the named inputs moved. The live report and the
- * signed version both describe drift this way.
- */
-export const describeStructuralEvidenceChange = (
-  changed: string[],
-  from: StructuralEvidenceFields | null,
-  to: StructuralEvidenceFields | null,
-): string | null => {
-  const parts: string[] = [];
-  if (changed.includes('gene_symbols')) parts.push(`genes ${genesOf(from)} → ${genesOf(to)}`);
-  if (changed.includes('pli')) parts.push(`pLI ${pliOf(from)} → ${pliOf(to)}`);
-  if (changed.includes('inheritance')) {
-    parts.push(`inheritance ${from?.inheritance || 'n/a'} → ${to?.inheritance || 'n/a'}`);
-  }
-  if (changed.includes('sv_type')) parts.push(`type ${from?.sv_type || 'n/a'} → ${to?.sv_type || 'n/a'}`);
-  if (changed.includes('locus')) parts.push(`locus ${locusOf(from)} → ${locusOf(to)}`);
-  if (changed.includes('source')) parts.push(`caller ${from?.source || 'n/a'} → ${to?.source || 'n/a'}`);
-  return parts.length ? parts.join('; ') : null;
-};
-
-/**
- * What is gone when an SV/CNV classification's variant is missing: the call of the caller its
- * evidence was frozen from ("its needlr call is no longer present"), which another caller may
- * still call under the same id. Unnamed when the frozen evidence names no caller.
- */
-export const describeMissingStructuralCall = (evidence: StructuralEvidenceFields | null): string =>
-  evidence?.source ? `its ${evidence.source} call is no longer present` : 'no longer present';
-
-/** Why an SV/CNV classification counted as drift when the version was signed. */
-export const describeSignedStructuralDrift = (item: SnapshotStructuralClassificationDrift): string => {
-  if (item.status === 'variant_missing') return `${describeMissingStructuralCall(item.evidence_from)} in the data`;
-  if (item.status === 'no_snapshot') {
-    return 'no frozen evidence (no CNV scoring saved)';
-  }
-  if (item.status === 'unknown') return 'its evidence could not be compared';
-  return (
-    describeStructuralEvidenceChange(item.changed, item.evidence_from, item.evidence_to) ??
-    (item.changed.includes('annotations') ? 'annotation changed' : 'evidence changed')
-  );
-};
-
-/** A sequencing-QC metric outside its cut-offs: "Mean depth 18.6x (Warning; warning 20x, fail 10x)". */
-export const describeBreachedMetric = (metric: SnapshotQcMetric): string => {
-  // Written as the members table's QC chip writes them (`lib/qcMetricValue.ts`): the record
-  // keeps the value as measured, which read "18.57 x" beside the chip's "18.6x".
-  const limits = [
-    metric.warn_value !== null ? `warning ${formatQcLimit(metric.unit, metric.warn_value)}` : null,
-    metric.error_value !== null ? `fail ${formatQcLimit(metric.unit, metric.error_value)}` : null,
-  ].filter((part): part is string => part !== null);
-  return `${metric.label} ${formatQcMetricValue(metric)} (${qcStatusLabel(metric.verdict)}${
-    limits.length ? `; ${limits.join(', ')}` : ''
-  })`;
-};
-
-/**
- * A metric as the record froze it: a breached one with its verdict and limits
- * (`describeBreachedMetric`), any other as its value alone ("Allele drop-out (ADO) 17.5%"), so
- * the signed version shows the numbers it was judged on, a value without a cut-off included.
- */
-export const describeSignedQcMetric = (metric: SnapshotQcMetric): string =>
-  metric.verdict === 'warn' || metric.verdict === 'fail'
-    ? describeBreachedMetric(metric)
-    : `${metric.label} ${formatQcMetricValue(metric)}`;
 
 // --- A live report beside the latest signed version -------------------------------
 

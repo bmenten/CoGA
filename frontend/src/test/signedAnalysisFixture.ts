@@ -1,6 +1,8 @@
 // What the analysis looked at, as a signed record freezes it
-// (backend/app/services/signed_record_sections.py, `ReportSnapshot`): shared by the tests of the
-// record's reading (signedReportRecord.test.ts), of its wording (signedVariantDescriptions.test.ts,
+// (backend/app/services/signed_record_sections.py, `ReportSnapshot`), and the drift check's
+// entries and a sequencing-QC metric it holds: shared by the tests of the record's reading
+// (signedReportRecord.test.ts), of its wording (signedVariantDescriptions.test.ts,
+// signedDriftWording.test.ts, signedQcWording.test.ts, signedRepeatWording.test.ts,
 // signedNiptWording.test.ts, signedPgtWording.test.ts) and of its signed view
 // (FamilyReportPage.test.tsx).
 // Each section satisfies the generated contract, so a fixture the contract has moved away from
@@ -9,6 +11,7 @@
 import type {
   PgtAnalysisOut,
   ReportSnapshot,
+  SnapshotClassificationDrift,
   SnapshotCoverageTracks,
   SnapshotGenePanels,
   SnapshotGeneReference,
@@ -16,8 +19,11 @@ import type {
   SnapshotNiptCoverageNotes,
   SnapshotNiptRecessiveGene,
   SnapshotParaphase,
+  SnapshotQcMetric,
   SnapshotReferenceData,
   SnapshotRepeatExpansions,
+  SnapshotStructuralClassificationDrift,
+  SnapshotStructuralEvidence,
   SnapshotVariantDescriptions,
 } from '../lib/apiSchema.generated';
 
@@ -692,3 +698,65 @@ export const SIGNED_NIPT_COVERAGE_NOTES: SnapshotNiptCoverageNotes = {
     'CFDNA1: the WisecondorX coverage holds log2 ratios, not read depth; it is not read as depth.',
   ],
 };
+
+// The drift check's entries and a sequencing-QC metric outside its cut-offs, as a record holds them.
+
+/** A small-variant classification's drift entry, as the drift check lists it. */
+export const driftEntry = (
+  item: Pick<SnapshotClassificationDrift, 'variant_id' | 'status'> & Partial<SnapshotClassificationDrift>,
+): SnapshotClassificationDrift => ({
+  acmg_class: null,
+  classified_by: null,
+  classified_at: null,
+  annotation_version_from: null,
+  annotation_version_to: null,
+  clinvar_coga_from: null,
+  clinvar_coga_to: null,
+  changed: [],
+  evidence_from: null,
+  evidence_to: null,
+  ...item,
+});
+
+export const structuralEvidence = (evidence: Partial<SnapshotStructuralEvidence>): SnapshotStructuralEvidence => ({
+  source: null,
+  sv_type: 'DEL',
+  chrom: '18',
+  start: 55000000,
+  end: 55400000,
+  sv_len: null,
+  remote_chrom: null,
+  remote_start: null,
+  gene_symbols: [],
+  gene_count: 0,
+  pli: null,
+  inheritance: null,
+  annotation_hash: 'h',
+  ...evidence,
+});
+
+export const structuralDriftEntry = (
+  item: Pick<SnapshotStructuralClassificationDrift, 'variant_id' | 'status'> & Partial<SnapshotStructuralClassificationDrift>,
+): SnapshotStructuralClassificationDrift => ({
+  classification: null,
+  cnv_class: null,
+  classified_by: null,
+  classified_at: null,
+  changed: [],
+  evidence_from: null,
+  evidence_to: null,
+  ...item,
+});
+
+export const SIGNED_COVERAGE_METRIC = {
+  metric_key: 'mean_coverage',
+  label: 'Mean coverage',
+  unit: '×',
+  direction: 'lower_is_worse',
+  value: 18,
+  warn_value: 20,
+  error_value: 10,
+  verdict: 'warn',
+  warn_profile_key: 'default',
+  error_profile_key: 'default',
+} satisfies SnapshotQcMetric;

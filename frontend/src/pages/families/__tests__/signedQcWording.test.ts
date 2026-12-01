@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+
+import { SIGNED_COVERAGE_METRIC } from '../../../test/signedAnalysisFixture';
+import { describeBreachedMetric, describeSignedQcMetric } from '../signedQcWording';
+
+// A sequencing-QC metric as the signed view words it: outside its cut-offs with its value and
+// limits, as the members table's QC chip writes them; any other as its value.
+describe('the QC metrics as worded', () => {
+  it('names a metric outside its cut-offs with its value and limits', () => {
+    expect(describeBreachedMetric(SIGNED_COVERAGE_METRIC)).toBe('Mean coverage 18 × (Warning; warning 20 ×, fail 10 ×)');
+  });
+
+  // The signed version writes the value as the members table's QC chip does ("18.6x"), not
+  // as measured ("18.57 x").
+  it('writes the value and its limits as the QC chip writes them', () => {
+    const metric = { ...SIGNED_COVERAGE_METRIC, metric_key: 'mean_depth', label: 'Mean depth', unit: 'x' };
+    expect(describeBreachedMetric({ ...metric, value: 18.57 })).toBe('Mean depth 18.6x (Warning; warning 20x, fail 10x)');
+    // Rounded onto its limit it would not read as the breach it is: 19.96 is not "20.0x".
+    expect(describeBreachedMetric({ ...metric, value: 19.96 })).toBe('Mean depth 19.96x (Warning; warning 20x, fail 10x)');
+    expect(
+      describeBreachedMetric({
+        metric_key: 'pgt.allele_dropout_rate',
+        label: 'Allele drop-out (ADO)',
+        value: 32.14,
+        unit: '%',
+        verdict: 'fail',
+        warn_value: 20,
+        error_value: 30,
+        direction: 'higher_is_worse',
+        warn_profile_key: 'pgt',
+        error_profile_key: 'pgt',
+      }),
+    ).toBe('Allele drop-out (ADO) 32.1% (Fail; warning 20%, fail 30%)');
+    // A value without a cut-off: shown as frozen, not judged.
+    expect(
+      describeSignedQcMetric({
+        ...metric,
+        label: 'Allele drop-out (ADO)',
+        unit: '%',
+        value: 17.46,
+        warn_value: null,
+        error_value: null,
+        verdict: 'skip',
+      }),
+    ).toBe('Allele drop-out (ADO) 17.5%');
+  });
+});

@@ -31,10 +31,9 @@ import {
 import {
   FINDING_DRIFT_WORDS,
   FINDING_NOUN,
-  describeSignedDrift,
-  describeSignedStructuralDrift,
   describeUnreviewedFinding,
 } from './signedReportRecord';
+import { describeSignedDrift, describeSignedStructuralDrift } from './signedDriftWording';
 
 /** What a page that signs a family out holds of the sign-out (`useReportSignOut`). */
 export interface ReportSignOut {
