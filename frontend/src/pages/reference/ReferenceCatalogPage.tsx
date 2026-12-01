@@ -9,6 +9,7 @@ import { getErrorMessage } from '../../lib/errorMessage';
 import { apiPath } from '../../lib/apiPath';
 import QueryFailure from '../../components/QueryFailure';
 import ClinvarReleasesPanel from './ClinvarReleasesPanel';
+import GenePenetrancePanel from './GenePenetrancePanel';
 import { formatDate, formatDateTime } from '../../lib/format';
 import type {
   AssemblyOut,
@@ -900,6 +901,8 @@ const ReferenceCatalogPage: React.FC = () => {
         </section>
 
         {userIsAdmin ? <ClinvarReleasesPanel /> : null}
+
+        {userIsAdmin ? <GenePenetrancePanel /> : null}
 
         <section className="space-y-4">
           {activeModal === 'add' && (

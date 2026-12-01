@@ -140,6 +140,8 @@ erDiagram
     assemblies ||--o{ dgv_load_jobs : "assembly_id (cascade)"
     assemblies ||--o{ clinvar_load_jobs : "assembly_id (cascade)"
     assemblies ||--o{ reference_dataset_imports : "assembly_id (cascade)"
+    gene_penetrance_lists ||--o{ gene_penetrance_genes : "list_id"
+    gene_penetrance_lists |o--o{ gene_penetrance_load_jobs : "list_id"
 
     genes {
         uuid id PK
@@ -203,6 +205,23 @@ erDiagram
         uuid assembly_id FK
         text dataset_type
         text source_version
+    }
+    gene_penetrance_lists {
+        uuid id PK
+        date hpo_release
+        text content_sha256
+        int genes
+    }
+    gene_penetrance_genes {
+        uuid list_id PK, FK
+        text gene_symbol PK
+        jsonb hpo_diseases
+        jsonb panelapp_panels
+    }
+    gene_penetrance_load_jobs {
+        uuid id PK
+        uuid list_id FK
+        text status "queued, running, completed, unchanged, refused or failed"
     }
 ```
 
@@ -308,6 +327,9 @@ erDiagram
 | `dgv_variants` | Database of Genomic Variants entries per assembly, with a gain, loss, mixed or other class |
 | `dgv_load_jobs` | loads of the pinned DGV release for an assembly (`DGV_PINNED_RELEASES`), asked for on the Reference page or queued by a start or an assembly import: release, source URL, status (`queued`, `running`, `completed` or `failed`), the download's progress (`bytes_read` of `bytes_total`), rows inserted and the error. As for `clinical_cnv_kb_jobs`: at most one job queued or running (`idx_dgv_load_jobs_one_active`), `worker_id` and `heartbeat_at` mark its worker and a job silent for ten minutes is closed as failed, and an administrator's load (`requested_by_id`) runs and commits only while that account is an active administrator. A load a start queues is `startup-bootstrap`'s, no account's. A load commits nothing unless the whole file is the pinned one ([data-import.md](data-import.md#dgv)) |
 | `clinvar_load_jobs` | loads of ClinVar's newest weekly VCF for an assembly into the ClickHouse table `SNV_INDEL/clinvar` (below), asked for on the Reference page or queued by a start, an assembly import or the daily check (`clinvar-weekly`): the release and file the job found NCBI's newest (`release`, `source_url`), NCBI's MD5 of it (`source_md5`) and the SHA-256 CoGA computed (`source_sha256`), status (`queued`, `running`, `completed`, `unchanged` when NCBI's newest release was current already, `refused` when the load's checks refused the file, or `failed` when the load could not be completed), when the mail about a release the daily check's load refused went out to the administrators (`mailed_at`), the download's progress (`bytes_read` of `bytes_total`), the records read and stored, those skipped by their reason (`records_skipped`) and the error. As for `dgv_load_jobs`: at most one job queued or running (`idx_clinvar_load_jobs_one_active`), a worker with a heartbeat, a job silent for ten minutes closed as failed, and an administrator's load run and released only while that account is an active administrator. A release is released, that is recorded in `reference_dataset_imports` and made current, only once it is stored and checked whole ([data-import.md](data-import.md#clinvar)) |
+| `gene_penetrance_lists` | **append-only**: each list of genes known for incomplete penetrance a load stored (the owner's decisions of 2026-12-01): the genes of the diseases HPO annotates with Incomplete penetrance (HP:0003829) and the genes a PanelApp (Genomics England) panel rates green with penetrance Incomplete. It keeps who loaded it (`loaded_by`), HPO's release read (`hpo_release`), the annotation file's own version (`hpo_annotation_version`) and both HPO files' SHA-256, when PanelApp was read and how many gene entries (`panelapp_entries`), the genes each source named (`hpo_genes`, `panelapp_genes`) and in all (`genes`), and the SHA-256 of its genes as stored (`content_sha256`). The newest list is the current one; a load stores a list only when its genes differ from the current list's ([data-import.md](data-import.md#genes-with-incomplete-penetrance)) |
+| `gene_penetrance_genes` | **append-only**: the genes of a list, by HGNC symbol in upper case, with the HGNC ID PanelApp gives (`hgnc_id`), each HPO disease with incomplete penetrance linked to the gene with its association type (`hpo_diseases`: `id`, `name`, `association`) and each PanelApp panel rating it green and Incomplete at the version read (`panelapp_panels`: `id`, `name`, `version`) |
+| `gene_penetrance_load_jobs` | loads of the gene penetrance list, asked for on the Reference page or queued by the daily check (`gene-penetrance-weekly`) when no load has ended completed or unchanged in seven days: HPO's release read (`hpo_release`), the PanelApp read's progress (`panelapp_entries_read` of `panelapp_entries_total`), status (`queued`, `running`, `completed` with the list stored, `unchanged` with the current list when the genes were its genes, `refused` when the load's checks refused what a source served, or `failed` when it could not be completed), the list (`list_id`) and the error. As for `dgv_load_jobs`: at most one job queued or running (`idx_gene_penetrance_load_jobs_one_active`), a worker with a heartbeat and a job silent for ten minutes closed as failed. The load reads public sources only, so an administrator's load runs as the check's does |
 | `segmental_duplications` | segmental duplications and low-copy repeats per assembly |
 | `gene_panels`, `gene_panel_genes` | panels and their gene lists. An external panel's `source` and `external_id` (the PanelApp panel's id; `mendeliome` for the Mendeliome) say where it comes from, and `external_selection` which part of it the panel holds: for a PanelApp panel, the confidence levels it was imported with, lowest first (`3` green only, `2,3` green and amber, `1,2,3` green, amber and red). Each choice of levels of one PanelApp panel is a panel of its own, with its own name, versions and genes: `idx_gene_panels_source_external_selection` holds one panel per source, external id and selection (NULL equal to NULL, so there is one Mendeliome). A panel names each gene (`gene`) by its HGNC symbol or by its Ensembl gene ID (`ENSG` and eleven digits, without a version): a gene added by hand as typed, a PanelApp gene by the ID PanelApp gives it, a Mendeliome gene by its symbol. For an ID, `symbol` holds the HGNC symbol the gene reference gives that gene (that of its first loaded assembly, GRCh38 before T2T before GRCh37), or the source panel's for an ID no loaded assembly knows; a CHECK keeps `symbol` NULL for any other gene. A symbol that names the gene of one of the panel's IDs is that gene, kept once, by its ID |
 | `gene_panel_regions` | a panel's coordinates, one row per gene (or PanelApp region) per assembly (below) |
@@ -1020,7 +1042,9 @@ Triggers in this file refuse UPDATE and DELETE on the eight append-only tables
 `import_delivery_revisions`; the last three are made in `03_assay.sql`). On the tables that name a user or a family, the one change they allow
 is the `ON DELETE SET NULL` unlink when that user or family is deleted; the rows keep a copy of
 the actor and the family identifier. The file's three ancestry PCA tables are append-only too
-([Exploratory ancestry PCA](#exploratory-ancestry-pca)).
+([Exploratory ancestry PCA](#exploratory-ancestry-pca)), and so are the gene penetrance lists
+of `02_reference.sql` (`gene_penetrance_lists` and `gene_penetrance_genes`), which allow no
+change at all.
 
 **The structure versions' chain.** Each `family_structure_versions` row carries a
 `row_hash` over its content (its id, time, family identifier, version, structure hash, snapshot
@@ -1062,8 +1086,8 @@ clinical audit trail.
 ### 05_grants.sql: the runtime role
 
 Creates the restricted role `coga_app` and grants it normal access to every table, except:
-UPDATE, DELETE and TRUNCATE on the eight append-only tables and the three append-only ancestry
-PCA tables, and anything but SELECT on the ledger `alembic_version` and on `schema_baselines`. How and when the
+UPDATE, DELETE and TRUNCATE on the eight append-only tables, the three append-only ancestry
+PCA tables and the two gene penetrance list tables, and anything but SELECT on the ledger `alembic_version` and on `schema_baselines`. How and when the
 application switches to it is in [db-runtime-role-runbook.md](db-runtime-role-runbook.md).
 
 ## Schema Migrations

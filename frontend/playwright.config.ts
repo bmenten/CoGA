@@ -56,7 +56,8 @@ export default defineConfig({
   webServer: [
     {
       // Backend reads Postgres/ClickHouse creds from .env; we override APP_ENV +
-      // the bootstrap flags so startup stays light (no reference/HPO/gene loads).
+      // the bootstrap flags so startup stays light (no reference/HPO/gene loads), and the
+      // weekly gene penetrance load, which would read HPO and PanelApp ten minutes in.
       command: `${PY} -m uvicorn backend.app.main:app --host 127.0.0.1 --port ${BACKEND_PORT}`,
       cwd: '..',
       url: `${BACKEND}/api/health`,
@@ -68,6 +69,7 @@ export default defineConfig({
         REFERENCE_BOOTSTRAP_ENABLED: 'false',
         HPO_BOOTSTRAP_ON_STARTUP: 'false',
         GENE_REFERENCE_BOOTSTRAP_ON_STARTUP: 'false',
+        GENE_PENETRANCE_WEEKLY_LOAD: 'false',
       },
     },
     frontendServer,

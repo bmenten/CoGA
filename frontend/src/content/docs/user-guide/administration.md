@@ -16,7 +16,11 @@ page is an administrator's alone.
   for a release newer than the current one itself each day (`CLINVAR_WEEKLY_LOAD`, on by default); a
   release its checks refuse is mailed to every active administrator once, and is not loaded again by
   the check, while a load that could not be completed (NCBI not answering, a restart) is tried again
-  the next day. Adding GRCh37 or GRCh38 starts the
+  the next day. Under **Genes with incomplete penetrance**, the current list of genes HPO and PanelApp
+  name for incomplete penetrance, with its genes and what each source said: CoGA loads it once a week
+  (`GENE_PENETRANCE_WEEKLY_LOAD`, on by default) and **Load now** loads it at once. A load stores a new
+  list only when its genes differ from the current list's; one its checks refuse, or that could not be
+  completed, keeps the current list and is tried again the next day. Adding GRCh37 or GRCh38 starts the
   clinical-CNV build, the DGV load and the ClinVar load for it. CoGA holds one
   assembly per name: importing one it holds updates it in place (tick *Replace existing cytobands and
   genes* while it holds them), and **Add assembly** refuses a name that exists.

@@ -50,6 +50,7 @@ alone.
 | Monarch associations | For a database without Monarch data: Monarch's newest release, as **Admin → Monarch data** loads it (the gene–disease and disease–phenotype files of `monarch-kg/latest`, both tables in one transaction, refused when the release cannot be read). A failure is logged and the start goes on; the next start or the admin page tries again. No Mendeliome panel is built (a panel is created by an account): build it on the Gene panels page | `REFERENCE_BOOTSTRAP_MONARCH` |
 | DGV | For a GRCh37 or GRCh38 assembly without DGV rows: the load of the pinned DGV release, queued in the background, from dgv.tcag.ca, committed only if the whole file matches its SHA-256 ([DGV](#dgv)) | `REFERENCE_BOOTSTRAP_DGV`, `DGV_LOAD_TIMEOUT_SECONDS` |
 | ClinVar | For a GRCh37 or GRCh38 assembly without a ClinVar release: the load of ClinVar's newest weekly VCF, queued in the background once ClickHouse is ready, from NCBI, released only if its MD5, its release and its assembly check out and every record is stored ([ClinVar](#clinvar)); with `CLINVAR_WEEKLY_LOAD`, a daily check for a newer release | `REFERENCE_BOOTSTRAP_CLINVAR`, `CLINVAR_WEEKLY_LOAD`, `CLINVAR_SOURCE_URL`, `CLINVAR_LOAD_TIMEOUT_SECONDS` |
+| Genes with incomplete penetrance | With `GENE_PENETRANCE_WEEKLY_LOAD`, the check ten minutes after a start loads the list from HPO's newest release and PanelApp when no load has completed in seven days, a new instance's first list included ([Genes with incomplete penetrance](#genes-with-incomplete-penetrance)) | `GENE_PENETRANCE_WEEKLY_LOAD` |
 | HPO ontology | HPO's newest release, read from HPO's latest GitHub release and downloaded over HTTPS from the release's versioned PURL; imported only if the file states that release, its SHA-256 kept on the terms. Backup, when HPO cannot be reached, the file is refused or the download is off: `data/ref-data/hpo/hp.obo`, imported only if its SHA-256 is the vendored file's. Another file in place (another release, say) is refused and logged (the file, both digests, the fix), and nothing is imported or downloaded instead. With no file in place, the vendored release is downloaded from its versioned URL, under the same check. The backup's URL and SHA-256 are fixed in code ([how a start loads HPO](../data/ref-data/hpo/README.md#how-a-start-loads-hpo)) | `HPO_BOOTSTRAP_ON_STARTUP`, `HPO_DOWNLOAD_LATEST_ON_STARTUP`, `HPO_ONTOLOGY_PATH` |
 | TRGT repeat catalogue | The built-in loci (`repeat_expansion_catalog.py`) and the shipped STRchive release, `data/ref-data/STRchive-loci.json`, both refreshed on every start; any other STRchive file stops the start ([The STRchive release](#the-strchive-release)). A built-in locus carries its STRchive row's thresholds, so a call classifies the same whether its TRID is the gene name or STRchive's locus ID (for ARX and HOXA13 the call's region picks the locus). Not assessed (`not_assessed`), never normal: a call whose TRID no row names, or whose row states no intermediate, premutation or pathogenic threshold (STRchive's MUC1, CEL, POLG and VWA1), except a count inside the benign range such a row states (POLG: exactly 10; VWA1: exactly 2; MUC1 and CEL state none). In a row without a grey zone of its own (27 of STRchive's 82 loci, ABCD3 and PRTS_ARX among them), a count between the benign range and the pathogenic threshold is grey zone (`intermediate`; the owner's decision of 2026-10-27). The repeat page and the genome tracks classify imported calls against the current catalogue | `TRGT_STRCHIVE_LOCI_PATH` |
 | First gene reference sync | Queued in the background, as no account, when no gene has been synced yet, with or without the dbNSFP gene file; its other sources (HGNC, ClinGen, GenCC, ClinVar) are each one's current export. Without the file every gene costs one NCBI request (the sync takes hours) and dbNSFP's fields stay empty. A start also queues it once the file is in place while no cached gene was synced with it; after that a sync is the administrator's | `GENE_REFERENCE_BOOTSTRAP_ON_STARTUP`, `GENE_REFERENCE_DBNSFP_GENE_PATH` |
@@ -361,6 +362,53 @@ ClinVar release CoGA does not keep is recorded *not compared*, with its release,
 none says so. A comparison that fails is recorded as not compared, by the error's kind; it never
 fails the import. Its read of Postgres runs in a savepoint of the import's transaction, so one that
 fails leaves that transaction usable for the import's next statement.
+
+### Genes with incomplete penetrance
+
+CoGA keeps a list of the genes known for incomplete penetrance (the owner's decisions of
+2026-12-01), from two sources:
+
+- **HPO**: every gene HPO's `genes_to_disease.txt` links to a disease that `phenotype.hpoa`
+  annotates with *Incomplete penetrance* (HP:0003829), whatever the association type: Mendelian,
+  polygenic (as it links a susceptibility gene such as BRCA2) or unknown. Both files are the assets
+  of HPO's newest release on GitHub, which do not change once published.
+- **PanelApp** (Genomics England): every gene a panel rates green (confidence 3) with penetrance
+  *Incomplete*.
+
+Neither source is complete: HPO's release of 2026-09-01 names 152 genes and PanelApp about 100,
+and PanelApp rates many genes *Complete* that are not. A gene on neither is not known to be fully
+penetrant.
+
+A load (`services/gene_penetrance_jobs.py`, a row of `gene_penetrance_load_jobs`):
+
+- looks up HPO's newest release and downloads both files over HTTPS. It refuses them unless the
+  annotation file names that release as the ontology it annotates (`#hpo-version`) and states its
+  own version (`#version`), and both files have the columns it reads. It computes each file's
+  SHA-256;
+- reads every PanelApp gene entry over HTTPS, 100 to a page, at most a page a second (PanelApp
+  answers about 100 requests a minute), so the read takes about ten minutes. When PanelApp says to
+  wait (429 or 503), it waits as long as PanelApp asks, at most two minutes, and asks again, at most
+  five times for one page. It refuses the read when the entries read are not as many as PanelApp
+  counts (a panel changed during the read) or a page is not PanelApp's list;
+- refuses a source that names no gene, or fewer than half the genes it named in the current list
+  (as when its format changed);
+- stores the genes, each with the diseases and panels that named it, as a new list, the current one
+  from then on, when they differ from the current list's (the SHA-256 of the genes as stored, panel
+  versions included). Otherwise it ends *unchanged* and stores nothing.
+
+The new list, the job's end and the comparison with the current list are one transaction: a load
+that is refused, fails, is stopped or loses its worker stores nothing, and the current list stays.
+Each list is kept as it was stored (append-only;
+[database.md](database.md#02_referencesql-reference-and-annotation-data)).
+
+**The weekly load**, with `GENE_PENETRANCE_WEEKLY_LOAD`, on by default (the owner's decision;
+`false` leaves the load to an administrator). Ten minutes after a start and then once a day, a check
+loads the list as `gene-penetrance-weekly` when no load has ended *completed* or *unchanged* in the
+past seven days. A new instance so has its first list minutes after its start, and a load that was
+refused or failed is tried again the next day; no mail goes out. While another load runs, the check
+waits for the next day. On the Reference page, **Genes with incomplete penetrance** (administrators)
+shows the current list with what it read of each source and its genes, a running load's progress,
+and the newest load when it was refused or failed, with its reason; **Load now** starts a load.
 
 ### Updating the HPO ontology
 

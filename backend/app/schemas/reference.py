@@ -225,6 +225,80 @@ class ClinvarLoadRequest(BaseModel):
     assembly: str = Field(min_length=1, max_length=64)
 
 
+class GenePenetranceLoadJobOut(ApiDocumentModel):
+    """A load of the gene penetrance list (gene_penetrance_load_jobs)."""
+
+    # completed: the load stored a new list; unchanged: the genes read were the current list's,
+    # and nothing was stored; refused: the load's checks refused what a source served; failed:
+    # the load could not be completed. Neither of the last two stored anything.
+    status: Literal["queued", "running", "completed", "unchanged", "refused", "failed"]
+    requested_by: str
+    requested_at: datetime
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    # HPO's newest release, which the load read, once it has looked it up.
+    hpo_release: Optional[date] = None
+    # The PanelApp read's progress: gene entries read of those PanelApp counts.
+    panelapp_entries_read: int = 0
+    panelapp_entries_total: Optional[int] = None
+    # The list the load stored (completed) or found the genes to be (unchanged).
+    list_id: Optional[str] = None
+    error: Optional[str] = None
+
+
+class GenePenetranceHpoDiseaseOut(BaseModel):
+    """A disease HPO annotates with incomplete penetrance (HP:0003829), and how HPO's
+    genes_to_disease links it to the gene (MENDELIAN, POLYGENIC or UNKNOWN)."""
+
+    id: str
+    name: str
+    association: str
+
+
+class GenePenetrancePanelOut(BaseModel):
+    """A PanelApp panel that rates the gene green with penetrance Incomplete."""
+
+    id: int
+    name: str
+    version: str
+
+
+class GenePenetranceGeneOut(BaseModel):
+    gene_symbol: str
+    hgnc_id: Optional[str] = None
+    hpo_diseases: List[GenePenetranceHpoDiseaseOut] = Field(default_factory=list)
+    panelapp_panels: List[GenePenetrancePanelOut] = Field(default_factory=list)
+
+
+class GenePenetranceListOut(BaseModel):
+    """A list of genes known for incomplete penetrance, as a load stored it
+    (gene_penetrance_lists): what it read of HPO and PanelApp, and its genes."""
+
+    id: str
+    loaded_at: datetime
+    loaded_by: str
+    hpo_release: date
+    # The annotation file's own version (its #version line).
+    hpo_annotation_version: str
+    hpo_phenotype_sha256: str
+    hpo_genes_to_disease_sha256: str
+    panelapp_read_at: datetime
+    panelapp_entries: int
+    content_sha256: str
+    hpo_genes: int
+    panelapp_genes: int
+    genes: List[GenePenetranceGeneOut] = Field(default_factory=list)
+
+
+class GenePenetranceStatusOut(BaseModel):
+    # Whether the daily check loads the list itself once a week (GENE_PENETRANCE_WEEKLY_LOAD).
+    weekly_load: bool
+    active_job: Optional[GenePenetranceLoadJobOut] = None
+    recent_jobs: List[GenePenetranceLoadJobOut] = Field(default_factory=list)
+    # The newest list, which is the current one; None before the first load.
+    current: Optional[GenePenetranceListOut] = None
+
+
 class ReferenceUploadResult(BaseModel):
     assembly_id: str
     assembly_name: str
