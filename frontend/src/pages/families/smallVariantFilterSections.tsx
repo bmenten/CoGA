@@ -33,6 +33,14 @@ const EXCLUDE_QUICK_CLINVAR_VALUES = ['Benign', 'Likely benign'] as const;
 const EXCLUDE_QUICK_CLINVAR_FILTER = EXCLUDE_QUICK_CLINVAR_VALUES.join(', ');
 // Where the ClinVar status and its exclusion read ClinVar: the release CoGA loads itself, never
 // the callset's annotation.
+// ClinVar's qualifiers of a classification, offered to keep the alleles they qualify (never to
+// leave them out: a pathogenic allele with low penetrance would go too). Risk allele is each of
+// ClinVar's established, likely and uncertain risk alleles (the backend's
+// _CLINVAR_FILTER_OPTION_TERMS).
+const CLINVAR_QUALIFIER_OPTIONS = ['Low penetrance', 'Risk allele'] as const;
+const CLINVAR_QUALIFIER_NOTE =
+  'Low penetrance: ClinVar classifies the allele with low penetrance, so a carrier without the disorder ' +
+  'is expected. Risk allele: ClinVar classifies it as an established, likely or uncertain risk allele.';
 const CLINVAR_STATUS_NOTE =
   "ClinVar status is read from the ClinVar release CoGA loads, never from the callset's annotation. " +
   'An allele that release does not hold has no ClinVar status.';
@@ -1351,6 +1359,20 @@ export const PathogenicityFilterSection = ({ form }: { form: FilterSectionForm }
             </label>
           ))}
         </div>
+        <p className="variant-annotation-impact-title">ClinVar qualifier</p>
+        <div className="variant-checkbox-grid variant-checkbox-grid--small">
+          {CLINVAR_QUALIFIER_OPTIONS.map((option) => (
+            <label key={option} className="analysis-checkbox variant-compact-checkbox">
+              <input
+                type="checkbox"
+                checked={selectedClinvarValues.includes(option)}
+                onChange={() => toggleDraftFilterListValue('clinvar', option)}
+              />
+              {option}
+            </label>
+          ))}
+        </div>
+        <p className="table-subtle">{CLINVAR_QUALIFIER_NOTE}</p>
         <p className="table-subtle">{CLINVAR_STATUS_NOTE}</p>
       </div>
     </FilterSection>

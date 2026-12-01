@@ -4,7 +4,9 @@ underscores, a value split on its separators, ClinVar's aggregate ``/`` form inc
 
 The ClinVar options of the filter form keep, or leave out, an allele whose classification in
 the release names that option; *Conflicting classifications* keeps ClinVar's conflict in either
-wording ClinVar uses. The family search, the Variant Explorer and the monogenic NIPT page share
+wording ClinVar uses. The qualifiers *Low penetrance* and *Risk allele* (offered to keep, not to
+leave out) keep an allele ClinVar classifies with low penetrance, whatever it qualifies, and each
+of ClinVar's risk alleles. The family search, the Variant Explorer and the monogenic NIPT page share
 the two conditions (``hasAny`` on the release's ``classification_terms``,
 ``clinvar_release_store.clinvar_allele_condition``); each case reads the condition's terms
 against the stored terms as ``hasAny`` does: one term in common.
@@ -94,3 +96,21 @@ def test_an_excluded_clinvar_option_counts_the_alleles_whose_classification_name
 ) -> None:
     assert _excluded(option, named)
     assert not _excluded(option, other)
+
+
+# The qualifiers the form offers to keep (CLINVAR_QUALIFIER_OPTIONS), a classification that names
+# each, and one that does not.
+_QUALIFIERS = [
+    ("Low penetrance", "Pathogenic,_low_penetrance", "Pathogenic"),
+    ("Low penetrance", "Likely_pathogenic,_low_penetrance", "Likely_pathogenic"),
+    ("Low penetrance", "Pathogenic/Pathogenic,_low_penetrance", "Pathogenic/Likely_pathogenic"),
+    ("Risk allele", "Established_risk_allele", "risk_factor"),
+    ("Risk allele", "Likely_risk_allele", "Uncertain_significance"),
+    ("Risk allele", "Uncertain_risk_allele", "Pathogenic,_low_penetrance"),
+]
+
+
+@pytest.mark.parametrize(("option", "named", "other"), _QUALIFIERS)
+def test_a_clinvar_qualifier_keeps_the_alleles_it_qualifies(option: str, named: str, other: str) -> None:
+    assert _included(option, named)
+    assert not _included(option, other)

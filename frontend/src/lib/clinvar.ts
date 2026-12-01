@@ -58,6 +58,16 @@ export const clinvarLowPenetrance = (clinvar?: string | null): boolean =>
     .some((term) => term.toLowerCase().replace(/[_-]+/g, ' ').trim() === 'low penetrance');
 
 /**
+ * Whether a ClinVar significance is one of ClinVar's risk alleles (Established_risk_allele,
+ * Likely_risk_allele, Uncertain_risk_allele): it raises the risk of a disorder rather than
+ * causing it.
+ */
+export const clinvarRiskAllele = (clinvar?: string | null): boolean =>
+  (clinvar || '')
+    .split(TERM_SEPARATORS)
+    .some((term) => /^(established|likely|uncertain) risk allele$/.test(term.toLowerCase().replace(/[_-]+/g, ' ').trim()));
+
+/**
  * ClinVar named by its release, where a record must say which release a value is of (the signed
  * record, the drift, the reclassifications list): "ClinVar 2026-11-22", or "ClinVar" without one.
  */

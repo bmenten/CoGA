@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import ModalDialog from '../../components/ModalDialog';
+import ClinvarQualifierChips from './ClinvarQualifierChips';
 import api from '../../lib/api';
 import type { GeneProfileOut, GeneTranscriptOut } from '../../lib/apiSchema.generated';
 import { clinvarValueText, formatClinvarStars } from '../../lib/clinvar';
@@ -1004,6 +1005,7 @@ export function SmallVariantCard({
               </span>
             )
           ) : null}
+          <ClinvarQualifierChips clinvar={variant.clinvar} />
           {/* The class the review shows: a class word as its label, not as typed. */}
           {reviewClass.label ? (
             <span className={`variant-card-chip variant-card-chip--${reviewClass.tone}`}>

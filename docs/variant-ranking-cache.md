@@ -423,8 +423,9 @@ alongside its pairs, come from the SQL the inheritance filter itself applies: th
 `_small_inheritance_mode_clauses`), so the ranking and the filter cannot read a mode apart. Only the
 trio de novo, which no search filters by, and the compound-het pairing are worked out in Python.
 In a gene on the current list of genes known for incomplete penetrance (`gene_penetrance_of`, asked
-once for every candidate's gene), dominant with incomplete penetrance weighs as dominant, and the
-priority says the gene is on the list (`incomplete_penetrance_gene`).
+once for every candidate's gene), and for a variant CoGA's ClinVar release classifies with low
+penetrance (`clinvar_low_penetrance`), dominant with incomplete penetrance weighs as dominant, and
+the priority says which (`incomplete_penetrance_gene`, `clinvar_low_penetrance`).
 
 The candidates a ranking reads are the rows the SQL keeps: no filter is applied a second time in
 Python.

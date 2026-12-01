@@ -13,6 +13,7 @@ const priority = (extra: Partial<SmallVariantPriority>): SmallVariantPriority =>
   phenotype_score: null,
   segregation_modes: ['dominant_incomplete_penetrance'],
   incomplete_penetrance_gene: true,
+  clinvar_low_penetrance: false,
   phenotype_gene: null,
   phenotype_matches: [],
   rank: 3,
@@ -20,7 +21,8 @@ const priority = (extra: Partial<SmallVariantPriority>): SmallVariantPriority =>
 });
 
 // The ranking weighs dominant with incomplete penetrance as dominant in a gene on the current gene
-// penetrance list; the breakdown says why the weight is a dominant one.
+// penetrance list, or for a variant ClinVar classifies with low penetrance; the breakdown says why
+// the weight is a dominant one.
 describe('VariantPriorityBlock', () => {
   const WEIGHED = /Weighed as dominant: the gene is known for incomplete penetrance/;
 
@@ -29,6 +31,24 @@ describe('VariantPriorityBlock', () => {
 
     expect(screen.getByText('Inheritance: dominant, incomplete penetrance')).toBeInTheDocument();
     expect(screen.getByText(WEIGHED)).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'ClinVar low penetrance',
+      { incomplete_penetrance_gene: false, clinvar_low_penetrance: true },
+      'Weighed as dominant: ClinVar classifies the variant with low penetrance, so an unaffected carrier is expected.',
+    ],
+    [
+      'both',
+      { clinvar_low_penetrance: true },
+      'Weighed as dominant: the gene is known for incomplete penetrance and ClinVar classifies the variant with ' +
+        'low penetrance, so an unaffected carrier is expected.',
+    ],
+  ])('says why for %s', (_what, extra, said) => {
+    render(<VariantPriorityBlock priority={priority(extra)} />);
+
+    expect(screen.getByText(said)).toBeInTheDocument();
   });
 
   it.each([
