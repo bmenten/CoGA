@@ -25,12 +25,13 @@ called intergenic.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, Sequence
+from typing import Sequence
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import SvGeneOverlapBase
+from ..schemas.variants import SvGeneLocationKind
 from .clickhouse_variant_records import StructuralVariantRecord
 from .data_scope import normalize_chromosome
 from .family_variant_filters import is_translocation_sv_type
@@ -59,11 +60,11 @@ class Transcript:
 
 
 @dataclass(frozen=True, slots=True)
-class GeneLocation:
+class SvGeneLocation:
     """Where an SV lies against the genes, its genes in genomic order; the SV page serves it
     with them ranked (``sv_gene_ranking``)."""
 
-    location: Literal["exonic", "intronic", "intergenic"]
+    location: SvGeneLocationKind
     genes: list[SvGeneOverlapBase] = field(default_factory=list)
 
 
@@ -146,7 +147,7 @@ def gene_overlap_text(gene: SvGeneOverlapBase) -> str:
     return f"{gene.gene} {noun}{plural} {_number_runs(numbers)} of {total} ({transcript})"
 
 
-def gene_location(loci: Sequence[Locus], transcripts: Sequence[Transcript]) -> GeneLocation:
+def gene_location(loci: Sequence[Locus], transcripts: Sequence[Transcript]) -> SvGeneLocation:
     """Where an SV read at ``loci`` lies against ``transcripts``, one per gene it overlaps:
     the genes on the SV's own chromosome first (a breakend's mate's after them), in genomic
     order."""
@@ -159,10 +160,10 @@ def gene_location(loci: Sequence[Locus], transcripts: Sequence[Transcript]) -> G
         if (overlap := transcript_overlap(transcript, loci)) is not None
     ]
     if any(gene.exons for gene in genes):
-        return GeneLocation(location="exonic", genes=genes)
+        return SvGeneLocation(location="exonic", genes=genes)
     if genes:
-        return GeneLocation(location="intronic", genes=genes)
-    return GeneLocation(location="intergenic")
+        return SvGeneLocation(location="intronic", genes=genes)
+    return SvGeneLocation(location="intergenic")
 
 
 # Each locus's genes, one transcript per gene by the order the module states. A transcript
@@ -223,7 +224,7 @@ async def fetch_sv_gene_locations(
     *,
     assembly_id: str | None,
     records: Sequence[StructuralVariantRecord],
-) -> dict[str, GeneLocation]:
+) -> dict[str, SvGeneLocation]:
     """Each record's location, keyed by its variant id; empty when the assembly holds no
     transcripts."""
     if not assembly_id or not records:

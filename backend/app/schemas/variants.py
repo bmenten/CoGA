@@ -242,12 +242,15 @@ class SvGeneOverlapOut(SvGeneOverlapBase):
     acmg_secondary_finding: GeneAcmgSecondaryFindingOut
 
 
-class SvGeneLocationOut(BaseModel):
-    """Where a structural variant lies against the genes of its assembly: over exons of one
-    of them (``exonic``), only in introns (``intronic``), or outside every gene
-    (``intergenic``)."""
+# Where a structural variant lies against the genes of its assembly: over exons of one of them
+# (``exonic``), only in introns (``intronic``), or outside every gene (``intergenic``).
+SvGeneLocationKind = Literal["exonic", "intronic", "intergenic"]
 
-    location: Literal["exonic", "intronic", "intergenic"]
+
+class SvGeneLocationOut(BaseModel):
+    """Where a structural variant lies against the genes of its assembly (``SvGeneLocationKind``)."""
+
+    location: SvGeneLocationKind
     # The genes it overlaps, ranked for reading (``sv_gene_ranking``); empty when intergenic.
     genes: List[SvGeneOverlapOut] = Field(default_factory=list)
 
@@ -396,9 +399,9 @@ class VariantOut(ApiDocumentModel):
     # Structural variants on the family's SV page and in its export: where the SV lies against
     # the assembly's stored transcripts (`sv_gene_location`), its genes ranked for reading
     # (`sv_gene_ranking`); the first heads its card. `gene` and `gene_symbols` stay its
-    # annotation's, which the table, the export, the CNV classification, the report and the
-    # signed record read. None for a small variant, on a track, and on an assembly that holds no
-    # transcripts, where no SV can be called intergenic.
+    # annotation's, which the table, the export, the CNV classification and the report read; the
+    # signed record freezes both. None for a small variant, on a track, and on an assembly that
+    # holds no transcripts, where no SV can be called intergenic.
     gene_location: Optional[SvGeneLocationOut] = None
     review: Optional[SmallVariantReviewOut] = None
     internal_cohort: Optional[VariantInternalCohortOut] = None

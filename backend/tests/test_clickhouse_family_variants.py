@@ -58,7 +58,7 @@ from backend.app.schemas import (
     VariantPriorityOut,
 )
 from backend.app.services import sv_gene_ranking
-from backend.app.services.sv_gene_location import GeneLocation
+from backend.app.services.sv_gene_location import SvGeneLocation
 import backend.app.services.clickhouse_family_variants as _cfv
 from backend.app.services.genotypes import genotype_vocabulary
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
@@ -1037,7 +1037,7 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
 
     async def locations(*_args, **_kwargs):
         return {
-            "sv1": GeneLocation(
+            "sv1": SvGeneLocation(
                 location="exonic",
                 genes=[
                     SvGeneOverlapBase(

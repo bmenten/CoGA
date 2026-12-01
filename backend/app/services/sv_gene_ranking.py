@@ -18,12 +18,14 @@ this order. A gene ranks by, in this order (the owner's decisions of 1 December 
 4. gnomAD's pLI, highest first; a gene without one after every gene with one.
 5. Genomic order.
 
-The ranking orders what is read first and nothing else. The SV's own ``gene`` and
-``gene_symbols`` stay its annotation's: the table's and the CSV's Gene, the CNV classification's
-suggestions, the report, the signed record and the frozen evidence read those, and no score or
-filter reads the ranking. The facts are the gene reference's, as the variant cards read them
-(``list_gene_disease_links``), and the pLI the family's assembly's gene profile's
-(``fetch_gene_constraint_metrics``), as on a small variant's card.
+The ranking orders what is read first, and the signed record freezes that order; no score,
+filter or classification reads it. The SV's own ``gene`` and ``gene_symbols`` stay its
+annotation's: the table's and the CSV's Gene, the CNV classification's suggestions, the report and
+the frozen evidence read those. The signed record freezes both: the genes the annotation names,
+and the genes the SV overlaps in this order (``signed_record_sections``). The facts are the gene
+reference's, as the variant cards read them (``list_gene_disease_links``), and the pLI the
+family's assembly's gene profile's (``fetch_gene_constraint_metrics``), as on a small variant's
+card.
 """
 
 from __future__ import annotations
@@ -45,7 +47,7 @@ from ..schemas.variants import SvDiseaseReading, SvRankedDosage
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
 from .gene_metadata_service import list_gene_disease_links
 from .sv_copy_change import CopyChange
-from .sv_gene_location import GeneLocation
+from .sv_gene_location import SvGeneLocation
 
 # The ClinGen dosage scores that rank a gene; 0, 30 and 40 rank as no score.
 _RANKED_DOSAGE_SCORES = frozenset({1, 2, 3})
@@ -166,7 +168,7 @@ def rank_sv_genes(genes: Sequence[SvGeneOverlapOut]) -> list[SvGeneOverlapOut]:
 
 
 def ranked_location(
-    location: GeneLocation,
+    location: SvGeneLocation,
     references: Mapping[str, GeneReference],
     copy_change: CopyChange | None,
 ) -> SvGeneLocationOut:

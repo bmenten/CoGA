@@ -76,6 +76,8 @@ import type {
   SnapshotStructuralClassificationDrift,
   SnapshotStructuralDrift,
   SnapshotStructuralVariantDescription,
+  SnapshotSvGeneLocation,
+  SnapshotSvGeneOverlap,
   SnapshotUnreviewedFinding,
   SnapshotVariantDescriptions,
   Unavailable,
@@ -114,6 +116,7 @@ import {
 import { DIAGNOSTIC_FLAG_LABELS } from './NiptDiagnosticCandidates';
 import { formatAlleleFrequency, scoreBesideClass } from './reportNarrative';
 import { formatCompoundHetPhaseStatus, formatLocus } from './smallVariantResultUtils';
+import { svGeneLocationLabel, svGeneOverlapText, svGeneTranscriptText } from './svGeneLocation';
 import { sourceBase } from '../../lib/pregnancySources';
 
 // --- The sections of the record ---------------------------------------------------------
@@ -869,7 +872,7 @@ const SV_TYPE_WORDS: Record<string, string> = {
   CNV: 'Copy-number variant',
 };
 
-/** A structural variant as reviewed: "Deletion (copy loss), 1:7,000-12,000, 5,000 bp, genes BRCA2". */
+/** A structural variant as reviewed: "Deletion (copy loss), 1:7,000-12,000, 5,000 bp, 13q13.1, caller needlr". */
 export const describeStructuralVariantDescription = (
   description: SnapshotStructuralVariantDescription,
 ): string => {
@@ -884,12 +887,40 @@ export const describeStructuralVariantDescription = (
     `${description.chrom}:${description.start.toLocaleString()}-${description.end.toLocaleString()}`,
     mate,
     description.length !== null ? `${description.length.toLocaleString()} bp` : null,
-    description.genes.length ? `genes ${description.genes.join(', ')}` : 'no gene',
     description.cytoband,
     description.source ? `caller ${description.source}` : null,
   ]
     .filter((part): part is string => Boolean(part))
     .join(', ');
+};
+
+/** One gene the SV overlaps: "GENE exons 1–4 of 4, whole gene, transcript ENST01 (MANE Select)". */
+const describeSvGeneOverlap = (gene: SnapshotSvGeneOverlap): string =>
+  [`${gene.gene} ${svGeneOverlapText(gene)}`, gene.whole_transcript ? 'whole gene' : null, `transcript ${svGeneTranscriptText(gene)}`]
+    .filter((part): part is string => part !== null)
+    .join(', ');
+
+/** Where the SV lies, worded as its card's chip, and the genes it overlaps in the card's order. */
+const describeSvGeneLocation = (location: SnapshotSvGeneLocation | null): string => {
+  if (location === null) return 'No gene location: the assembly holds no transcripts';
+  const label = svGeneLocationLabel(location);
+  if (!location.genes.length) return label;
+  const genes = location.genes.map(describeSvGeneOverlap).join('; ');
+  return location.genes.length === 1 ? `${label}: ${genes}` : `${label}; as the card ranked them: ${genes}`;
+};
+
+/**
+ * The genes of a structural variant as reviewed: where it lies against the assembly's transcripts
+ * and the genes it overlaps, in the order its card ranked them (the first headed the card); then
+ * the genes its annotation names. "Exonic · 2 exons; as the card ranked them: GENE_A exons 2–3 of
+ * 12, transcript ENST01 (MANE Select); GENE_B intron 1 of 4, transcript ENST02 · the annotation
+ * names GENE_A, GENE_C".
+ */
+export const describeStructuralVariantGenes = (description: SnapshotStructuralVariantDescription): string => {
+  const named = description.annotated_genes.length
+    ? `the annotation names ${description.annotated_genes.join(', ')}`
+    : 'the annotation names no gene';
+  return `${describeSvGeneLocation(description.gene_location)} · ${named}`;
 };
 
 /** A panel version the analysis applied, and the release it was read from. */

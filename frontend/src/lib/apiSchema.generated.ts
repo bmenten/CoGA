@@ -6120,9 +6120,34 @@ export interface SnapshotStructuralVariantDescription {
   length: number | null;
   remote_chrom: string | null;
   remote_start: number | null;
-  genes: string[];
+  annotated_genes: string[];
+  gene_location: SnapshotSvGeneLocation | null;
   cytoband: string | null;
   genotypes: SnapshotStructuralGenotype[];
+}
+
+/**
+ * Where a structural variant lies against the assembly's transcripts, and the genes it
+ * overlaps on them in the order its card ranked them (``sv_gene_ranking``): the first headed the
+ * card; its genes empty when intergenic.
+ */
+export interface SnapshotSvGeneLocation {
+  location: "exonic" | "intronic" | "intergenic";
+  genes: SnapshotSvGeneOverlap[];
+}
+
+/**
+ * One gene a structural variant overlaps by the assembly's transcripts, read on one of its
+ * transcripts, as the SV list served it (``SvGeneOverlapBase``).
+ */
+export interface SnapshotSvGeneOverlap {
+  gene: string;
+  transcript_id: string;
+  mane_select: boolean;
+  exon_count: number;
+  exons: number[];
+  introns: number[];
+  whole_transcript: boolean;
 }
 
 /**
@@ -6245,11 +6270,7 @@ export interface StructuralVariantUploadResult {
   annotation_provenance: Record<string, Record<string, unknown>>;
 }
 
-/**
- * Where a structural variant lies against the genes of its assembly: over exons of one
- * of them (``exonic``), only in introns (``intronic``), or outside every gene
- * (``intergenic``).
- */
+/** Where a structural variant lies against the genes of its assembly (``SvGeneLocationKind``). */
 export interface SvGeneLocationOut {
   location: "exonic" | "intronic" | "intergenic";
   genes: SvGeneOverlapOut[];
