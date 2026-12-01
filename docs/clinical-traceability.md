@@ -1303,7 +1303,8 @@ one never signed out opens on the live report. Both views download the frozen re
 
 `?version=N` is rendered from the snapshot that `GET …/report/sign-outs/{version}` returns, and from
 nothing else (`frontend/src/pages/families/signedReportRecord.ts` reads it;
-`signedVariantDescriptions.ts` words the reported variants' descriptions). It shows:
+`signedVariantDescriptions.ts` words the reported variants' descriptions, `signedNiptWording.ts` a
+NIPT family's NIPT results and `signedPgtWording.ts` the PGT embryo results). It shows:
 
 - the version, signer, time, **report code**, content hash, `verified` and the frozen build, and the
   sentence that says what the record is;
