@@ -6,11 +6,8 @@ its report code). Besides the reported reviews and the checks
 (``report_signout_service.build_report_snapshot``), the record freezes, each as a section
 of its own:
 
-* ``variant_descriptions`` — each reported variant as the analyst reviewed it: gene,
-  transcript, HGVS c. and p., consequence and each sample's genotype for a small variant;
-  type, locus, length, the genes its annotation names, the genes it overlaps by the assembly's
-  transcripts in its card's order, and each sample's genotype and copy number for a structural
-  variant or CNV, one entry per callset or caller that calls it (REQ-TRACE-007);
+* ``variant_descriptions`` — each reported variant as the analyst reviewed it, one entry per
+  callset or caller that calls it (``signed_record_variants``, REQ-TRACE-007);
 * ``gene_panels`` — each gene-panel version the family's searches applied, with the release
   of its source (REQ-CARR-003; ``panel_use_audit``);
 * ``reference_data`` — beside the manifest's modules, the releases of the reference data
@@ -84,7 +81,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Awaitable, Callable, Collection, Iterable, Mapping, Sequence, TypeVar
+from typing import Any, Awaitable, Callable, Collection, Mapping, Sequence, TypeVar
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -94,8 +91,6 @@ from ..schemas import (
     FamilyRepeatExpansionTableOut,
     ParaphaseSampleResultOut,
     RepeatExpansionRowOut,
-    SvGeneLocationOut,
-    VariantOut,
 )
 from ..schemas.pgt import PgtAnalysisOut
 from ..schemas.signed_record import (
@@ -115,12 +110,6 @@ from ..schemas.signed_record import (
     SnapshotIntakeDelivery,
     SnapshotPackageIntake,
     SnapshotReferenceData,
-    SnapshotSmallVariantDescription,
-    SnapshotSmallVariantGenotype,
-    SnapshotStructuralGenotype,
-    SnapshotStructuralVariantDescription,
-    SnapshotSvGeneLocation,
-    SnapshotSvGeneOverlap,
     SnapshotVariantDescriptions,
     Unavailable,
 )
@@ -140,17 +129,11 @@ from ..schemas.signed_record_findings import (
     SnapshotRepeatThresholds,
 )
 from ..schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
-from .clickhouse_family_variants import (
-    MAX_VARIANT_PAGE_SIZE,
-    get_family_small_variants_page,
-    get_family_structural_variants_page,
-)
 from .clinvar_releases import current_clinvar_release
 from .coverage_content import COVERAGE_CONTENT_KEY
 from .coverage_read_depth import COVERAGE_TRACK_TYPE, coverage_track_content
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import family_package_records
-from .family_variant_filters import StructuralVariantQueryFilters
 from .nipt_service import SharedNiptAnalysis
 from .panel_use_audit import applied_gene_panels
 from .pgt_analysis import embryo_has_haplotype_blocks, family_pgt_analysis, is_pgt_family
@@ -163,6 +146,7 @@ from .repeat_count_units import COUNT_UNIT_MARGIN
 from .repeat_expansion_pg import get_family_repeat_expansion_table_response
 from .signed_record_cnipt import cnipt_results, holds_ccnv_output
 from .signed_record_nipt import is_nipt_family, nipt_results
+from .signed_record_variants import described_genes, variant_descriptions
 from .signout_scope import (
     CNIPT_SECTION_ANALYSES,
     NIPT_SECTION_ANALYSES,
@@ -172,9 +156,6 @@ from .signout_scope import (
 )
 
 logger = logging.getLogger(__name__)
-
-# The review tag that puts a variant on the report.
-REPORT_TAG = "report"
 
 T = TypeVar("T")
 
@@ -314,170 +295,6 @@ async def _guarded(
     except Exception:  # a section that cannot be read must not break the sign-out
         logger.warning("A signed-record section could not be read: %s", unavailable, exc_info=True)
         return Unavailable(unavailable=unavailable)
-
-
-# --- Variant descriptions ------------------------------------------------------
-
-
-def _small_description(variant: VariantOut) -> SnapshotSmallVariantDescription:
-    return SnapshotSmallVariantDescription(
-        variant_id=str(variant.id),
-        source=variant.source,
-        chrom=variant.chr,
-        start=variant.start,
-        end=variant.end,
-        ref=variant.ref,
-        alt=variant.alt,
-        gene=variant.gene,
-        gene_id=variant.gene_id,
-        transcript=variant.transcript_id,
-        # VEP's genomic HGVS (its HGVSg), None where the annotation has none.
-        hgvsg=variant.hgvsg,
-        hgvsc=variant.hgvsc,
-        hgvsp=variant.hgvsp,
-        consequence=variant.effect,
-        impact=variant.impact,
-        mane_select=bool(variant.mane_select),
-        canonical=bool(variant.canonical),
-        genotypes=sorted(
-            (
-                SnapshotSmallVariantGenotype(
-                    sample=genotype.sample,
-                    gt=genotype.gt,
-                    dp=genotype.dp,
-                    gq=genotype.gq,
-                    ad=list(genotype.ad) if genotype.ad is not None else None,
-                    af=list(genotype.af) if genotype.af is not None else None,
-                )
-                for genotype in variant.genotypes
-            ),
-            key=lambda genotype: genotype.sample,
-        ),
-    )
-
-
-def _frozen_gene_location(location: SvGeneLocationOut | None) -> SnapshotSvGeneLocation | None:
-    """An SV's location and the genes its card counted and ranked, the first heading it, as the SV
-    list served them."""
-    if location is None:
-        return None
-    return SnapshotSvGeneLocation(
-        location=location.location,
-        genes=[
-            SnapshotSvGeneOverlap(
-                gene=gene.gene,
-                transcript_id=gene.transcript_id,
-                mane_select=gene.mane_select,
-                exon_count=gene.exon_count,
-                exons=list(gene.exons),
-                introns=list(gene.introns),
-                whole_transcript=gene.whole_transcript,
-            )
-            for gene in location.genes
-        ],
-    )
-
-
-def _structural_description(variant: VariantOut) -> SnapshotStructuralVariantDescription:
-    extra = variant.annotation_extra or {}
-    return SnapshotStructuralVariantDescription(
-        variant_id=str(variant.id),
-        source=variant.source,
-        sv_type=variant.type,
-        # Whether it removes or adds a copy of what it spans, as the SV ranking reads it.
-        copy_change=variant.copy_change,
-        chrom=variant.chr,
-        start=variant.start,
-        end=variant.end,
-        length=variant.length,
-        remote_chrom=variant.remote_chr,
-        remote_start=variant.remote_start,
-        annotated_genes=list(variant.gene_symbols or ([variant.gene] if variant.gene else [])),
-        gene_location=_frozen_gene_location(variant.gene_location),
-        cytoband=_text(variant.cytoband or extra.get("cytoband")),
-        genotypes=sorted(
-            (
-                SnapshotStructuralGenotype(
-                    sample=genotype.sample,
-                    gt=genotype.gt,
-                    cn=genotype.cn,
-                    read_support=genotype.read_support,
-                    qual=genotype.qual,
-                    filter=genotype.filter,
-                )
-                for genotype in variant.genotypes
-            ),
-            key=lambda genotype: genotype.sample,
-        ),
-    )
-
-
-def _description_order(
-    entry: SnapshotSmallVariantDescription | SnapshotStructuralVariantDescription,
-) -> tuple[str, str]:
-    return (entry.variant_id, entry.source or "")
-
-
-async def variant_descriptions(
-    session: AsyncSession,
-    context: FamilyMetadataContext,
-    *,
-    small_ids: Iterable[str],
-    structural_ids: Iterable[str],
-) -> SnapshotVariantDescriptions:
-    """Each reported variant as the family's variant lists serve it, the report page's list
-    included: one entry per callset or caller that calls it."""
-    wanted_small = {str(variant_id) for variant_id in small_ids if variant_id}
-    wanted_structural = {str(variant_id) for variant_id in structural_ids if variant_id}
-    small: list[SnapshotSmallVariantDescription] = []
-    structural: list[SnapshotStructuralVariantDescription] = []
-    if wanted_small:
-        page = await get_family_small_variants_page(
-            session,
-            context=context,
-            page=1,
-            page_size=MAX_VARIANT_PAGE_SIZE,
-            review_tags=[REPORT_TAG],
-        )
-        small = [
-            _small_description(variant)
-            for variant in page.variants
-            if str(variant.id) in wanted_small
-        ]
-    if wanted_structural:
-        page = await get_family_structural_variants_page(
-            session,
-            context=context,
-            page=1,
-            page_size=MAX_VARIANT_PAGE_SIZE,
-            filters=StructuralVariantQueryFilters(
-                page=1, page_size=MAX_VARIANT_PAGE_SIZE, review_tags=[REPORT_TAG]
-            ),
-        )
-        structural = [
-            _structural_description(variant)
-            for variant in page.variants
-            if str(variant.id) in wanted_structural
-        ]
-    return SnapshotVariantDescriptions(
-        small=sorted(small, key=_description_order),
-        structural=sorted(structural, key=_description_order),
-    )
-
-
-def described_genes(descriptions: SnapshotVariantDescriptions | Unavailable) -> list[str]:
-    """The genes the reported variants' descriptions name: a small variant's gene, and every
-    gene a structural variant's annotation names or it overlaps by the assembly's transcripts,
-    so the record holds the gene reference's releases for each gene its card read. Empty when
-    the descriptions could not be read."""
-    if isinstance(descriptions, Unavailable):
-        return []
-    genes = {gene for entry in descriptions.small if (gene := _text(entry.gene))}
-    for entry in descriptions.structural:
-        genes.update(gene for symbol in entry.annotated_genes if (gene := _text(symbol)))
-        if entry.gene_location is not None:
-            genes.update(overlap.gene for overlap in entry.gene_location.genes)
-    return sorted(genes)
 
 
 # --- Reference data --------------------------------------------------------------

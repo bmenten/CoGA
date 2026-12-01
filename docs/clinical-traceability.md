@@ -546,9 +546,9 @@ that cannot be read is frozen as `{"unavailable": <a fixed sentence>}`, never as
 and named in `not_captured` (a part of `reference_data` on its own). The error's own text, which
 may quote what it read, is not frozen.
 
-**`variant_descriptions`** (REQ-TRACE-007). Each reported variant as the analyst reviewed it, read
-from the family's variant lists as the report page reads them (`review_tag=report`), one entry per
-callset or caller that calls it.
+**`variant_descriptions`** (REQ-TRACE-007; `services/signed_record_variants.py`). Each reported
+variant as the analyst reviewed it, read from the family's variant lists as the report page reads
+them (`review_tag=report`), one entry per callset or caller that calls it.
 
 - A small variant: locus, reference and alternative allele, gene, transcript (and whether MANE
   Select), HGVS g. (VEP's HGVSg, null where the annotation has none), c. and p., consequence and
@@ -1302,7 +1302,8 @@ one never signed out opens on the live report. Both views download the frozen re
 ### The signed version
 
 `?version=N` is rendered from the snapshot that `GET …/report/sign-outs/{version}` returns, and from
-nothing else (`frontend/src/pages/families/signedReportRecord.ts` reads it). It shows:
+nothing else (`frontend/src/pages/families/signedReportRecord.ts` reads it;
+`signedVariantDescriptions.ts` words the reported variants' descriptions). It shows:
 
 - the version, signer, time, **report code**, content hash, `verified` and the frozen build, and the
   sentence that says what the record is;

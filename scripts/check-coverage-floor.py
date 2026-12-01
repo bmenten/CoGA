@@ -169,6 +169,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: what the signed analysis record freezes of
     # what the analysis looked at)
     "backend/app/services/signed_record_sections.py": 97.0,
+    # (100.0 measured locally: what the signed analysis record freezes of the reported
+    # variants)
+    "backend/app/services/signed_record_variants.py": 97.0,
     # (100.0 measured locally: what a sign-out of one of a family's analyses freezes and
     # checks)
     "backend/app/services/signout_scope.py": 97.0,

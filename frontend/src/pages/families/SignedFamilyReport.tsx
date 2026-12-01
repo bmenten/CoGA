@@ -85,7 +85,6 @@ import {
   describeFrozenEvidenceValues,
   describeGenePanel,
   describeGeneReferenceReleases,
-  describeGenotype,
   describeInherited,
   describeModuleVersions,
   describeNiptCoverage,
@@ -111,11 +110,7 @@ import {
   describeSignedPhaseCorrections,
   describeSignedQcVerdict,
   describeSignedStructuralDrift,
-  describeSmallVariantDescription,
-  describeSmallVariantLocus,
   describeStatusRule,
-  describeStructuralVariantDescription,
-  describeStructuralVariantGenes,
   formatReportTime,
   geneReferenceSourceLabel,
   isNiptRecord,
@@ -128,13 +123,20 @@ import {
   qcStatusLabel,
   reportViewSearch,
   type SignedAcknowledgement,
-  type SignedGenotype,
   type SignedRecordSection,
   type SignedReport,
   type SignedSmallVariant,
   type SignedStructuralVariant,
   splitNotedDrift,
 } from './signedReportRecord';
+import {
+  describeGenotype,
+  describeSmallVariantDescription,
+  describeSmallVariantLocus,
+  describeStructuralVariantDescription,
+  describeStructuralVariantGenes,
+  type SignedGenotype,
+} from './signedVariantDescriptions';
 import MultiplePregnancyNote from './MultiplePregnancyNote';
 
 // What the live report shows around each reported variant and the signed record does not
