@@ -14,7 +14,6 @@ from ..schemas import (
     SmallVariantFilterTranscriptOut,
     SmallVariantReviewOut,
     SmallVariantTranscriptOut,
-    SvGeneLocationOut,
     SvRecurrenceOut,
     VariantOut,
     VariantPage,
@@ -1993,15 +1992,14 @@ def _structural_variant_out(
     review: SmallVariantReviewOut | None = None,
     cytoband: str | None = None,
     *,
-    gene_location: SvGeneLocationOut | None = None,
     sv_recurrence: SvRecurrenceOut | None = None,
     track_mode: bool = False,
     pedigree: FamilyPedigree,
 ) -> VariantOut:
     """One SV row as the API serves it, with the calls of ``selected_samples`` (every call
-    when it is empty), ``gene_location``, where it lies against the genes, and
-    ``sv_recurrence``, how many other families in CoGA carry it, as the page looked them up
-    (``sv_gene_location``, ``sv_cohort_recurrence``).
+    when it is empty) and ``sv_recurrence``, how many other families in CoGA carry it, as the
+    page looked it up (``sv_cohort_recurrence``). The page adds where it lies against the genes
+    (``gene_location``), ranked for the copy change the row serves.
 
     ``copy_change`` reads the calls the row lists, so a track, which asks for one sample,
     gets that sample's change: a CNV with one copy in the mother and three in her son is a
@@ -2045,7 +2043,6 @@ def _structural_variant_out(
         gene_pli=annotation_extra.get("pli") if isinstance(annotation_extra.get("pli"), (int, float)) else None,
         population_frequencies=population_frequencies if isinstance(population_frequencies, dict) else {},
         annotation_extra=annotation_extra,
-        gene_location=gene_location,
         sv_recurrence=sv_recurrence,
         review=review,
         genotypes=[

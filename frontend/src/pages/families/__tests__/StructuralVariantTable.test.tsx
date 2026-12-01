@@ -10,7 +10,7 @@ import { FamilyReadOnlyContext } from '../../../lib/familyAccess';
 import type { StructuralVariant } from '../structuralVariantSearch';
 import { ACMG_CLASSIFICATION_LABELS, type SmallVariantReview, type SmallVariantTagDefinition } from '../smallVariantSearch';
 import { BUILT_IN_REVIEW_TAGS, tagDefinition } from '../../../test/tagDefinitions';
-import { genotype, review as reviewOf, structuralVariant } from '../../../test/variants';
+import { genotype, review as reviewOf, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 import reviewClassCases from './fixtures/review-class-cases.json';
 
 const ALL_COLUMNS = {
@@ -343,31 +343,28 @@ describe('StructuralVariantTable', () => {
   });
 
   it('shows where each SV lies against the genes: its exons, its intron, or between genes', () => {
-    const geneA = { gene: 'GENEA', transcript_id: 'TXA', mane_select: true, exon_count: 27 };
+    const geneA = { transcript_id: 'TXA', mane_select: true, exon_count: 27 };
     renderTable({
       variants: [
         sv({
           _id: 'exonic',
-          gene_location: {
-            location: 'exonic',
-            genes: [
-              { ...geneA, exons: [3, 4, 5, 9], introns: [] },
-              { gene: 'GENEB', transcript_id: 'TXB', mane_select: false, exon_count: 4, exons: [], introns: [2] },
-              { gene: 'GENEC', transcript_id: 'TXC', mane_select: false, exon_count: 6, exons: [1], introns: [] },
-            ],
-          },
+          gene_location: svGeneLocation('exonic', [
+            svGeneOverlap('GENEA', { ...geneA, exons: [3, 4, 5, 9] }),
+            svGeneOverlap('GENEB', { transcript_id: 'TXB', mane_select: false, exon_count: 4, introns: [2] }),
+            svGeneOverlap('GENEC', { transcript_id: 'TXC', mane_select: false, exon_count: 6, exons: [1] }),
+          ]),
         }),
-        sv({ _id: 'intronic', gene_location: { location: 'intronic', genes: [{ ...geneA, exons: [], introns: [12] }] } }),
-        sv({ _id: 'intergenic', gene_location: { location: 'intergenic', genes: [] } }),
+        sv({ _id: 'intronic', gene_location: svGeneLocation('intronic', [svGeneOverlap('GENEA', { ...geneA, introns: [12] })]) }),
+        sv({ _id: 'intergenic', gene_location: svGeneLocation('intergenic') }),
         sv({ _id: 'unknown', gene_location: null }),
       ],
     });
     const [, exonic, intronic, intergenic, unknown] = screen.getAllByRole('row');
-    // The exons are counted over the genes, and the genes over exons come first: the rest is
-    // counted, and named in the count's tooltip.
+    // The exons are counted over the genes, and the genes listed in the order the list ranks them:
+    // the rest is counted, and named in the count's tooltip.
     expect(within(exonic).getByText('Exonic · 5 exons in 2 genes')).toHaveClass('table-chip--warning');
     const lines = within(exonic).getAllByTitle(/^TX/).map((line) => line.textContent);
-    expect(lines).toEqual(['GENEA exons 3–5, 9 of 27', 'GENEC exon 1 of 6']);
+    expect(lines).toEqual(['GENEA exons 3–5, 9 of 27', 'GENEB intron 2 of 3']);
     expect(within(exonic).getByTitle('TXA (MANE Select)')).toBeInTheDocument();
     expect(within(exonic).getByText('+1 more gene')).toBeInTheDocument();
     expect(within(intronic).getByText('Intronic')).toHaveClass('table-chip--strong');

@@ -48,7 +48,17 @@ from backend.app.services.family_variant_filters import (
     StructuralVariantQueryFilters,
     parse_genotype_filter,
 )
-from backend.app.schemas import SmallVariantSummaryOut, VariantPage, VariantPriorityOut
+from backend.app.schemas import (
+    GeneAcmgSecondaryFindingOut,
+    GeneDiseaseLinksOut,
+    GeneDosageSensitivityOut,
+    SmallVariantSummaryOut,
+    SvGeneOverlapBase,
+    VariantPage,
+    VariantPriorityOut,
+)
+from backend.app.services import sv_gene_ranking
+from backend.app.services.sv_gene_location import GeneLocation
 import backend.app.services.clickhouse_family_variants as _cfv
 from backend.app.services.genotypes import genotype_vocabulary
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
@@ -1005,6 +1015,81 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
     assert "LIMIT %(limit)s OFFSET %(offset)s" in queries[1][0]
     assert queries[1][1]["limit"] == 1
     assert queries[1][1]["offset"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The page serves each SV's overlapped genes ranked (sv_gene_ranking), and leaves the SV's
+    own gene as its annotation names it: the CNV classification and the signed record read it."""
+
+    async def fake_execute_clickhouse(query: str, params: dict[str, object]):
+        if "GROUP BY sv_type, source_value" in query:
+            return [("DEL", "sniffles", 1)]
+        return [
+            (1, "sv1", "1", 100, 250, "DEL", "sniffles", None, None, -150, ["PASS"], '{"annotations":[]}',
+             ["NEIGHBOUR"], ["PROBAND"], ["0/1"], [42.0], [8], ["PASS"], [None])
+        ]
+
+    async def nothing(*_args, **_kwargs):
+        return {}
+
+    async def locations(*_args, **_kwargs):
+        return {
+            "sv1": GeneLocation(
+                location="exonic",
+                genes=[
+                    SvGeneOverlapBase(
+                        gene=gene, transcript_id=f"T{gene}", mane_select=True, exon_count=3, exons=[1], whole_transcript=False
+                    )
+                    for gene in ("GENEA", "GENEB")
+                ],
+            )
+        }
+
+    async def disease_links(_session, *, symbols):
+        hi3 = GeneDosageSensitivityOut(
+            haploinsufficiency_score=3,
+            haploinsufficiency=None,
+            triplosensitivity_score=None,
+            triplosensitivity=None,
+            gene_url="https://search.clinicalgenome.org/kb/genes/HGNC:2",
+            report_url=None,
+        )
+        return [
+            GeneDiseaseLinksOut(
+                symbol=symbol,
+                monarch=[],
+                omim=[],
+                inheritance=[],
+                dosage=hi3 if symbol == "GENEB" else None,
+                acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status="not_listed"),
+            )
+            for symbol in symbols
+        ]
+
+    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
+    monkeypatch.setattr(_cfv, "get_structural_variant_review_map", nothing)
+    monkeypatch.setattr(_cfv, "_fetch_structural_cytoband_map", nothing)
+    monkeypatch.setattr(_cfv, "fetch_sv_gene_locations", locations)
+    monkeypatch.setattr(_cfv, "_fetch_structural_recurrence_map", nothing)
+    monkeypatch.setattr(sv_gene_ranking, "list_gene_disease_links", disease_links)
+    monkeypatch.setattr(sv_gene_ranking, "fetch_gene_constraint_metrics", nothing)
+
+    page = await get_family_structural_variants_page(
+        None,  # type: ignore[arg-type]
+        context=_family_context(),
+        page=1,
+        page_size=10,
+        filters=StructuralVariantQueryFilters(page=1, page_size=10, chromosome="1"),
+    )
+
+    [variant] = page.variants
+    assert (variant.gene, variant.gene_symbols) == ("NEIGHBOUR", ["NEIGHBOUR"])
+    assert variant.gene_location is not None
+    assert [gene.gene for gene in variant.gene_location.genes] == ["GENEB", "GENEA"]
+    assert {gene.ranked_dosage for gene in variant.gene_location.genes} == {"haploinsufficiency"}
 
 
 @pytest.mark.asyncio

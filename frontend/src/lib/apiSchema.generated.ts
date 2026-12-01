@@ -6256,8 +6256,11 @@ export interface SvGeneLocationOut {
 }
 
 /**
- * One gene a structural variant overlaps, read on one of its transcripts
- * (``sv_gene_location``).
+ * One gene a structural variant overlaps, as the SV page serves it, with what ranks it among
+ * the SV's genes (``sv_gene_ranking``): its ClinGen dosage curation, its diseases, gnomAD's pLI
+ * and its place on the ACMG SF list, from the gene reference as the variant cards read it. A
+ * gene the reference does not hold has none of these: no dosage, inheritance or disease, no
+ * pLI, and the list ``not_consulted``.
  */
 export interface SvGeneOverlapOut {
   gene: string;
@@ -6266,6 +6269,15 @@ export interface SvGeneOverlapOut {
   exon_count: number;
   exons: number[];
   introns: number[];
+  whole_transcript: boolean;
+  dosage: GeneDosageSensitivityOut | null;
+  ranked_dosage: "haploinsufficiency" | "triplosensitivity";
+  ranked_dosage_score: number | null;
+  inheritance: GeneInheritanceOut[];
+  diseases: string[];
+  disease: "dominant" | "any" | "none";
+  pli: number | null;
+  acmg_secondary_finding: GeneAcmgSecondaryFindingOut;
 }
 
 /**

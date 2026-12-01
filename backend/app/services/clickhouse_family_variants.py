@@ -34,7 +34,6 @@ from ..schemas import (
     SmallVariantSampleSummaryOut,
     SmallVariantSummaryOut,
     VariantInternalCohortOut,
-    SvGeneLocationOut,
     SvRecurrenceOut,
     SvSecondHitOut,
     VariantOut,
@@ -61,7 +60,8 @@ from .monarch_phenotype_score import score_genes_for_hpo
 from .structural_variant_inheritance import structural_segregation_modes
 from .sv_cohort_recurrence import structural_recurrence_counts
 from .sv_copy_change import copy_change
-from .sv_gene_location import fetch_sv_gene_locations
+from .sv_gene_location import GeneLocation, fetch_sv_gene_locations
+from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_gene_index_service import (
     get_sv_hit_genes,
     get_sv_second_hits,
@@ -264,10 +264,10 @@ async def _structural_page_variants(
     track_mode: bool = False,
 ) -> list[VariantOut]:
     """A page's SVs as served, in the order of ``records``: each with its review, its
-    cytoband, where it lies against the genes (``sv_gene_location``) and how many other
-    families in CoGA carry it (``sv_cohort_recurrence``). A track shows none of the four, so its
-    rows read none of them: Postgres round trips over thousands of variant ids, and a
-    ClickHouse join."""
+    cytoband, where it lies against the genes (``sv_gene_location``) with those genes ranked for
+    reading (``sv_gene_ranking``), and how many other families in CoGA carry it
+    (``sv_cohort_recurrence``). A track shows none of these, so its rows read none of them:
+    Postgres round trips over thousands of variant ids, and a ClickHouse join."""
     if track_mode:
         return [
             _structural_variant_out(record, selected_samples, track_mode=True, pedigree=pedigree)
@@ -275,7 +275,7 @@ async def _structural_page_variants(
         ]
 
     async def postgres_lookups() -> tuple[
-        dict[str, SmallVariantReviewOut], dict[str, str], dict[str, SvGeneLocationOut]
+        dict[str, SmallVariantReviewOut], dict[str, str], dict[str, GeneLocation], dict[str, GeneReference]
     ]:
         reviews = await get_structural_variant_review_map(
             session,
@@ -289,24 +289,35 @@ async def _structural_page_variants(
         gene_locations = await fetch_sv_gene_locations(
             session, assembly_id=context.assembly_id, records=records
         )
-        return reviews, cytobands, gene_locations
+        # What the gene reference says of every gene the page's SVs overlap, which ranks them.
+        references = await fetch_gene_references(
+            session,
+            assembly_id=context.assembly_id,
+            symbols=(gene.gene for location in gene_locations.values() for gene in location.genes),
+        )
+        return reviews, cytobands, gene_locations, references
 
-    # The recurrence is read from ClickHouse while Postgres answers the other three.
-    (review_map, cytoband_map, gene_locations), recurrence_map = await asyncio.gather(
+    # The recurrence is read from ClickHouse while Postgres answers the rest.
+    (review_map, cytoband_map, gene_locations, references), recurrence_map = await asyncio.gather(
         postgres_lookups(), _fetch_structural_recurrence_map(context, records)
     )
-    return [
-        _structural_variant_out(
+
+    rows: list[VariantOut] = []
+    for record in records:
+        row = _structural_variant_out(
             record,
             selected_samples,
             review_map.get(record.variant_id),
             cytoband_map.get(record.variant_id),
-            gene_location=gene_locations.get(record.variant_id),
             sv_recurrence=recurrence_map.get(record.variant_id),
             pedigree=pedigree,
         )
-        for record in records
-    ]
+        # Its genes, ranked for the copy change the row serves.
+        location = gene_locations.get(record.variant_id)
+        if location is not None:
+            row.gene_location = ranked_location(location, references, row.copy_change)
+        rows.append(row)
+    return rows
 
 
 async def _fetch_gene_regions(

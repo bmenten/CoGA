@@ -325,8 +325,9 @@ a.variant-card-chip:focus-visible {
 }
 
 /* The gene's curated modes of inheritance and its ClinGen dosage curation, one line under its
-   diseases. */
-.variant-card-gene-curation {
+   diseases; and, for an SV over several genes, what its genes are, in a line of the same facts. */
+.variant-card-gene-curation,
+.variant-card-gene-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1155,7 +1156,7 @@ a.variant-card-gene:hover {
   overflow-wrap: anywhere;
 }
 
-.variant-transcript-modal {
+.variant-list-modal {
   display: grid;
   gap: 0.375rem;
   width: min(1760px, calc(100vw - 0.75rem));
@@ -1165,27 +1166,27 @@ a.variant-card-gene:hover {
   border-radius: var(--radius-card);
 }
 
-.modal-surface.variant-transcript-modal {
+.modal-surface.variant-list-modal {
   width: min(1760px, calc(100vw - 0.75rem));
   max-width: min(1760px, calc(100vw - 0.75rem));
 }
 
-.variant-transcript-modal .catalog-card-title {
+.variant-list-modal .catalog-card-title {
   font-size: var(--fs-md);
   line-height: 1.2;
 }
 
-.variant-transcript-modal .variant-review-modal-subtitle {
+.variant-list-modal .variant-review-modal-subtitle {
   font-size: var(--fs-xs);
 }
 
-.variant-transcript-summary-grid {
+.variant-list-modal-summary {
   display: grid;
   gap: 0.3125rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.variant-transcript-summary-grid > div {
+.variant-list-modal-summary > div {
   display: grid;
   gap: 0.125rem;
   border: 1px solid var(--color-border);
@@ -1195,35 +1196,35 @@ a.variant-card-gene:hover {
   min-width: 0;
 }
 
-.variant-transcript-summary-grid span {
+.variant-list-modal-summary span {
   font-size: var(--fs-2xs);
   font-weight: 500;
   color: var(--color-text-muted);
 }
 
-.variant-transcript-summary-grid strong {
+.variant-list-modal-summary strong {
   min-width: 0;
   font-size: var(--fs-xs);
   color: var(--color-heading);
   overflow-wrap: anywhere;
 }
 
-.variant-transcript-table-shell {
+.variant-list-modal-table-shell {
   min-height: 0;
   overflow: auto;
 }
 
-.variant-transcript-table {
+.variant-list-modal-table {
   min-width: 1060px;
   font-size: var(--fs-xs);
 }
 
-.variant-transcript-table th {
+.variant-list-modal-table th {
   font-size: var(--fs-2xs);
 }
 
-.variant-transcript-table th,
-.variant-transcript-table td {
+.variant-list-modal-table th,
+.variant-list-modal-table td {
   vertical-align: top;
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
@@ -1340,7 +1341,7 @@ a.variant-card-gene:hover {
     gap: 0.125rem;
   }
 
-  .variant-transcript-summary-grid {
+  .variant-list-modal-summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }

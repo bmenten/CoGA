@@ -1,5 +1,6 @@
 import { compareChromosomes, normalizeChrom } from '../../lib/chromosomes';
 import { type ClinvarClass, clinvarClass } from '../../lib/clinvar';
+import { decipherGeneHref } from '../../lib/decipher';
 import { geneInfoHref } from '../../lib/geneInfo';
 import { omimGeneHref } from '../../lib/omim';
 import { humanAssemblyOf } from '../../lib/reference';
@@ -825,7 +826,7 @@ export const buildSmallVariantExternalLinks = ({
     variant.gene
       ? {
           label: 'DECIPHER',
-          href: `https://www.deciphergenomics.org/gene/${encodeURIComponent(variant.gene)}/overview/protein-genomic-info`,
+          href: decipherGeneHref(variant.gene),
         }
       : null,
     ucscDb

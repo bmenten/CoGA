@@ -1,4 +1,5 @@
 import type { SvGeneLocationOut, SvGeneOverlapOut } from '../../lib/apiSchema.generated';
+import type { StructuralVariant } from './structuralVariantSearch';
 
 // Where an SV lies against the genes, as the SV list serves it (`gene_location`): over exons
 // (exonic), only in introns (intronic), or outside every gene (intergenic). Null where the
@@ -48,11 +49,21 @@ export const svGeneOverlapText = (gene: SvGeneOverlapOut): string =>
     ? `${gene.exons.length === 1 ? 'exon' : 'exons'} ${numberRuns(gene.exons)} of ${gene.exon_count}`
     : `${gene.introns.length === 1 ? 'intron' : 'introns'} ${numberRuns(gene.introns)} of ${gene.exon_count - 1}`;
 
-/** The genes whose exons the SV overlaps first, each group in genomic order. */
-export const svGenesExonicFirst = (location: SvGeneLocation): SvGeneOverlapOut[] => [
-  ...location.genes.filter((gene) => gene.exons.length),
-  ...location.genes.filter((gene) => !gene.exons.length),
-];
+/**
+ * The gene an SV's card is headed by: the first of the genes it overlaps, as the SV list ranks
+ * them (`sv_gene_ranking`), none for an intergenic SV; on an assembly without transcripts, the
+ * first gene its annotation names. Its own `gene` stays the annotation's, which the table, the
+ * export, the CNV classification, the report and the signed record read.
+ */
+export const svLeadGene = (variant: Pick<StructuralVariant, 'gene' | 'gene_location'>): string | null =>
+  variant.gene_location ? (variant.gene_location.genes[0]?.gene ?? null) : variant.gene;
+
+/**
+ * The caller's gene, which the report, the signed record and the ACMG (CNV) classification name an
+ * SV by, where its card is headed by another gene; null where they agree.
+ */
+export const svReportedAsGene = (variant: Pick<StructuralVariant, 'gene' | 'gene_location'>): string | null =>
+  variant.gene && variant.gene !== svLeadGene(variant) ? variant.gene : null;
 
 /** The transcript the gene is read on, and whether it is the MANE Select. */
 export const svGeneTranscriptText = (gene: SvGeneOverlapOut): string =>

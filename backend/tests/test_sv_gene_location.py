@@ -8,12 +8,13 @@ assembly without transcripts gives no SV a location. Synthetic genes only (``GEN
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 import pytest
 
 from backend.app.routers.families_structural_variants import _family_sv_export_cell
-from backend.app.schemas import SvGeneLocationOut, SvGeneOverlapOut, VariantOut
+from backend.app.schemas import GeneAcmgSecondaryFindingOut, SvGeneLocationOut, SvGeneOverlapOut, VariantOut
 from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
 from backend.app.services.sv_gene_location import (
     Locus,
@@ -65,6 +66,8 @@ def test_deletion_over_two_exons_names_them_by_number() -> None:
     assert gene.exons == [2, 3]
     assert gene.exon_count == 4
     assert gene.introns == []
+    # Over two of its four exons: not the whole transcript.
+    assert gene.whole_transcript is False
 
 
 def test_minus_strand_numbers_exons_from_the_right() -> None:
@@ -91,10 +94,12 @@ def test_deletion_of_the_whole_gene_holds_every_exon() -> None:
     location = gene_location([Locus("1", 500, 5_000)], [MINUS])
 
     assert location.genes[0].exons == [1, 2, 3, 4]
+    # It spans the transcript from its first exon to its last.
+    assert location.genes[0].whole_transcript is True
 
 
 def test_sv_outside_every_gene_is_intergenic() -> None:
-    assert gene_location([Locus("1", 10_000, 20_000)], []).model_dump() == {
+    assert asdict(gene_location([Locus("1", 10_000, 20_000)], [])) == {
         "location": "intergenic",
         "genes": [],
     }
@@ -137,6 +142,8 @@ def test_breakend_is_read_at_its_two_breakpoints_not_between_them() -> None:
         ("GENEA", [], [2]),
         ("GENED", [3], []),
     ]
+    # A breakend spans no gene whole.
+    assert not any(gene.whole_transcript for gene in location.genes)
     # A breakend without a mate is read at its own breakpoint only.
     assert sv_loci(_record("BND", 2_500, 2_500)) == [Locus("1", 2_500, 2_500)]
 
@@ -150,6 +157,26 @@ def test_intrachromosomal_breakend_does_not_cover_the_exons_between_its_ends() -
     assert location.genes[0].introns == [1, 3]
 
 
+def _served(gene: str, transcript_id: str, mane_select: bool, exon_count: int, **overlap: Any) -> SvGeneOverlapOut:
+    """An overlapped gene as the page serves it, the gene reference knowing nothing of it."""
+    return SvGeneOverlapOut(
+        gene=gene,
+        transcript_id=transcript_id,
+        mane_select=mane_select,
+        exon_count=exon_count,
+        whole_transcript=False,
+        dosage=None,
+        ranked_dosage="haploinsufficiency",
+        ranked_dosage_score=None,
+        inheritance=[],
+        diseases=[],
+        disease="none",
+        pli=None,
+        acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status="not_consulted"),
+        **overlap,
+    )
+
+
 def test_export_writes_the_location_and_each_gene_in_words() -> None:
     located = VariantOut(
         id="SV-1",
@@ -157,14 +184,14 @@ def test_export_writes_the_location_and_each_gene_in_words() -> None:
         start=1_000,
         end=90_000,
         type="DEL",
+        # The gene its annotation names first, beside the genes it overlaps.
+        gene="NEIGHBOUR",
         gene_location=SvGeneLocationOut(
             location="exonic",
             genes=[
-                SvGeneOverlapOut(
-                    gene="GENEA", transcript_id="TXA", mane_select=True, exon_count=12, exons=[1, 2, 3, 5]
-                ),
-                SvGeneOverlapOut(gene="GENEB", transcript_id="TXB", mane_select=False, exon_count=4, introns=[2]),
-                SvGeneOverlapOut(gene="GENEC", transcript_id="TXC", mane_select=False, exon_count=9, exons=[9]),
+                _served("GENEA", "TXA", True, 12, exons=[1, 2, 3, 5]),
+                _served("GENEB", "TXB", False, 4, introns=[2]),
+                _served("GENEC", "TXC", False, 9, exons=[9]),
             ],
         ),
     )
@@ -175,6 +202,8 @@ def test_export_writes_the_location_and_each_gene_in_words() -> None:
         "GENEA exons 1-3, 5 of 12 (TXA, MANE Select); GENEB intron 2 of 3 (TXB); "
         "GENEC exon 9 of 9 (TXC)"
     )
+    # The Gene stays the one the annotation names, as the report and the signed record read it.
+    assert _family_sv_export_cell(located, "gene") == "NEIGHBOUR"
     # Where the assembly holds no transcripts, nothing is said about the genes.
     assert _family_sv_export_cell(unlocated, "gene_location") == ""
     assert _family_sv_export_cell(unlocated, "gene_location_genes") == ""
@@ -216,7 +245,7 @@ async def test_fetch_reads_each_sv_at_its_loci_and_locates_it() -> None:
         [
             {
                 "key": deletion.variant_id,
-                "hgnc_symbol": "GENEA",
+                "gene": "GENEA",
                 "gene_id": "TXA",
                 "chr": "1",
                 "start": 1_000,

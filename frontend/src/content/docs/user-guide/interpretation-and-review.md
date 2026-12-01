@@ -18,8 +18,8 @@ the card's heading folds it to that heading and the change (HGVS.c and HGVS.p), 
 the first open one. The caret opens the card again, an excluded card's included; a compound-het gene
 or a carrier screen's gene folds from its caret to its heading and the changes of its variants, and
 each card in it folds on its own. A fold changes no review and is saved nowhere:
-the cards you folded open again when you load the page anew. The small-variant and monogenic NIPT
-cards fold alike.
+the cards you folded open again when you load the page anew. The small-variant, monogenic NIPT and
+structural-variant cards fold alike; a folded SV card shows its locus and caller under its heading.
 
 - **Tags.** The built-in tags are *Review*, *Send for validation*, *Validated*, *Validation did not
   confirm*, *Confident AR single hit*, *Excluded* and *Report*, the ACMG class tags, the VUS tiers and
@@ -92,5 +92,31 @@ The structural-variant page works the same way: **Review**, **Exclude**, **Repor
 evidence, so the report can tell whether it changed. An event called by more than one caller is listed
 once per caller, with one shared review; the classification freezes the evidence of the row you opened
 it from. Small-variant and SV review are counted separately on the family page.
+
+An SV card is laid out as a small-variant card. Its heading names the SV's first gene, how many genes
+it overlaps, its type, where it lies against the genes, its length and its inheritance as read from
+the parents' calls. Under it come that gene's diseases, modes of inheritance and ClinGen dosage
+curation. The columns are the variant (region flags, locus and cytoband, the exons or intron of each
+gene it overlaps, caller), the genotypes, the frequencies (control and population, how many other
+families in CoGA carry it; each population's frequency under *More annotations & detail*) and the
+Needlr annotation: the genes Needlr lists, and its pLI, MOI, GenCC support, OMIM, GenCC and HPO for
+them. *More annotations & detail* lists every disease link of the first gene and the other
+annotations.
+
+The genes are those the SV overlaps by the assembly's transcripts (see *Gene location* under
+[Structural variants, repeats, Paraphase and mtDNA](#specialised-analyses)), ranked, and the first
+heads its card. Genes whose exons the SV overlaps come before genes it only lies in an intron of.
+Then counts ClinGen's dosage score for what the SV does (3, then 2, then 1): triplosensitivity for
+a gene an SV adding a copy spans whole, haploinsufficiency for any other, a gene a gain's breakpoint
+lies in included. Then a disease with dominant inheritance, then any disease, then gnomAD's pLI. A
+line under the first gene's lines gives the number of genes, the genes ClinGen scores 3 (for a gain,
+those it spans whole by triplosensitivity and those a breakpoint lies in by haploinsufficiency), how
+many have a disease and how many have a pLI of 0.9 or more. **All N genes, ranked** opens the list of
+every gene with its exons or intron, ClinGen curation, pLI, inheritance and diseases. The table's
+*Gene location* and the CSV's *Exons or introns* list the genes in the same order. An SV between
+genes is headed by none, whatever gene its caller names beside it. The ranking changes only what is
+read first: the table's and the CSV's *Gene*, the **ACMG (CNV)** suggestions, the report and the
+signed record keep the genes the caller names. Where the card is headed by another gene, its
+*Reported as* names the caller's gene, and the **ACMG (CNV)** title marks it as such.
 
 [ACMG classification reference (rules, points, mtDNA, CNV)](/docs/reference/acmg-classification "further-reading")

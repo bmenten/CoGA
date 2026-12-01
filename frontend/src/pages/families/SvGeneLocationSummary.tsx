@@ -3,7 +3,6 @@ import {
   svGeneLocationLabel,
   svGeneLocationTone,
   svGeneOverlapText,
-  svGenesExonicFirst,
   svGeneTranscriptText,
   type SvGeneLocation,
 } from './svGeneLocation';
@@ -22,9 +21,9 @@ export function SvGeneLocationChip({
 }
 
 /**
- * The genes the SV overlaps, those over exons first: each with its exons, or the intron it
- * lies in, and its transcript (in the line's tooltip, or written out with `showTranscript`).
- * `listed` genes are named, the rest counted, and named in the count's tooltip.
+ * The genes the SV overlaps, in the order the SV list ranks them: each with its exons, or the
+ * intron it lies in, and its transcript (in the line's tooltip, or written out with
+ * `showTranscript`). `listed` genes are named, the rest counted, and named in the count's tooltip.
  */
 export function SvGeneOverlapList({
   location,
@@ -35,7 +34,7 @@ export function SvGeneOverlapList({
   listed: number;
   showTranscript?: boolean;
 }) {
-  const genes = svGenesExonicFirst(location);
+  const { genes } = location;
   const shown = genes.slice(0, listed);
   const rest = genes.slice(listed);
   return (
