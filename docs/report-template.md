@@ -83,8 +83,9 @@ A signed version is rendered from its frozen record alone:
 
 - its report code;
 - each reported variant's description as reviewed (gene, transcript, HGVS g. (VEP's, where the
-  annotation has it), c. and p., consequence, each sample's genotype), classification, criteria,
-  frozen evidence, tags and note;
+  annotation has it), c. and p., consequence, each sample's genotype; for an SV, the genes it
+  overlaps in its card's order with their exons or intron, and the genes its annotation names),
+  classification, criteria, frozen evidence, tags and note;
 - in a PGT family, the embryo calls at the region of interest (*PGT embryo results*, which the
   live report does not show), each with its phasing QC and that QC's verdict against the
   thresholds the record states;

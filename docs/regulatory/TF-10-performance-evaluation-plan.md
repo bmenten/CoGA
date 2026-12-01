@@ -285,9 +285,10 @@ pull request updates this list only when it adds clinical behaviour that no area
     triplosensitivity score for a gene a gain spans whole and its haploinsufficiency score
     otherwise, then a dominant disease, any disease, then pLI. The first heads its card, which
     states how many genes it overlaps, names those ClinGen scores 3 and lists them all, ranked.
-    The table's and the CSV's Gene, the CNV classification's suggestions, the report and the
-    signed record keep reading the genes the caller names; the card names that gene where
-    another heads it.
+    The table's and the CSV's Gene, the CNV classification's suggestions and the report keep
+    reading the genes the caller names; the card names that gene where another heads it. The
+    signed record freezes both the genes the caller names and the genes the SV overlaps, in the
+    card's order.
   - Two events on one position are two SVs, by an order of the events, in an upload as in a
     NeedlR import. NeedlR calls are stored one SV per event, named by its coordinates as an
     uploaded call is; two calls under one record ID are never one SV; each sample keeps its own

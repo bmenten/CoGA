@@ -21,7 +21,7 @@ from backend.app.schemas import (
     SvGeneOverlapOut,
 )
 from backend.app.services import sv_gene_ranking
-from backend.app.services.sv_gene_location import GeneLocation
+from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.app.services.sv_gene_ranking import (
     GeneReference,
     fetch_gene_references,
@@ -199,7 +199,7 @@ def test_an_acmg_sf_list_that_could_not_be_read_stays_unread() -> None:
 
 def test_a_location_is_served_with_its_genes_ranked_for_its_copy_change() -> None:
     # The gain spans SMAD4 whole and has a breakpoint in TCF4 and MBD1.
-    location = GeneLocation(location="exonic", genes=[overlap("MBD1"), overlap("TCF4"), overlap("SMAD4", whole=True)])
+    location = SvGeneLocation(location="exonic", genes=[overlap("MBD1"), overlap("TCF4"), overlap("SMAD4", whole=True)])
     references = {
         "MBD1": GeneReference(links("MBD1", modes=["AR"]), None),
         "TCF4": GeneReference(links("TCF4", gene_dosage=dosage(hi=3)), None),

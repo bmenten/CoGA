@@ -115,6 +115,7 @@ import {
   describeSmallVariantLocus,
   describeStatusRule,
   describeStructuralVariantDescription,
+  describeStructuralVariantGenes,
   formatReportTime,
   geneReferenceSourceLabel,
   isNiptRecord,
@@ -198,8 +199,8 @@ const VariantDescription: React.FC<{
   descriptions: SignedRecordSection<SnapshotVariantDescriptions>;
   version: number;
 }> = ({ variantId, kind, descriptions, version }) => {
-  // One entry per callset or caller that calls the variant: what it is, where, and the
-  // genotypes the analyst saw.
+  // One entry per callset or caller that calls the variant: what it is, a small variant's locus
+  // or an SV's genes, and the genotypes the analyst saw.
   const entries =
     descriptions.state !== 'recorded'
       ? []
@@ -209,7 +210,7 @@ const VariantDescription: React.FC<{
             .map((entry) => ({
               source: entry.source,
               headline: describeSmallVariantDescription(entry),
-              locus: describeSmallVariantLocus(entry),
+              detail: describeSmallVariantLocus(entry),
               genotypes: entry.genotypes,
             }))
         : descriptions.value.structural
@@ -217,7 +218,7 @@ const VariantDescription: React.FC<{
             .map((entry) => ({
               source: entry.source,
               headline: describeStructuralVariantDescription(entry),
-              locus: null,
+              detail: describeStructuralVariantGenes(entry),
               genotypes: entry.genotypes,
             }));
   return (
@@ -239,7 +240,7 @@ const VariantDescription: React.FC<{
             <p className="report-paragraph">
               <strong>{entry.headline}</strong>
             </p>
-            {entry.locus ? <p className="report-variant-locus">{entry.locus}</p> : null}
+            <p className="report-variant-locus">{entry.detail}</p>
             <GenotypeList genotypes={entry.genotypes} />
           </div>
         ))

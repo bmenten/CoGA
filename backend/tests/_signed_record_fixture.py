@@ -770,7 +770,21 @@ SNAPSHOT_BODY: dict[str, Any] = {
                 "length": 40000,
                 "remote_chrom": None,
                 "remote_start": None,
-                "genes": ["CFTR"],
+                "annotated_genes": ["CFTR"],
+                "gene_location": {
+                    "location": "exonic",
+                    "genes": [
+                        {
+                            "gene": "CFTR",
+                            "transcript_id": "ENST_CFTR",
+                            "mane_select": True,
+                            "exon_count": 27,
+                            "exons": [3, 4, 5],
+                            "introns": [],
+                            "whole_transcript": False,
+                        }
+                    ],
+                },
                 "cytoband": "7q31.2",
                 "genotypes": [
                     {"sample": "PROBAND", "gt": "0/1", "cn": 1, "read_support": 14, "qual": 60.0, "filter": "PASS"}

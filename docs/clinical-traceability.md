@@ -554,8 +554,17 @@ callset or caller that calls it.
   Select), HGVS g. (VEP's HGVSg, null where the annotation has none), c. and p., consequence and
   impact, and each sample's genotype with depth, genotype quality, allele depths and allele
   fraction.
-- An SV or CNV: type, copy change (loss or gain), locus, length, breakend mate, genes, cytoband and
-  caller, and each sample's genotype, copy number, supporting reads, quality and filter.
+- An SV or CNV: type, copy change (loss or gain), locus, length, breakend mate, the genes its
+  annotation names (`annotated_genes`), where it lies against the assembly's transcripts and the
+  genes it overlaps on them in the order its card ranked them (`gene_location`: its `location`
+  and its `genes`, `sv_gene_ranking`, the first heading the card; null on an assembly without
+  transcripts), each with the transcript it was read on and the exons or the intron it overlaps
+  there, cytoband and caller, and each sample's genotype, copy number, supporting reads, quality
+  and filter. A transcript whose gene the reference does not name is named by its Ensembl gene
+  ID, else by its own ID (`sv_gene_location`), and the reference data lists such a name among the
+  genes it has no record of. The sign-out check compares the section whole, so a reload of the
+  gene reference or the transcripts that reorders an SV's genes, or changes which genes it
+  overlaps, reads as a changed description.
 
 **`gene_panels`** (REQ-CARR-003). Each gene-panel version the family's searches applied, as its
 `panel_applied` event recorded it (above): name, id, local version, gene count, source and the
@@ -564,8 +573,10 @@ imported that release, and when and by whom it was first applied.
 
 **`reference_data`**, beside the manifest's modules:
 
-- the gene reference's releases for the reported variants' genes: per source, the release and
-  checksum of the file that answered for each gene, and the genes it has no record of;
+- the gene reference's releases for the reported variants' genes (`described_genes`: a small
+  variant's gene; the genes an SV's annotation names and the genes it overlaps, so every gene its
+  card read): per source, the release and checksum of the file that answered for each gene, and
+  the genes it has no record of;
 - the clinical CNV knowledgebase loaded for the assembly: its source, the release its source
   states, for a rebuild the ClinGen recurrent CNV file it read by release and SHA-256, and when it
   was loaded;

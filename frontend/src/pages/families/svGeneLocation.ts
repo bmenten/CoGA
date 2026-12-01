@@ -17,13 +17,16 @@ const RANK: Record<SvGeneLocation['location'], number> = { intergenic: 1, intron
 
 export const svGeneLocationTone = (location: SvGeneLocation) => TONE[location.location];
 
-const exonsOverlapped = (location: SvGeneLocation) =>
+// What the location's wording reads: the SV list's, and the signed record's frozen copy of it.
+type SvGeneLocationExons = Pick<SvGeneLocation, 'location'> & { genes: Pick<SvGeneOverlapOut, 'exons'>[] };
+
+const exonsOverlapped = (location: SvGeneLocationExons) =>
   location.genes.reduce((total, gene) => total + gene.exons.length, 0);
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** "Exonic · 3 exons", with the genes counted when the exons are of several; "Intronic"; "Intergenic". */
-export const svGeneLocationLabel = (location: SvGeneLocation): string => {
+export const svGeneLocationLabel = (location: SvGeneLocationExons): string => {
   if (location.location === 'intronic') return 'Intronic';
   if (location.location === 'intergenic') return 'Intergenic';
   const exonicGenes = location.genes.filter((gene) => gene.exons.length).length;
@@ -44,7 +47,7 @@ const numberRuns = (numbers: number[]) =>
     .join(', ');
 
 /** One gene's overlap: "exons 2–3 of 12", or "intron 4 of 11" where it overlaps no exon. */
-export const svGeneOverlapText = (gene: SvGeneOverlapOut): string =>
+export const svGeneOverlapText = (gene: Pick<SvGeneOverlapOut, 'exons' | 'introns' | 'exon_count'>): string =>
   gene.exons.length
     ? `${gene.exons.length === 1 ? 'exon' : 'exons'} ${numberRuns(gene.exons)} of ${gene.exon_count}`
     : `${gene.introns.length === 1 ? 'intron' : 'introns'} ${numberRuns(gene.introns)} of ${gene.exon_count - 1}`;
@@ -53,20 +56,20 @@ export const svGeneOverlapText = (gene: SvGeneOverlapOut): string =>
  * The gene an SV's card is headed by: the first of the genes it overlaps, as the SV list ranks
  * them (`sv_gene_ranking`), none for an intergenic SV; on an assembly without transcripts, the
  * first gene its annotation names. Its own `gene` stays the annotation's, which the table, the
- * export, the CNV classification, the report and the signed record read.
+ * export, the CNV classification and the report read; the signed record freezes both.
  */
 export const svLeadGene = (variant: Pick<StructuralVariant, 'gene' | 'gene_location'>): string | null =>
   variant.gene_location ? (variant.gene_location.genes[0]?.gene ?? null) : variant.gene;
 
 /**
- * The caller's gene, which the report, the signed record and the ACMG (CNV) classification name an
- * SV by, where its card is headed by another gene; null where they agree.
+ * The caller's gene, which the report and the ACMG (CNV) classification name an SV by, where its
+ * card is headed by another gene; null where they agree.
  */
 export const svReportedAsGene = (variant: Pick<StructuralVariant, 'gene' | 'gene_location'>): string | null =>
   variant.gene && variant.gene !== svLeadGene(variant) ? variant.gene : null;
 
 /** The transcript the gene is read on, and whether it is the MANE Select. */
-export const svGeneTranscriptText = (gene: SvGeneOverlapOut): string =>
+export const svGeneTranscriptText = (gene: Pick<SvGeneOverlapOut, 'transcript_id' | 'mane_select'>): string =>
   gene.mane_select ? `${gene.transcript_id} (MANE Select)` : gene.transcript_id;
 
 /**

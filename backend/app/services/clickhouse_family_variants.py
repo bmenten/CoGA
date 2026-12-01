@@ -60,7 +60,7 @@ from .monarch_phenotype_score import score_genes_for_hpo
 from .structural_variant_inheritance import structural_segregation_modes
 from .sv_cohort_recurrence import structural_recurrence_counts
 from .sv_copy_change import copy_change
-from .sv_gene_location import GeneLocation, fetch_sv_gene_locations, kept_over_exons
+from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations, kept_over_exons
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_gene_index_service import (
     get_sv_hit_genes,
@@ -275,7 +275,7 @@ async def _structural_page_variants(
         ]
 
     async def postgres_lookups() -> tuple[
-        dict[str, SmallVariantReviewOut], dict[str, str], dict[str, GeneLocation], dict[str, GeneReference]
+        dict[str, SmallVariantReviewOut], dict[str, str], dict[str, SvGeneLocation], dict[str, GeneReference]
     ]:
         reviews = await get_structural_variant_review_map(
             session,

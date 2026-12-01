@@ -842,11 +842,12 @@ const SIGNED_SNAPSHOT = {
       {
         end: 20000,
         chrom: "1",
-        genes: [],
+        annotated_genes: [],
         start: 20000,
         length: null,
         source: "needlr",
         sv_type: "BND",
+        gene_location: null,
         cytoband: null,
         genotypes: [
           {
@@ -882,13 +883,14 @@ const SIGNED_SNAPSHOT = {
       {
         end: 12000,
         chrom: "1",
-        genes: [
+        annotated_genes: [
           "BRCA2"
         ],
         start: 7000,
         length: -5000,
         source: "needlr",
         sv_type: "DEL",
+        gene_location: null,
         cytoband: null,
         genotypes: [
           {
@@ -1843,11 +1845,12 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       {
         end: 20000,
         chrom: "1",
-        genes: [],
+        annotated_genes: [],
         start: 20000,
         length: null,
         source: "needlr",
         sv_type: "BND",
+        gene_location: null,
         cytoband: null,
         genotypes: [
           {
@@ -1883,13 +1886,14 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
       {
         end: 12000,
         chrom: "1",
-        genes: [
+        annotated_genes: [
           "BRCA2"
         ],
         start: 7000,
         length: -5000,
         source: "needlr",
         sv_type: "DEL",
+        gene_location: null,
         cytoband: null,
         genotypes: [
           {

@@ -8,7 +8,8 @@ of its own:
 
 * ``variant_descriptions`` — each reported variant as the analyst reviewed it: gene,
   transcript, HGVS c. and p., consequence and each sample's genotype for a small variant;
-  type, locus, length, genes and each sample's genotype and copy number for a structural
+  type, locus, length, the genes its annotation names, the genes it overlaps by the assembly's
+  transcripts in its card's order, and each sample's genotype and copy number for a structural
   variant or CNV, one entry per callset or caller that calls it (REQ-TRACE-007);
 * ``gene_panels`` — each gene-panel version the family's searches applied, with the release
   of its source (REQ-CARR-003; ``panel_use_audit``);
@@ -93,6 +94,7 @@ from ..schemas import (
     FamilyRepeatExpansionTableOut,
     ParaphaseSampleResultOut,
     RepeatExpansionRowOut,
+    SvGeneLocationOut,
     VariantOut,
 )
 from ..schemas.pgt import PgtAnalysisOut
@@ -117,6 +119,8 @@ from ..schemas.signed_record import (
     SnapshotSmallVariantGenotype,
     SnapshotStructuralGenotype,
     SnapshotStructuralVariantDescription,
+    SnapshotSvGeneLocation,
+    SnapshotSvGeneOverlap,
     SnapshotVariantDescriptions,
     Unavailable,
 )
@@ -352,6 +356,28 @@ def _small_description(variant: VariantOut) -> SnapshotSmallVariantDescription:
     )
 
 
+def _frozen_gene_location(location: SvGeneLocationOut | None) -> SnapshotSvGeneLocation | None:
+    """An SV's location and the genes its card counted and ranked, the first heading it, as the SV
+    list served them."""
+    if location is None:
+        return None
+    return SnapshotSvGeneLocation(
+        location=location.location,
+        genes=[
+            SnapshotSvGeneOverlap(
+                gene=gene.gene,
+                transcript_id=gene.transcript_id,
+                mane_select=gene.mane_select,
+                exon_count=gene.exon_count,
+                exons=list(gene.exons),
+                introns=list(gene.introns),
+                whole_transcript=gene.whole_transcript,
+            )
+            for gene in location.genes
+        ],
+    )
+
+
 def _structural_description(variant: VariantOut) -> SnapshotStructuralVariantDescription:
     extra = variant.annotation_extra or {}
     return SnapshotStructuralVariantDescription(
@@ -366,7 +392,8 @@ def _structural_description(variant: VariantOut) -> SnapshotStructuralVariantDes
         length=variant.length,
         remote_chrom=variant.remote_chr,
         remote_start=variant.remote_start,
-        genes=list(variant.gene_symbols or ([variant.gene] if variant.gene else [])),
+        annotated_genes=list(variant.gene_symbols or ([variant.gene] if variant.gene else [])),
+        gene_location=_frozen_gene_location(variant.gene_location),
         cytoband=_text(variant.cytoband or extra.get("cytoband")),
         genotypes=sorted(
             (
@@ -439,13 +466,17 @@ async def variant_descriptions(
 
 
 def described_genes(descriptions: SnapshotVariantDescriptions | Unavailable) -> list[str]:
-    """The genes the reported variants' descriptions name: a small variant's gene, and
-    every gene a structural variant overlaps. None when the descriptions could not be read."""
+    """The genes the reported variants' descriptions name: a small variant's gene, and every
+    gene a structural variant's annotation names or it overlaps by the assembly's transcripts,
+    so the record holds the gene reference's releases for each gene its card read. Empty when
+    the descriptions could not be read."""
     if isinstance(descriptions, Unavailable):
         return []
     genes = {gene for entry in descriptions.small if (gene := _text(entry.gene))}
     for entry in descriptions.structural:
-        genes.update(gene for symbol in entry.genes if (gene := _text(symbol)))
+        genes.update(gene for symbol in entry.annotated_genes if (gene := _text(symbol)))
+        if entry.gene_location is not None:
+            genes.update(overlap.gene for overlap in entry.gene_location.genes)
     return sorted(genes)
 
 

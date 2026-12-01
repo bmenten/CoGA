@@ -20,7 +20,7 @@ import io
 from dataclasses import fields
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from typing import Any, Callable, Iterator, Literal
+from typing import Any, Callable, Iterator
 
 import pytest
 from fastapi import HTTPException
@@ -47,7 +47,8 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.structural_variant_review_pg import list_matching_structural_variant_review_ids
-from backend.app.services.sv_gene_location import GeneLocation
+from backend.app.schemas.variants import SvGeneLocationKind
+from backend.app.services.sv_gene_location import SvGeneLocation
 
 _LIST_ROUTE = "/{family_id}/structural-variants"
 _EXPORT_ROUTE = "/{family_id}/structural-variants/export"
@@ -457,7 +458,7 @@ _GENE_REGIONS = {"GENEA": [Region("1", 9_000, 35_000)]}
 # How many other families carry each SV, which the in-house recurrence filter reads (none: 0).
 _OTHER_FAMILIES = {"sv-del-a": 4, "sv-dup-c": 2, "sv-bnd-e": 1}
 # Where each SV lies against the assembly's transcripts, which the exon filter reads (none: intergenic).
-_GENE_LOCATIONS: dict[str, Literal["exonic", "intronic", "intergenic"]] = {
+_GENE_LOCATIONS: dict[str, SvGeneLocationKind] = {
     "sv-del-a": "exonic",
     "sv-del-b": "intronic",
     "sv-dup-c": "exonic",
@@ -576,9 +577,9 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
 
     async def gene_locations(
         _session: Any, *, assembly_id: Any, records: list[StructuralVariantRecord]
-    ) -> dict[str, GeneLocation]:
+    ) -> dict[str, SvGeneLocation]:
         return {
-            record.variant_id: GeneLocation(location=_GENE_LOCATIONS.get(record.variant_id, "intergenic"))
+            record.variant_id: SvGeneLocation(location=_GENE_LOCATIONS.get(record.variant_id, "intergenic"))
             for record in records
         }
 
