@@ -72,12 +72,8 @@ import type {
   SnapshotReportedVariant,
   SnapshotSampleQc,
   SnapshotSequencingQc,
-  SnapshotSmallVariantDescription,
   SnapshotStructuralClassificationDrift,
   SnapshotStructuralDrift,
-  SnapshotStructuralVariantDescription,
-  SnapshotSvGeneLocation,
-  SnapshotSvGeneOverlap,
   SnapshotUnreviewedFinding,
   SnapshotVariantDescriptions,
   Unavailable,
@@ -116,7 +112,6 @@ import {
 import { DIAGNOSTIC_FLAG_LABELS } from './NiptDiagnosticCandidates';
 import { formatAlleleFrequency, scoreBesideClass } from './reportNarrative';
 import { formatCompoundHetPhaseStatus, formatLocus } from './smallVariantResultUtils';
-import { svGeneLocationLabel, svGeneOverlapText, svGeneTranscriptText } from './svGeneLocation';
 import { sourceBase } from '../../lib/pregnancySources';
 
 // --- The sections of the record ---------------------------------------------------------
@@ -809,119 +804,7 @@ export const describeReportSections = (sections: string[]): string =>
   joinWithAnd(sections.map((section) => REPORT_SECTION_LABELS[section] ?? section));
 
 // --- Wording of what the analysis looked at --------------------------------------------
-
-/**
- * A genotype as a variant description records it: a small variant's call with its depths, a
- * structural variant's with its copy number and the reads that support the call.
- */
-export interface SignedGenotype {
-  sample: string;
-  gt: string;
-  dp?: number | null;
-  gq?: number | null;
-  ad?: number[] | null;
-  af?: number[] | null;
-  cn?: number | null;
-  read_support?: number | null;
-}
-
-/** One sample's genotype as reviewed: "PROBAND 0/1 (depth 30, AD 15,15)". */
-export const describeGenotype = (genotype: SignedGenotype): string => {
-  const details = [
-    genotype.dp != null ? `depth ${genotype.dp}` : null,
-    genotype.gq != null ? `GQ ${genotype.gq}` : null,
-    genotype.ad?.length ? `AD ${genotype.ad.join(',')}` : null,
-    genotype.af?.length ? `VAF ${genotype.af.join(',')}` : null,
-    genotype.cn != null ? `copy number ${genotype.cn}` : null,
-    genotype.read_support != null ? `${genotype.read_support} supporting reads` : null,
-  ].filter((part): part is string => part !== null);
-  return `${genotype.sample} ${genotype.gt}${details.length ? ` (${details.join(', ')})` : ''}`;
-};
-
-/** A small variant as reviewed: "GENE c.10C>T p.(Arg4Trp), missense_variant (MODERATE)". */
-export const describeSmallVariantDescription = (description: SnapshotSmallVariantDescription): string => {
-  const name = [description.gene ?? 'No gene', description.hgvsc, description.hgvsp]
-    .filter((part): part is string => Boolean(part))
-    .join(' ');
-  const consequence = description.consequence
-    ? `, ${description.consequence.replace(/_/g, ' ')}${description.impact ? ` (${description.impact})` : ''}`
-    : '';
-  return `${name}${consequence}`;
-};
-
-/** Where it is, with VEP's HGVS.g where the annotation had it, on which transcript, in which callset. */
-export const describeSmallVariantLocus = (description: SnapshotSmallVariantDescription): string =>
-  [
-    `${description.chrom}:${description.start.toLocaleString()} ${description.ref ?? '?'} → ${description.alt ?? '?'}`,
-    description.hgvsg,
-    description.transcript
-      ? `transcript ${description.transcript}${description.mane_select ? ' (MANE Select)' : ''}`
-      : null,
-    description.source ? `callset ${description.source}` : null,
-  ]
-    .filter((part): part is string => Boolean(part))
-    .join(' · ');
-
-const SV_TYPE_WORDS: Record<string, string> = {
-  DEL: 'Deletion',
-  DUP: 'Duplication',
-  INS: 'Insertion',
-  INV: 'Inversion',
-  BND: 'Breakend',
-  TRA: 'Translocation',
-  CNV: 'Copy-number variant',
-};
-
-/** A structural variant as reviewed: "Deletion (copy loss), 1:7,000-12,000, 5,000 bp, 13q13.1, caller needlr". */
-export const describeStructuralVariantDescription = (
-  description: SnapshotStructuralVariantDescription,
-): string => {
-  const type = SV_TYPE_WORDS[description.sv_type.toUpperCase()] ?? description.sv_type;
-  const change = description.copy_change ? ` (copy ${description.copy_change})` : '';
-  const mate =
-    description.remote_chrom && description.remote_start !== null
-      ? `mate ${description.remote_chrom}:${description.remote_start.toLocaleString()}`
-      : null;
-  return [
-    `${type}${change}`,
-    `${description.chrom}:${description.start.toLocaleString()}-${description.end.toLocaleString()}`,
-    mate,
-    description.length !== null ? `${description.length.toLocaleString()} bp` : null,
-    description.cytoband,
-    description.source ? `caller ${description.source}` : null,
-  ]
-    .filter((part): part is string => Boolean(part))
-    .join(', ');
-};
-
-/** One gene the SV overlaps: "GENE exons 1–4 of 4, whole gene, transcript ENST01 (MANE Select)". */
-const describeSvGeneOverlap = (gene: SnapshotSvGeneOverlap): string =>
-  [`${gene.gene} ${svGeneOverlapText(gene)}`, gene.whole_transcript ? 'whole gene' : null, `transcript ${svGeneTranscriptText(gene)}`]
-    .filter((part): part is string => part !== null)
-    .join(', ');
-
-/** Where the SV lies, worded as its card's chip, and the genes it overlaps in the card's order. */
-const describeSvGeneLocation = (location: SnapshotSvGeneLocation | null): string => {
-  if (location === null) return 'No gene location: the assembly holds no transcripts';
-  const label = svGeneLocationLabel(location);
-  if (!location.genes.length) return label;
-  const genes = location.genes.map(describeSvGeneOverlap).join('; ');
-  return location.genes.length === 1 ? `${label}: ${genes}` : `${label}; as the card ranked them: ${genes}`;
-};
-
-/**
- * The genes of a structural variant as reviewed: where it lies against the assembly's transcripts
- * and the genes it overlaps, in the order its card ranked them (the first headed the card); then
- * the genes its annotation names. "Exonic · 2 exons; as the card ranked them: GENE_A exons 2–3 of
- * 12, transcript ENST01 (MANE Select); GENE_B intron 1 of 4, transcript ENST02 · the annotation
- * names GENE_A, GENE_C".
- */
-export const describeStructuralVariantGenes = (description: SnapshotStructuralVariantDescription): string => {
-  const named = description.annotated_genes.length
-    ? `the annotation names ${description.annotated_genes.join(', ')}`
-    : 'the annotation names no gene';
-  return `${describeSvGeneLocation(description.gene_location)} · ${named}`;
-};
+// (The reported variants' descriptions are worded in `signedVariantDescriptions.ts`.)
 
 /** A panel version the analysis applied, and the release it was read from. */
 export const describeGenePanel = (panel: SnapshotAppliedGenePanel): string => {

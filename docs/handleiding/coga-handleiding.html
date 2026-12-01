@@ -4101,7 +4101,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>variant_descriptions</code></td>
-<td>Elke gerapporteerde variant zoals de analist ze zag, één per callset of caller. Small variant: de positie, het gen, het transcript (en of het MANE Select is), HGVS g. (VEP's HGVSg, <code>null</code> als de annotatie er geen heeft), c. en p., de consequentie, en per sample het genotype met diepte, GQ, allel-dieptes en allelfractie. SV of CNV: het type, de kopiewijziging (verlies of winst), de positie, de lengte, de genen die de annotatie noemt (<code>annotated_genes</code>), waar ze ligt tegenover de transcripten van de assembly en de genen die ze daarop overlapt, in de volgorde waarin haar kaart ze rangschikte, elk met de exonen of het intron op het transcript waarop het gelezen werd (<code>gene_location</code> met <code>location</code> en <code>genes</code>, <code>null</code> zonder transcripten), de cytoband, de caller, en per sample het genotype en het kopieaantal (REQ-TRACE-007)</td>
+<td>Elke gerapporteerde variant zoals de analist ze zag (<code>signed_record_variants.py</code>), één per callset of caller. Small variant: de positie, het gen, het transcript (en of het MANE Select is), HGVS g. (VEP's HGVSg, <code>null</code> als de annotatie er geen heeft), c. en p., de consequentie, en per sample het genotype met diepte, GQ, allel-dieptes en allelfractie. SV of CNV: het type, de kopiewijziging (verlies of winst), de positie, de lengte, de genen die de annotatie noemt (<code>annotated_genes</code>), waar ze ligt tegenover de transcripten van de assembly en de genen die ze daarop overlapt, in de volgorde waarin haar kaart ze rangschikte, elk met de exonen of het intron op het transcript waarop het gelezen werd (<code>gene_location</code> met <code>location</code> en <code>genes</code>, <code>null</code> zonder transcripten), de cytoband, de caller, en per sample het genotype en het kopieaantal (REQ-TRACE-007)</td>
 </tr>
 <tr>
 <td><code>gene_panels</code></td>
@@ -4345,7 +4345,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>Ondertekenen, snapshot, poorten, hashes en keten</td>
 </tr>
 <tr>
-<td><code>backend/app/services/signed_record_sections.py</code> · <code>signed_record_nipt.py</code> · <code>signed_record_cnipt.py</code></td>
+<td><code>backend/app/services/signed_record_sections.py</code> · <code>signed_record_variants.py</code> · <code>signed_record_nipt.py</code> · <code>signed_record_cnipt.py</code></td>
 <td>De secties van het record (beschrijvingen, panels, referentiedata, repeats, Paraphase, dekking, intake, PGT, NIPT, conventionele NIPT)</td>
 </tr>
 <tr>
@@ -4405,7 +4405,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>De ondertekenknop en de poortdialogen</td>
 </tr>
 <tr>
-<td><code>frontend/src/pages/families/SignedFamilyReport.tsx</code> · <code>signedReportRecord.ts</code></td>
+<td><code>frontend/src/pages/families/SignedFamilyReport.tsx</code> · <code>signedReportRecord.ts</code> · <code>signedVariantDescriptions.ts</code></td>
 <td>Een ondertekende versie, getekend uit haar bevroren snapshot</td>
 </tr>
 <tr>
@@ -9174,7 +9174,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>variant_descriptions</code></td>
-<td>Every reported variant as the analyst saw it, one per callset or caller. Small variant: the position, the gene, the transcript (and whether it is MANE Select), HGVS g. (VEP's HGVSg, <code>null</code> if the annotation has none), c. and p., the consequence, and per sample the genotype with depth, GQ, allele depths and allele fraction. SV or CNV: the type, the copy change (loss or gain), the position, the length, the genes its annotation names (<code>annotated_genes</code>), where it lies against the assembly's transcripts and the genes it overlaps on them, in the order its card ranked them, each with the exons or the intron on the transcript it was read on (<code>gene_location</code> with <code>location</code> and <code>genes</code>, <code>null</code> without transcripts), the cytoband, the caller, and per sample the genotype and the copy number (REQ-TRACE-007)</td>
+<td>Every reported variant as the analyst saw it (<code>signed_record_variants.py</code>), one per callset or caller. Small variant: the position, the gene, the transcript (and whether it is MANE Select), HGVS g. (VEP's HGVSg, <code>null</code> if the annotation has none), c. and p., the consequence, and per sample the genotype with depth, GQ, allele depths and allele fraction. SV or CNV: the type, the copy change (loss or gain), the position, the length, the genes its annotation names (<code>annotated_genes</code>), where it lies against the assembly's transcripts and the genes it overlaps on them, in the order its card ranked them, each with the exons or the intron on the transcript it was read on (<code>gene_location</code> with <code>location</code> and <code>genes</code>, <code>null</code> without transcripts), the cytoband, the caller, and per sample the genotype and the copy number (REQ-TRACE-007)</td>
 </tr>
 <tr>
 <td><code>gene_panels</code></td>
@@ -9418,7 +9418,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>Signing out, snapshot, gates, hashes and chain</td>
 </tr>
 <tr>
-<td><code>backend/app/services/signed_record_sections.py</code> · <code>signed_record_nipt.py</code> · <code>signed_record_cnipt.py</code></td>
+<td><code>backend/app/services/signed_record_sections.py</code> · <code>signed_record_variants.py</code> · <code>signed_record_nipt.py</code> · <code>signed_record_cnipt.py</code></td>
 <td>The sections of the record (descriptions, panels, reference data, repeats, Paraphase, coverage, intake, PGT, NIPT, conventional NIPT)</td>
 </tr>
 <tr>
@@ -9478,7 +9478,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>The sign-out button and the gate dialogs</td>
 </tr>
 <tr>
-<td><code>frontend/src/pages/families/SignedFamilyReport.tsx</code> · <code>signedReportRecord.ts</code></td>
+<td><code>frontend/src/pages/families/SignedFamilyReport.tsx</code> · <code>signedReportRecord.ts</code> · <code>signedVariantDescriptions.ts</code></td>
 <td>A signed version, drawn from its frozen snapshot</td>
 </tr>
 <tr>
