@@ -193,6 +193,11 @@ describe('buildStructuralVariantQueryParams', () => {
     expect(query({ length: '5000' })).toBe('page=1&page_size=100&length=5000&prioritize=true');
   });
 
+  it('sends the most other families in CoGA that may carry an SV', () => {
+    expect(query({ max_other_families: '1' })).toBe('page=1&page_size=100&max_other_families=1&prioritize=true');
+    expect(query({ max_other_families: '0' })).toBe('page=1&page_size=100&max_other_families=0&prioritize=true');
+  });
+
   // The ranking's order: sent for a prioritised search ranked by the variant score only.
   it('sends the ranking order of a prioritised search only', () => {
     expect(query({ rank_by: 'variant_score' })).toBe('page=1&page_size=100&prioritize=true&rank_by=variant_score');
@@ -216,6 +221,19 @@ it.each([
   );
   await waitFor(() => expect(result.current.filters.prioritize).toBe('true'));
   expect(result.current.filters.rank_by).toBe(rankBy);
+});
+
+// The In CoGA column sorts by the other families that carry the SV.
+describe('sortStructuralVariants by recurrence', () => {
+  const sv = (id: string, families: number) =>
+    ({ _id: id, chr: '1', start: 1, end: 2, type: 'DEL', sv_recurrence: { other_families: families, other_samples: families } }) as never;
+
+  it('lists the SVs fewest other families first, and the toggle flips it', () => {
+    const variants = [sv('many', 12), sv('none', 0), sv('one', 1)];
+    const ids = (asc: boolean) => sortStructuralVariants(variants, 'recurrence', asc).map((variant) => variant._id);
+    expect(ids(true)).toEqual(['none', 'one', 'many']);
+    expect(ids(false)).toEqual(['many', 'one', 'none']);
+  });
 });
 
 // The Score column's order is the ranking's: by the rank the server gave each SV, whichever

@@ -126,6 +126,7 @@ files = [
     "backend/app/services/stored_values.py",
     "backend/app/services/structural_variant_evidence.py",
     "backend/app/services/structural_variant_review_pg.py",
+    "backend/app/services/sv_cohort_recurrence.py",
     "backend/app/services/sv_copy_change.py",
     "backend/app/services/sv_gene_index_service.py",
     "backend/app/services/sv_gene_location.py",

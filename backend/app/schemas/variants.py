@@ -121,6 +121,15 @@ class VariantInternalCohortOut(BaseModel):
     families: int = 0
 
 
+class SvRecurrenceOut(BaseModel):
+    """How many other families in CoGA carry a structural variant, its breakpoints a little
+    apart in each call (``sv_cohort_recurrence``): every family on the assembly in every
+    project, the family itself not, and how many of their samples carry it."""
+
+    other_families: int = 0
+    other_samples: int = 0
+
+
 class SvSecondHitSvOut(BaseModel):
     """One structural variant behind the second-hit badge, with its own phase against the
     small variant."""
@@ -357,6 +366,9 @@ class VariantOut(ApiDocumentModel):
     internal_cohort: Optional[VariantInternalCohortOut] = None
     priority: Optional[VariantPriorityOut] = None
     sv_second_hit: Optional[SvSecondHitOut] = None
+    # Structural variants only: how many other families in CoGA carry the SV, served with the
+    # family's SV list and its export, not its genome track. None for a small variant.
+    sv_recurrence: Optional[SvRecurrenceOut] = None
 
 
 class CompoundHetPairOut(BaseModel):

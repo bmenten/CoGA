@@ -25,6 +25,7 @@ import {
 import { SV_IGV_FLANK_BP, buildStructuralVariantNavigation } from './structuralVariantNavigation';
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import VariantScoreCell from './VariantScoreCell';
+import { SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
 import { raw, routePath } from '../../lib/routePath';
 
@@ -196,6 +197,11 @@ export default function StructuralVariantTable({
                 Control AF {sortKey === 'control_af' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
+            {visible.recurrence && (
+              <th className="table-sortable" onClick={() => onSort('recurrence')} title={SV_RECURRENCE_HINT}>
+                In CoGA {sortKey === 'recurrence' && (sortAsc ? '▲' : '▼')}
+              </th>
+            )}
             {visible.phenotype && (
               <th className="table-sortable" onClick={() => onSort('phenotype')}>
                 Phenotype {sortKey === 'phenotype' && (sortAsc ? '▲' : '▼')}
@@ -299,6 +305,9 @@ export default function StructuralVariantTable({
                   <td className="table-mono">
                     {formatFrequency(variant.annotation_extra?.control_af)}
                   </td>
+                )}
+                {visible.recurrence && (
+                  <td className="whitespace-nowrap">{formatSvRecurrence(variant.sv_recurrence)}</td>
                 )}
                 {visible.phenotype && (
                   <td className="sv-table-phenotype">
@@ -507,7 +516,7 @@ export default function StructuralVariantTable({
             })
           ) : (
             <tr>
-              <td colSpan={hasPriority ? 20 : 19}>
+              <td colSpan={hasPriority ? 21 : 20}>
                 <p className="table-empty">No structural variants match the current search.</p>
               </td>
             </tr>

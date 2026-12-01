@@ -102,6 +102,8 @@ export default function StructuralVariantResults({
     cytoband: true,
     inheritance: true,
     control_af: true,
+    // How many other families in CoGA carry the SV.
+    recurrence: true,
     phenotype: true,
     region_flags: false,
     qual: false,

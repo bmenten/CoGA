@@ -15,6 +15,7 @@ from ..schemas import (
     SmallVariantReviewOut,
     SmallVariantTranscriptOut,
     SvGeneLocationOut,
+    SvRecurrenceOut,
     VariantOut,
     VariantPage,
 )
@@ -63,6 +64,7 @@ from .sex_chromosomes import (
     pseudoautosomal_regions,
 )
 from .sv_copy_change import copy_change
+from .sv_cohort_recurrence import recurrent_structural_variant_clause
 from .family_variant_filters import (
     SmallVariantQueryFilters,
     SmallVariantSampleFilter,
@@ -1955,12 +1957,14 @@ def _structural_variant_out(
     cytoband: str | None = None,
     *,
     gene_location: SvGeneLocationOut | None = None,
+    sv_recurrence: SvRecurrenceOut | None = None,
     track_mode: bool = False,
     pedigree: FamilyPedigree | None = None,
 ) -> VariantOut:
     """One SV row as the API serves it, with the calls of ``selected_samples`` (every call
-    when it is empty), and ``gene_location``, where it lies against the genes, as the page
-    looked it up (``sv_gene_location``).
+    when it is empty), ``gene_location``, where it lies against the genes, and
+    ``sv_recurrence``, how many other families in CoGA carry it, as the page looked them up
+    (``sv_gene_location``, ``sv_cohort_recurrence``).
 
     ``copy_change`` reads the calls the row lists, so a track, which asks for one sample,
     gets that sample's change: a CNV with one copy in the mother and three in her son is a
@@ -2000,6 +2004,7 @@ def _structural_variant_out(
         population_frequencies=population_frequencies if isinstance(population_frequencies, dict) else {},
         annotation_extra=annotation_extra,
         gene_location=gene_location,
+        sv_recurrence=sv_recurrence,
         review=review,
         genotypes=[
             GenotypeOut(
@@ -3627,31 +3632,35 @@ def _structural_variant_where_clauses(
     panel: PanelFilterConstraints | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """The WHERE of the family's SV rows (alias ``e``): its scope
-    (``_structural_variant_scope_clauses``), then its regions and panel
-    (``_structural_variant_region_clauses``)."""
+    (``_structural_variant_scope_clauses``), then its regions, panel and in-house recurrence
+    (``_structural_variant_filter_clauses``)."""
     where_clauses, params = _structural_variant_scope_clauses(
         context, filters, include_variant_ids=include_variant_ids, exclude_variant_ids=exclude_variant_ids
     )
     where_clauses.extend(
-        _structural_variant_region_clauses(context, filters, include_regions, panel, params=params)
+        _structural_variant_filter_clauses(
+            context, filters, include_regions, panel, scope_clauses=where_clauses, params=params
+        )
     )
     return where_clauses, params
 
 
-def _structural_variant_region_clauses(
+def _structural_variant_filter_clauses(
     context: FamilyMetadataContext,
     filters: StructuralVariantQueryFilters,
     include_regions: Sequence[Region],
     panel: PanelFilterConstraints | None,
     *,
+    scope_clauses: Sequence[str],
     params: dict[str, Any],
 ) -> list[str]:
-    """The clauses of a search's regions (a gene filter's loci) and gene panel, on the rows
+    """The clauses of a search's regions (a gene filter's loci), gene panel and in-house
+    recurrence (``max_other_families``, read over the rows of ``scope_clauses``), on the rows
     of its scope (alias ``e``), binding their values in ``params``.
 
-    A gene filter's loci and a gene panel are applied in SQL. Pushing them into SQL is
-    what makes a candidate cap safe: the cap then bounds the ranking of an already-narrowed
-    set rather than deciding, before the filter runs, which rows the filter gets to see."""
+    These filters are applied in SQL. Pushing them into SQL is what makes a candidate cap
+    safe: the cap then bounds the ranking of an already-narrowed set rather than deciding,
+    before the filter runs, which rows the filter gets to see."""
     where_clauses: list[str] = []
     region_condition = _structural_region_filter_condition(
         include_regions, prefix="sv_include_region", params=params
@@ -3660,6 +3669,12 @@ def _structural_variant_region_clauses(
         where_clauses.append(region_condition)
     if panel is not None:
         where_clauses.append(_structural_panel_filter_condition(context, filters, panel, params=params))
+    if filters.max_other_families is not None and context.assembly_name:
+        where_clauses.append(
+            recurrent_structural_variant_clause(
+                context.assembly_name, list(scope_clauses), filters.max_other_families, params=params
+            )
+        )
     return where_clauses
 
 

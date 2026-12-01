@@ -418,8 +418,10 @@ async def test_the_list_measures_the_stored_svlen(stored, prioritize: bool) -> N
     at_least_50 = await _page(min_length=50, prioritize=prioritize)
     exactly_5000 = await _page(length=5_000, prioritize=prioritize)
 
-    # The candidate read takes each call's SVLEN from its details row.
-    assert stored and all("d.svLen" in query for query, _params in stored)
+    # The candidate read takes each call's SVLEN from its details row; the other query a page
+    # sends counts the other families that carry its SVs.
+    candidate_reads = [query for query, _params in stored if "other_families" not in query]
+    assert candidate_reads and all("d.svLen" in query for query in candidate_reads)
     assert sorted(str(variant.id) for variant in at_least_50.variants) == sorted(_AT_LEAST_50)
     assert at_least_50.total == len(_AT_LEAST_50)
     assert at_least_50.summary == {

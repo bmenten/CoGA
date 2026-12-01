@@ -3460,6 +3460,7 @@ export interface NiptVariantOut {
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;
+  sv_recurrence: SvRecurrenceOut | null;
   nipt: NiptClassificationOut;
 }
 
@@ -6268,6 +6269,16 @@ export interface SvGeneOverlapOut {
 }
 
 /**
+ * How many other families in CoGA carry a structural variant, its breakpoints a little
+ * apart in each call (``sv_cohort_recurrence``): every family on the assembly in every
+ * project, the family itself not, and how many of their samples carry it.
+ */
+export interface SvRecurrenceOut {
+  other_families: number;
+  other_samples: number;
+}
+
+/**
  * The gene of this small variant is also hit by a structural variant — the cross-type
  * "second hit" that can complete a recessive (compound-het) genotype.
  */
@@ -6580,6 +6591,7 @@ export interface VariantOut {
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
   sv_second_hit: SvSecondHitOut | null;
+  sv_recurrence: SvRecurrenceOut | null;
 }
 
 export interface VariantPage {

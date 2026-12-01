@@ -63,6 +63,25 @@ describe('StructuralVariantCards frequencies heading', () => {
   });
 });
 
+describe('StructuralVariantCards in CoGA', () => {
+  it('says how many other families in CoGA carry the SV, under its frequencies', () => {
+    render(
+      <MemoryRouter>
+        <StructuralVariantCards
+          familyId="F1"
+          projectId="P1"
+          linkSearch=""
+          members={[]}
+          variants={[{ ...variant, sv_recurrence: { other_families: 1, other_samples: 2 } }]}
+          tags={[]}
+        />
+      </MemoryRouter>,
+    );
+    const line = screen.getByText('In CoGA').closest('div');
+    expect(line).toHaveTextContent('1 family · 2 samples');
+  });
+});
+
 describe('StructuralVariantCards HPO link', () => {
   it('carries the SV page, with its project and filters, so the HPO page can return to it', () => {
     const withHpo: StructuralVariant = {

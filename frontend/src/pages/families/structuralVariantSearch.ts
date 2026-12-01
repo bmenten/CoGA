@@ -129,6 +129,7 @@ export type StructuralSortableKeys =
   | 'cytoband'
   | 'inheritance'
   | 'control_af'
+  | 'recurrence'
   | 'phenotype'
   | 'region_flags'
   | 'priority';
@@ -162,6 +163,8 @@ export type StructuralFilterState = {
   max_control_af: string;
   max_population_af: string;
   min_pli: string;
+  // At most this many other families in CoGA carry the SV (sv_cohort_recurrence).
+  max_other_families: string;
   classification: string;
   review_tags: string;
   exclude_review_tags: string;
@@ -228,6 +231,7 @@ const STRUCTURAL_FILTER_LABELS: Record<keyof StructuralFilterState, string> = {
   max_control_af: 'Max control AF',
   max_population_af: 'Max population AF',
   min_pli: 'Min pLI',
+  max_other_families: 'Max other families (CoGA)',
   classification: 'Classification',
   review_tags: 'Review tags',
   exclude_review_tags: 'Exclude review tags',
@@ -264,6 +268,7 @@ export const createEmptyStructuralFilters = (): StructuralFilterState => ({
   max_control_af: '',
   max_population_af: '',
   min_pli: '',
+  max_other_families: '',
   classification: '',
   review_tags: '',
   exclude_review_tags: '',
@@ -455,6 +460,9 @@ export const buildStructuralVariantQueryParams = (
     params.set('max_population_af', currentFilters.max_population_af);
   }
   if (currentFilters.min_pli) params.set('min_pli', currentFilters.min_pli);
+  if (currentFilters.max_other_families) {
+    params.set('max_other_families', currentFilters.max_other_families);
+  }
   parseCommaSeparatedValues(currentFilters.region_flags).forEach((flag) => {
     params.append('region_flag', flag);
   });
@@ -902,6 +910,7 @@ export const sortStructuralVariants = (
       if (sortKey === 'inheritance') return variant.annotation_extra?.inheritance ?? '';
       if (sortKey === 'cytoband') return variant.annotation_extra?.cytoband ?? '';
       if (sortKey === 'control_af') return variant.annotation_extra?.control_af ?? '';
+      if (sortKey === 'recurrence') return variant.sv_recurrence?.other_families ?? '';
       if (sortKey === 'phenotype') {
         return variant.annotation_extra?.omim_phenotype || variant.annotation_extra?.gencc_phenotype || '';
       }

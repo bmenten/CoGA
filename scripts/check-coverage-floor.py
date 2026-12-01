@@ -234,6 +234,9 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/small_variant_review_tags.py": 94.0,  # (97.9, 2026-11-03)
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/structural_variant_review_pg.py": 95.0,  # (98.3, 2026-11-03) CNV ACMG persistence
+    # (100.0 measured locally: how many other families carry an SV, the count and the filter
+    # whose SQL the smoke job runs on its real ClickHouse)
+    "backend/app/services/sv_cohort_recurrence.py": 97.0,
     "backend/app/services/sv_gene_index_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/variant_ranking_cache.py": 97.0,  # (100.0, 2026-11-03)
 }

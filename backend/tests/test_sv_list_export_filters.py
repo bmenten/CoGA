@@ -85,6 +85,7 @@ _FILTERS = {
     "max_control_af": "number",
     "max_population_af": "number",
     "min_pli": "number",
+    "max_other_families": "integer",
     "classification": "array",
     "review_tag": "array",
     "exclude_review_tag": "array",
@@ -247,6 +248,7 @@ _EVERY_FILTER: list[tuple[str, str]] = [
     ("max_control_af", "0.01"),
     ("max_population_af", "0.02"),
     ("min_pli", "0.9"),
+    ("max_other_families", "2"),
     ("classification", "pathogenic"),
     ("classification", "likely pathogenic"),
     ("review_tag", "report"),
@@ -281,6 +283,7 @@ _EVERY_FILTER_READ = StructuralVariantQueryFilters(
     max_control_af=0.01,
     max_population_af=0.02,
     min_pli=0.9,
+    max_other_families=2,
     review_classifications=["pathogenic", "likely pathogenic"],
     review_tags=["report", "follow-up"],
     exclude_review_tags=["artefact", "benign-polymorphism"],
@@ -433,6 +436,8 @@ _REVIEWS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "sv-dup-c": ("benign", ("artefact",), ""),
 }
 _GENE_REGIONS = {"GENEA": [Region("1", 9_000, 35_000)]}
+# How many other families carry each SV, which the in-house recurrence filter reads (none: 0).
+_OTHER_FAMILIES = {"sv-del-a": 4, "sv-dup-c": 2, "sv-bnd-e": 1}
 _PANELS = {"panel-1": PanelFilterConstraints(genes=("GENEB",), regions=(Region("1", 19_000, 21_000),))}
 
 # One case per filter: the SV page's query for it.
@@ -459,6 +464,7 @@ _CASES: dict[str, list[tuple[str, str]]] = {
     "max_control_af": [("max_control_af", "0.01")],
     "max_population_af": [("max_population_af", "0.01")],
     "min_pli": [("min_pli", "0.9")],
+    "max_other_families": [("max_other_families", "1")],
     "classification": [("classification", "pathogenic")],
     "review_tag": [("review_tag", "report")],
     "exclude_review_tag": [("exclude_review_tag", "artefact")],
@@ -483,8 +489,17 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
         include_regions: Any = (),
         **_kwargs: Any,
     ) -> list[StructuralVariantRecord]:
-        # ClickHouse narrows by what its SQL reads: here by the search's own rule.
-        rows = [record for record in _CALLSET if _structural_record_matches(record, filters, include_regions, [])]
+        # ClickHouse narrows by what its SQL reads: here by the search's own rule, and by the
+        # other families that carry each SV.
+        rows = [
+            record
+            for record in _CALLSET
+            if _structural_record_matches(record, filters, include_regions, [])
+            and (
+                filters.max_other_families is None
+                or _OTHER_FAMILIES.get(record.variant_id, 0) <= filters.max_other_families
+            )
+        ]
         rows = rows[offset:]
         return rows if limit is None else rows[:limit]
 
@@ -544,6 +559,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     monkeypatch.setattr(_M + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(_M + "_fetch_structural_cytoband_map", nothing)
     monkeypatch.setattr(_M + "fetch_sv_gene_locations", nothing)
+    monkeypatch.setattr(_M + "_fetch_structural_recurrence_map", nothing)
     monkeypatch.setattr(_M + "_affected_present_hpo", no_phenotypes)
 
     def _run(query: list[tuple[str, str]]) -> tuple[_Shown, _Shown]:
