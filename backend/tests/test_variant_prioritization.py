@@ -211,6 +211,23 @@ def test_an_unaffected_carrier_weighs_between_dominant_and_no_mode() -> None:
     assert segregation_weight(["no_such_mode"]) == 0.6
 
 
+def test_in_a_gene_known_for_incomplete_penetrance_an_unaffected_carrier_weighs_as_dominant() -> None:
+    # The gene is on the current gene penetrance list: an unaffected member who carries the
+    # variant is what the gene leads one to expect.
+    lifted = segregation_weight([MODE_DOMINANT_INCOMPLETE_PENETRANCE], incomplete_penetrance_gene=True)
+    assert lifted == segregation_weight([MODE_DOMINANT]) == 0.85
+    # The list lifts that mode alone: every other weight is as it was.
+    for modes in ([], [MODE_DOMINANT], [MODE_HOM_RECESSIVE], ["no_such_mode"]):
+        assert segregation_weight(modes, incomplete_penetrance_gene=True) == segregation_weight(modes)
+    assert segregation_weight([], evaluated=False, incomplete_penetrance_gene=True) == 1.0
+    scored = score_variant(
+        impact="HIGH", clinvar=None, cadd_phred=None, revel=None, spliceai_max=None, lof="HC",
+        gnomad_popmax_af=None, gnomad_af=None, segregation_modes=[MODE_DOMINANT_INCOMPLETE_PENETRANCE],
+        phenotype_score=None, incomplete_penetrance_gene=True,
+    )
+    assert (scored.segregation_weight, scored.incomplete_penetrance_gene) == (0.85, True)
+
+
 def test_segregation_neutral_when_not_evaluated() -> None:
     # No affected individuals -> segregation can't be evaluated -> neutral, not a penalty.
     assert segregation_weight([], evaluated=False) == 1.0

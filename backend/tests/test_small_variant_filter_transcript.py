@@ -42,6 +42,7 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._segregation_flags import flag, members_of
+from backend.tests._gene_penetrance_fakes import no_penetrance_list
 
 M = "backend.app.services.clickhouse_family_variants."
 
@@ -386,6 +387,7 @@ def family_search(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(M + "_count_small_variant_rows_bounded", count)
     monkeypatch.setattr(M + "_hydrate_small_variant_outs", nothing)
     monkeypatch.setattr(M + "_fetch_gene_constraint_metric_map", no_metrics)
+    monkeypatch.setattr(M + "gene_penetrance_of", no_penetrance_list)
     monkeypatch.setattr(M + "_affected_present_hpo", no_hpo)
     monkeypatch.setattr(M + "_family_small_variant_data_version", version)
     monkeypatch.setattr(M + "compute_ranking_hashes", hashes)

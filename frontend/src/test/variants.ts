@@ -65,6 +65,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   gnomad_hom_count: null,
   gene_pli: null,
   gene_missense_z: null,
+  gene_incomplete_penetrance: null,
   population_frequencies: {},
   cadd_raw: null,
   cadd_phred: null,

@@ -3430,6 +3430,7 @@ export interface NiptVariantOut {
   gnomad_hom_count: number | null;
   gene_pli: number | null;
   gene_missense_z: number | null;
+  gene_incomplete_penetrance: GenePenetranceGeneOut | null;
   population_frequencies: Record<string, number>;
   cadd_raw: number | null;
   cadd_phred: number | null;
@@ -6525,6 +6526,7 @@ export interface VariantOut {
   gnomad_hom_count: number | null;
   gene_pli: number | null;
   gene_missense_z: number | null;
+  gene_incomplete_penetrance: GenePenetranceGeneOut | null;
   population_frequencies: Record<string, number>;
   cadd_raw: number | null;
   cadd_phred: number | null;
@@ -6585,6 +6587,7 @@ export interface VariantPriorityOut {
   segregation_weight: number;
   phenotype_score: number | null;
   segregation_modes: string[];
+  incomplete_penetrance_gene: boolean;
   phenotype_gene: string | null;
   phenotype_matches: PhenotypeTermRefOut[];
   rank: number | null;

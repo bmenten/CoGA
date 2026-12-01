@@ -130,6 +130,10 @@ Reference catalog.
 
 - A load reads HPO's newest release, refused unless its annotation file names that release, and every
   PanelApp gene entry at PanelApp's pace (about ten minutes).
+- CoGA reads the current list where a small variant's gene matters for segregation, never as a
+  filter: the ranking weighs dominant with incomplete penetrance as dominant in a gene on it, the card
+  shows an *Incomplete penetrance* chip, BS2 is offered for review only, and the annotation manifest
+  records the list, so a signed record names it.
 - It stores a new list, kept as it was stored, only when its genes differ from the current list's.
   A source that names fewer than half the genes it named in the current list is refused, and so is a
   PanelApp read that changed while it ran; the current list then stays, and the next day's check tries

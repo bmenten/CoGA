@@ -379,6 +379,17 @@ Neither source is complete: HPO's release of 2026-09-01 names 152 genes and Pane
 and PanelApp rates many genes *Complete* that are not. A gene on neither is not known to be fully
 penetrant.
 
+CoGA reads the current list (`services/gene_penetrance.py`) where a small variant's gene matters for
+segregation, never as a filter:
+
+- the ranking weighs dominant with incomplete penetrance as dominant in a gene on the list
+  ([variant-ranking-cache.md](variant-ranking-cache.md));
+- the variant card shows an *Incomplete penetrance* chip, with the diseases and panels that name the gene;
+- the ACMG suggestion offers BS2 for review, never applies it, in a gene on the list (and for a variant
+  ClinVar classifies with low penetrance);
+- the annotation manifest records the current list (`gene_penetrance`), so a signed record names
+  the one its analysis read ([annotation-provenance.md](annotation-provenance.md#the-reference-modules)).
+
 A load (`services/gene_penetrance_jobs.py`, a row of `gene_penetrance_load_jobs`):
 
 - looks up HPO's newest release and downloads both files over HTTPS. It refuses them unless the

@@ -24,6 +24,7 @@ from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.clinvar_coga import clinvar_classification, clinvar_coga_of
 from backend.app.services.family_metadata_context import FamilyMetadataContext
+from backend.tests._gene_penetrance_fakes import no_penetrance_list
 
 RELEASE = date(2026, 11, 22)
 
@@ -121,6 +122,7 @@ def test_the_ranking_scores_the_releases_clinvar_alone(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(cfv, "clinvar_coga_values", values)
     monkeypatch.setattr(cfv, "_fetch_gene_constraint_metric_map", no_constraint)
+    monkeypatch.setattr(cfv, "gene_penetrance_of", no_penetrance_list)
 
     def scores(release: date | None) -> dict[str, float]:
         ranked = asyncio.run(

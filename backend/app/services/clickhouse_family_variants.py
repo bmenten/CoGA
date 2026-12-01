@@ -49,6 +49,7 @@ from .family_variant_filters import (
     StructuralVariantQueryFilters,
 )
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
+from .gene_penetrance import gene_penetrance_of
 from .small_variant_review_pg import (
     get_small_variant_review_map,
     list_matching_small_variant_review_ids,
@@ -1266,6 +1267,10 @@ async def _hydrate_small_variant_outs(
         internal_map = {}
     for variant in variants:
         variant.internal_cohort = internal_map.get(str(variant.id))
+
+    penetrance_genes = await gene_penetrance_of(session, (variant.gene for variant in variants))
+    for variant in variants:
+        variant.gene_incomplete_penetrance = penetrance_genes.get((variant.gene or "").upper())
 
     metric_map = await _fetch_gene_constraint_metric_map(session, variants, assembly_id=context.assembly_id)
     for variant in variants:
@@ -3003,6 +3008,8 @@ async def _rank_small_variants(
     # Gene-level constraint (pLI / missense-Z) from gene_info, for all candidates (the
     # hydrate step only covers the page), in the family's assembly.
     constraint_map = await _fetch_gene_constraint_metric_map(session, variants, assembly_id=context.assembly_id)
+    # The genes known for incomplete penetrance, on the current list, for all candidates.
+    penetrance_genes = await gene_penetrance_of(session, gene_symbols)
     coga_values = (
         await clinvar_coga_values(
             ClinvarCogaRead(context.assembly_name, clinvar_coga_release, True),
@@ -3039,6 +3046,7 @@ async def _rank_small_variants(
             alpha_missense_pathogenicity=variant.alpha_missense_pathogenicity,
             gene_pli=variant.gene_pli,
             gene_missense_z=variant.gene_missense_z,
+            incomplete_penetrance_gene=(variant.gene or "").upper() in penetrance_genes,
         )
         phenotype_matches = (
             [
@@ -3058,6 +3066,7 @@ async def _rank_small_variants(
             segregation_weight=round(scored.segregation_weight, 4),
             phenotype_score=round(phenotype_value, 4) if phenotype_value is not None else None,
             segregation_modes=scored.segregation_modes,
+            incomplete_penetrance_gene=scored.incomplete_penetrance_gene,
             phenotype_gene=variant.gene if gene_score else None,
             phenotype_matches=phenotype_matches,
         )

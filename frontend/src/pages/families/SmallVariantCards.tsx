@@ -1055,7 +1055,7 @@ export function SmallVariantCard({
                 {...geneDiseaseState}
                 onShowAll={() => list.setCardDetailsOpen(key, true)}
               />
-              <GeneCurationLine links={geneDiseaseState.links} />
+              <GeneCurationLine links={geneDiseaseState.links} penetrance={variant.gene_incomplete_penetrance} />
             </>
           )}
 

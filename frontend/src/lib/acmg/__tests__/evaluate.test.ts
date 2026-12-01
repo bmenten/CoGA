@@ -1037,6 +1037,60 @@ describe('buildInitialSelections', () => {
   });
 });
 
+// BS2 asks for a healthy adult where full penetrance is expected. Where a homozygote without the
+// disorder is expected (the gene is on the current gene penetrance list, or ClinVar classifies the
+// variant with low penetrance), it is offered at supporting strength for review, never applied.
+describe('evaluateAcmg BS2 with reduced penetrance', () => {
+  const RECESSIVE = { modesOfInheritance: ['Autosomal recessive'] };
+  const onTheList = {
+    gene_symbol: 'PENA',
+    hgnc_id: null,
+    hpo_diseases: [{ id: 'OMIM:100001', name: 'Disorder one', association: 'MENDELIAN' }],
+    panelapp_panels: [{ id: 7, name: 'Panel seven', version: '2.3' }],
+  };
+  const homozygotes = { effect: 'missense_variant', gnomad_af: 0.001, gnomad_hom_count: 3 };
+
+  it('applies BS2 at strong strength in a recessive gene the list does not name', () => {
+    const bs2 = find(evaluateAcmg(homozygotes, RECESSIVE), 'BS2');
+
+    expect([bs2?.strength, bs2?.disposition]).toEqual(['strong', 'applies']);
+  });
+
+  it.each<[string, AcmgVariantInput, string]>([
+    [
+      'a gene on the list',
+      { gene_incomplete_penetrance: onTheList },
+      'the gene is known for incomplete penetrance (HPO, PanelApp)',
+    ],
+    [
+      'ClinVar low penetrance',
+      { clinvar: 'Pathogenic,_low_penetrance' },
+      'ClinVar classifies it with low penetrance',
+    ],
+    [
+      'both',
+      { gene_incomplete_penetrance: { ...onTheList, panelapp_panels: [] }, clinvar: 'Likely_pathogenic,_low_penetrance' },
+      'the gene is known for incomplete penetrance (HPO) and ClinVar classifies it with low penetrance',
+    ],
+  ])('only offers BS2 for review for %s', (_what, extra, reason) => {
+    const bs2 = find(evaluateAcmg({ ...homozygotes, ...extra }, RECESSIVE), 'BS2');
+
+    expect([bs2?.strength, bs2?.disposition]).toEqual(['supporting', 'consider']);
+    expect(bs2?.evidence).toBe(
+      `3 homozygote(s) in gnomAD, but ${reason}: a homozygote without the disorder is not unexpected.`,
+    );
+  });
+
+  it('still rules BS2 out when gnomAD counts no homozygote', () => {
+    const bs2 = find(
+      evaluateAcmg({ ...homozygotes, gnomad_hom_count: 0, gene_incomplete_penetrance: onTheList }, RECESSIVE),
+      'BS2',
+    );
+
+    expect(bs2?.disposition).toBe('not_applicable');
+  });
+});
+
 // A lookup that failed is unknown, not a negative finding: the criteria that read it
 // say so, and are surfaced for review rather than silently changed.
 describe('evaluateAcmg when a lookup failed', () => {

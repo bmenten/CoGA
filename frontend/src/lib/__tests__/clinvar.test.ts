@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ClinvarCogaOut } from '../apiSchema.generated';
-import { clinvarClass, clinvarReleaseLabel, clinvarValueText } from '../clinvar';
+import { clinvarClass, clinvarLowPenetrance, clinvarReleaseLabel, clinvarValueText } from '../clinvar';
 
 describe('clinvarClass', () => {
   it.each([
@@ -86,5 +86,22 @@ describe('clinvarValueText', () => {
     expect(clinvarValueText(value({ status: 'no_release' }))).toBe('no release loaded');
     expect(clinvarValueText(value({ status: 'not_available' }))).toBe('not available for this assembly');
     expect(clinvarValueText(value({ classification: null, included_only: true }))).toBe('only as part of a combination');
+  });
+});
+
+describe('clinvarLowPenetrance', () => {
+  it.each([
+    ['Pathogenic,_low_penetrance', true],
+    ['Likely_pathogenic,_low_penetrance', true],
+    ['Pathogenic/Likely_pathogenic/Pathogenic,_low_penetrance', true],
+    ['Pathogenic', false],
+    ['Pathogenic|risk_factor', false],
+    [null, false],
+  ] as const)('reads %s as low penetrance: %s', (significance, low) => {
+    expect(clinvarLowPenetrance(significance)).toBe(low);
+  });
+
+  it('leaves the class to the classifications the significance lists', () => {
+    expect(clinvarClass('Pathogenic,_low_penetrance')).toBe('pathogenic');
   });
 });

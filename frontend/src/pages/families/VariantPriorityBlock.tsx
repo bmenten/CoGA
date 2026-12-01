@@ -18,6 +18,11 @@ export default function VariantPriorityBlock({
   const modes = (priority.segregation_modes || [])
     .map((mode) => SEGREGATION_MODE_LABELS[mode] || mode)
     .join(', ');
+  // Dominant with incomplete penetrance, in a gene on the current gene penetrance list: the
+  // ranking weighs it as dominant (variant_prioritization.segregation_weight).
+  const weighedAsDominant =
+    priority.incomplete_penetrance_gene &&
+    (priority.segregation_modes || []).includes('dominant_incomplete_penetrance');
   const matched = (priority.phenotype_matches || [])
     .map((match) => match.label || match.hpo_id)
     .slice(0, 5);
@@ -70,6 +75,11 @@ export default function VariantPriorityBlock({
       ) : (
         <p className="variant-card-priority-note">No compatible inheritance mode.</p>
       )}
+      {weighedAsDominant ? (
+        <p className="variant-card-priority-note">
+          Weighed as dominant: the gene is known for incomplete penetrance, so an unaffected carrier is expected.
+        </p>
+      ) : null}
       {matched.length ? (
         <p className="variant-card-priority-note">
           Phenotype match{priority.phenotype_gene ? ` (${priority.phenotype_gene})` : ''}:{' '}

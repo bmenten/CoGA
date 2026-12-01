@@ -3,7 +3,9 @@ import type {
   GeneAcmgSecondaryFindingOut,
   GeneDosageSensitivityOut,
   GeneInheritanceOut,
+  GenePenetranceGeneOut,
 } from '../../lib/apiSchema.generated';
+import { penetranceSources } from '../../lib/genePenetrance';
 import { summarizeGeneDiseases, type GeneDiseaseLinks, type GeneDiseaseSummaryBasis } from './geneDiseaseLinks';
 
 // Where the names on a card's top line come from, said after them.
@@ -217,19 +219,47 @@ const AcmgSecondaryFinding = ({ entry }: { entry: GeneAcmgSecondaryFindingOut })
 const acmgSfShown = (entry: GeneAcmgSecondaryFindingOut) => entry.status === 'listed' || entry.status === 'unread';
 
 /**
+ * The gene's place on the current list of genes known for incomplete penetrance: a chip naming
+ * the sources, with the HPO diseases and the PanelApp panels that name it on hover. A gene the
+ * list does not name shows nothing: neither source is complete, so that is no sign of full
+ * penetrance.
+ */
+const IncompletePenetrance = ({ entry }: { entry: GenePenetranceGeneOut }) => {
+  const named = [
+    ...entry.hpo_diseases.map((disease) => `HPO: ${disease.name} (${disease.id})`),
+    ...entry.panelapp_panels.map((panel) => `PanelApp: ${panel.name} v${panel.version}`),
+  ];
+  return (
+    <span className="variant-card-gene-fact">
+      <span
+        className="variant-card-chip variant-card-chip--warning"
+        title={[`Known for incomplete penetrance (${penetranceSources(entry)})`, ...named].join('\n')}
+      >
+        Incomplete penetrance
+      </span>
+    </span>
+  );
+};
+
+/**
  * The card's gene in a line under its diseases: the modes of inheritance its curated disease
- * relationships name (GenCC, ClinGen), ClinGen's dosage curation where there is one, and its
- * place on the ACMG secondary-findings list.
+ * relationships name (GenCC, ClinGen), ClinGen's dosage curation where there is one, its place on
+ * the ACMG secondary-findings list, and whether it is known for incomplete penetrance
+ * (`penetrance`, the variant's entry on the current gene penetrance list).
  *
  * "None curated" is said only for a gene with a disease link, where a missing mode is worth
  * knowing; a gene without any of these shows nothing. While the lookup loads or after it failed,
  * the disease line above says so.
  */
-export const GeneCurationLine = ({ links }: Pick<GeneDiseaseState, 'links'>) => {
-  if (!links) return null;
-  const hasDisease = summarizeGeneDiseases(links).basis !== null;
-  const { inheritance, dosage, acmg_secondary_finding: acmgSf } = links;
-  if (!inheritance.length && !hasDisease && !dosage && !acmgSfShown(acmgSf)) return null;
+export const GeneCurationLine = ({
+  links,
+  penetrance = null,
+}: Pick<GeneDiseaseState, 'links'> & { penetrance?: GenePenetranceGeneOut | null }) => {
+  const hasDisease = links ? summarizeGeneDiseases(links).basis !== null : false;
+  const inheritance = links?.inheritance ?? [];
+  const dosage = links?.dosage ?? null;
+  const acmgSf = links?.acmg_secondary_finding ?? null;
+  if (!inheritance.length && !hasDisease && !dosage && !(acmgSf && acmgSfShown(acmgSf)) && !penetrance) return null;
   return (
     <div className="variant-card-gene-curation">
       {inheritance.length || hasDisease ? (
@@ -251,7 +281,8 @@ export const GeneCurationLine = ({ links }: Pick<GeneDiseaseState, 'links'>) => 
         </span>
       ) : null}
       {dosage ? <DosageCuration dosage={dosage} /> : null}
-      <AcmgSecondaryFinding entry={acmgSf} />
+      {acmgSf ? <AcmgSecondaryFinding entry={acmgSf} /> : null}
+      {penetrance ? <IncompletePenetrance entry={penetrance} /> : null}
     </div>
   );
 };

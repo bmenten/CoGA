@@ -11,6 +11,7 @@ With HPO and PanelApp served by stand-ins, this checks that
   saying why, and one whose source cannot be read ends ``failed``: neither stores a list and the
   current list stays;
 * a load whose job was closed while it ran (its worker taken for gone) stores nothing;
+* a variant's gene is read from the current list alone, in any case;
 * the daily check loads the list only when no load has ended completed or unchanged in seven
   days, as ``gene-penetrance-weekly``, and waits while another load is active.
 
@@ -242,6 +243,27 @@ def test_a_load_whose_job_was_closed_while_it_ran_stores_nothing(jobs, monkeypat
 
         assert (job["status"], job["list_id"], job["error"]) == ("failed", None, "Interrupted")
         assert await _list_count(sm) == lists
+
+    _with_sources(jobs, monkeypatch, test)
+
+
+def test_a_gene_is_read_from_the_current_list_alone(jobs, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.services.gene_penetrance import gene_penetrance_of
+
+    async def test(sm, served: Sources) -> None:
+        await _load(jobs, sm)
+        symbol = next(iter(served.hpo_genes))
+        async with sm() as s:
+            # Asked in any case, beside a gene no list names and a variant without a gene.
+            found = await gene_penetrance_of(s, [symbol.lower(), None, "NOTONTHELIST"])
+        assert list(found) == [symbol]
+        assert [(d.id, d.association) for d in found[symbol].hpo_diseases] == [("OMIM:0", "MENDELIAN")]
+
+        # The next list no longer names it: the gene is read from that list, not the one before.
+        del served.hpo_genes[symbol]
+        assert (await _load(jobs, sm))["status"] == "completed"
+        async with sm() as s:
+            assert await gene_penetrance_of(s, [symbol]) == {}
 
     _with_sources(jobs, monkeypatch, test)
 

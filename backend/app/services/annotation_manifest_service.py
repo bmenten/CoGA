@@ -35,12 +35,15 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.coga_logging import describe_error
 from .analysis_scope import analysis_holding
 from .clinical_audit_service import audit_actor, record_clinical_event
 from .clinvar_releases import annotated_clinvar_release, current_clinvar_release
 from .family_analysis_types import family_analyses
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .family_package_records import UNSPECIFIED_ANALYSIS, analysis_label
+from .gene_penetrance import current_gene_penetrance_list
+from .gene_penetrance import reference_module as penetrance_reference_module
 from .hpo_service import get_loaded_hpo_release
 from .access_control import CurrentUser, is_admin_user
 from .stored_values import json_object as _as_dict
@@ -119,6 +122,8 @@ _MODULE_LABELS: dict[str, str] = {
     "panelapp": "PanelApp",
     "monarch": "Monarch",
     "hpo": "HPO",
+    # The list of genes known for incomplete penetrance CoGA loads itself (gene_penetrance).
+    "gene_penetrance": "Genes with incomplete penetrance (HPO, PanelApp)",
 }
 def _fallback_module_label(key: str) -> str:
     """Display label for a module the catalogue does not know: the key, verbatim.
@@ -142,7 +147,7 @@ _MODULE_ORDER = list(_MODULE_LABELS)
 # The reference-layer modules `_platform_modules` looks up. A signed snapshot freezes this
 # list next to its modules, so that one of these missing from the record reads as "not
 # loaded when it was signed" rather than "not looked up by the software that signed it".
-REFERENCE_MODULE_KEYS: tuple[str, ...] = ("assembly", "gene_loci", "clinvar_coga", "monarch", "hpo")
+REFERENCE_MODULE_KEYS: tuple[str, ...] = ("assembly", "gene_loci", "clinvar_coga", "monarch", "hpo", "gene_penetrance")
 
 
 def _as_module(value: Any) -> dict[str, Any]:
@@ -326,6 +331,16 @@ async def _platform_modules(session: AsyncSession, assembly_id: str | None) -> d
     except Exception:  # provenance must never break sign-out
         logger.warning("HPO-release provenance lookup failed", exc_info=True)
         modules["hpo"] = {"version": UNAVAILABLE_MODULE_VERSION, "detail": "lookup failed"}
+    # The list of genes known for incomplete penetrance the ranking's segregation weight and the
+    # ACMG BS2 suggestion read: the current one, the day it was stored and what it read.
+    try:
+        async with session.begin_nested():
+            penetrance_list = await current_gene_penetrance_list(session)
+        if penetrance_list is not None:
+            modules["gene_penetrance"] = penetrance_reference_module(penetrance_list)
+    except Exception as exc:  # noqa: BLE001 - provenance must never break sign-out; logged by type
+        logger.warning("Gene penetrance list provenance lookup failed (%s)", describe_error(exc))
+        modules["gene_penetrance"] = {"version": UNAVAILABLE_MODULE_VERSION, "detail": "lookup failed"}
     return modules
 
 

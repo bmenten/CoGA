@@ -154,7 +154,7 @@ member with the proband role, otherwise the first affected member.
 | **PM2** | Applied or Consider (Supporting) | Applied: gnomAD allele frequency below 0.01%, or none in a callset annotated with gnomAD genomes (absent from gnomAD). Consider: no gnomAD frequency otherwise (see *Frequency* below). |
 | **BA1** | Applied (Stand-alone) | gnomAD FAF95 (else allele frequency) 5% or more. |
 | **BS1** | Applied (Strong) | gnomAD FAF95 (else allele frequency) from 1% up to 5%. |
-| **BS2** | Applied (Strong) or Consider | Homozygotes in gnomAD. Applied when GenCC lists a recessive inheritance mode for the gene, otherwise Consider (Supporting). Not marked when the annotation holds no gnomAD homozygote count: check gnomAD. |
+| **BS2** | Applied (Strong) or Consider | Homozygotes in gnomAD. Applied when GenCC lists a recessive inheritance mode for the gene, otherwise Consider (Supporting). Always Consider (Supporting), with the reason, when the gene is known for incomplete penetrance (HPO, PanelApp) or ClinVar classifies the variant with low penetrance: a homozygote without the disorder is then not unexpected. Not marked when the annotation holds no gnomAD homozygote count: check gnomAD. |
 | **PM4** | Consider (Moderate) | In-frame insertion or deletion, stop lost, or another protein-length change. Check that it lies outside a repeat region. |
 | **PP2** | Consider (Supporting) | Missense, in a gene with a gnomAD missense Z of 3.09 or more. See *Missense constraint (PP2)* below. |
 | **PP3 / BP4** | Applied, strength scaled | See *In-silico evidence* below. |

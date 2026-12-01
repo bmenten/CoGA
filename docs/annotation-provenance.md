@@ -176,6 +176,7 @@ versions in use at that moment.
 | `clinvar_coga` | the assembly's current ClinVar release (`clinvar_releases.current_clinvar_release`): its date, with the file, its SHA-256 and its URL (`2026-11-22 (clinvar_20261122.vcf.gz, SHA-256 3f1c…); https://ftp.ncbi.nlm.nih.gov/…`). Looked up by the assembly's name: when the assembly cannot be read, it is `unavailable` too |
 | `monarch` | the loaded Monarch release |
 | `hpo` | the release of the latest HPO ontology import, with its release date and the SHA-256 of the ontology file (`2026-02-16; SHA-256 8d6c…`) |
+| `gene_penetrance` | the current list of genes known for incomplete penetrance (`gene_penetrance.current_gene_penetrance_list`), which the ranking's segregation weight and the BS2 suggestion read: the day it was stored, with HPO's release and annotation version, PanelApp's read and the list's SHA-256 (`HPO 2026-09-01 (annotations 2026-09-02); PanelApp read 2026-12-01 (32794 gene entries); list SHA-256 cd…`) |
 
 Each lookup runs in its own savepoint, so a failure cannot break the sign-out around it. A
 failed lookup is listed as version `unavailable` with the detail `lookup failed`, never left

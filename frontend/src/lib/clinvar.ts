@@ -48,6 +48,16 @@ export const clinvarClass = (clinvar?: string | null): ClinvarClass | undefined 
 };
 
 /**
+ * Whether a ClinVar significance qualifies a classification with low penetrance
+ * ("Pathogenic,_low_penetrance", "Likely_pathogenic,_low_penetrance"), which classifies nothing
+ * itself (clinvarClass leaves it out) but tells BS2 that a healthy carrier is expected.
+ */
+export const clinvarLowPenetrance = (clinvar?: string | null): boolean =>
+  (clinvar || '')
+    .split(TERM_SEPARATORS)
+    .some((term) => term.toLowerCase().replace(/[_-]+/g, ' ').trim() === 'low penetrance');
+
+/**
  * ClinVar named by its release, where a record must say which release a value is of (the signed
  * record, the drift, the reclassifications list): "ClinVar 2026-11-22", or "ClinVar" without one.
  */

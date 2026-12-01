@@ -40,6 +40,14 @@ _SEG_WEIGHTS: Final[Mapping[str, float]] = {
     MODE_DOMINANT: 0.85,
     MODE_DOMINANT_INCOMPLETE_PENETRANCE: 0.7,
 }
+# In a gene known for incomplete penetrance (the current gene penetrance list), an unaffected
+# member who carries the variant is what the gene leads one to expect: dominant with incomplete
+# penetrance weighs as dominant (the owner's decision of 2026-12-01: the list ranks, it does not
+# filter).
+_SEG_WEIGHTS_INCOMPLETE_PENETRANCE_GENE: Final[Mapping[str, float]] = {
+    **_SEG_WEIGHTS,
+    MODE_DOMINANT_INCOMPLETE_PENETRANCE: _SEG_WEIGHTS[MODE_DOMINANT],
+}
 # Weight of the phenotype term in the combined score. Like Exomiser, phenotype
 # relevance reorders candidates: a variant in a phenotype-matched gene can outrank an
 # equally deleterious variant in a phenotype-irrelevant gene. Genes with no Monarch
@@ -92,6 +100,7 @@ class VariantScore:
     phenotype_score: float | None
     combined_score: float
     segregation_modes: list[str] = field(default_factory=list)
+    incomplete_penetrance_gene: bool = False
 
 
 def pathogenicity_score(
@@ -188,13 +197,18 @@ def frequency_score(
     return 0.0
 
 
-def segregation_weight(modes: list[str], *, evaluated: bool = True) -> float:
+def segregation_weight(
+    modes: list[str], *, evaluated: bool = True, incomplete_penetrance_gene: bool = False
+) -> float:
+    """The weight of the variant's strongest mode; in a gene known for incomplete penetrance
+    (``incomplete_penetrance_gene``), dominant with incomplete penetrance weighs as dominant."""
     # When segregation cannot be evaluated (no affected individuals in the pedigree),
     # it is neutral rather than a penalty — otherwise every variant would be uniformly
     # down-weighted while phenotype is still scored, skewing the ranking.
     if not evaluated:
         return _SEG_WEIGHT_STRONG
-    return max((_SEG_WEIGHTS.get(mode, _SEG_WEIGHT_NONE) for mode in modes), default=_SEG_WEIGHT_NONE)
+    weights = _SEG_WEIGHTS_INCOMPLETE_PENETRANCE_GENE if incomplete_penetrance_gene else _SEG_WEIGHTS
+    return max((weights.get(mode, _SEG_WEIGHT_NONE) for mode in modes), default=_SEG_WEIGHT_NONE)
 
 
 def combine(variant_score: float, phenotype_score: float | None) -> float:
@@ -330,6 +344,7 @@ def score_variant(
     alpha_missense_pathogenicity: float | None = None,
     gene_pli: float | None = None,
     gene_missense_z: float | None = None,
+    incomplete_penetrance_gene: bool = False,
 ) -> VariantScore:
     pathogenicity = pathogenicity_score(
         impact=impact,
@@ -344,7 +359,9 @@ def score_variant(
         gene_missense_z=gene_missense_z,
     )
     frequency = frequency_score(gnomad_popmax_af=gnomad_popmax_af, gnomad_af=gnomad_af)
-    seg_weight = segregation_weight(segregation_modes, evaluated=segregation_evaluated)
+    seg_weight = segregation_weight(
+        segregation_modes, evaluated=segregation_evaluated, incomplete_penetrance_gene=incomplete_penetrance_gene
+    )
     variant_score = pathogenicity * frequency * seg_weight
     combined = combine(variant_score, phenotype_score)
     return VariantScore(
@@ -355,4 +372,5 @@ def score_variant(
         phenotype_score=phenotype_score,
         combined_score=combined,
         segregation_modes=list(segregation_modes),
+        incomplete_penetrance_gene=incomplete_penetrance_gene,
     )

@@ -18,8 +18,9 @@ inputs that change the ranking:
   read from the gene reference when the query runs, so a reload that moves a gene changes
   them while every version and filter stays as it was;
 - the reference data the scores read: Monarch release, the HPO ontology loaded (its
-  release and import time, as the signed record reads it) and the gene-constraint table
-  (gene_info) for the family's assembly;
+  release and import time, as the signed record reads it), the gene-constraint table
+  (gene_info) for the family's assembly and the current list of genes known for incomplete
+  penetrance;
 - the scoring-algorithm version.
 
 Any change flips ``inputs_hash``, so an exact hit is never a ranking computed on other
@@ -47,13 +48,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import canonical_uuid
+from .gene_penetrance import current_gene_penetrance_list
 from .hpo_service import get_loaded_hpo_release
 
 # Bump when the scoring or ranking logic changes, which variants a filter keeps, or what a
 # cached ranking's entry holds, so the rankings cached under the old logic are ignored. A change
 # to what the hash covers needs no bump: the hashed payload itself changes, so no row cached
 # under the old payload can match.
-_ALGORITHM_VERSION = "15"
+_ALGORITHM_VERSION = "16"
 # Keep only the few most-recent distinct query signatures per family.
 _MAX_CACHE_ROWS_PER_FAMILY = 6
 
@@ -127,9 +129,10 @@ async def _monarch_release(session: AsyncSession) -> str | None:
 async def _reference_versions(session: AsyncSession, context: Any) -> dict[str, Any]:
     """The reference data the scores read, beyond Monarch.
 
-    Phenotype similarity uses the HPO ontology (information content, ancestors), and the
-    variant score uses gene constraint (pLI / missense-Z) from ``gene_info``. A refresh of
-    either can reorder the ranking without any family input changing.
+    Phenotype similarity uses the HPO ontology (information content, ancestors), the variant
+    score uses gene constraint (pLI / missense-Z) from ``gene_info``, and its segregation weight
+    the current list of genes known for incomplete penetrance. A refresh of any of them can
+    reorder the ranking without any family input changing.
 
     The ontology is the one loaded, read as the signed record reads it
     (``get_loaded_hpo_release``): its release, and when it was imported, which tells two
@@ -146,10 +149,12 @@ async def _reference_versions(session: AsyncSession, context: Any) -> dict[str, 
             {"assembly_id": getattr(context, "assembly_id", None)},
         )
     ).scalar()
+    penetrance_list = await current_gene_penetrance_list(session)
     return {
         "hpo_release": loaded.get("release_version"),
         "hpo_imported_at": loaded.get("imported_at"),
         "gene_info_updated_at": gene_info_updated_at,
+        "gene_penetrance_list": penetrance_list["id"] if penetrance_list is not None else None,
     }
 
 
