@@ -74,7 +74,7 @@ import NiptTargetCoverage from './NiptTargetCoverage';
 import VariantResultsLoading from './VariantResultsLoading';
 import { apiPath } from '../../lib/apiPath';
 import NiptCoverageNotes from './NiptCoverageNotes';
-import { NIPT_NOT_CLASSIFIED_REASONS } from './signedReportRecord';
+import { NIPT_NOT_CLASSIFIED_REASONS } from './signedNiptWording';
 import { raw, routePath } from '../../lib/routePath';
 
 const PAGE_SIZE = 50;

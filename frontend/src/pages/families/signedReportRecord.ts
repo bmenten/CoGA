@@ -23,12 +23,6 @@ import type {
   AcmgClassificationPayload,
   ClinvarCogaOut,
   PgtAnalysisOut,
-  PgtEmbryoOut,
-  PgtEmbryoQcOut,
-  PgtEmbryoQcVerdictOut,
-  PgtInheritedHaplotypeOut,
-  PgtMemberOut,
-  PgtQcThresholdsOut,
   ReportSnapshot,
   SnapshotAppliedGenePanel,
   SnapshotClassificationDrift,
@@ -45,16 +39,6 @@ import type {
   SnapshotGeneReference,
   SnapshotModule,
   SnapshotNipt,
-  SnapshotNiptCoverageNotes,
-  SnapshotNiptCoverageRegion,
-  SnapshotNiptDiagnosticCandidate,
-  SnapshotNiptExpectedFetalReads,
-  SnapshotNiptFetalFraction,
-  SnapshotNiptFetalSex,
-  SnapshotNiptRecessiveGene,
-  SnapshotNiptRecurrence,
-  SnapshotNiptTargetCoverage,
-  SnapshotNiptVariant,
   SnapshotPackageIntake,
   SnapshotPackageSourceChange,
   SnapshotParaphase,
@@ -80,17 +64,7 @@ import type {
 } from '../../lib/apiSchema.generated';
 import { clinvarReleaseLabel, clinvarValueText } from '../../lib/clinvar';
 import { coverageSourceLabel } from '../../lib/coverageSources';
-import {
-  BLOCKS_OUTDATED_WARNING,
-  describeQcFindings,
-  describeQcSides,
-  formatQcRate,
-  mixedHomologsWarning,
-  segregationStateLabel,
-  sexUnknownWarning,
-} from '../../lib/embryoSegregation';
 import { formatCount, joinWithAnd } from '../../lib/format';
-import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
 import {
   COUNT_UNIT_MARK,
   describeCountOffset,
@@ -98,18 +72,6 @@ import {
   formatCorrectedCounts,
   repeatStatusLabel,
 } from '../../lib/repeatStatus';
-import {
-  FATHER_STATE_LABELS,
-  RECESSIVE_STATUS_LABELS,
-  depth,
-  niptEvidenceSummary,
-  pct,
-  readsText,
-  recessivePairText,
-  recessiveProbabilitiesText,
-  recurrenceText,
-} from './niptClassification';
-import { DIAGNOSTIC_FLAG_LABELS } from './NiptDiagnosticCandidates';
 import { formatAlleleFrequency, scoreBesideClass } from './reportNarrative';
 import { formatCompoundHetPhaseStatus, formatLocus } from './smallVariantResultUtils';
 import { sourceBase } from '../../lib/pregnancySources';
@@ -804,7 +766,9 @@ export const describeReportSections = (sections: string[]): string =>
   joinWithAnd(sections.map((section) => REPORT_SECTION_LABELS[section] ?? section));
 
 // --- Wording of what the analysis looked at --------------------------------------------
-// (The reported variants' descriptions are worded in `signedVariantDescriptions.ts`.)
+// (The reported variants' descriptions are worded in `signedVariantDescriptions.ts`, a NIPT
+// family's NIPT results in `signedNiptWording.ts` and the PGT embryo results in
+// `signedPgtWording.ts`.)
 
 /** A panel version the analysis applied, and the release it was read from. */
 export const describeGenePanel = (panel: SnapshotAppliedGenePanel): string => {
@@ -1077,178 +1041,6 @@ export const describeCoverageFiles = (track: SnapshotCoverageTrack): string =>
     )
     .join('; ') || 'no file recorded';
 
-// --- Wording of a NIPT family's NIPT results -------------------------------------------
-
-const sitesWord = (count: number): string => `${formatCount(count)} category-7 site${count === 1 ? '' : 's'}`;
-
-/** The fetal fraction as signed: "12.0% (95% CI 10.9%–13.1%) from 40 category-7 sites; per-site median 11.8%". */
-export const describeNiptFetalFraction = (ff: SnapshotNiptFetalFraction): string => {
-  if (ff.ff_computed === null) return `not estimated, from ${sitesWord(ff.n_sites)}`;
-  const interval = ff.ci_low !== null && ff.ci_high !== null ? ` (95% CI ${pct(ff.ci_low)}–${pct(ff.ci_high)})` : '';
-  const median = ff.ff_median !== null ? `; per-site median ${pct(ff.ff_median)}` : '';
-  return `${pct(ff.ff_computed)}${interval} from ${sitesWord(ff.n_sites)}${median}`;
-};
-
-/** The fetal sex as signed, with what each signal read. */
-export const describeNiptFetalSex = (sex: SnapshotNiptFetalSex): string =>
-  `${sex.call.charAt(0).toUpperCase()}${sex.call.slice(1)} (the father's X alleles read ${
-    sex.paternal_x
-  }; the plasma's chrY coverage reads ${sex.chry})`;
-
-/** The quality and artifact filters as signed: "48 cfDNA calls: 1 quality-filtered, 1 artifact-filtered, 46 analysed". */
-export const describeNiptFunnel = (counts: Record<string, number>): string => {
-  const parts = [
-    `${formatCount(counts.total_in ?? 0)} cfDNA calls: ${formatCount(counts.failed_quality ?? 0)} quality-filtered`,
-    `${formatCount(counts.failed_artifact ?? 0)} artifact-filtered`,
-    `${formatCount(counts.passed ?? 0)} analysed`,
-  ];
-  const paternalOnly = counts.paternal_only ?? 0;
-  return `${parts.join(', ')}${
-    paternalOnly ? `; ${formatCount(paternalOnly)} paternal allele${paternalOnly === 1 ? '' : 's'} without a plasma call of ${paternalOnly === 1 ? 'its' : 'their'} own` : ''
-  }`;
-};
-
-/** A count keyed by name ({"low_quality": 3}), as [name, count], in key order. */
-export const countEntries = (counts: Record<string, number>): [string, number][] =>
-  Object.keys(counts)
-    .sort()
-    .map((key) => [key, counts[key]]);
-
-/** The NIPT categories' counts as [category, count], in category order. */
-export const categoryCountEntries = (counts: Record<string, number>): [number, number][] =>
-  Object.entries(counts)
-    .map(([category, count]): [number, number] => [Number(category), count])
-    .sort((a, b) => a[0] - b[0]);
-
-/** The target coverage as signed: "median 800x over 60,000 targets; 1,500 below 300x, 1,000 with uncovered bases". */
-export const describeNiptCoverage = (coverage: SnapshotNiptTargetCoverage): string =>
-  `median ${depth(coverage.median_mean)} over ${formatCount(coverage.targets)} targets; ${formatCount(
-    coverage.below_critical,
-  )} below ${depth(coverage.critical_mean_depth)}, ${formatCount(coverage.incomplete)} with uncovered bases`;
-
-const describeCoverageRegion = (region: SnapshotNiptCoverageRegion): string =>
-  `${region.label ?? 'a region'} (${region.chrom}:${region.start.toLocaleString()}–${region.end.toLocaleString()})`;
-
-/**
- * The notes of the coverage check without a per-target table as signed, word for word,
- * then what the check ran for: "CFDNA1: the coverage BED does not declare whether it holds read
- * depth or a log2 ratio; it is not read as depth. The coverage check ran without a gene or panel,
- * over the family’s region of interest GENEA locus (7:1–1,000)." "none." when it named no track.
- */
-export const describeNiptCoverageNotes = (coverage: SnapshotNiptCoverageNotes): string => {
-  const asked = [coverage.gene ? `gene ${coverage.gene}` : null, coverage.panel ? `panel ${coverage.panel}` : null]
-    .filter((part): part is string => Boolean(part));
-  const regions = coverage.regions.map(describeCoverageRegion).join('; ');
-  const ranFor = asked.length
-    ? `for ${asked.join(' and ')}, over ${regions || 'no region'}`
-    : regions
-      ? `without a gene or panel, over the family’s region of interest ${regions}`
-      : 'without a gene or panel, over no region: the family had no region of interest';
-  return `${coverage.notes.length ? coverage.notes.join(' ') : 'none.'} The coverage check ran ${ranFor}.`;
-};
-
-/**
- * A locked diagnostic candidate as signed: what the analysis said of it and what the criteria
- * read of it, worded as the report's variant card words them.
- */
-export const describeSignedDiagnosticCandidate = (candidate: SnapshotNiptDiagnosticCandidate): string => {
-  const parts = [
-    candidate.category !== null ? `category ${candidate.category}` : 'unclassified',
-    candidate.cf_vaf !== null
-      ? `plasma ${pct(candidate.cf_vaf)}${
-          candidate.cf_alt_reads !== null && candidate.cf_depth !== null
-            ? ` (${candidate.cf_alt_reads} of ${candidate.cf_depth} reads)`
-            : ''
-        }`
-      : 'no plasma call',
-    candidate.father_state ? `father ${FATHER_STATE_LABELS[candidate.father_state] ?? candidate.father_state}` : null,
-    candidate.paternal_transmission_probability !== null
-      ? `paternal inherited ${pct(candidate.paternal_transmission_probability)}`
-      : null,
-    candidate.maternal_allele_probability !== null
-      ? `maternal inherited ${pct(candidate.maternal_allele_probability)}`
-      : null,
-    `population AF ${candidate.max_population_af !== null ? candidate.max_population_af.toString() : 'none'}`,
-    candidate.impact ? `${candidate.impact} impact` : null,
-    candidate.spliceai_max !== null ? `SpliceAI ${candidate.spliceai_max}` : null,
-    candidate.clinvar_pathogenic ? 'ClinVar pathogenic' : null,
-    candidate.other_cfdna_carriers ? `in ${candidate.other_cfdna_carriers} other cfDNA sample(s)` : null,
-    candidate.other_fathers ? `carried by ${candidate.other_fathers} other father(s)` : null,
-  ].filter(Boolean);
-  const flags = candidate.flags.map((flag) => DIAGNOSTIC_FLAG_LABELS[flag] ?? flag).join(', ');
-  const low = candidate.confidence === 'low' ? `; low confidence: ${flags}` : flags ? `; ${flags}` : '';
-  return `${candidate.genes.join('/') || '—'} ${candidate.variant_id}: ${parts.join(', ')}${low}`;
-};
-
-/**
- * The QC gate as signed: its sentence, then the bound it applied, QA's or provisional, as the
- * NIPT page words it.
- */
-export const describeSignedGate = (gate: SnapshotNiptExpectedFetalReads): string =>
-  `${gate.message} Bound: ${gate.error_value === null ? 'no error bound set' : `at least ${gate.error_value}`}${
-    gate.warn_value !== null ? `, warning below ${gate.warn_value}` : ''
-  } (${gate.provisional ? 'provisional: QA had not set it' : 'set by QA'}).`;
-
-/** The pair a recessive gene's status rests on, as signed: " (maternal A, paternal B)". */
-export const describeSignedRecessivePair = (gene: SnapshotNiptRecessiveGene): string => {
-  const pair = recessivePairText(gene.maternal_variant_id, gene.paternal_variant_id);
-  return pair ? ` (${pair})` : '';
-};
-
-/**
- * A recessive gene's fetal status as signed, worded as the NIPT page words it:
- * "Affected: affected 92.0%, carrier 7.6%, unaffected 0.4%"; an X-linked gene says so, and of a
- * fetus whose sex is not known that nothing is told.
- */
-export const describeSignedRecessiveStatus = (gene: SnapshotNiptRecessiveGene): string => {
-  const probabilities = recessiveProbabilitiesText(
-    gene.risk,
-    gene.carrier_probability,
-    gene.unaffected_probability,
-    gene.mode,
-  );
-  return `${RECESSIVE_STATUS_LABELS[gene.status]}${gene.mode === 'autosomal' ? '' : ' (X-linked)'}: ${
-    probabilities ?? 'not told, the fetal sex is not known'
-  }`;
-};
-
-// The recurrence as signed, in the NIPT page's words: the record does not hold how many other
-// samples there were.
-const describeSignedRecurrence = (recurrence: SnapshotNiptRecurrence): string =>
-  recurrenceText({ other_samples: null, ...recurrence });
-
-/** A reported variant's NIPT classification as signed, worded as the NIPT page words it. */
-export const describeNiptVariant = (variant: SnapshotNiptVariant): string => {
-  const category =
-    variant.category !== null
-      ? `Category ${variant.category} (${variant.category_label})`
-      : `Unclassified (${variant.category_label})`;
-  const confidence = variant.confidence !== null ? `, confidence ${variant.confidence.toFixed(2)}` : '';
-  const father = variant.father.state
-    ? `; father ${FATHER_STATE_LABELS[variant.father.state] ?? variant.father.state}${
-        variant.father.vaf !== null ? ` · ${pct(variant.father.vaf)}` : ''
-      }${variant.father.depth !== null ? ` · ${variant.father.depth}×` : ''}`
-    : '';
-  const reads = readsText({
-    cf_alt_reads: variant.plasma.alt_reads,
-    cf_depth: variant.plasma.depth,
-    cf_depth_estimated: variant.plasma.depth_estimated,
-  });
-  const evidence = niptEvidenceSummary(variant);
-  return `${category}${confidence}: maternal ${variant.maternal_state}, fetal ${variant.fetal_inheritance}; VAF ${pct(
-    variant.observed_vaf,
-  )} (expected ${pct(variant.expected_vaf)}); plasma reads ${reads}${father}${
-    evidence ? `. ${evidence}` : ''
-  }. Other cfDNA samples: ${describeSignedRecurrence(variant.recurrence)}.`;
-};
-
-/** Why a reported variant has no NIPT classification in the record. */
-export const NIPT_NOT_CLASSIFIED_REASONS: Record<string, string> = {
-  not_in_data: 'it was not in the family’s NIPT data',
-  artifact_list: 'it is on the assay’s recurrent-artifact list, which the analysis leaves out',
-  no_plasma_call: 'the plasma has no call of it, so the analysis does not classify it',
-};
-
 // --- Wording of the reported variants ----------------------------------------------------
 
 /**
@@ -1510,185 +1302,6 @@ export const describeSignedQcMetric = (metric: SnapshotQcMetric): string =>
   metric.verdict === 'warn' || metric.verdict === 'fail'
     ? describeBreachedMetric(metric)
     : `${metric.label} ${formatQcMetricValue(metric)}`;
-
-// --- Wording of the PGT embryo results ---------------------------------------------
-
-/** A homolog as the haplotype track's legend names it: P1/P2 the father's, M1/M2 the mother's. */
-export const homologLabel = (haplotype: { origin: 'paternal' | 'maternal'; homolog: string }): string => {
-  const side = haplotype.origin === 'paternal' ? 'P' : 'M';
-  return /^[0-9]+$/.test(haplotype.homolog) ? `${side}${Number(haplotype.homolog) + 1}` : `${side}?`;
-};
-
-const DISEASE_KIND_WORDS: Record<string, string> = {
-  dominant: 'dominant',
-  'recessive-paternal': 'recessive, the father’s side',
-  'recessive-maternal': 'recessive, the mother’s side',
-  'x-linked': 'X-linked',
-};
-
-/** The disease haplotype(s) the calls were made against: "P2 (dominant)"; null: none resolved. */
-export const describeDiseaseHaplotypes = (analysis: PgtAnalysisOut): string | null =>
-  analysis.disease_haplotype_resolved && analysis.disease_haplotypes.length
-    ? joinWithAnd(
-        analysis.disease_haplotypes.map(
-          (haplotype) => `${homologLabel(haplotype)} (${DISEASE_KIND_WORDS[haplotype.kind] ?? haplotype.kind})`,
-        ),
-      )
-    : null;
-
-/**
- * The warning of the parents' phase corrections near the ROI, as the record froze them, each in
- * the haplotype track's words (`describePhaseCorrection`). Null: none frozen.
- */
-export const describeSignedPhaseCorrections = (analysis: PgtAnalysisOut): string | null =>
-  analysis.phase_corrections.length
-    ? `⚠ ${analysis.phase_corrections
-        .map(describePhaseCorrection)
-        .join(
-          ' ',
-        )} This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.`
-    : null;
-
-/** The model the calls used: "AD", or "not recorded; CoGA assumed AR". */
-export const describePgtInheritance = (analysis: PgtAnalysisOut): string =>
-  analysis.inheritance_model.recorded ?? `not recorded; CoGA assumed ${analysis.inheritance_model.applied}`;
-
-/** The homologs an embryo carries at the ROI, block by block: "P2 and M1 (29,000,000–32,000,000)". */
-export const describeInherited = (inherited: PgtInheritedHaplotypeOut[]): string | null => {
-  if (!inherited.length) return null;
-  const blocks = new Map<string, { start: number; end: number; labels: string[] }>();
-  inherited.forEach((homolog) => {
-    const key = `${homolog.start}-${homolog.end}`;
-    const block = blocks.get(key) ?? { start: homolog.start, end: homolog.end, labels: [] };
-    block.labels.push(homologLabel(homolog));
-    blocks.set(key, block);
-  });
-  return Array.from(blocks.values())
-    .map((block) => `${joinWithAnd(block.labels)} (${block.start.toLocaleString()}–${block.end.toLocaleString()})`)
-    .join('; ');
-};
-
-/** Why an embryo's call is uninformative, in the words of the family page's warning. */
-export const describeNoCall = (embryo: PgtEmbryoOut, analysis: PgtAnalysisOut): string | null => {
-  if (embryo.call !== 'uninformative') return null;
-  if (analysis.inputs.blocks_outdated) return BLOCKS_OUTDATED_WARNING;
-  if (embryo.mixed_homologs.length) {
-    return mixedHomologsWarning(
-      embryo.mixed_homologs.map((side) => ({
-        side,
-        discordance: embryo.qc ? (side === 'paternal' ? embryo.qc.paternal_discordance : embryo.qc.maternal_discordance) : null,
-        markers: embryo.qc ? (side === 'paternal' ? embryo.qc.paternal_markers : embryo.qc.maternal_markers) : null,
-      })),
-      analysis.rules.qc_thresholds.max_marker_discordance,
-    );
-  }
-  if (embryo.sex_dependent) {
-    return sexUnknownWarning({ ifMale: embryo.sex_dependent.if_male, ifFemale: embryo.sex_dependent.if_female });
-  }
-  if (embryo.roi_not_covered) {
-    return 'This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.';
-  }
-  return analysis.disease_haplotype_resolved
-    ? 'No call could be made against the disease haplotypes resolved at the ROI.'
-    : 'No disease haplotype could be resolved at the ROI (uninformative markers).';
-};
-
-/** A parent's markers, with those left and right of the ROI. */
-const describeSideMarkers = (total: number, left: number, right: number, side: string): string =>
-  `${total.toLocaleString()} ${side} (${left.toLocaleString()} left, ${right.toLocaleString()} right of the ROI)`;
-
-/**
- * An embryo's phasing QC at the ROI: "40 informative sites, Mendelian error rate 2.5% (1 of 40);
- * informative markers 22 paternal (10 left, 12 right of the ROI), …".
- */
-export const describeEmbryoQc = (qc: PgtEmbryoQcOut): string => {
-  const sites = qc.informative_sites;
-  return `${sites.toLocaleString()} informative site${sites === 1 ? '' : 's'}, Mendelian error rate ${(
-    qc.mendel_rate * 100
-  ).toFixed(1)}% (${qc.mendel_errors.toLocaleString()} of ${sites.toLocaleString()}); informative markers ${describeSideMarkers(
-    qc.paternal_markers,
-    qc.paternal_markers_left,
-    qc.paternal_markers_right,
-    'paternal',
-  )}, ${describeSideMarkers(qc.maternal_markers, qc.maternal_markers_left, qc.maternal_markers_right, 'maternal')}; markers off one homolog ${formatQcRate(
-    qc.paternal_discordance,
-  )} paternal, ${formatQcRate(qc.maternal_discordance)} maternal`;
-};
-
-/**
- * The thresholds the record's embryo QC was checked against: "at least 50 informative sites, a
- * Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each
- * parental side the call reads".
- */
-export const describeQcThresholds = (thresholds: PgtQcThresholdsOut): string =>
-  joinWithAnd([
-    `at least ${thresholds.min_informative_sites.toLocaleString()} informative sites`,
-    `a Mendelian error rate of at most ${formatQcRate(thresholds.max_mendel_rate)}`,
-    `at least ${thresholds.min_markers_per_flank.toLocaleString()} markers on each flank of the ROI, on each parental side the call reads`,
-  ]);
-
-/**
- * The one QC measure that decides a call rather than warning beside it, as the record froze it:
- * "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off
- * one homolog (or two either side of one crossover), over at least 20 of them, was not called:
- * it may carry both of that parent's homologs."
- */
-export const describeMixedHomologsRule = (thresholds: PgtQcThresholdsOut): string =>
-  `An embryo whose markers at the ROI, on a parental side the call reads, were more than ${formatQcRate(
-    thresholds.max_marker_discordance,
-  )} off one homolog (or two either side of one crossover), over at least ${thresholds.min_discordance_markers.toLocaleString()} of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.`;
-
-/**
- * An embryo's QC verdict as signed: that its phasing QC at the ROI met the thresholds, did not
- * (each measure, its value and the threshold), or was not counted, so the call was not checked.
- */
-export const describeSignedQcVerdict = (verdict: PgtEmbryoQcVerdictOut): string => {
-  if (verdict.status === 'pass') return `The phasing QC at the ROI met its thresholds (${describeQcSides(verdict.sides)}).`;
-  if (verdict.status === 'not_counted') return '⚠ The call was not checked against the QC thresholds.';
-  const findings = verdict.findings.length ? `: ${describeQcFindings(verdict)}` : '';
-  return `⚠ The phasing QC at the ROI did not meet its thresholds (${describeQcSides(verdict.sides)})${findings}.`;
-};
-
-/** An embryo's call as signed: its badge's words, or that it was not assessed. */
-export const describeEmbryoCall = (embryo: PgtEmbryoOut): string =>
-  embryo.call ? segregationStateLabel(embryo.call) : 'Not assessed';
-
-/** What the calls were read from: the haplotype files, the blocks read and their digest. */
-export const describePgtInputs = (analysis: PgtAnalysisOut): string => {
-  const files = new Map<string, string[]>();
-  analysis.inputs.haplotype_sources.forEach((source) => {
-    const name = `${source.filename}${source.loaded_at ? `, loaded ${formatReportTime(source.loaded_at)}` : ''}`;
-    files.set(name, [...(files.get(name) ?? []), source.sample]);
-  });
-  const read = files.size
-    ? `the haplotype blocks of ${Array.from(files.entries())
-        .map(([name, samples]) => `${name} (${joinWithAnd(samples)})`)
-        .join('; ')}`
-    : 'no recorded haplotype file';
-  const blocks = `${analysis.inputs.blocks_read.toLocaleString()} block${analysis.inputs.blocks_read === 1 ? '' : 's'} read${
-    analysis.inputs.blocks_digest ? `, digest ${analysis.inputs.blocks_digest.slice(0, 12)}` : ''
-  }`;
-  return `${read}; ${blocks}`;
-};
-
-/** The members' statuses the disease haplotype was inferred from: "FATHER (father, affected)". */
-export const describePgtMembers = (members: PgtMemberOut[]): string | null =>
-  members.length
-    ? members
-        .map((member) => {
-          const status = [
-            member.role,
-            member.affected ? 'affected' : null,
-            member.carrier_status === 'carrier'
-              ? `${member.carrier_type ? `${member.carrier_type} ` : ''}carrier`
-              : member.carrier_status === 'not_carrier'
-                ? 'not a carrier'
-                : null,
-          ].filter((part): part is string => Boolean(part));
-          return `${member.sample}${status.length ? ` (${status.join(', ')})` : ''}`;
-        })
-        .join(', ')
-    : null;
 
 // --- A live report beside the latest signed version -------------------------------
 

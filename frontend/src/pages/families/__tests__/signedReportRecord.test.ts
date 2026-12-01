@@ -2,17 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ANALYTICAL_SIGN_OFF_STATEMENT,
-  categoryCountEntries,
-  countEntries,
   coverageTrackCaller,
   describeAlleleReading,
   describeAlleleRule,
   describeBreachedMetric,
-  describeSignedDiagnosticCandidate,
-  describeSignedGate,
   describeSignedQcMetric,
-  describeSignedRecessivePair,
-  describeSignedRecessiveStatus,
   describeClinvarCoga,
   describeClinvarCogaChange,
   describeClinvarRelease,
@@ -25,45 +19,25 @@ import {
   describeCountCorrections,
   describeCountUnitMargin,
   describeCountUnits,
-  describeDiseaseHaplotypes,
-  describeEmbryoCall,
-  describeEmbryoQc,
   describeFrozenEvidenceValues,
   describeGenePanel,
   describeGeneReferenceReleases,
-  describeInherited,
   describeModuleVersions,
-  describeNiptCoverage,
-  describeNiptCoverageNotes,
-  describeNiptFetalFraction,
-  describeNiptFetalSex,
-  describeNiptFunnel,
-  describeNiptVariant,
-  describeMixedHomologsRule,
-  describeNoCall,
   describeParaphaseCatalogue,
-  describePgtInheritance,
-  describePgtInputs,
-  describePgtMembers,
-  describeQcThresholds,
   describeRepeatCall,
   describeRepeatCatalogue,
   describeRepeatLocusCalls,
   describeRepeatThresholds,
   describeReportSections,
   describeSignedDrift,
-  describeSignedPhaseCorrections,
-  describeSignedQcVerdict,
   describeSignedStructuralDrift,
   describeSmallVariantEvidenceChange,
   describeStatusRule,
   describeUnreviewedFinding,
   describeStructuralEvidenceChange,
-  homologLabel,
   isNiptRecord,
   liveReportSignedNotice,
   liveReportSignedState,
-  NIPT_NOT_CLASSIFIED_REASONS,
   paraphaseStatusWords,
   parseSignedReport,
   parseSignedVersionParam,
@@ -77,8 +51,6 @@ import type {
   ReportSnapshot,
   SnapshotClassificationDrift,
   SnapshotCnipt,
-  SnapshotNipt,
-  SnapshotNiptRecessiveGene,
   SnapshotPackageSourceChange,
   SnapshotQcMetric,
   SnapshotReportedStructuralVariant,
@@ -93,6 +65,8 @@ import {
   SIGNED_COVERAGE_TRACKS,
   SIGNED_GENE_PANELS,
   SIGNED_GENE_REFERENCE,
+  SIGNED_NIPT,
+  SIGNED_NIPT_COVERAGE_NOTES,
   SIGNED_PGT_ANALYSIS,
   SIGNED_REFERENCE_DATA,
   SIGNED_REPEAT_EXPANSIONS,
@@ -1672,129 +1646,8 @@ describe('the PGT embryo results', () => {
       ['E2', 'uninformative'],
       ['E3', 'unaffected_non_carrier'],
     ]);
-  });
-
-  it('words the calls as the family page and the haplotype track do', () => {
-    const analysis = recorded(pgtRecord(SIGNED_PGT_ANALYSIS));
-    const [e1, e2, e3] = analysis.embryos;
-
-    expect(describeDiseaseHaplotypes(analysis)).toBe('P2 (dominant)');
-    expect(describePgtInheritance(analysis)).toBe('not recorded; CoGA assumed AD');
-    expect(describeEmbryoCall(e1)).toBe('Affected / at risk');
-    expect(describeEmbryoCall({ ...e1, call: null })).toBe('Not assessed');
-    expect(describeInherited(e1.inherited)).toBe('M1 and P2 (29,000,000–32,000,000)');
-    expect(describeInherited(e3.inherited)).toBe('M2 and P1 (29,000,000–32,000,000)');
-    expect(describeInherited([])).toBeNull();
-    expect(describeEmbryoQc(e1.qc!)).toBe(
-      '40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal',
-    );
-    expect(describeNoCall(e1, analysis)).toBeNull();
-    expect(describeNoCall(e2, analysis)).toBe(
-      'This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.',
-    );
-    expect(describePgtMembers(analysis.members)).toBe(
-      'E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier)',
-    );
-    expect(describePgtInputs(analysis)).toBe(
-      'the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER); 6 blocks read, digest abcdef012345',
-    );
+    // The sign-out check names a changed section in words.
     expect(describeReportSections(['pgt_analysis'])).toBe('PGT embryo results');
-  });
-
-  it('says the embryos were not called from blocks built for another pedigree', () => {
-    const outdated = recorded(
-      pgtRecord({
-        ...SIGNED_PGT_ANALYSIS,
-        disease_haplotype_resolved: false,
-        disease_haplotypes: [],
-        inputs: { ...SIGNED_PGT_ANALYSIS.inputs, blocks_outdated: true },
-      }),
-    );
-    const [, e2] = outdated.embryos;
-    expect(describeNoCall(e2, outdated)).toBe(
-      "The haplotype blocks were built for another pedigree or other sexes than the family's, so no embryo is called from them: import the phased genotypes again.",
-    );
-  });
-
-  it('words the parents’ phase corrections near the ROI', () => {
-    const STANDS =
-      'This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.';
-    const READ =
-      "Phase corrected: 3 of 3 children switched together on the father's side between 30.40 Mb and 30.45 Mb, a switch in the father's phasing rather than crossovers. The father's two haplotypes are swapped from 30.40 Mb.";
-    expect(describeSignedPhaseCorrections(SIGNED_PGT_ANALYSIS)).toBe(`⚠ ${READ} ${STANDS}`);
-    // None frozen, no warning.
-    expect(describeSignedPhaseCorrections({ ...SIGNED_PGT_ANALYSIS, phase_corrections: [] })).toBeNull();
-  });
-
-  it("says an embryo was not called where its markers mixed both of a parent's homologs", () => {
-    const [first, ...rest] = SIGNED_PGT_ANALYSIS.embryos;
-    const mixed = recorded(
-      pgtRecord({
-        ...SIGNED_PGT_ANALYSIS,
-        embryos: [
-          { ...first, call: 'uninformative', mixed_homologs: ['paternal'], qc: first.qc && { ...first.qc, paternal_discordance: 0.3 } },
-          ...rest,
-        ],
-      }),
-    );
-    const [e1] = mixed.embryos;
-    expect(describeNoCall(e1, mixed)).toBe(
-      "This embryo's markers at the ROI mix both of the father's homologs (30% of 22 markers off one homolog, or two either side of one crossover; above 10%): it may carry both, as in a trisomy of this chromosome, which its haplotype blocks cannot show, so no call is made. Read its copy-number and APCAD tracks.",
-    );
-    expect(describeMixedHomologsRule(mixed.rules.qc_thresholds)).toBe(
-      "An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.",
-    );
-  });
-
-  it('says why an embryo is not called: no disease haplotype, or its unrecorded sex', () => {
-    const unresolved = recorded(
-      pgtRecord({ ...SIGNED_PGT_ANALYSIS, disease_haplotype_resolved: false, disease_haplotypes: [] }),
-    );
-    const [, , e3] = unresolved.embryos;
-    expect(describeDiseaseHaplotypes(unresolved)).toBeNull();
-    expect(describeNoCall({ ...e3, call: 'uninformative' }, unresolved)).toBe(
-      'No disease haplotype could be resolved at the ROI (uninformative markers).',
-    );
-    const sexDependent = { ...e3, call: 'uninformative' as const, sex_dependent: { if_male: 'unaffected_non_carrier' as const, if_female: 'carrier' as const } };
-    expect(describeNoCall(sexDependent, unresolved)).toBe(
-      "This embryo's sex is not recorded, and the call depends on it: unaffected if male, carrier if female. Record the sex to resolve it.",
-    );
-    expect(homologLabel({ origin: 'maternal', homolog: '?' })).toBe('M?');
-    expect(
-      describePgtInheritance({ ...unresolved, inheritance_model: { ...unresolved.inheritance_model, recorded: 'XLR', applied: 'XLR' } }),
-    ).toBe('XLR');
-    expect(describePgtInputs({ ...unresolved, inputs: { ...unresolved.inputs, haplotype_sources: [] } })).toBe(
-      'no recorded haplotype file; 6 blocks read, digest abcdef012345',
-    );
-    expect(describePgtMembers([])).toBeNull();
-  });
-
-  // The owner's decision of 2026-10-20: an embryo call whose phasing QC at the ROI does not meet
-  // its thresholds carries a warning, and the record freezes the verdict and the thresholds.
-  it("reads each embryo's QC verdict and the thresholds it was checked against", () => {
-    const analysis = recorded(pgtRecord(SIGNED_PGT_ANALYSIS));
-    const [e1, e2, e3] = analysis.embryos;
-
-    expect(describeQcThresholds(analysis.rules.qc_thresholds)).toBe(
-      'at least 50 informative sites, a Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each parental side the call reads',
-    );
-    expect(describeSignedQcVerdict(e1.qc_verdict!)).toBe(
-      "⚠ The phasing QC at the ROI did not meet its thresholds (markers checked on the father's side): 40 informative sites (fewer than 50); Mendelian error rate 2.5% (above 2%).",
-    );
-    expect(describeSignedQcVerdict(e2.qc_verdict!)).toBe('⚠ The call was not checked against the QC thresholds.');
-    expect(describeSignedQcVerdict(e3.qc_verdict!)).toBe(
-      "The phasing QC at the ROI met its thresholds (markers checked on the father's side).",
-    );
-    // A verdict with a measure on one flank of the ROI.
-    expect(
-      describeSignedQcVerdict({
-        status: 'warning',
-        sides: ['paternal', 'maternal'],
-        findings: [{ measure: 'maternal_markers', value: 2, threshold: 6, flank: 'left' }],
-      }),
-    ).toBe(
-      "⚠ The phasing QC at the ROI did not meet its thresholds (markers checked on both parents' sides): 2 markers on the mother's side left of the ROI (fewer than 6).",
-    );
   });
 
   it('reads a record without the section as absent, and one that could not capture it as unavailable', () => {
@@ -1811,276 +1664,19 @@ describe('the PGT embryo results', () => {
 // A monogenic NIPT family's record holds its NIPT results (signed_record_nipt); no other
 // family's does, and the signed view then says nothing of them.
 describe('a NIPT family’s NIPT results', () => {
-  const RECESSIVE_GENE = {
-    gene: 'GENEB',
-    status: 'unaffected',
-    mode: 'autosomal',
-    risk: 0.0001,
-    carrier_probability: 0.0198,
-    unaffected_probability: 0.9801,
-    risk_uses_prior: true,
-    maternal_variant_id: null,
-    paternal_variant_id: null,
-    maternal: [],
-    paternal: [],
-  } satisfies SnapshotNiptRecessiveGene;
-
-  const NIPT = {
-    samples: { father: 'FATHER1', maternal_plasma: 'CFDNA1', fetuses: [] },
-    analysis: 'monogenic_nipt:ZW1',
-    multiple_pregnancy_note: null,
-    fetal_fraction: {
-      ff: 0.0,
-      ff_computed: null,
-      ff_median: 0.05,
-      ci_low: null,
-      ci_high: null,
-      n_sites: 3,
-      method: 'category7_pooled',
-      low_confidence: true,
-      vaf_q05: null,
-      vaf_q95: null,
-      status: 'fail',
-      message: 'Not estimated, from 3 category-7 sites (an estimate needs at least 5).',
-    },
-    de_novo_window: null,
-    category_counts: { '7': 3, '1': 0 },
-    filter_counts: { total_in: 10, failed_quality: 2, failed_artifact: 0, passed: 8, paternal_only: 2 },
-    quality_failures: { low_vaf: 2, few_alt_reads: 1 },
-    checks: {
-      expected_fetal_reads: {
-        status: 'fail',
-        message: '30 expected fetal reads (median target depth 600x times half the fetal fraction of 10.0%), below 40.',
-        expected_reads: 30,
-        median_depth: 600,
-        fetal_fraction: 0.1,
-        metric: 'mnipt.expected_fetal_reads',
-        warn_value: null,
-        error_value: 40,
-        provisional: true,
-      },
-      paternity: {
-        status: 'warn',
-        message: 'Too few paternal-informative sites.',
-        hom_alt_transmitted: 2,
-        hom_alt_not_transmitted: 1,
-        het_transmitted: 1,
-        het_not_transmitted: 1,
-        hom_alt_rate: null,
-        het_rate: null,
-      },
-      fetal_sex: {
-        call: 'indeterminate',
-        status: 'warn',
-        message: 'Indeterminate.',
-        paternal_x: 'indeterminate',
-        x_transmitted: 1,
-        x_not_transmitted: 1,
-        informative_sites: 2,
-        chry: 'indeterminate',
-        chry_profile: null,
-        chry_fetal_fraction: null,
-      },
-      plasma_sample: { status: 'fail', message: 'Male DNA.', profile: 'male', x_ratio: 0.5, y_ratio: 0.5, y_targets: 10 },
-    },
-    target_coverage: null,
-    diagnostic_panel: null,
-    panel_target_coverage: null,
-    diagnostic_candidates: null,
-    coverage_notes: null,
-    variants: [
-      {
-        variant_id: '7-400-C-T',
-        source: 'nipt',
-        chrom: '7',
-        position: 400,
-        ref: 'C',
-        alt: 'T',
-        genes: ['GENEB'],
-        category: null,
-        category_label: 'undetermined',
-        maternal_state: 'hom_ref',
-        fetal_inheritance: 'paternal_not_transmitted',
-        expected_vaf: 0.1,
-        observed_vaf: 0,
-        confidence: 0.99,
-        runner_up_category: null,
-        runner_up_confidence: null,
-        paternal_transmission_probability: 0.000001,
-        maternal_allele_probability: null,
-        fetal_hom_alt_probability: null,
-        fetal_genotype_posterior: null,
-        flags: [],
-        quality_failures: [],
-        plasma: { alt_reads: 0, depth: 1500, depth_estimated: true },
-        father: { state: 'het', vaf: 0.5, depth: 300 },
-        de_novo: null,
-        recurrence: {
-          carriers: 5,
-          maternal: 1,
-          paternal_low_vaf: 0,
-          unexplained_low_vaf: 4,
-          unexplained_median_vaf: 0.012,
-          protection: 'clinvar',
-        },
-      },
-    ],
-    not_classified: [
-      { variant_id: '7-300-A-G', reason: 'artifact_list' },
-      { variant_id: '7-500-G-A', reason: 'no_plasma_call' },
-    ],
-    recessive_genes: [RECESSIVE_GENE],
-    inputs: {
-      target_tables: [],
-      artifact_list: { assay_key: 'mnipt-v1', entries: 3, digest: 'd'.repeat(64), removed: 1, kept: [{ variant_id: '7-300-A-G', reason: 'ClinVar pathogenic' }] },
-    },
-    model: {
-      reference: 'R NIPT-M v0.7.3',
-      overdispersion: 0.01,
-      maternal_het_bias: 0.5,
-      background_error_rate: 0.001,
-      maternal_allele_vaf_boundary: 0.25,
-      quality_filter: { min_depth: 50 },
-      fetal_fraction: { hard_floor: 0.02, min_sites: 5, max_ci_halfwidth: 0.05 },
-    },
-  } satisfies SnapshotNipt;
-
   const niptOf = (nipt: ReportSnapshot['nipt']) => {
     const record = parseSignedReport({ ...SNAPSHOT, sample_qc: { ...SNAPSHOT.sample_qc, application: 'nipt' }, nipt });
     if (record.nipt.state !== 'recorded') throw new Error('not recorded');
     return record.nipt.value;
   };
 
-  // REQ-NIPT-020: the record freezes each candidate with what the criteria read of it; the
-  // signed view states it all.
-  it('reads the locked diagnostic candidates with everything the record froze of them', () => {
-    const candidate = {
-      variant_id: '7-500-G-GCAGCAG',
-      genes: ['GENEC'],
-      category: 1,
-      cf_vaf: 0.06,
-      cf_alt_reads: 30,
-      cf_depth: 500,
-      father_state: 'absent',
-      paternal_transmission_probability: null,
-      maternal_allele_probability: null,
-      max_population_af: null,
-      impact: 'HIGH',
-      spliceai_max: null,
-      clinvar_pathogenic: false,
-      other_cfdna_carriers: 0,
-      other_fathers: 0,
-      confidence: 'low',
-      flags: ['repeat_context'],
-    };
-    const nipt = niptOf({
-      ...NIPT,
-      diagnostic_candidates: {
-        criteria: {
-          reference: 'R NIPT-M v0.7.3 diagnostic criteria (blinded analysis, step 15)',
-          rare_max_af_dominant: 0.001,
-          rare_max_af_recessive: 0.01,
-          effect_impacts: ['HIGH', 'MODERATE'],
-          min_spliceai: 0.2,
-          clinvar_max_af: 0.05,
-          cohort_common_min_samples: 3,
-          repeat_min_units: 3,
-        },
-        panel_id: 'panel-1',
-        capped: false,
-        de_novo: [candidate],
-        paternal: [],
-        maternal: [
-          {
-            ...candidate,
-            variant_id: '7-100-A-G',
-            genes: ['GENEA'],
-            category: 3,
-            cf_vaf: 0.49,
-            cf_alt_reads: 980,
-            cf_depth: 2000,
-            father_state: 'hom_ref',
-            maternal_allele_probability: 0.31,
-            max_population_af: 0.0002,
-            other_cfdna_carriers: 1,
-            other_fathers: 2,
-            confidence: 'standard',
-            flags: [],
-          },
-        ],
-        recessive_genes: [],
-        recessive_variants: [],
-      },
-    });
-    const frozen = nipt.diagnostic_candidates!;
-    expect(describeSignedDiagnosticCandidate(frozen.de_novo[0])).toBe(
-      'GENEC 7-500-G-GCAGCAG: category 1, plasma 6.0% (30 of 500 reads), father no call (reference), population AF none, HIGH impact; low confidence: indel in a repeat',
-    );
-    // A maternal candidate with a low inheritance probability: listed, with its probability.
-    expect(describeSignedDiagnosticCandidate(frozen.maternal[0])).toContain('maternal inherited 31.0%');
-    // How it recurs in the assay, as the cohort count read it: other plasmas and other fathers.
-    expect(describeSignedDiagnosticCandidate(frozen.maternal[0])).toContain(
-      'in 1 other cfDNA sample(s), carried by 2 other father(s)',
-    );
-  });
-
   it('reads the section the record holds', () => {
-    const record = parseSignedReport({ ...SNAPSHOT, sample_qc: { ...SNAPSHOT.sample_qc, application: 'nipt' }, nipt: NIPT });
+    const record = parseSignedReport({ ...SNAPSHOT, sample_qc: { ...SNAPSHOT.sample_qc, application: 'nipt' }, nipt: SIGNED_NIPT });
     expect(isNiptRecord(record)).toBe(true);
     expect(record.sampleQc.application).toBe('nipt');
-    expect(record.nipt).toEqual({ state: 'recorded', value: NIPT });
-    const nipt = niptOf(NIPT);
-    // Counts only, in category order; the quality-filter failures by reason.
-    expect(categoryCountEntries(nipt.category_counts)).toEqual([
-      [1, 0],
-      [7, 3],
-    ]);
-    expect(countEntries(nipt.quality_failures)).toEqual([
-      ['few_alt_reads', 1],
-      ['low_vaf', 2],
-    ]);
-    // The QC gate (REQ-NIPT-021), with the bound it applied.
-    expect(describeSignedGate(nipt.checks.expected_fetal_reads)).toBe(
-      '30 expected fetal reads (median target depth 600x times half the fetal fraction of 10.0%), below 40. ' +
-        'Bound: at least 40 (provisional: QA had not set it).',
-    );
-    expect(describeSignedGate({ ...nipt.checks.expected_fetal_reads, warn_value: 60, provisional: false })).toMatch(
-      /Bound: at least 40, warning below 60 \(set by QA\)\.$/,
-    );
-    expect(describeSignedRecessiveStatus(nipt.recessive_genes[0])).toBe(
-      'Unaffected: affected 0.0%, carrier 2.0%, unaffected 98.0%',
-    );
-    expect(
-      describeSignedRecessiveStatus({
-        ...RECESSIVE_GENE,
-        status: 'affected',
-        mode: 'x_linked_son',
-        risk: 0.9,
-        carrier_probability: 0,
-        unaffected_probability: 0.1,
-      }),
-    ).toBe('Affected (X-linked): affected 90.0%, unaffected 10.0%');
-    // One allele surely not inherited, the other not told: never both.
-    expect(describeSignedRecessiveStatus({ ...RECESSIVE_GENE, status: 'carrier_or_unaffected', risk_uses_prior: false })).toBe(
-      'Not affected (carrier status undetermined): affected 0.0%, carrier 2.0%, unaffected 98.0%',
-    );
-    // The fetal sex not known: each parent's X alleles, nothing told or paired.
-    const sexUnknown: SnapshotNiptRecessiveGene = {
-      ...RECESSIVE_GENE,
-      status: 'undetermined',
-      mode: 'x_linked_sex_unknown',
-      risk: null,
-      carrier_probability: null,
-      unaffected_probability: null,
-      risk_uses_prior: false,
-    };
-    expect(describeSignedRecessiveStatus(sexUnknown)).toBe('Undetermined (X-linked): not told, the fetal sex is not known');
-    expect(describeSignedRecessivePair(sexUnknown)).toBe('');
-    // A daughter's X with her father's allele alone; a site both parents carry.
-    expect(describeSignedRecessivePair({ ...RECESSIVE_GENE, paternal_variant_id: 'X-300-C-T' })).toBe(' (paternal X-300-C-T)');
-    expect(
-      describeSignedRecessivePair({ ...RECESSIVE_GENE, maternal_variant_id: '1-1-A-G', paternal_variant_id: '1-1-A-G' }),
-    ).toBe(' (1-1-A-G, a site both parents carry)');
+    expect(record.nipt).toEqual({ state: 'recorded', value: SIGNED_NIPT });
+    // The sign-out check names a changed section in words.
+    expect(describeReportSections(['nipt', 'sample_qc'])).toBe('NIPT results and sample-integrity QC');
   });
 
   it('reads a record without the section by whose it is', () => {
@@ -2094,94 +1690,12 @@ describe('a NIPT family’s NIPT results', () => {
     expect(isNiptRecord(unread)).toBe(true);
   });
 
-  it('words the results as the NIPT page does', () => {
-    const nipt = niptOf(NIPT);
-    expect(describeNiptFetalFraction(nipt.fetal_fraction)).toBe('not estimated, from 3 category-7 sites');
-    expect(
-      describeNiptFetalFraction({
-        ...nipt.fetal_fraction,
-        ff_computed: 0.12,
-        ci_low: 0.109,
-        ci_high: 0.131,
-        ff_median: 0.118,
-        n_sites: 1,
-      }),
-    ).toBe('12.0% (95% CI 10.9%–13.1%) from 1 category-7 site; per-site median 11.8%');
-    expect(describeNiptFetalSex(nipt.checks.fetal_sex)).toBe(
-      "Indeterminate (the father's X alleles read indeterminate; the plasma's chrY coverage reads indeterminate)",
-    );
-    expect(describeNiptFunnel(nipt.filter_counts)).toBe(
-      '10 cfDNA calls: 2 quality-filtered, 0 artifact-filtered, 8 analysed; 2 paternal alleles without a plasma call of their own',
-    );
-    expect(describeNiptFunnel({ total_in: 1, passed: 1 })).toBe(
-      '1 cfDNA calls: 0 quality-filtered, 0 artifact-filtered, 1 analysed',
-    );
-    expect(
-      describeNiptCoverage({
-        targets: 60000,
-        median_mean: 800,
-        q05_mean: null,
-        below_critical: 1500,
-        below_advisory: 40000,
-        zero_mean: 0,
-        incomplete: 1000,
-        critical_mean_depth: 300,
-        advisory_mean_depth: null,
-        fetal_read_depth: null,
-        below_fetal_read_depth: null,
-        genes: [],
-      }),
-    ).toBe('median 800x over 60,000 targets; 1,500 below 300x, 1,000 with uncovered bases');
-    expect(describeNiptVariant(nipt.variants[0])).toBe(
-      'Unclassified (undetermined), confidence 0.99: maternal hom_ref, fetal paternal_not_transmitted; VAF 0.0% (expected 10.0%); plasma reads no call at ~1500× (target coverage); father het · 50.0% · 300×. paternal inherited 0.0%. Other cfDNA samples: unexplained low-VAF in 4 other cfDNA samples (median 1.2%) · maternal in 1 · kept by the recurrence filter: ClinVar calls it (likely) pathogenic.',
-    );
-    // An allele in no other cfDNA sample says so.
-    expect(
-      describeNiptVariant({
-        ...nipt.variants[0],
-        recurrence: { carriers: 0, maternal: 0, paternal_low_vaf: 0, unexplained_low_vaf: 0, unexplained_median_vaf: null, protection: null },
-      }),
-    ).toMatch(/Other cfDNA samples: in no other cfDNA sample of the assay\.$/);
-    expect(NIPT_NOT_CLASSIFIED_REASONS.artifact_list).toBe(
-      'it is on the assay’s recurrent-artifact list, which the analysis leaves out',
-    );
-    // The sign-out check names a changed section in words.
-    expect(describeReportSections(['nipt', 'sample_qc'])).toBe('NIPT results and sample-integrity QC');
-  });
-
-  // Without a per-target table, the notes of the coverage check over the coverage tracks, word for
-  // word, with what the check ran for, as frozen (owner decision of 2026-10-28).
-  const COVERAGE_NOTES = {
-    gene: null,
-    panel: null,
-    regions: [{ label: 'GENEA locus', chrom: '7', start: 1, end: 1000 }],
-    notes: [
-      'CFDNA1: the coverage BED does not declare whether it holds read depth or a log2 ratio; it is not read as depth.',
-      'CFDNA1: the WisecondorX coverage holds log2 ratios, not read depth; it is not read as depth.',
-    ],
-  };
-
-  it('reads the coverage check’s notes the record froze, and what it ran for', () => {
-    const notes = niptOf({ ...NIPT, coverage_notes: COVERAGE_NOTES }).coverage_notes!;
-    expect(notes).toBe(COVERAGE_NOTES);
-    expect(describeNiptCoverageNotes(notes)).toBe(
-      'CFDNA1: the coverage BED does not declare whether it holds read depth or a log2 ratio; it is not read as depth. ' +
-        'CFDNA1: the WisecondorX coverage holds log2 ratios, not read depth; it is not read as depth. ' +
-        'The coverage check ran without a gene or panel, over the family’s region of interest GENEA locus (7:1–1,000).',
-    );
-    // A check that named no track says so; without a region of interest it read none.
-    expect(describeNiptCoverageNotes({ ...notes, notes: [] })).toBe(
-      'none. The coverage check ran without a gene or panel, over the family’s region of interest GENEA locus (7:1–1,000).',
-    );
-    expect(describeNiptCoverageNotes({ ...notes, regions: [], notes: [] })).toBe(
-      'none. The coverage check ran without a gene or panel, over no region: the family had no region of interest.',
-    );
-    // A gene or panel the check ran for is named.
-    expect(describeNiptCoverageNotes({ ...notes, gene: 'GENEA', panel: 'Panel 1', notes: [] })).toBe(
-      'none. The coverage check ran for gene GENEA and panel Panel 1, over GENEA locus (7:1–1,000).',
+  it('reads the coverage check’s notes the record froze', () => {
+    expect(niptOf({ ...SIGNED_NIPT, coverage_notes: SIGNED_NIPT_COVERAGE_NOTES }).coverage_notes).toBe(
+      SIGNED_NIPT_COVERAGE_NOTES,
     );
     // With a per-target table the check reads its targets: recorded, as none.
-    expect(niptOf(NIPT).coverage_notes).toBeNull();
+    expect(niptOf(SIGNED_NIPT).coverage_notes).toBeNull();
   });
 });
 

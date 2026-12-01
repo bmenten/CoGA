@@ -1,6 +1,8 @@
 // What the analysis looked at, as a signed record freezes it
 // (backend/app/services/signed_record_sections.py, `ReportSnapshot`): shared by the tests of the
-// record's reading (signedReportRecord.test.ts) and of its signed view (FamilyReportPage.test.tsx).
+// record's reading (signedReportRecord.test.ts), of its wording (signedVariantDescriptions.test.ts,
+// signedNiptWording.test.ts, signedPgtWording.test.ts) and of its signed view
+// (FamilyReportPage.test.tsx).
 // Each section satisfies the generated contract, so a fixture the contract has moved away from
 // fails to type-check.
 
@@ -10,6 +12,9 @@ import type {
   SnapshotCoverageTracks,
   SnapshotGenePanels,
   SnapshotGeneReference,
+  SnapshotNipt,
+  SnapshotNiptCoverageNotes,
+  SnapshotNiptRecessiveGene,
   SnapshotParaphase,
   SnapshotReferenceData,
   SnapshotRepeatExpansions,
@@ -538,4 +543,152 @@ export const SIGNED_PGT_ANALYSIS: PgtAnalysisOut = {
       min_discordance_markers: 20,
     },
   },
+};
+
+// A monogenic NIPT family's NIPT results, as its record freezes them
+// (backend/app/services/signed_record_nipt.py, the snapshot key nipt).
+export const SIGNED_NIPT_RECESSIVE_GENE: SnapshotNiptRecessiveGene = {
+  gene: 'GENEB',
+  status: 'unaffected',
+  mode: 'autosomal',
+  risk: 0.0001,
+  carrier_probability: 0.0198,
+  unaffected_probability: 0.9801,
+  risk_uses_prior: true,
+  maternal_variant_id: null,
+  paternal_variant_id: null,
+  maternal: [],
+  paternal: [],
+};
+
+export const SIGNED_NIPT: SnapshotNipt = {
+  samples: { father: 'FATHER1', maternal_plasma: 'CFDNA1', fetuses: [] },
+  analysis: 'monogenic_nipt:ZW1',
+  multiple_pregnancy_note: null,
+  fetal_fraction: {
+    ff: 0.0,
+    ff_computed: null,
+    ff_median: 0.05,
+    ci_low: null,
+    ci_high: null,
+    n_sites: 3,
+    method: 'category7_pooled',
+    low_confidence: true,
+    vaf_q05: null,
+    vaf_q95: null,
+    status: 'fail',
+    message: 'Not estimated, from 3 category-7 sites (an estimate needs at least 5).',
+  },
+  de_novo_window: null,
+  category_counts: { '7': 3, '1': 0 },
+  filter_counts: { total_in: 10, failed_quality: 2, failed_artifact: 0, passed: 8, paternal_only: 2 },
+  quality_failures: { low_vaf: 2, few_alt_reads: 1 },
+  checks: {
+    expected_fetal_reads: {
+      status: 'fail',
+      message: '30 expected fetal reads (median target depth 600x times half the fetal fraction of 10.0%), below 40.',
+      expected_reads: 30,
+      median_depth: 600,
+      fetal_fraction: 0.1,
+      metric: 'mnipt.expected_fetal_reads',
+      warn_value: null,
+      error_value: 40,
+      provisional: true,
+    },
+    paternity: {
+      status: 'warn',
+      message: 'Too few paternal-informative sites.',
+      hom_alt_transmitted: 2,
+      hom_alt_not_transmitted: 1,
+      het_transmitted: 1,
+      het_not_transmitted: 1,
+      hom_alt_rate: null,
+      het_rate: null,
+    },
+    fetal_sex: {
+      call: 'indeterminate',
+      status: 'warn',
+      message: 'Indeterminate.',
+      paternal_x: 'indeterminate',
+      x_transmitted: 1,
+      x_not_transmitted: 1,
+      informative_sites: 2,
+      chry: 'indeterminate',
+      chry_profile: null,
+      chry_fetal_fraction: null,
+    },
+    plasma_sample: { status: 'fail', message: 'Male DNA.', profile: 'male', x_ratio: 0.5, y_ratio: 0.5, y_targets: 10 },
+  },
+  target_coverage: null,
+  diagnostic_panel: null,
+  panel_target_coverage: null,
+  diagnostic_candidates: null,
+  coverage_notes: null,
+  variants: [
+    {
+      variant_id: '7-400-C-T',
+      source: 'nipt',
+      chrom: '7',
+      position: 400,
+      ref: 'C',
+      alt: 'T',
+      genes: ['GENEB'],
+      category: null,
+      category_label: 'undetermined',
+      maternal_state: 'hom_ref',
+      fetal_inheritance: 'paternal_not_transmitted',
+      expected_vaf: 0.1,
+      observed_vaf: 0,
+      confidence: 0.99,
+      runner_up_category: null,
+      runner_up_confidence: null,
+      paternal_transmission_probability: 0.000001,
+      maternal_allele_probability: null,
+      fetal_hom_alt_probability: null,
+      fetal_genotype_posterior: null,
+      flags: [],
+      quality_failures: [],
+      plasma: { alt_reads: 0, depth: 1500, depth_estimated: true },
+      father: { state: 'het', vaf: 0.5, depth: 300 },
+      de_novo: null,
+      recurrence: {
+        carriers: 5,
+        maternal: 1,
+        paternal_low_vaf: 0,
+        unexplained_low_vaf: 4,
+        unexplained_median_vaf: 0.012,
+        protection: 'clinvar',
+      },
+    },
+  ],
+  not_classified: [
+    { variant_id: '7-300-A-G', reason: 'artifact_list' },
+    { variant_id: '7-500-G-A', reason: 'no_plasma_call' },
+  ],
+  recessive_genes: [SIGNED_NIPT_RECESSIVE_GENE],
+  inputs: {
+    target_tables: [],
+    artifact_list: { assay_key: 'mnipt-v1', entries: 3, digest: 'd'.repeat(64), removed: 1, kept: [{ variant_id: '7-300-A-G', reason: 'ClinVar pathogenic' }] },
+  },
+  model: {
+    reference: 'R NIPT-M v0.7.3',
+    overdispersion: 0.01,
+    maternal_het_bias: 0.5,
+    background_error_rate: 0.001,
+    maternal_allele_vaf_boundary: 0.25,
+    quality_filter: { min_depth: 50 },
+    fetal_fraction: { hard_floor: 0.02, min_sites: 5, max_ci_halfwidth: 0.05 },
+  },
+};
+
+// Without a per-target table, the notes of the coverage check over the coverage tracks, word for
+// word, with what the check ran for, as frozen (owner decision of 2026-10-28).
+export const SIGNED_NIPT_COVERAGE_NOTES: SnapshotNiptCoverageNotes = {
+  gene: null,
+  panel: null,
+  regions: [{ label: 'GENEA locus', chrom: '7', start: 1, end: 1000 }],
+  notes: [
+    'CFDNA1: the coverage BED does not declare whether it holds read depth or a log2 ratio; it is not read as depth.',
+    'CFDNA1: the WisecondorX coverage holds log2 ratios, not read depth; it is not read as depth.',
+  ],
 };
