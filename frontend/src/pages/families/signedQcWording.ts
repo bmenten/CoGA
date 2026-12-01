@@ -1,0 +1,35 @@
+// The QC in a signed record (REQ-QC-004), worded as the Sample QC page and the members table's QC
+// chip word it: a verdict's label, a sequencing-QC metric outside its cut-offs with its value and
+// limits, and any other metric with its value as frozen. `signedReportRecord.ts` reads the checks.
+
+import type { SnapshotQcMetric } from '../../lib/apiSchema.generated';
+import type { QcStatus } from '../../lib/apiTypes';
+import { formatQcLimit, formatQcMetricValue } from '../../lib/qcMetricValue';
+import { QC_STATUS_LABEL } from '../../lib/qcStatus';
+
+/** A QC verdict in the words the Sample QC page uses. */
+export const qcStatusLabel = (status: string | null): string =>
+  status ? (QC_STATUS_LABEL[status as QcStatus] ?? status) : 'not recorded';
+
+/** A sequencing-QC metric outside its cut-offs: "Mean depth 18.6x (Warning; warning 20x, fail 10x)". */
+export const describeBreachedMetric = (metric: SnapshotQcMetric): string => {
+  // Written as the members table's QC chip writes them (`lib/qcMetricValue.ts`): the record
+  // keeps the value as measured, which read "18.57 x" beside the chip's "18.6x".
+  const limits = [
+    metric.warn_value !== null ? `warning ${formatQcLimit(metric.unit, metric.warn_value)}` : null,
+    metric.error_value !== null ? `fail ${formatQcLimit(metric.unit, metric.error_value)}` : null,
+  ].filter((part): part is string => part !== null);
+  return `${metric.label} ${formatQcMetricValue(metric)} (${qcStatusLabel(metric.verdict)}${
+    limits.length ? `; ${limits.join(', ')}` : ''
+  })`;
+};
+
+/**
+ * A metric as the record froze it: a breached one with its verdict and limits
+ * (`describeBreachedMetric`), any other as its value alone ("Allele drop-out (ADO) 17.5%"), so
+ * the signed version shows the numbers it was judged on, a value without a cut-off included.
+ */
+export const describeSignedQcMetric = (metric: SnapshotQcMetric): string =>
+  metric.verdict === 'warn' || metric.verdict === 'fail'
+    ? describeBreachedMetric(metric)
+    : `${metric.label} ${formatQcMetricValue(metric)}`;

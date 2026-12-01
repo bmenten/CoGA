@@ -534,6 +534,6 @@ This chain is the technical implementation of the traceability requirement under
 | `backend/db/schema/postgres/04_traceability.sql` · `05_grants.sql` | The tables, triggers and privileges |
 | `frontend/src/pages/families/FamilyReportPage.tsx` · `FamilyNiptReportPage.tsx` | The report pages |
 | `frontend/src/pages/families/reportSignOut.tsx` | The sign-out button and the gate dialogs |
-| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedVariantDescriptions.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | A signed version, drawn from its frozen snapshot |
+| `frontend/src/pages/families/SignedFamilyReport.tsx` · `signedReportRecord.ts` · `signedSmallVariantEvidence.ts` · `signedVariantDescriptions.ts` · `signedDriftWording.ts` · `signedQcWording.ts` · `signedRepeatWording.ts` · `signedNiptWording.ts` · `signedPgtWording.ts` | A signed version, drawn from its frozen snapshot |
 | `frontend/src/pages/families/ReportClassification.tsx` · `reportNarrative.ts` | The class of a reported variant with the score next to it, live and signed |
 | `frontend/src/lib/appVersion.ts` · `frontend/src/lib/deviceLabel.ts` | The running build and the label in the footers |

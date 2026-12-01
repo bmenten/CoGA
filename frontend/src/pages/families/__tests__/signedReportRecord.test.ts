@@ -5,10 +5,6 @@ import {
   coverageTrackCaller,
   describeAlleleReading,
   describeAlleleRule,
-  describeBreachedMetric,
-  describeSignedQcMetric,
-  describeClinvarCoga,
-  describeClinvarCogaChange,
   describeClinvarRelease,
   describeCnvKnowledgebase,
   describeCompoundHetPair,
@@ -16,25 +12,14 @@ import {
   describeCoverageFiles,
   describeCoverageTrack,
   describeCoverageTracks,
-  describeCountCorrections,
-  describeCountUnitMargin,
-  describeCountUnits,
-  describeFrozenEvidenceValues,
   describeGenePanel,
   describeGeneReferenceReleases,
   describeModuleVersions,
   describeParaphaseCatalogue,
-  describeRepeatCall,
   describeRepeatCatalogue,
-  describeRepeatLocusCalls,
-  describeRepeatThresholds,
   describeReportSections,
-  describeSignedDrift,
-  describeSignedStructuralDrift,
-  describeSmallVariantEvidenceChange,
   describeStatusRule,
   describeUnreviewedFinding,
-  describeStructuralEvidenceChange,
   isNiptRecord,
   liveReportSignedNotice,
   liveReportSignedState,
@@ -42,25 +27,37 @@ import {
   parseSignedReport,
   parseSignedVersionParam,
   reportViewSearch,
-  splitNotedDrift,
   type SignedReport,
 } from '../signedReportRecord';
+import {
+  describeClinvarCogaChange,
+  describeSignedDrift,
+  describeSignedStructuralDrift,
+  splitNotedDrift,
+} from '../signedDriftWording';
+import { describeSignedQcMetric } from '../signedQcWording';
+import { describeClinvarCoga, describeFrozenEvidenceValues } from '../signedSmallVariantEvidence';
+import {
+  describeCountCorrections,
+  describeCountUnits,
+  describeRepeatCall,
+  describeRepeatLocusCalls,
+  describeRepeatThresholds,
+} from '../signedRepeatWording';
 import type {
   ClinvarCogaOut,
   PgtAnalysisOut,
   ReportSnapshot,
-  SnapshotClassificationDrift,
   SnapshotCnipt,
   SnapshotPackageSourceChange,
   SnapshotQcMetric,
   SnapshotReportedStructuralVariant,
   SnapshotReportedVariant,
   SnapshotSmallVariantEvidence,
-  SnapshotStructuralClassificationDrift,
-  SnapshotStructuralEvidence,
 } from '../../../lib/apiSchema.generated';
-import { describeCountUnitWarning } from '../../../lib/repeatStatus';
 import {
+  SIGNED_COVERAGE_METRIC,
+  driftEntry,
   SIGNED_ANALYSIS,
   SIGNED_COVERAGE_TRACKS,
   SIGNED_GENE_PANELS,
@@ -72,6 +69,8 @@ import {
   SIGNED_REPEAT_EXPANSIONS,
   SIGNED_REPEAT_EXPANSIONS_WITH_CORRECTION,
   SIGNED_VARIANT_DESCRIPTIONS,
+  structuralDriftEntry,
+  structuralEvidence,
 } from '../../../test/signedAnalysisFixture';
 
 // The evidence a small-variant classification freezes: the annotation identity,
@@ -136,66 +135,6 @@ const reportedSv = (
   ...entry,
 });
 
-/** A small-variant classification's drift entry, as the drift check lists it. */
-const drifted = (
-  item: Pick<SnapshotClassificationDrift, 'variant_id' | 'status'> & Partial<SnapshotClassificationDrift>,
-): SnapshotClassificationDrift => ({
-  acmg_class: null,
-  classified_by: null,
-  classified_at: null,
-  annotation_version_from: null,
-  annotation_version_to: null,
-  clinvar_coga_from: null,
-  clinvar_coga_to: null,
-  changed: [],
-  evidence_from: null,
-  evidence_to: null,
-  ...item,
-});
-
-const structuralEvidence = (evidence: Partial<SnapshotStructuralEvidence>): SnapshotStructuralEvidence => ({
-  source: null,
-  sv_type: 'DEL',
-  chrom: '18',
-  start: 55000000,
-  end: 55400000,
-  sv_len: null,
-  remote_chrom: null,
-  remote_start: null,
-  gene_symbols: [],
-  gene_count: 0,
-  pli: null,
-  inheritance: null,
-  annotation_hash: 'h',
-  ...evidence,
-});
-
-const structuralDrifted = (
-  item: Pick<SnapshotStructuralClassificationDrift, 'variant_id' | 'status'> & Partial<SnapshotStructuralClassificationDrift>,
-): SnapshotStructuralClassificationDrift => ({
-  classification: null,
-  cnv_class: null,
-  classified_by: null,
-  classified_at: null,
-  changed: [],
-  evidence_from: null,
-  evidence_to: null,
-  ...item,
-});
-
-const COVERAGE_METRIC = {
-  metric_key: 'mean_coverage',
-  label: 'Mean coverage',
-  unit: '×',
-  direction: 'lower_is_worse',
-  value: 18,
-  warn_value: 20,
-  error_value: 10,
-  verdict: 'warn',
-  warn_profile_key: 'default',
-  error_profile_key: 'default',
-} satisfies SnapshotQcMetric;
-
 const Q30_METRIC = {
   metric_key: 'q30',
   label: 'Q30',
@@ -225,13 +164,13 @@ const SNAPSHOT: ReportSnapshot = {
   drift: {
     checked: 2,
     drifted_count: 1,
-    drifted: [drifted({ variant_id: '1-100-A-G', status: 'no_snapshot', acmg_class: 'acmg_class_3' })],
+    drifted: [driftEntry({ variant_id: '1-100-A-G', status: 'no_snapshot', acmg_class: 'acmg_class_3' })],
   },
   structural_drift: {
     checked: 3,
     drifted_count: 2,
     drifted: [
-      structuralDrifted({
+      structuralDriftEntry({
         variant_id: 'sv-1',
         status: 'drifted',
         classified_by: 'bob',
@@ -239,7 +178,7 @@ const SNAPSHOT: ReportSnapshot = {
         evidence_from: structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'], pli: 0.99 }),
         evidence_to: structuralEvidence({ gene_symbols: ['TCF4'], pli: null }),
       }),
-      structuralDrifted({ variant_id: 'sv-2', status: 'no_snapshot', cnv_class: 'cnv_class_4' }),
+      structuralDriftEntry({ variant_id: 'sv-2', status: 'no_snapshot', cnv_class: 'cnv_class_4' }),
     ],
   },
   sample_qc: {
@@ -281,7 +220,7 @@ const SNAPSHOT: ReportSnapshot = {
           { key: 'default', label: 'WGS default' },
         ],
         thresholds: {},
-        samples: { P1: { verdict: 'warn', metrics: [COVERAGE_METRIC, Q30_METRIC], breached: ['mean_coverage'] } },
+        samples: { P1: { verdict: 'warn', metrics: [SIGNED_COVERAGE_METRIC, Q30_METRIC], breached: ['mean_coverage'] } },
       },
     },
     unavailable: null,
@@ -373,6 +312,8 @@ describe('parseSignedReport', () => {
       ['sv-1', 'drifted'],
       ['sv-2', 'no_snapshot'],
     ]);
+    // The record's own entries, as the drift check listed them.
+    expect(describeSignedStructuralDrift(record.structuralDrift.drifted[0])).toBe('genes TCF4, TXNL1 → TCF4');
     expect(record.driftAcknowledgement).toEqual({ acknowledged: true, reason: 'Reviewed at the case meeting.' });
     expect(record.sampleQc.overallStatus).toBe('warn');
     expect(record.sampleQc.applicationLabel).toBe('Trio WGS');
@@ -388,7 +329,7 @@ describe('parseSignedReport', () => {
     const [longRead] = record.sequencingQc.analyses;
     expect(longRead.analysis).toBe('long_read_wgs');
     expect(longRead.profileLabels).toEqual(['Long-read WGS', 'WGS default']);
-    expect(longRead.samples).toEqual([{ sampleId: 'P1', verdict: 'warn', metrics: [COVERAGE_METRIC, Q30_METRIC] }]);
+    expect(longRead.samples).toEqual([{ sampleId: 'P1', verdict: 'warn', metrics: [SIGNED_COVERAGE_METRIC, Q30_METRIC] }]);
     // A breached value with its verdict and limits, one within them as its value alone.
     expect(longRead.samples[0].metrics.map(describeSignedQcMetric)).toEqual([
       'Mean coverage 18 × (Warning; warning 20 ×, fail 10 ×)',
@@ -645,7 +586,7 @@ describe('parseSignedReport', () => {
         checked: 1,
         drifted_count: 1,
         drifted: [
-          drifted({
+          driftEntry({
             variant_id: '17-43000000-A-G',
             status: 'drifted',
             changed: ['revel', 'annotations'],
@@ -983,116 +924,6 @@ describe('the signed report’s wording', () => {
     expect(describeUnreviewedFinding(unreadable)).toBe('The Paraphase region calls could not be read');
   });
 
-  it('says why a classification counted as drift when the version was signed', () => {
-    const item = (overrides: Partial<SnapshotClassificationDrift> & Pick<SnapshotClassificationDrift, 'status'>) =>
-      drifted({ variant_id: 'v', ...overrides });
-    expect(describeSignedDrift(item({ status: 'no_snapshot' }))).toBe(
-      'no frozen evidence (not saved through ACMG classify)',
-    );
-    expect(describeSignedDrift(item({ status: 'variant_missing' }))).toBe('no longer present in the data');
-    expect(describeSignedDrift(item({ status: 'unknown' }))).toBe('its evidence could not be compared');
-    expect(describeSignedDrift(item({ status: 'drifted' }))).toBe('annotation set changed');
-    expect(describeSignedDrift(item({ status: 'drifted', changed: ['annotations'] }))).toBe('annotation set changed');
-    // What moved in the frozen frequencies and in-silico scores, after the ClinVar classification.
-    expect(
-      describeSignedDrift(
-        item({
-          status: 'drifted',
-          clinvar_coga_from: [
-            { alt: 'G', status: 'in_release', release: '2026-11-15', classification: 'Uncertain_significance', review_status: null, stars: null, conditions: [], variation_id: null, included_only: false },
-          ],
-          clinvar_coga_to: [
-            { alt: 'G', status: 'in_release', release: '2026-11-22', classification: 'Pathogenic', review_status: null, stars: null, conditions: [], variation_id: null, included_only: false },
-          ],
-          changed: ['clinvar_coga', 'gnomad_af', 'revel', 'annotations'],
-          evidence_from: { gnomad_af: 3.1e-5, revel: 0.412 },
-          evidence_to: { gnomad_af: 0.012, revel: 0.951 },
-        }),
-      ),
-    ).toBe(
-      'ClinVar 2026-11-15: Uncertain significance → ClinVar 2026-11-22: Pathogenic; gnomAD AF 3.10e-5 → 0.012; REVEL 0.412 → 0.951',
-    );
-    // The gnomAD datasets the callset was annotated with, which PM2 reads, by name.
-    expect(
-      describeSignedDrift(
-        item({
-          status: 'drifted',
-          changed: ['gnomad_annotated', 'annotations'],
-          evidence_from: { gnomad_annotated: ['exomes', 'genomes'] },
-          evidence_to: { gnomad_annotated: null },
-        }),
-      ),
-    ).toBe('gnomAD datasets exomes and genomes → n/a');
-  });
-
-  it('names what moved in a small-variant classification’s frozen values', () => {
-    expect(
-      describeSmallVariantEvidenceChange(
-        ['transcript_id', 'revel', 'sift', 'gnomad_hom_count'],
-        { transcript_id: 'ENST00000000001', revel: null, sift: 'tolerated(0.2)', gnomad_hom_count: 0 },
-        { transcript_id: 'ENST00000000002', revel: 0.7, sift: 'deleterious(0.01)', gnomad_hom_count: 2 },
-      ),
-    ).toBe(
-      'primary transcript ENST00000000001 → ENST00000000002; gnomAD homozygotes 0 → 2; REVEL n/a → 0.700; ' +
-        'SIFT tolerated(0.2) → deleterious(0.01)',
-    );
-    // Two values that differ past the digits the report writes are written in full.
-    expect(describeSmallVariantEvidenceChange(['revel'], { revel: 0.4121 }, { revel: 0.4124 })).toBe(
-      'REVEL 0.4121 → 0.4124',
-    );
-    // Only the annotation set moved: nothing to name.
-    expect(describeSmallVariantEvidenceChange(['annotations'], {}, {})).toBeNull();
-    expect(describeSmallVariantEvidenceChange(['revel'], null, null)).toBe('REVEL n/a → n/a');
-  });
-
-  it('names a moved consequence, LoF call or gene missense Z, in the order a reviewer reads them', () => {
-    // A missense variant called a stop gained now: the missense Z is read for no other
-    // variant, so it is gone, not moved.
-    expect(
-      describeSmallVariantEvidenceChange(
-        ['effect', 'impact', 'lof', 'revel', 'gene_missense_z', 'annotations'],
-        { effect: 'missense_variant', impact: 'MODERATE', lof: null, revel: 0.412, gene_missense_z: 2.95 },
-        { effect: 'stop_gained', impact: 'HIGH', lof: 'HC', revel: 0.951 },
-      ),
-    ).toBe(
-      'consequence missense_variant → stop_gained; impact MODERATE → HIGH; LoF n/a → HC; REVEL 0.412 → 0.951; ' +
-        'gnomAD missense Z 2.95 → n/a',
-    );
-    // Two values that differ past the two digits a missense Z is written with are written in full.
-    expect(describeSmallVariantEvidenceChange(['gene_missense_z'], { gene_missense_z: 3.091 }, { gene_missense_z: 3.089 })).toBe(
-      'gnomAD missense Z 3.091 → 3.089',
-    );
-  });
-
-  it('names the source of a missense Z read from elsewhere', () => {
-    const profile = { gene_missense_z: 3.52, gene_missense_z_source: 'gene_profile' };
-    // The same value, read from the VCF now that the gene profile holds none.
-    expect(
-      describeSmallVariantEvidenceChange(['gene_missense_z_source'], profile, {
-        gene_missense_z: 3.52,
-        gene_missense_z_source: 'vcf',
-      }),
-    ).toBe('gnomAD missense Z 3.52 (gene profile) → 3.52 (VCF)');
-    // The value and its source.
-    expect(
-      describeSmallVariantEvidenceChange(
-        ['gene_missense_z', 'gene_missense_z_source'],
-        { gene_missense_z: 4.2, gene_missense_z_source: 'vcf' },
-        profile,
-      ),
-    ).toBe('gnomAD missense Z 4.20 (VCF) → 3.52 (gene profile)');
-    // Gone with the missense consequence: neither is read now.
-    expect(
-      describeSmallVariantEvidenceChange(['effect', 'gene_missense_z', 'gene_missense_z_source'], profile, {
-        effect: 'stop_gained',
-      }),
-    ).toBe('consequence n/a → stop_gained; gnomAD missense Z 3.52 (gene profile) → n/a');
-    // Only the value moved: as before, without the source.
-    expect(
-      describeSmallVariantEvidenceChange(['gene_missense_z'], profile, { ...profile, gene_missense_z: 2.95 }),
-    ).toBe('gnomAD missense Z 3.52 → 2.95');
-  });
-
   it('reads a moved consequence, LoF call and gene missense Z in the drift a version was signed with', () => {
     const record = parseSignedReport({
       ...SNAPSHOT,
@@ -1101,7 +932,7 @@ describe('the signed report’s wording', () => {
         drifted_count: 2,
         drifted: [
           // A missense variant whose gene's profile was refreshed.
-          drifted({
+          driftEntry({
             variant_id: '12-40100301-C-T',
             status: 'drifted',
             changed: ['gene_missense_z'],
@@ -1110,7 +941,7 @@ describe('the signed report’s wording', () => {
             classified_by: 'alice',
           }),
           // A stop gained, re-annotated: it froze no missense Z.
-          drifted({
+          driftEntry({
             variant_id: '12-40100501-G-T',
             status: 'drifted',
             changed: ['effect', 'lof', 'annotations'],
@@ -1154,14 +985,14 @@ describe('the signed report’s wording', () => {
         checked: 2,
         drifted_count: 1,
         drifted: [
-          drifted({
+          driftEntry({
             variant_id: '1-100-G-A',
             status: 'drifted',
             clinvar_coga_from: [value({})],
             clinvar_coga_to: [value({ release: '2026-11-22', classification: 'Likely_pathogenic' })],
             changed: ['clinvar_coga'],
           }),
-          drifted({
+          driftEntry({
             variant_id: '2-200-C-A',
             status: 'noted',
             clinvar_coga_from: [value({})],
@@ -1196,86 +1027,6 @@ describe('the signed report’s wording', () => {
       'ClinVar 2026-11-15: Uncertain significance ★☆☆☆, criteria provided, single submitter → n/a',
     );
     expect(describeClinvarCogaChange(null, [value({})])).toBeNull();
-  });
-
-  it('says why an SV/CNV classification counted as drift when the version was signed', () => {
-    const evidence = structuralEvidence({ gene_symbols: ['TCF4', 'TXNL1'], pli: 0.99, source: 'needlr', inheritance: 'de_novo' });
-    const item = (overrides: Partial<SnapshotStructuralClassificationDrift> & Pick<SnapshotStructuralClassificationDrift, 'status'>) =>
-      structuralDrifted({ variant_id: 'sv', evidence_from: evidence, evidence_to: evidence, ...overrides });
-    // A missing SV names the caller whose call is gone: another caller may still call it under
-    // the same id.
-    expect(describeSignedStructuralDrift(item({ status: 'variant_missing' }))).toBe(
-      'its needlr call is no longer present in the data',
-    );
-    expect(describeSignedStructuralDrift(item({ status: 'variant_missing', evidence_from: null }))).toBe(
-      'no longer present in the data',
-    );
-    expect(describeSignedStructuralDrift(item({ status: 'no_snapshot' }))).toBe('no frozen evidence (no CNV scoring saved)');
-    expect(describeSignedStructuralDrift(item({ status: 'unknown' }))).toBe('its evidence could not be compared');
-    expect(
-      describeSignedStructuralDrift(
-        item({
-          status: 'drifted',
-          changed: ['gene_symbols', 'pli'],
-          evidence_to: { ...evidence, gene_symbols: ['TCF4'], pli: 0.41 },
-        }),
-      ),
-    ).toBe('genes TCF4, TXNL1 → TCF4; pLI 0.990 → 0.410');
-    expect(describeSignedStructuralDrift(item({ status: 'drifted', changed: ['annotations'] }))).toBe('annotation changed');
-    expect(describeSignedStructuralDrift(item({ status: 'drifted' }))).toBe('evidence changed');
-    // The record's own entries, as the drift check listed them.
-    const [moved] = parseSignedReport(SNAPSHOT).structuralDrift.drifted;
-    expect(describeSignedStructuralDrift(moved)).toBe('genes TCF4, TXNL1 → TCF4');
-  });
-
-  it('names what moved in an SV/CNV classification’s evidence, in the words of its inputs', () => {
-    // Coordinates under 1,000, so the locus reads the same in every locale.
-    const from = { chrom: '18', start: 100, end: 400, sv_type: 'DEL', source: 'needlr', inheritance: 'de_novo', gene_symbols: [] };
-    const to = { ...from, start: 200, sv_type: 'DUP', source: 'hificnv', inheritance: null };
-    expect(describeStructuralEvidenceChange(['inheritance', 'sv_type', 'locus', 'source', 'gene_symbols'], from, to)).toBe(
-      'genes none → none; inheritance de_novo → n/a; type DEL → DUP; locus chr18:100-400 → chr18:200-400; caller needlr → hificnv',
-    );
-    expect(describeStructuralEvidenceChange(['annotations'], from, to)).toBeNull();
-    expect(describeStructuralEvidenceChange(['pli'], null, null)).toBe('pLI n/a → n/a');
-  });
-
-  it('names a metric outside its cut-offs with its value and limits', () => {
-    expect(describeBreachedMetric(COVERAGE_METRIC)).toBe('Mean coverage 18 × (Warning; warning 20 ×, fail 10 ×)');
-  });
-
-  // The signed version writes the value as the members table's QC chip does ("18.6x"), not
-  // as measured ("18.57 x").
-  it('writes the value and its limits as the QC chip writes them', () => {
-    const metric = { ...COVERAGE_METRIC, metric_key: 'mean_depth', label: 'Mean depth', unit: 'x' };
-    expect(describeBreachedMetric({ ...metric, value: 18.57 })).toBe('Mean depth 18.6x (Warning; warning 20x, fail 10x)');
-    // Rounded onto its limit it would not read as the breach it is: 19.96 is not "20.0x".
-    expect(describeBreachedMetric({ ...metric, value: 19.96 })).toBe('Mean depth 19.96x (Warning; warning 20x, fail 10x)');
-    expect(
-      describeBreachedMetric({
-        metric_key: 'pgt.allele_dropout_rate',
-        label: 'Allele drop-out (ADO)',
-        value: 32.14,
-        unit: '%',
-        verdict: 'fail',
-        warn_value: 20,
-        error_value: 30,
-        direction: 'higher_is_worse',
-        warn_profile_key: 'pgt',
-        error_profile_key: 'pgt',
-      }),
-    ).toBe('Allele drop-out (ADO) 32.1% (Fail; warning 20%, fail 30%)');
-    // A value without a cut-off: shown as frozen, not judged.
-    expect(
-      describeSignedQcMetric({
-        ...metric,
-        label: 'Allele drop-out (ADO)',
-        unit: '%',
-        value: 17.46,
-        warn_value: null,
-        error_value: null,
-        verdict: 'skip',
-      }),
-    ).toBe('Allele drop-out (ADO) 17.5%');
   });
 });
 
@@ -1457,37 +1208,6 @@ describe('the repeat calls’ near-boundary warnings', () => {
       null,
       { repeat_count: 53, margin: 3, boundaries: [{ repeat_count: 55, status: 'premutation' }] },
     ]);
-  });
-
-  it('says the warning beside the call in the repeat page’s words, and each locus’s record', () => {
-    const [htt, fmr1] = repeatsOf(SNAPSHOT).loci;
-    expect(describeRepeatCall(fmr1.calls[0])).toBe(
-      'MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation)',
-    );
-    // In the words of the repeat page's own warning.
-    expect(describeRepeatCall(fmr1.calls[0])).toContain(
-      describeCountUnitWarning({ repeat_count: 53, margin: 3, boundaries: [{ repeat_count: 55, status: 'premutation' }] }),
-    );
-    expect(describeRepeatLocusCalls(fmr1)).toBe(
-      'MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
-    );
-    expect(describeRepeatLocusCalls(htt)).toBe(
-      'PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC).',
-    );
-    // A locus without calls says its record alone.
-    expect(describeRepeatLocusCalls({ ...fmr1, calls: [] })).toBe('Count correction: none (no QA record).');
-    // A record that confirms no correction: its reason, by whom and when.
-    expect(
-      describeCountUnits({
-        count_offset: 0,
-        reason: 'New TRGT catalogue',
-        updated_by: 'qa-lead',
-        updated_at: '2026-10-21T08:00:00+00:00',
-      }),
-    ).toBe('none — New TRGT catalogue (qa-lead, 2026-10-21 08:00 UTC)');
-    expect(describeCountUnitMargin(3)).toBe(
-      'A count within 3 repeats of a classification boundary was marked ⚠ Near a boundary: TRGT’s count need not be the clinical repeat number the cut-offs count, and a difference of that size could change its status. The status stands as classified.',
-    );
   });
 
   it('reads QA’s count correction and TRGT’s own count beside each corrected count', () => {
