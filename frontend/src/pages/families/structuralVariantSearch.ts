@@ -155,6 +155,8 @@ export type StructuralFilterState = {
   remote_start: string;
   gene: string;
   panel_id: string;
+  // 'true': only the SVs over an exon of a protein-coding gene (their gene location).
+  exonic_only: string;
   inheritance: string;
   phenotype: string;
   hpo: string;
@@ -230,6 +232,7 @@ const STRUCTURAL_FILTER_LABELS: Record<keyof StructuralFilterState, string> = {
   remote_start: 'Remote start',
   gene: 'Gene',
   panel_id: 'Gene panel',
+  exonic_only: 'Over exons only',
   inheritance: 'Inheritance',
   phenotype: 'Phenotype',
   hpo: 'HPO',
@@ -267,6 +270,7 @@ export const createEmptyStructuralFilters = (): StructuralFilterState => ({
   remote_start: '',
   gene: '',
   panel_id: '',
+  exonic_only: '',
   inheritance: '',
   phenotype: '',
   hpo: '',
@@ -458,6 +462,7 @@ export const buildStructuralVariantQueryParams = (
   if (currentFilters.remote_chr) params.set('remote_chr', currentFilters.remote_chr);
   if (currentFilters.remote_start) params.set('remote_start', currentFilters.remote_start);
   if (currentFilters.panel_id) params.set('panel_id', currentFilters.panel_id);
+  if (currentFilters.exonic_only === 'true') params.set('exonic_only', 'true');
   if (currentFilters.inheritance) params.set('inheritance', currentFilters.inheritance);
   if (currentFilters.phenotype) params.set('phenotype', currentFilters.phenotype);
   if (currentFilters.hpo) params.set('hpo', currentFilters.hpo);

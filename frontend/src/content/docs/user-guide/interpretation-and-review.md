@@ -95,13 +95,13 @@ it from. Small-variant and SV review are counted separately on the family page.
 
 An SV card is laid out as a small-variant card. Its heading names the SV's first gene, how many genes
 it overlaps, its type, where it lies against the genes, its length and its inheritance as read from
-the parents' calls. Under it come that gene's diseases, modes of inheritance and ClinGen dosage
-curation. The columns are the variant (region flags, locus and cytoband, the exons or intron of each
-gene it overlaps, caller), the genotypes, the frequencies (control and population, how many other
-families in CoGA carry it; each population's frequency under *More annotations & detail*) and the
-Needlr annotation: the genes Needlr lists, and its pLI, MOI, GenCC support, OMIM, GenCC and HPO for
-them. *More annotations & detail* lists every disease link of the first gene and the other
-annotations.
+the parents' calls; the number of genes and an *Exonic* location are red. Under it come that gene's
+diseases, modes of inheritance and ClinGen dosage curation. The columns are the variant (region flags,
+locus and cytoband, the exons or intron of each gene it overlaps, caller), the genotypes and the
+frequencies (control and population, how many other families in CoGA carry it). *More annotations &
+detail* lists every disease link of the first gene, the Needlr annotation (the genes Needlr lists, and
+its pLI, MOI, GenCC support, OMIM, GenCC and HPO for them) and the other annotations: each
+population's frequency, the control support and the rest.
 
 The genes are those the SV overlaps by the assembly's transcripts (see *Gene location* under
 [Structural variants, repeats, Paraphase and mtDNA](#specialised-analyses)), ranked, and the first

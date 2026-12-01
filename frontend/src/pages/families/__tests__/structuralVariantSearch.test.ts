@@ -217,6 +217,11 @@ describe('buildStructuralVariantQueryParams', () => {
     expect(query({ length: '5000' })).toBe('page=1&page_size=100&length=5000&prioritize=true');
   });
 
+  it('asks for the SVs over an exon only when the filter is ticked', () => {
+    expect(query({ exonic_only: 'true' })).toBe('page=1&page_size=100&exonic_only=true&prioritize=true');
+    expect(query({ exonic_only: '' })).toBe('page=1&page_size=100&prioritize=true');
+  });
+
   it('sends the most other families in CoGA that may carry an SV', () => {
     expect(query({ max_other_families: '1' })).toBe('page=1&page_size=100&max_other_families=1&prioritize=true');
     expect(query({ max_other_families: '0' })).toBe('page=1&page_size=100&max_other_families=0&prioritize=true');

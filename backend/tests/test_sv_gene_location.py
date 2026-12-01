@@ -21,6 +21,7 @@ from backend.app.services.sv_gene_location import (
     Transcript,
     fetch_sv_gene_locations,
     gene_location,
+    kept_over_exons,
     sv_loci,
 )
 
@@ -122,6 +123,15 @@ def test_exonic_wins_over_intronic_across_genes_listed_in_genomic_order() -> Non
     assert deletion.location == "exonic"
     assert [gene.gene for gene in deletion.genes] == ["GENEA", "GENEC"]
     assert deletion.genes[1].introns == [1]
+
+
+def test_the_exon_filter_keeps_an_sv_over_an_exon_or_without_a_location() -> None:
+    # Over an exon of GENEA: kept; in its intron or beside it: left out.
+    assert kept_over_exons(gene_location([Locus("1", 2_050, 2_800)], [PLUS]))
+    assert not kept_over_exons(gene_location([Locus("1", 2_200, 2_800)], [PLUS]))
+    assert not kept_over_exons(gene_location([Locus("1", 5_000, 6_000)], [PLUS]))
+    # An assembly without transcripts places no SV outside the exons.
+    assert kept_over_exons(None)
 
 
 def test_spanning_types_are_read_over_their_span() -> None:

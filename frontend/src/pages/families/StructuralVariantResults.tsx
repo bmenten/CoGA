@@ -104,7 +104,8 @@ export default function StructuralVariantResults({
     control_af: true,
     // How many other families in CoGA carry the SV.
     recurrence: true,
-    phenotype: true,
+    // Needlr's OMIM and GenCC phenotypes, long lines that widen the table: a column to add.
+    phenotype: false,
     region_flags: false,
     qual: false,
     read_support: false,

@@ -362,7 +362,7 @@ describe('StructuralVariantTable', () => {
     const [, exonic, intronic, intergenic, unknown] = screen.getAllByRole('row');
     // The exons are counted over the genes, and the genes listed in the order the list ranks them:
     // the rest is counted, and named in the count's tooltip.
-    expect(within(exonic).getByText('Exonic · 5 exons in 2 genes')).toHaveClass('table-chip--warning');
+    expect(within(exonic).getByText('Exonic · 5 exons in 2 genes')).toHaveClass('table-chip--critical');
     const lines = within(exonic).getAllByTitle(/^TX/).map((line) => line.textContent);
     expect(lines).toEqual(['GENEA exons 3–5, 9 of 27', 'GENEB intron 2 of 3']);
     expect(within(exonic).getByTitle('TXA (MANE Select)')).toBeInTheDocument();
