@@ -38,7 +38,7 @@ export const useVariantCardList = (
   // One caret folds and opens both.
   const foldOf = (cardKey: string, excluded: boolean) => ({
     folded: excluded ? !excludedCards.isUnfolded(cardKey) : collapsedCards.isCollapsed(cardKey),
-    toggleFold: () => (excluded ? excludedCards.toggle(cardKey) : collapsedCards.toggle(cardKey)),
+    toggle: () => (excluded ? excludedCards.toggle(cardKey) : collapsedCards.toggle(cardKey)),
   });
   return { readOnly, tagMap, openCardIds, setCardDetailsOpen, foldOf, geneDiseases };
 };

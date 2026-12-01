@@ -248,9 +248,8 @@ const RepeatLocusCard: React.FC<{
   <FindingCard
     aria-label={`${row.display_name} repeat`}
     rail={repeatRail(row.status)}
-    className={`family-repeat-card family-repeat-card--${row.status}${review.excluded ? ' variant-card--excluded' : ''}`}
-    folded={review.folded}
-    excludedBar={review.excludedBar}
+    className={`family-repeat-card family-repeat-card--${row.status}`}
+    fold={review.fold}
     subhead={review.subhead}
     actions={review.actions}
     heading={

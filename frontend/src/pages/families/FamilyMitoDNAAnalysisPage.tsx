@@ -41,7 +41,7 @@ import {
   sortReviewTagKeys,
 } from './smallVariantResultUtils';
 import ReviewAnnotations from './ReviewAnnotations';
-import ExcludedCardBar, { useUnfoldedExcludedCards } from './ExcludedCardBar';
+import { useUnfoldedExcludedCards } from './ExcludedCardBar';
 import SmallVariantReviewDialog from './SmallVariantReviewDialog';
 import { apiPath } from '../../lib/apiPath';
 import { FamilyReadOnlyContext, READ_ONLY_HINT } from '../../lib/familyAccess';
@@ -1001,23 +1001,22 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
                 key={variant.variant_id}
                 aria-label={`${variant.label}${gene ? ` in ${gene}` : ''}`}
                 rail={significanceRail(variant.annotation.clinical_significance)}
-                className={`family-mtdna-card${isExcluded ? ' variant-card--excluded' : ''}`}
-                folded={isExcluded && !excludedCards.isUnfolded(variant.variant_id)}
-                excludedBar={
-                  isExcluded ? (
-                    <ExcludedCardBar
-                      subject={variant.label}
-                      tagMetadata={variant.review?.tag_metadata}
-                      expanded={excludedCards.isUnfolded(variant.variant_id)}
-                      onToggleExpanded={() => excludedCards.toggle(variant.variant_id)}
-                      onUndoExclude={() => {
-                        void toggleReviewTag(variant, COLLABORATION_QUICK_TAGS.excluded);
-                      }}
-                      readOnly={Boolean(family.read_only)}
-                      pending={reviewMutation.isPending}
-                    />
-                  ) : null
-                }
+                className="family-mtdna-card"
+                fold={{
+                  folded: isExcluded && !excludedCards.isUnfolded(variant.variant_id),
+                  toggle: () => excludedCards.toggle(variant.variant_id),
+                  subject: variant.label,
+                  exclusion: isExcluded
+                    ? {
+                        tagMetadata: variant.review?.tag_metadata,
+                        onUndo: () => {
+                          void toggleReviewTag(variant, COLLABORATION_QUICK_TAGS.excluded);
+                        },
+                        readOnly: Boolean(family.read_only),
+                        pending: reviewMutation.isPending,
+                      }
+                    : null,
+                }}
                 subhead={
                   <ReviewAnnotations
                     review={variant.review}

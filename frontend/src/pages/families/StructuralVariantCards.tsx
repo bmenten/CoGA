@@ -22,9 +22,8 @@ import {
 } from './structuralVariantSearch';
 import { buildStructuralVariantNavigation } from './structuralVariantNavigation';
 import CardCollapseToggle from './CardCollapseToggle';
-import ExcludedCardBar from './ExcludedCardBar';
 import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeTone } from './FamilyGenotypeGrid';
-import { FindingLinks } from './FindingCard';
+import FindingCard, { FindingLinks, FindingMore, type FindingFold } from './FindingCard';
 import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
 import { formatStructuralLength } from './StructuralVariantTable';
@@ -214,8 +213,23 @@ function StructuralVariantCard({
     variant.review?.tags,
     cardReviewTagKeys(sortedReviewTags),
   );
-  const cardSubject = leadGene || locus;
-  const { folded, toggleFold } = list.foldOf(key, isExcluded);
+  const fold: FindingFold = {
+    ...list.foldOf(key, isExcluded),
+    subject: leadGene || locus,
+    exclusion: isExcluded
+      ? {
+          tagMetadata: variant.review?.tag_metadata,
+          onUndo: () => {
+            void onToggleReviewTag?.(variant, COLLABORATION_QUICK_TAGS.excluded);
+          },
+          readOnly: list.readOnly || !onToggleReviewTag,
+          pending: reviewIsPending,
+        }
+      : null,
+    // The heading names the gene only: the locus and the caller tell two SVs in one gene, or
+    // two callers' calls of one SV, apart.
+    summary: [locus, variant.source].filter(Boolean).join(' · '),
+  };
   const regionFlags = extra.region_flags ?? [];
   const hpoTerms = parseHpoTerms(extra.hpo_terms);
   const visibleHpoTerms = hpoTerms.slice(0, 3);
@@ -251,14 +265,10 @@ function StructuralVariantCard({
   const detailRows = detailsOpen ? otherAnnotations(extra) : [];
 
   return (
-    <article
-      className={`variant-card finding-card${isExcluded ? ' variant-card--excluded' : ''}${
-        folded ? ' variant-card--collapsed' : ''
-      }`}
-    >
-      <div className="variant-card-head">
+    <FindingCard
+      heading={
         <div className="variant-card-headline">
-          <CardCollapseToggle collapsed={folded} onToggle={toggleFold} subject={cardSubject} />
+          <CardCollapseToggle collapsed={fold.folded} onToggle={fold.toggle} subject={fold.subject} />
           {leadGeneHref ? (
             <Link to={leadGeneHref} className="variant-card-gene">
               {leadGene}
@@ -279,33 +289,14 @@ function StructuralVariantCard({
             </span>
           ) : null}
         </div>
-        {reviewClass.label ? (
-          <div className="variant-card-headtags">
-            <span className={`variant-card-chip variant-card-chip--${reviewClass.tone}`}>{reviewClass.label}</span>
-          </div>
-        ) : null}
-      </div>
-
-      {isExcluded ? (
-        <ExcludedCardBar
-          subject={cardSubject}
-          tagMetadata={variant.review?.tag_metadata}
-          expanded={!folded}
-          onToggleExpanded={toggleFold}
-          onUndoExclude={() => {
-            void onToggleReviewTag?.(variant, COLLABORATION_QUICK_TAGS.excluded);
-          }}
-          readOnly={list.readOnly || !onToggleReviewTag}
-          pending={reviewIsPending}
-        />
-      ) : folded ? (
-        // The heading names the gene only: the locus and the caller tell two SVs in one gene, or
-        // two callers' calls of one SV, apart.
-        <p className="variant-card-collapsed-summary">{[locus, variant.source].filter(Boolean).join(' · ')}</p>
-      ) : null}
-
-      {/* A folded card shows its heading, and the bar or the locus above. */}
-      {folded ? null : (
+      }
+      tags={
+        reviewClass.label ? (
+          <span className={`variant-card-chip variant-card-chip--${reviewClass.tone}`}>{reviewClass.label}</span>
+        ) : null
+      }
+      fold={fold}
+      subhead={
         <>
           {/* What the analysts wrote, first under the heading, with who wrote it and when. */}
           <ReviewAnnotations review={variant.review} tagKeys={reviewClass.tagKeys} tagMap={list.tagMap} />
@@ -320,9 +311,14 @@ function StructuralVariantCard({
           ) : null}
 
           {variant.priority ? <VariantPriorityBlock priority={variant.priority} rankedBy={rankedBy} /> : null}
-
-          <div className="variant-card-cols">
-            <section className="variant-card-col" aria-label="Variant">
+        </>
+      }
+      columns={[
+        {
+          key: 'variant',
+          label: 'Variant',
+          content: (
+            <>
               {regionFlags.length ? (
                 <div className="variant-card-chip-row">
                   {regionFlags.map((flag) => (
@@ -371,49 +367,55 @@ function StructuralVariantCard({
                   </div>
                 ) : null}
               </dl>
-            </section>
-
-            {members.length ? (
-              <section className="variant-card-col">
-                <p className="variant-card-col-title">Genotypes</p>
-                <FamilyGenotypeGrid
-                  callLabel="GT"
-                  columns={GENOTYPE_COLUMNS}
-                  entries={members.map((member) => {
-                    const genotype = variant.genotypes.find((entry) => entry.sample === member.sample_id);
-                    return {
-                      member,
-                      tone: ZYGOSITY_TONE[genotypeZygosity(genotype?.gt)],
-                      call: genotype ? formatGt(genotype.gt) : '—',
-                      values: {
-                        qual: genotype?.qual ?? '—',
-                        reads: genotype?.read_support ?? '—',
-                        filter: genotype?.filter || '—',
-                      },
-                    };
-                  })}
-                />
-              </section>
-            ) : null}
-
-            <section className="variant-card-col">
-              {/* gnomAD has no id matching a caller's SV, so this is its region view: the analyst
-                  compares this call against gnomAD's SVs over the same span. */}
-              {gnomadRegionHref ? (
-                <p className="variant-card-col-title">
-                  <a
-                    href={gnomadRegionHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="variant-card-col-title-link"
-                    title="Open this region in the gnomAD SV browser"
-                  >
-                    Frequencies
-                  </a>
-                </p>
-              ) : (
-                <p className="variant-card-col-title">Frequencies</p>
-              )}
+            </>
+          ),
+        },
+        ...(members.length
+          ? [
+              {
+                key: 'genotypes',
+                title: 'Genotypes',
+                content: (
+                  <FamilyGenotypeGrid
+                    callLabel="GT"
+                    columns={GENOTYPE_COLUMNS}
+                    entries={members.map((member) => {
+                      const genotype = variant.genotypes.find((entry) => entry.sample === member.sample_id);
+                      return {
+                        member,
+                        tone: ZYGOSITY_TONE[genotypeZygosity(genotype?.gt)],
+                        call: genotype ? formatGt(genotype.gt) : '—',
+                        values: {
+                          qual: genotype?.qual ?? '—',
+                          reads: genotype?.read_support ?? '—',
+                          filter: genotype?.filter || '—',
+                        },
+                      };
+                    })}
+                  />
+                ),
+              },
+            ]
+          : []),
+        {
+          key: 'frequencies',
+          // gnomAD has no id matching a caller's SV, so this is its region view: the analyst
+          // compares this call against gnomAD's SVs over the same span.
+          title: gnomadRegionHref ? (
+            <a
+              href={gnomadRegionHref}
+              target="_blank"
+              rel="noreferrer"
+              className="variant-card-col-title-link"
+              title="Open this region in the gnomAD SV browser"
+            >
+              Frequencies
+            </a>
+          ) : (
+            'Frequencies'
+          ),
+          content: (
+            <>
               <dl className="variant-card-mini-dl">
                 <div>
                   <dt>Control</dt>
@@ -435,92 +437,85 @@ function StructuralVariantCard({
                 <span className="variant-card-col-key">In CoGA</span>
                 <span className="variant-card-coga-value">{formatSvRecurrence(variant.sv_recurrence)}</span>
               </div>
-            </section>
-
-            <section className="variant-card-col">
-              <p className="variant-card-col-title">Needlr annotation</p>
-              {geneAnnotationRows.length ? (
-                <dl className="variant-card-mini-dl">
-                  {geneAnnotationRows.map((row) => (
-                    <div key={row.label}>
-                      <dt>{row.label}</dt>
-                      <dd>{row.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="variant-card-empty-note">No Needlr annotation imported.</p>
-              )}
-            </section>
-          </div>
-
-          <div className="variant-card-footer">
-            <div className="variant-card-quick">
-              <ReviewQuickTags
-                tagKeys={sortedReviewTags}
-                readOnly={list.readOnly}
-                pending={reviewIsPending}
-                onToggle={onToggleReviewTag ? (tagKey) => void onToggleReviewTag(variant, tagKey) : undefined}
-              />
-              <button type="button" className="variant-review-link" onClick={() => onEditReview?.(variant)}>
-                Tags &amp; notes
-              </button>
-              <button type="button" className="variant-review-link" onClick={() => onClassifyCnv?.(variant)}>
-                ACMG (CNV)
-              </button>
-            </div>
-            {/* The links every finding card has, in the same order (FindingLinks). */}
-            <FindingLinks
-              igv={{ href: igvHref, label: `Open IGV at ${igvLocus}` }}
-              chromosome={{ href: viewHref, label: `Open chromosome view around ${locus}` }}
-              omim={leadGene ? omimGeneHref(leadGene) : null}
-            >
-              {leadGene ? (
-                <a
-                  href={decipherGeneHref(leadGene)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="variant-card-resource variant-card-resource--clinical"
-                >
-                  DECIPHER
-                </a>
-              ) : null}
-            </FindingLinks>
-          </div>
-
-          <details
-            className="variant-card-more"
-            open={detailsOpen}
-            onToggle={(event) => list.setCardDetailsOpen(key, event.currentTarget.open)}
-          >
-            <summary>More annotations &amp; detail</summary>
-            {detailsOpen && (
-              <div className="variant-card-more-grid">
-                <div className="variant-card-section variant-card-section--wide">
-                  <p className="variant-card-section-title">Gene&ndash;disease associations</p>
-                  <VariantGeneDiseases {...geneDiseaseState} />
+            </>
+          ),
+        },
+        {
+          key: 'needlr',
+          title: 'Needlr annotation',
+          content: geneAnnotationRows.length ? (
+            <dl className="variant-card-mini-dl">
+              {geneAnnotationRows.map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
                 </div>
-                <div className="variant-card-section variant-card-section--wide">
-                  <p className="variant-card-section-title">Other annotations</p>
-                  {detailRows.length ? (
-                    <dl className="variant-card-detail-list variant-card-detail-list--wide">
-                      {detailRows.map((row) => (
-                        <div key={row.label} className="variant-card-detail-row">
-                          <dt>{row.label}</dt>
-                          <dd>{row.value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p className="variant-card-empty-note">No further annotations imported.</p>
-                  )}
-                </div>
-              </div>
-            )}
-          </details>
+              ))}
+            </dl>
+          ) : (
+            <p className="variant-card-empty-note">No Needlr annotation imported.</p>
+          ),
+        },
+      ]}
+      actions={
+        <>
+          <ReviewQuickTags
+            tagKeys={sortedReviewTags}
+            readOnly={list.readOnly}
+            pending={reviewIsPending}
+            onToggle={onToggleReviewTag ? (tagKey) => void onToggleReviewTag(variant, tagKey) : undefined}
+          />
+          <button type="button" className="variant-review-link" onClick={() => onEditReview?.(variant)}>
+            Tags &amp; notes
+          </button>
+          <button type="button" className="variant-review-link" onClick={() => onClassifyCnv?.(variant)}>
+            ACMG (CNV)
+          </button>
         </>
-      )}
-    </article>
+      }
+      // The links every finding card has, in the same order (FindingLinks).
+      links={
+        <FindingLinks
+          igv={{ href: igvHref, label: `Open IGV at ${igvLocus}` }}
+          chromosome={{ href: viewHref, label: `Open chromosome view around ${locus}` }}
+          omim={leadGene ? omimGeneHref(leadGene) : null}
+        >
+          {leadGene ? (
+            <a
+              href={decipherGeneHref(leadGene)}
+              target="_blank"
+              rel="noreferrer"
+              className="variant-card-resource variant-card-resource--clinical"
+            >
+              DECIPHER
+            </a>
+          ) : null}
+        </FindingLinks>
+      }
+      more={
+        <FindingMore open={detailsOpen} onToggle={(open) => list.setCardDetailsOpen(key, open)}>
+          <div className="variant-card-section variant-card-section--wide">
+            <p className="variant-card-section-title">Gene&ndash;disease associations</p>
+            <VariantGeneDiseases {...geneDiseaseState} />
+          </div>
+          <div className="variant-card-section variant-card-section--wide">
+            <p className="variant-card-section-title">Other annotations</p>
+            {detailRows.length ? (
+              <dl className="variant-card-detail-list variant-card-detail-list--wide">
+                {detailRows.map((row) => (
+                  <div key={row.label} className="variant-card-detail-row">
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="variant-card-empty-note">No further annotations imported.</p>
+            )}
+          </div>
+        </FindingMore>
+      }
+    />
   );
 }
 
