@@ -345,7 +345,7 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
             )
           : null;
         // A group is never excluded: it folds only when the analyst folds it.
-        const { folded, toggleFold } = list.foldOf(group.group_key, false);
+        const { folded, toggle: toggleFold } = list.foldOf(group.group_key, false);
         const geneDiseaseState = geneDiseaseStateOf(list, group.gene || anchorVariant?.gene);
         const firstCardKey = anchorVariant ? `${group.group_key}:${anchorVariant._id}` : group.group_key;
         const count = group.variants.length;

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import InfoTip from '../../components/InfoTip';
-import ExcludedCardBar, { useUnfoldedExcludedCards } from './ExcludedCardBar';
+import { useUnfoldedExcludedCards } from './ExcludedCardBar';
+import type { FindingFold } from './FindingCard';
 import FindingReviewDialog from './FindingReviewDialog';
 import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
@@ -22,9 +23,7 @@ import {
 export type FindingReviewCardParts = {
   subhead: React.ReactNode;
   actions: React.ReactNode;
-  excludedBar: React.ReactNode;
-  folded: boolean;
-  excluded: boolean;
+  fold: FindingFold;
 };
 
 /**
@@ -108,19 +107,19 @@ export function useFindingReviewCards<T>({
       />
     );
     return {
-      excluded,
-      folded: excluded && !excludedCards.isUnfolded(key),
-      excludedBar: excluded ? (
-        <ExcludedCardBar
-          subject={subject}
-          tagMetadata={review?.tag_metadata}
-          expanded={excludedCards.isUnfolded(key)}
-          onToggleExpanded={() => excludedCards.toggle(key)}
-          onUndoExclude={() => toggle(COLLABORATION_QUICK_TAGS.excluded)}
-          readOnly={readOnly}
-          pending={pending}
-        />
-      ) : null,
+      fold: {
+        folded: excluded && !excludedCards.isUnfolded(key),
+        toggle: () => excludedCards.toggle(key),
+        subject,
+        exclusion: excluded
+          ? {
+              tagMetadata: review?.tag_metadata,
+              onUndo: () => toggle(COLLABORATION_QUICK_TAGS.excluded),
+              readOnly,
+              pending,
+            }
+          : null,
+      },
       subhead,
       actions: (
         <>

@@ -478,9 +478,8 @@ const ParaphaseLocusCard: React.FC<{
     <FindingCard
       aria-label={`${title} region`}
       rail={anyPathogenic ? 'pathogenic' : anyCarrier ? 'warning' : 'neutral'}
-      className={`paraphase-card${review.excluded ? ' variant-card--excluded' : ''}`}
-      folded={review.folded}
-      excludedBar={review.excludedBar}
+      className="paraphase-card"
+      fold={review.fold}
       subhead={review.subhead}
       heading={
         <GeneDiseaseHeading

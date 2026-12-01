@@ -1586,7 +1586,8 @@ describe('SmallVariantCards', () => {
 
   // The card's class sets its rail and, on a small variant's card alone, its background
   // (clinvarCardTintRules.test.ts): red for (likely) pathogenic, orange (warning) for a conflict
-  // that lists a (likely) pathogenic classification, green for (likely) benign.
+  // that lists a (likely) pathogenic classification, green for (likely) benign. Any other
+  // classification has no rail, as on every finding card (FindingCard).
   it.each([
     ['Pathogenic', 'pathogenic'],
     ['Likely_pathogenic', 'pathogenic'],
@@ -1594,11 +1595,11 @@ describe('SmallVariantCards', () => {
     ['uncertain_significance&likely_pathogenic', 'warning'],
     ['Benign', 'benign'],
     ['Likely_benign', 'benign'],
-    ['Uncertain_significance', 'neutral'],
-    ['Conflicting_classifications_of_pathogenicity', 'neutral'],
-    ['risk_factor', 'neutral'],
-    [undefined, 'neutral'],
-  ])("marks the card of a variant ClinVar reads as %s as %s", (clinvar, tone) => {
+    ['Uncertain_significance', null],
+    ['Conflicting_classifications_of_pathogenicity', null],
+    ['risk_factor', null],
+    [undefined, null],
+  ])('gives the card of a variant ClinVar reads as %s the rail %s', (clinvar, rail) => {
     const { container } = renderCards(
       <SmallVariantCards
         variants={[
@@ -1627,7 +1628,10 @@ describe('SmallVariantCards', () => {
     );
 
     const card = container.querySelector('article.variant-card') as HTMLElement;
-    expect(card).toHaveClass('small-variant-card', `variant-card--clinvar-${tone}`);
+    expect(card).toHaveClass('small-variant-card');
+    expect(Array.from(card.classList).filter((name) => name.startsWith('variant-card--clinvar-'))).toEqual(
+      rail ? [`variant-card--clinvar-${rail}`] : [],
+    );
   });
 
   it.each([

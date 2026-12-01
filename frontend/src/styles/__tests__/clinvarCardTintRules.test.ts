@@ -42,7 +42,6 @@ describe("the ClinVar tint of a small variant's card", () => {
   });
 
   it('leaves every other classification, and every other finding, on the white card', () => {
-    expect(backgroundOf('.small-variant-card.variant-card--clinvar-neutral')).toBeNull();
     expect(backgroundOf('.variant-card--clinvar-pathogenic')).toBeNull();
     expect(backgroundOf('.variant-card--clinvar-benign')).toBeNull();
     expect(backgroundOf('.variant-card--clinvar-warning')).toBeNull();
