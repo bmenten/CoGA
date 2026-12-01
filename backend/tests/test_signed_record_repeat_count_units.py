@@ -3,7 +3,7 @@
 TRGT's count need not be the clinical repeat number (at FMR1 it leaves out the AGG
 interruptions, so a 55-repeat premutation can read 53), so at every locus the repeat page marks a
 count within 3 repeats of a classification boundary (``repeat_count_units``). The signed record's ``repeat_expansions`` section
-(``signed_record_sections.repeat_expansion_calls``) holds, as they stood at sign-out:
+(``signed_record_findings.repeat_expansion_calls``) holds, as they stood at sign-out:
 
 * per allele the count classified (``repeat_count``: TRGT's count with QA's correction for the
   locus, CLIN-57) and TRGT's own count beside it (``trgt_repeat_count``);
@@ -32,6 +32,7 @@ import pytest
 
 from backend.app.schemas import FamilyRepeatExpansionTableOut, RepeatExpansionRowOut, RepeatExpansionSampleCallOut
 from backend.app.services import report_signout_service as rss
+from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.tests._signed_record_fixture import built, json_of, quiet_body
@@ -153,7 +154,7 @@ class _RepeatSession:
 
 def _freeze(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """The section a sign-out freezes, read through the family table's own code."""
-    return json_of(asyncio.run(srs.repeat_expansion_calls(_RepeatSession(rows), _context())))
+    return json_of(asyncio.run(srf.repeat_expansion_calls(_RepeatSession(rows), _context())))
 
 
 def _locus(section: dict[str, Any], locus_id: str) -> dict[str, Any]:
@@ -252,7 +253,7 @@ def test_each_locus_is_frozen_with_its_own_record() -> None:
         ),
     ]
     session = _RepeatSession(rows)
-    section = json_of(asyncio.run(srs.repeat_expansion_calls(session, _context())))
+    section = json_of(asyncio.run(srf.repeat_expansion_calls(session, _context())))
 
     assert [locus["locus_id"] for locus in section["loci"]] == ["HD_HTT", "FXS_FMR1"]
     htt, fmr1 = section["loci"]
@@ -274,7 +275,7 @@ def test_each_locus_is_frozen_with_its_own_record() -> None:
 
 def test_a_family_without_repeat_calls_reads_no_record_and_holds_the_margin() -> None:
     session = _RepeatSession([])
-    section = json_of(asyncio.run(srs.repeat_expansion_calls(session, _context())))
+    section = json_of(asyncio.run(srf.repeat_expansion_calls(session, _context())))
     assert section["loci"] == []
     assert section["count_unit_margin"] == 3
     assert not [sql for sql, _params in session.executed if "FROM repeat_locus_count_units" in sql]
@@ -325,7 +326,7 @@ def _stub_table(monkeypatch, *, count_offset: int, counts: tuple[int, int], warn
             ]
         )
 
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _table)
+    monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _table)
 
 
 @pytest.mark.parametrize(
@@ -342,7 +343,7 @@ def test_the_record_frozen_beside_the_calls_is_the_one_the_tables_statement_read
 ) -> None:
     _stub_table(monkeypatch, count_offset=count_offset, counts=counts, warning=warning)
     session = _RepeatSession([])
-    section = json_of(asyncio.run(srs.repeat_expansion_calls(session, _context())))
+    section = json_of(asyncio.run(srf.repeat_expansion_calls(session, _context())))
 
     locus = _locus(section, "FXS_FMR1")
     assert locus["count_units"] == {

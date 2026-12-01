@@ -45,7 +45,8 @@ from backend.app.services.access_control import RecordNotVisible
 from backend.app.services.family_package_registration import ImportMarkShapeError
 from backend.app.services.nipt_quality_checks import PLASMA_PROFILE_VERDICTS
 from backend.app.services.report_code import parse_report_code, report_code
-from backend.app.services.signed_record_sections import FINDING_KINDS, RECORD_SECTIONS, RecordSections
+from backend.app.services.signed_record_findings import FINDING_KINDS
+from backend.app.services.signed_record_sections import RECORD_SECTIONS, RecordSections
 from backend.app.services.family_package_records import package_sources
 from backend.app.services.analysis_scope import AnalysisScope, review_belongs
 from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
@@ -104,8 +105,10 @@ from backend.tests._signout_dialogs import (
 # panels applied, the reference-data releases, the repeat expansions, the Paraphase results
 # and the coverage tracks. They read ClickHouse and the audit trail, which the stub sessions
 # here do not serve, so every test gets these; the tests of the sections themselves are in
-# test_signed_record_sections.py (the coverage tracks' in test_signed_record_coverage_tracks.py),
-# and the tests below that need others patch their own.
+# test_signed_record_sections.py (the variant descriptions' in test_signed_record_variants.py, the
+# repeat expansions' and the Paraphase results' in test_signed_record_findings.py, the coverage
+# tracks' in test_signed_record_coverage_tracks.py), and the tests below that need others patch
+# their own.
 _RECORD_SECTIONS = record_sections()
 
 
@@ -4471,7 +4474,7 @@ def test_a_cnipt_familys_results_are_bound_into_the_content_hash_and_compared(mo
 
 # --- The repeat calls' near-boundary warnings and QA's counting-units records ---------------
 #
-# The record freezes them (signed_record_sections.repeat_expansion_calls): each allele carries
+# The record freezes them (signed_record_findings.repeat_expansion_calls): each allele carries
 # its near-boundary warning and each locus QA's record of TRGT's counting units there
 # (repeat_count_units). The sections are built in test_signed_record_repeat_count_units.py; here
 # the check reads them.
