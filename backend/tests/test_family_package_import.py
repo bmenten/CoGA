@@ -22,6 +22,7 @@ from backend.app.services import family_package_tracks
 from backend.app.services import family_package_common
 from backend.app.services import family_package_variants
 from backend.app.services import family_package_datasets
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_package_datasets import DatasetImportJob
 from backend.app.schemas import FamilyImportDatasetSummary, FamilyPackageManifestBuildRequest
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
@@ -857,11 +858,13 @@ def test_needlr_annotations_are_exposed_for_structural_variants() -> None:
         sample_contexts=sample_contexts,
     )[0]
 
-    variant = family_variants._structural_variant_out(record, selected_samples=[])
+    variant = family_variants._structural_variant_out(record, selected_samples=[], pedigree=FamilyPedigree())
 
     assert variant.gene == "SMN1"
     assert variant.gene_pli == 0.98
-    assert variant.annotation_extra["inheritance"] == "de_novo"
+    # NeedlR's own Inheritance label is never served: the SV's inheritance is read from the
+    # parents' calls (test_structural_variant_inheritance.py).
+    assert "inheritance" not in variant.annotation_extra
     assert variant.annotation_extra["gencc_support"] == "Definitive"
     assert variant.annotation_extra["control_af"] == 0.0005
     assert variant.annotation_extra["population_af"] == 0.001
@@ -888,7 +891,6 @@ def test_structural_variant_annotation_filters_match_needlr_fields() -> None:
     filters = StructuralVariantQueryFilters(
         page=1,
         page_size=100,
-        inheritance="de_novo",
         phenotype="muscular",
         hpo="HP:0001250",
         gencc_support="Definitive",
@@ -897,10 +899,10 @@ def test_structural_variant_annotation_filters_match_needlr_fields() -> None:
         min_pli=0.9,
     )
 
-    assert family_variants._structural_record_matches(record, filters, [], []) is True
+    assert family_variants._structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree()) is True
 
     filters.max_control_af = 0.0001
-    assert family_variants._structural_record_matches(record, filters, [], []) is False
+    assert family_variants._structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree()) is False
 
 
 def test_paraphase_rows_store_gene_level_json_payload(tmp_path: Path) -> None:

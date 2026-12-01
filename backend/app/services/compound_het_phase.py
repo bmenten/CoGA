@@ -103,12 +103,23 @@ def small_variant_carriage(gt: str | None, dp: int | None = None) -> Carriage:
 
 @dataclass(frozen=True, slots=True)
 class FamilyPedigree:
-    """What tracing hits through the parents needs from the family."""
+    """What tracing a variant through the parents needs from the family."""
 
     # Each child's parents, by sample name, as the pedigree records them.
     parents_of: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    # Each parent's role, "mother" or "father".
+    parent_roles: Mapping[str, str] = field(default_factory=dict)
     males: frozenset[str] = frozenset()
     assembly_name: str | None = None
+
+    def parent_with_role(self, child: str, role: str) -> str | None:
+        """The child's mother or father (``role``), when the pedigree names exactly one."""
+        named = [
+            parent
+            for parent in self.parents_of.get(child, frozenset())
+            if self.parent_roles.get(parent) == role
+        ]
+        return named[0] if len(named) == 1 else None
 
     def single_copy_samples(self, loci: Iterable[Locus]) -> frozenset[str]:
         """The males who carry a single copy at any of these loci (chrX/chrY outside the PARs)."""

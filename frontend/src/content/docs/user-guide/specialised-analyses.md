@@ -16,6 +16,15 @@ opens and laid out as on the small-variant page: **Phenotype**, **Inheritance an
 the same phenotype score as small variants, and **Rank by** *Variant score* orders them by the variant
 score alone, as on the small-variant page. **Clear all filters** removes the default.
 
+**Inheritance** is read from the calls the SV lists: the child's and its parents'. NeedlR's own
+*Inheritance* label is not shown, as it often disagrees with the parents' calls in the same line. A
+parent carries the SV with an ALT call; a parent's `./.` with no read supporting the SV is NeedlR's
+*not found*. *Maternal* or *Paternal* when that parent carries it, *Inherited (both parents)* when both
+do, and *De novo* when neither does and the child is heterozygous, or a son with one copy of chrX
+or chrY there. A homozygous call that both parents lack is not de novo. Only NeedlR's SVs have an
+inheritance: another caller's no-call does not mean *not found*. The filter, the ranking, the report
+and the CNV classification's 5B and 5F suggestions read the same value.
+
 **Save current** keeps your filters as a saved search: for this family, or, with *Every family I open
 (reusable)*, for each family you open. Your saved searches are listed under the presets. Choose one and
 **Delete saved search** removes it; a reusable one goes from every family.

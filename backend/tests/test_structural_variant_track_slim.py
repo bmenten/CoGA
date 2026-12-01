@@ -26,6 +26,7 @@ from backend.app.services.clickhouse_variant_queries import (
     _structural_variant_out,
 )
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.tests._sv_fakes import proband_family
 
 
@@ -57,7 +58,7 @@ def test_structural_annotation_extra_track_mode_returns_empty():
 
 
 def test_structural_variant_out_track_mode_zeroes_annotations_keeps_track_fields():
-    slim = _structural_variant_out(_record(), ["DAD"], cytoband="1p36.33", track_mode=True)
+    slim = _structural_variant_out(_record(), ["DAD"], cytoband="1p36.33", track_mode=True, pedigree=FamilyPedigree())
     # Heavy fields dropped...
     assert slim.annotation_extra == {}
     assert slim.population_frequencies == {}
@@ -73,7 +74,7 @@ def test_structural_variant_out_track_mode_zeroes_annotations_keeps_track_fields
 def test_structural_variant_out_table_mode_keeps_annotation_enrichment():
     # track_mode=False (the SV table / detail view) is unchanged: cytoband enrichment
     # still lands in annotation_extra, beside the population frequencies the track drops.
-    full = _structural_variant_out(_record(), ["DAD"], cytoband="1p36.33", track_mode=False)
+    full = _structural_variant_out(_record(), ["DAD"], cytoband="1p36.33", track_mode=False, pedigree=FamilyPedigree())
     assert full.annotation_extra.get("cytoband") == "1p36.33"
     assert full.annotation_extra.get("population_af") == 0.05
     assert full.population_frequencies == {"Allele_Freq_ALL": 0.05}
@@ -100,7 +101,9 @@ def served(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
         return proband_family()
 
     async def search(_session: Any, *, track_mode: bool = False, **_kwargs: Any) -> VariantPage:
-        variant = _structural_variant_out(_record(), ["DAD"], cytoband="1p36.33", track_mode=track_mode)
+        variant = _structural_variant_out(
+            _record(), ["DAD"], cytoband="1p36.33", track_mode=track_mode, pedigree=FamilyPedigree()
+        )
         return VariantPage(total=1, variants=[variant])
 
     async def no_session():

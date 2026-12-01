@@ -55,6 +55,7 @@ from backend.app.services.clickhouse_variant_queries import (
     _structural_variant_out,
 )
 from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import SampleMetadataContext
 from backend.app.services.family_package_common import ParsedPed, PedMember
 from backend.app.services.family_package_variants import (
@@ -184,7 +185,7 @@ def test_two_deletions_sharing_an_id_in_two_samples_files_stay_two_svs(mother_fi
     # The SV list serves each at its own position, with its own sample's call.
     served = {
         variant.id: (variant.start, variant.end, [(g.sample, g.gt, g.read_support) for g in variant.genotypes])
-        for variant in (_structural_variant_out(record, selected_samples=[]) for record in records)
+        for variant in (_structural_variant_out(record, selected_samples=[], pedigree=FamilyPedigree()) for record in records)
     }
     assert served == {
         "1-7000-12000-DEL---": (7000, 12000, [("MOTHER", "0/1", 12)]),
@@ -401,7 +402,7 @@ def test_a_record_without_an_id_keeps_its_id_and_its_annotation() -> None:
         },
     }
     assert record.annotations == [stored_before]
-    assert structural_evidence(record)["annotation_hash"] == canonical_hash([stored_before])
+    assert structural_evidence(record, FamilyPedigree())["annotation_hash"] == canonical_hash([stored_before])
 
 
 @pytest.mark.parametrize(
@@ -610,14 +611,14 @@ def test_the_family_vcf_merges_a_repeated_breakend_with_its_mate() -> None:
 def test_the_list_shows_the_mate_and_a_search_by_it_finds_the_breakend() -> None:
     (record,) = _family_vcf(_breakend_line("N]chr5:3000000]"))
 
-    variant = _structural_variant_out(record, selected_samples=[])
+    variant = _structural_variant_out(record, selected_samples=[], pedigree=FamilyPedigree())
     assert (variant.remote_chr, variant.remote_start) == ("5", 3_000_000)
 
     def found(remote_chr: str | None = None, remote_start: int | None = None) -> bool:
         filters = StructuralVariantQueryFilters(
             page=1, page_size=100, remote_chr=remote_chr, remote_start=remote_start
         )
-        return _structural_record_matches(record, filters, [], [])
+        return _structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree())
 
     # A search by the mate finds it.
     assert found(remote_chr="5") is True
@@ -626,5 +627,5 @@ def test_the_list_shows_the_mate_and_a_search_by_it_finds_the_breakend() -> None
     assert found(remote_start=3_000_001) is False
 
     # The evidence a CNV classification freezes names the mate too.
-    evidence = structural_evidence(record)
+    evidence = structural_evidence(record, FamilyPedigree())
     assert (evidence["remote_chrom"], evidence["remote_start"]) == ("5", 3_000_000)

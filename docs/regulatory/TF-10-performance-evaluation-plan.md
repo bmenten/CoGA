@@ -251,6 +251,9 @@ pull request updates this list only when it adds clinical behaviour that no area
   - De novo and hemizygous calls on a son's X and Y, and the sex-aware PM6/PS2 rule.
   - Compound-heterozygote pairing with read-backed phasing and informative relatives; the SV
     second-hit index.
+  - An SV's inheritance in a child (de novo, maternal, paternal, both parents) read from the
+    parents' NeedlR calls, a no-call with no supporting read as not found, never from NeedlR's
+    own label: the SV inheritance filter, ranking, report sentence and CNV 5B/5F read it.
   - Expanded carrier screening keeps the genes in which both partners carry a variant and, on
     chrX outside the pseudo-autosomal regions, either partner's variant on its own (never a
     mitochondrial variant). Its preset reads rare high- or moderate-impact variants with the

@@ -1117,7 +1117,7 @@ const LiveFamilyReport: React.FC = () => {
           // The class the review shows, as the SV page shows it, and the ClinGen CNV scoring
           // beside it as the score, never as the class.
           const classification = reportedStructuralVariantClass(variant);
-          const segregation = buildStructuralSegregationSentence(variant, members);
+          const segregation = buildStructuralSegregationSentence(variant);
           const geneHpoTerms = profile?.extra?.hpo_terms ?? [];
           const overlappingHpo = geneHpoTerms
             .map((term) => term.hpo_id?.trim())

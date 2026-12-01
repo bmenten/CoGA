@@ -1,0 +1,322 @@
+"""An SV's inheritance is read from the calls the SV list shows, never from NeedlR's label.
+
+NeedlR's ``Inheritance`` label often contradicts its own parental calls: an SV labelled de
+novo that the father carries homozygously. CoGA reads each child's inheritance from its
+mother's and father's calls (``structural_variant_inheritance``), and the list's value, its
+inheritance filter and the ranking's segregation all follow it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from backend.app.services import family_package_manifest, family_package_variants
+from backend.app.services.clickhouse_variant_queries import (
+    _family_pedigree,
+    _structural_record_matches,
+    _structural_variant_out,
+)
+from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
+from backend.app.services.compound_het_phase import FamilyPedigree
+from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
+from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+from backend.app.services.structural_variant_inheritance import (
+    structural_inheritance_by_child,
+    structural_inheritance_text,
+    structural_segregation_modes,
+)
+from backend.app.services.variant_prioritization import (
+    MODE_DE_NOVO,
+    MODE_DOMINANT,
+    MODE_DOMINANT_INCOMPLETE_PENETRANCE,
+)
+
+# PROBAND, a daughter, and SON, the children of MOTHER and FATHER.
+_TRIO = FamilyPedigree(
+    parents_of={"PROBAND": frozenset({"MOTHER", "FATHER"}), "SON": frozenset({"MOTHER", "FATHER"})},
+    parent_roles={"MOTHER": "mother", "FATHER": "father"},
+    males=frozenset({"FATHER", "SON"}),
+    assembly_name="GRCh38",
+)
+# NeedlR's "not found" in a parent: no genotype, no read supporting the SV.
+_NOT_FOUND = ("./.", 0)
+
+
+def _call(sample: str, gt: str, reads: int | None) -> StructuralVariantCall:
+    return StructuralVariantCall(sample=sample, gt=gt, qual=60.0, read_support=reads, filter="PASS")
+
+
+def _sv(
+    *calls: StructuralVariantCall,
+    label: str = "de_novo",
+    source: str = "needlr",
+    chrom: str = "7",
+    start: int = 1_000_000,
+) -> StructuralVariantRecord:
+    """A NeedlR SV whose own ``Inheritance`` label is ``label``, whatever its calls say."""
+    return StructuralVariantRecord(
+        variant_key=1,
+        variant_id=f"{chrom}-{start}-{start + 5_000}-DEL",
+        chr=chrom,
+        start=start,
+        end=start + 5_000,
+        sv_type="DEL",
+        source=source,
+        remote_chr=None,
+        remote_start=None,
+        remote_end=None,
+        sv_len=-5_000,
+        filters=["PASS"],
+        gene_symbols=["GENEA"],
+        annotations=[{"source": source, "info": {"Inheritance": label, "Query_ID": "PROBAND"}}],
+        calls=list(calls),
+    )
+
+
+def _trio_sv(proband: tuple[str, int | None], mother: tuple[str, int | None], father: tuple[str, int | None]):
+    return _sv(_call("PROBAND", *proband), _call("MOTHER", *mother), _call("FATHER", *father))
+
+
+@pytest.mark.parametrize(
+    ("proband", "mother", "father", "expected"),
+    [
+        # Labelled de novo by NeedlR, carried by both parents (the reported case: the father
+        # homozygous, the mother heterozygous).
+        (("1/1", 21), ("0/1", 4), ("1/1", 20), "inherited"),
+        (("0/1", 9), _NOT_FOUND, ("1/1", 12), "paternal"),
+        (("0/1", 9), ("0/1", 7), _NOT_FOUND, "maternal"),
+        # Neither parent has it: de novo.
+        (("0/1", 9), _NOT_FOUND, _NOT_FOUND, "de_novo"),
+        # A homozygous call both parents lack would take two events: not de novo.
+        (("1/1", 9), _NOT_FOUND, _NOT_FOUND, None),
+        # The proband has no call of it: no inheritance, whatever the label says.
+        (_NOT_FOUND, _NOT_FOUND, _NOT_FOUND, None),
+        # A parent's no-call with reads supporting the SV, or without a read count (a line
+        # without that parent's fields), does not show the parent lacks it.
+        (("0/1", 9), ("./.", 3), _NOT_FOUND, None),
+        (("0/1", 9), ("./.", None), _NOT_FOUND, None),
+        # The mother carries it; the father cannot be read.
+        (("0/1", 9), ("0/1", 5), ("./.", None), "maternal"),
+    ],
+)
+def test_the_inheritance_is_read_from_the_parents_calls_not_the_label(
+    proband: tuple[str, int | None],
+    mother: tuple[str, int | None],
+    father: tuple[str, int | None],
+    expected: str | None,
+) -> None:
+    record = _trio_sv(proband, mother, father)
+
+    assert structural_inheritance_by_child(record, _TRIO) == ({"PROBAND": expected} if expected else {})
+    assert structural_inheritance_text(record, _TRIO) == expected
+
+
+def test_a_son_hemizygous_on_chrx_with_neither_parent_carrying_it_is_de_novo() -> None:
+    calls = (_call("SON", "1/1", 9), _call("MOTHER", *_NOT_FOUND), _call("FATHER", *_NOT_FOUND))
+
+    # Outside the PARs he carries a single copy; in PAR1, two, and the homozygous call is none.
+    assert structural_inheritance_by_child(_sv(*calls, chrom="X", start=50_000_000), _TRIO) == {"SON": "de_novo"}
+    assert structural_inheritance_by_child(_sv(*calls, chrom="X", start=1_000_000), _TRIO) == {}
+
+
+def test_a_parent_the_pedigree_does_not_name_is_never_read_as_lacking_it() -> None:
+    record = _trio_sv(("0/1", 9), _NOT_FOUND, _NOT_FOUND)
+    mother_only = replace(_TRIO, parents_of={"PROBAND": frozenset({"MOTHER"})})
+
+    assert structural_inheritance_by_child(record, mother_only) == {}
+
+
+def test_a_parent_without_a_call_is_never_read_as_lacking_it() -> None:
+    # The father is in the pedigree, but the SV holds no call of his.
+    record = _sv(_call("PROBAND", "0/1", 9), _call("MOTHER", *_NOT_FOUND))
+
+    assert structural_inheritance_by_child(record, _TRIO) == {}
+
+
+def test_another_callers_sv_has_no_inheritance() -> None:
+    # Only NeedlR's no-call with no supporting read means "not found".
+    record = replace(_trio_sv(("0/1", 9), ("0/0", 0), ("0/0", 0)), source="sniffles")
+
+    assert structural_inheritance_by_child(record, _TRIO) == {}
+
+
+# PROBAND of MOTHER and FATHER, and HALF, her half-brother, of MOTHER2 and FATHER.
+_HALF_SIBS = FamilyPedigree(
+    parents_of={"PROBAND": frozenset({"MOTHER", "FATHER"}), "HALF": frozenset({"MOTHER2", "FATHER"})},
+    parent_roles={"MOTHER": "mother", "MOTHER2": "mother", "FATHER": "father"},
+    assembly_name="GRCh38",
+)
+
+
+def _half_sibs_sv() -> StructuralVariantRecord:
+    """Maternal in PROBAND, whose mother carries it; de novo in HALF."""
+    return _sv(
+        _call("PROBAND", "0/1", 9),
+        _call("HALF", "0/1", 8),
+        _call("MOTHER", "0/1", 6),
+        _call("MOTHER2", *_NOT_FOUND),
+        _call("FATHER", *_NOT_FOUND),
+    )
+
+
+def test_each_child_has_its_own_and_the_list_names_them_in_order() -> None:
+    record = _half_sibs_sv()
+
+    assert structural_inheritance_by_child(record, _HALF_SIBS) == {"PROBAND": "maternal", "HALF": "de_novo"}
+    assert structural_inheritance_text(record, _HALF_SIBS) == "de_novo, maternal"
+
+
+# --- the ranking ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("mother", "father", "affected", "expected"),
+    [
+        (_NOT_FOUND, _NOT_FOUND, {"PROBAND"}, [MODE_DE_NOVO]),
+        # Inherited from an affected parent: dominant; from an unaffected one: dominant with
+        # incomplete penetrance, the weaker mode.
+        (("0/1", 6), _NOT_FOUND, {"PROBAND", "MOTHER"}, [MODE_DOMINANT]),
+        (_NOT_FOUND, ("0/1", 6), {"PROBAND", "FATHER"}, [MODE_DOMINANT]),
+        (("0/1", 6), ("0/1", 6), {"PROBAND", "FATHER"}, [MODE_DOMINANT]),
+        (("0/1", 6), _NOT_FOUND, {"PROBAND"}, [MODE_DOMINANT_INCOMPLETE_PENETRANCE]),
+        # The affected parent is not the one it came from.
+        (("0/1", 6), _NOT_FOUND, {"PROBAND", "FATHER"}, [MODE_DOMINANT_INCOMPLETE_PENETRANCE]),
+        # Its inheritance in an unaffected child does not count.
+        (_NOT_FOUND, _NOT_FOUND, {"MOTHER"}, []),
+    ],
+)
+def test_the_ranking_reads_the_inheritance_in_the_affected_children(
+    mother: tuple[str, int | None],
+    father: tuple[str, int | None],
+    affected: set[str],
+    expected: list[str],
+) -> None:
+    record = _trio_sv(("0/1", 9), mother, father)
+
+    assert structural_segregation_modes(record, _TRIO, affected) == expected
+
+
+def test_the_reported_case_is_not_ranked_de_novo() -> None:
+    record = _trio_sv(("1/1", 21), ("0/1", 4), ("1/1", 20))
+
+    assert structural_segregation_modes(record, _TRIO, {"PROBAND"}) == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
+
+
+def test_the_strongest_mode_of_the_affected_children_is_kept() -> None:
+    record = _half_sibs_sv()
+
+    # Maternal from an unaffected mother in PROBAND, de novo in HALF.
+    assert structural_segregation_modes(record, _HALF_SIBS, {"PROBAND", "HALF"}) == [MODE_DE_NOVO]
+    assert structural_segregation_modes(record, _HALF_SIBS, {"PROBAND"}) == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
+
+
+# --- the list ---------------------------------------------------------------------------------
+
+
+def _trio_context() -> FamilyMetadataContext:
+    samples = ("PROBAND", "MOTHER", "FATHER")
+    return FamilyMetadataContext(
+        family_uuid="family-uuid",
+        family_id="FAM001",
+        project_ids=["project-uuid"],
+        sample_rows=[
+            {"sample_id": "PROBAND", "sex": "female"},
+            {"sample_id": "MOTHER", "sex": "female"},
+            {"sample_id": "FATHER", "sex": "male"},
+        ],
+        sample_uuid_to_name={f"uuid-{sample}": sample for sample in samples},
+        sample_name_to_uuid={sample: f"uuid-{sample}" for sample in samples},
+        affected_sample_names=["PROBAND"],
+        assembly_id="assembly-uuid",
+        assembly_name="GRCh38",
+        relationship_rows=[
+            {
+                "relationship_type": "parent_child",
+                "sample_id_a": parent,
+                "sample_id_b": "PROBAND",
+                "role_a": role,
+                "role_b": "child",
+            }
+            for parent, role in (("MOTHER", "mother"), ("FATHER", "father"))
+        ],
+    )
+
+
+def _sample_context(sample_id: str) -> SampleMetadataContext:
+    return SampleMetadataContext(
+        sample_uuid=f"uuid-{sample_id}",
+        sample_id=sample_id,
+        family_uuid="family-uuid",
+        family_id="FAM001",
+        sex="und",
+        project_ids=["project-uuid"],
+        assembly_id="assembly-uuid",
+        assembly_name="GRCh38",
+    )
+
+
+def _needlr_trio_record(info: str) -> StructuralVariantRecord:
+    """One NeedlR line of PROBAND, read as the package import reads it."""
+    ped, errors = family_package_manifest._parse_ped_text_strict(
+        "FAM001 PROBAND FATHER MOTHER 2 2\nFAM001 MOTHER 0 0 2 1\nFAM001 FATHER 0 0 1 1\n"
+    )
+    assert errors == []
+    text_value = (
+        "##fileformat=VCFv4.2\n"
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+        f"chr1\t100\t.\tN\t<DEL>\t60\tPASS\tSVTYPE=DEL;SVLEN=-25;End_Pos=125;Query_ID=PROBAND;{info}\n"
+    )
+    [record] = family_package_variants._iter_needlr_structural_records(
+        text_value,
+        ped=ped,
+        sample_contexts={sample: _sample_context(sample) for sample in ("PROBAND", "MOTHER", "FATHER")},
+    )
+    return record
+
+
+def test_the_list_shows_and_filters_the_inheritance_of_the_calls_it_lists() -> None:
+    # NeedlR labels it de novo; its own parental calls say both parents carry it.
+    record = _needlr_trio_record(
+        "Inheritance=de_novo;Genotype=1/1;Alt_Reads=21;"
+        "Maternal_GT=0/1;Maternal_Alt_Reads=4;Paternal_GT=1/1;Paternal_Alt_Reads=20"
+    )
+    pedigree = _family_pedigree(_trio_context())
+
+    served = _structural_variant_out(record, [], pedigree=pedigree)
+
+    assert [(genotype.sample, genotype.gt) for genotype in served.genotypes] == [
+        ("FATHER", "1/1"),
+        ("MOTHER", "0/1"),
+        ("PROBAND", "1/1"),
+    ]
+    assert served.annotation_extra["inheritance"] == "inherited"
+
+    def kept(inheritance: str) -> bool:
+        filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance=inheritance)
+        return _structural_record_matches(record, filters, [], [], pedigree=pedigree)
+
+    assert [value for value in ("de_novo", "maternal", "paternal", "inherited") if kept(value)] == ["inherited"]
+
+
+def test_the_list_shows_a_de_novo_sv_neither_parent_carries() -> None:
+    record = _needlr_trio_record(
+        "Inheritance=de_novo;Genotype=0/1;Alt_Reads=9;"
+        "Maternal_GT=./.;Maternal_Alt_Reads=0;Paternal_GT=./.;Paternal_Alt_Reads=0"
+    )
+    pedigree = _family_pedigree(_trio_context())
+
+    assert _structural_variant_out(record, [], pedigree=pedigree).annotation_extra["inheritance"] == "de_novo"
+    filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance="de_novo")
+    assert _structural_record_matches(record, filters, [], [], pedigree=pedigree) is True
+
+
+def test_the_list_never_shows_needlrs_own_label() -> None:
+    # The proband has no call of it, the line names no parents' calls: no inheritance.
+    record = _needlr_trio_record("Inheritance=de_novo;Genotype=./.;Alt_Reads=0")
+    pedigree = _family_pedigree(_trio_context())
+
+    assert "inheritance" not in _structural_variant_out(record, [], pedigree=pedigree).annotation_extra
+    filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance="de_novo")
+    assert _structural_record_matches(record, filters, [], [], pedigree=pedigree) is False

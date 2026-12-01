@@ -318,18 +318,22 @@ describe('the frequency and segregation of a structural variant', () => {
     expect(describeStructuralFrequency(sv())).toBe('has no reported control or population allele frequency');
   });
 
-  it('says the inheritance the call is annotated with, and the affected members', () => {
-    const members = [
-      { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' },
-      { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
-      { sample_id: 'FATHER1', role: 'father', affected: true, sex: 'male' },
-    ];
-    expect(buildStructuralSegregationSentence(sv({ inheritance: ' de_novo ' }), members)).toBe(
-      'The call is annotated as de novo in PROBAND and FATHER1.',
+  it("says the inheritance the parents' calls give the call", () => {
+    expect(buildStructuralSegregationSentence(sv({ inheritance: 'de_novo' }))).toBe(
+      "The parents' calls show it as de novo.",
     );
-    expect(buildStructuralSegregationSentence(sv({ inheritance: 'inherited' }))).toBe('The call is annotated as inherited.');
-    expect(buildStructuralSegregationSentence(sv({ inheritance: ' ' }), members)).toBeNull();
-    expect(buildStructuralSegregationSentence(sv(), members)).toBeNull();
+    expect(buildStructuralSegregationSentence(sv({ inheritance: 'maternal' }))).toBe(
+      "The parents' calls show it as inherited from the mother.",
+    );
+    expect(buildStructuralSegregationSentence(sv({ inheritance: 'inherited' }))).toBe(
+      "The parents' calls show it as carried by both parents.",
+    );
+    // Two children whose parents' calls differ.
+    expect(buildStructuralSegregationSentence(sv({ inheritance: 'de_novo, paternal' }))).toBe(
+      "The parents' calls show it as de novo and inherited from the father.",
+    );
+    expect(buildStructuralSegregationSentence(sv({ inheritance: ' ' }))).toBeNull();
+    expect(buildStructuralSegregationSentence(sv())).toBeNull();
   });
 });
 

@@ -33,6 +33,7 @@ from ..services.structural_variant_review_pg import (
     save_structural_variant_filter_preset as save_structural_variant_filter_preset_record,
     upsert_structural_variant_review as upsert_structural_variant_review_record,
 )
+from ..services.structural_variant_inheritance import StructuralInheritance
 from ..services.sv_gene_location import gene_overlap_text
 from ..services.variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from .families_small_variants import PRIORITY_EXPORT_COLUMNS, _family_export_cell
@@ -85,7 +86,7 @@ async def _family_structural_variant_filters(
     remote_start: int | None = None,
     gene: str | None = None,
     panel_id: str | None = None,
-    inheritance: str | None = None,
+    inheritance: StructuralInheritance | None = None,
     phenotype: str | None = None,
     hpo: str | None = None,
     moi: str | None = None,

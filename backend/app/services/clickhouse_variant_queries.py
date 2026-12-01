@@ -29,7 +29,6 @@ from .clickhouse_variant_ids import (
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .variant_annotation_parser import MANE_REFSEQ_KEY, _spliceai_delta
 from .family_metadata_context import FamilyMetadataContext
-from .family_package_common import resolve_vcf_sample_id
 from .family_package_records import PREGNANCY_SOURCE_PATTERN
 from .compound_het_phase import (
     CONFIDENT_REFERENCE_MIN_DP,
@@ -84,6 +83,7 @@ from .variant_prioritization import (
     MODE_HOM_RECESSIVE,
     MODE_X_LINKED,
 )
+from .structural_variant_inheritance import structural_inheritance_by_child, structural_inheritance_text
 from .clinvar_release_store import (
     clinvar_allele_condition,
     clinvar_allele_where_condition,
@@ -98,6 +98,7 @@ from .clickhouse_variant_records import (
     SmallVariantCarrierGene,
     SmallVariantCompoundHetGene,
     SmallVariantCompoundHetPair,
+    StructuralVariantCall,
     StructuralVariantRecord,
     _casefold,
     _contains_casefold,
@@ -679,6 +680,40 @@ def _first_float_from_info(value: Any) -> float | None:
     return None
 
 
+# The SELECT columns of an SV row's calls (``e`` the entries table), in the order
+# ``_structural_calls`` reads them back.
+_STRUCTURAL_CALL_COLUMNS = """any(e.calls.sampleId) AS sample_ids,
+            any(e.calls.gt) AS sample_gts,
+            any(e.calls.qual) AS sample_quals,
+            any(e.calls.readSupport) AS sample_read_supports,
+            any(e.calls.filter) AS sample_filters,
+            any(e.calls.cn) AS sample_copy_numbers"""
+
+
+def _structural_calls(
+    context: FamilyMetadataContext, columns: Sequence[Any]
+) -> list[StructuralVariantCall]:
+    """An SV row's calls of the family's shown samples, from its ``_STRUCTURAL_CALL_COLUMNS``:
+    the calls the SV page lists, and the evidence of a CNV classification reads."""
+    sample_ids, gts, quals, read_supports, filters, copy_numbers = columns
+    calls: list[StructuralVariantCall] = []
+    for index, sample_id in enumerate(_listify(sample_ids)):
+        sample_name = _stored_sample_id(sample_id)
+        if not sample_name or sample_name not in context.sample_name_to_uuid:
+            continue
+        calls.append(
+            StructuralVariantCall(
+                sample=sample_name,
+                gt=_normalize_gt(_indexed(gts, index)),
+                qual=_coerce_float(_indexed(quals, index)),
+                read_support=field_int(_indexed(read_supports, index)),
+                filter=str(_indexed(filters, index) or "").strip() or None,
+                copy_number=field_int(_indexed(copy_numbers, index)),
+            )
+        )
+    return calls
+
+
 def _structural_info_payloads(record: StructuralVariantRecord) -> list[dict[str, Any]]:
     payloads: list[dict[str, Any]] = []
     for annotation in record.annotations:
@@ -813,8 +848,6 @@ def _structural_annotation_extra(
     return {
         key: value
         for key, value in {
-            "inheritance": _structural_info_text(record, "Inheritance"),
-            "query_id": _structural_info_text(record, "Query_ID"),
             "control_support": _structural_info_text(record, "Control_support"),
             "omim_phenotype": _structural_info_text(record, "OMIM_phenotype"),
             "omim_moi": _structural_info_text(record, "OMIM_MOI"),
@@ -895,11 +928,6 @@ def _structural_record_matches_annotations(
     record: StructuralVariantRecord,
     filters: StructuralVariantQueryFilters,
 ) -> bool:
-    if filters.inheritance and not _contains_casefold(
-        _structural_info_text(record, "Inheritance"),
-        filters.inheritance,
-    ):
-        return False
     if filters.phenotype and not _structural_annotation_contains(
         record,
         filters.phenotype,
@@ -951,10 +979,13 @@ def _structural_record_matches(
     include_regions: Sequence[Region],
     selected_samples: Sequence[str],
     *,
+    pedigree: FamilyPedigree,
     panel: _StructuralPanelMatch | None = None,
 ) -> bool:
     """Whether the search's ``filters``, its regions (a gene filter's loci) and its gene
-    panel (``panel``, prepared once per search) keep ``record``."""
+    panel (``panel``, prepared once per search) keep ``record``. The inheritance filter
+    reads the SV's inheritance through the family's ``pedigree``
+    (``structural_inheritance_by_child``)."""
     # As the SQL reads the filter (its aliases), so chrM is chrM by any of its names: MT and M
     # keep the same SVs.
     if filters.chromosome and not _chromosome_filter_matches(record.chr, filters.chromosome):
@@ -997,6 +1028,10 @@ def _structural_record_matches(
     if filters.gene and not _variant_hits_gene_symbols(record.gene_symbols, filters.gene):
         return False
     if selected_samples and not any(call.sample in set(selected_samples) for call in record.calls):
+        return False
+    if filters.inheritance and filters.inheritance not in structural_inheritance_by_child(
+        record, pedigree
+    ).values():
         return False
     if not _structural_record_matches_annotations(record, filters):
         return False
@@ -1173,13 +1208,15 @@ def _parent_roles(context: FamilyMetadataContext) -> dict[str, str]:
 
 
 def _family_pedigree(context: FamilyMetadataContext) -> FamilyPedigree:
-    """The pedigree the compound-het phase is traced through (compound_het_phase).
+    """The pedigree the compound-het phase (compound_het_phase) and an SV's inheritance
+    (structural_variant_inheritance) are traced through.
 
-    The same parent links as the de novo check, so both read one pedigree.
+    The same parent links as the de novo check, so all read one pedigree.
     """
     sample_sex = _sample_sex_map(context.sample_rows)
     return FamilyPedigree(
         parents_of={child: frozenset(parents) for child, parents in _child_parent_map(context).items()},
+        parent_roles=_parent_roles(context),
         males=frozenset(sample for sample, value in sample_sex.items() if _is_male_sex(value)),
         assembly_name=context.assembly_name,
     )
@@ -1959,7 +1996,7 @@ def _structural_variant_out(
     gene_location: SvGeneLocationOut | None = None,
     sv_recurrence: SvRecurrenceOut | None = None,
     track_mode: bool = False,
-    pedigree: FamilyPedigree | None = None,
+    pedigree: FamilyPedigree,
 ) -> VariantOut:
     """One SV row as the API serves it, with the calls of ``selected_samples`` (every call
     when it is empty), ``gene_location``, where it lies against the genes, and
@@ -1969,7 +2006,8 @@ def _structural_variant_out(
     ``copy_change`` reads the calls the row lists, so a track, which asks for one sample,
     gets that sample's change: a CNV with one copy in the mother and three in her son is a
     loss on her track and a gain on his. ``pedigree`` names the males, who carry one copy
-    of chrX and chrY outside the PARs; without it every sample is read as having two copies.
+    of chrX and chrY outside the PARs, and each child's parents, whose calls give the SV its
+    inheritance (``structural_inheritance_text``, read over every call of the SV).
     """
     allowed_samples = set(selected_samples)
     calls = [call for call in record.calls if not allowed_samples or call.sample in allowed_samples]
@@ -1981,8 +2019,12 @@ def _structural_variant_out(
         else structural_variant_length(sv_len=record.sv_len, start=record.start, end=record.end)
     )
     annotation_extra = _structural_annotation_extra(record, track_mode=track_mode)
-    if cytoband and not track_mode:
-        annotation_extra["cytoband"] = cytoband
+    if not track_mode:
+        inheritance = structural_inheritance_text(record, pedigree)
+        if cytoband:
+            annotation_extra["cytoband"] = cytoband
+        if inheritance:
+            annotation_extra["inheritance"] = inheritance
     population_frequencies = annotation_extra.get("population_frequencies")
     return VariantOut(
         id=ApiId(record.variant_id),
@@ -4319,60 +4361,4 @@ def _segregation_modes_by_variant(
         # (a compound-het partner or a son's X-linked variant from his mother keeps its own).
         if not bucket and flags.dominant_incomplete_penetrance:
             bucket.append(MODE_DOMINANT_INCOMPLETE_PENETRANCE)
-    return modes
-
-
-def _structural_segregation_modes(
-    annotation_extra: dict[str, Any],
-    context: FamilyMetadataContext | None = None,
-) -> list[str]:
-    """Derive coarse segregation modes from the SV's annotated inheritance.
-
-    SV calls carry an ``Inheritance`` annotation (de novo / maternal / paternal /
-    inherited) for the query sample (``Query_ID``) rather than per-sample genotype
-    segregation. A de novo call maps to the strong de novo mode.
-
-    An inherited call in an affected child supports a dominant model when the parent it came
-    from is affected, and fits dominant with incomplete penetrance, the weaker mode, when that
-    parent is not -- the rules the small-variant matcher applies to genotypes, an unaffected
-    carrier leaving the dominant pattern for the incomplete-penetrance one. "maternal" names
-    the child's mother, "paternal" the father, and a bare "inherited" either parent. With
-    no ``context``, or no pedigree link to read the parent from, the inherited call is left
-    neutral (empty), matching the small-variant ``segregation_weight`` semantics.
-    """
-    inheritance = (annotation_extra.get("inheritance") or "").strip().lower()
-    if not inheritance:
-        return []
-    if "de" in inheritance and "novo" in inheritance:
-        return [MODE_DE_NOVO]
-    if "maternal" in inheritance:
-        transmitting_roles = {"mother"}
-    elif "paternal" in inheritance:
-        transmitting_roles = {"father"}
-    elif "inherited" in inheritance:
-        transmitting_roles = {"mother", "father"}
-    else:
-        return []
-    if context is None:
-        return []
-    affected = set(context.affected_sample_names)
-    parents_by_child: dict[str, list[tuple[str, str]]] = {}
-    for child, parent, role in _parent_child_links(context):
-        parents_by_child.setdefault(child, []).append((parent, role))
-    query = str(annotation_extra.get("query_id") or "").strip()
-    query_sample = resolve_vcf_sample_id(query, set(parents_by_child)) if query else None
-    # Without a readable Query_ID, the inheritance can only describe a child the pedigree
-    # gives parents to; any affected one will do.
-    children = [query_sample] if query_sample else list(parents_by_child)
-    modes: list[str] = []
-    for child in children:
-        if child not in affected:
-            continue
-        transmitting = [
-            parent for parent, role in parents_by_child.get(child, []) if role in transmitting_roles
-        ]
-        if any(parent in affected for parent in transmitting):
-            return [MODE_DOMINANT]
-        if transmitting:
-            modes = [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
     return modes

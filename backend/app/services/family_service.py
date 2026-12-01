@@ -37,7 +37,7 @@ from .clickhouse_interval_tracks import (
     interval_track_normalizations_by_sample,
 )
 from .coverage_read_depth import coverage_contents
-from .clickhouse_variant_queries import _StructuralPanelMatch, _structural_record_matches
+from .clickhouse_variant_queries import _StructuralPanelMatch, _family_pedigree, _structural_record_matches
 from .data_scope import normalize_chromosome
 from .family_metadata_context import build_family_metadata_context
 from .phased_marker_service import get_family_phased_markers_response
@@ -504,6 +504,7 @@ async def get_family_track_availability_for_user(
             _structural_present_sample_names(context, structural_filters), small_presence_task
         )
         structural_records = []
+    pedigree = _family_pedigree(context)
 
     # A conventional NIPT's plasma: the ccnv results its ccnv tracks are drawn with.
     ccnv_records = {
@@ -563,6 +564,7 @@ async def get_family_track_availability_for_user(
                     sample_structural_filters,
                     [],
                     [sample_name],
+                    pedigree=pedigree,
                     panel=sv_panel,
                 )
                 for record in structural_records

@@ -63,8 +63,9 @@ export const structuralVariantRowKey = (variant: Pick<StructuralVariant, '_id' |
 // The backend serves annotation_extra as an open object; this names the fields the SV callers
 // and annotation write in it.
 export interface StructuralVariantAnnotationExtra {
+  // The SV's inheritance in the family's children, read from the parents' calls (de_novo,
+  // maternal, paternal, inherited: both parents), comma-joined when its children differ.
   inheritance?: string;
-  query_id?: string;
   control_support?: string;
   omim_phenotype?: string;
   omim_moi?: string;

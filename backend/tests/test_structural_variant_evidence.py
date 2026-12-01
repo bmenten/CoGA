@@ -2,7 +2,8 @@
 compared with the SV as it is now (clinical traceability; TF-09a REQ-TRACE-014).
 
 A CNV (ClinGen) classification is suggested from the SV record alone: its type, the genes
-it overlaps and their count, the gene constraint (pLI) and the annotated inheritance. The
+it overlaps and their count, the gene constraint (pLI) and its inheritance, read from the
+parents' calls (``structural_variant_inheritance``). The
 snapshot freezes those, the event they describe and a hash of the SV's whole annotation
 record; the drift check reports a classification whose evidence moved, and the sign-out
 gate counts it (test_report_signout.py).
@@ -25,13 +26,33 @@ from backend.app.services import structural_variant_review_pg as svr
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.clickhouse_variant_queries import _structural_variant_out, _structural_variant_where_clauses
-from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
+from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
+from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.hash_chain import canonical_hash
 from backend.tests._sv_fakes import proband_family
 
 _WHEN = datetime(2026, 9, 30, 9, 0, tzinfo=timezone.utc)
 _VERSIONS = {"assembly": "GRCh38", "gencode": "45", "gene_loci": "GENCODE"}
+# PROBAND and her parents, as the family's pedigree links them; the SV's inheritance is read
+# through it.
+_TRIO_LINKS = [
+    {"relationship_type": "parent_child", "sample_id_a": parent, "sample_id_b": "PROBAND", "role_a": role, "role_b": "child"}
+    for parent, role in (("MOTHER", "mother"), ("FATHER", "father"))
+]
+_PEDIGREE = FamilyPedigree(
+    parents_of={"PROBAND": frozenset({"MOTHER", "FATHER"})},
+    parent_roles={"MOTHER": "mother", "FATHER": "father"},
+    assembly_name="GRCh38",
+)
+
+
+def _call(sample: str, gt: str, reads: int) -> StructuralVariantCall:
+    return StructuralVariantCall(sample=sample, gt=gt, qual=60.0, read_support=reads, filter="PASS")
+
+
+# The proband carries it, NeedlR found it in neither parent: de novo.
+_DE_NOVO_CALLS = [_call("FATHER", "./.", 0), _call("MOTHER", "./.", 0), _call("PROBAND", "0/1", 9)]
 
 
 def _record(**overrides) -> StructuralVariantRecord:
@@ -52,7 +73,7 @@ def _record(**overrides) -> StructuralVariantRecord:
         "filters": ["PASS"],
         "gene_symbols": ["TCF4", "TXNL1"],
         "annotations": [{"source": "needlr", "ref": "N", "alt": "<DEL>", "info": info}],
-        "calls": [],
+        "calls": list(_DE_NOVO_CALLS),
     }
     fields.update(overrides)
     return StructuralVariantRecord(**fields)
@@ -67,7 +88,7 @@ def _stored(snapshot: dict) -> dict:
 
 
 def test_the_snapshot_freezes_the_inputs_the_cnv_classification_reads() -> None:
-    snapshot = sve.build_structural_evidence_snapshot(_record(), _VERSIONS, captured_at=_WHEN)
+    snapshot = sve.build_structural_evidence_snapshot(_record(), _VERSIONS, pedigree=_PEDIGREE, captured_at=_WHEN)
 
     assert snapshot["evidence"] == {
         "source": "needlr",
@@ -95,8 +116,8 @@ def test_the_frozen_values_are_the_ones_the_sv_page_gives_the_classification_dia
     # CnvAcmgClassificationModal reads type, gene/gene_symbols, gene_count, gene_pli and
     # annotation_extra.inheritance from the SV page's VariantOut.
     record = _record()
-    served = _structural_variant_out(record, [])
-    evidence = sve.structural_evidence(record)
+    served = _structural_variant_out(record, [], pedigree=_PEDIGREE)
+    evidence = sve.structural_evidence(record, _PEDIGREE)
 
     assert evidence["sv_type"] == served.type
     assert evidence["gene_symbols"] == served.gene_symbols
@@ -108,14 +129,14 @@ def test_the_frozen_values_are_the_ones_the_sv_page_gives_the_classification_dia
 
 def test_an_sv_without_constraint_or_inheritance_freezes_them_as_absent() -> None:
     record = _record(annotations=[{"info": {}}], gene_symbols=[], source="sniffles")
-    evidence = sve.structural_evidence(record)
+    evidence = sve.structural_evidence(record, _PEDIGREE)
     assert (evidence["pli"], evidence["inheritance"]) == (None, None)
     assert (evidence["gene_symbols"], evidence["gene_count"]) == ([], 0)
 
 
 def test_a_non_finite_pli_is_frozen_as_absent() -> None:
     # JSONB cannot hold NaN or infinity; an INFO value "nan" is no constraint score.
-    evidence = sve.structural_evidence(_record(info={"pLI": "nan"}))
+    evidence = sve.structural_evidence(_record(info={"pLI": "nan"}), _PEDIGREE)
     assert evidence["pli"] is None
     json.dumps(evidence, allow_nan=False)
 
@@ -208,13 +229,28 @@ def _stored_evidence_row(record: StructuralVariantRecord) -> tuple:
         list(record.filters),
         json.dumps({"annotations": record.annotations}),
         list(record.gene_symbols),
+        [call.sample for call in record.calls],
+        [call.gt for call in record.calls],
+        [call.qual for call in record.calls],
+        [call.read_support for call in record.calls],
+        [call.filter for call in record.calls],
+        [call.copy_number for call in record.calls],
     )
+
+
+def _trio_family():
+    """``proband_family`` with PROBAND's parents, whose calls the SV page lists."""
+    family = proband_family()
+    family.sample_name_to_uuid = {**family.sample_name_to_uuid, "MOTHER": "sample-mother", "FATHER": "sample-father"}
+    family.sample_uuid_to_name = {uuid: name for name, uuid in family.sample_name_to_uuid.items()}
+    family.relationship_rows = list(_TRIO_LINKS)
+    return family
 
 
 def test_the_sv_is_read_in_the_scope_of_the_sv_page_with_its_id_and_caller_bound(monkeypatch) -> None:
     clickhouse = _ClickHouse(rows=[_stored_evidence_row(_record())])
     monkeypatch.setattr(sve, "execute_clickhouse", clickhouse)
-    family = proband_family()
+    family = _trio_family()
     hostile_id, hostile_source = "DEL-18') OR 1=1 --", "need'lr"
 
     [record] = asyncio.run(sve.fetch_structural_variant_records(family, hostile_id, source=hostile_source))
@@ -230,9 +266,21 @@ def test_the_sv_is_read_in_the_scope_of_the_sv_page_with_its_id_and_caller_bound
     )
     assert all(clause in query for clause in page_where)
     assert {key: params[key] for key in page_params} == page_params
-    # The row reads back as the record the evidence was frozen from (the calls aside).
-    assert sve.structural_evidence(record) == sve.structural_evidence(_record())
-    assert (record.variant_key, record.chr, record.filters, record.calls) == (7, "18", ["PASS"], [])
+    # The row reads back as the record the evidence was frozen from, with the calls whose
+    # genotypes give it its inheritance.
+    assert sve.structural_evidence(record, _PEDIGREE) == sve.structural_evidence(_record(), _PEDIGREE)
+    assert (record.variant_key, record.chr, record.filters, record.calls) == (7, "18", ["PASS"], _DE_NOVO_CALLS)
+
+
+def test_the_sv_read_lists_only_the_calls_of_the_familys_shown_samples(monkeypatch) -> None:
+    # As the SV page lists them (``_structural_calls``): a parent who is no shown member of
+    # the family is not read, and the proband's de novo SV has no inheritance.
+    monkeypatch.setattr(sve, "execute_clickhouse", _ClickHouse(rows=[_stored_evidence_row(_record())]))
+
+    [record] = asyncio.run(sve.fetch_structural_variant_records(proband_family(), "sv1"))
+
+    assert [call.sample for call in record.calls] == ["PROBAND"]
+    assert sve.structural_evidence(record, _PEDIGREE)["inheritance"] is None
 
 
 def test_the_sv_read_without_a_caller_reads_every_callers_row(monkeypatch) -> None:
@@ -281,11 +329,13 @@ def test_any_other_clickhouse_failure_of_the_sv_read_is_raised_not_read_as_no_sv
 
 
 def _frozen(record: StructuralVariantRecord | None = None) -> dict:
-    return _stored(sve.build_structural_evidence_snapshot(record or _record(), _VERSIONS, captured_at=_WHEN))
+    return _stored(
+        sve.build_structural_evidence_snapshot(record or _record(), _VERSIONS, pedigree=_PEDIGREE, captured_at=_WHEN)
+    )
 
 
 def test_unchanged_evidence_is_current() -> None:
-    diff = sve.diff_structural_evidence(_frozen(), _record())
+    diff = sve.diff_structural_evidence(_frozen(), _record(), _PEDIGREE)
     assert (diff["status"], diff["changed"]) == ("current", [])
 
 
@@ -294,23 +344,30 @@ def test_unchanged_evidence_is_current() -> None:
     [
         (_record(gene_symbols=["TCF4"]), ["gene_symbols"]),
         (_record(info={"pLI": "0.12"}), ["pli", "annotations"]),
-        (_record(info={"Inheritance": "maternal"}), ["inheritance", "annotations"]),
+        # NeedlR's own label is no inheritance: only the annotation moved.
+        (_record(info={"Inheritance": "maternal"}), ["annotations"]),
+        # The mother's call now carries it: maternal, no longer de novo.
+        (
+            _record(calls=[_call("FATHER", "./.", 0), _call("MOTHER", "0/1", 6), _call("PROBAND", "0/1", 9)]),
+            ["inheritance"],
+        ),
         (_record(info={"OMIM_phenotype": "none"}), ["annotations"]),
         (_record(end=55_600_000), ["locus"]),
         (_record(sv_type="DUP"), ["sv_type"]),
-        (_record(source="hificnv"), ["source"]),
+        # Another caller's row: no inheritance is read from its calls.
+        (_record(source="hificnv"), ["source", "inheritance"]),
     ],
 )
 def test_changed_evidence_is_drifted_and_says_what_moved(changed_record, changed) -> None:
-    diff = sve.diff_structural_evidence(_frozen(), changed_record)
+    diff = sve.diff_structural_evidence(_frozen(), changed_record, _PEDIGREE)
     assert diff["status"] == "drifted"
     assert diff["changed"] == changed
     assert diff["evidence_from"]["gene_symbols"] == ["TCF4", "TXNL1"]
-    assert diff["evidence_to"] == sve.structural_evidence(changed_record)
+    assert diff["evidence_to"] == sve.structural_evidence(changed_record, _PEDIGREE)
 
 
 def test_an_sv_no_longer_in_the_data_is_missing() -> None:
-    diff = sve.diff_structural_evidence(_frozen(), None)
+    diff = sve.diff_structural_evidence(_frozen(), None, _PEDIGREE)
     assert diff["status"] == "variant_missing"
     assert diff["evidence_from"]["gene_symbols"] == ["TCF4", "TXNL1"]
     assert diff["evidence_to"] is None
@@ -328,12 +385,12 @@ def test_an_sv_no_longer_in_the_data_is_missing() -> None:
 )
 def test_frozen_evidence_that_cannot_be_read_is_unknown_never_current(unreadable) -> None:
     # Unreadable is not unchanged: the gate must not pass it.
-    assert sve.diff_structural_evidence(unreadable, _record())["status"] == "unknown"
+    assert sve.diff_structural_evidence(unreadable, _record(), _PEDIGREE)["status"] == "unknown"
 
 
 def test_the_snapshot_as_the_driver_hands_back_json_text_still_compares() -> None:
     as_text = json.dumps(_frozen())
-    assert sve.diff_structural_evidence(as_text, _record())["status"] == "current"
+    assert sve.diff_structural_evidence(as_text, _record(), _PEDIGREE)["status"] == "current"
 
 
 def test_evidence_without_a_field_the_sv_holds_now_reads_as_drifted() -> None:
@@ -342,7 +399,7 @@ def test_evidence_without_a_field_the_sv_holds_now_reads_as_drifted() -> None:
     partial = _frozen()
     partial["evidence"].pop("pli")
     partial["evidence_hash"] = canonical_hash(partial["evidence"])
-    diff = sve.diff_structural_evidence(partial, _record())
+    diff = sve.diff_structural_evidence(partial, _record(), _PEDIGREE)
     assert (diff["status"], diff["changed"]) == ("drifted", ["pli"])
 
 
@@ -359,8 +416,8 @@ def test_evidence_that_names_no_caller_cannot_be_compared() -> None:
     nameless = _frozen()
     nameless["evidence"].pop("source")
     nameless["evidence_hash"] = canonical_hash(nameless["evidence"])
-    assert sve.diff_structural_evidence(nameless, _record())["status"] == "unknown"
-    assert sve.diff_structural_evidence(nameless, None)["status"] == "variant_missing"
+    assert sve.diff_structural_evidence(nameless, _record(), _PEDIGREE)["status"] == "unknown"
+    assert sve.diff_structural_evidence(nameless, None, _PEDIGREE)["status"] == "variant_missing"
 
 
 # --- the drift check over a family -----------------------------------------------------------------
@@ -396,6 +453,8 @@ _CONTEXT = types.SimpleNamespace(
     assembly_name="GRCh38",
     assembly_id="assembly-uuid",
     scope=AnalysisScope(),
+    sample_rows=[],
+    relationship_rows=_TRIO_LINKS,
 )
 
 
@@ -482,7 +541,13 @@ def test_the_family_drift_carries_the_sv_classifications_beside_the_small_varian
 
 _FAMILY = "00000000-0000-0000-0000-00000000f001"
 _SAVE_CONTEXT = types.SimpleNamespace(
-    family_uuid=_FAMILY, family_id="FAM1", project_ids=["p1"], assembly_name="GRCh38", scope=AnalysisScope()
+    family_uuid=_FAMILY,
+    family_id="FAM1",
+    project_ids=["p1"],
+    assembly_name="GRCh38",
+    scope=AnalysisScope(),
+    sample_rows=[],
+    relationship_rows=_TRIO_LINKS,
 )
 _USER = CurrentUser(
     id="u1",
@@ -607,8 +672,8 @@ def test_saving_a_cnv_scoring_freezes_the_evidence_it_rests_on(monkeypatch) -> N
 
     snapshot = table.rows["sv1"]["cnv_evidence_snapshot"]
     assert reads == [("sv1", None)]
-    assert snapshot["evidence"] == sve.structural_evidence(_record())
-    assert snapshot["evidence_hash"] == canonical_hash(sve.structural_evidence(_record()))
+    assert snapshot["evidence"] == sve.structural_evidence(_record(), _PEDIGREE)
+    assert snapshot["evidence_hash"] == canonical_hash(sve.structural_evidence(_record(), _PEDIGREE))
     assert snapshot["versions"] == _VERSIONS
     assert datetime.fromisoformat(snapshot["captured_at"]) == table.rows["sv1"]["updated_at"]
     # Read before the per-variant lock, as the small-variant save reads its variant.
@@ -705,7 +770,7 @@ def _both_callers(**needlr_overrides) -> list[StructuralVariantRecord]:
 
 
 def test_the_two_callers_rows_give_a_classification_other_evidence() -> None:
-    upload, needlr = (sve.structural_evidence(row) for row in _both_callers())
+    upload, needlr = (sve.structural_evidence(row, _PEDIGREE) for row in _both_callers())
     assert (needlr["source"], needlr["pli"], needlr["inheritance"], needlr["gene_symbols"]) == (
         "needlr",
         0.99,
@@ -727,12 +792,12 @@ def test_a_scoring_freezes_the_row_of_the_caller_it_was_made_on(monkeypatch) -> 
     # Made on the NeedlR row: its pLI, inheritance and genes, not the upload's.
     _save(table, StructuralVariantReviewUpdate(source="needlr", cnv_acmg=_scoring(("2A", 1.0, True))))
     snapshot = table.rows["sv1"]["cnv_evidence_snapshot"]
-    assert snapshot["evidence"] == sve.structural_evidence(_needlr_row())
-    assert snapshot["evidence_hash"] == canonical_hash(sve.structural_evidence(_needlr_row()))
+    assert snapshot["evidence"] == sve.structural_evidence(_needlr_row(), _PEDIGREE)
+    assert snapshot["evidence_hash"] == canonical_hash(sve.structural_evidence(_needlr_row(), _PEDIGREE))
 
     # Made on the upload's row: its evidence, without NeedlR's pLI and inheritance.
     _save(table, StructuralVariantReviewUpdate(source="sniffles", cnv_acmg=_scoring(("2A", 1.0, True))))
-    assert table.rows["sv1"]["cnv_evidence_snapshot"]["evidence"] == sve.structural_evidence(_upload_row())
+    assert table.rows["sv1"]["cnv_evidence_snapshot"]["evidence"] == sve.structural_evidence(_upload_row(), _PEDIGREE)
 
     assert reads == [("sv1", "needlr"), ("sv1", "sniffles")]
 
@@ -742,7 +807,7 @@ def test_a_scoring_naming_no_caller_takes_the_svs_one_row(monkeypatch) -> None:
     table = _ReviewTable()
     _patch_evidence(monkeypatch, table, _needlr_row())
     _save(table, StructuralVariantReviewUpdate(cnv_acmg=_scoring(("2A", 1.0, True))))
-    assert table.rows["sv1"]["cnv_evidence_snapshot"]["evidence"] == sve.structural_evidence(_needlr_row())
+    assert table.rows["sv1"]["cnv_evidence_snapshot"]["evidence"] == sve.structural_evidence(_needlr_row(), _PEDIGREE)
 
 
 def test_a_scoring_naming_no_caller_of_an_sv_two_callers_share_is_refused_and_writes_nothing(
@@ -839,7 +904,7 @@ def test_a_classification_whose_callers_row_is_gone_is_missing_while_another_cal
 
     [entry] = out["drifted"]
     assert (entry["status"], entry["changed"], entry["evidence_to"]) == ("variant_missing", [], None)
-    assert entry["evidence_from"] == sve.structural_evidence(_needlr_row())
+    assert entry["evidence_from"] == sve.structural_evidence(_needlr_row(), _PEDIGREE)
 
 
 def test_the_drift_check_of_evidence_that_names_no_caller_reads_every_callers_row(monkeypatch) -> None:

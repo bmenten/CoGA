@@ -58,6 +58,7 @@ from .small_variant_review_pg import (
     list_matching_small_variant_review_ids,
 )
 from .monarch_phenotype_score import score_genes_for_hpo
+from .structural_variant_inheritance import structural_segregation_modes
 from .sv_cohort_recurrence import structural_recurrence_counts
 from .sv_copy_change import copy_change
 from .sv_gene_location import fetch_sv_gene_locations
@@ -98,7 +99,6 @@ from .clickhouse_variant_records import (
     SmallVariantCompoundHetGene,
     SmallVariantCompoundHetPair,
     SmallVariantRecord,
-    StructuralVariantCall,
     StructuralVariantRecord,
     _call_metrics,
     _coerce_float,
@@ -159,10 +159,11 @@ from .clickhouse_variant_queries import (
     _split_gene_terms,
     _stored_sample_id,
     _string_list,
+    _STRUCTURAL_CALL_COLUMNS,
     _structural_annotation_extra,
+    _structural_calls,
     _structural_record_matches,
     _structural_row_details,
-    _structural_segregation_modes,
     _structural_variant_out,
     _structural_variant_filter_clauses,
     _structural_variant_scope_clauses,
@@ -2484,12 +2485,7 @@ async def _fetch_structural_variant_rows(
             any(d.filters) AS filters,
             {annotations_col},
             any(e.gene_symbols) AS gene_symbols,
-            any(e.calls.sampleId) AS sample_ids,
-            any(e.calls.gt) AS sample_gts,
-            any(e.calls.qual) AS sample_quals,
-            any(e.calls.readSupport) AS sample_read_supports,
-            any(e.calls.filter) AS sample_filters,
-            any(e.calls.cn) AS sample_copy_numbers
+            {_STRUCTURAL_CALL_COLUMNS}
         FROM {entries_table} AS e
         LEFT JOIN {details} AS d ON d.key = e.key
         WHERE {' AND '.join(where_clauses)}
@@ -2514,29 +2510,9 @@ async def _fetch_structural_variant_rows(
             filters_raw,
             annotations_json,
             gene_symbols,
-            sample_ids,
-            sample_gts,
-            sample_quals,
-            sample_read_supports,
-            sample_filters_raw,
-            sample_copy_numbers,
+            *call_columns,
         ) = row
-        calls: list[StructuralVariantCall] = []
-        sample_id_list = _listify(sample_ids)
-        for index, sample_id in enumerate(sample_id_list):
-            sample_name = _stored_sample_id(sample_id)
-            if not sample_name or sample_name not in context.sample_name_to_uuid:
-                continue
-            calls.append(
-                StructuralVariantCall(
-                    sample=sample_name,
-                    gt=_normalize_gt(_indexed(sample_gts, index)),
-                    qual=_coerce_float(_indexed(sample_quals, index)),
-                    read_support=field_int(_indexed(sample_read_supports, index)),
-                    filter=str(_indexed(sample_filters_raw, index) or "").strip() or None,
-                    copy_number=field_int(_indexed(sample_copy_numbers, index)),
-                )
-            )
+        calls = _structural_calls(context, call_columns)
         if not calls:
             continue
         records.append(
@@ -4642,6 +4618,10 @@ async def _prioritized_structural_variants_page(
     if panel is not None and not panel.genes and not panel.regions:
         return VariantPage(total=0, variants=[], summary={})
     panel_match = _StructuralPanelMatch(panel) if panel is not None else None
+    # The males, who keep a single copy of chrX and chrY outside the PARs (a CNV that leaves
+    # one of them one copy there removes none), and each child's parents, whose calls give an
+    # SV its inheritance (the filter's, and the ranking's segregation).
+    pedigree = _family_pedigree(context)
     include_regions: list[Region] = []
     if filters.gene:
         gene_regions = await _fetch_gene_regions(
@@ -4698,7 +4678,9 @@ async def _prioritized_structural_variants_page(
         for record in records
         if record.variant_id not in excluded_review_variant_ids
         and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
-        and _structural_record_matches(record, filters, include_regions, selected_samples, panel=panel_match)
+        and _structural_record_matches(
+            record, filters, include_regions, selected_samples, pedigree=pedigree, panel=panel_match
+        )
     ]
     if not filtered:
         # An overflowed read may hold a match beyond the window, even when none of the
@@ -4725,9 +4707,6 @@ async def _prioritized_structural_variants_page(
 
     affected_names, _unaffected = _family_affected_unaffected_sample_names(context)
     segregation_evaluated = bool(affected_names)
-    # The males, who keep a single copy of chrX and chrY outside the PARs: a CNV that
-    # leaves one of them one copy there removes none.
-    pedigree = _family_pedigree(context)
     patient_terms, term_labels = await _affected_present_hpo(session, context)
 
     # One phenotype-scoring pass over the union of every overlapped gene; each SV then
@@ -4771,7 +4750,7 @@ async def _prioritized_structural_variants_page(
             gene_count=len([symbol for symbol in record.gene_symbols if symbol]),
             control_af=_coerce_float(annotation_extra.get("control_af")),
             population_af=_coerce_float(annotation_extra.get("population_af")),
-            segregation_modes=_structural_segregation_modes(annotation_extra, context),
+            segregation_modes=structural_segregation_modes(record, pedigree, affected_names),
             segregation_evaluated=segregation_evaluated,
             phenotype_score=phenotype_value,
             gene_pli=gene_pli,
@@ -4893,7 +4872,8 @@ async def get_family_structural_variants_page(
         ranked.ranked_by = rank_by
         return ranked
     # The males, who keep one copy of chrX and chrY outside the PARs, for each row's copy
-    # change (``_structural_variant_out``).
+    # change, and each child's parents, for each row's inheritance (``_structural_variant_out``)
+    # and the inheritance filter.
     pedigree = _family_pedigree(context)
     if _can_use_structural_native_page(filters, track_mode=track_mode):
         total, summary = await _fetch_structural_variant_summary(context, filters)
@@ -4974,7 +4954,9 @@ async def get_family_structural_variants_page(
         for record in records
         if record.variant_id not in excluded_review_variant_ids
         and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
-        and _structural_record_matches(record, filters, include_regions, selected_samples, panel=panel_match)
+        and _structural_record_matches(
+            record, filters, include_regions, selected_samples, pedigree=pedigree, panel=panel_match
+        )
     ]
     summary = {}
     for record in filtered:

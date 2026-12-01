@@ -17,9 +17,10 @@ names.
 What is frozen is what the CNV classification actually reads. The criteria engine
 (``frontend/src/lib/cnvAcmg/evaluate.ts``, scored again by ``cnv_acmg_points``) suggests
 from the SV record alone: its type (loss or gain), the genes it overlaps and their count
-(sections 1 and 3), the gene constraint (pLI, criterion 2H) and the annotated inheritance
-(section 5). It reads no clinical-CNV, dosage-score or DGV reference data; the
-analyst scores those criteria by hand. So the snapshot holds:
+(sections 1 and 3), the gene constraint (pLI, criterion 2H) and its inheritance, read from
+the parents' calls (section 5, ``structural_variant_inheritance``). It reads no
+clinical-CNV, dosage-score or DGV reference data; the analyst scores those criteria by
+hand. So the snapshot holds:
 
 * ``evidence`` — those inputs, the event they describe (its source, locus and extent) and
   a hash of the SV's whole annotation record, which changes whenever any annotation of
@@ -46,20 +47,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.clickhouse import execute_clickhouse
 from .annotation_manifest_service import call_annotation_manifest
 from .clickhouse_variant_queries import (
+    _STRUCTURAL_CALL_COLUMNS,
     _collect_annotations,
     _decode_json_payload,
     _string_list,
-    _structural_info_text,
+    _structural_calls,
     _structural_pli,
     _structural_row_details,
     _structural_variant_where_clauses,
 )
 from .clickhouse_variant_ids import _structural_table_name
 from .clickhouse_variant_records import StructuralVariantRecord
+from .compound_het_phase import FamilyPedigree
 from .data_scope import normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .hash_chain import canonical_hash, canonical_json, jsonb_float
+from .structural_variant_inheritance import structural_inheritance_text
 from .vcf_fields import field_int
 
 # The evidence fields grouped under the name a drift reports when they change, in the
@@ -82,11 +86,12 @@ _REFERENCE_MODULES = ("assembly", "gene_loci")
 _STRUCTURAL_MODALITIES = ("sv", "pipeline")
 
 
-def structural_evidence(record: StructuralVariantRecord) -> dict[str, Any]:
+def structural_evidence(record: StructuralVariantRecord, pedigree: FamilyPedigree) -> dict[str, Any]:
     """The inputs a CNV classification of ``record`` reads, as the SV page serves them.
 
     Extracted with the same helpers the page uses (``_structural_variant_out``), so the
-    frozen values are the ones the classification dialog was given.
+    frozen values are the ones the classification dialog was given: the inheritance read
+    from the calls through the family's ``pedigree``.
     """
     gene_symbols = list(record.gene_symbols)
     return {
@@ -101,7 +106,7 @@ def structural_evidence(record: StructuralVariantRecord) -> dict[str, Any]:
         "gene_symbols": gene_symbols,
         "gene_count": len(gene_symbols),
         "pli": jsonb_float(_structural_pli(record)),
-        "inheritance": _structural_info_text(record, "Inheritance"),
+        "inheritance": structural_inheritance_text(record, pedigree),
         "annotation_hash": canonical_hash(record.annotations),
     }
 
@@ -131,10 +136,14 @@ def structural_evidence_versions(modules: Sequence[Any]) -> dict[str, str]:
 
 
 def build_structural_evidence_snapshot(
-    record: StructuralVariantRecord, versions: Mapping[str, str], *, captured_at: datetime
+    record: StructuralVariantRecord,
+    versions: Mapping[str, str],
+    *,
+    pedigree: FamilyPedigree,
+    captured_at: datetime,
 ) -> dict[str, Any]:
     """Freeze the evidence a CNV classification of ``record`` is saved with."""
-    evidence = structural_evidence(record)
+    evidence = structural_evidence(record, pedigree)
     return {
         "evidence": evidence,
         "evidence_hash": canonical_hash(evidence),
@@ -154,8 +163,8 @@ async def fetch_structural_variant_records(
     The storage key names the caller (``structural_variant_key``), so a caller has one
     row of an SV. The same scope as the page (``_structural_variant_where_clauses``: the
     family, its visible projects, an SV with a call in a visible sample) and the same
-    value parsing; without the calls, which the classification's evidence does not
-    include.
+    value parsing, the calls of the family's shown samples among them: their genotypes give
+    the SV its inheritance.
     """
     assembly_name = getattr(context, "assembly_name", None)
     if not assembly_name:
@@ -185,7 +194,8 @@ async def fetch_structural_variant_records(
             any(d.svLen) AS sv_len,
             any(d.filters) AS filters,
             any(d.annotationsJson) AS annotations_json,
-            any(e.gene_symbols) AS gene_symbols
+            any(e.gene_symbols) AS gene_symbols,
+            {_STRUCTURAL_CALL_COLUMNS}
         FROM {_structural_table_name(assembly_name, "entries")} AS e
         LEFT JOIN {details} AS d
           ON d.key = e.key
@@ -200,10 +210,10 @@ async def fetch_structural_variant_records(
         if "UNKNOWN_TABLE" in message or "doesn't exist" in message:
             return []  # no SV storage for this assembly yet: the SV is not in the data
         raise
-    return [_structural_record(row) for row in rows]
+    return [_structural_record(context, row) for row in rows]
 
 
-def _structural_record(row: Sequence[Any]) -> StructuralVariantRecord:
+def _structural_record(context: FamilyMetadataContext, row: Sequence[Any]) -> StructuralVariantRecord:
     (
         variant_key,
         stored_variant_id,
@@ -218,6 +228,7 @@ def _structural_record(row: Sequence[Any]) -> StructuralVariantRecord:
         filters_raw,
         annotations_json,
         gene_symbols,
+        *call_columns,
     ) = row
     return StructuralVariantRecord(
         variant_key=field_int(variant_key),
@@ -234,7 +245,7 @@ def _structural_record(row: Sequence[Any]) -> StructuralVariantRecord:
         filters=_string_list(filters_raw),
         gene_symbols=_string_list(gene_symbols),
         annotations=_collect_annotations(_decode_json_payload(annotations_json)),
-        calls=[],
+        calls=_structural_calls(context, call_columns),
     )
 
 
@@ -291,11 +302,12 @@ def _changed_groups(frozen: Mapping[str, Any], current: Mapping[str, Any]) -> li
 
 
 def diff_structural_evidence(
-    snapshot: Any, current_record: StructuralVariantRecord | None
+    snapshot: Any, current_record: StructuralVariantRecord | None, pedigree: FamilyPedigree
 ) -> dict[str, Any]:
     """Compare a frozen SV/CNV evidence snapshot with the SV as it is now:
     ``current_record`` is the row of the caller the evidence was frozen from
-    (``frozen_evidence_source``), or None when the family's data no longer holds it.
+    (``frozen_evidence_source``), or None when the family's data no longer holds it, and
+    ``pedigree`` the family's, which its inheritance is read through.
 
     ``status`` is ``current`` (unchanged), ``drifted`` (``changed`` names what moved),
     ``unknown`` (the frozen evidence cannot be read, or does not name the caller whose row
@@ -314,7 +326,7 @@ def diff_structural_evidence(
             "evidence_from": evidence_from,
             "evidence_to": None,
         }
-    current = structural_evidence(current_record)
+    current = structural_evidence(current_record, pedigree)
     # Every snapshot CoGA froze names its caller (``structural_evidence``); one that does
     # not cannot say which caller's row it is to be compared with.
     if evidence_from is None or not frozen_hash or frozen_evidence_source(snapshot) is None:

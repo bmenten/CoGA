@@ -37,7 +37,7 @@ from backend.app.routers import families_structural_variants as sv_router
 from backend.app.schemas import VariantPage
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.clickhouse_family_variants import VariantExport
-from backend.app.services.clickhouse_variant_queries import _structural_record_matches
+from backend.app.services.clickhouse_variant_queries import _family_pedigree, _structural_record_matches
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -121,6 +121,16 @@ def _family() -> FamilyMetadataContext:
         affected_sample_names=["PROBAND"],
         assembly_id="assembly-uuid",
         assembly_name="GRCh38",
+        relationship_rows=[
+            {
+                "relationship_type": "parent_child",
+                "sample_id_a": parent,
+                "sample_id_b": "PROBAND",
+                "role_a": parent.lower(),
+                "role_b": "child",
+            }
+            for parent in ("MOTHER", "FATHER")
+        ],
     )
 
 
@@ -238,7 +248,7 @@ _EVERY_FILTER: list[tuple[str, str]] = [
     ("remote_start", "3000000"),
     ("gene", "GENEA"),
     ("panel_id", "panel-1"),
-    ("inheritance", "AD"),
+    ("inheritance", "maternal"),
     ("phenotype", "cardiomyopathy"),
     ("hpo", "HP:0001638"),
     ("moi", "AD"),
@@ -274,7 +284,7 @@ _EVERY_FILTER_READ = StructuralVariantQueryFilters(
     remote_start=3000000,
     gene="GENEA",
     panel_id="panel-1",
-    inheritance="AD",
+    inheritance="maternal",
     phenotype="cardiomyopathy",
     hpo="HP:0001638",
     moi="AD",
@@ -385,7 +395,6 @@ _CALLSET = [
         sv_len=-5_000,
         genes=("GENEA",),
         info={
-            "Inheritance": "AD",
             "OMIM_phenotype": "cardiomyopathy",
             "HPO_terms": "HP:0001638",
             "OMIM_MOI": "AD",
@@ -402,7 +411,6 @@ _CALLSET = [
         sv_len=-400,
         genes=("GENEB",),
         info={
-            "Inheritance": "AR",
             "OMIM_phenotype": "epilepsy",
             "HPO_terms": "HP:0001250",
             "OMIM_MOI": "AR",
@@ -426,7 +434,12 @@ _CALLSET = [
         mate=("5", 3_000_000),
         calls=[_call("PROBAND", "0/1"), _call("FATHER", "0/1")],
     ),
-    _sv("sv-del-f", "1", 1_000, 6_000, "DEL", "needlr", sv_len=-5_000, calls=[_call("MOTHER", "0/1")]),
+    # Maternal: the proband's call and the mother's carry it.
+    _sv(
+        "sv-del-f", "1", 1_000, 6_000, "DEL", "needlr",
+        sv_len=-5_000,
+        calls=[_call("PROBAND", "0/1"), _call("MOTHER", "0/1")],
+    ),
     _sv("sv-inv-g", "1", 150_000, 250_000, "INV", "sniffles", sv_len=100_000, calls=[_call("FATHER", "0/1")]),
 ]
 # Each SV's review: its classification, its tags and its note.
@@ -455,7 +468,7 @@ _CASES: dict[str, list[tuple[str, str]]] = {
     "remote_start": [("remote_start", "1000000")],
     "gene": [("gene", "GENEA")],
     "panel_id": [("panel_id", "panel-1")],
-    "inheritance": [("inheritance", "AD")],
+    "inheritance": [("inheritance", "maternal")],
     "phenotype": [("phenotype", "cardiomyopathy")],
     "hpo": [("hpo", "HP:0001638")],
     "moi": [("moi", "AR")],
@@ -481,7 +494,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     gene's loci and the panel, and no cytobands or phenotypes."""
 
     async def fetch_rows(
-        _context: Any,
+        context: FamilyMetadataContext,
         filters: StructuralVariantQueryFilters,
         *,
         limit: int | None = None,
@@ -491,10 +504,11 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     ) -> list[StructuralVariantRecord]:
         # ClickHouse narrows by what its SQL reads: here by the search's own rule, and by the
         # other families that carry each SV.
+        pedigree = _family_pedigree(context)
         rows = [
             record
             for record in _CALLSET
-            if _structural_record_matches(record, filters, include_regions, [])
+            if _structural_record_matches(record, filters, include_regions, [], pedigree=pedigree)
             and (
                 filters.max_other_families is None
                 or _OTHER_FAMILIES.get(record.variant_id, 0) <= filters.max_other_families

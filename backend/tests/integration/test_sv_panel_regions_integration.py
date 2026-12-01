@@ -161,6 +161,7 @@ def test_the_sv_panel_join_keeps_what_each_region_or_gene_keeps() -> None:
         _StructuralPanelMatch,
     )
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, StructuralVariantRecord
+    from backend.app.services.compound_het_phase import FamilyPedigree
     from backend.app.services.data_scope import normalize_chromosome
     from backend.app.services.family_metadata_context import FamilyMetadataContext
     from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
@@ -240,7 +241,7 @@ def test_the_sv_panel_join_keeps_what_each_region_or_gene_keeps() -> None:
 
     def kept_by(rule: PanelFilterConstraints) -> set[int]:
         match = _StructuralPanelMatch(rule)
-        return {key for key, record in records.items() if _structural_record_matches(record, no_locus, [], [], panel=match)}
+        return {key for key, record in records.items() if _structural_record_matches(record, no_locus, [], [], pedigree=FamilyPedigree(), panel=match)}
 
     for name, answers in kept.items():
         assert answers["joined"] == answers["each region"], name

@@ -124,7 +124,8 @@ A structural variant (SV) or CNV has no annotation-set hash in ClickHouse. Its s
 (`services/structural_variant_evidence.py`) is taken on every save of a CNV scoring and holds:
 
 - what the CNV classifier reads: the SV's type, the genes it overlaps and their count, the pLI and
-  the annotated inheritance. The classifier reads no clinical-CNV, dosage-score or DGV data; the
+  its inheritance, read from the parents' calls (`services/structural_variant_inheritance.py`), so
+  the snapshot is read with the SV's calls and the family's pedigree. The classifier reads no clinical-CNV, dosage-score or DGV data; the
   analyst scores those criteria by hand;
 - the event (caller, chromosome, start, end, length, breakend partner), a hash of its whole
   annotation record, and the time;
