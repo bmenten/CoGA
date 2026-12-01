@@ -221,7 +221,10 @@ describe('GeneInfoPage', () => {
                 { label: 'Ensembl', href: 'https://www.ensembl.org/id/ENSG00000012048' },
                 { label: 'ClinGen', href: 'https://search.clinicalgenome.org/kb/genes/HGNC%3A1100' },
                 { label: 'gnomAD', href: 'https://gnomad.broadinstitute.org/gene/ENSG00000012048?dataset=gnomad_r4' },
-                { label: 'DECIPHER', href: 'https://www.deciphergenomics.org/gene/BRCA1' },
+                {
+                  label: 'DECIPHER',
+                  href: 'https://www.deciphergenomics.org/gene/BRCA1/overview/protein-genomic-info',
+                },
                 { label: 'OMIM', href: 'https://www.omim.org/entry/113705' },
                 { label: 'PubMed', href: 'https://pubmed.ncbi.nlm.nih.gov/?term=BRCA1' },
                 { label: 'ClinVar', href: 'https://www.ncbi.nlm.nih.gov/clinvar/?term=BRCA1%5Bgene%5D' },

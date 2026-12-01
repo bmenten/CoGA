@@ -238,7 +238,10 @@ def _build_external_links(
                 else f"https://search.thegencc.org/search?search={quote(symbol)}"
             ),
         ),
-        GeneExternalLinkOut(label="DECIPHER", href=f"https://www.deciphergenomics.org/gene/{quote(symbol)}"),
+        GeneExternalLinkOut(
+            label="DECIPHER",
+            href=f"https://www.deciphergenomics.org/gene/{quote(symbol)}/overview/protein-genomic-info",
+        ),
         GeneExternalLinkOut(label="GeneCards", href=f"https://www.genecards.org/cgi-bin/carddisp.pl?gene={quote(symbol)}"),
         GeneExternalLinkOut(
             label="Open Targets",
