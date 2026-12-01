@@ -213,6 +213,7 @@ const StructuralVariantFilterForm = ({
   const locationFilterCount = countNonEmpty(
     draftFilters.locus,
     draftFilters.panel_id,
+    draftFilters.exonic_only,
     draftFilters.gene,
     draftFilters.chr,
     draftFilters.start,
@@ -625,6 +626,16 @@ const StructuralVariantFilterForm = ({
                 onChange={handleDraftFieldChange}
               />
             </div>
+            <label className="analysis-checkbox variant-compact-checkbox">
+              <input
+                type="checkbox"
+                checked={draftFilters.exonic_only === 'true'}
+                onChange={(event) =>
+                  setDraftFilterValue('exonic_only', event.target.checked ? 'true' : '')
+                }
+              />
+              Over exons only: leave out SVs that lie only in introns or between genes
+            </label>
             {/* A location that is neither a gene nor a region is named, not searched. */}
             {draftLocationProblem ? (
               <div className="variant-workspace-feedback variant-workspace-feedback--error" role="alert">

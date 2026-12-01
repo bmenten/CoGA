@@ -68,11 +68,11 @@ const ZYGOSITY_TONE: Record<ReturnType<typeof genotypeZygosity>, GenotypeTone> =
   na: 'na',
 };
 
-// annotation_extra keys the card shows itself; "More annotations & detail" lists the rest, and
-// the population frequencies the Frequencies column sums up, each under its own name.
+// annotation_extra keys the card shows itself, or its Needlr annotation under "More annotations &
+// detail"; "Other annotations" there lists the rest (the control support among them), and the
+// population frequencies the Frequencies column sums up, each under its own name.
 const CARD_SHOWN_EXTRA_KEYS = new Set([
   'inheritance',
-  'control_support',
   'control_af',
   'population_af',
   'population_frequencies',
@@ -89,7 +89,7 @@ const CARD_SHOWN_EXTRA_KEYS = new Set([
 
 const annotationLabel = (key: string) => key.replace(/_/g, ' ');
 
-// How many of the caller's genes the Needlr column names; all of them are in its tooltip.
+// How many of the caller's genes the Needlr annotation names; all of them are in its tooltip.
 const NAMED_CALLER_GENES = 5;
 
 const callerGenes = (genes: string[]): React.ReactNode => {
@@ -163,8 +163,9 @@ interface StructuralVariantCardProps extends Omit<StructuralVariantCardsProps, '
  * One structural variant's card, built as a small variant's is (SmallVariantCard): headed by the
  * first of the genes it overlaps as the backend ranks them (sv_gene_ranking) and what it is, that
  * gene's diseases, inheritance and ClinGen dosage under the heading, and for an SV over several
- * genes what they are, then the variant, its genotypes, frequencies and gene annotation, the
- * review actions and links, and the further detail.
+ * genes what they are, then the variant, its genotypes and frequencies, the review actions and
+ * links, and the further detail: the gene's disease links, the caller's (Needlr) gene annotation
+ * and the other annotations, whose long lines would widen the card.
  */
 function StructuralVariantCard({
   variant,
@@ -235,9 +236,8 @@ function StructuralVariantCard({
   const visibleHpoTerms = hpoTerms.slice(0, 3);
   const moi = extra.omim_moi || extra.gencc_moi;
   // The gene annotation the SV's caller (Needlr) carries, which the Needlr filters read: only
-  // what it holds, as the small-variant card's In silico column, headed by the genes the caller
-  // lists, which it is about (and which the report and the CNV classification name), not by the
-  // gene the card is headed by.
+  // what it holds, headed by the genes the caller lists, which it is about (and which the report
+  // and the CNV classification name), not by the gene the card is headed by.
   const geneAnnotationCandidates: Array<AnnotationRow | null> = [
     variant.gene_symbols.length ? { label: 'Genes', value: callerGenes(variant.gene_symbols) } : null,
     typeof variant.gene_pli === 'number' ? { label: 'pLI', value: formatScore(variant.gene_pli, 3) } : null,
@@ -278,7 +278,8 @@ function StructuralVariantCard({
               {leadGene ?? (location?.location === 'intergenic' ? 'Intergenic SV' : 'SV')}
             </span>
           )}
-          {geneCount > 1 ? <span className="variant-card-chip variant-card-chip--strong">{geneCount} genes</span> : null}
+          {/* An SV over several genes is one to look at, in red as an exonic one is. */}
+          {geneCount > 1 ? <span className="variant-card-chip variant-card-chip--critical">{geneCount} genes</span> : null}
           {/* What the SV is belongs with the gene, as a small variant's consequence does. */}
           <span className="variant-card-chip variant-card-chip--impact">{variant.type}</span>
           {location ? <SvGeneLocationChip location={location} chip="variant-card-chip" /> : null}
@@ -426,34 +427,12 @@ function StructuralVariantCard({
                   <dd>{formatFrequency(extra.population_af)}</dd>
                 </div>
               </dl>
-              {extra.control_support ? (
-                <div className="variant-card-coga">
-                  <span className="variant-card-col-key">Control support</span>
-                  <span className="variant-card-coga-value">{extra.control_support}</span>
-                </div>
-              ) : null}
               {/* How many other families in CoGA carry the SV, as a small variant's CoGA cohort. */}
               <div className="variant-card-coga" title={SV_RECURRENCE_HINT}>
                 <span className="variant-card-col-key">In CoGA</span>
                 <span className="variant-card-coga-value">{formatSvRecurrence(variant.sv_recurrence)}</span>
               </div>
             </>
-          ),
-        },
-        {
-          key: 'needlr',
-          title: 'Needlr annotation',
-          content: geneAnnotationRows.length ? (
-            <dl className="variant-card-mini-dl">
-              {geneAnnotationRows.map((row) => (
-                <div key={row.label}>
-                  <dt>{row.label}</dt>
-                  <dd>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="variant-card-empty-note">No Needlr annotation imported.</p>
           ),
         },
       ]}
@@ -497,6 +476,21 @@ function StructuralVariantCard({
           <div className="variant-card-section variant-card-section--wide">
             <p className="variant-card-section-title">Gene&ndash;disease associations</p>
             <VariantGeneDiseases {...geneDiseaseState} />
+          </div>
+          <div className="variant-card-section variant-card-section--wide">
+            <p className="variant-card-section-title">Needlr annotation</p>
+            {geneAnnotationRows.length ? (
+              <dl className="variant-card-detail-list variant-card-detail-list--wide">
+                {geneAnnotationRows.map((row) => (
+                  <div key={row.label} className="variant-card-detail-row">
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="variant-card-empty-note">No Needlr annotation imported.</p>
+            )}
           </div>
           <div className="variant-card-section variant-card-section--wide">
             <p className="variant-card-section-title">Other annotations</p>

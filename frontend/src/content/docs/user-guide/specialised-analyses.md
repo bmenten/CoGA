@@ -53,7 +53,14 @@ The table lists the genes in the order they are ranked
 ([Interpretation and review](#interpretation-and-review)), each with its exons (*exons 4–6 of 12*) or
 the intron the SV lies in; the card also names each gene's transcript. **Download CSV** has a *Gene
 location* and an *Exons or introns* column. On an assembly without transcripts the column stays empty: no SV is then
-called intergenic.
+called intergenic. An *Exonic* location is red, on the table and on the card, as is a card's count of
+genes for an SV over several.
+
+**Over exons only**, under **Locations**, leaves out the SVs that lie only in an intron or between
+genes, by the same location: an SV over an exon of any of its genes stays, and a breakend when either
+of its breakpoints lies in an exon. On an assembly without transcripts it leaves no SV out. The table's
+**Phenotype** column (Needlr's OMIM or GenCC phenotype and its HPO terms) is off when the page opens, as
+its long lines widen the table; tick it under *Columns* to show it.
 
 The classification under **Review** keeps an SV by the class its review shows, as on the small-variant
 page. A class word typed as the classification (*VUS*) gives its class; otherwise the review's class tag

@@ -97,6 +97,14 @@ const renderCards = (
 
 const theCard = (container: HTMLElement) => container.querySelector('article') as HTMLElement;
 
+// A section of the card's "More annotations & detail", which it opens, by its title.
+const detailSection = async (card: HTMLElement, title: string) => {
+  await userEvent.click(within(card).getByText('More annotations & detail'));
+  return within(card).getByText(title, { selector: '.variant-card-section-title' }).closest(
+    '.variant-card-section',
+  ) as HTMLElement;
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   mockDiseaseLinks();
@@ -128,7 +136,7 @@ describe('StructuralVariantCards frequencies', () => {
     expect(screen.getByText('Frequencies')).toBeInTheDocument();
   });
 
-  it('sums up the control and population frequencies; each population’s is in the detail', async () => {
+  it('sums up the control and population frequencies; each population’s and the control support are in the detail', async () => {
     const { container } = renderCards({
       variants: [
         {
@@ -150,13 +158,15 @@ describe('StructuralVariantCards frequencies', () => {
       'Control',
       'Population',
     ]);
-    expect(frequencies).toHaveTextContent('Control support3/120');
+    // The control support, often a long line, is read in the detail.
+    expect(frequencies).not.toHaveTextContent('3/120');
 
-    await userEvent.click(within(card).getByText('More annotations & detail'));
-    const rows = Array.from(card.querySelectorAll('.variant-card-detail-row')).map((row) => row.textContent);
+    const other = await detailSection(card, 'Other annotations');
+    const rows = Array.from(other.querySelectorAll('.variant-card-detail-row')).map((row) => row.textContent);
     expect(rows).toEqual([
       'Allele Freq ALL0.0100',
       'Allele Freq EUR0.0200',
+      'control support3/120',
       'genotype countshom ref 118 · het 2',
       'query idQ17',
     ]);
@@ -173,7 +183,7 @@ describe('StructuralVariantCards in CoGA', () => {
 });
 
 describe('StructuralVariantCards Needlr annotation', () => {
-  it('shows only what the annotation holds, the HPO terms carrying the SV page back', () => {
+  it('shows only what the annotation holds, in the detail, the HPO terms carrying the SV page back', async () => {
     const { container } = renderCards(
       {
         variants: [
@@ -186,7 +196,12 @@ describe('StructuralVariantCards Needlr annotation', () => {
       },
       ['/families/F1/structural-variants?project_id=P1&type=DEL'],
     );
-    const column = within(theCard(container)).getByText('Needlr annotation').closest('section') as HTMLElement;
+    const card = theCard(container);
+    // Not a column of the card: its long lines are read in the detail.
+    expect(Array.from(card.querySelectorAll('.variant-card-col-title')).map((title) => title.textContent)).toEqual([
+      'Frequencies',
+    ]);
+    const column = await detailSection(card, 'Needlr annotation');
     // Headed by the genes the caller lists, which its facts are about.
     expect(Array.from(column.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([
       'Genes',
@@ -203,9 +218,9 @@ describe('StructuralVariantCards Needlr annotation', () => {
     expect(params.get('from')).toBe('/families/F1/structural-variants?project_id=P1&type=DEL');
   });
 
-  it('says so when the annotation holds none', () => {
+  it('says so when the annotation holds none', async () => {
     const { container } = renderCards({ variants: [{ ...variant, gene_symbols: [] }] });
-    const column = within(theCard(container)).getByText('Needlr annotation').closest('section') as HTMLElement;
+    const column = await detailSection(theCard(container), 'Needlr annotation');
     expect(column).toHaveTextContent('No Needlr annotation imported.');
   });
 });
@@ -227,7 +242,7 @@ describe('StructuralVariantCards per caller', () => {
 
 // An SV card is built as a small variant's is: the caret and the gene with what the variant is
 // in its heading, the gene's diseases and its inheritance and dosage under it, the variant column
-// (unheaded) then genotypes, frequencies and the fourth column, the links in one order. An SV over
+// (unheaded) then genotypes and frequencies, the links in one order. An SV over
 // several genes is headed by the first of the genes it overlaps as the backend ranks them, not by
 // the first its annotation lists.
 describe('StructuralVariantCards anatomy', () => {
@@ -296,8 +311,10 @@ describe('StructuralVariantCards anatomy', () => {
       'href',
       '/genes?gene=ITGB6&family_id=F1&project_id=P1',
     );
-    // How many genes the SV overlaps, plainly.
+    // How many genes the SV overlaps, plainly, and in red, as its exons.
     expect(heading).toHaveTextContent('ITGB62 genesDELExonic · 3 exons in 2 genes394 bpde novo');
+    expect(within(heading).getByText('2 genes')).toHaveClass('variant-card-chip--critical');
+    expect(within(heading).getByText('Exonic · 3 exons in 2 genes')).toHaveClass('variant-card-chip--critical');
 
     // The first gene's diseases, inheritance and ClinGen dosage, from the page's one lookup, which
     // asks for each card's first gene only.
@@ -320,11 +337,7 @@ describe('StructuralVariantCards anatomy', () => {
     expect(Array.from(card.querySelectorAll('.variant-card-col-title')).map((title) => title.textContent)).toEqual([
       'Genotypes',
       'Frequencies',
-      'Needlr annotation',
     ]);
-    // The Needlr column names the genes its caller lists, which its facts are about: RBMS1 first,
-    // though the card is headed by ITGB6.
-    expect(columns[3]).toHaveTextContent('GenesRBMS1, ITGB6');
     const line = card.querySelector('.variant-card-gtline') as HTMLElement;
     expect(line).toHaveClass('variant-card-gtline--warn', 'is-proband');
     expect(line).toHaveTextContent('♀PROBANDprobandHet4012PASS');
@@ -418,12 +431,15 @@ describe('StructuralVariantCards anatomy', () => {
     expect(within(theCard(container)).queryByText('Reported as')).not.toBeInTheDocument();
   });
 
-  it('lists the first gene’s every disease link and the other annotations in its detail', async () => {
+  it('lists the first gene’s every disease link, the Needlr annotation and the other annotations in its detail', async () => {
     const { container } = renderCards({ variants: [twoGenes] });
     const card = theCard(container);
-    await userEvent.click(within(card).getByText('More annotations & detail'));
+    const needlr = await detailSection(card, 'Needlr annotation');
     const titles = Array.from(card.querySelectorAll('.variant-card-section-title')).map((title) => title.textContent);
-    expect(titles).toEqual(['Gene–disease associations', 'Other annotations']);
+    expect(titles).toEqual(['Gene–disease associations', 'Needlr annotation', 'Other annotations']);
+    // The Needlr annotation names the genes its caller lists, which its facts are about: RBMS1
+    // first, though the card is headed by ITGB6.
+    expect(needlr).toHaveTextContent('GenesRBMS1, ITGB6');
   });
 
   it('heads an SV in no gene as intergenic, without gene lines or gene links', () => {
@@ -570,7 +586,7 @@ describe('StructuralVariantCards gene location', () => {
       ]),
     });
 
-    expect(within(heading).getByText('Exonic · 2 exons')).toHaveClass('variant-card-chip--warning');
+    expect(within(heading).getByText('Exonic · 2 exons')).toHaveClass('variant-card-chip--critical');
     expect(overlap).toHaveTextContent('ITGB6 exons 4–5 of 16 · TXI (MANE Select)');
     expect(overlap).toHaveTextContent('RBMS1 intron 1 of 12 · TXR');
   });

@@ -166,6 +166,13 @@ def gene_location(loci: Sequence[Locus], transcripts: Sequence[Transcript]) -> S
     return SvGeneLocation(location="intergenic")
 
 
+def kept_over_exons(location: SvGeneLocation | None) -> bool:
+    """Whether the SV search's exon filter (``exonic_only``) keeps an SV at ``location``: one over
+    an exon, and one without a location (an assembly without transcripts), which no transcript
+    places outside the exons."""
+    return location is None or location.location == "exonic"
+
+
 # Each locus's genes, one transcript per gene by the order the module states. A transcript
 # overlaps [start, end] when it starts no later than the end and ends no earlier than the
 # start; as no transcript is longer than the assembly's longest, it starts no earlier than

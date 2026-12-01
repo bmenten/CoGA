@@ -6,9 +6,9 @@ import type { StructuralVariant } from './structuralVariantSearch';
 // assembly holds no transcripts, which says nothing about the genes.
 export type SvGeneLocation = SvGeneLocationOut;
 
-// An SV over exons is the one to look at; one in an intron or between genes is quieter.
-const TONE: Record<SvGeneLocation['location'], 'warning' | 'strong' | 'neutral'> = {
-  exonic: 'warning',
+// An SV over exons is the one to look at, in red; one in an intron or between genes is quieter.
+const TONE: Record<SvGeneLocation['location'], 'critical' | 'strong' | 'neutral'> = {
+  exonic: 'critical',
   intronic: 'strong',
   intergenic: 'neutral',
 };

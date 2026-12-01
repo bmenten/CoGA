@@ -4191,6 +4191,8 @@ def _can_use_structural_native_page(
             filters.remote_start is not None,
             filters.gene,
             filters.panel_id,
+            # The gene location is read from Postgres's transcripts, after the SQL.
+            filters.exonic_only,
             filters.inheritance,
             filters.phenotype,
             filters.hpo,

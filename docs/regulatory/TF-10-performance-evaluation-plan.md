@@ -278,7 +278,8 @@ pull request updates this list only when it adds clinical behaviour that no area
     exons numbered along the gene's transcript (its MANE Select, else its Ensembl canonical one,
     else the one with the most exons), intronic with its intron, or intergenic; protein-coding
     genes only; a breakend at its two breakpoints; no location on an assembly without
-    transcripts.
+    transcripts. The exon filter leaves out the intronic and intergenic SVs by that location,
+    never an SV without one.
   - The genes an SV overlaps, ranked for reading (owner's decisions of 1 December 2026): genes
     whose exons it overlaps before genes it lies in an intron of, then ClinGen's
     triplosensitivity score for a gene a gain spans whole and its haploinsufficiency score

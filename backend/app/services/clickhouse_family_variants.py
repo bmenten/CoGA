@@ -60,7 +60,7 @@ from .monarch_phenotype_score import score_genes_for_hpo
 from .structural_variant_inheritance import structural_segregation_modes
 from .sv_cohort_recurrence import structural_recurrence_counts
 from .sv_copy_change import copy_change
-from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
+from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations, kept_over_exons
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .sv_gene_index_service import (
     get_sv_hit_genes,
@@ -4608,6 +4608,99 @@ async def export_family_structural_variants(
     return VariantExport(rows=rows[:limit], truncated_reason=_export_truncation(page, rows, limit), limit=limit)
 
 
+@dataclass(frozen=True, slots=True)
+class _StructuralCandidates:
+    """The SVs a search the SQL cannot answer alone keeps (``records``), of a candidate read capped
+    at ``_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP``, and whether that read held more
+    (``overflowed``), when a match may lie beyond it."""
+
+    records: list[StructuralVariantRecord]
+    overflowed: bool
+
+
+async def _structural_candidates(
+    session: AsyncSession,
+    *,
+    context: FamilyMetadataContext,
+    filters: StructuralVariantQueryFilters,
+    selected_samples: Sequence[str],
+    pedigree: FamilyPedigree,
+    track_mode: bool = False,
+) -> _StructuralCandidates | None:
+    """The family's SVs ``filters`` keeps, for the ranked and the unranked search alike; None
+    when none can: an empty gene panel, a gene without a locus, a review selection no review
+    meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
+
+    The read is narrowed in SQL by the gene's and the panel's regions and by the review selection,
+    and capped only after them: capping first would decide which rows a filter may see, so a
+    gene-filtered search would return nothing whenever that gene's SV fell outside the first rows,
+    which reads as "no such SV" rather than "only part of the callset was read". The report's
+    list of reported SVs is such a review search. The other filters run in Python over the read,
+    and the exon filter last, on the gene locations Postgres gives the SVs left
+    (``sv_gene_location``)."""
+    panel = await _structural_search_panel(session, filters, context)
+    if panel is not None and not panel.genes and not panel.regions:
+        return None
+    include_regions: list[Region] = []
+    if filters.gene:
+        include_regions = await _fetch_gene_regions(
+            session, gene_query=filters.gene, assembly_id=context.assembly_id
+        )
+        if not include_regions:
+            return None
+    review_variant_ids = await list_matching_structural_variant_review_ids(
+        session,
+        family_uuid=context.family_uuid,
+        scope=context.scope,
+        classifications=filters.review_classifications,
+        tags=filters.review_tags,
+        has_notes=filters.has_notes,
+    )
+    include_review_filter_active = bool(
+        filters.review_classifications or filters.review_tags or filters.has_notes
+    )
+    if include_review_filter_active and not review_variant_ids:
+        return None
+    excluded_review_variant_ids = (
+        await list_matching_structural_variant_review_ids(
+            session,
+            family_uuid=context.family_uuid,
+            scope=context.scope,
+            tags=filters.exclude_review_tags,
+        )
+        if filters.exclude_review_tags
+        else set()
+    )
+    records = await _fetch_structural_variant_rows(
+        context,
+        filters,
+        limit=_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP + 1,
+        track_mode=track_mode,
+        include_regions=include_regions,
+        include_variant_ids=review_variant_ids if include_review_filter_active else None,
+        exclude_variant_ids=excluded_review_variant_ids,
+        # A track draws one sample: the cap should count that sample's SVs.
+        call_sample_names=selected_samples if track_mode and filters.selected_samples else (),
+        panel=panel,
+    )
+    panel_match = _StructuralPanelMatch(panel) if panel is not None else None
+    kept = [
+        record
+        for record in records[:_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP]
+        if record.variant_id not in excluded_review_variant_ids
+        and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
+        and _structural_record_matches(
+            record, filters, include_regions, selected_samples, pedigree=pedigree, panel=panel_match
+        )
+    ]
+    if filters.exonic_only:
+        locations = await fetch_sv_gene_locations(session, assembly_id=context.assembly_id, records=kept)
+        kept = [record for record in kept if kept_over_exons(locations.get(record.variant_id))]
+    return _StructuralCandidates(
+        records=kept, overflowed=len(records) > _SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP
+    )
+
+
 async def _prioritized_structural_variants_page(
     session: AsyncSession,
     *,
@@ -4625,74 +4718,17 @@ async def _prioritized_structural_variants_page(
     the best overlapped-gene HPO phenotype match, sort by the combined score or, for
     ``rank_by`` the variant score, by the variant score, then paginate.
     """
-    panel = await _structural_search_panel(session, filters, context)
-    if panel is not None and not panel.genes and not panel.regions:
-        return VariantPage(total=0, variants=[], summary={})
-    panel_match = _StructuralPanelMatch(panel) if panel is not None else None
     # The males, who keep a single copy of chrX and chrY outside the PARs (a CNV that leaves
     # one of them one copy there removes none), and each child's parents, whose calls give an
     # SV its inheritance (the filter's, and the ranking's segregation).
     pedigree = _family_pedigree(context)
-    include_regions: list[Region] = []
-    if filters.gene:
-        gene_regions = await _fetch_gene_regions(
-            session, gene_query=filters.gene, assembly_id=context.assembly_id
-        )
-        if not gene_regions:
-            return VariantPage(total=0, variants=[], summary={})
-        include_regions.extend(gene_regions)
-
-    review_variant_ids = await list_matching_structural_variant_review_ids(
-        session,
-        family_uuid=context.family_uuid,
-        scope=context.scope,
-        classifications=filters.review_classifications,
-        tags=filters.review_tags,
-        has_notes=filters.has_notes,
+    # A candidate window the size the unranked page reads, as it reads it.
+    candidates = await _structural_candidates(
+        session, context=context, filters=filters, selected_samples=selected_samples, pedigree=pedigree
     )
-    include_review_filter_active = bool(
-        filters.review_classifications or filters.review_tags or filters.has_notes
-    )
-    if include_review_filter_active and not review_variant_ids:
+    if candidates is None:
         return VariantPage(total=0, variants=[], summary={})
-    excluded_review_variant_ids = (
-        await list_matching_structural_variant_review_ids(
-            session,
-            family_uuid=context.family_uuid,
-            scope=context.scope,
-            tags=filters.exclude_review_tags,
-        )
-        if filters.exclude_review_tags
-        else set()
-    )
-
-    # Read a candidate window the size the unranked page already uses, with the gene and
-    # panel regions pushed into SQL, and only cap once the filters have run. Capping the
-    # fetch first would decide which rows the filter may see: a gene-filtered search would
-    # return nothing whenever that gene's SV fell outside the first 5,000 rows, which reads
-    # as "no such SV" rather than "only part of the callset was read".
-    records = await _fetch_structural_variant_rows(
-        context,
-        filters,
-        limit=_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP + 1,
-        include_regions=include_regions,
-        # The review selection narrows the read in SQL too, for the same reason.
-        include_variant_ids=review_variant_ids if include_review_filter_active else None,
-        exclude_variant_ids=excluded_review_variant_ids,
-        panel=panel,
-    )
-    fetch_overflowed = len(records) > _SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP
-    if fetch_overflowed:
-        records = records[:_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP]
-    filtered = [
-        record
-        for record in records
-        if record.variant_id not in excluded_review_variant_ids
-        and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
-        and _structural_record_matches(
-            record, filters, include_regions, selected_samples, pedigree=pedigree, panel=panel_match
-        )
-    ]
+    filtered, fetch_overflowed = candidates.records, candidates.overflowed
     if not filtered:
         # An overflowed read may hold a match beyond the window, even when none of the
         # window survived the filters: flag the empty ranking as truncated.
@@ -4905,70 +4941,17 @@ async def get_family_structural_variants_page(
         )
         return VariantPage(total=total, variants=variants, summary=summary)
 
-    panel = await _structural_search_panel(session, filters, context)
-    if panel is not None and not panel.genes and not panel.regions:
-        return VariantPage(total=0, variants=[], summary={})
-    panel_match = _StructuralPanelMatch(panel) if panel is not None else None
-    include_regions: list[Region] = []
-    if filters.gene:
-        gene_regions = await _fetch_gene_regions(
-            session,
-            gene_query=filters.gene,
-            assembly_id=context.assembly_id,
-        )
-        if not gene_regions:
-            return VariantPage(total=0, variants=[], summary={})
-        include_regions.extend(gene_regions)
-    review_variant_ids = await list_matching_structural_variant_review_ids(
+    candidates = await _structural_candidates(
         session,
-        family_uuid=context.family_uuid,
-        scope=context.scope,
-        classifications=filters.review_classifications,
-        tags=filters.review_tags,
-        has_notes=filters.has_notes,
-    )
-    include_review_filter_active = bool(
-        filters.review_classifications or filters.review_tags or filters.has_notes
-    )
-    if include_review_filter_active and not review_variant_ids:
-        return VariantPage(total=0, variants=[], summary={})
-    excluded_review_variant_ids = (
-        await list_matching_structural_variant_review_ids(
-            session,
-            family_uuid=context.family_uuid,
-            scope=context.scope,
-            tags=filters.exclude_review_tags,
-        )
-        if filters.exclude_review_tags
-        else set()
-    )
-    records = await _fetch_structural_variant_rows(
-        context,
-        filters,
-        limit=_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP + 1,
+        context=context,
+        filters=filters,
+        selected_samples=selected_samples,
+        pedigree=pedigree,
         track_mode=track_mode,
-        # Same reason as the ranked path: narrowing in SQL means the row cap cannot
-        # decide which rows the gene/panel or review filter sees. The report's list of
-        # reported SVs is such a review search.
-        include_regions=include_regions,
-        include_variant_ids=review_variant_ids if include_review_filter_active else None,
-        exclude_variant_ids=excluded_review_variant_ids,
-        # A track draws one sample: the cap should count that sample's SVs.
-        call_sample_names=selected_samples if track_mode and filters.selected_samples else (),
-        panel=panel,
     )
-    total_is_estimated = len(records) > _SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP
-    if total_is_estimated:
-        records = records[:_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP]
-    filtered = [
-        record
-        for record in records
-        if record.variant_id not in excluded_review_variant_ids
-        and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
-        and _structural_record_matches(
-            record, filters, include_regions, selected_samples, pedigree=pedigree, panel=panel_match
-        )
-    ]
+    if candidates is None:
+        return VariantPage(total=0, variants=[], summary={})
+    filtered, total_is_estimated = candidates.records, candidates.overflowed
     summary = {}
     for record in filtered:
         summary.setdefault(record.sv_type or "", {})

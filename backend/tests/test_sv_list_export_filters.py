@@ -47,6 +47,8 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.structural_variant_review_pg import list_matching_structural_variant_review_ids
+from backend.app.schemas.variants import SvGeneLocationKind
+from backend.app.services.sv_gene_location import SvGeneLocation
 
 _LIST_ROUTE = "/{family_id}/structural-variants"
 _EXPORT_ROUTE = "/{family_id}/structural-variants/export"
@@ -76,6 +78,7 @@ _FILTERS = {
     "remote_start": "integer",
     "gene": "string",
     "panel_id": "string",
+    "exonic_only": "boolean",
     "inheritance": "string",
     "phenotype": "string",
     "hpo": "string",
@@ -221,6 +224,7 @@ def test_both_routes_take_the_same_filters_under_their_names_types_and_defaults(
         assert _json_type(listed[name]["schema"]) == kind, name
         assert listed[name]["required"] is False, name
     assert listed["has_notes"]["schema"]["default"] is False
+    assert listed["exonic_only"]["schema"]["default"] is False
     assert listed["prioritize"]["schema"]["default"] is False
     # The ranking's order: by the combined score unless the variant score is asked for.
     assert listed["rank_by"]["schema"]["enum"] == ["combined_score", "variant_score"]
@@ -248,6 +252,7 @@ _EVERY_FILTER: list[tuple[str, str]] = [
     ("remote_start", "3000000"),
     ("gene", "GENEA"),
     ("panel_id", "panel-1"),
+    ("exonic_only", "true"),
     ("inheritance", "maternal"),
     ("phenotype", "cardiomyopathy"),
     ("hpo", "HP:0001638"),
@@ -284,6 +289,7 @@ _EVERY_FILTER_READ = StructuralVariantQueryFilters(
     remote_start=3000000,
     gene="GENEA",
     panel_id="panel-1",
+    exonic_only=True,
     inheritance="maternal",
     phenotype="cardiomyopathy",
     hpo="HP:0001638",
@@ -451,6 +457,12 @@ _REVIEWS: dict[str, tuple[str, tuple[str, ...], str]] = {
 _GENE_REGIONS = {"GENEA": [Region("1", 9_000, 35_000)]}
 # How many other families carry each SV, which the in-house recurrence filter reads (none: 0).
 _OTHER_FAMILIES = {"sv-del-a": 4, "sv-dup-c": 2, "sv-bnd-e": 1}
+# Where each SV lies against the assembly's transcripts, which the exon filter reads (none: intergenic).
+_GENE_LOCATIONS: dict[str, SvGeneLocationKind] = {
+    "sv-del-a": "exonic",
+    "sv-del-b": "intronic",
+    "sv-dup-c": "exonic",
+}
 _PANELS = {"panel-1": PanelFilterConstraints(genes=("GENEB",), regions=(Region("1", 19_000, 21_000),))}
 
 # One case per filter: the SV page's query for it.
@@ -468,6 +480,7 @@ _CASES: dict[str, list[tuple[str, str]]] = {
     "remote_start": [("remote_start", "1000000")],
     "gene": [("gene", "GENEA")],
     "panel_id": [("panel_id", "panel-1")],
+    "exonic_only": [("exonic_only", "true")],
     "inheritance": [("inheritance", "maternal")],
     "phenotype": [("phenotype", "cardiomyopathy")],
     "hpo": [("hpo", "HP:0001638")],
@@ -562,6 +575,14 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     async def nothing(*_args: Any, **_kwargs: Any) -> dict:
         return {}
 
+    async def gene_locations(
+        _session: Any, *, assembly_id: Any, records: list[StructuralVariantRecord]
+    ) -> dict[str, SvGeneLocation]:
+        return {
+            record.variant_id: SvGeneLocation(location=_GENE_LOCATIONS.get(record.variant_id, "intergenic"))
+            for record in records
+        }
+
     async def no_phenotypes(*_args: Any, **_kwargs: Any) -> tuple[list[str], dict[str, str]]:
         return [], {}
 
@@ -572,7 +593,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     monkeypatch.setattr(_M + "_fetch_panel_constraints", panel)
     monkeypatch.setattr(_M + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(_M + "_fetch_structural_cytoband_map", nothing)
-    monkeypatch.setattr(_M + "fetch_sv_gene_locations", nothing)
+    monkeypatch.setattr(_M + "fetch_sv_gene_locations", gene_locations)
     monkeypatch.setattr(_M + "_fetch_structural_recurrence_map", nothing)
     monkeypatch.setattr(_M + "_affected_present_hpo", no_phenotypes)
 
@@ -701,3 +722,14 @@ def test_an_unreadable_filter_value_is_refused_before_the_family_is_looked_up(
     assert signed_in["lookups"] == []
     if value == _UNREADABLE_QUAL:
         assert response.json() == {"detail": "Sample filter for MOTHER: QUAL 'abc' is not a number."}
+
+
+def test_the_ranked_list_keeps_only_the_svs_over_an_exon(search) -> None:
+    # The ranking reads the exon filter as the unranked list does, before it ranks.
+    shown, exported = search([("prioritize", "true"), ("exonic_only", "true")])
+
+    assert exported == shown
+    assert sorted(shown) == [
+        ("1", 10_000, 15_000, "DEL", "sniffles"),
+        ("1", 30_000, 34_000, "DUP", "sniffles"),
+    ]

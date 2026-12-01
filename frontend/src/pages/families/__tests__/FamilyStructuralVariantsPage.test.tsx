@@ -190,6 +190,17 @@ describe('FamilyStructuralVariantsPage', () => {
     expect(await screen.findByRole('columnheader', { name: /^Source/ })).toBeInTheDocument();
   });
 
+  it('leaves the Phenotype column out by default, as its long lines widen the table, and adds it on request', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText(factText(/Showing 1/))).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('tab', { name: 'Table' }));
+    expect(await screen.findByRole('columnheader', { name: /^Source/ })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /^Phenotype/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Phenotype' }));
+    expect(screen.getByRole('columnheader', { name: /^Phenotype/ })).toBeInTheDocument();
+  });
+
   it('opens the genome workspaces in a new tab so the filtered list is not re-run on every look', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText(factText(/Showing 1/))).toBeInTheDocument());
@@ -415,6 +426,19 @@ describe('FamilyStructuralVariantsPage', () => {
       .map(([url]) => String(url))
       .filter((url) => url.includes('region_flag='));
     expect(searched.every((url) => !url.includes('Segdup'))).toBe(true);
+  });
+
+  it('searches only the SVs over an exon when that location filter is ticked', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText(factText(/Showing 1/))).toBeInTheDocument());
+    fireEvent.click(screen.getByLabelText(/^Over exons only/));
+    fireEvent.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    const get = api.get as unknown as Mock;
+    await waitFor(() =>
+      expect(get.mock.calls.some(([url]) => String(url).includes('exonic_only=true'))).toBe(true),
+    );
+    expect(screen.getByRole('button', { name: /Over exons only/ })).toBeInTheDocument();
   });
 
   // A search that read only part of the callset says so above the table.

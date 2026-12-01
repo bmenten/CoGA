@@ -73,6 +73,8 @@ class StructuralVariantQueryFilters:
     remote_start: int | None = None
     gene: str | None = None
     panel_id: str | None = None
+    # Only the SVs over an exon of a protein-coding gene (``sv_gene_location.kept_over_exons``).
+    exonic_only: bool = False
     # The SV's inheritance in a child, read from the parents' calls (structural_variant_inheritance).
     inheritance: StructuralInheritance | None = None
     phenotype: str | None = None
