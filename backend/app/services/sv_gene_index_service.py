@@ -43,11 +43,12 @@ from .compound_het_phase import (
 from .genotypes import HET, HOM_ALT, HOM_REF, classify_genotype, genotype_has_alt
 from .sv_copy_change import COPY_LOSS, copy_change, sv_kind
 
-# How far apart two SV calls of one type may lie and still be read as one SV, when a
+# How far apart two SV calls of one type may lie and still be read as one SV: when a
 # relative's own call stands in for an SV whose record holds no call for them
-# (``_sv_carriage``): a caller run on each sample apart places the same SV's breakpoints a
-# little differently in each. 1 kb is a distance commonly used to merge SV calls across
-# samples.
+# (``_sv_carriage``), and for the breakpoints of an insertion or breakend another family
+# carries (``sv_cohort_recurrence``). A caller run on each sample apart places the same SV's
+# breakpoints a little differently in each. 1 kb is a distance commonly used to merge SV
+# calls across samples.
 SAME_SV_MAX_DISTANCE = 1_000
 
 

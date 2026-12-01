@@ -138,7 +138,7 @@ describe('FamilyStructuralVariantsPage', () => {
     // how many there are while collapsed.
     const toggle = screen.getByRole('button', { name: /Advanced filters/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveTextContent(/\(6 categories(, \d+ with filters set)?\)/);
+    expect(toggle).toHaveTextContent(/\(7 categories(, \d+ with filters set)?\)/);
     const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement;
     expect(panel).not.toBeVisible();
     expect(screen.queryByRole('button', { name: 'Expand all' })).not.toBeInTheDocument();
@@ -147,7 +147,7 @@ describe('FamilyStructuralVariantsPage', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(panel).toBeVisible();
     const rows = Array.from(panel.querySelectorAll('details'));
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     expect(rows.every((row) => !row.open)).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(rows.every((row) => row.open)).toBe(true);

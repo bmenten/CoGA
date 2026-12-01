@@ -72,6 +72,8 @@ _COLUMNS = [
     "Population AF",
     "pLI",
     "Region flags",
+    "Other families (CoGA)",
+    "Other samples (CoGA)",
     "Classification",
     "Classification text",
     "Tags",

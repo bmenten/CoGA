@@ -3,7 +3,7 @@
 * **The SV search** (``clickhouse_family_variants``: the SV list, ranked or not, its CSV export,
   the genome track). ``stored_sv_row`` is a record as ClickHouse returns it to the candidate
   read (``_fetch_structural_variant_rows``), ``serve_stored_sv_rows`` a ClickHouse holding some
-  records, ``stub_sv_postgres_lookups`` a Postgres without reviews, cytobands or phenotypes, and
+  records and no other family's, ``stub_sv_postgres_lookups`` a Postgres without reviews, cytobands or phenotypes, and
   ``forbid_sv_native_page`` keeps the callset's native page from answering a search whose
   filters its SQL does not apply. ``kept_by_record_filter`` runs the record filter
   (``_structural_record_matches``) alone.
@@ -128,6 +128,10 @@ def serve_stored_sv_rows(
 
     async def execute(query: str, params: dict[str, Any]) -> list[tuple[Any, ...]]:
         sent.append((query, dict(params)))
+        # It holds this family's SVs alone: no other family carries one
+        # (``sv_cohort_recurrence``).
+        if "other_families" in query:
+            return []
         return rows
 
     monkeypatch.setattr(SV_SEARCH + "_execute_clickhouse", execute)

@@ -25,7 +25,7 @@ const family = {
 } as never;
 
 describe('useStructuralVariantSearchState default (fresh open)', () => {
-  it('defaults to the Mendeliome SV view: panel + AF < 1% + affected carriers', async () => {
+  it('defaults to the Mendeliome SV view: panel + AF < 1% + at most 3 other families + affected carriers', async () => {
     const { result } = renderHook(() =>
       useStructuralVariantSearchState({
         family,
@@ -37,6 +37,7 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
     );
     await waitFor(() => expect(result.current.filters.panel_id).toBe('mendel-1'));
     expect(result.current.filters.max_population_af).toBe('0.01');
+    expect(result.current.filters.max_other_families).toBe('3');
     // Affected individual is required to carry the SV (het/hom, not reference-only).
     const probandGt = result.current.sampleFilters.PROBAND?.gt ?? [];
     expect(probandGt.length).toBeGreaterThan(0);
@@ -73,6 +74,28 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
     rerender({ loaded: true, id: 'mendel-1' });
     await waitFor(() => expect(result.current.filters.panel_id).toBe('mendel-1'));
   });
+});
+
+// Every preset asks for a rare SV: below 1% in the population, in at most 3 other families of CoGA.
+describe('the SV presets', () => {
+  it.each(['dominant', 'recessive', 'any_affected', 'mendeliome'] as const)(
+    '%s leaves out an SV more than 3 other families carry',
+    async (preset) => {
+      const { result } = renderHook(() =>
+        useStructuralVariantSearchState({
+          family,
+          locationSearch: '?gene=BRCA1',
+          navigate: () => {},
+          mendeliomePanelId: 'mendel-1',
+          panelsLoaded: true,
+        }),
+      );
+      await waitFor(() => expect(result.current.filters.gene).toBe('BRCA1'));
+      act(() => result.current.applyPreset(preset));
+      expect(result.current.draftFilters.max_other_families).toBe('3');
+      expect(result.current.draftFilters.max_population_af).toBe('0.01');
+    },
+  );
 });
 
 // The clone fills `filter.gt` and the rest of a partial filter, never throws on one.
@@ -193,6 +216,11 @@ describe('buildStructuralVariantQueryParams', () => {
     expect(query({ length: '5000' })).toBe('page=1&page_size=100&length=5000&prioritize=true');
   });
 
+  it('sends the most other families in CoGA that may carry an SV', () => {
+    expect(query({ max_other_families: '1' })).toBe('page=1&page_size=100&max_other_families=1&prioritize=true');
+    expect(query({ max_other_families: '0' })).toBe('page=1&page_size=100&max_other_families=0&prioritize=true');
+  });
+
   // The ranking's order: sent for a prioritised search ranked by the variant score only.
   it('sends the ranking order of a prioritised search only', () => {
     expect(query({ rank_by: 'variant_score' })).toBe('page=1&page_size=100&prioritize=true&rank_by=variant_score');
@@ -216,6 +244,19 @@ it.each([
   );
   await waitFor(() => expect(result.current.filters.prioritize).toBe('true'));
   expect(result.current.filters.rank_by).toBe(rankBy);
+});
+
+// The In CoGA column sorts by the other families that carry the SV.
+describe('sortStructuralVariants by recurrence', () => {
+  const sv = (id: string, families: number) =>
+    ({ _id: id, chr: '1', start: 1, end: 2, type: 'DEL', sv_recurrence: { other_families: families, other_samples: families } }) as never;
+
+  it('lists the SVs fewest other families first, and the toggle flips it', () => {
+    const variants = [sv('many', 12), sv('none', 0), sv('one', 1)];
+    const ids = (asc: boolean) => sortStructuralVariants(variants, 'recurrence', asc).map((variant) => variant._id);
+    expect(ids(true)).toEqual(['none', 'one', 'many']);
+    expect(ids(false)).toEqual(['many', 'one', 'none']);
+  });
 });
 
 // The Score column's order is the ranking's: by the rank the server gave each SV, whichever

@@ -129,6 +129,7 @@ export type StructuralSortableKeys =
   | 'cytoband'
   | 'inheritance'
   | 'control_af'
+  | 'recurrence'
   | 'phenotype'
   | 'region_flags'
   | 'priority';
@@ -162,6 +163,8 @@ export type StructuralFilterState = {
   max_control_af: string;
   max_population_af: string;
   min_pli: string;
+  // At most this many other families in CoGA carry the SV (sv_cohort_recurrence).
+  max_other_families: string;
   classification: string;
   review_tags: string;
   exclude_review_tags: string;
@@ -196,6 +199,13 @@ export type ActiveStructuralFilterChip =
 
 export type StructuralPreset = 'dominant' | 'recessive' | 'any_affected' | 'mendeliome';
 
+// The rarity every preset, and the default view, asks of an SV: a population frequency below 1%,
+// and at most 3 other families in CoGA carrying it (sv_cohort_recurrence).
+const PRESET_RARITY: Pick<StructuralFilterState, 'max_population_af' | 'max_other_families'> = {
+  max_population_af: '0.01',
+  max_other_families: '3',
+};
+
 export const CARD_VIEW_THRESHOLD = 20;
 export const STRUCTURAL_HOM_GT_GROUP = ['1/1', '1|1'];
 export const STRUCTURAL_HET_GT_GROUP = ['0/1', '1/0', '0|1', '1|0'];
@@ -228,6 +238,7 @@ const STRUCTURAL_FILTER_LABELS: Record<keyof StructuralFilterState, string> = {
   max_control_af: 'Max control AF',
   max_population_af: 'Max population AF',
   min_pli: 'Min pLI',
+  max_other_families: 'Max other families (CoGA)',
   classification: 'Classification',
   review_tags: 'Review tags',
   exclude_review_tags: 'Exclude review tags',
@@ -264,6 +275,7 @@ export const createEmptyStructuralFilters = (): StructuralFilterState => ({
   max_control_af: '',
   max_population_af: '',
   min_pli: '',
+  max_other_families: '',
   classification: '',
   review_tags: '',
   exclude_review_tags: '',
@@ -455,6 +467,9 @@ export const buildStructuralVariantQueryParams = (
     params.set('max_population_af', currentFilters.max_population_af);
   }
   if (currentFilters.min_pli) params.set('min_pli', currentFilters.min_pli);
+  if (currentFilters.max_other_families) {
+    params.set('max_other_families', currentFilters.max_other_families);
+  }
   parseCommaSeparatedValues(currentFilters.region_flags).forEach((flag) => {
     params.append('region_flag', flag);
   });
@@ -601,14 +616,14 @@ export const useStructuralVariantSearchState = ({
     );
 
     // No deep-linked search: default to the standard Mendeliome SV view — the Mendeliome
-    // panel, population AF < 1%, and affected individuals as carriers. Wait for the panels
-    // query to settle so the panel is included; apply once per family.
+    // panel, the presets' rarity (PRESET_RARITY), and affected individuals as carriers. Wait
+    // for the panels query to settle so the panel is included; apply once per family.
     if (!hasExplicitSearch) {
       if (!panelsLoaded || defaultInitKeyRef.current === familyKey) return;
       defaultInitKeyRef.current = familyKey;
       const defaultFilters: StructuralFilterState = {
         ...emptyFilters,
-        max_population_af: '0.01',
+        ...PRESET_RARITY,
         panel_id: mendeliomePanelId ?? '',
       };
       const defaultSampleFilters = orderedMembers.length
@@ -753,11 +768,11 @@ export const useStructuralVariantSearchState = ({
   const applyPreset = (preset: StructuralPreset) => {
     if (!orderedMembers.length) return;
     setSampleDraftFilters(buildPresetSampleFilters(preset, orderedMembers));
-    // Inheritance presets are always paired with a rare population-frequency cut (<1%);
-    // the Mendeliome preset additionally scopes the search to the Mendeliome panel.
+    // Every preset asks for a rare SV (PRESET_RARITY); the Mendeliome preset additionally
+    // scopes the search to the Mendeliome panel.
     setDraftFilters((prev) => ({
       ...prev,
-      max_population_af: '0.01',
+      ...PRESET_RARITY,
       ...(preset === 'mendeliome' ? { panel_id: mendeliomePanelId ?? '' } : {}),
     }));
   };
@@ -902,6 +917,7 @@ export const sortStructuralVariants = (
       if (sortKey === 'inheritance') return variant.annotation_extra?.inheritance ?? '';
       if (sortKey === 'cytoband') return variant.annotation_extra?.cytoband ?? '';
       if (sortKey === 'control_af') return variant.annotation_extra?.control_af ?? '';
+      if (sortKey === 'recurrence') return variant.sv_recurrence?.other_families ?? '';
       if (sortKey === 'phenotype') {
         return variant.annotation_extra?.omim_phenotype || variant.annotation_extra?.gencc_phenotype || '';
       }

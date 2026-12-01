@@ -10,6 +10,7 @@ const COLUMN_LABELS: Record<string, string> = {
   remote_chr: 'Remote chr',
   remote_start: 'Remote start',
   control_af: 'Control AF',
+  recurrence: 'In CoGA',
   region_flags: 'Regions',
   gene_location: 'Gene location',
   cytoband: 'Band',

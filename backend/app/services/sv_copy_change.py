@@ -33,8 +33,8 @@ COPY_GAIN: CopyChange = "gain"
 # The type of a CNV, which names no direction: its copy number says it.
 COPY_NUMBER_SV_TYPE = "CNV"
 # The types that name their direction, without their subtypes (``sv_kind``).
-_LOSS_KINDS = frozenset({"DEL", "LOSS", "CNV_LOSS"})
-_GAIN_KINDS = frozenset({"DUP", "GAIN", "CNV_GAIN"})
+LOSS_KINDS = frozenset({"DEL", "LOSS", "CNV_LOSS"})
+GAIN_KINDS = frozenset({"DUP", "GAIN", "CNV_GAIN"})
 # The copies a sample has of what an SV spans, but where a male carries one.
 _TWO_COPIES = 2
 
@@ -66,9 +66,9 @@ def copy_change(
     read as having two copies.
     """
     kind = sv_kind(sv_type)
-    if kind in _LOSS_KINDS:
+    if kind in LOSS_KINDS:
         return COPY_LOSS
-    if kind in _GAIN_KINDS:
+    if kind in GAIN_KINDS:
         return COPY_GAIN
     if kind != COPY_NUMBER_SV_TYPE:
         return None

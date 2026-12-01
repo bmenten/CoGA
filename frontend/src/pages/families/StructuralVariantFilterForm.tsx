@@ -32,6 +32,7 @@ import {
 } from './variantFilterFormUtils';
 import { FilterAccordion, FilterSection } from './VariantFilterAccordion';
 import RankByField from './RankByField';
+import { SV_RECURRENCE_HINT } from './structuralVariantRecurrence';
 
 type StructuralVariantFilterFormProps = Pick<
   StructuralVariantSearchState,
@@ -100,6 +101,7 @@ const CLOSED_SECTIONS = {
   locations: false,
   classAndBreakpoints: false,
   needlr: false,
+  recurrence: false,
   review: false,
 };
 
@@ -235,6 +237,7 @@ const StructuralVariantFilterForm = ({
       draftFilters.max_population_af,
       draftFilters.min_pli,
     ) + parseCommaSeparatedValues(draftFilters.region_flags).length;
+  const recurrenceFilterCount = countNonEmpty(draftFilters.max_other_families);
   const reviewFilterCount =
     parseCommaSeparatedValues(draftFilters.classification).length +
     parseCommaSeparatedValues(draftFilters.review_tags).length +
@@ -247,6 +250,7 @@ const StructuralVariantFilterForm = ({
     locationFilterCount,
     classFilterCount,
     needlrFilterCount,
+    recurrenceFilterCount,
     reviewFilterCount,
   ];
   const sortedTags = sortTagDefinitions(addableTagDefinitions(tags));
@@ -783,6 +787,32 @@ const StructuralVariantFilterForm = ({
                 );
               })}
             </div>
+          </div>
+        </FilterSection>
+
+        <FilterSection
+          title="Recurrence in CoGA"
+          open={openSections.recurrence}
+          onToggle={handleSectionToggle('recurrence')}
+          active={recurrenceFilterCount > 0}
+          meta={summarizeSection(recurrenceFilterCount, 'Off')}
+        >
+          <div className="variant-filter-dropdown-content">
+            <label className="analysis-field-label">
+              Leave out an SV that more than … other families carry
+              <input
+                type="number"
+                name="max_other_families"
+                aria-label="Max other families (CoGA)"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                value={draftFilters.max_other_families}
+                onChange={handleDraftFieldChange}
+                placeholder="off"
+              />
+            </label>
+            <p className="table-subtle">{SV_RECURRENCE_HINT}</p>
           </div>
         </FilterSection>
 

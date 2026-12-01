@@ -30,9 +30,12 @@ from ..schemas import (
     SmallVariantCarrierGeneOut,
     SmallVariantCompoundHetGeneOut,
     SmallVariantResultGroupOut,
+    SmallVariantReviewOut,
     SmallVariantSampleSummaryOut,
     SmallVariantSummaryOut,
     VariantInternalCohortOut,
+    SvGeneLocationOut,
+    SvRecurrenceOut,
     SvSecondHitOut,
     VariantOut,
     VariantPage,
@@ -55,6 +58,7 @@ from .small_variant_review_pg import (
     list_matching_small_variant_review_ids,
 )
 from .monarch_phenotype_score import score_genes_for_hpo
+from .sv_cohort_recurrence import structural_recurrence_counts
 from .sv_copy_change import copy_change
 from .sv_gene_location import fetch_sv_gene_locations
 from .sv_gene_index_service import (
@@ -160,7 +164,7 @@ from .clickhouse_variant_queries import (
     _structural_row_details,
     _structural_segregation_modes,
     _structural_variant_out,
-    _structural_variant_region_clauses,
+    _structural_variant_filter_clauses,
     _structural_variant_scope_clauses,
     _structural_variant_where_clauses,
     _variant_gene_keys,
@@ -224,6 +228,31 @@ async def _fetch_structural_cytoband_map(
     )
 
 
+async def _fetch_structural_recurrence_map(
+    context: FamilyMetadataContext,
+    records: Sequence[StructuralVariantRecord],
+) -> dict[str, SvRecurrenceOut]:
+    """How many other families in CoGA carry each of these SVs of the family, by its variant
+    id (``sv_cohort_recurrence``): none when no other family does. Two callers' rows of one
+    id hold one SV, so they count alike."""
+    variant_ids = {record.variant_key: record.variant_id for record in records if record.variant_key is not None}
+    if not variant_ids or not context.assembly_name:
+        return {}
+    params: dict[str, Any] = {"family_guid": context.family_uuid, "sv_recurrence_keys": sorted(variant_ids)}
+    family_rows = ["e.family_guid = %(family_guid)s", "e.sign = 1", "e.key IN %(sv_recurrence_keys)s"]
+    counts = structural_recurrence_counts(context.assembly_name, family_rows, params=params)
+    rows = await _execute_clickhouse(
+        f"SELECT key, other_families, other_samples FROM ({counts})", params
+    )
+    recurrence = {
+        int(key): SvRecurrenceOut(other_families=int(families), other_samples=int(samples))
+        for key, families, samples in rows
+    }
+    return {
+        variant_id: recurrence.get(key, SvRecurrenceOut()) for key, variant_id in variant_ids.items()
+    }
+
+
 async def _structural_page_variants(
     session: AsyncSession,
     *,
@@ -234,24 +263,36 @@ async def _structural_page_variants(
     track_mode: bool = False,
 ) -> list[VariantOut]:
     """A page's SVs as served, in the order of ``records``: each with its review, its
-    cytoband and where it lies against the genes (``sv_gene_location``). A track shows none of
-    the three, so its rows read none of them from Postgres (over thousands of variant ids)."""
+    cytoband, where it lies against the genes (``sv_gene_location``) and how many other
+    families in CoGA carry it (``sv_cohort_recurrence``). A track shows none of the four, so its
+    rows read none of them: Postgres round trips over thousands of variant ids, and a
+    ClickHouse join."""
     if track_mode:
         return [
             _structural_variant_out(record, selected_samples, track_mode=True, pedigree=pedigree)
             for record in records
         ]
-    review_map = await get_structural_variant_review_map(
-        session,
-        family_uuid=context.family_uuid,
-        scope=context.scope,
-        variant_ids=[record.variant_id for record in records],
-    )
-    cytoband_map = await _fetch_structural_cytoband_map(
-        session, assembly_id=context.assembly_id, records=records
-    )
-    gene_locations = await fetch_sv_gene_locations(
-        session, assembly_id=context.assembly_id, records=records
+
+    async def postgres_lookups() -> tuple[
+        dict[str, SmallVariantReviewOut], dict[str, str], dict[str, SvGeneLocationOut]
+    ]:
+        reviews = await get_structural_variant_review_map(
+            session,
+            family_uuid=context.family_uuid,
+            scope=context.scope,
+            variant_ids=[record.variant_id for record in records],
+        )
+        cytobands = await _fetch_structural_cytoband_map(
+            session, assembly_id=context.assembly_id, records=records
+        )
+        gene_locations = await fetch_sv_gene_locations(
+            session, assembly_id=context.assembly_id, records=records
+        )
+        return reviews, cytobands, gene_locations
+
+    # The recurrence is read from ClickHouse while Postgres answers the other three.
+    (review_map, cytoband_map, gene_locations), recurrence_map = await asyncio.gather(
+        postgres_lookups(), _fetch_structural_recurrence_map(context, records)
     )
     return [
         _structural_variant_out(
@@ -260,6 +301,7 @@ async def _structural_page_variants(
             review_map.get(record.variant_id),
             cytoband_map.get(record.variant_id),
             gene_location=gene_locations.get(record.variant_id),
+            sv_recurrence=recurrence_map.get(record.variant_id),
             pedigree=pedigree,
         )
         for record in records
@@ -2411,7 +2453,9 @@ async def _fetch_structural_variant_rows(
         params["call_sample_ids"] = call_sample_ids
     where_clauses = [
         *scope_clauses,
-        *_structural_variant_region_clauses(context, filters, include_regions, panel, params=params),
+        *_structural_variant_filter_clauses(
+            context, filters, include_regions, panel, scope_clauses=scope_clauses, params=params
+        ),
     ]
     # The genome track never uses the (multi-KB-per-variant) annotation JSON, and we set
     # annotations=[] for it below; not selecting the column means ClickHouse never reads

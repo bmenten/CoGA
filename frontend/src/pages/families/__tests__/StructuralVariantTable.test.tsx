@@ -25,6 +25,7 @@ const ALL_COLUMNS = {
   cytoband: true,
   inheritance: true,
   control_af: true,
+  recurrence: true,
   phenotype: true,
   region_flags: true,
   qual: true,
@@ -127,6 +128,16 @@ describe('StructuralVariantTable', () => {
 
     fireEvent.click(screen.getByText(/^Length/));
     expect(handlers.onSort).toHaveBeenCalledWith('length');
+  });
+
+  it('writes how many other families in CoGA carry the SV, and sorts by it', () => {
+    const { handlers } = renderTable({ variants: [sv({ sv_recurrence: { other_families: 2, other_samples: 3 } })] });
+    const header = screen.getByRole('columnheader', { name: /In CoGA/ });
+    // The header says how a call of another family is matched.
+    expect(header).toHaveAttribute('title', expect.stringContaining('80%'));
+    expect(within(row()).getByText('2 families · 3 samples')).toBeInTheDocument();
+    fireEvent.click(header);
+    expect(handlers.onSort).toHaveBeenCalledWith('recurrence');
   });
 
   it('marks a descending sort', () => {

@@ -977,6 +977,11 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
         "backend.app.services.clickhouse_family_variants.fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
+    # The page's in-house recurrence is its own query, which the integration test runs.
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants._fetch_structural_recurrence_map",
+        fake_fetch_cytoband_map,
+    )
 
     page = await get_family_structural_variants_page(
         None,  # type: ignore[arg-type]
@@ -1117,6 +1122,11 @@ async def _run_non_native_structural_page(
     )
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants.fetch_sv_gene_locations",
+        fake_fetch_cytoband_map,
+    )
+    # The page's in-house recurrence is its own query, which the integration test runs.
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants._fetch_structural_recurrence_map",
         fake_fetch_cytoband_map,
     )
     kwargs: dict[str, object] = {

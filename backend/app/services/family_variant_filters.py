@@ -81,6 +81,8 @@ class StructuralVariantQueryFilters:
     max_control_af: float | None = None
     max_population_af: float | None = None
     min_pli: float | None = None
+    # At most this many other families in CoGA carry the SV (``sv_cohort_recurrence``).
+    max_other_families: int | None = None
     review_classifications: List[str] = field(default_factory=list)
     review_tags: List[str] = field(default_factory=list)
     exclude_review_tags: List[str] = field(default_factory=list)

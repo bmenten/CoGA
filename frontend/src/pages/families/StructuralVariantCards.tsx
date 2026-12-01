@@ -29,6 +29,7 @@ import InfoTip from '../../components/InfoTip';
 import { geneInfoHref } from '../../lib/geneInfo';
 import { omimGeneHref, omimSearchHref } from '../../lib/omim';
 import { formatStructuralLength } from './StructuralVariantTable';
+import { SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
 import VariantPriorityBlock from './VariantPriorityBlock';
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
@@ -353,6 +354,10 @@ export default function StructuralVariantCards({
                         <span className="variant-card-coga-value">{extra.control_support}</span>
                       </div>
                     ) : null}
+                    <div className="variant-card-coga" title={SV_RECURRENCE_HINT}>
+                      <span className="variant-card-col-key">In CoGA</span>
+                      <span className="variant-card-coga-value">{formatSvRecurrence(variant.sv_recurrence)}</span>
+                    </div>
                   </section>
 
                   <section className="variant-card-col">

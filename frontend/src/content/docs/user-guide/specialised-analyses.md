@@ -7,10 +7,11 @@ Mitochondrial DNA | mtDNA variants and large chrM deletions and duplications, ea
 
 ### Structural variants
 
-The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1% and
-the affected members as carriers. Its filters sit under **Advanced filters**, closed when the page
+The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1%, at
+most 3 other families in CoGA carrying the SV, and the affected members as carriers. Its filters sit under **Advanced filters**, closed when the page
 opens and laid out as on the small-variant page: **Phenotype**, **Inheritance and support**,
-**Locations**, **Class and breakpoints**, **Needlr annotations** and **Review**; the presets are
+**Locations**, **Class and breakpoints**, **Needlr annotations**, **Recurrence in CoGA** and
+**Review**; the presets are
 *Mendeliome*, *Dominant*, *Recessive-like* and *Any affected*. **Phenotype prioritization** ranks SVs by
 the same phenotype score as small variants, and **Rank by** *Variant score* orders them by the variant
 score alone, as on the small-variant page. **Clear all filters** removes the default.
@@ -55,6 +56,24 @@ A row or card shows its review's class once, by that rule, as on the small-varia
 another class is not shown beside it; the VUS tiers and *Secondary finding* are tags, never the class.
 **Download CSV** exports the list: its *Classification* column holds the class shown, *Classification
 text* the classification as typed, and *Tags* the review's tags.
+
+**In CoGA**, a column of the list and a line under a card's frequencies, says how many other families
+in CoGA carry the SV, and how many of their samples. A caller places an SV's breakpoints a little
+differently in every sample, so another family's call counts as the same SV when it is of the same kind
+on the same chromosome and:
+
+- for a deletion, duplication, inversion or CNV: the two overlap by at least 80% of the longer one;
+- for an insertion or a breakend: the two breakpoints lie at most 1 kb apart, and so do a breakend's
+  mates.
+
+A deletion's types (*DEL*, *DEL:ME*, *LOSS*, *CNV_LOSS*) are one kind, a duplication's another, and
+*BND* and *TRA* one. A *CNV*, whose direction only its copy numbers give, matches another *CNV*. Every
+caller counts, and every family on the assembly, in every project, including projects you cannot open:
+only the counts are shown, never which families. A family carries the SV when one of its samples has
+an alt call of it; this family does not count. Under **Recurrence in CoGA**, *Leave out an SV that more
+than … other families carry* drops the SVs more families carry. Every preset, and the page as it opens, sets it to 3; clear it to
+see the SVs however many families carry them. The
+CSV has the two counts as *Other families (CoGA)* and *Other samples (CoGA)*.
 
 **Min length** and **Exact length**, under **Class and breakpoints**, measure an SV by the **Length**
 the list shows, without a deletion's minus sign. That length is:

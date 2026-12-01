@@ -94,6 +94,7 @@ async def _family_structural_variant_filters(
     max_control_af: FiniteThreshold = None,
     max_population_af: FiniteThreshold = None,
     min_pli: FiniteThreshold = None,
+    max_other_families: int | None = Query(default=None, ge=0),
     classifications: List[str] = Query(default_factory=list, alias="classification"),
     review_tags: List[str] = Query(default_factory=list, alias="review_tag"),
     exclude_review_tags: List[str] = Query(default_factory=list, alias="exclude_review_tag"),
@@ -132,6 +133,7 @@ async def _family_structural_variant_filters(
         max_control_af=max_control_af,
         max_population_af=max_population_af,
         min_pli=min_pli,
+        max_other_families=max_other_families,
         review_classifications=classifications,
         review_tags=review_tags,
         exclude_review_tags=exclude_review_tags,
@@ -226,6 +228,9 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("population_af", "Population AF"),
     ("gene_pli", "pLI"),
     ("region_flags", "Region flags"),
+    # How many other families in CoGA, and how many of their samples, carry the SV.
+    ("other_families", "Other families (CoGA)"),
+    ("other_samples", "Other samples (CoGA)"),
     # The class the review shows, then its classification text as written.
     ("classification", "Classification"),
     ("classification_text", "Classification text"),
@@ -235,13 +240,19 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
 
 
 def _family_sv_export_cell(variant: VariantOut, field: str) -> str:
-    """The SV-only columns, read from ``annotation_extra`` and ``gene_location``; every other
-    column as in the small-variant export (priority, review, genotypes, plain attributes)."""
+    """The SV-only columns, read from ``annotation_extra``, ``gene_location`` and
+    ``sv_recurrence``; every other column as in the small-variant export (priority, review,
+    genotypes, plain attributes)."""
     location = variant.gene_location
     if field == "gene_location":
         return location.location if location else ""
     if field == "gene_location_genes":
         return "; ".join(gene_overlap_text(gene) for gene in location.genes) if location else ""
+    recurrence = variant.sv_recurrence
+    if field == "other_families":
+        return "" if recurrence is None else str(recurrence.other_families)
+    if field == "other_samples":
+        return "" if recurrence is None else str(recurrence.other_samples)
     extra = variant.annotation_extra or {}
     if field in {"cytoband", "inheritance", "control_af", "population_af"}:
         value = extra.get(field)
