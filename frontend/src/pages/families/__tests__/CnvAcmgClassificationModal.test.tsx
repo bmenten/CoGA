@@ -11,7 +11,7 @@ import { CNV_GAIN_CRITERIA, CNV_LOSS_CRITERIA, type CnvCriterionDef } from '../.
 import CnvAcmgClassificationModal from '../CnvAcmgClassificationModal';
 import { FamilyReadOnlyContext } from '../../../lib/familyAccess';
 import type { StructuralVariant, StructuralVariantReviewSavePayload } from '../structuralVariantSearch';
-import { review, structuralVariant } from '../../../test/variants';
+import { review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 
 const variant: StructuralVariant = structuralVariant({
   _id: 'DEL-1-1000-2000000',
@@ -65,6 +65,16 @@ describe('CnvAcmgClassificationModal', () => {
 
     expect(screen.getByText(/ClinGen CNV classification/i)).toBeInTheDocument();
     expect(screen.getByText(/Confirm every criterion before clinical use/i)).toBeInTheDocument();
+  });
+
+  it('names the caller’s gene in its title, marked as such where another gene heads the card', () => {
+    const { unmount } = render(<CnvAcmgClassificationModal variant={variant} onClose={vi.fn()} onSave={noop} />);
+    // On an assembly without transcripts the card is headed by the caller's gene too.
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/· GENEX$/);
+    unmount();
+    const ranked = { ...variant, gene_location: svGeneLocation('exonic', [svGeneOverlap('GENEY', { exons: [1] })]) };
+    render(<CnvAcmgClassificationModal variant={ranked} onClose={vi.fn()} onSave={noop} />);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('· GENEX (caller’s gene)');
   });
 
   it('defaults the kind to loss for a deletion and lets it be switched to gain', async () => {

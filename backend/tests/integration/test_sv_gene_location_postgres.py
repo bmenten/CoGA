@@ -47,6 +47,11 @@ _TRANSCRIPTS = [
     # A 3 Mb gene, its first intron 3 Mb long.
     ("GENEL", "TXLONGGENE", "8", [(1_000, 1_100), (2_999_900, 3_000_000)],
      {"gene_type": "protein_coding"}),
+    # Two transcripts of a gene the reference names no symbol for: one gene, named by its Ensembl
+    # gene ID, read on the transcript with the most exons.
+    ("", "TXNONAME", "9", [(70_000, 70_400), (70_600, 71_000)],
+     {"gene_type": "protein_coding", "ensembl_gene_id": "ENSGNONAME"}),
+    ("", "TXNONAME-SHORT", "9", [(70_000, 70_400)], {"gene_type": "protein_coding", "ensembl_gene_id": "ENSGNONAME"}),
 ]
 
 
@@ -107,6 +112,7 @@ def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() ->
                         _deletion("in-refseq-mrna", "chr7", 50_450, 50_550),
                         _deletion("in-refseq-ncrna", "chr7", 60_450, 60_550),
                         _deletion("deep-in-long-gene", "chr8", 1_500_000, 1_500_100),
+                        _deletion("over-unnamed", "chr9", 70_000, 71_000),
                     ],
                 )
             finally:
@@ -138,3 +144,4 @@ def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() ->
     assert located["in-refseq-mrna"] == ("intronic", [("GENER", "NM_000001.1", False, [], [1], 2)])
     assert located["in-refseq-ncrna"] == ("intergenic", [])
     assert located["deep-in-long-gene"] == ("intronic", [("GENEL", "TXLONGGENE", False, [], [1], 2)])
+    assert located["over-unnamed"] == ("exonic", [("ENSGNONAME", "TXNONAME", False, [1, 2], [], 2)])

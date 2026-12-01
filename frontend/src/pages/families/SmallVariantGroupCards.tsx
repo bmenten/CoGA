@@ -19,11 +19,11 @@ import ReviewTagChip from './ReviewTagChip';
 import SmallVariantTable from './SmallVariantTable';
 import {
   SmallVariantCard,
-  geneDiseaseStateOf,
   useSmallVariantCardList,
   type SmallVariantCardList,
   type SmallVariantCardListProps,
 } from './SmallVariantCards';
+import { geneDiseaseStateOf } from './variantCardList';
 import { GeneCurationLine, GeneDiseaseSummaryLine } from './VariantGeneDiseases';
 import { niptRecessiveGeneView } from './NiptRecessiveGeneView';
 import { namedVariants, type GroupView, type MemberView } from './smallVariantGroupView';
@@ -344,7 +344,8 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
               projectId,
             )
           : null;
-        const folded = list.collapsedCards.isCollapsed(group.group_key);
+        // A group is never excluded: it folds only when the analyst folds it.
+        const { folded, toggleFold } = list.foldOf(group.group_key, false);
         const geneDiseaseState = geneDiseaseStateOf(list, group.gene || anchorVariant?.gene);
         const firstCardKey = anchorVariant ? `${group.group_key}:${anchorVariant._id}` : group.group_key;
         const count = group.variants.length;
@@ -360,7 +361,7 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
               <div className="variant-card-topline">
                 <CardCollapseToggle
                   collapsed={folded}
-                  onToggle={() => list.collapsedCards.toggle(group.group_key)}
+                  onToggle={toggleFold}
                   subject={`the ${view.subject} ${geneName}`}
                 />
                 {/* The gene as a single variant's card names it, and the way to it in the

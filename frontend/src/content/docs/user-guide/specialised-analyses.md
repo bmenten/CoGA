@@ -49,9 +49,10 @@ which can also name a gene beside the SV:
 - a deletion, duplication, inversion or CNV is read over its span; a breakend (BND, TRA) at its own
   breakpoint and its mate's, never over the stretch between them.
 
-The table lists the genes over exons first, each with its exons (*exons 4–6 of 12*) or the intron the
-SV lies in; the card also names each gene's transcript. **Download CSV** has a *Gene location* and an
-*Exons or introns* column. On an assembly without transcripts the column stays empty: no SV is then
+The table lists the genes in the order they are ranked
+([Interpretation and review](#interpretation-and-review)), each with its exons (*exons 4–6 of 12*) or
+the intron the SV lies in; the card also names each gene's transcript. **Download CSV** has a *Gene
+location* and an *Exons or introns* column. On an assembly without transcripts the column stays empty: no SV is then
 called intergenic.
 
 The classification under **Review** keeps an SV by the class its review shows, as on the small-variant

@@ -1,7 +1,6 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import ModalDialog from '../../components/ModalDialog';
 import ClinvarQualifierChips from './ClinvarQualifierChips';
 import api from '../../lib/api';
 import type { GeneProfileOut, GeneTranscriptOut } from '../../lib/apiSchema.generated';
@@ -9,7 +8,6 @@ import { clinvarValueText, formatClinvarStars } from '../../lib/clinvar';
 import { genotypeZygosity } from '../../lib/genotypes';
 import {
   COLLABORATION_QUICK_TAGS,
-  getTagDefinitionMap,
   type FamilyMember,
   type RankedBy,
   type SmallVariant,
@@ -41,16 +39,18 @@ import {
   sortReviewTagKeys,
 } from './smallVariantResultUtils';
 import FilterTranscriptNote from './FilterTranscriptNote';
+import VariantListModal, { VariantListTable } from './VariantListModal';
 import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeRow, type GenotypeTone } from './FamilyGenotypeGrid';
 import { FindingLinks } from './FindingCard';
 import ReviewAnnotations from './ReviewAnnotations';
-import ExcludedCardBar, { useUnfoldedExcludedCards } from './ExcludedCardBar';
-import CardCollapseToggle, { useCollapsedCards } from './CardCollapseToggle';
+import ReviewQuickTags from './ReviewQuickTags';
+import ExcludedCardBar from './ExcludedCardBar';
+import CardCollapseToggle from './CardCollapseToggle';
 import SvSecondHitBadge from './SvSecondHitBadge';
 import VariantPriorityBlock from './VariantPriorityBlock';
 import NiptClassificationBlock from './NiptClassificationBlock';
 import { niptGenotypeEntries, type NiptTrio } from './niptGenotypes';
-import { geneDiseaseKey, useGeneDiseaseLinks } from './geneDiseaseLinks';
+import { geneDiseaseStateOf, useVariantCardList } from './variantCardList';
 import { GeneCurationLine, GeneDiseaseSummaryLine, VariantGeneDiseases } from './VariantGeneDiseases';
 import {
   alphaMissenseTone,
@@ -66,7 +66,6 @@ import PredictorMark, {
   SPLICEAI_THRESHOLDS,
   type PredictorReading,
 } from './PredictorMark';
-import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
 
 const GENOTYPE_COLUMNS: GenotypeColumn[] = [
   { key: 'dp', label: 'DP', hint: 'Depth: the reads covering the position', numeric: true },
@@ -412,26 +411,14 @@ const TranscriptPopup = ({
   const variantLabel = `${formatLocus(variant)} · ${variant.ref || '—'} → ${variant.alt || '—'}`;
 
   return (
-    // ModalDialog: Escape, a focus trap and focus restore.
-    <ModalDialog
+    <VariantListModal
+      titleId="small-variant-transcript-title"
+      kicker="Transcripts"
+      title={geneName}
+      subtitle={variantLabel}
       onClose={onClose}
-      labelledBy="small-variant-transcript-title"
-      className="modal-surface surface-card variant-transcript-modal"
     >
-      <div className="variant-review-modal-header">
-        <div className="variant-review-modal-summary">
-          <p className="page-kicker">Transcripts</p>
-          <h2 id="small-variant-transcript-title" className="catalog-card-title">
-            {geneName}
-          </h2>
-          <p className="variant-review-modal-subtitle">{variantLabel}</p>
-        </div>
-        <button type="button" className="button-secondary" onClick={onClose}>
-          Close
-        </button>
-      </div>
-
-      <div className="variant-transcript-summary-grid">
+      <div className="variant-list-modal-summary">
         <div>
           <span>Gene</span>
           <strong>{geneName}</strong>
@@ -452,100 +439,97 @@ const TranscriptPopup = ({
           accessions are not shown.
         </p>
       ) : null}
-      <div className="data-table-shell variant-transcript-table-shell">
-        <table className="analysis-table variant-transcript-table">
-          <thead>
-            <tr>
-              <th>Transcript</th>
-              <th>HGVS</th>
-              <th>Effect</th>
-              <th>Impact</th>
-              <th>Exon / intron</th>
-              <th>Flags</th>
-            </tr>
-          </thead>
-          <tbody>
-            {transcripts.map((transcript, index) => {
-              const match = matchTranscriptDetail(transcriptDetails.byKey, transcript.transcript_id);
-              const detail = match && match.kind !== 'different_version' ? match.detail : undefined;
-              const badges = transcriptBadges(transcript, detail, isFilterTranscript(transcript, variant));
-              // The RefSeq transcript MANE pairs with this one, as the variant's own annotation
-              // names it, leads; then the RefSeq accessions the gene annotation (GENCODE)
-              // matches to it, which need not be identical to it.
-              const maneRefseq = transcript.mane_refseq_id || null;
-              const refseq = (detail?.refseq_accessions ?? []).filter(
-                (accession) =>
-                  transcriptKey(accession) !== transcriptKey(transcript.transcript_id) &&
-                  transcriptKey(accession) !== transcriptKey(maneRefseq),
-              );
-              const xrefNote =
-                match?.kind === 'unversioned' && (detail?.ccds_id || refseq.length)
-                  ? `CCDS/RefSeq from ${match.annotationId} in the gene annotation; the variant names no version`
-                  : match?.kind === 'different_version'
-                    ? `CCDS/RefSeq not shown: the gene annotation has ${match.annotationId}`
-                    : null;
-              return (
-                <tr key={`${transcript.transcript_id || 'transcript'}-${index}`}>
-                  <td>
-                    <div className="variant-transcript-id">
-                      <strong>{transcript.transcript_id || '—'}</strong>
-                      <span>
-                        {transcript.transcript_source ||
-                          transcriptSourceFor(transcript.transcript_id) ||
-                          'Transcript'}
-                        {transcript.transcript_biotype ? ` · ${transcript.transcript_biotype}` : ''}
+      <VariantListTable
+        head={
+          <tr>
+            <th>Transcript</th>
+            <th>HGVS</th>
+            <th>Effect</th>
+            <th>Impact</th>
+            <th>Exon / intron</th>
+            <th>Flags</th>
+          </tr>
+        }
+      >
+        {transcripts.map((transcript, index) => {
+          const match = matchTranscriptDetail(transcriptDetails.byKey, transcript.transcript_id);
+          const detail = match && match.kind !== 'different_version' ? match.detail : undefined;
+          const badges = transcriptBadges(transcript, detail, isFilterTranscript(transcript, variant));
+          // The RefSeq transcript MANE pairs with this one, as the variant's own annotation
+          // names it, leads; then the RefSeq accessions the gene annotation (GENCODE)
+          // matches to it, which need not be identical to it.
+          const maneRefseq = transcript.mane_refseq_id || null;
+          const refseq = (detail?.refseq_accessions ?? []).filter(
+            (accession) =>
+              transcriptKey(accession) !== transcriptKey(transcript.transcript_id) &&
+              transcriptKey(accession) !== transcriptKey(maneRefseq),
+          );
+          const xrefNote =
+            match?.kind === 'unversioned' && (detail?.ccds_id || refseq.length)
+              ? `CCDS/RefSeq from ${match.annotationId} in the gene annotation; the variant names no version`
+              : match?.kind === 'different_version'
+                ? `CCDS/RefSeq not shown: the gene annotation has ${match.annotationId}`
+                : null;
+          return (
+            <tr key={`${transcript.transcript_id || 'transcript'}-${index}`}>
+              <td>
+                <div className="variant-transcript-id">
+                  <strong>{transcript.transcript_id || '—'}</strong>
+                  <span>
+                    {transcript.transcript_source ||
+                      transcriptSourceFor(transcript.transcript_id) ||
+                      'Transcript'}
+                    {transcript.transcript_biotype ? ` · ${transcript.transcript_biotype}` : ''}
+                  </span>
+                  {maneRefseq ? (
+                    <span
+                      className="variant-transcript-refseq"
+                      title="The RefSeq transcript MANE pairs with this one: identical to it"
+                    >
+                      <strong>{maneRefseq}</strong> · MANE
+                    </span>
+                  ) : null}
+                  {refseq.length ? (
+                    <span
+                      className="variant-transcript-refseq"
+                      title="RefSeq transcripts the gene annotation matches to this one"
+                    >
+                      {refseq.join(', ')}
+                    </span>
+                  ) : null}
+                  {xrefNote ? <span className="variant-transcript-xref-note">{xrefNote}</span> : null}
+                </div>
+              </td>
+              <td>
+                <div className="variant-transcript-hgvs">
+                  <span>{transcript.hgvsc || '—'}</span>
+                  <span>{transcript.hgvsp || '—'}</span>
+                </div>
+              </td>
+              <td>{formatTokenLabel(transcript.effect || undefined)}</td>
+              <td>{transcript.impact || '—'}</td>
+              <td>{transcriptRegionLabel(transcript)}</td>
+              <td>
+                {badges.length ? (
+                  <div className="variant-transcript-badges">
+                    {badges.map((badge) => (
+                      <span
+                        key={badge.label}
+                        className={`variant-card-chip variant-card-chip--${badge.tone}`}
+                      >
+                        {badge.label}
                       </span>
-                      {maneRefseq ? (
-                        <span
-                          className="variant-transcript-refseq"
-                          title="The RefSeq transcript MANE pairs with this one: identical to it"
-                        >
-                          <strong>{maneRefseq}</strong> · MANE
-                        </span>
-                      ) : null}
-                      {refseq.length ? (
-                        <span
-                          className="variant-transcript-refseq"
-                          title="RefSeq transcripts the gene annotation matches to this one"
-                        >
-                          {refseq.join(', ')}
-                        </span>
-                      ) : null}
-                      {xrefNote ? <span className="variant-transcript-xref-note">{xrefNote}</span> : null}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="variant-transcript-hgvs">
-                      <span>{transcript.hgvsc || '—'}</span>
-                      <span>{transcript.hgvsp || '—'}</span>
-                    </div>
-                  </td>
-                  <td>{formatTokenLabel(transcript.effect || undefined)}</td>
-                  <td>{transcript.impact || '—'}</td>
-                  <td>{transcriptRegionLabel(transcript)}</td>
-                  <td>
-                    {badges.length ? (
-                      <div className="variant-transcript-badges">
-                        {badges.map((badge) => (
-                          <span
-                            key={badge.label}
-                            className={`variant-card-chip variant-card-chip--${badge.tone}`}
-                          >
-                            {badge.label}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="table-empty">—</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </ModalDialog>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="table-empty">—</span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </VariantListTable>
+    </VariantListModal>
   );
 };
 
@@ -697,43 +681,18 @@ export interface SmallVariantCardListProps {
 }
 
 /**
- * What the cards of one list share: which cards are folded or show their detail, the excluded
- * cards shown, the gene–disease links of every gene on the list (one lookup for the page), and
- * the transcript list open. A card is known by its key: its variant's id, or in a group the
- * group's and the variant's, so a variant in two compound-het pairs folds in each on its own.
+ * What the cards of one list share (useVariantCardList), and the transcript list open. A card is
+ * known by its key: its variant's id, or in a group the group's and the variant's, so a variant
+ * in two compound-het pairs folds in each on its own.
  */
 export const useSmallVariantCardList = (
   genes: Array<string | null | undefined>,
   tags: SmallVariantTagDefinition[],
 ) => {
-  // A reader in the family's projects sees the review but cannot change it.
-  const readOnly = useFamilyReadOnly();
-  const tagMap = useMemo(() => getTagDefinitionMap(tags), [tags]);
+  const list = useVariantCardList(genes, tags);
   const [transcriptPopupVariant, setTranscriptPopupVariant] = useState<SmallVariant | null>(null);
-  // Which cards have the "More annotations" disclosure open, so the heavy detail arrays are
-  // built only for those (collapsed is the default).
-  const [openCardIds, setOpenCardIds] = useState<Set<string>>(() => new Set());
-  const excludedCards = useUnfoldedExcludedCards();
-  // The cards the analyst folded when done with them; an excluded card folds by its exclusion.
-  const collapsedCards = useCollapsedCards();
-  const geneDiseases = useGeneDiseaseLinks(genes);
-  const setCardDetailsOpen = useCallback((cardKey: string, open: boolean) => {
-    setOpenCardIds((prev) => {
-      if (open === prev.has(cardKey)) return prev;
-      const next = new Set(prev);
-      if (open) next.add(cardKey);
-      else next.delete(cardKey);
-      return next;
-    });
-  }, []);
   return {
-    readOnly,
-    tagMap,
-    openCardIds,
-    setCardDetailsOpen,
-    excludedCards,
-    collapsedCards,
-    geneDiseases,
+    ...list,
     openTranscripts: setTranscriptPopupVariant,
     transcriptPopup: transcriptPopupVariant ? (
       <TranscriptPopup variant={transcriptPopupVariant} onClose={() => setTranscriptPopupVariant(null)} />
@@ -742,14 +701,6 @@ export const useSmallVariantCardList = (
 };
 
 export type SmallVariantCardList = ReturnType<typeof useSmallVariantCardList>;
-
-/** A gene's disease links as a card's lines read them, from the list's one lookup. */
-export const geneDiseaseStateOf = (list: SmallVariantCardList, symbol?: string | null) => ({
-  symbol,
-  links: list.geneDiseases.bySymbol.get(geneDiseaseKey(symbol)),
-  failed: list.geneDiseases.failed,
-  onRetry: () => void list.geneDiseases.retry(),
-});
 
 /** A card's place in a group (a compound-het pair, a carrier screen's gene). */
 export interface GroupedCardPlace {
@@ -827,9 +778,7 @@ export function SmallVariantCard({
     [variant.clinvar_review_status, (variant.clinvar_conditions ?? []).join('; ')].filter(Boolean).join(' — ') ||
     undefined;
   const sortedReviewTags = sortReviewTagKeys(variant.review?.tags || [], list.tagMap);
-  const hasReviewTag = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.review);
   const isExcluded = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.excluded);
-  const isReported = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.report);
   // The review's class once, by the one rule: in the heading, and among the tags
   // only as its own class tag; a class tag that is not the class shown is no chip.
   const reviewClass = reviewClassChips(
@@ -847,10 +796,7 @@ export function SmallVariantCard({
   // The change, which tells two variants in one gene apart: under a folded card's heading,
   // and in a group, as its heading.
   const changeLabel = formatVariantChange(variant);
-  // An excluded card is folded until it is shown; any other card until the analyst
-  // folded it. One caret folds and opens both.
-  const folded = isExcluded ? !list.excludedCards.isUnfolded(key) : list.collapsedCards.isCollapsed(key);
-  const toggleFold = () => (isExcluded ? list.excludedCards.toggle(key) : list.collapsedCards.toggle(key));
+  const { folded, toggleFold } = list.foldOf(key, isExcluded);
   const variantIds = parseVariantIds(variant.rsid);
   const popFreq = variant.population_frequencies || {};
   // AlphaMissense arrives as two first-class fields: annotation_extra holds the
@@ -1265,42 +1211,12 @@ export function SmallVariantCard({
 
           <div className="variant-card-footer">
             <div className="variant-card-quick">
-              <button
-                type="button"
-                className={`variant-quick-toggle${hasReviewTag ? ' variant-quick-toggle--active' : ''}`}
-                aria-pressed={hasReviewTag}
-                disabled={list.readOnly || reviewIsPending}
-                title={list.readOnly ? READ_ONLY_HINT : undefined}
-                onClick={() => {
-                  void onToggleReviewTag(variant, COLLABORATION_QUICK_TAGS.review);
-                }}
-              >
-                Review
-              </button>
-              <button
-                type="button"
-                className={`variant-quick-toggle${isExcluded ? ' variant-quick-toggle--active' : ''}`}
-                aria-pressed={isExcluded}
-                disabled={list.readOnly || reviewIsPending}
-                title={list.readOnly ? READ_ONLY_HINT : undefined}
-                onClick={() => {
-                  void onToggleReviewTag(variant, COLLABORATION_QUICK_TAGS.excluded);
-                }}
-              >
-                Exclude
-              </button>
-              <button
-                type="button"
-                className={`variant-quick-toggle${isReported ? ' variant-quick-toggle--active' : ''}`}
-                aria-pressed={isReported}
-                disabled={list.readOnly || reviewIsPending}
-                title={list.readOnly ? READ_ONLY_HINT : undefined}
-                onClick={() => {
-                  void onToggleReviewTag(variant, COLLABORATION_QUICK_TAGS.report);
-                }}
-              >
-                Report
-              </button>
+              <ReviewQuickTags
+                tagKeys={sortedReviewTags}
+                readOnly={list.readOnly}
+                pending={reviewIsPending}
+                onToggle={(tagKey) => void onToggleReviewTag(variant, tagKey)}
+              />
               <button
                 type="button"
                 className="variant-review-link"

@@ -9,6 +9,8 @@ genes beside it as well.
 * The genes read are the protein-coding ones, by the gene type the reference states (GENCODE's
   ``gene_type``). A reference that states no gene types (a RefSeq-derived GTF, T2T's; a text
   upload) is read on its curated mRNAs, the transcripts with an ``NM_`` accession.
+* A transcript whose gene the reference does not name is read as a gene named by its Ensembl
+  gene ID, else by its own ID.
 * A gene is read on one transcript, of its transcripts the SV overlaps: its MANE Select, else
   its Ensembl canonical one, else the one with the most exons, else the longest.
 * An SV is read over its span, Start to End. A breakend (BND, TRA) spans nothing: it is read at
@@ -22,13 +24,13 @@ called intergenic.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Sequence
+from dataclasses import dataclass, field
+from typing import Literal, Sequence
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schemas import SvGeneLocationOut, SvGeneOverlapOut
+from ..schemas import SvGeneOverlapBase
 from .clickhouse_variant_records import StructuralVariantRecord
 from .data_scope import normalize_chromosome
 from .family_variant_filters import is_translocation_sv_type
@@ -56,6 +58,15 @@ class Transcript:
     exons: tuple[tuple[int, int], ...]
 
 
+@dataclass(frozen=True, slots=True)
+class GeneLocation:
+    """Where an SV lies against the genes, its genes in genomic order; the SV page serves it
+    with them ranked (``sv_gene_ranking``)."""
+
+    location: Literal["exonic", "intronic", "intergenic"]
+    genes: list[SvGeneOverlapBase] = field(default_factory=list)
+
+
 def sv_loci(record: StructuralVariantRecord) -> list[Locus]:
     """Where ``record`` is read: its span, or a breakend's own position and its mate's."""
     chrom = normalize_chromosome(record.chr)
@@ -68,7 +79,7 @@ def sv_loci(record: StructuralVariantRecord) -> list[Locus]:
     return loci
 
 
-def transcript_overlap(transcript: Transcript, loci: Sequence[Locus]) -> SvGeneOverlapOut | None:
+def transcript_overlap(transcript: Transcript, loci: Sequence[Locus]) -> SvGeneOverlapBase | None:
     """The exons of ``transcript`` that ``loci`` overlap, else the introns they lie in; None
     when they lie outside its exons."""
     ordered = sorted(transcript.exons)
@@ -97,13 +108,18 @@ def transcript_overlap(transcript: Transcript, loci: Sequence[Locus]) -> SvGeneO
         }
     if not exons and not introns:
         return None
-    return SvGeneOverlapOut(
+    return SvGeneOverlapBase(
         gene=transcript.gene,
         transcript_id=transcript.transcript_id,
         mane_select=transcript.mane_select,
         exon_count=count,
         exons=sorted(exons),
         introns=[] if exons else sorted(introns),
+        # A locus over the transcript's first exon to its last; a breakend's point loci never are.
+        whole_transcript=any(
+            locus.chrom == transcript.chrom and locus.start <= ordered[0][0] and locus.end >= ordered[-1][1]
+            for locus in loci
+        ),
     )
 
 
@@ -118,7 +134,7 @@ def _number_runs(numbers: Sequence[int]) -> str:
     return ", ".join(str(run[0]) if len(run) == 1 else f"{run[0]}-{run[-1]}" for run in runs)
 
 
-def gene_overlap_text(gene: SvGeneOverlapOut) -> str:
+def gene_overlap_text(gene: SvGeneOverlapBase) -> str:
     """One gene's overlap in words, as the SV export writes it:
     ``GENEA exons 2-3 of 4 (TXA, MANE Select)`` or ``GENEA intron 2 of 3 (TXA)``."""
     transcript = f"{gene.transcript_id}, MANE Select" if gene.mane_select else gene.transcript_id
@@ -130,7 +146,7 @@ def gene_overlap_text(gene: SvGeneOverlapOut) -> str:
     return f"{gene.gene} {noun}{plural} {_number_runs(numbers)} of {total} ({transcript})"
 
 
-def gene_location(loci: Sequence[Locus], transcripts: Sequence[Transcript]) -> SvGeneLocationOut:
+def gene_location(loci: Sequence[Locus], transcripts: Sequence[Transcript]) -> GeneLocation:
     """Where an SV read at ``loci`` lies against ``transcripts``, one per gene it overlaps:
     the genes on the SV's own chromosome first (a breakend's mate's after them), in genomic
     order."""
@@ -143,10 +159,10 @@ def gene_location(loci: Sequence[Locus], transcripts: Sequence[Transcript]) -> S
         if (overlap := transcript_overlap(transcript, loci)) is not None
     ]
     if any(gene.exons for gene in genes):
-        return SvGeneLocationOut(location="exonic", genes=genes)
+        return GeneLocation(location="exonic", genes=genes)
     if genes:
-        return SvGeneLocationOut(location="intronic", genes=genes)
-    return SvGeneLocationOut(location="intergenic", genes=[])
+        return GeneLocation(location="intronic", genes=genes)
+    return GeneLocation(location="intergenic")
 
 
 # Each locus's genes, one transcript per gene by the order the module states. A transcript
@@ -164,9 +180,10 @@ _OVERLAPPING_TRANSCRIPTS_SQL = text(
             CAST(:ends AS bigint[])
         ) AS locus(key, chr, start, "end")
     )
-    SELECT DISTINCT ON (locus.key, g.hgnc_symbol)
+    SELECT DISTINCT ON (locus.key, COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id))
         locus.key,
-        g.hgnc_symbol,
+        -- A transcript whose gene the reference does not name: its Ensembl gene, else itself.
+        COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id) AS gene,
         g.gene_id,
         g.chr,
         g.start,
@@ -191,7 +208,7 @@ _OVERLAPPING_TRANSCRIPTS_SQL = text(
       )
     ORDER BY
         locus.key,
-        g.hgnc_symbol,
+        COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id),
         COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["MANE_Select"]'::jsonb DESC,
         COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["Ensembl_canonical"]'::jsonb DESC,
         jsonb_array_length(g.exons) DESC,
@@ -206,7 +223,7 @@ async def fetch_sv_gene_locations(
     *,
     assembly_id: str | None,
     records: Sequence[StructuralVariantRecord],
-) -> dict[str, SvGeneLocationOut]:
+) -> dict[str, GeneLocation]:
     """Each record's location, keyed by its variant id; empty when the assembly holds no
     transcripts."""
     if not assembly_id or not records:
@@ -238,7 +255,7 @@ async def fetch_sv_gene_locations(
     for row in rows:
         transcripts[row["key"]].append(
             Transcript(
-                gene=str(row["hgnc_symbol"]),
+                gene=str(row["gene"]),
                 transcript_id=str(row["gene_id"]),
                 chrom=str(row["chr"]),
                 start=int(row["start"]),

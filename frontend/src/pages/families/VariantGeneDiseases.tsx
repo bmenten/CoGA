@@ -149,7 +149,8 @@ const DosageChip = ({
   );
 };
 
-const DosageCuration = ({ dosage }: { dosage: GeneDosageSensitivityOut }) => (
+/** ClinGen's dosage curation of a gene: the gene's ClinGen page, and its HI and TS chips. */
+export const DosageCuration = ({ dosage }: { dosage: GeneDosageSensitivityOut }) => (
   <span className="variant-card-gene-fact">
     <a
       href={dosage.gene_url}
@@ -181,7 +182,7 @@ const DosageCuration = ({ dosage }: { dosage: GeneDosageSensitivityOut }) => (
  * could not be read, so no chip never stands for a list nobody read. A gene the list leaves
  * out, or that no gene reference sync read it for, shows nothing here; the gene page says which.
  */
-const AcmgSecondaryFinding = ({ entry }: { entry: GeneAcmgSecondaryFindingOut }) => {
+export const AcmgSecondaryFinding = ({ entry }: { entry: GeneAcmgSecondaryFindingOut }) => {
   if (entry.status === 'unread') {
     return (
       <span className="variant-card-gene-fact">
@@ -241,6 +242,21 @@ const IncompletePenetrance = ({ entry }: { entry: GenePenetranceGeneOut }) => {
   );
 };
 
+/** A gene's curated modes of inheritance, each in its colour with the curations that state it. */
+export const InheritanceModes = ({ inheritance }: { inheritance: GeneInheritanceOut[] }) => (
+  <>
+    {inheritance.map((entry) => (
+      <span
+        key={entry.mode}
+        className={`variant-card-moi variant-card-moi--${INHERITANCE_TONES[entry.mode]}`}
+        title={`${entry.label}: ${entry.evidence.join(', ')}`}
+      >
+        {entry.label}
+      </span>
+    ))}
+  </>
+);
+
 /**
  * The card's gene in a line under its diseases: the modes of inheritance its curated disease
  * relationships name (GenCC, ClinGen), ClinGen's dosage curation where there is one, its place on
@@ -266,15 +282,7 @@ export const GeneCurationLine = ({
         <span className="variant-card-gene-fact">
           <span className="variant-card-col-key">Inheritance</span>
           {inheritance.length ? (
-            inheritance.map((entry) => (
-              <span
-                key={entry.mode}
-                className={`variant-card-moi variant-card-moi--${INHERITANCE_TONES[entry.mode]}`}
-                title={`${entry.label}: ${entry.evidence.join(', ')}`}
-              >
-                {entry.label}
-              </span>
-            ))
+            <InheritanceModes inheritance={inheritance} />
           ) : (
             <span className="variant-card-empty-note">None curated in GenCC or ClinGen</span>
           )}

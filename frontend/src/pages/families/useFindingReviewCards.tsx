@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import InfoTip from '../../components/InfoTip';
-import { READ_ONLY_HINT } from '../../lib/familyAccess';
 import ExcludedCardBar, { useUnfoldedExcludedCards } from './ExcludedCardBar';
 import FindingReviewDialog from './FindingReviewDialog';
 import ReviewAnnotations from './ReviewAnnotations';
+import ReviewQuickTags from './ReviewQuickTags';
 import { fetchFamilyReviewTags } from './smallVariantReview';
 import { cardReviewTagKeys, sortReviewTagKeys } from './smallVariantResultUtils';
 import { COLLABORATION_QUICK_TAGS, getTagDefinitionMap, type SmallVariantTagDefinition } from './smallVariantSearch';
@@ -17,12 +17,6 @@ import {
   type FindingKind,
   type FindingReview,
 } from './findingReview';
-
-const QUICK_TAGS = [
-  { key: COLLABORATION_QUICK_TAGS.review, label: 'Review' },
-  { key: COLLABORATION_QUICK_TAGS.excluded, label: 'Exclude' },
-  { key: COLLABORATION_QUICK_TAGS.report, label: 'Report' },
-];
 
 /** One finding's review parts, as FindingCard takes them. */
 export type FindingReviewCardParts = {
@@ -130,22 +124,7 @@ export function useFindingReviewCards<T>({
       subhead,
       actions: (
         <>
-          {QUICK_TAGS.map((quickTag) => {
-            const active = tagKeys.includes(quickTag.key);
-            return (
-              <button
-                key={quickTag.key}
-                type="button"
-                className={`variant-quick-toggle${active ? ' variant-quick-toggle--active' : ''}`}
-                aria-pressed={active}
-                disabled={readOnly || pending}
-                title={readOnly ? READ_ONLY_HINT : undefined}
-                onClick={() => toggle(quickTag.key)}
-              >
-                {quickTag.label}
-              </button>
-            );
-          })}
+          <ReviewQuickTags tagKeys={tagKeys} readOnly={readOnly} pending={pending} onToggle={toggle} />
           <button
             type="button"
             className="variant-review-link"

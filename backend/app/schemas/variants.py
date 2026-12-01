@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, RootModel
 from .common import (
     ApiDocumentModel,
 )
+from .genes import GeneAcmgSecondaryFindingOut, GeneDosageSensitivityOut, GeneInheritanceOut
 from .hpo import (
     PhenotypeTermRefOut,
 )
@@ -187,7 +188,7 @@ class SvSecondHitOut(BaseModel):
     svs: List[SvSecondHitSvOut] = Field(default_factory=list)
 
 
-class SvGeneOverlapOut(BaseModel):
+class SvGeneOverlapBase(BaseModel):
     """One gene a structural variant overlaps, read on one of its transcripts
     (``sv_gene_location``)."""
 
@@ -204,6 +205,41 @@ class SvGeneOverlapOut(BaseModel):
     exons: List[int] = Field(default_factory=list)
     # When it overlaps no exon: the introns it lies in, intron n between exon n and n + 1.
     introns: List[int] = Field(default_factory=list)
+    # The SV spans the whole transcript, its first exon to its last: a gain then adds a copy of
+    # the whole gene. Never for a breakend, read at its breakpoints.
+    whole_transcript: bool
+
+
+# The ClinGen dosage curation the SV gene ranking reads for a gene, and how it reads the gene's
+# diseases (``sv_gene_ranking``).
+SvRankedDosage = Literal["haploinsufficiency", "triplosensitivity"]
+SvDiseaseReading = Literal["dominant", "any", "none"]
+
+
+class SvGeneOverlapOut(SvGeneOverlapBase):
+    """One gene a structural variant overlaps, as the SV page serves it, with what ranks it among
+    the SV's genes (``sv_gene_ranking``): its ClinGen dosage curation, its diseases, gnomAD's pLI
+    and its place on the ACMG SF list, from the gene reference as the variant cards read it. A
+    gene the reference does not hold has none of these: no dosage, inheritance or disease, no
+    pLI, and the list ``not_consulted``."""
+
+    dosage: Optional[GeneDosageSensitivityOut]
+    # The ClinGen curation the ranking reads for it: triplosensitivity for a gene an SV that adds
+    # a copy spans whole, haploinsufficiency for any other (a loss, a gain's breakpoint in it, an
+    # SV that changes no copy).
+    ranked_dosage: SvRankedDosage
+    # Its score on that curation as the ranking counts it: 3, 2 or 1; None for no score, and for
+    # 0, 30 and 40.
+    ranked_dosage_score: Optional[int]
+    inheritance: List[GeneInheritanceOut]
+    # The diseases its causal Monarch links and its OMIM entries name, each once; a Monarch link
+    # that is an association only is not one.
+    diseases: List[str]
+    # How the ranking reads them: a curated dominant mode of inheritance (AD, XLD), any disease
+    # (a curated mode or a named disease), or none.
+    disease: SvDiseaseReading
+    pli: Optional[float]
+    acmg_secondary_finding: GeneAcmgSecondaryFindingOut
 
 
 class SvGeneLocationOut(BaseModel):
@@ -212,7 +248,7 @@ class SvGeneLocationOut(BaseModel):
     (``intergenic``)."""
 
     location: Literal["exonic", "intronic", "intergenic"]
-    # The genes it overlaps, in genomic order; empty when intergenic.
+    # The genes it overlaps, ranked for reading (``sv_gene_ranking``); empty when intergenic.
     genes: List[SvGeneOverlapOut] = Field(default_factory=list)
 
 
@@ -358,9 +394,11 @@ class VariantOut(ApiDocumentModel):
     # small variant.
     copy_change: Optional[Literal["loss", "gain"]] = None
     # Structural variants on the family's SV page and in its export: where the SV lies against
-    # the assembly's stored transcripts (`sv_gene_location`). None for a small variant, on a
-    # track, and on an assembly that holds no transcripts, where no SV can be called
-    # intergenic.
+    # the assembly's stored transcripts (`sv_gene_location`), its genes ranked for reading
+    # (`sv_gene_ranking`); the first heads its card. `gene` and `gene_symbols` stay its
+    # annotation's, which the table, the export, the CNV classification, the report and the
+    # signed record read. None for a small variant, on a track, and on an assembly that holds no
+    # transcripts, where no SV can be called intergenic.
     gene_location: Optional[SvGeneLocationOut] = None
     review: Optional[SmallVariantReviewOut] = None
     internal_cohort: Optional[VariantInternalCohortOut] = None

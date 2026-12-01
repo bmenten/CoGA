@@ -279,6 +279,14 @@ pull request updates this list only when it adds clinical behaviour that no area
     else the one with the most exons), intronic with its intron, or intergenic; protein-coding
     genes only; a breakend at its two breakpoints; no location on an assembly without
     transcripts.
+  - The genes an SV overlaps, ranked for reading (owner's decisions of 1 December 2026): genes
+    whose exons it overlaps before genes it lies in an intron of, then ClinGen's
+    triplosensitivity score for a gene a gain spans whole and its haploinsufficiency score
+    otherwise, then a dominant disease, any disease, then pLI. The first heads its card, which
+    states how many genes it overlaps, names those ClinGen scores 3 and lists them all, ranked.
+    The table's and the CSV's Gene, the CNV classification's suggestions, the report and the
+    signed record keep reading the genes the caller names; the card names that gene where
+    another heads it.
   - Two events on one position are two SVs, by an order of the events, in an upload as in a
     NeedlR import. NeedlR calls are stored one SV per event, named by its coordinates as an
     uploaded call is; two calls under one record ID are never one SV; each sample keeps its own

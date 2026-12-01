@@ -2,6 +2,8 @@ import type {
   GenotypeOut,
   NiptClassificationOut,
   SmallVariantCompoundHetReviewOut,
+  SvGeneLocationOut,
+  SvGeneOverlapOut,
   SvSecondHitOut,
   VariantOut,
 } from '../lib/apiSchema.generated';
@@ -115,6 +117,41 @@ export const structuralVariant = (
   review: null,
   ...fields,
 });
+
+/** A gene an SV overlaps, the fields a test leaves out absent: no exon or intron, and nothing the
+ * gene reference says of it. */
+export const svGeneOverlap = (gene: string, fields: Partial<SvGeneOverlapOut> = {}): SvGeneOverlapOut => ({
+  gene,
+  transcript_id: `TX_${gene}`,
+  mane_select: true,
+  exon_count: 1,
+  exons: [],
+  introns: [],
+  whole_transcript: false,
+  dosage: null,
+  ranked_dosage: 'haploinsufficiency',
+  ranked_dosage_score: null,
+  inheritance: [],
+  diseases: [],
+  disease: 'none',
+  pli: null,
+  acmg_secondary_finding: {
+    status: 'not_consulted',
+    version: null,
+    phenotype: null,
+    category: null,
+    inheritance: null,
+    variants_to_report: null,
+    source_url: null,
+  },
+  ...fields,
+});
+
+/** Where an SV lies against the genes, its genes in the order served (ranked). */
+export const svGeneLocation = (
+  location: SvGeneLocationOut['location'],
+  genes: SvGeneOverlapOut[] = [],
+): SvGeneLocationOut => ({ location, genes });
 
 /** A sample's call, the fields a test leaves out absent. */
 export const genotype = (

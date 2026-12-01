@@ -16,6 +16,7 @@ import {
 } from '../../lib/cnvAcmg';
 import CnvScaleBar from './CnvScaleBar';
 import { ACMG_CLASSIFICATION_TAG_KEYS } from './smallVariantSearch';
+import { svReportedAsGene } from './svGeneLocation';
 import type {
   StructuralVariant,
   StructuralVariantReviewSavePayload,
@@ -155,7 +156,9 @@ export default function CnvAcmgClassificationModal({
             <h2 id="cnv-acmg-classification-title" className="section-title">
               {variant.type || 'SV'} · {variant.chr}:{variant.start.toLocaleString()}-
               {variant.end.toLocaleString()}
-              {variant.gene ? ` · ${variant.gene}` : ''}
+              {/* The gene the caller lists first, which the suggestions read: marked as the caller's
+                  where the card is headed by another of the genes the SV overlaps. */}
+              {variant.gene ? ` · ${variant.gene}${svReportedAsGene(variant) ? ' (caller’s gene)' : ''}` : ''}
               {/* The caller whose row this is: another caller's call of the SV is evidence of its
                   own, and the save freezes this row's. */}
               {variant.source ? ` · ${variant.source} call` : ''}

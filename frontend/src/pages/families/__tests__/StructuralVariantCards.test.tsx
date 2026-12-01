@@ -1,14 +1,44 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type React from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import StructuralVariantCards from '../StructuralVariantCards';
 import { ACMG_CLASSIFICATION_LABELS, type SmallVariantReview } from '../smallVariantSearch';
 import type { StructuralVariant } from '../structuralVariantSearch';
+import api from '../../../lib/api';
+import type { VariantPriorityOut } from '../../../lib/apiSchema.generated';
 import { formatDate } from '../../../lib/format';
+import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { BUILT_IN_REVIEW_TAGS } from '../../../test/tagDefinitions';
-import { review, structuralVariant } from '../../../test/variants';
+import { genotype, review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 import reviewClassCases from './fixtures/review-class-cases.json';
+
+vi.mock('../../../lib/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+
+type ApiConfig = { params?: { symbol?: string[] } };
+type DiseaseLinks = { monarch?: unknown[]; inheritance?: unknown[]; dosage?: unknown };
+
+// GET /genes/disease-links answers one entry per gene asked, with empty lists for a gene
+// without a link, as the server does.
+const mockDiseaseLinks = (links: Record<string, DiseaseLinks> = {}) => {
+  (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string, config?: ApiConfig) =>
+    url === '/genes/disease-links'
+      ? Promise.resolve({
+          data: (config?.params?.symbol ?? []).map((symbol) => ({
+            symbol,
+            monarch: links[symbol]?.monarch ?? [],
+            omim: [],
+            inheritance: links[symbol]?.inheritance ?? [],
+            dosage: links[symbol]?.dosage ?? null,
+            acmg_secondary_finding: { status: 'not_listed' },
+          })),
+        })
+      : Promise.resolve({ data: {} }),
+  );
+};
 
 const variant = structuralVariant({
   _id: '2-160120294-160120688-DEL---',
@@ -17,27 +47,63 @@ const variant = structuralVariant({
   end: 160120688,
   length: 394,
   type: 'DEL',
+  source: 'sniffles',
   gene: 'ITGB6',
+  gene_symbols: ['ITGB6'],
   genotypes: [],
 });
 
-const renderCards = (assembly?: { speciesName?: string; assemblyName?: string }) =>
+const PROBAND = { sample_id: 'PROBAND', role: 'proband', sex: 'female', affected: true } as never;
+
+// A ranked SV's priority, its phenotype match read from the gene a test names.
+const PRIORITY: VariantPriorityOut = {
+  combined_score: 0.5,
+  variant_score: 0.4,
+  pathogenicity_score: 0.5,
+  frequency_score: 1,
+  segregation_weight: 1,
+  phenotype_score: 0.8,
+  segregation_modes: [],
+  incomplete_penetrance_gene: false,
+  clinvar_low_penetrance: false,
+  phenotype_gene: null,
+  phenotype_matches: [],
+  rank: 1,
+};
+
+const renderWithProviders = (ui: React.ReactElement, initialEntries?: string[]) =>
   render(
-    <MemoryRouter>
-      <StructuralVariantCards
-        familyId="F1"
-        projectId="P1"
-        linkSearch=""
-        members={[]}
-        variants={[variant]}
-        tags={[]}
-        {...assembly}
-      />
-    </MemoryRouter>,
+    <QueryClientProvider client={createTestQueryClient()}>
+      <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
   );
 
-describe('StructuralVariantCards frequencies heading', () => {
-  it('links to the gnomAD SV browser over the call span', () => {
+const renderCards = (
+  props: Partial<React.ComponentProps<typeof StructuralVariantCards>> = {},
+  initialEntries?: string[],
+) =>
+  renderWithProviders(
+    <StructuralVariantCards
+      familyId="F1"
+      projectId="P1"
+      linkSearch=""
+      members={[]}
+      variants={[variant]}
+      tags={[]}
+      {...props}
+    />,
+    initialEntries,
+  );
+
+const theCard = (container: HTMLElement) => container.querySelector('article') as HTMLElement;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mockDiseaseLinks();
+});
+
+describe('StructuralVariantCards frequencies', () => {
+  it('links its heading to the gnomAD SV browser over the call span', () => {
     renderCards({ speciesName: 'Homo sapiens', assemblyName: 'GRCh38' });
     const heading = screen.getByRole('link', { name: 'Frequencies' });
     // A region view, not a variant page: gnomAD has no id matching a caller's SV.
@@ -49,166 +115,371 @@ describe('StructuralVariantCards frequencies heading', () => {
     expect(heading).toHaveAttribute('rel', 'noreferrer');
   });
 
-  it('stays plain text when the assembly has no gnomAD to point at', () => {
+  it('keeps its heading plain text when the assembly has no gnomAD to point at', () => {
     renderCards({ speciesName: 'Homo sapiens', assemblyName: 'T2T-CHM13v2.0' });
     expect(screen.queryByRole('link', { name: 'Frequencies' })).not.toBeInTheDocument();
     // The column itself is still there.
     expect(screen.getByText('Frequencies')).toBeInTheDocument();
   });
 
-  it('stays plain text when no assembly is known at all', () => {
+  it('keeps its heading plain text when no assembly is known at all', () => {
     renderCards();
     expect(screen.queryByRole('link', { name: 'Frequencies' })).not.toBeInTheDocument();
     expect(screen.getByText('Frequencies')).toBeInTheDocument();
+  });
+
+  it('sums up the control and population frequencies; each population’s is in the detail', async () => {
+    const { container } = renderCards({
+      variants: [
+        {
+          ...variant,
+          annotation_extra: {
+            control_af: 0.002,
+            population_af: 0.01,
+            control_support: '3/120',
+            population_frequencies: { Allele_Freq_ALL: 0.01, Allele_Freq_EUR: 0.02 },
+            genotype_counts: { hom_ref: 118, het: 2 },
+            query_id: 'Q17',
+          },
+        },
+      ],
+    });
+    const card = theCard(container);
+    const frequencies = within(card).getByText('Frequencies').closest('section') as HTMLElement;
+    expect(Array.from(frequencies.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([
+      'Control',
+      'Population',
+    ]);
+    expect(frequencies).toHaveTextContent('Control support3/120');
+
+    await userEvent.click(within(card).getByText('More annotations & detail'));
+    const rows = Array.from(card.querySelectorAll('.variant-card-detail-row')).map((row) => row.textContent);
+    expect(rows).toEqual([
+      'Allele Freq ALL0.0100',
+      'Allele Freq EUR0.0200',
+      'genotype countshom ref 118 · het 2',
+      'query idQ17',
+    ]);
   });
 });
 
 describe('StructuralVariantCards in CoGA', () => {
   it('says how many other families in CoGA carry the SV, under its frequencies', () => {
-    render(
-      <MemoryRouter>
-        <StructuralVariantCards
-          familyId="F1"
-          projectId="P1"
-          linkSearch=""
-          members={[]}
-          variants={[{ ...variant, sv_recurrence: { other_families: 1, other_samples: 2 } }]}
-          tags={[]}
-        />
-      </MemoryRouter>,
-    );
+    renderCards({ variants: [{ ...variant, sv_recurrence: { other_families: 1, other_samples: 2 } }] });
     const line = screen.getByText('In CoGA').closest('div');
     expect(line).toHaveTextContent('1 family · 2 samples');
+    expect(line?.closest('section')).toHaveTextContent('Frequencies');
   });
 });
 
-describe('StructuralVariantCards HPO link', () => {
-  it('carries the SV page, with its project and filters, so the HPO page can return to it', () => {
-    const withHpo: StructuralVariant = {
-      ...variant,
-      annotation_extra: { hpo_terms: 'HP:0001250;HP:0000707' },
-    };
-    render(
-      <MemoryRouter initialEntries={['/families/F1/structural-variants?project_id=P1&type=DEL']}>
-        <StructuralVariantCards
-          familyId="F1"
-          projectId="P1"
-          linkSearch=""
-          members={[]}
-          variants={[withHpo]}
-          tags={[]}
-        />
-      </MemoryRouter>,
+describe('StructuralVariantCards Needlr annotation', () => {
+  it('shows only what the annotation holds, the HPO terms carrying the SV page back', () => {
+    const { container } = renderCards(
+      {
+        variants: [
+          {
+            ...variant,
+            gene_pli: 0.98,
+            annotation_extra: { gencc_moi: 'AR', omim_phenotype: 'Amelogenesis imperfecta', hpo_terms: 'HP:0001250;HP:0000707' },
+          },
+        ],
+      },
+      ['/families/F1/structural-variants?project_id=P1&type=DEL'],
     );
-    const link = screen.getByRole('link', { name: /HP:0001250/ });
+    const column = within(theCard(container)).getByText('Needlr annotation').closest('section') as HTMLElement;
+    // Headed by the genes the caller lists, which its facts are about.
+    expect(Array.from(column.querySelectorAll('dt')).map((dt) => dt.textContent)).toEqual([
+      'Genes',
+      'pLI',
+      'MOI',
+      'OMIM',
+      'HPO',
+    ]);
+    expect(column).toHaveTextContent('GenesITGB6');
+    const link = within(column).getByRole('link', { name: /HP:0001250/ });
     const params = new URLSearchParams((link.getAttribute('href') ?? '').split('?')[1]);
     expect(params.getAll('term')).toEqual(['HP:0001250', 'HP:0000707']);
     expect(params.get('family_id')).toBe('F1');
     expect(params.get('from')).toBe('/families/F1/structural-variants?project_id=P1&type=DEL');
+  });
+
+  it('says so when the annotation holds none', () => {
+    const { container } = renderCards({ variants: [{ ...variant, gene_symbols: [] }] });
+    const column = within(theCard(container)).getByText('Needlr annotation').closest('section') as HTMLElement;
+    expect(column).toHaveTextContent('No Needlr annotation imported.');
   });
 });
 
 describe('StructuralVariantCards per caller', () => {
   it('shows one card per caller when two callers share an SV id', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    render(
-      <MemoryRouter>
-        <StructuralVariantCards
-          familyId="F1"
-          projectId="P1"
-          linkSearch=""
-          members={[]}
-          variants={[
-            { ...variant, source: 'sniffles' },
-            { ...variant, source: 'spectre' },
-          ]}
-          tags={[]}
-        />
-      </MemoryRouter>,
-    );
+    renderCards({
+      variants: [
+        { ...variant, source: 'sniffles' },
+        { ...variant, source: 'spectre' },
+      ],
+    });
     expect(screen.getAllByRole('article')).toHaveLength(2);
     expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
     errors.mockRestore();
   });
 });
 
-// The anatomy every variant card shares (FindingCard): the gene to its gene page and its
-// disease to OMIM in the heading, the variant then the genotypes, the links in one order.
+// An SV card is built as a small variant's is: the caret and the gene with what the variant is
+// in its heading, the gene's diseases and its inheritance and dosage under it, the variant column
+// (unheaded) then genotypes, frequencies and the fourth column, the links in one order. An SV over
+// several genes is headed by the first of the genes it overlaps as the backend ranks them, not by
+// the first its annotation lists.
 describe('StructuralVariantCards anatomy', () => {
-  const annotated: StructuralVariant = {
+  const HI3 = {
+    haploinsufficiency_score: 3,
+    haploinsufficiency: 'Sufficient Evidence for Haploinsufficiency',
+    triplosensitivity_score: null,
+    triplosensitivity: null,
+    gene_url: 'https://search.clinicalgenome.org/kb/genes/HGNC:1',
+    report_url: 'https://search.clinicalgenome.org/kb/gene-dosage/HGNC:1',
+  };
+  const AR = { mode: 'AR' as const, label: 'Autosomal recessive', evidence: ['GenCC Definitive'] };
+  // Its annotation names RBMS1 first (its own gene, which the CNV classification reads); the
+  // backend ranks ITGB6 first of the genes it overlaps.
+  const twoGenes: StructuralVariant = {
     ...variant,
-    gene: 'ITGB6,RBMS1',
-    genotypes: [{ sample: 'PROBAND', gt: '0/1', qual: 40, read_support: 12, filter: 'PASS' }],
-    annotation_extra: { omim_phenotype: 'Amelogenesis imperfecta' },
-  } as StructuralVariant;
+    gene: 'RBMS1',
+    gene_symbols: ['RBMS1', 'ITGB6'],
+    gene_location: svGeneLocation('exonic', [
+      svGeneOverlap('ITGB6', {
+        exon_count: 16,
+        exons: [4, 5],
+        dosage: HI3,
+        ranked_dosage_score: 3,
+        inheritance: [AR],
+        diseases: ['Amelogenesis imperfecta'],
+        disease: 'any',
+        pli: 0.95,
+      }),
+      svGeneOverlap('RBMS1', { exon_count: 13, exons: [1], pli: 0.2 }),
+    ]),
+    genotypes: [genotype({ sample: 'PROBAND', gt: '0/1', qual: 40, read_support: 12, filter: 'PASS' })],
+    annotation_extra: { cytoband: '2q24.2', inheritance: 'de_novo', region_flags: ['Segdup'] },
+  };
 
-  it('reads as every variant card does', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <StructuralVariantCards
-          familyId="F1"
-          projectId="P1"
-          linkSearch=""
-          members={[{ sample_id: 'PROBAND', role: 'proband', sex: 'female', affected: true } as never]}
-          variants={[annotated]}
-          tags={[]}
-        />
-      </MemoryRouter>,
-    );
-    const card = container.querySelector('article') as HTMLElement;
+  it('reads as a small-variant card does', async () => {
+    mockDiseaseLinks({
+      ITGB6: {
+        monarch: [
+          {
+            mondo_id: 'MONDO:1',
+            disease_label: 'Amelogenesis imperfecta',
+            causal: true,
+            sources: ['omim'],
+            monarch_url: 'https://monarchinitiative.org/MONDO:1',
+          },
+        ],
+        inheritance: [{ mode: 'AR', label: 'Autosomal recessive', evidence: ['GenCC Definitive'] }],
+        dosage: {
+          haploinsufficiency_score: 3,
+          haploinsufficiency: 'Sufficient Evidence for Haploinsufficiency',
+          triplosensitivity_score: null,
+          triplosensitivity: null,
+          gene_url: 'https://search.clinicalgenome.org/kb/genes/HGNC:1',
+          report_url: 'https://search.clinicalgenome.org/kb/gene-dosage/HGNC:1',
+        },
+      },
+    });
+    const { container } = renderCards({ members: [PROBAND], variants: [twoGenes] });
+    const card = theCard(container);
     expect(card).toHaveClass('variant-card', 'finding-card');
-    const heading = card.querySelector('.gene-disease-heading') as HTMLElement;
+
+    const heading = card.querySelector('.variant-card-headline') as HTMLElement;
+    expect(within(heading).getByRole('button', { name: 'Collapse the card of ITGB6' })).toBeInTheDocument();
     expect(within(heading).getByRole('link', { name: 'ITGB6' })).toHaveAttribute(
       'href',
       '/genes?gene=ITGB6&family_id=F1&project_id=P1',
     );
-    expect(within(heading).getByRole('link', { name: /amelogenesis imperfecta on omim/i })).toBeInTheDocument();
-    // The other genes the SV spans are named in a tooltip.
-    const more = within(heading).getByText('+1 gene');
-    fireEvent.focus(more);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('ITGB6, RBMS1');
+    // How many genes the SV overlaps, plainly.
+    expect(heading).toHaveTextContent('ITGB62 genesDELExonic · 3 exons in 2 genes394 bpde novo');
+
+    // The first gene's diseases, inheritance and ClinGen dosage, from the page's one lookup, which
+    // asks for each card's first gene only.
+    expect(await within(card).findByRole('link', { name: 'Amelogenesis imperfecta' })).toBeInTheDocument();
+    const curation = card.querySelector('.variant-card-gene-curation') as HTMLElement;
+    expect(within(curation).getByText('Autosomal recessive')).toBeInTheDocument();
+    expect(within(curation).getByRole('link', { name: 'HI 3 · sufficient' })).toBeInTheDocument();
+    const lookups = (api.get as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
+      ([url]) => url === '/genes/disease-links',
+    );
+    expect(lookups.map(([, config]) => (config as ApiConfig).params?.symbol)).toEqual([['ITGB6']]);
+
+    const columns = Array.from(card.querySelectorAll('.variant-card-col')) as HTMLElement[];
+    expect(columns[0]).toHaveAttribute('aria-label', 'Variant');
+    expect(columns[0]).toHaveTextContent('Segdup');
+    expect(columns[0]).toHaveTextContent('Locuschr2:160120294-160120688(2q24.2)');
+    expect(columns[0]).toHaveTextContent('Callersniffles');
+    // The gene the report and the ACMG (CNV) classification name it by, as it is not ITGB6.
+    expect(columns[0]).toHaveTextContent('Reported asRBMS1 (caller’s gene)');
     expect(Array.from(card.querySelectorAll('.variant-card-col-title')).map((title) => title.textContent)).toEqual([
-      'Variant',
       'Genotypes',
       'Frequencies',
-      'Disease & predictors',
+      'Needlr annotation',
     ]);
+    // The Needlr column names the genes its caller lists, which its facts are about: RBMS1 first,
+    // though the card is headed by ITGB6.
+    expect(columns[3]).toHaveTextContent('GenesRBMS1, ITGB6');
     const line = card.querySelector('.variant-card-gtline') as HTMLElement;
     expect(line).toHaveClass('variant-card-gtline--warn', 'is-proband');
     expect(line).toHaveTextContent('♀PROBANDprobandHet4012PASS');
+
     const nav = card.querySelector('.variant-card-footer .variant-card-nav') as HTMLElement;
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'IGV',
       'Chromosome view',
       'OMIM',
+      'DECIPHER',
     ]);
     expect(within(nav).getByRole('link', { name: 'OMIM' })).toHaveAttribute(
       'href',
       'https://www.omim.org/search?search=ITGB6',
     );
+    expect(within(nav).getByRole('link', { name: 'DECIPHER' })).toHaveAttribute(
+      'href',
+      'https://www.deciphergenomics.org/gene/ITGB6/overview/protein-genomic-info',
+    );
+  });
+
+  it('sums up the genes of an SV over several, and lists them all, ranked, in a dialog', async () => {
+    const { container } = renderCards({
+      variants: [{ ...twoGenes, priority: { ...PRIORITY, phenotype_gene: 'RBMS1' } }],
+    });
+    const card = theCard(container);
+    const summary = card.querySelector('.variant-card-gene-summary') as HTMLElement;
+    // A loss: the genes ClinGen scores 3 for haploinsufficiency are named.
+    expect(summary).toHaveTextContent('Genes2ClinGen HI 3ITGB6With a disease1pLI ≥ 0.91All 2 genes, ranked');
+
+    await userEvent.click(within(summary).getByRole('button', { name: 'All 2 genes, ranked' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: '2 genes' })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('those whose exons it overlaps before those it lies in an intron of');
+    const rows = within(dialog).getAllByRole('row').slice(1);
+    // Each gene's cells: rank, gene, its overlap and transcript, ClinGen, pLI, inheritance, diseases.
+    const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent);
+    expect(cells(rows[0])).toEqual([
+      '1',
+      'ITGB6',
+      'exons 4–5 of 16TX_ITGB6 (MANE Select)',
+      'ClinGenHI 3 · sufficient',
+      '0.95',
+      'Autosomal recessive',
+      'Amelogenesis imperfecta',
+    ]);
+    expect(cells(rows[1])).toEqual(['2', 'RBMS1Best phenotype match', 'exon 1 of 13TX_RBMS1 (MANE Select)', '—', '0.20', '—', '—']);
+    // ClinGen's chip opens its dosage curation, as on the card.
+    expect(within(rows[0]).getByRole('link', { name: 'HI 3 · sufficient' })).toHaveAttribute(
+      'href',
+      'https://search.clinicalgenome.org/kb/gene-dosage/HGNC:1',
+    );
+    expect(within(rows[1]).getByRole('link', { name: 'RBMS1' })).toHaveAttribute(
+      'href',
+      '/genes?gene=RBMS1&family_id=F1&project_id=P1',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('names, for an SV that adds a copy, the genes it spans whole with TS 3 and those it breaks with HI 3', () => {
+    const TS3 = { ...HI3, haploinsufficiency_score: null, triplosensitivity_score: 3 };
+    const gain: StructuralVariant = {
+      ...twoGenes,
+      type: 'DUP',
+      copy_change: 'gain',
+      gene_location: svGeneLocation('exonic', [
+        svGeneOverlap('RBMS1', {
+          dosage: TS3,
+          whole_transcript: true,
+          ranked_dosage: 'triplosensitivity',
+          ranked_dosage_score: 3,
+          exons: [1],
+        }),
+        svGeneOverlap('ITGB6', { dosage: HI3, ranked_dosage: 'haploinsufficiency', ranked_dosage_score: 3, exons: [1] }),
+        // TS 3, but only partly in the gain: read by its haploinsufficiency, of which it has none.
+        svGeneOverlap('SMAD4', { dosage: TS3, ranked_dosage: 'haploinsufficiency', ranked_dosage_score: null, exons: [1] }),
+      ]),
+    };
+    const { container } = renderCards({ variants: [gain] });
+    expect(theCard(container).querySelector('.variant-card-gene-summary')).toHaveTextContent(
+      'Genes3ClinGen TS 3, whole genesRBMS1ClinGen HI 3, at a breakpointITGB6With a disease0',
+    );
+  });
+
+  it('sums up no genes for an SV in one gene', () => {
+    const { container } = renderCards();
+    expect(theCard(container).querySelector('.variant-card-gene-summary')).toBeNull();
+    expect(theCard(container).querySelector('.variant-card-headline')).not.toHaveTextContent('genes');
+    // Headed by the caller's gene, it says nothing more of it.
+    expect(within(theCard(container)).queryByText('Reported as')).not.toBeInTheDocument();
+  });
+
+  it('lists the first gene’s every disease link and the other annotations in its detail', async () => {
+    const { container } = renderCards({ variants: [twoGenes] });
+    const card = theCard(container);
+    await userEvent.click(within(card).getByText('More annotations & detail'));
+    const titles = Array.from(card.querySelectorAll('.variant-card-section-title')).map((title) => title.textContent);
+    expect(titles).toEqual(['Gene–disease associations', 'Other annotations']);
+  });
+
+  it('heads an SV in no gene as intergenic, without gene lines or gene links', () => {
+    const { container } = renderCards({
+      variants: [{ ...variant, gene: 'NEIGHBOUR', gene_symbols: ['NEIGHBOUR'], gene_location: svGeneLocation('intergenic') }],
+    });
+    const card = theCard(container);
+    expect(within(card.querySelector('.variant-card-headline') as HTMLElement).getByText('Intergenic SV')).toBeInTheDocument();
+    expect(card.querySelector('.variant-card-diseases')).toBeNull();
+    const nav = card.querySelector('.variant-card-nav') as HTMLElement;
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['IGV', 'Chromosome view']);
+    expect(api.get).not.toHaveBeenCalled();
   });
 });
 
-describe('StructuralVariantCards excluded variant', () => {
-  it('folds to its heading and unfolds on request', () => {
-    const excluded = { ...variant, review: { tags: ['excluded'] } } as StructuralVariant;
-    const { container } = render(
-      <MemoryRouter>
-        <StructuralVariantCards
-          familyId="F1"
-          linkSearch=""
-          members={[]}
-          variants={[excluded]}
-          tags={[]}
-          onToggleReviewTag={vi.fn(async () => undefined)}
-        />
-      </MemoryRouter>,
-    );
-    const card = container.querySelector('article') as HTMLElement;
+// An analyst going through the list folds each card when done with it from the caret before its
+// heading, as on the small-variant page; the fold touches no review.
+describe('StructuralVariantCards fold', () => {
+  it('folds a card to its heading, locus and caller, and opens it again', async () => {
+    const onToggleReviewTag = vi.fn(async () => undefined);
+    const { container } = renderCards({
+      variants: [
+        { ...variant, source: 'sniffles' },
+        { ...variant, source: 'spectre' },
+      ],
+      onToggleReviewTag,
+    });
+    const [first, second] = Array.from(container.querySelectorAll('article')) as HTMLElement[];
+    await userEvent.click(within(first).getByRole('button', { name: 'Collapse the card of ITGB6' }));
+    expect(first).toHaveClass('variant-card--collapsed');
+    expect(first.querySelector('.variant-card-cols')).toBeNull();
+    expect(first.querySelector('.variant-card-footer')).toBeNull();
+    // The locus and the caller tell it from the other caller's card of the same SV.
+    expect(within(first).getByText('chr2:160120294-160120688 · sniffles')).toBeInTheDocument();
+    expect(second.querySelector('.variant-card-cols')).not.toBeNull();
+
+    await userEvent.click(within(first).getByRole('button', { name: 'Expand the card of ITGB6' }));
+    expect(first.querySelector('.variant-card-cols')).not.toBeNull();
+    expect(onToggleReviewTag).not.toHaveBeenCalled();
+  });
+
+  it('folds an excluded card to its heading and bar, and unfolds it on request', async () => {
+    const onToggleReviewTag = vi.fn(async () => undefined);
+    const excluded = { ...variant, review: review({ variant_id: variant._id, tags: ['excluded'] }) };
+    const { container } = renderCards({ variants: [excluded], onToggleReviewTag });
+    const card = theCard(container);
+    expect(card).toHaveClass('variant-card--excluded');
     expect(within(card).getByRole('link', { name: 'ITGB6' })).toBeInTheDocument();
     expect(card.querySelector('.variant-card-cols')).toBeNull();
-    fireEvent.click(within(card).getByRole('button', { name: /show the excluded card of ITGB6/i }));
+
+    await userEvent.click(within(card).getByRole('button', { name: /show the excluded card of ITGB6/i }));
     expect(card.querySelector('.variant-card-cols')).not.toBeNull();
+    expect(within(card).getByRole('button', { name: 'Exclude' })).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(within(card).getByRole('button', { name: /undo the exclusion of ITGB6/i }));
+    expect(onToggleReviewTag).toHaveBeenCalledWith(excluded, 'excluded');
   });
 });
 
@@ -218,19 +489,11 @@ describe('StructuralVariantCards excluded variant', () => {
 // alone, not *Likely pathogenic - class 4* beside it.
 describe('StructuralVariantCards review class', () => {
   const renderReview = (fields: Partial<SmallVariantReview>) =>
-    render(
-      <MemoryRouter>
-        <StructuralVariantCards
-          familyId="F1"
-          projectId="P1"
-          linkSearch=""
-          members={[]}
-          variants={[{ ...variant, review: review({ variant_id: variant._id, ...fields }) }]}
-          tags={BUILT_IN_REVIEW_TAGS}
-          onToggleReviewTag={vi.fn(async () => undefined)}
-        />
-      </MemoryRouter>,
-    );
+    renderCards({
+      variants: [{ ...variant, review: review({ variant_id: variant._id, ...fields }) }],
+      tags: BUILT_IN_REVIEW_TAGS,
+      onToggleReviewTag: vi.fn(async () => undefined),
+    });
 
   const classLabels = Object.values(ACMG_CLASSIFICATION_LABELS).map((label) => label.toLowerCase());
   // The classes a card shows: its heading's and its tag row's chips that read as a class, or as
@@ -242,7 +505,7 @@ describe('StructuralVariantCards review class', () => {
 
   it.each(reviewClassCases.cases)('shows the class the rule gives, in its heading, once: $why', ({ classification, tags, shown }) => {
     const { container } = renderReview({ classification, tags });
-    const card = container.querySelector('article') as HTMLElement;
+    const card = theCard(container);
     // Once in the heading; among the tags only as the class shown's own tag.
     expect([...new Set(classesOn(card, shown))]).toEqual(shown ? [shown] : []);
     const heading = card.querySelector('.variant-card-headtags');
@@ -255,7 +518,7 @@ describe('StructuralVariantCards review class', () => {
 
   it('keeps a VUS tier and Secondary finding as tags beside the class word', () => {
     const { container } = renderReview({ classification: 'VUS', tags: ['acmg_vus_warm', 'secondary_finding'] });
-    const card = container.querySelector('article') as HTMLElement;
+    const card = theCard(container);
     const tagRow = card.querySelector('.variant-card-tag-row') as HTMLElement;
     expect(within(tagRow).getByText('VUS — warm')).toBeInTheDocument();
     expect(within(tagRow).getByText('Secondary finding')).toBeInTheDocument();
@@ -270,7 +533,7 @@ describe('StructuralVariantCards review class', () => {
       note_updated_by: 'analyst',
       note_updated_at: '2026-11-22T11:00:00Z',
     });
-    const card = container.querySelector('article') as HTMLElement;
+    const card = theCard(container);
     const block = card.querySelector('.variant-card-review') as HTMLElement;
     expect(card.querySelector('.variant-card-head')?.nextElementSibling).toBe(block);
     expect(block.querySelector('.variant-card-review-tags')).toHaveTextContent(
@@ -283,7 +546,7 @@ describe('StructuralVariantCards review class', () => {
 
   it('shows no class tag but the class shown’s own in its tag row', () => {
     const { container } = renderReview({ classification: 'VUS', tags: ['acmg_class_4'] });
-    const card = container.querySelector('article') as HTMLElement;
+    const card = theCard(container);
     expect(card.querySelector('.variant-card-tag-row')).toBeNull();
     expect(classesOn(card, 'VUS - class 3')).toEqual(['VUS - class 3']);
   });
@@ -291,34 +554,20 @@ describe('StructuralVariantCards review class', () => {
 
 describe('StructuralVariantCards gene location', () => {
   const renderOne = (overrides: Partial<StructuralVariant>) => {
-    const { container } = render(
-      <MemoryRouter>
-        <StructuralVariantCards
-          familyId="F1"
-          projectId="P1"
-          linkSearch=""
-          members={[]}
-          variants={[{ ...variant, ...overrides } as StructuralVariant]}
-          tags={[]}
-        />
-      </MemoryRouter>,
-    );
-    const card = container.querySelector('article') as HTMLElement;
+    const { container } = renderCards({ variants: [{ ...variant, ...overrides }] });
+    const card = theCard(container);
     return {
-      heading: card.querySelector('.gene-disease-heading') as HTMLElement,
+      heading: card.querySelector('.variant-card-headline') as HTMLElement,
       overlap: within(card).getByText('Gene overlap').nextElementSibling as HTMLElement,
     };
   };
 
   it('shows the exons it overlaps in its heading, and each gene with its transcript', () => {
     const { heading, overlap } = renderOne({
-      gene_location: {
-        location: 'exonic',
-        genes: [
-          { gene: 'ITGB6', transcript_id: 'TXI', mane_select: true, exon_count: 16, exons: [4, 5], introns: [] },
-          { gene: 'RBMS1', transcript_id: 'TXR', mane_select: false, exon_count: 13, exons: [], introns: [1] },
-        ],
-      },
+      gene_location: svGeneLocation('exonic', [
+        svGeneOverlap('ITGB6', { transcript_id: 'TXI', exon_count: 16, exons: [4, 5] }),
+        svGeneOverlap('RBMS1', { transcript_id: 'TXR', mane_select: false, exon_count: 13, introns: [1] }),
+      ]),
     });
 
     expect(within(heading).getByText('Exonic · 2 exons')).toHaveClass('variant-card-chip--warning');
@@ -326,20 +575,17 @@ describe('StructuralVariantCards gene location', () => {
     expect(overlap).toHaveTextContent('RBMS1 intron 1 of 12 · TXR');
   });
 
-  it('heads an SV without an annotated gene with the gene it overlaps, else as intergenic', () => {
+  it('heads an SV by the gene it overlaps', () => {
     const intronic = renderOne({
-      gene: null,
-      gene_location: {
-        location: 'intronic',
-        genes: [{ gene: 'RBMS1', transcript_id: 'TXR', mane_select: true, exon_count: 13, exons: [], introns: [2] }],
-      },
+      gene: 'RBMS1',
+      gene_location: svGeneLocation('intronic', [svGeneOverlap('RBMS1', { exon_count: 13, introns: [2] })]),
     });
     expect(within(intronic.heading).getByRole('link', { name: 'RBMS1' })).toBeInTheDocument();
     expect(within(intronic.heading).getByText('Intronic')).toBeInTheDocument();
   });
 
   it('calls an SV intergenic only where the transcripts say so', () => {
-    const intergenic = renderOne({ gene: null, gene_location: { location: 'intergenic', genes: [] } });
+    const intergenic = renderOne({ gene: null, gene_location: svGeneLocation('intergenic') });
     expect(within(intergenic.heading).getByText('Intergenic SV')).toBeInTheDocument();
     expect(within(intergenic.heading).getByText('Intergenic')).toHaveClass('variant-card-chip--neutral');
     expect(intergenic.overlap).toHaveTextContent('—');
@@ -350,5 +596,8 @@ describe('StructuralVariantCards gene location', () => {
     expect(within(unknown.heading).queryByText(/Intergenic/)).toBeNull();
     expect(within(unknown.heading).getByText('SV')).toBeInTheDocument();
     expect(unknown.overlap).toHaveTextContent('—');
+    // There the card is headed by the gene its annotation names.
+    const annotated = renderOne({ gene: 'ANNOTATED', gene_location: null });
+    expect(within(annotated.heading).getByRole('link', { name: 'ANNOTATED' })).toBeInTheDocument();
   });
 });

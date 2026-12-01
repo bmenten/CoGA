@@ -14,6 +14,7 @@ import {
   type StructuralVariant,
 } from '../structuralVariantSearch';
 import { countPresetRules } from '../smallVariantSearch';
+import { svGeneLocation, svGeneOverlap } from '../../../test/variants';
 
 const family = {
   members: [
@@ -296,24 +297,18 @@ describe('sortStructuralVariants by priority', () => {
 });
 
 describe('sortStructuralVariants by gene location', () => {
-  const gene = (exons: number[]) => ({
-    gene: 'GENEA',
-    transcript_id: 'TXA',
-    mane_select: true,
-    exon_count: 20,
-    exons,
-    introns: exons.length ? [] : [1],
-  });
+  const gene = (exons: number[]) =>
+    svGeneOverlap('GENEA', { exon_count: 20, exons, introns: exons.length ? [] : [1] });
   const sv = (id: string, gene_location: StructuralVariant['gene_location']) =>
     ({ _id: id, chr: '1', start: 1, end: 2, type: 'DEL', gene_location }) as StructuralVariant;
 
   it('orders no location, intergenic, intronic, then exonic by the exons it overlaps', () => {
     const variants = [
-      sv('three-exons', { location: 'exonic', genes: [gene([1, 2, 3])] }),
-      sv('intergenic', { location: 'intergenic', genes: [] }),
+      sv('three-exons', svGeneLocation('exonic', [gene([1, 2, 3])])),
+      sv('intergenic', svGeneLocation('intergenic')),
       sv('unknown', null),
-      sv('one-exon', { location: 'exonic', genes: [gene([7])] }),
-      sv('intronic', { location: 'intronic', genes: [gene([])] }),
+      sv('one-exon', svGeneLocation('exonic', [gene([7])])),
+      sv('intronic', svGeneLocation('intronic', [gene([])])),
     ];
     const ids = (asc: boolean) =>
       sortStructuralVariants(variants, 'gene_location', asc).map((variant) => variant._id);
