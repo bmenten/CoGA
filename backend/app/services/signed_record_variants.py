@@ -21,7 +21,7 @@ genotypes by sample.
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import Iterable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,14 +43,10 @@ from .clickhouse_family_variants import (
 )
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
+from .stored_values import text_or_none as _text
 
 # The review tag that puts a variant on the report.
 REPORT_TAG = "report"
-
-
-def _text(value: Any) -> str | None:
-    text_value = str(value).strip() if value is not None else ""
-    return text_value or None
 
 
 def _small_description(variant: VariantOut) -> SnapshotSmallVariantDescription:

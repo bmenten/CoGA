@@ -36,6 +36,7 @@ from backend.app.routers import bed as bed_router
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import bed_service, family_package_datasets
 from backend.app.services import report_signout_service as rss
+from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
 from backend.app.services.coverage_read_depth import coverage_track_content
 from backend.app.services.family_package_records import package_sources
@@ -349,8 +350,8 @@ def test_every_family_holds_the_coverage_tracks(monkeypatch) -> None:
     async def _empty(session, *, context):
         return types.SimpleNamespace(loci=[], genes=[])
 
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _empty)
-    monkeypatch.setattr(srs, "get_family_paraphase_table_response", _empty)
+    monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _empty)
+    monkeypatch.setattr(srf, "get_family_paraphase_table_response", _empty)
     session = _TrackSession([_record("S1", "web", "S1.bed", declared="read_depth", loaded_from="web")])
     sections = json_of(asyncio.run(
         srs.build_record_sections(session, context=_context(), reported_ids=[], structural_ids=[])  # type: ignore[arg-type]
@@ -368,8 +369,8 @@ def test_coverage_tracks_that_cannot_be_read_are_frozen_as_unavailable_and_named
         return types.SimpleNamespace(loci=[], genes=[])
 
     monkeypatch.setattr(srs, "coverage_tracks", _fails)
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _empty)
-    monkeypatch.setattr(srs, "get_family_paraphase_table_response", _empty)
+    monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _empty)
+    monkeypatch.setattr(srf, "get_family_paraphase_table_response", _empty)
     sections = json_of(asyncio.run(
         srs.build_record_sections(_TrackSession([]), context=_context(), reported_ids=[], structural_ids=[])  # type: ignore[arg-type]
     ))

@@ -590,10 +590,11 @@ imported that release, and when and by whom it was first applied.
 
 PanelApp gives each panel its own version, which `gene_panels` holds.
 
-**`repeat_expansions`.** Every TRGT call of the family's samples, with its status at sign-out (as
-the repeat page classifies it), its alleles and the thresholds behind it; and the catalogue it was
-classified against: how many loci, from which sources (STRchive, CoGA's built-in rows) and a
-SHA-256 digest of every locus's thresholds, since STRchive's file states no release.
+**`repeat_expansions`** (`services/signed_record_findings.py`). Every TRGT call of the family's
+samples, with its status at sign-out (as the repeat page classifies it), its alleles and the
+thresholds behind it; and the catalogue it was classified against: how many loci, from which
+sources (STRchive, CoGA's built-in rows) and a SHA-256 digest of every locus's thresholds, since
+STRchive's file states no release.
 
 - Per allele: the count classified (`repeat_count`: TRGT's count with QA's count correction for the
   locus, CLIN-57), TRGT's own count (`trgt_repeat_count`), and its near-boundary warning as the
@@ -609,9 +610,9 @@ The counts, statuses, warnings and record never disagree: the family table reads
 statement that reads the calls, and the record frozen is the one they were classified and marked
 with. A locus corrected since reads as a change.
 
-**`paraphase`.** Every Paraphase result of the family's samples, with its status as CoGA reads it at
-sign-out, its copy numbers, the region's status rule and copy-number norm, and the catalogue of
-regions (how many, and a digest of their rules).
+**`paraphase`** (`services/signed_record_findings.py`). Every Paraphase result of the family's
+samples, with its status as CoGA reads it at sign-out, its copy numbers, the region's status rule
+and copy-number norm, and the catalogue of regions (how many, and a digest of their rules).
 
 **`pgt_analysis`** (REQ-PGT-005; the owner's decision of 2026-10-14). The PGT analysis at the
 family's region of interest (ROI), the object the family page reads its embryo calls from
@@ -1463,13 +1464,15 @@ and skips it where neither does. The signed view renders it only for a record th
 analyses may hold reads the sign-out's scope (`SignoutScope`, which `build_record_sections` is
 given) for what a sign-out of one analysis freezes of it (*One sign-out per analysis*).
 
-1. **Its builder** in `backend/app/services/signed_record_sections.py`: an async function that
-   reads what the analysis showed the analyst and constructs its model (step 2), deterministic
-   (lists sorted, no clock, no random order: the sign-out check compares it right after sign-out,
-   through the JSONB round trip). Give it a `RecordSection` (its key, the words that name it, the
-   fixed sentence frozen when it cannot be read, and for one application's section its
-   `application`), add it to `RECORD_SECTIONS`, give it its field of `RecordSections` and build it
-   in `build_record_sections` through `_guarded`; one application's section is set null for every
+1. **Its builder** in `backend/app/services/signed_record_sections.py`, or in a module of its own
+   beside it (as `signed_record_variants.py`, `signed_record_findings.py`, `signed_record_nipt.py`
+   and `signed_record_cnipt.py`): an async function that reads what the analysis showed the
+   analyst and constructs its model (step 2), deterministic (lists sorted, no clock, no random
+   order: the sign-out check compares it right after sign-out, through the JSONB round trip).
+   Give it a `RecordSection` (its key, the words that name it, the fixed sentence frozen when it
+   cannot be read, and for one application's section its `application`), add it to
+   `RECORD_SECTIONS`, give it its field of `RecordSections` and build it in
+   `build_record_sections` through `_guarded`; one application's section is set null for every
    other family. It is then frozen and hashed with the record, compared by `sign-out-check`
    (`REPORT_CONTENT_SECTIONS` holds every key of `RECORD_SECTIONS`), and named in `not_captured`
    when it could not be read.

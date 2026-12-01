@@ -1,10 +1,10 @@
 """What the signed analysis record freezes of what the analysis looked at.
 
-Each section of ``signed_record_sections``: the reference-data releases, the repeat-expansion
-calls and the Paraphase results with their status and the catalogue behind it, and in a PGT
-family only the PGT analysis the family page shows; a section that cannot be read frozen as an
-explicit marker, which ``snapshot_gaps`` names. The reported variants' descriptions are in
-``test_signed_record_variants.py``.
+Each section of ``signed_record_sections``: the reference-data releases, the delivered package
+and its corrections, and in a PGT family only the PGT analysis the family page shows; a section
+that cannot be read frozen as an explicit marker, which ``snapshot_gaps`` names. The reported
+variants' descriptions are in ``test_signed_record_variants.py``, the repeat calls and the
+Paraphase results in ``test_signed_record_findings.py``.
 """
 
 from __future__ import annotations
@@ -20,10 +20,6 @@ import pytest
 from backend.app.schemas import (
     FamilyParaphaseTableOut,
     FamilyRepeatExpansionTableOut,
-    ParaphaseExtraFieldOut,
-    ParaphaseGeneResultOut,
-    ParaphaseMetricOut,
-    ParaphaseSampleResultOut,
     PgtAnalysisOut,
     PgtDiseaseHaplotypeOut,
     PgtEmbryoOut,
@@ -31,19 +27,18 @@ from backend.app.schemas import (
     PgtInheritanceModelOut,
     PgtRegionOfInterestOut,
     PgtRulesOut,
-    RepeatExpansionRowOut,
-    RepeatExpansionSampleCallOut,
     VariantPage,
 )
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.app.schemas.signed_record_nipt import SnapshotCnipt, SnapshotNipt
 from backend.app.services import report_signout_service as rss
+from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
 from backend.app.services import signed_record_variants as srv
 from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
-from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
-from backend.tests import _paraphase_layouts
+from backend.app.services.signout_scope import SignoutScope
 from backend.tests._query_results import MappingRows as _Result
+from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
 from backend.tests._signed_record_fixture import built, cnipt_section, json_of, nipt_section, quiet_body
 
 
@@ -151,232 +146,6 @@ def test_the_cnv_knowledgebase_is_named_by_its_latest_load() -> None:
     assert json_of(asyncio.run(srs.clinical_cnv_release(_Session(), "asm"))) is None
 
 
-# --- Repeat expansions and Paraphase ----------------------------------------------
-
-
-_CATALOGUE_ROWS = [
-    {
-        "locus_id": "HD_HTT",
-        "gene": "HTT",
-        "warning_min": 27,
-        "pathogenic_min": 36,
-        "benign_min": None,
-        "benign_max": None,
-        "pathogenic_max": None,
-        "premutation_min": None,
-        "source": "STRchive",
-    },
-    {
-        "locus_id": "HTT",
-        "gene": "HTT",
-        "warning_min": 27,
-        "pathogenic_min": 36,
-        "benign_min": None,
-        "benign_max": None,
-        "pathogenic_max": None,
-        "premutation_min": None,
-        "source": None,
-    },
-]
-
-
-def _repeat_table() -> FamilyRepeatExpansionTableOut:
-    return FamilyRepeatExpansionTableOut(
-        loci=[
-            RepeatExpansionRowOut(
-                locus_id="HD_HTT",
-                gene="HTT",
-                display_name="HTT",
-                disease="Huntington disease",
-                inheritance="AD",
-                chr="chr4",
-                start=3074876,
-                end=3074933,
-                motif="CAG",
-                warning_min=27,
-                pathogenic_min=36,
-                status="pathogenic",
-                calls={
-                    "PROBAND": RepeatExpansionSampleCallOut(
-                        sample="PROBAND",
-                        genotype="0/1",
-                        alleles=[
-                            {"repeat_count": 18, "trgt_repeat_count": 18, "bp_length": 54, "status": "normal"},
-                            {
-                                "repeat_count": 40,
-                                "trgt_repeat_count": 40,
-                                "bp_length": 120,
-                                "support_reads": 12,
-                                "status": "pathogenic",
-                            },
-                        ],
-                        status="pathogenic",
-                    ),
-                    "FATHER": RepeatExpansionSampleCallOut(
-                        sample="FATHER",
-                        genotype="0/0",
-                        alleles=[{"repeat_count": 18, "trgt_repeat_count": 18, "bp_length": 54, "status": "normal"}],
-                        status="normal",
-                    ),
-                },
-            )
-        ]
-    )
-
-
-def test_each_repeat_call_is_frozen_with_its_status_and_the_thresholds_behind_it(monkeypatch) -> None:
-    async def _table(session, *, context):
-        return _repeat_table()
-
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _table)
-    out = json_of(asyncio.run(srs.repeat_expansion_calls(_Session({"FROM repeat_loci": _CATALOGUE_ROWS}), _context())))
-
-    [locus] = out["loci"]
-    assert (locus["locus_id"], locus["gene"], locus["status"]) == ("HD_HTT", "HTT", "pathogenic")
-    assert locus["thresholds"] == {
-        "intermediate_min": 27,
-        "premutation_min": None,
-        "pathogenic_min": 36,
-        "benign_min": None,
-        "benign_max": None,
-        "pathogenic_max": None,
-    }
-    assert [(call["sample"], call["status"]) for call in locus["calls"]] == [
-        ("FATHER", "normal"),
-        ("PROBAND", "pathogenic"),
-    ]
-    # Neither count is near a boundary (repeat_count_units): no warning beside either allele.
-    assert locus["calls"][1]["alleles"] == [
-        {
-            "repeat_count": 18,
-            "trgt_repeat_count": 18,
-            "bp_length": 54,
-            "support_reads": None,
-            "interruption_label": None,
-            "status": "normal",
-            "count_unit_warning": None,
-        },
-        {
-            "repeat_count": 40,
-            "trgt_repeat_count": 40,
-            "bp_length": 120,
-            "support_reads": 12,
-            "interruption_label": None,
-            "status": "pathogenic",
-            "count_unit_warning": None,
-        },
-    ]
-    # No QA record for the locus: no correction.
-    assert locus["count_units"] == {
-        "count_offset": 0,
-        "reason": None,
-        "updated_by": None,
-        "updated_at": None,
-    }
-    assert out["count_unit_margin"] == 3
-    catalogue = out["catalogue"]
-    assert catalogue["loci"] == 2
-    assert catalogue["sources"] == ["CoGA built-in", "STRchive"]
-    assert len(catalogue["digest"]) == 64
-
-
-def test_the_repeat_catalogue_digest_moves_with_a_threshold() -> None:
-    same = json_of(asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": _CATALOGUE_ROWS}))))
-    again = json_of(asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": _CATALOGUE_ROWS}))))
-    moved_rows = [dict(_CATALOGUE_ROWS[0], pathogenic_min=40), _CATALOGUE_ROWS[1]]
-    moved = json_of(asyncio.run(srs.repeat_catalogue_identity(_Session({"FROM repeat_loci": moved_rows}))))
-    assert same == again
-    assert moved["digest"] != same["digest"]
-
-
-def _paraphase_table() -> FamilyParaphaseTableOut:
-    return FamilyParaphaseTableOut(
-        genes=[
-            ParaphaseGeneResultOut(
-                gene_symbol="SMN1",
-                is_medically_relevant=True,
-                samples={
-                    "PROBAND": ParaphaseSampleResultOut(
-                        sample="PROBAND",
-                        clinical_status="pathogenic",
-                        total_cn=2,
-                        gene_cn=0,
-                        copy_number_signal=True,
-                        copy_number_metrics=[ParaphaseMetricOut(key="smn1_cn", label="SMN1 CN", value=0.0)],
-                        uploaded_at=datetime(2026, 10, 2, tzinfo=timezone.utc),
-                    )
-                },
-            ),
-            ParaphaseGeneResultOut(gene_symbol="GBA", is_medically_relevant=True, samples={}),
-            ParaphaseGeneResultOut(
-                gene_symbol="RCCX",
-                is_medically_relevant=True,
-                samples={
-                    "PROBAND": ParaphaseSampleResultOut(
-                        sample="PROBAND",
-                        clinical_status="review",
-                        total_cn=4,
-                        copy_number_metrics=[ParaphaseMetricOut(key="total_cn", label="Total CN", value=4.0)],
-                        extra_fields=[
-                            ParaphaseExtraFieldOut(key="annotated_alleles", label="Annotated Alleles", value=["WT", "Q319X"]),
-                            ParaphaseExtraFieldOut(key="phasing_success", label="Phasing Success", value=True),
-                        ],
-                    )
-                },
-            ),
-        ]
-    )
-
-
-def test_each_paraphase_result_is_frozen_with_its_status_and_the_rule_behind_it(monkeypatch) -> None:
-    async def _table(session, *, context):
-        return _paraphase_table()
-
-    monkeypatch.setattr(srs, "get_family_paraphase_table_response", _table)
-    out = json_of(asyncio.run(srs.paraphase_results(_Session(), _context())))
-
-    assert [gene["gene"] for gene in out["genes"]] == ["GBA", "RCCX", "SMN1"]
-    smn = out["genes"][2]
-    assert smn["region_id"] == "smn1_smn2"
-    # The catalogue's rule the status was read with, and the copy-number norm.
-    assert smn["status_rule"]["field"] == "smn1_cn"
-    assert smn["allele_rule"] is None
-    assert smn["expected_copy_number"]["smn1_cn"] == [1.0, 1.0]
-    [result] = smn["samples"]
-    assert (result["sample"], result["status"], result["copy_number_signal"]) == ("PROBAND", "pathogenic", True)
-    assert result["copy_number"] == [{"key": "smn1_cn", "label": "SMN1 CN", "value": 0.0}]
-    assert result["allele_reading"] is None
-    assert result["loaded_at"] == "2026-10-02T00:00:00+00:00"
-    # RCCX's status reads the alleles: its rule, and the labels and phasing it read.
-    rccx = out["genes"][1]
-    assert rccx["status_rule"] is None
-    assert rccx["allele_rule"]["field"] == "annotated_alleles"
-    assert "WT" in rccx["allele_rule"]["normal"]
-    [result] = rccx["samples"]
-    assert result["allele_reading"] == {"alleles": ["WT", "Q319X"], "phasing_success": True}
-    assert out["catalogue"]["regions"] > 0 and len(out["catalogue"]["digest"]) == 64
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [_paraphase_layouts.paraphase_3_json(), _paraphase_layouts.paraphase_4_json()],
-    ids=["paraphase-3", "paraphase-4"],
-)
-def test_the_record_freezes_the_same_paraphase_calls_in_either_layout(payload) -> None:
-    # Paraphase 4 writes the region's own fields under region_specific_info: the record reads
-    # the imported results through the page, as the sign-out does.
-    session = _paraphase_layouts.StoredParaphaseSession(_paraphase_layouts.import_rows(payload))
-    out = json_of(asyncio.run(srs.paraphase_results(session, _paraphase_layouts.family_context())))
-
-    results = {gene["gene"]: gene["samples"][0] for gene in out["genes"]}
-    assert (results["gba"]["status"], results["gba"]["fusion_count"]) == ("review", 1)
-    assert (results["tnxb"]["status"], results["tnxb"]["gene_cn"]) == ("review", 1)
-    assert results["smn1"]["status"] == "carrier"
-    assert {"key": "smn1_cn", "label": "SMN1 CN", "value": 1.0} in results["smn1"]["copy_number"]
-    assert results["rccx"]["status"] == "none"
-    assert results["rccx"]["allele_reading"] == {"alleles": ["WT", "pseudogene_deletion"], "phasing_success": True}
-
-
 # --- The sections together, and what could not be read ------------------------------
 
 
@@ -385,12 +154,12 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
         raise RuntimeError("SELECT ... WHERE family = 'secret'")
 
     async def _table(session, *, context):
-        return _repeat_table()
+        return htt_family_table()
 
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _table)
-    monkeypatch.setattr(srs, "get_family_paraphase_table_response", _fails)
+    monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _table)
+    monkeypatch.setattr(srf, "get_family_paraphase_table_response", _fails)
     monkeypatch.setattr(srv, "get_family_small_variants_page", _fails)
-    session = _Session({"FROM repeat_loci": _CATALOGUE_ROWS})
+    session = _Session({"FROM repeat_loci": SIGNED_CATALOGUE_ROWS})
     sections = json_of(asyncio.run(
         srs.build_record_sections(
             session,
@@ -443,18 +212,13 @@ def test_a_reference_data_part_that_cannot_be_read_is_named_on_its_own() -> None
 
 def test_what_a_section_cannot_use_is_left_out_not_guessed() -> None:
     # A gene-reference row for a gene not looked up is not counted; no assembly, no
-    # knowledgebase; a count that is not one is none.
+    # knowledgebase.
     session = _Session(
         {"FROM gene_info": [{"hgnc_symbol": "OTHER", "source": "hgnc", "status": "success", "release": "r", "checksum": "c"}]}
     )
     out = json_of(asyncio.run(srs.gene_reference_releases(session, "asm", ["GENE_PATH"])))
     assert out["sources"] == [] and out["not_in_reference"] == ["GENE_PATH"]
     assert json_of(asyncio.run(srs.clinical_cnv_release(_Session(), None))) is None
-    assert srs._int_or_none("not a number") is None and srs._int_or_none(True) is None
-    # An infinity is no whole number: int() raises OverflowError on it, which escaped.
-    assert srs._int_or_none(float("inf")) is None and srs._int_or_none(float("-inf")) is None
-    # A region without a copy-number norm has none to freeze.
-    assert srs._expected_copy_number({"expected_copy_number": {}}) is None
 
 
 # --- The NIPT results: a monogenic NIPT family's section ------------------------------
@@ -482,8 +246,8 @@ def _sections_of(
         return FamilyParaphaseTableOut(genes=[])
 
     monkeypatch.setattr(srv, "get_family_small_variants_page", _no_page)
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _repeats)
-    monkeypatch.setattr(srs, "get_family_paraphase_table_response", _paraphase)
+    monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _repeats)
+    monkeypatch.setattr(srf, "get_family_paraphase_table_response", _paraphase)
     return json_of(asyncio.run(
         srs.build_record_sections(
             session,
@@ -596,8 +360,8 @@ def _stub_other_sections(monkeypatch) -> None:
     async def _no_paraphase(session, *, context):
         return FamilyParaphaseTableOut(genes=[])
 
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _empty_table)
-    monkeypatch.setattr(srs, "get_family_paraphase_table_response", _no_paraphase)
+    monkeypatch.setattr(srf, "get_family_repeat_expansion_table_response", _empty_table)
+    monkeypatch.setattr(srf, "get_family_paraphase_table_response", _no_paraphase)
 
 
 def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeypatch) -> None:
@@ -829,82 +593,6 @@ def test_cnipt_results_that_cannot_be_read_are_frozen_as_unavailable_and_named(m
     assert sections["cnipt"] == {"unavailable": "The conventional NIPT results could not be read."}
     assert "SECRET" not in str(sections)
     assert {"section": "cnipt", "item": "Conventional NIPT results", "reason": "The conventional NIPT results could not be read."} in srs.record_section_gaps(_record(**sections))
-
-
-def _germline_scope(analysis: str) -> SignoutScope:
-    """Short-read then long-read WGS of the same DNA: the long-read package brings the repeat
-    calls and the Paraphase results."""
-    return SignoutScope(
-        analysis=analysis,
-        own={"repeats": frozenset({"trgt"}), "paraphase": frozenset({"paraphase"})} if analysis == "long_read_wgs" else {},
-        others={} if analysis == "long_read_wgs" else {"repeats": frozenset({"trgt"}), "paraphase": frozenset({"paraphase"})},
-        held=frozenset({"long_read_wgs", "short_read_wgs"}),
-    )
-
-
-class _SourcesSession(_Session):
-    """``_Session`` that answers the read of the sources the family's repeat calls are stored
-    under (``finding_kinds_held``) with ``sources``."""
-
-    def __init__(self, sources: list[str]) -> None:
-        super().__init__({"FROM repeat_loci": _CATALOGUE_ROWS})
-        self.sources = sources
-
-    async def execute(self, statement: Any, params: Any = None) -> Any:
-        if "SELECT DISTINCT source FROM repeat_expansions" in str(statement):
-            self.executed.append((str(statement), params))
-            return types.SimpleNamespace(scalars=lambda: types.SimpleNamespace(all=lambda: list(self.sources)))
-        return await super().execute(statement, params)
-
-
-def test_the_repeat_and_paraphase_calls_are_the_analysis_s_by_the_sources_they_are_stored_under() -> None:
-    def _held(analysis: str | None, sources: list[str]) -> frozenset[str]:
-        scope = WHOLE_FAMILY if analysis is None else _germline_scope(analysis)
-        return asyncio.run(srs.finding_kinds_held(_SourcesSession(sources), _context(), scope))
-
-    # The long-read package brought the TRGT calls and the Paraphase results.
-    assert _held("long_read_wgs", ["trgt"]) == {"repeats", "paraphase"}
-    assert _held("short_read_wgs", ["trgt"]) == frozenset()
-    # A family holding no repeat call: nothing to tell, every analysis's (an empty section).
-    assert _held("short_read_wgs", []) == {"repeats"}
-    # A sign-out of the whole family reads no sources.
-    session = _SourcesSession(["trgt"])
-    assert asyncio.run(srs.finding_kinds_held(session, _context(), WHOLE_FAMILY)) == srs.FINDING_KINDS
-    assert session.executed == []
-
-
-def test_every_record_holds_the_repeat_and_paraphase_sections_with_the_analysis_s_calls(monkeypatch) -> None:
-    async def _table(session, *, context):
-        return _repeat_table()
-
-    async def _paraphase(session, *, context):
-        return _paraphase_table()
-
-    monkeypatch.setattr(srs, "get_family_repeat_expansion_table_response", _table)
-    monkeypatch.setattr(srs, "get_family_paraphase_table_response", _paraphase)
-
-    def _sections(analysis: str | None) -> dict[str, Any]:
-        scope = WHOLE_FAMILY if analysis is None else _germline_scope(analysis)
-        session = _SourcesSession(["trgt"])
-        kinds = asyncio.run(srs.finding_kinds_held(session, _context(), scope))
-        return json_of(asyncio.run(
-            srs.build_record_sections(
-                session, context=_context(), reported_ids=[], structural_ids=[], scope=scope, finding_kinds=kinds
-            )
-        ))
-
-    short_read, long_read, whole = _sections("short_read_wgs"), _sections("long_read_wgs"), _sections(None)
-    # The long-read analysis's record, as the whole family's, holds the calls.
-    assert [locus["locus_id"] for locus in long_read["repeat_expansions"]["loci"]] == ["HD_HTT"]
-    assert long_read["repeat_expansions"] == whole["repeat_expansions"]
-    assert long_read["paraphase"] == whole["paraphase"] and long_read["paraphase"]["genes"]
-    # The short-read analysis's holds both sections without a call: as a family that holds none,
-    # so its record signed whole before the long-read import still matches its check after it.
-    assert short_read["repeat_expansions"]["loci"] == [] and short_read["paraphase"]["genes"] == []
-    assert short_read["repeat_expansions"]["catalogue"] == whole["repeat_expansions"]["catalogue"]
-    # Every other section is each analysis's.
-    for key in ("variant_descriptions", "gene_panels", "reference_data", "coverage_tracks", "package_intake"):
-        assert key in short_read and key in long_read, key
 
 
 def test_each_nipt_of_a_pregnancy_holds_its_own_application_section(monkeypatch) -> None:

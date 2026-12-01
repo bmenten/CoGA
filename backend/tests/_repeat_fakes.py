@@ -6,8 +6,9 @@ built-in loci and the shipped STRchive file) into a recording session and reads 
 ``locus_id``); ``import_lookup`` builds the import's TRID lookup from them. ``RowsSession``
 answers every query, the family table's and the genome track's among them, with the rows given.
 ``trgt_insert_params`` builds the row the import stores for one TRGT record of one sample.
-``shipped_strchive_loci`` reads the shipped STRchive release's loci as a start does. All samples
-and values are synthetic.
+``shipped_strchive_loci`` reads the shipped STRchive release's loci as a start does.
+``SIGNED_CATALOGUE_ROWS`` and ``htt_family_table`` are the catalogue rows and the family table
+the signed record's repeat section reads. All samples and values are synthetic.
 
 Import as ``from backend.tests._repeat_fakes import ...``.
 """
@@ -19,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from backend.app.schemas import FamilyRepeatExpansionTableOut, RepeatExpansionRowOut, RepeatExpansionSampleCallOut
 from backend.app.services import repeat_expansion_pg
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 
@@ -193,3 +195,77 @@ def trgt_insert_params(
 def allele_statuses(params: dict[str, Any]) -> list[str]:
     """The status of each allele of a stored call."""
     return [allele["status"] for allele in json.loads(params["alleles_json"])]
+
+
+# Two catalogue rows for HTT as the signed record's catalogue query returns them
+# (``signed_record_findings.repeat_catalogue_identity``): STRchive's and a built-in one.
+SIGNED_CATALOGUE_ROWS: list[dict[str, Any]] = [
+    {
+        "locus_id": "HD_HTT",
+        "gene": "HTT",
+        "warning_min": 27,
+        "pathogenic_min": 36,
+        "benign_min": None,
+        "benign_max": None,
+        "pathogenic_max": None,
+        "premutation_min": None,
+        "source": "STRchive",
+    },
+    {
+        "locus_id": "HTT",
+        "gene": "HTT",
+        "warning_min": 27,
+        "pathogenic_min": 36,
+        "benign_min": None,
+        "benign_max": None,
+        "pathogenic_max": None,
+        "premutation_min": None,
+        "source": None,
+    },
+]
+
+
+def htt_family_table() -> FamilyRepeatExpansionTableOut:
+    """A family's repeat table with one locus, HTT: the proband's pathogenic allele beside a
+    normal one, and the father's normal call."""
+    return FamilyRepeatExpansionTableOut(
+        loci=[
+            RepeatExpansionRowOut(
+                locus_id="HD_HTT",
+                gene="HTT",
+                display_name="HTT",
+                disease="Huntington disease",
+                inheritance="AD",
+                chr="chr4",
+                start=3074876,
+                end=3074933,
+                motif="CAG",
+                warning_min=27,
+                pathogenic_min=36,
+                status="pathogenic",
+                calls={
+                    "PROBAND": RepeatExpansionSampleCallOut(
+                        sample="PROBAND",
+                        genotype="0/1",
+                        alleles=[
+                            {"repeat_count": 18, "trgt_repeat_count": 18, "bp_length": 54, "status": "normal"},
+                            {
+                                "repeat_count": 40,
+                                "trgt_repeat_count": 40,
+                                "bp_length": 120,
+                                "support_reads": 12,
+                                "status": "pathogenic",
+                            },
+                        ],
+                        status="pathogenic",
+                    ),
+                    "FATHER": RepeatExpansionSampleCallOut(
+                        sample="FATHER",
+                        genotype="0/0",
+                        alleles=[{"repeat_count": 18, "trgt_repeat_count": 18, "bp_length": 54, "status": "normal"}],
+                        status="normal",
+                    ),
+                },
+            )
+        ]
+    )

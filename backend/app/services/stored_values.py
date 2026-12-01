@@ -1,13 +1,16 @@
 """Loosely typed stored values read back: a JSON object a driver returns as text or as a dict,
-and a whole number written as text, an int or a float.
+and a whole number written as text, an int or a float; and the text, times and whole numbers
+the signed record freezes.
 
 Shared by the services that read them (mitochondrial, repeat and Paraphase analyses, reference
-and panel metadata, the annotation manifest, raw import files, family-package jobs).
+and panel metadata, the annotation manifest, raw import files, family-package jobs, the signed
+record's sections).
 """
 
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
 
 
@@ -36,3 +39,30 @@ def int_or_none(value: Any) -> int | None:
             return int(float(value))
         except (TypeError, ValueError, OverflowError):
             return None
+
+
+def text_or_none(value: Any) -> str | None:
+    """A value as text without surrounding whitespace: None for None and for blank text."""
+    text_value = str(value).strip() if value is not None else ""
+    return text_value or None
+
+
+def iso_or_text(value: Any) -> str | None:
+    """A datetime as ISO 8601 text; any other value as :func:`text_or_none` reads it."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return text_or_none(value)
+
+
+def strict_int_or_none(value: Any) -> int | None:
+    """A whole number, or None: a bool, no number and an infinity (``int`` raises
+    ``OverflowError`` on one) are none.
+
+    Stricter than :func:`int_or_none`: text is read only as ``int`` reads it (``"3.7"`` is
+    None, not 3), and a bool is None, not 0 or 1."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None

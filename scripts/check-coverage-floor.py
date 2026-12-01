@@ -163,6 +163,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (98.2 measured locally: the conventional NIPT section of the signed
     # analysis record, and what of it gates the sign-out)
     "backend/app/services/signed_record_cnipt.py": 95.0,
+    # (100.0 measured locally: what the signed analysis record freezes of the repeat calls and
+    # the Paraphase results)
+    "backend/app/services/signed_record_findings.py": 97.0,
     # (100.0 measured locally: the NIPT section of the signed analysis
     # record)
     "backend/app/services/signed_record_nipt.py": 97.0,

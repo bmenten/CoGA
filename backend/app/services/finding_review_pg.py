@@ -8,9 +8,9 @@ beside CoGA's automatic status, which a review never changes.
 
 A review that carries a judgement the report rests on (a classification, or the Report tag)
 freezes the calls it rests on (``evidence_snapshot``): for a repeat locus its entry as the
-signed record freezes it (``signed_record_sections.repeat_expansion_calls``: each member's
+signed record freezes it (``signed_record_findings.repeat_expansion_calls``: each member's
 call, alleles, near-boundary warnings, the locus's thresholds and QA's count correction),
-for a Paraphase region its entry in ``signed_record_sections.paraphase_results`` without the
+for a Paraphase region its entry in ``signed_record_findings.paraphase_results`` without the
 time each result was loaded. A save that changes the classification or adds the Report tag
 freezes them again; a save of tags or the note alone keeps them, so it cannot clear a change
 in the calls without a new judgement (as an ACMG or CNV classification keeps its evidence).
@@ -75,14 +75,14 @@ from ..schemas.signed_record_findings import (
     SnapshotUnreviewedFinding,
     SnapshotUnreviewedSample,
 )
-from .signed_record_sections import (
+from .signed_record_findings import (
     FINDING_KINDS,
     PARAPHASE_FINDINGS,
     REPEAT_FINDINGS,
-    RecordSections,
     paraphase_results,
     repeat_expansion_calls,
 )
+from .signed_record_sections import RecordSections
 from .small_variant_review_tags import list_small_variant_tag_definitions
 
 # The tag that puts a finding on the report, as for the variants.
@@ -719,7 +719,7 @@ async def finding_reviews_for_record(
       that could not be read is listed as such, as its calls cannot be checked.
 
     A kind whose calls are not the analysis's a sign-out is of (not in ``kinds``,
-    ``signed_record_sections.finding_kinds_held``: those of another analysis the family holds)
+    ``signed_record_findings.finding_kinds_held``: those of another analysis the family holds)
     has an empty review list and adds nothing to the other two, as its section holds no call.
 
     Every list is sorted, so identical content hashes identically.

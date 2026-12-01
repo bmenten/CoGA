@@ -1434,7 +1434,7 @@ describe('what the analysis looked at', () => {
 });
 
 // Each repeat call's near-boundary warning and each locus's QA count correction,
-// frozen with the calls (signed_record_sections.repeat_expansion_calls, repeat_count_units.py).
+// frozen with the calls (signed_record_findings.repeat_expansion_calls, repeat_count_units.py).
 describe('the repeat calls’ near-boundary warnings', () => {
   const repeatsOf = (snapshot: ReportSnapshot) => {
     const section = parseSignedReport(snapshot).repeatExpansions;
