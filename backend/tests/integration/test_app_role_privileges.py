@@ -53,6 +53,8 @@ _APPEND_ONLY = (
     "ancestry_results",
     "ancestry_sample_choices",
     "import_delivery_revisions",
+    "gene_penetrance_lists",
+    "gene_penetrance_genes",
 )
 
 # A syntactically-valid UPDATE per table (a real column); the privilege check fires before
@@ -69,6 +71,8 @@ _UPDATE_SQL = {
     "ancestry_results": "UPDATE ancestry_results SET samples = samples",
     "ancestry_sample_choices": "UPDATE ancestry_sample_choices SET mode = mode",
     "import_delivery_revisions": "UPDATE import_delivery_revisions SET reason = reason",
+    "gene_penetrance_lists": "UPDATE gene_penetrance_lists SET loaded_by = loaded_by",
+    "gene_penetrance_genes": "UPDATE gene_penetrance_genes SET hgnc_id = hgnc_id",
 }
 
 # coga_app's privileges on one table, read from the catalogue without running a mutation

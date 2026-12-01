@@ -138,6 +138,18 @@ CoGA loads a ClinVar release itself: per assembly (GRCh37, GRCh38) NCBI's weekly
 
 **Where in the code:** `backend/app/services/clinvar_load_jobs.py`, `clinvar_download.py`, `clinvar_vcf.py`, `clinvar_release_store.py` and `clinvar_releases.py`; the endpoints `/api/admin/clinvar/...`; `frontend/src/pages/reference/ClinvarReleasesPanel.tsx`. See [data-import.md](../../data-import.md#clinvar).
 
+### Genes with incomplete penetrance
+
+CoGA keeps a list of the genes known for incomplete penetrance (the owner's decisions of 2026-12-01). It comes from two sources: every gene HPO's `genes_to_disease.txt` links to a disease that `phenotype.hpoa` annotates with *Incomplete penetrance* (`HP:0003829`), whatever the kind of link, and every gene a PanelApp (Genomics England) panel rates green with penetrance *Incomplete*. Neither source is complete: a gene on neither is therefore not known to be fully penetrant. The page *Organisms and assemblies* (`/reference-data`) shows under **Genes with incomplete penetrance** the current list, with its genes and what each source said about each gene. **Load now** starts a load (`gene_penetrance_load_jobs`).
+
+- The load reads HPO's newest release, and refuses it when the annotation file does not annotate that release (`#hpo-version`) or names no version of its own (`#version`).
+- It reads every gene entry of PanelApp, in pages of 100 and at most one page a second. When PanelApp asks it to wait (429 or 503), it waits as long as asked. A read in which the number of entries does not match what PanelApp counts is refused.
+- It refuses a source that names fewer than half the genes it named in the current list.
+- Only when the genes differ from those of the current list does it store a new list (`gene_penetrance_lists`, `gene_penetrance_genes`), the current one from then on. Otherwise the job ends `unchanged`. Each list stays as it was stored (append-only).
+- With `GENE_PENETRANCE_WEEKLY_LOAD` (on by default, the owner's decision) CoGA looks ten minutes after a start and then every day whether a load ended `completed` or `unchanged` in the past seven days, and otherwise loads the list as requester `gene-penetrance-weekly`. The check so tries a refused or failed load again the next day; no mail goes out.
+
+**Where in the code:** `backend/app/services/gene_penetrance_sources.py` and `gene_penetrance_jobs.py`; the endpoints `/api/admin/gene-penetrance/...`; `frontend/src/pages/reference/GenePenetrancePanel.tsx`. See [data-import.md](../../data-import.md#genes-with-incomplete-penetrance).
+
 ### ClickHouse maintenance
 
 Per assembly: the status of the tables, and maintenance actions behind a confirmation: creating or updating tables, merging parts (*optimize*), rebuilding the gene index of the small variants, and an integrity check (chapter 11). Without a check being started, the page also shows the last result of the scheduled integrity check per assembly and when it ran, or that it could not run (`GET /api/admin/clickhouse/variants/integrity-monitor`, administrators only).

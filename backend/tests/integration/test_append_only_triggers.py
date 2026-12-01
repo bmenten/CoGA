@@ -6,8 +6,9 @@ three of the exploratory ancestry PCA, outside the intended purpose:
 ``audit_log_events`` (the HTTP access log), ``clinical_audit_events`` (the clinical action
 log), ``report_signouts`` (frozen signed reports), ``qc_threshold_changes`` (the history of
 QC acceptance limits), ``family_structure_versions`` (the pedigree's history) and
-``ui_events`` (the UI-event log), and ``import_delivery_revisions`` (the corrections of a
-delivered package): a direct UPDATE of a non-carve-out column and any DELETE
+``ui_events`` (the UI-event log), ``import_delivery_revisions`` (the corrections of a
+delivered package), and ``gene_penetrance_lists`` and ``gene_penetrance_genes`` (each list of
+genes known for incomplete penetrance, as its load stored it): a direct UPDATE of a non-carve-out column and any DELETE
 are rejected by the ``BEFORE UPDATE/DELETE`` triggers, while the FK ``ON DELETE SET NULL``
 carve-out (the user/actor unlink that keeps account deletion working, and for the structure
 versions the family unlink) is permitted — and nothing else. This is the verifying evidence
@@ -61,6 +62,12 @@ async def _assert_blocked(sessionmaker, sql: str, params: dict, expect_substr: s
 
 # A fresh reference checksum (the panels' key, 64 hex digits).
 _MARKER_SHA256 = "md5(random()::text) || md5(random()::text)"
+_MARKER_PENETRANCE_LIST = (
+    "INSERT INTO gene_penetrance_lists (loaded_at, loaded_by, hpo_release, hpo_annotation_version, "
+    "hpo_phenotype_sha256, hpo_genes_to_disease_sha256, panelapp_read_at, panelapp_entries, content_sha256, "
+    f"hpo_genes, panelapp_genes, genes) VALUES ('2000-01-01', 'p1-5-test', '2000-01-01', '2000-01-01', "
+    f"{_MARKER_SHA256}, {_MARKER_SHA256}, '2000-01-01', 0, {_MARKER_SHA256}, 0, 0, 0)"
+)
 
 # Per append-only table: a marker row's INSERT (returning its id), and an UPDATE of a value it
 # records, by its id. integrity_anchors is not fired here: a marker anchor would break the
@@ -134,9 +141,20 @@ _FIRED = {
         "'marker', 'p1-5-test' FROM d RETURNING id",
         "UPDATE import_delivery_revisions SET reason = 'tampered' WHERE id = :id",
     ),
+    # A gene penetrance list, and its genes, stay as the load stored them. The marker list is
+    # dated long ago, so it is never the current one.
+    "gene_penetrance_lists": (
+        _MARKER_PENETRANCE_LIST + " RETURNING id",
+        "UPDATE gene_penetrance_lists SET genes = 0 WHERE id = :id",
+    ),
+    "gene_penetrance_genes": (
+        f"WITH l AS ({_MARKER_PENETRANCE_LIST} RETURNING id) "
+        "INSERT INTO gene_penetrance_genes (list_id, gene_symbol) SELECT id, 'P1-5-TEST' FROM l RETURNING list_id",
+        "UPDATE gene_penetrance_genes SET hgnc_id = 'tampered' WHERE list_id = :id",
+    ),
 }
 # The column a marker row is found by, where it is not ``id``.
-_KEY = {"ancestry_reference_panels": "sha256", "ancestry_results": "run_id"}
+_KEY = {"ancestry_reference_panels": "sha256", "ancestry_results": "run_id", "gene_penetrance_genes": "list_id"}
 _NOT_FIRED = {"integrity_anchors"}
 
 

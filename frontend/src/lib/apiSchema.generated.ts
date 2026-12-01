@@ -1919,6 +1919,72 @@ export interface GenePanelVersionSummary {
   created_at: string;
 }
 
+export interface GenePenetranceGeneOut {
+  gene_symbol: string;
+  hgnc_id: string | null;
+  hpo_diseases: GenePenetranceHpoDiseaseOut[];
+  panelapp_panels: GenePenetrancePanelOut[];
+}
+
+/**
+ * A disease HPO annotates with incomplete penetrance (HP:0003829), and how HPO's
+ * genes_to_disease links it to the gene (MENDELIAN, POLYGENIC or UNKNOWN).
+ */
+export interface GenePenetranceHpoDiseaseOut {
+  id: string;
+  name: string;
+  association: string;
+}
+
+/**
+ * A list of genes known for incomplete penetrance, as a load stored it
+ * (gene_penetrance_lists): what it read of HPO and PanelApp, and its genes.
+ */
+export interface GenePenetranceListOut {
+  id: string;
+  loaded_at: string;
+  loaded_by: string;
+  hpo_release: string;
+  hpo_annotation_version: string;
+  hpo_phenotype_sha256: string;
+  hpo_genes_to_disease_sha256: string;
+  panelapp_read_at: string;
+  panelapp_entries: number;
+  content_sha256: string;
+  hpo_genes: number;
+  panelapp_genes: number;
+  genes: GenePenetranceGeneOut[];
+}
+
+/** A load of the gene penetrance list (gene_penetrance_load_jobs). */
+export interface GenePenetranceLoadJobOut {
+  _id: string;
+  status: "queued" | "running" | "completed" | "unchanged" | "refused" | "failed";
+  requested_by: string;
+  requested_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  hpo_release: string | null;
+  panelapp_entries_read: number;
+  panelapp_entries_total: number | null;
+  list_id: string | null;
+  error: string | null;
+}
+
+/** A PanelApp panel that rates the gene green with penetrance Incomplete. */
+export interface GenePenetrancePanelOut {
+  id: number;
+  name: string;
+  version: string;
+}
+
+export interface GenePenetranceStatusOut {
+  weekly_load: boolean;
+  active_job: GenePenetranceLoadJobOut | null;
+  recent_jobs: GenePenetranceLoadJobOut[];
+  current: GenePenetranceListOut | null;
+}
+
 export interface GeneProfileOut {
   assembly_id: string;
   assembly_name: string;

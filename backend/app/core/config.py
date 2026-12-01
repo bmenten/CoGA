@@ -661,6 +661,12 @@ class Settings(BaseSettings):
         ge=60,
         alias="CLINVAR_LOAD_TIMEOUT_SECONDS",
     )
+    # Whether CoGA loads the list of genes known for incomplete penetrance (HPO and PanelApp) once
+    # a week: a daily check loads it when no load has completed in the past seven days, and a
+    # load refused or not completed is tried again the next day
+    # (services/gene_penetrance_jobs.py). On by default (the owner's decision); false leaves the
+    # load to an administrator, on the Reference page.
+    gene_penetrance_weekly_load: bool = Field(default=True, alias="GENE_PENETRANCE_WEEKLY_LOAD")
     # The segmental-duplication file the startup reads first; the repository's copy when this
     # one does not exist. Whichever is read must be the shipped file, byte for byte
     # (SEGMENTAL_DUPLICATIONS_PINNED_SHA256 above), or it is not loaded.

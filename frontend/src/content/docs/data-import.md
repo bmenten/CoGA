@@ -120,6 +120,21 @@ loads one with **Load newest** in the Reference catalog.
   reason; a callset whose release CoGA does not keep is marked *not compared*. A comparison never
   fails the import.
 
+**Genes with incomplete penetrance.** CoGA keeps a list of the genes known for incomplete
+penetrance: every gene HPO links to a disease it annotates with *Incomplete penetrance* (HP:0003829),
+and every gene a PanelApp (Genomics England) panel rates green with penetrance *Incomplete*. Neither
+source is complete, so a gene on neither is not known to be fully penetrant. A new installation loads
+the list minutes after its first start, and CoGA loads it again once a week
+(`GENE_PENETRANCE_WEEKLY_LOAD`, on by default); an administrator loads it with **Load now** in the
+Reference catalog.
+
+- A load reads HPO's newest release, refused unless its annotation file names that release, and every
+  PanelApp gene entry at PanelApp's pace (about ten minutes).
+- It stores a new list, kept as it was stored, only when its genes differ from the current list's.
+  A source that names fewer than half the genes it named in the current list is refused, and so is a
+  PanelApp read that changed while it ran; the current list then stays, and the next day's check tries
+  again.
+
 **Gene reference refresh.** A new installation refreshes the cached gene information for all human
 genes in the background after its first start, and again once the dbNSFP gene file is added, if
 its first refresh ran without it. An administrator can refresh it at any time from the Reference

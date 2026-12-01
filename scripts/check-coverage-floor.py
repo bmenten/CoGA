@@ -103,6 +103,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/family_structure_audit.py": 95.0,  # (98.6, 2026-11-03)
     "backend/app/services/family_variant_filters.py": 96.0,  # (99.3)
     "backend/app/services/family_variant_write_lock.py": 97.0,  # (100.0)
+    # (98.5 measured locally: what the gene penetrance load reads of HPO and PanelApp)
+    "backend/app/services/gene_penetrance_sources.py": 95.0,
     "backend/app/services/genotypes.py": 97.0,  # (100.0)
     "backend/app/services/haplotype_lineage_service.py": 91.0,  # (94.6, 2026-11-03)
     "backend/app/services/hash_chain.py": 97.0,  # (100.0, 2026-11-03)
@@ -203,6 +205,9 @@ COMBINED_FLOORS: dict[str, float] = {
     # (93.1 and 100.0 measured locally: a ClinVar release's load, whose job rows, release and
     # partitions the smoke job's real Postgres and ClickHouse run)
     "backend/app/services/clinvar_load_jobs.py": 90.0,
+    # (93.9 measured locally: the gene penetrance list's loads and daily check, whose job rows and
+    # lists the smoke job's real Postgres runs)
+    "backend/app/services/gene_penetrance_jobs.py": 90.0,
     # (100.0 measured locally: the signed analyses CoGA's current ClinVar release classifies
     # otherwise, per project)
     "backend/app/services/clinvar_reanalysis.py": 97.0,

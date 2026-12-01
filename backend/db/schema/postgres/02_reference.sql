@@ -298,6 +298,83 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_clinvar_load_jobs_one_active ON clinvar_lo
 CREATE INDEX IF NOT EXISTS idx_clinvar_load_jobs_requested_at ON clinvar_load_jobs USING btree (requested_at DESC);
 
 -- ---------------------------------------------------------------------------
+-- gene_penetrance_lists
+-- ---------------------------------------------------------------------------
+-- Each list of genes known for incomplete penetrance that a load stored
+-- (services/gene_penetrance_jobs.py): the genes of the diseases HPO annotates with HP:0003829
+-- (phenotype.hpoa and genes_to_disease.txt of hpo_release) and the green genes PanelApp
+-- (Genomics England) rates Incomplete. The newest list is the current one. A load stores a list
+-- only when its genes differ from the current list's (content_sha256). Append-only: a list is
+-- kept as it was stored (04_traceability.sql, 05_grants.sql).
+CREATE TABLE IF NOT EXISTS gene_penetrance_lists (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    loaded_at timestamp with time zone DEFAULT now() NOT NULL,
+    loaded_by text NOT NULL,
+    hpo_release date NOT NULL,
+    hpo_annotation_version text NOT NULL,
+    hpo_phenotype_sha256 text NOT NULL,
+    hpo_genes_to_disease_sha256 text NOT NULL,
+    panelapp_read_at timestamp with time zone NOT NULL,
+    panelapp_entries integer NOT NULL,
+    content_sha256 text NOT NULL,
+    hpo_genes integer NOT NULL,
+    panelapp_genes integer NOT NULL,
+    genes integer NOT NULL,
+    CONSTRAINT gene_penetrance_lists_pkey PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_gene_penetrance_lists_loaded_at ON gene_penetrance_lists USING btree (loaded_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- gene_penetrance_genes
+-- ---------------------------------------------------------------------------
+-- The genes of a gene_penetrance_lists list, by HGNC symbol in upper case. hpo_diseases: each
+-- disease HPO annotates with incomplete penetrance that genes_to_disease links to the gene
+-- ({id, name, association}); panelapp_panels: each panel that rates the gene green and
+-- Incomplete ({id, name, version}). Append-only, as its list.
+CREATE TABLE IF NOT EXISTS gene_penetrance_genes (
+    list_id uuid NOT NULL,
+    gene_symbol text NOT NULL,
+    hgnc_id text,
+    hpo_diseases jsonb DEFAULT '[]'::jsonb NOT NULL,
+    panelapp_panels jsonb DEFAULT '[]'::jsonb NOT NULL,
+    CONSTRAINT gene_penetrance_genes_pkey PRIMARY KEY (list_id, gene_symbol),
+    CONSTRAINT gene_penetrance_genes_list_id_fkey FOREIGN KEY (list_id) REFERENCES gene_penetrance_lists(id)
+);
+
+-- ---------------------------------------------------------------------------
+-- gene_penetrance_load_jobs
+-- ---------------------------------------------------------------------------
+-- Loads of the gene penetrance list, asked for on the Reference page or queued by the daily
+-- check (requested_by gene-penetrance-weekly), which loads the list when no load has completed
+-- in the past week. hpo_release: HPO's newest release, which the load read; panelapp_entries_read
+-- of panelapp_entries_total: the download's progress. completed: the load stored a new list
+-- (list_id); unchanged: the genes were the current list's (list_id); refused: the load's checks
+-- refused what a source served; failed: the load could not be completed. As for dgv_load_jobs:
+-- one job queued or running at a time, and a worker with a heartbeat.
+CREATE TABLE IF NOT EXISTS gene_penetrance_load_jobs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    status text DEFAULT 'queued'::text NOT NULL,
+    requested_by text NOT NULL,
+    requested_at timestamp with time zone DEFAULT now() NOT NULL,
+    started_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    hpo_release date,
+    panelapp_entries_read integer DEFAULT 0 NOT NULL,
+    panelapp_entries_total integer,
+    list_id uuid,
+    error text,
+    worker_id text,
+    heartbeat_at timestamp with time zone,
+    CONSTRAINT gene_penetrance_load_jobs_pkey PRIMARY KEY (id),
+    CONSTRAINT gene_penetrance_load_jobs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'unchanged'::text, 'refused'::text, 'failed'::text]))),
+    CONSTRAINT gene_penetrance_load_jobs_list_id_fkey FOREIGN KEY (list_id) REFERENCES gene_penetrance_lists(id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_gene_penetrance_load_jobs_one_active ON gene_penetrance_load_jobs USING btree ((true)) WHERE (status = ANY (ARRAY['queued'::text, 'running'::text]));
+CREATE INDEX IF NOT EXISTS idx_gene_penetrance_load_jobs_requested_at ON gene_penetrance_load_jobs USING btree (requested_at DESC);
+
+-- ---------------------------------------------------------------------------
 -- segmental_duplications
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS segmental_duplications (

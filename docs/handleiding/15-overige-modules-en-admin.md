@@ -138,6 +138,18 @@ CoGA laadt zelf een ClinVar-release: per assembly (GRCh37, GRCh38) de wekelijkse
 
 **Waar in de code:** `backend/app/services/clinvar_load_jobs.py`, `clinvar_download.py`, `clinvar_vcf.py`, `clinvar_release_store.py` en `clinvar_releases.py`; de endpoints `/api/admin/clinvar/...`; `frontend/src/pages/reference/ClinvarReleasesPanel.tsx`. Zie [data-import.md](../data-import.md#clinvar).
 
+### Genen met onvolledige penetrantie
+
+CoGA houdt een lijst bij van de genen met bekende onvolledige penetrantie (beslissingen van de eigenaar, 2026-12-01). Ze komt uit twee bronnen: elk gen dat `genes_to_disease.txt` van HPO koppelt aan een aandoening die `phenotype.hpoa` annoteert met *Incomplete penetrance* (`HP:0003829`), welk soort koppeling ook, en elk gen dat een panel van PanelApp (Genomics England) groen beoordeelt met penetrantie *Incomplete*. Geen van beide bronnen is volledig: een gen dat op geen van beide staat, is daarom niet bekend als volledig penetrant. De pagina *Organisms and assemblies* (`/reference-data`) toont onder **Genes with incomplete penetrance** de huidige lijst, met haar genen en wat elke bron over elk gen zei. **Load now** start een load (`gene_penetrance_load_jobs`).
+
+- De load leest de nieuwste release van HPO, en weigert ze als het annotatiebestand niet die release annoteert (`#hpo-version`) of geen eigen versie noemt (`#version`).
+- Hij leest elk genrecord van PanelApp, per pagina van 100 en hoogstens één pagina per seconde. Vraagt PanelApp te wachten (429 of 503), dan wacht hij zo lang als gevraagd. Een lezing waarin het aantal records niet klopt met wat PanelApp telt, weigert hij.
+- Hij weigert een bron die minder dan de helft noemt van de genen die ze in de huidige lijst noemde.
+- Pas als de genen verschillen van die van de huidige lijst, bewaart hij een nieuwe lijst (`gene_penetrance_lists`, `gene_penetrance_genes`), die vanaf dan de huidige is. Anders eindigt de job `unchanged`. Elke lijst blijft zoals ze bewaard werd (append-only).
+- Met `GENE_PENETRANCE_WEEKLY_LOAD` (standaard aan, beslissing van de eigenaar) kijkt CoGA tien minuten na een start en daarna elke dag of er de voorbije zeven dagen een load `completed` of `unchanged` eindigde, en laadt anders de lijst als aanvrager `gene-penetrance-weekly`. Een geweigerde of mislukte load probeert de controle zo de volgende dag opnieuw; er gaat geen mail uit.
+
+**Waar in de code:** `backend/app/services/gene_penetrance_sources.py` en `gene_penetrance_jobs.py`; de endpoints `/api/admin/gene-penetrance/...`; `frontend/src/pages/reference/GenePenetrancePanel.tsx`. Zie [data-import.md](../data-import.md#genes-with-incomplete-penetrance).
+
 ### ClickHouse-onderhoud
 
 Per assembly: de status van de tabellen, en onderhoudsacties achter een bevestiging: tabellen aanmaken of bijwerken, onderdelen samenvoegen (*optimize*), de gen-index van de small variants herbouwen, en een integriteitscontrole (hoofdstuk 11). Zonder een controle te starten toont de pagina ook het laatste resultaat van de geplande integriteitscontrole per assembly en wanneer die liep, of dat ze niet kon lopen (`GET /api/admin/clickhouse/variants/integrity-monitor`, alleen voor beheerders).

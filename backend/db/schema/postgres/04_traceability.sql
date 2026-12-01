@@ -611,3 +611,21 @@ $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS ancestry_sample_choices_no_mutation ON ancestry_sample_choices;
 CREATE TRIGGER ancestry_sample_choices_no_mutation BEFORE UPDATE OR DELETE ON ancestry_sample_choices
     FOR EACH ROW EXECUTE FUNCTION ancestry_sample_choices_block_mutation();
+-- The gene penetrance lists (02_reference.sql) are kept as each load stored them: which list
+-- named a gene, and from which HPO release and PanelApp read, stays readable.
+CREATE OR REPLACE FUNCTION gene_penetrance_lists_block_mutation() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION 'gene_penetrance_lists is append-only; % is not permitted', TG_OP;
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS gene_penetrance_lists_no_mutation ON gene_penetrance_lists;
+CREATE TRIGGER gene_penetrance_lists_no_mutation BEFORE UPDATE OR DELETE ON gene_penetrance_lists
+    FOR EACH ROW EXECUTE FUNCTION gene_penetrance_lists_block_mutation();
+CREATE OR REPLACE FUNCTION gene_penetrance_genes_block_mutation() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION 'gene_penetrance_genes is append-only; % is not permitted', TG_OP;
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS gene_penetrance_genes_no_mutation ON gene_penetrance_genes;
+CREATE TRIGGER gene_penetrance_genes_no_mutation BEFORE UPDATE OR DELETE ON gene_penetrance_genes
+    FOR EACH ROW EXECUTE FUNCTION gene_penetrance_genes_block_mutation();

@@ -153,7 +153,9 @@ On start the backend (`backend/app/main.py`):
    (`REFERENCE_BOOTSTRAP_CLINICAL_CNVS`, `REFERENCE_BOOTSTRAP_DGV`,
    `REFERENCE_BOOTSTRAP_CLINVAR`); and starts the scheduled ClickHouse integrity check and, with
    `CLINVAR_WEEKLY_LOAD`, the daily check for a newer ClinVar release
-   ([data-import.md](data-import.md#clinvar));
+   ([data-import.md](data-import.md#clinvar)) and, with `GENE_PENETRANCE_WEEKLY_LOAD`, the
+   weekly load of the genes known for incomplete penetrance
+   ([data-import.md](data-import.md#genes-with-incomplete-penetrance));
 5. starts the gene-reference refresh worker and the family-package import workers
    (`FAMILY_IMPORT_WORKER_COUNT`; with 0 it starts none and leaves the jobs to
    [import-worker processes](#import-worker-processes), as Docker Compose does). With import

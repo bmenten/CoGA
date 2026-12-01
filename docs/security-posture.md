@@ -445,6 +445,11 @@ address:
   a start queues (`startup-bootstrap`), and the one the daily check runs with
   `CLINVAR_WEEKLY_LOAD` (`clinvar-weekly`), is no account's, and runs.
 
+A load of the genes known for incomplete penetrance (`gene_penetrance_jobs._run_job`) is not
+checked: it reads public sources only (HPO's newest release and PanelApp) and stores what they
+name, whoever asked, so an administrator's load runs as the weekly check's does
+(`gene-penetrance-weekly`).
+
 An import or a refresh already running when its account is deactivated or demoted runs to its
 end: the account is checked as it starts, and stopping an import part-way would leave its
 family to the import's fail-clean restore. A leaked token of an active user stays valid until
