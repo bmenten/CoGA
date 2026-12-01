@@ -156,7 +156,7 @@ def _chomp(text: str) -> str:
 def test_the_clickhouse_vm_gets_the_files_compose_mounts(tmp_path: Path, folder: str, directory: str) -> None:
     # Compose mounts clickhouse/users.d/memory-guards.xml into ClickHouse (each query
     # capped at 4 GB, GROUP BY and ORDER BY state spilled to disk past 2 GB) and
-    # clickhouse/config.d/system-log-ttl.xml (ClickHouse's own logs keep 30 days). The Google
+    # clickhouse/config.d/server-logs.xml (ClickHouse's own logs). The Google
     # Cloud VM's startup script writes each such file from the repository, as database.tf
     # reads it, and the container gets it where Compose mounts it, read-only.
     compose: dict[str, Path] = {}

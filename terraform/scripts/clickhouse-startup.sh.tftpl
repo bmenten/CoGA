@@ -71,10 +71,11 @@ cat > "$${CONFIG_DIR}/tls.xml" <<'XML'
 </clickhouse>
 XML
 
-# ClickHouse's own logs (system.*_log) keep 30 days, as in Docker Compose, from the same
-# file in the repository (clickhouse/config.d/system-log-ttl.xml).
-cat > "$${CONFIG_DIR}/system-log-ttl.xml" <<'XML'
-${system_log_ttl_xml}
+# ClickHouse's own logs as in Docker Compose, from the same file in the repository
+# (clickhouse/config.d/server-logs.xml): the log file at information, rotated, and the
+# system.*_log tables for 30 days.
+cat > "$${CONFIG_DIR}/server-logs.xml" <<'XML'
+${server_logs_xml}
 XML
 
 # The query memory guards Docker Compose mounts too, from the same file in the repository
