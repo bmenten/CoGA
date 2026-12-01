@@ -695,6 +695,13 @@ CASES: dict[str, _Case] = {
         {DE_NOVO_MISSENSE, HIGH_OFF_MANE, LOW_QUALITY, FRACTION_FROM_DEPTHS, LONG_DELETION, X_DE_NOVO},
         inheritance="de_novo_dominant",
     ),
+    # One copy in the son, his unaffected parents' calls not read: the de novo / dominant
+    # variants and those a parent carries too; not his homozygous call, the parents' own
+    # variants, nor chrM.
+    "dominant, incomplete penetrance": _case(
+        ALL - {HOMOZYGOUS, MATERNAL_MNV, PATERNAL_SYNONYMOUS, MITO},
+        inheritance="dominant_incomplete_penetrance",
+    ),
     "recessive homozygous": _case({HOMOZYGOUS}, inheritance="recessive_homozygous"),
     "X-linked": _case(X, inheritance="x_linked"),
     # --- the searches that pair (SQL prefilters; Python pairs) ---
@@ -1800,7 +1807,7 @@ def test_each_mode_flag_keeps_what_the_mode_keeps(
         for family, stored in (("trio", stored_family), ("divergences", stored_divergences))
     }
     contexts["no affected member"] = replace(contexts["trio"], affected_sample_names=[])
-    modes = ("de_novo_dominant", "recessive_homozygous", "x_linked")
+    modes = ("de_novo_dominant", "dominant_incomplete_penetrance", "recessive_homozygous", "x_linked")
 
     async def _run() -> dict[str, Any]:
         out: dict[str, Any] = {}

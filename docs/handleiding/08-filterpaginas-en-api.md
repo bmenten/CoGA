@@ -27,7 +27,7 @@ De pagina `FamilySmallVariantsPage.tsx` laadt de familie en de genpanels; de zoe
 | --- | --- |
 | *Phenotype* | de fenotypeprioritering, en met *Rank by* de volgorde: de gecombineerde score of de variantscore (hoofdstuk 12) |
 | *Structural second hit* | "alleen genen die ook door een SV geraakt worden" |
-| *Inheritance* | overervingsmodel (de novo/dominant, recessief, X-gebonden, compound heterozygoot, *All, compound het grouped*), genotype per familielid, *expanded carrier screening* |
+| *Inheritance* | overervingsmodel (de novo/dominant, dominant met onvolledige penetrantie, recessief, X-gebonden, compound heterozygoot, *All, compound het grouped*), genotype per familielid, *expanded carrier screening* |
 | *Pathogenicity* | de ClinVar-status (`clinvar`), in CoGA's eigen ClinVar-release en nooit in de annotatie (beslissing B13 van de eigenaar): een variant blijft als een allel een gevraagde status heeft |
 | *Annotations* | impact (HIGH, MODERATE, …), effecttermen, het SpliceAI-minimum, transcript, rsID, HGVS, alleen canonieke of MANE-transcripten, alleen loss-of-function |
 | *In silico* | CADD, REVEL, SIFT, PolyPhen; het SpliceAI-minimum telt ook als voorspeller |
@@ -120,6 +120,8 @@ De weergave:
 De backend leest genotypes als **klassen**, niet als letterlijke tekst: *hom_alt* (alle allelen dezelfde ALT, ook een haploïde `1`), *het* (minstens één ALT, ook `1/2` of `./1`), *hom_ref* (alle allelen `0`) en *no_call*. Een filter op "Hom" vindt dus ook een hemizygote `1` op chrX bij een man of op chrM. Eén definitie bedient alle filters, tellingen en tracks.
 
 **De novo bij een zoon op X en Y.** Buiten de pseudo-autosomale regio's heeft een man één X en één Y. Een de-novovariant daar staat meestal als `1` of `1/1` in de VCF; ook een `0/1` (bv. bij mozaïcisme) telt als call met het alternatieve allel. Het de-novo/dominant-patroon telt zo'n call bij een aangedane man als één kopie. De strikte de-novocontrole volgt de overdracht: een zoon krijgt zijn X van zijn moeder en zijn Y van zijn vader. Alleen die ouder moet dus betrouwbaar referentie zijn; de andere ouder mag de variant niet dragen (dat wijst op een artefact). De grenzen van de pseudo-autosomale regio's liggen per assembly vast (GRCh38, GRCh37 en T2T-CHM13v2.0); op een assembly zonder bekende grenzen gelden de diploïde regels. Die van T2T-CHM13v2.0 komen uit het PAR-bestand van het T2T-consortium (`chm13v2.0_PAR.bed`) en het regiorapport van NCBI voor GCF_009914755.1, die overeenkomen: PAR1 loopt er vanaf de eerste base, PAR2 tot de laatste.
+
+**Dominant met onvolledige penetrantie.** Niet elke drager van een dominante oorzaak toont de aandoening: een ouder die niet aangedaan is, kan ze doorgeven. *De novo/dominant* laat zo'n variant weg, want daar mag geen niet-aangedaan lid een ALT-allel dragen. *Dominant, incomplete penetrance* vraagt van de aangedane leden hetzelfde, één kopie bij elk (bij een man waar hij hemizygoot is ook een haploïde call), en leest de niet-aangedane leden niet: een variant die een gezonde ouder ook draagt, blijft over. Het model geldt voor elk gen (beslissing van de eigenaar van 2026-12-01). Een lid met onbekende status lezen de overervingsmodellen niet. In de rangschikking weegt zo'n variant minder dan een dominante en meer dan een variant zonder patroon (hoofdstuk 12).
 
 **Waar in de code:** `frontend/src/pages/families/smallVariantSearch.ts`; de genotypeklassen in `backend/app/services/genotypes.py` (gespiegeld in `frontend/src/lib/genotypes.ts`); de PAR-grenzen in `backend/app/services/sex_chromosomes.py`.
 

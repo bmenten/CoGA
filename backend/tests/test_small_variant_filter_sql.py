@@ -320,6 +320,10 @@ def test_the_sql_compares_each_stored_float_with_its_threshold_at_32_bits() -> N
 # --- the inheritance modes as the SQL's flags (One filter definition) -----------------------
 
 
+# The single-variant modes, in the order a fetched row holds their flags.
+_SINGLE_VARIANT_MODES = ("de_novo_dominant", "dominant_incomplete_penetrance", "recessive_homozygous", "x_linked")
+
+
 def _trio_context() -> FamilyMetadataContext:
     names = {"SON": ("male", "affected"), "MOTHER": ("female", "unaffected"), "FATHER": ("male", "unaffected")}
     return FamilyMetadataContext(
@@ -345,7 +349,7 @@ def test_each_flag_is_the_inheritance_filters_own_sql() -> None:
 
     context = _trio_context()
     columns, params = _small_segregation_flag_columns(context)
-    for mode, column in zip(("de_novo_dominant", "recessive_homozygous", "x_linked"), columns, strict=True):
+    for mode, column in zip(_SINGLE_VARIANT_MODES, columns, strict=True):
         clauses, where_params = _small_native_inheritance_clauses(
             context, SmallVariantQueryFilters(page=1, page_size=100, inheritance=mode)
         )
@@ -358,13 +362,34 @@ def test_each_flag_is_the_inheritance_filters_own_sql() -> None:
         }
 
 
+def test_incomplete_penetrance_asks_of_the_affected_what_dominant_asks_and_nothing_of_the_unaffected() -> None:
+    # Dominant with incomplete penetrance is de novo / dominant without its unaffected members'
+    # clauses: the same one copy in every affected member (a son's hemizygous chrX call too),
+    # whatever a parent who does not show the disorder carries.
+    from backend.app.services.clickhouse_variant_queries import _small_native_inheritance_clauses
+
+    context = _trio_context()
+    dominant, dominant_params = _small_native_inheritance_clauses(
+        context, SmallVariantQueryFilters(page=1, page_size=100, inheritance="de_novo_dominant")
+    )
+    penetrance, penetrance_params = _small_native_inheritance_clauses(
+        context, SmallVariantQueryFilters(page=1, page_size=100, inheritance="dominant_incomplete_penetrance")
+    )
+    unaffected = [clause for clause in dominant if "unaffected" in clause]
+    assert len(unaffected) == 2
+    assert all(clause.startswith("NOT ") for clause in unaffected)
+    assert penetrance == [clause for clause in dominant if clause not in unaffected]
+    assert any("affected_hemizygous" in clause for clause in penetrance)
+    assert penetrance_params == {name: value for name, value in dominant_params.items() if "unaffected" not in name}
+
+
 def test_without_an_affected_member_no_variant_fits_a_mode() -> None:
     from dataclasses import replace
 
     from backend.app.services.clickhouse_variant_queries import _small_segregation_flag_columns
 
     columns, params = _small_segregation_flag_columns(replace(_trio_context(), affected_sample_names=[]))
-    assert columns == [f"max(0) AS segregation_{mode}" for mode in ("de_novo_dominant", "recessive_homozygous", "x_linked")]
+    assert columns == [f"max(0) AS segregation_{mode}" for mode in _SINGLE_VARIANT_MODES]
     assert params == {}
 
 
@@ -394,7 +419,7 @@ def test_the_flags_bind_no_parameter_the_search_binds() -> None:
     )
 
     context = _trio_context()
-    for mode in ("de_novo_dominant", "recessive_homozygous", "x_linked", "compound_het", "recessive"):
+    for mode in (*_SINGLE_VARIANT_MODES, "compound_het", "recessive"):
         filters = SmallVariantQueryFilters(
             page=1, page_size=100, inheritance=mode, expanded_carrier_screening=True, pass_only=True,
             phase_set=7, chromosome="X", start=1, end=2, source="clair3", rsid="rs1", gene="SYNA",
@@ -418,7 +443,9 @@ def test_a_parameter_bound_twice_or_a_flag_that_is_no_flag_is_refused() -> None:
     assert params == {"a": 1, "b": 2}
     with pytest.raises(ValueError, match="bound twice"):
         _merge_params(params, {"a": 3})
-    assert _segregation_flags_from_row((1, 0, 1)).x_linked
-    for row in ((1, 0), (1, 0, None), (1, 2, 0)):
+    flags = _segregation_flags_from_row((0, 1, 0, 1))
+    assert flags.dominant_incomplete_penetrance and flags.x_linked
+    assert not flags.de_novo_dominant and not flags.recessive_homozygous
+    for row in ((1, 0, 1), (1, 0, None, 0), (1, 2, 0, 0)):
         with pytest.raises(ValueError):
             _segregation_flags_from_row(row)

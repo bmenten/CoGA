@@ -6,6 +6,8 @@ from backend.app.services.variant_prioritization import (
     MODE_COMPOUND_HET,
     MODE_DE_NOVO,
     MODE_DOMINANT,
+    MODE_DOMINANT_INCOMPLETE_PENETRANCE,
+    MODE_HOM_RECESSIVE,
     combine,
     frequency_score,
     pathogenicity_score,
@@ -197,6 +199,16 @@ def test_segregation_weight_prefers_strong_modes() -> None:
     assert segregation_weight([MODE_COMPOUND_HET]) == 1.0
     assert segregation_weight([MODE_DOMINANT]) == 0.85
     assert segregation_weight([]) == 0.6
+
+
+def test_an_unaffected_carrier_weighs_between_dominant_and_no_mode() -> None:
+    # Dominant with incomplete penetrance: every affected member carries it, and so does an
+    # unaffected one. Weaker support than dominant, stronger than a variant that fits no mode.
+    weight = segregation_weight([MODE_DOMINANT_INCOMPLETE_PENETRANCE])
+    assert segregation_weight([]) < weight == 0.7 < segregation_weight([MODE_DOMINANT])
+    # A variant weighs as its strongest mode; a mode the weights do not list weighs as none.
+    assert segregation_weight([MODE_DOMINANT_INCOMPLETE_PENETRANCE, MODE_HOM_RECESSIVE]) == 1.0
+    assert segregation_weight(["no_such_mode"]) == 0.6
 
 
 def test_segregation_neutral_when_not_evaluated() -> None:
@@ -450,18 +462,17 @@ def _sv_family_context(*, affected: set[str]):
         ("maternal", {"CHILD", "MOTHER"}, [MODE_DOMINANT]),
         ("paternal", {"CHILD", "FATHER"}, [MODE_DOMINANT]),
         ("inherited", {"CHILD", "FATHER"}, [MODE_DOMINANT]),
-        # From an unaffected parent it argues against a dominant model, and does not count
-        # as support.
-        ("maternal", {"CHILD"}, []),
-        ("inherited", {"CHILD"}, []),
+        # From an unaffected parent it fits dominant with incomplete penetrance, the weaker mode.
+        ("maternal", {"CHILD"}, [MODE_DOMINANT_INCOMPLETE_PENETRANCE]),
+        ("inherited", {"CHILD"}, [MODE_DOMINANT_INCOMPLETE_PENETRANCE]),
         # The affected parent is not the one it came from.
-        ("maternal", {"CHILD", "FATHER"}, []),
+        ("maternal", {"CHILD", "FATHER"}, [MODE_DOMINANT_INCOMPLETE_PENETRANCE]),
         # The query child is unaffected.
         ("maternal", {"MOTHER", "SIB"}, []),
         ("de novo", {"CHILD"}, [MODE_DE_NOVO]),
     ],
 )
-def test_structural_inherited_sv_supports_dominance_only_from_an_affected_parent(
+def test_structural_inherited_sv_supports_dominance_from_an_affected_parent(
     inheritance: str, affected: set[str], expected: list[str]
 ) -> None:
     from backend.app.services.clickhouse_variant_queries import _structural_segregation_modes

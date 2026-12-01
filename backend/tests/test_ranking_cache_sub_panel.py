@@ -49,7 +49,7 @@ from backend.app.services.clickhouse_variant_records import (
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
-from backend.app.services.variant_prioritization import MODE_COMPOUND_HET
+from backend.app.services.variant_prioritization import MODE_COMPOUND_HET, MODE_DOMINANT_INCOMPLETE_PENETRANCE
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
 from backend.tests._segregation_flags import flag, members_of
 
@@ -614,8 +614,9 @@ def _compound_het_pair(
 
 def test_a_compound_het_pair_the_panel_splits_is_not_carried_over(world, monkeypatch) -> None:
     # A panel with GENE_OV and not GENE_CH reaches the maternal variant alone. Ranked within
-    # that panel it has no partner, so no compound-het mode, and a lower segregation weight
-    # and score; served from the ranking of both, it kept the pair's.
+    # that panel it has no partner, so no compound-het mode, only dominant with incomplete
+    # penetrance (its unaffected mother carries it), and a lower segregation weight and
+    # score; served from the ranking of both, it kept the pair's.
     maternal, paternal = _compound_het_pair(world, monkeypatch)
     world.set_panel(NARROW, "GENE_OV")
     trio = _trio_context()
@@ -628,7 +629,7 @@ def test_a_compound_het_pair_the_panel_splits_is_not_carried_over(world, monkeyp
     fresh = _fresh(world, NARROW, context=trio)
     assert _ids(fresh) == [maternal.variant_id]
     alone = fresh.variants[0].priority
-    assert alone.segregation_modes == []
+    assert alone.segregation_modes == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
     assert alone.segregation_weight < paired[maternal.variant_id].segregation_weight
     assert alone.combined_score < paired[maternal.variant_id].combined_score
     assert _ranked(narrow) == _ranked(fresh)
@@ -655,7 +656,7 @@ def test_a_panel_is_served_from_another_ranking_that_does_not_hold_the_pair(worl
     narrow = _open(NARROW, context=trio)
     assert narrow.ranking_cached is True
     assert _ranked(narrow) == _ranked(_fresh(world, NARROW, context=trio))
-    assert narrow.variants[0].priority.segregation_modes == []
+    assert narrow.variants[0].priority.segregation_modes == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
 
 
 def test_a_panel_that_keeps_a_compound_het_pair_whole_is_served_with_it(world, monkeypatch) -> None:

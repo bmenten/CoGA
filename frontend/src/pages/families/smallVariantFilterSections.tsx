@@ -857,6 +857,13 @@ const INHERITANCE_QUICK_CHOICES: ReadonlyArray<{
     genotypes: (member) => new Set<GtGroupId>([member.affected ? 'het-group' : 'ref-group']),
   },
   {
+    // An unaffected member may carry it: a parent who does not show the disorder can pass it on.
+    value: 'dominant_incomplete_penetrance',
+    label: 'Dominant, incomplete penetrance',
+    mode: 'dominant_incomplete_penetrance',
+    genotypes: (member) => (member.affected ? new Set<GtGroupId>(['het-group']) : EVERY_GT_GROUP),
+  },
+  {
     value: 'recessive_homozygous',
     label: 'Recessive homozygous',
     mode: 'recessive_homozygous',

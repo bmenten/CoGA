@@ -951,6 +951,36 @@ describe('FamilySmallVariantsPage', () => {
     );
   });
 
+  it('keeps what an unaffected parent carries too with dominant, incomplete penetrance', async () => {
+    // The affected member is held to one copy, as de novo / dominant holds her; her unaffected
+    // parents are not held to reference, so a variant one of them passed on is kept.
+    serveEmptySearch(TRIO);
+
+    renderPage();
+
+    await screen.findByRole('combobox', { name: /preset or saved search/i });
+    const quickInheritance = screen.getByLabelText(/Quick inheritance/i);
+    const requested = (mode: string) =>
+      [...apiMock.get.mock.calls].map(([url]) => String(url)).filter((url) => url.includes(`inheritance=${mode}`)).pop();
+
+    fireEvent.change(quickInheritance, { target: { value: 'de_novo_dominant' } });
+    fireEvent.click(screen.getByRole('button', { name: /apply filters/i }));
+    await waitFor(() => expect(requested('de_novo_dominant')).toBeDefined());
+    expect(requested('de_novo_dominant')).toContain('sample_filter=MOM');
+
+    fireEvent.change(quickInheritance, { target: { value: 'dominant_incomplete_penetrance' } });
+    expect(quickInheritance).toHaveValue('dominant_incomplete_penetrance');
+    fireEvent.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Inheritance: Dominant, incomplete penetrance' }),
+    ).toBeInTheDocument();
+    const url = requested('dominant_incomplete_penetrance');
+    expect(url).toContain('sample_filter=PROBAND');
+    expect(url).not.toContain('sample_filter=MOM');
+    expect(url).not.toContain('sample_filter=DAD');
+  });
+
   it('applies the Phenotype priority (Exomiser-style) preset', async () => {
     serveEmptySearch(TRIO);
 
@@ -1625,6 +1655,7 @@ describe('FamilySmallVariantsPage', () => {
     // spellings it reads as one of them). It refuses any other, and with it the whole search.
     const LIST_INHERITANCE = new Set([
       'de_novo_dominant',
+      'dominant_incomplete_penetrance',
       'recessive_homozygous',
       'compound_het',
       'x_linked',

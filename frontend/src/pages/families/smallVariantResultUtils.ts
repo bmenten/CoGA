@@ -44,6 +44,7 @@ export const SEGREGATION_MODE_LABELS: Record<string, string> = {
   compound_het: 'compound heterozygous',
   x_linked_recessive: 'X-linked recessive',
   dominant: 'dominant',
+  dominant_incomplete_penetrance: 'dominant, incomplete penetrance',
 };
 
 export const formatFrequency = (value?: number | null) => {

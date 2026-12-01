@@ -77,6 +77,7 @@ from .variant_prioritization import (
     MODE_COMPOUND_HET,
     MODE_DE_NOVO,
     MODE_DOMINANT,
+    MODE_DOMINANT_INCOMPLETE_PENETRANCE,
     MODE_HOM_RECESSIVE,
     MODE_X_LINKED,
 )
@@ -203,6 +204,12 @@ _RECESSIVE_HOMOZYGOUS_INHERITANCE = "recessive_homozygous"
 _DE_NOVO_DOMINANT_INHERITANCE = "de_novo_dominant"
 
 
+# Dominant with incomplete penetrance: one copy in every affected member, as de novo / dominant
+# asks, whatever an unaffected member carries, so a variant a parent who does not show the
+# disorder passed on is kept (the owner's decision of 2026-12-01: every gene).
+_DOMINANT_INCOMPLETE_PENETRANCE_INHERITANCE = "dominant_incomplete_penetrance"
+
+
 _X_LINKED_INHERITANCE = "x_linked"
 
 
@@ -252,6 +259,7 @@ _SUPPORTED_SMALL_INHERITANCE = {
     _ALL_COMPOUND_HET_GROUPED_INHERITANCE,
     _RECESSIVE_HOMOZYGOUS_INHERITANCE,
     _DE_NOVO_DOMINANT_INHERITANCE,
+    _DOMINANT_INCOMPLETE_PENETRANCE_INHERITANCE,
     _X_LINKED_INHERITANCE,
 }
 
@@ -2040,12 +2048,8 @@ def _family_affected_unaffected_sample_names(
 
 
 def _small_native_inheritance_supported(inheritance: str | None) -> bool:
-    return inheritance in {
-        None,
-        _DE_NOVO_DOMINANT_INHERITANCE,
-        _RECESSIVE_HOMOZYGOUS_INHERITANCE,
-        _X_LINKED_INHERITANCE,
-    }
+    """Whether the SQL alone applies ``inheritance``: no mode, or a single-variant one."""
+    return inheritance is None or inheritance in _SEGREGATION_FLAG_MODES
 
 
 def _small_sample_gt_exists_condition(
@@ -2141,9 +2145,48 @@ def _small_hemizygous_position_condition(
 
 _SEGREGATION_FLAG_MODES: Final[tuple[str, ...]] = (
     _DE_NOVO_DOMINANT_INHERITANCE,
+    _DOMINANT_INCOMPLETE_PENETRANCE_INHERITANCE,
     _RECESSIVE_HOMOZYGOUS_INHERITANCE,
     _X_LINKED_INHERITANCE,
 )
+
+
+def _small_one_copy_in_every_affected_clauses(
+    context: FamilyMetadataContext,
+    *,
+    affected_samples: Sequence[str],
+    prefix: str,
+    params: dict[str, Any],
+) -> list[str]:
+    """SQL: one copy in every affected member, as the dominant modes ask it: a heterozygous
+    call or, for a male where he is hemizygous, a haploid ``1`` or ``1/1`` call."""
+    clauses: list[str] = []
+    sample_sex = _sample_sex_map(context.sample_rows)
+    hemizygous_position: str | None = None
+    if any(_is_male_sex(sample_sex.get(sample, "")) for sample in affected_samples):
+        hemizygous_position = _small_hemizygous_position_condition(
+            context.assembly_name, prefix=f"{prefix}_hemizygous", params=params
+        )
+    for index, sample_name in enumerate(affected_samples):
+        het_condition = _small_sample_gt_exists_condition(
+            context,
+            sample_name=sample_name,
+            classes=frozenset({HET}),
+            prefix=f"{prefix}_affected_het_{index}",
+            params=params,
+        )
+        if hemizygous_position is None or not _is_male_sex(sample_sex.get(sample_name, "")):
+            clauses.append(het_condition)
+            continue
+        hemizygous_condition = _small_sample_gt_exists_condition(
+            context,
+            sample_name=sample_name,
+            classes=frozenset({HOM_ALT}),
+            prefix=f"{prefix}_affected_hemizygous_{index}",
+            params=params,
+        )
+        clauses.append(f"({het_condition} OR ({hemizygous_condition} AND {hemizygous_position}))")
+    return clauses
 
 
 def _small_inheritance_mode_clauses(
@@ -2156,15 +2199,17 @@ def _small_inheritance_mode_clauses(
     params: dict[str, Any],
 ) -> list[str]:
     """The SQL of a single-variant inheritance mode on the entries row ``e``: the one
-    definition of de novo / dominant, homozygous recessive and X-linked, which the search's
-    inheritance filter (``_small_native_inheritance_clauses``) and the segregation flags the
-    ranking and the paired searches read (``_small_segregation_flag_columns``) both apply.
-    ``affected_samples`` is not empty. Every parameter is named from ``prefix``, so two modes
-    can share one query.
+    definition of de novo / dominant, dominant with incomplete penetrance, homozygous recessive
+    and X-linked, which the search's inheritance filter (``_small_native_inheritance_clauses``)
+    and the segregation flags the ranking and the paired searches read
+    (``_small_segregation_flag_columns``) both apply. ``affected_samples`` is not empty. Every
+    parameter is named from ``prefix``, so two modes can share one query.
 
     - de novo / dominant: one copy in every affected member (a heterozygous call or, for a
       male where he is hemizygous, a haploid ``1`` or ``1/1`` call), no ALT call in
       any unaffected member;
+    - dominant with incomplete penetrance: one copy in every affected member, whatever an
+      unaffected member carries;
     - homozygous recessive: off chromosome X, homozygous ALT in every affected member and in
       no unaffected one;
     - X-linked: on chromosome X, an ALT call in every affected member, none in an unaffected
@@ -2173,33 +2218,11 @@ def _small_inheritance_mode_clauses(
     clauses: list[str] = []
     x_chromosomes = f"{prefix}_x_chromosomes"
     if mode == _DE_NOVO_DOMINANT_INHERITANCE:
-        # One copy in every affected sample: a heterozygous call, or, for a male where he is
-        # hemizygous, a haploid "1" or "1/1" call.
-        sample_sex = _sample_sex_map(context.sample_rows)
-        hemizygous_position: str | None = None
-        if any(_is_male_sex(sample_sex.get(sample, "")) for sample in affected_samples):
-            hemizygous_position = _small_hemizygous_position_condition(
-                context.assembly_name, prefix=f"{prefix}_hemizygous", params=params
+        clauses.extend(
+            _small_one_copy_in_every_affected_clauses(
+                context, affected_samples=affected_samples, prefix=prefix, params=params
             )
-        for index, sample_name in enumerate(affected_samples):
-            het_condition = _small_sample_gt_exists_condition(
-                context,
-                sample_name=sample_name,
-                classes=frozenset({HET}),
-                prefix=f"{prefix}_affected_het_{index}",
-                params=params,
-            )
-            if hemizygous_position is None or not _is_male_sex(sample_sex.get(sample_name, "")):
-                clauses.append(het_condition)
-                continue
-            hemizygous_condition = _small_sample_gt_exists_condition(
-                context,
-                sample_name=sample_name,
-                classes=frozenset({HOM_ALT}),
-                prefix=f"{prefix}_affected_hemizygous_{index}",
-                params=params,
-            )
-            clauses.append(f"({het_condition} OR ({hemizygous_condition} AND {hemizygous_position}))")
+        )
         clauses.extend(
             _small_no_samples_have_gts_condition(
                 context,
@@ -2207,6 +2230,12 @@ def _small_inheritance_mode_clauses(
                 classes=ALT_CLASSES,
                 prefix=f"{prefix}_unaffected_alt",
                 params=params,
+            )
+        )
+    elif mode == _DOMINANT_INCOMPLETE_PENETRANCE_INHERITANCE:
+        clauses.extend(
+            _small_one_copy_in_every_affected_clauses(
+                context, affected_samples=affected_samples, prefix=prefix, params=params
             )
         )
     elif mode == _RECESSIVE_HOMOZYGOUS_INHERITANCE:
@@ -4200,6 +4229,13 @@ def _inheritance_result_items(
     if inheritance == _DE_NOVO_DOMINANT_INHERITANCE:
         return [("variant", record) for record in records if _segregation_flags(record).de_novo_dominant]
 
+    if inheritance == _DOMINANT_INCOMPLETE_PENETRANCE_INHERITANCE:
+        return [
+            ("variant", record)
+            for record in records
+            if _segregation_flags(record).dominant_incomplete_penetrance
+        ]
+
     if inheritance == _RECESSIVE_HOMOZYGOUS_INHERITANCE:
         return [("variant", record) for record in records if _segregation_flags(record).recessive_homozygous]
 
@@ -4259,6 +4295,11 @@ def _segregation_modes_by_variant(
             bucket.append(MODE_DE_NOVO)
         elif flags.de_novo_dominant:
             bucket.append(MODE_DOMINANT)
+        # Every affected member carries it and so does an unaffected one: dominant with
+        # incomplete penetrance, the weakest mode, given only to a variant that fits no other
+        # (a compound-het partner or a son's X-linked variant from his mother keeps its own).
+        if not bucket and flags.dominant_incomplete_penetrance:
+            bucket.append(MODE_DOMINANT_INCOMPLETE_PENETRANCE)
     return modes
 
 
@@ -4272,10 +4313,10 @@ def _structural_segregation_modes(
     inherited) for the query sample (``Query_ID``) rather than per-sample genotype
     segregation. A de novo call maps to the strong de novo mode.
 
-    An inherited call supports a dominant model only when the parent it came from is
-    affected, and so is the child it was called in -- the rule the small-variant matcher
-    applies to genotypes, so an SV from an unaffected parent does not rank as supporting
-    segregation it argues against. "maternal" names
+    An inherited call in an affected child supports a dominant model when the parent it came
+    from is affected, and fits dominant with incomplete penetrance, the weaker mode, when that
+    parent is not -- the rules the small-variant matcher applies to genotypes, an unaffected
+    carrier leaving the dominant pattern for the incomplete-penetrance one. "maternal" names
     the child's mother, "paternal" the father, and a bare "inherited" either parent. With
     no ``context``, or no pedigree link to read the parent from, the inherited call is left
     neutral (empty), matching the small-variant ``segregation_weight`` semantics.
@@ -4304,13 +4345,15 @@ def _structural_segregation_modes(
     # Without a readable Query_ID, the inheritance can only describe a child the pedigree
     # gives parents to; any affected one will do.
     children = [query_sample] if query_sample else list(parents_by_child)
+    modes: list[str] = []
     for child in children:
         if child not in affected:
             continue
-        if any(
-            parent in affected
-            for parent, role in parents_by_child.get(child, [])
-            if role in transmitting_roles
-        ):
+        transmitting = [
+            parent for parent, role in parents_by_child.get(child, []) if role in transmitting_roles
+        ]
+        if any(parent in affected for parent in transmitting):
             return [MODE_DOMINANT]
-    return []
+        if transmitting:
+            modes = [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
+    return modes

@@ -415,9 +415,9 @@ compound het grouped*): a first page of 100 results served from the cache took 0
 0.30 s and 0.21 s. A computed page reads the candidates first: 2.7 s for the trio and 1.5 s for the
 singleton, before any scoring.
 
-The single-variant modes a variant fits (de novo / dominant, homozygous recessive, X-linked), which
-its segregation weight reads and the recessive search keeps alongside its pairs, come from the SQL
-the inheritance filter itself applies: the candidate read returns them as flags
+The single-variant modes a variant fits (de novo / dominant, dominant with incomplete penetrance,
+homozygous recessive, X-linked), which its segregation weight reads and the recessive search keeps
+alongside its pairs, come from the SQL the inheritance filter itself applies: the candidate read returns them as flags
 (`_fetch_small_variant_rows(segregation_flags=True)`, built by `_small_segregation_flag_columns` from
 `_small_inheritance_mode_clauses`), so the ranking and the filter cannot read a mode apart. Only the
 trio de novo, which no search filters by, and the compound-het pairing are worked out in Python.
