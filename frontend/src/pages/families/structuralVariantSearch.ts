@@ -199,6 +199,13 @@ export type ActiveStructuralFilterChip =
 
 export type StructuralPreset = 'dominant' | 'recessive' | 'any_affected' | 'mendeliome';
 
+// The rarity every preset, and the default view, asks of an SV: a population frequency below 1%,
+// and at most 3 other families in CoGA carrying it (sv_cohort_recurrence).
+const PRESET_RARITY: Pick<StructuralFilterState, 'max_population_af' | 'max_other_families'> = {
+  max_population_af: '0.01',
+  max_other_families: '3',
+};
+
 export const CARD_VIEW_THRESHOLD = 20;
 export const STRUCTURAL_HOM_GT_GROUP = ['1/1', '1|1'];
 export const STRUCTURAL_HET_GT_GROUP = ['0/1', '1/0', '0|1', '1|0'];
@@ -609,14 +616,14 @@ export const useStructuralVariantSearchState = ({
     );
 
     // No deep-linked search: default to the standard Mendeliome SV view — the Mendeliome
-    // panel, population AF < 1%, and affected individuals as carriers. Wait for the panels
-    // query to settle so the panel is included; apply once per family.
+    // panel, the presets' rarity (PRESET_RARITY), and affected individuals as carriers. Wait
+    // for the panels query to settle so the panel is included; apply once per family.
     if (!hasExplicitSearch) {
       if (!panelsLoaded || defaultInitKeyRef.current === familyKey) return;
       defaultInitKeyRef.current = familyKey;
       const defaultFilters: StructuralFilterState = {
         ...emptyFilters,
-        max_population_af: '0.01',
+        ...PRESET_RARITY,
         panel_id: mendeliomePanelId ?? '',
       };
       const defaultSampleFilters = orderedMembers.length
@@ -761,11 +768,11 @@ export const useStructuralVariantSearchState = ({
   const applyPreset = (preset: StructuralPreset) => {
     if (!orderedMembers.length) return;
     setSampleDraftFilters(buildPresetSampleFilters(preset, orderedMembers));
-    // Inheritance presets are always paired with a rare population-frequency cut (<1%);
-    // the Mendeliome preset additionally scopes the search to the Mendeliome panel.
+    // Every preset asks for a rare SV (PRESET_RARITY); the Mendeliome preset additionally
+    // scopes the search to the Mendeliome panel.
     setDraftFilters((prev) => ({
       ...prev,
-      max_population_af: '0.01',
+      ...PRESET_RARITY,
       ...(preset === 'mendeliome' ? { panel_id: mendeliomePanelId ?? '' } : {}),
     }));
   };

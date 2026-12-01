@@ -7,8 +7,8 @@ Mitochondrial DNA | mtDNA variants and large chrM deletions and duplications, ea
 
 ### Structural variants
 
-The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1% and
-the affected members as carriers. Its filters sit under **Advanced filters**, closed when the page
+The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1%, at
+most 3 other families in CoGA carrying the SV, and the affected members as carriers. Its filters sit under **Advanced filters**, closed when the page
 opens and laid out as on the small-variant page: **Phenotype**, **Inheritance and support**,
 **Locations**, **Class and breakpoints**, **Needlr annotations**, **Recurrence in CoGA** and
 **Review**; the presets are
@@ -71,7 +71,8 @@ A deletion's types (*DEL*, *DEL:ME*, *LOSS*, *CNV_LOSS*) are one kind, a duplica
 caller counts, and every family on the assembly, in every project, including projects you cannot open:
 only the counts are shown, never which families. A family carries the SV when one of its samples has
 an alt call of it; this family does not count. Under **Recurrence in CoGA**, *Leave out an SV that more
-than … other families carry* drops the SVs more families carry; it is off until you set a number. The
+than … other families carry* drops the SVs more families carry. Every preset, and the page as it opens, sets it to 3; clear it to
+see the SVs however many families carry them. The
 CSV has the two counts as *Other families (CoGA)* and *Other samples (CoGA)*.
 
 **Min length** and **Exact length**, under **Class and breakpoints**, measure an SV by the **Length**
