@@ -3,8 +3,8 @@
 `acmg-sf-genes.json` is the ACMG SF list: the genes the American College of Medical Genetics
 and Genomics (ACMG) recommends for return as secondary findings from clinical exome and
 genome sequencing. It is **vendored** (committed) so that every deployment shows the same,
-reviewed list, offline too. The gene page reads it through the gene reference sync and
-says, for each gene, whether it is on this list.
+reviewed list, offline too. The gene reference sync reads it; the gene page says, for each
+gene, whether it is on this list, and a variant card marks a listed gene with a chip.
 
 ## Pinned version
 
@@ -76,10 +76,11 @@ list's symbols are used.
 A file that is missing, unreadable or inconsistent (no version, a gene without its symbol,
 HGNC ID, phenotype or category, a repeated gene or HGNC ID, or a gene count other than
 `gene_count`) is refused whole: every gene then gets the status `error`, and the gene page
-says the list could not be read. It never says "not on the list" then.
+and the variant card say the list could not be read. They never say "not on the list" then.
 
-The list is shown on the gene page only. No filter, ranking, ACMG suggestion or report reads
-it, and a sign-out does not record it.
+The list is shown on the gene page and on the variant cards (`VariantGeneDiseases.tsx`),
+those of the NIPT page included. No filter, ranking, ACMG suggestion or report reads it, and a
+sign-out does not record it.
 
 ## Updating (controlled change)
 
