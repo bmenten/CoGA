@@ -21,6 +21,7 @@ const ALL_COLUMNS = {
   type: true,
   source: true,
   gene: true,
+  gene_location: true,
   cytoband: true,
   inheritance: true,
   control_af: true,
@@ -328,6 +329,48 @@ describe('StructuralVariantTable', () => {
   it('has no partner link without a partner', () => {
     renderTable();
     expect(within(row()).getAllByRole('link', { name: /Open IGV at/ })).toHaveLength(1);
+  });
+
+  it('shows where each SV lies against the genes: its exons, its intron, or between genes', () => {
+    const geneA = { gene: 'GENEA', transcript_id: 'TXA', mane_select: true, exon_count: 27 };
+    renderTable({
+      variants: [
+        sv({
+          _id: 'exonic',
+          gene_location: {
+            location: 'exonic',
+            genes: [
+              { ...geneA, exons: [3, 4, 5, 9], introns: [] },
+              { gene: 'GENEB', transcript_id: 'TXB', mane_select: false, exon_count: 4, exons: [], introns: [2] },
+              { gene: 'GENEC', transcript_id: 'TXC', mane_select: false, exon_count: 6, exons: [1], introns: [] },
+            ],
+          },
+        }),
+        sv({ _id: 'intronic', gene_location: { location: 'intronic', genes: [{ ...geneA, exons: [], introns: [12] }] } }),
+        sv({ _id: 'intergenic', gene_location: { location: 'intergenic', genes: [] } }),
+        sv({ _id: 'unknown', gene_location: null }),
+      ],
+    });
+    const [, exonic, intronic, intergenic, unknown] = screen.getAllByRole('row');
+    // The exons are counted over the genes, and the genes over exons come first: the rest is
+    // counted, and named in the count's tooltip.
+    expect(within(exonic).getByText('Exonic · 5 exons in 2 genes')).toHaveClass('table-chip--warning');
+    const lines = within(exonic).getAllByTitle(/^TX/).map((line) => line.textContent);
+    expect(lines).toEqual(['GENEA exons 3–5, 9 of 27', 'GENEC exon 1 of 6']);
+    expect(within(exonic).getByTitle('TXA (MANE Select)')).toBeInTheDocument();
+    expect(within(exonic).getByText('+1 more gene')).toBeInTheDocument();
+    expect(within(intronic).getByText('Intronic')).toHaveClass('table-chip--strong');
+    expect(within(intronic).getByTitle('TXA (MANE Select)').textContent).toBe('GENEA intron 12 of 26');
+    expect(within(intergenic).getByText('Intergenic')).toHaveClass('table-chip--neutral');
+    // Without transcripts nothing is said about the genes.
+    expect(within(unknown).queryByText(/genic/)).toBeNull();
+  });
+
+  it('sorts by gene location from its header', () => {
+    const { handlers } = renderTable({ sortKey: 'gene_location', sortAsc: false });
+    expect(screen.getByText('Gene location ▼')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/^Gene location/));
+    expect(handlers.onSort).toHaveBeenCalledWith('gene_location');
   });
 
   it('says so when nothing matches', () => {

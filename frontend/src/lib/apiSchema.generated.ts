@@ -3455,6 +3455,7 @@ export interface NiptVariantOut {
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
   copy_change: "gain" | "loss" | null;
+  gene_location: SvGeneLocationOut | null;
   review: SmallVariantReviewOut | null;
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
@@ -6244,6 +6245,29 @@ export interface StructuralVariantUploadResult {
 }
 
 /**
+ * Where a structural variant lies against the genes of its assembly: over exons of one
+ * of them (``exonic``), only in introns (``intronic``), or outside every gene
+ * (``intergenic``).
+ */
+export interface SvGeneLocationOut {
+  location: "exonic" | "intronic" | "intergenic";
+  genes: SvGeneOverlapOut[];
+}
+
+/**
+ * One gene a structural variant overlaps, read on one of its transcripts
+ * (``sv_gene_location``).
+ */
+export interface SvGeneOverlapOut {
+  gene: string;
+  transcript_id: string;
+  mane_select: boolean;
+  exon_count: number;
+  exons: number[];
+  introns: number[];
+}
+
+/**
  * The gene of this small variant is also hit by a structural variant — the cross-type
  * "second hit" that can complete a recessive (compound-het) genotype.
  */
@@ -6551,6 +6575,7 @@ export interface VariantOut {
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
   copy_change: "gain" | "loss" | null;
+  gene_location: SvGeneLocationOut | null;
   review: SmallVariantReviewOut | null;
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;

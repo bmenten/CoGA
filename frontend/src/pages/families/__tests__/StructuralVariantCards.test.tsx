@@ -269,3 +269,67 @@ describe('StructuralVariantCards review class', () => {
     expect(classesOn(card, 'VUS - class 3')).toEqual(['VUS - class 3']);
   });
 });
+
+describe('StructuralVariantCards gene location', () => {
+  const renderOne = (overrides: Partial<StructuralVariant>) => {
+    const { container } = render(
+      <MemoryRouter>
+        <StructuralVariantCards
+          familyId="F1"
+          projectId="P1"
+          linkSearch=""
+          members={[]}
+          variants={[{ ...variant, ...overrides } as StructuralVariant]}
+          tags={[]}
+        />
+      </MemoryRouter>,
+    );
+    const card = container.querySelector('article') as HTMLElement;
+    return {
+      heading: card.querySelector('.gene-disease-heading') as HTMLElement,
+      overlap: within(card).getByText('Gene overlap').nextElementSibling as HTMLElement,
+    };
+  };
+
+  it('shows the exons it overlaps in its heading, and each gene with its transcript', () => {
+    const { heading, overlap } = renderOne({
+      gene_location: {
+        location: 'exonic',
+        genes: [
+          { gene: 'ITGB6', transcript_id: 'TXI', mane_select: true, exon_count: 16, exons: [4, 5], introns: [] },
+          { gene: 'RBMS1', transcript_id: 'TXR', mane_select: false, exon_count: 13, exons: [], introns: [1] },
+        ],
+      },
+    });
+
+    expect(within(heading).getByText('Exonic · 2 exons')).toHaveClass('variant-card-chip--warning');
+    expect(overlap).toHaveTextContent('ITGB6 exons 4–5 of 16 · TXI (MANE Select)');
+    expect(overlap).toHaveTextContent('RBMS1 intron 1 of 12 · TXR');
+  });
+
+  it('heads an SV without an annotated gene with the gene it overlaps, else as intergenic', () => {
+    const intronic = renderOne({
+      gene: null,
+      gene_location: {
+        location: 'intronic',
+        genes: [{ gene: 'RBMS1', transcript_id: 'TXR', mane_select: true, exon_count: 13, exons: [], introns: [2] }],
+      },
+    });
+    expect(within(intronic.heading).getByRole('link', { name: 'RBMS1' })).toBeInTheDocument();
+    expect(within(intronic.heading).getByText('Intronic')).toBeInTheDocument();
+  });
+
+  it('calls an SV intergenic only where the transcripts say so', () => {
+    const intergenic = renderOne({ gene: null, gene_location: { location: 'intergenic', genes: [] } });
+    expect(within(intergenic.heading).getByText('Intergenic SV')).toBeInTheDocument();
+    expect(within(intergenic.heading).getByText('Intergenic')).toHaveClass('variant-card-chip--neutral');
+    expect(intergenic.overlap).toHaveTextContent('—');
+  });
+
+  it('says nothing about the genes where the assembly holds no transcripts', () => {
+    const unknown = renderOne({ gene: null, gene_location: null });
+    expect(within(unknown.heading).queryByText(/Intergenic/)).toBeNull();
+    expect(within(unknown.heading).getByText('SV')).toBeInTheDocument();
+    expect(unknown.overlap).toHaveTextContent('—');
+  });
+});

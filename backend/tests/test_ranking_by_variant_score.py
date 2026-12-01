@@ -358,6 +358,7 @@ async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantP
     monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _no_ids)
     monkeypatch.setattr(m + "get_structural_variant_review_map", _nothing)
     monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _nothing)
+    monkeypatch.setattr(m + "fetch_sv_gene_locations", _nothing)
     return await cfv._prioritized_structural_variants_page(
         None,  # type: ignore[arg-type]
         context=_context(),

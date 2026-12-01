@@ -178,6 +178,35 @@ class SvSecondHitOut(BaseModel):
     svs: List[SvSecondHitSvOut] = Field(default_factory=list)
 
 
+class SvGeneOverlapOut(BaseModel):
+    """One gene a structural variant overlaps, read on one of its transcripts
+    (``sv_gene_location``)."""
+
+    gene: str
+    # The transcript the overlap is read on, of the gene's transcripts the SV overlaps: its
+    # MANE Select, else its Ensembl canonical one, else the one with the most exons, else the
+    # longest.
+    transcript_id: str
+    mane_select: bool
+    # How many exons the transcript has.
+    exon_count: int
+    # The exons the SV overlaps, numbered along the transcript (exon 1 is its 5' exon),
+    # ascending; empty when it overlaps none.
+    exons: List[int] = Field(default_factory=list)
+    # When it overlaps no exon: the introns it lies in, intron n between exon n and n + 1.
+    introns: List[int] = Field(default_factory=list)
+
+
+class SvGeneLocationOut(BaseModel):
+    """Where a structural variant lies against the genes of its assembly: over exons of one
+    of them (``exonic``), only in introns (``intronic``), or outside every gene
+    (``intergenic``)."""
+
+    location: Literal["exonic", "intronic", "intergenic"]
+    # The genes it overlaps, in genomic order; empty when intergenic.
+    genes: List[SvGeneOverlapOut] = Field(default_factory=list)
+
+
 class VariantPriorityOut(BaseModel):
     combined_score: float
     variant_score: float
@@ -319,6 +348,11 @@ class VariantOut(ApiDocumentModel):
     # call. The genome, chromosome and Circos views draw an SV by it. None for a
     # small variant.
     copy_change: Optional[Literal["loss", "gain"]] = None
+    # Structural variants on the family's SV page and in its export: where the SV lies against
+    # the assembly's stored transcripts (`sv_gene_location`). None for a small variant, on a
+    # track, and on an assembly that holds no transcripts, where no SV can be called
+    # intergenic.
+    gene_location: Optional[SvGeneLocationOut] = None
     review: Optional[SmallVariantReviewOut] = None
     internal_cohort: Optional[VariantInternalCohortOut] = None
     priority: Optional[VariantPriorityOut] = None

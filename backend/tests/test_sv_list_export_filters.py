@@ -543,6 +543,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     monkeypatch.setattr(_M + "_fetch_panel_constraints", panel)
     monkeypatch.setattr(_M + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(_M + "_fetch_structural_cytoband_map", nothing)
+    monkeypatch.setattr(_M + "fetch_sv_gene_locations", nothing)
     monkeypatch.setattr(_M + "_affected_present_hpo", no_phenotypes)
 
     def _run(query: list[tuple[str, str]]) -> tuple[_Shown, _Shown]:

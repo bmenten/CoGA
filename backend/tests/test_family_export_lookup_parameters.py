@@ -1,12 +1,12 @@
 """the family CSV exports reach their cap above asyncpg's 32,767 parameters.
 
 A family export reads up to 50,001 rows, its 50,000-row cap and one more to know whether more
-matched, and looks each row up in Postgres: its review, its gene's constraint metrics and the
-structural variants on its genes (the SV second-hit badge). asyncpg refuses a statement with
-more than 32,767 parameters, so each lookup binds its ids as one text[] parameter, as the
-Variant Explorer's review lookup does: with one parameter per id (an expanding IN), an export
-of a larger result would answer 500 before it reached its cap, and its truncation signal would
-never fire.
+matched, and looks each row up in Postgres: its review, its gene's constraint metrics, the
+structural variants on its genes (the SV second-hit badge) and, for an SV, the transcripts it
+overlaps (its gene location). asyncpg refuses a statement with more than 32,767 parameters, so
+each lookup binds its ids as one text[] parameter, as the Variant Explorer's review lookup does:
+with one parameter per id (an expanding IN), an export of a larger result would answer 500
+before it reached its cap, and its truncation signal would never fire.
 
 Each lookup is run with 50,001 ids through a session that records the statement and its
 parameters; the statement is compiled as the asyncpg dialect sends it, and the ids must
@@ -37,6 +37,7 @@ from backend.app.services.small_variant_review_pg import get_small_variant_revie
 from backend.app.services.small_variant_review_repository import _fetch_review_rows_for_variants
 from backend.app.services.structural_variant_review_pg import get_structural_variant_review_map
 from backend.app.services.sv_gene_index_service import get_sv_second_hits
+from backend.app.services.sv_gene_location import fetch_sv_gene_locations
 
 
 @pytest.fixture(autouse=True)
@@ -77,6 +78,9 @@ class _Result:
 
     def all(self):
         return list(self._rows)
+
+    def scalar(self):
+        return self._rows[0][0] if self._rows else None
 
     def mappings(self):
         return self
@@ -149,6 +153,27 @@ def test_the_structural_variant_review_lookup_binds_any_number_of_ids_as_one_par
     assert names == ["family_id", "variant_ids", "review_scope_analysis", "review_scope_held"]
     assert values["variant_ids"] == variant_ids
     assert "variant_id = ANY(CAST(:variant_ids AS text[]))" in str(statement)
+
+
+class _LongestTranscriptSession(_RecordingSession):
+    """Answers its first statement, the assembly's longest-transcript read, with a length."""
+
+    async def execute(self, statement, params=None):
+        result = await super().execute(statement, params)
+        return _Result([(2_500_000,)]) if len(self.calls) == 1 else result
+
+
+def test_the_sv_gene_location_lookup_binds_any_number_of_loci_as_one_parameter_per_list() -> None:
+    session = _LongestTranscriptSession()
+    records = [_structural_record(index) for index in range(_EXPORT_READ)]
+    asyncio.run(fetch_sv_gene_locations(session, assembly_id=_ASSEMBLY, records=records))
+
+    statement, params = session.calls[1]
+    names, values = _sent(statement, params)
+    # The loci as four arrays, then the assembly and its longest transcript's length.
+    assert names == ["keys", "chroms", "starts", "ends", "assembly_id", "longest"]
+    assert values["keys"] == [record.variant_id for record in records]
+    assert values["starts"] == [record.start for record in records]
 
 
 def test_the_gene_constraint_lookup_binds_any_number_of_genes_as_one_parameter_per_list() -> None:

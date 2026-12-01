@@ -35,6 +35,7 @@ import {
 } from './smallVariantSearch';
 import { RANK_BY_VARIANT_SCORE, readRankBy, setLocationParams } from './variantFilterFormUtils';
 import { compareByRank } from './smallVariantResultUtils';
+import { compareSvGeneLocations } from './svGeneLocation';
 
 export type StructuralVariantGenotype = GenotypeOut;
 
@@ -124,6 +125,7 @@ export type StructuralSortableKeys =
   | 'remote_chr'
   | 'remote_start'
   | 'gene'
+  | 'gene_location'
   | 'cytoband'
   | 'inheritance'
   | 'control_af'
@@ -890,6 +892,10 @@ export const sortStructuralVariants = (
       // The ranking's order, by whichever score it was ranked by, unranked SVs last; the sort
       // toggle flips it.
       const diff = compareByRank(a, b);
+      return sortAsc ? diff : -diff;
+    }
+    if (sortKey === 'gene_location') {
+      const diff = compareSvGeneLocations(a.gene_location, b.gene_location);
       return sortAsc ? diff : -diff;
     }
     const readValue = (variant: StructuralVariant) => {

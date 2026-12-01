@@ -56,6 +56,7 @@ from .small_variant_review_pg import (
 )
 from .monarch_phenotype_score import score_genes_for_hpo
 from .sv_copy_change import copy_change
+from .sv_gene_location import fetch_sv_gene_locations
 from .sv_gene_index_service import (
     get_sv_hit_genes,
     get_sv_second_hits,
@@ -167,6 +168,7 @@ from .clickhouse_variant_queries import (
     _xpos,
 )
 from .clickhouse_variant_ids import _small_table_name, _structural_table_name, small_variant_loci
+from .compound_het_phase import FamilyPedigree
 from .clickhouse_variant_storage import (
     ensure_clickhouse_variant_tables,
     get_assembly_small_variant_data_version,
@@ -220,6 +222,48 @@ async def _fetch_structural_cytoband_map(
         assembly_id=assembly_id,
         loci=[(record.variant_id, record.chr, record.start, record.end) for record in records],
     )
+
+
+async def _structural_page_variants(
+    session: AsyncSession,
+    *,
+    context: FamilyMetadataContext,
+    records: Sequence[StructuralVariantRecord],
+    selected_samples: Sequence[str],
+    pedigree: FamilyPedigree,
+    track_mode: bool = False,
+) -> list[VariantOut]:
+    """A page's SVs as served, in the order of ``records``: each with its review, its
+    cytoband and where it lies against the genes (``sv_gene_location``). A track shows none of
+    the three, so its rows read none of them from Postgres (over thousands of variant ids)."""
+    if track_mode:
+        return [
+            _structural_variant_out(record, selected_samples, track_mode=True, pedigree=pedigree)
+            for record in records
+        ]
+    review_map = await get_structural_variant_review_map(
+        session,
+        family_uuid=context.family_uuid,
+        scope=context.scope,
+        variant_ids=[record.variant_id for record in records],
+    )
+    cytoband_map = await _fetch_structural_cytoband_map(
+        session, assembly_id=context.assembly_id, records=records
+    )
+    gene_locations = await fetch_sv_gene_locations(
+        session, assembly_id=context.assembly_id, records=records
+    )
+    return [
+        _structural_variant_out(
+            record,
+            selected_samples,
+            review_map.get(record.variant_id),
+            cytoband_map.get(record.variant_id),
+            gene_location=gene_locations.get(record.variant_id),
+            pedigree=pedigree,
+        )
+        for record in records
+    ]
 
 
 async def _fetch_gene_regions(
@@ -4736,27 +4780,15 @@ async def _prioritized_structural_variants_page(
     total = len(scored_records)
     skip = max(page - 1, 0) * page_size if page_size else 0
     page_items = scored_records[skip : skip + page_size] if page_size else scored_records[skip:]
-    page_records = [record for record, _priority in page_items]
-    review_map = await get_structural_variant_review_map(
+    variants = await _structural_page_variants(
         session,
-        family_uuid=context.family_uuid,
-        scope=context.scope,
-        variant_ids=[record.variant_id for record in page_records],
+        context=context,
+        records=[record for record, _priority in page_items],
+        selected_samples=selected_samples,
+        pedigree=pedigree,
     )
-    cytoband_map = await _fetch_structural_cytoband_map(
-        session, assembly_id=context.assembly_id, records=page_records
-    )
-    variants = []
-    for record, priority in page_items:
-        variant = _structural_variant_out(
-            record,
-            selected_samples,
-            review_map.get(record.variant_id),
-            cytoband_map.get(record.variant_id),
-            pedigree=pedigree,
-        )
+    for variant, (_record, priority) in zip(variants, page_items, strict=True):
         variant.priority = priority
-        variants.append(variant)
 
     return VariantPage(
         total=total,
@@ -4829,27 +4861,13 @@ async def get_family_structural_variants_page(
             limit=page_size,
             offset=_page_offset(page, page_size),
         )
-        review_map = await get_structural_variant_review_map(
+        variants = await _structural_page_variants(
             session,
-            family_uuid=context.family_uuid,
-            scope=context.scope,
-            variant_ids=[record.variant_id for record in page_records],
-        )
-        cytoband_map = await _fetch_structural_cytoband_map(
-            session,
-            assembly_id=context.assembly_id,
+            context=context,
             records=page_records,
+            selected_samples=selected_samples,
+            pedigree=pedigree,
         )
-        variants = [
-            _structural_variant_out(
-                record,
-                selected_samples,
-                review_map.get(record.variant_id),
-                cytoband_map.get(record.variant_id),
-                pedigree=pedigree,
-            )
-            for record in page_records
-        ]
         return VariantPage(total=total, variants=variants, summary=summary)
 
     panel = await _structural_search_panel(session, filters, context)
@@ -4922,38 +4940,14 @@ async def get_family_structural_variants_page(
     total = len(filtered)
     skip = max(page - 1, 0) * page_size if page_size else 0
     page_records = filtered[skip: skip + page_size] if page_size else filtered[skip:]
-    # The genome track shows neither review status nor cytoband, so skip those two
-    # Postgres round-trips (over thousands of variant ids) when track_mode is on.
-    review_map = (
-        {}
-        if track_mode
-        else await get_structural_variant_review_map(
-            session,
-            family_uuid=context.family_uuid,
-            scope=context.scope,
-            variant_ids=[record.variant_id for record in page_records],
-        )
+    variants = await _structural_page_variants(
+        session,
+        context=context,
+        records=page_records,
+        selected_samples=selected_samples,
+        pedigree=pedigree,
+        track_mode=track_mode,
     )
-    cytoband_map = (
-        {}
-        if track_mode
-        else await _fetch_structural_cytoband_map(
-            session,
-            assembly_id=context.assembly_id,
-            records=page_records,
-        )
-    )
-    variants = [
-        _structural_variant_out(
-            record,
-            selected_samples,
-            review_map.get(record.variant_id),
-            cytoband_map.get(record.variant_id),
-            track_mode=track_mode,
-            pedigree=pedigree,
-        )
-        for record in page_records
-    ]
     # A track gets the total and the cap as well: without them, a view holding more SVs
     # than one page, or than the cap, would look complete.
     return VariantPage(

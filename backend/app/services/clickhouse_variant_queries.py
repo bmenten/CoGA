@@ -14,6 +14,7 @@ from ..schemas import (
     SmallVariantFilterTranscriptOut,
     SmallVariantReviewOut,
     SmallVariantTranscriptOut,
+    SvGeneLocationOut,
     VariantOut,
     VariantPage,
 )
@@ -1953,11 +1954,13 @@ def _structural_variant_out(
     review: SmallVariantReviewOut | None = None,
     cytoband: str | None = None,
     *,
+    gene_location: SvGeneLocationOut | None = None,
     track_mode: bool = False,
     pedigree: FamilyPedigree | None = None,
 ) -> VariantOut:
     """One SV row as the API serves it, with the calls of ``selected_samples`` (every call
-    when it is empty).
+    when it is empty), and ``gene_location``, where it lies against the genes, as the page
+    looked it up (``sv_gene_location``).
 
     ``copy_change`` reads the calls the row lists, so a track, which asks for one sample,
     gets that sample's change: a CNV with one copy in the mother and three in her son is a
@@ -1996,6 +1999,7 @@ def _structural_variant_out(
         gene_pli=annotation_extra.get("pli") if isinstance(annotation_extra.get("pli"), (int, float)) else None,
         population_frequencies=population_frequencies if isinstance(population_frequencies, dict) else {},
         annotation_extra=annotation_extra,
+        gene_location=gene_location,
         review=review,
         genotypes=[
             GenotypeOut(
