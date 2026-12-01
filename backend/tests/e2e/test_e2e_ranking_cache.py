@@ -539,12 +539,13 @@ def test_a_compound_het_pair_the_panel_splits_is_not_carried_over(sub_panel) -> 
     paired = [priority for _id, gene, priority in broad["ranked"] if gene == "GENE_CH"]
     assert [priority["segregation_modes"] for priority in paired] == [["compound_het"]] * 2
 
-    # The panel reaches the first of the pair alone: computed for itself, it has no partner.
+    # The panel reaches the first of the pair alone: computed for itself, it has no partner,
+    # only the unaffected parent who carries it (dominant with incomplete penetrance).
     served = sub_panel["split_served"]
     _served(served, cached=False, genes=["GENE_CH"])
     fresh = sub_panel["split_fresh"]
     alone = fresh["ranked"][0][2]
-    assert alone["segregation_modes"] == []
+    assert alone["segregation_modes"] == ["dominant_incomplete_penetrance"]
     assert alone["segregation_weight"] < paired[0]["segregation_weight"]
     _same_as_fresh(served, fresh)
 

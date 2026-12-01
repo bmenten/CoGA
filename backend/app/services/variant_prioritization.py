@@ -12,6 +12,7 @@ docs/monarch-integration.md.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
@@ -23,15 +24,22 @@ MODE_HOM_RECESSIVE = "homozygous_recessive"
 MODE_COMPOUND_HET = "compound_het"
 MODE_X_LINKED = "x_linked_recessive"
 MODE_DOMINANT = "dominant"
+# Every affected member carries one copy and an unaffected member carries it too: dominant with
+# incomplete penetrance, a parent who does not show the disorder having passed on its cause.
+MODE_DOMINANT_INCOMPLETE_PENETRANCE = "dominant_incomplete_penetrance"
 
-_STRONG_MODES = frozenset(
-    {MODE_DE_NOVO, MODE_HOM_RECESSIVE, MODE_COMPOUND_HET, MODE_X_LINKED}
-)
-
-# Tunables.
+# Tunables: the weight of each mode, a variant weighing as its strongest mode. A variant that fits
+# no mode, or a mode not listed, weighs _SEG_WEIGHT_NONE.
 _SEG_WEIGHT_STRONG = 1.0
-_SEG_WEIGHT_DOMINANT = 0.85
 _SEG_WEIGHT_NONE = 0.6
+_SEG_WEIGHTS: Final[Mapping[str, float]] = {
+    MODE_DE_NOVO: _SEG_WEIGHT_STRONG,
+    MODE_HOM_RECESSIVE: _SEG_WEIGHT_STRONG,
+    MODE_COMPOUND_HET: _SEG_WEIGHT_STRONG,
+    MODE_X_LINKED: _SEG_WEIGHT_STRONG,
+    MODE_DOMINANT: 0.85,
+    MODE_DOMINANT_INCOMPLETE_PENETRANCE: 0.7,
+}
 # Weight of the phenotype term in the combined score. Like Exomiser, phenotype
 # relevance reorders candidates: a variant in a phenotype-matched gene can outrank an
 # equally deleterious variant in a phenotype-irrelevant gene. Genes with no Monarch
@@ -186,11 +194,7 @@ def segregation_weight(modes: list[str], *, evaluated: bool = True) -> float:
     # down-weighted while phenotype is still scored, skewing the ranking.
     if not evaluated:
         return _SEG_WEIGHT_STRONG
-    if any(mode in _STRONG_MODES for mode in modes):
-        return _SEG_WEIGHT_STRONG
-    if MODE_DOMINANT in modes:
-        return _SEG_WEIGHT_DOMINANT
-    return _SEG_WEIGHT_NONE
+    return max((_SEG_WEIGHTS.get(mode, _SEG_WEIGHT_NONE) for mode in modes), default=_SEG_WEIGHT_NONE)
 
 
 def combine(variant_score: float, phenotype_score: float | None) -> float:

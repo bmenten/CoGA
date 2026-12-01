@@ -27,7 +27,7 @@ The page `FamilySmallVariantsPage.tsx` loads the family and the gene panels; the
 | --- | --- |
 | *Phenotype* | the phenotype prioritisation, and with *Rank by* the order: the combined score or the variant score (chapter 12) |
 | *Structural second hit* | "only genes that are also hit by an SV" |
-| *Inheritance* | inheritance model (de novo/dominant, recessive, X-linked, compound heterozygous, *All, compound het grouped*), genotype per family member, *expanded carrier screening* |
+| *Inheritance* | inheritance model (de novo/dominant, dominant with incomplete penetrance, recessive, X-linked, compound heterozygous, *All, compound het grouped*), genotype per family member, *expanded carrier screening* |
 | *Pathogenicity* | the ClinVar status (`clinvar`), in CoGA's own ClinVar release and never in the annotation (the owner's decision B13): a variant stays when an allele has a status asked for |
 | *Annotations* | impact (HIGH, MODERATE, …), consequence terms, the SpliceAI minimum, transcript, rsID, HGVS, only canonical or MANE transcripts, only loss-of-function |
 | *In silico* | CADD, REVEL, SIFT, PolyPhen; the SpliceAI minimum also counts as a predictor |
@@ -120,6 +120,8 @@ The display:
 The backend reads genotypes as **classes**, not as literal text: *hom_alt* (all alleles the same ALT, including a haploid `1`), *het* (at least one ALT, including `1/2` or `./1`), *hom_ref* (all alleles `0`) and *no_call*. A filter on "Hom" therefore also finds a hemizygous `1` on chrX in a male or on chrM. One definition serves all filters, counts and tracks.
 
 **De novo in a son on X and Y.** Outside the pseudo-autosomal regions a male has one X and one Y. A de novo variant there is usually written as `1` or `1/1` in the VCF; a `0/1` (e.g. with mosaicism) also counts as a call with the alternative allele. The de novo/dominant pattern counts such a call in an affected male as one copy. The strict de novo check follows the transmission: a son gets his X from his mother and his Y from his father. Only that parent therefore has to be reliably reference; the other parent must not carry the variant (that points to an artefact). The boundaries of the pseudo-autosomal regions are fixed per assembly (GRCh38, GRCh37 and T2T-CHM13v2.0); on an assembly without known boundaries the diploid rules apply. Those of T2T-CHM13v2.0 come from the T2T consortium's PAR file (`chm13v2.0_PAR.bed`) and NCBI's region report for GCF_009914755.1, which agree: there, PAR1 runs from the first base and PAR2 to the last.
+
+**Dominant with incomplete penetrance.** Not every carrier of a dominant cause shows the disorder: a parent who is not affected can pass it on. *De novo/dominant* leaves such a variant out, because there no unaffected member may carry an ALT allele. *Dominant, incomplete penetrance* asks the same of the affected members, one copy in each (for a male where he is hemizygous, a haploid call too), and does not read the unaffected members: a variant that a healthy parent also carries is kept. The model applies to every gene (the owner's decision of 2026-12-01). The inheritance models do not read a member whose status is unknown. In the ranking such a variant weighs less than a dominant one and more than a variant without a pattern (chapter 12).
 
 **Where in the code:** `frontend/src/pages/families/smallVariantSearch.ts`; the genotype classes in `backend/app/services/genotypes.py` (mirrored in `frontend/src/lib/genotypes.ts`); the PAR boundaries in `backend/app/services/sex_chromosomes.py`.
 

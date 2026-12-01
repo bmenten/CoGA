@@ -421,6 +421,7 @@ export const COMPOUND_HET_PHASE_STATUS_LABELS: Record<string, string> = {
  */
 export const SMALL_VARIANT_INHERITANCE_MODES = [
   'de_novo_dominant',
+  'dominant_incomplete_penetrance',
   'recessive_homozygous',
   'compound_het',
   'x_linked',
@@ -462,6 +463,7 @@ export const inheritanceLeavesVariantsOut = (value: string): boolean =>
 
 export const SMALL_INHERITANCE_LABELS: Record<SmallVariantInheritanceMode, string> = {
   de_novo_dominant: 'De novo / dominant',
+  dominant_incomplete_penetrance: 'Dominant, incomplete penetrance',
   recessive_homozygous: 'Recessive (homozygous)',
   compound_het: 'Compound heterozygous',
   x_linked: 'X-linked recessive',

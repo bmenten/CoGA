@@ -11,6 +11,8 @@ real-ClickHouse filter spec holds the SQL to
 
 * de novo / dominant: one copy in every affected member (a heterozygous call or, for a male
   where he is hemizygous, an ALT-only call), no ALT call in any unaffected member;
+* dominant with incomplete penetrance: one copy in every affected member, whatever an
+  unaffected member carries;
 * homozygous recessive: off chromosome X, homozygous ALT in every affected member and in no
   unaffected one;
 * X-linked: on chromosome X, an ALT call in every affected member, none in an unaffected
@@ -43,7 +45,12 @@ def segregation_flags(
 ) -> SmallSegregationFlags:
     """The modes ``record`` fits, its family's members being ``affected`` and ``unaffected``."""
     if not affected:
-        return SmallSegregationFlags(de_novo_dominant=False, recessive_homozygous=False, x_linked=False)
+        return SmallSegregationFlags(
+            de_novo_dominant=False,
+            dominant_incomplete_penetrance=False,
+            recessive_homozygous=False,
+            x_linked=False,
+        )
     classes = {call.sample: classify_genotype(call.gt) for call in record.calls}
     sex = {sample: str(value).strip().lower() for sample, value in (sexes or {}).items()}
     on_x = normalize_chromosome(record.chr).upper().removeprefix("CHR") in {"X", "23"}
@@ -64,6 +71,7 @@ def segregation_flags(
     return SmallSegregationFlags(
         de_novo_dominant=all(one_copy(sample) for sample in affected)
         and not any(has_alt(sample) for sample in unaffected),
+        dominant_incomplete_penetrance=all(one_copy(sample) for sample in affected),
         recessive_homozygous=not on_x
         and all(homozygous(sample) for sample in affected)
         and not any(homozygous(sample) for sample in unaffected),

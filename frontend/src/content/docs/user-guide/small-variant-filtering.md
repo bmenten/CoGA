@@ -81,7 +81,10 @@ and **Collapse all** open or close every row.
 - **Inheritance** has the inheritance model as its quick choice. *All, compound het grouped* keeps
   every variant the other filters keep, as *All* does, and lists the compound-het pairs among them by
   gene, as *Compound heterozygous* does. Every other variant stays a single result. The *Phenotype
-  priority* and *Any affected* presets set it.
+  priority* and *Any affected* presets set it. *Dominant, incomplete penetrance* asks one copy of
+  every affected member, as *De novo/dominant* does, but does not hold the unaffected members to
+  reference: a variant that a healthy parent also carries is kept, for every gene. In the ranking
+  such a variant weighs less than a dominant one and more than one that fits no pattern.
 - **Annotations** groups the VEP consequences as seqr does: nonsense, essential splice site,
   frameshift, missense, in frame, synonymous, extended splice site, other, motif feature and regulatory
   feature. A group's own box ticks or clears all its terms. Beside them are the VEP impacts (HIGH,

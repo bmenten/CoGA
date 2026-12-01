@@ -2526,7 +2526,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><em>Inheritance</em></td>
-<td>overervingsmodel (de novo/dominant, recessief, X-gebonden, compound heterozygoot, <em>All, compound het grouped</em>), genotype per familielid, <em>expanded carrier screening</em></td>
+<td>overervingsmodel (de novo/dominant, dominant met onvolledige penetrantie, recessief, X-gebonden, compound heterozygoot, <em>All, compound het grouped</em>), genotype per familielid, <em>expanded carrier screening</em></td>
 </tr>
 <tr>
 <td><em>Pathogenicity</em></td>
@@ -2641,6 +2641,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>De backend leest genotypes als <strong>klassen</strong>, niet als letterlijke tekst: <em>hom_alt</em> (alle allelen dezelfde ALT, ook een haploïde <code>1</code>), <em>het</em> (minstens één ALT, ook <code>1/2</code> of <code>./1</code>), <em>hom_ref</em> (alle allelen <code>0</code>) en <em>no_call</em>. Een filter op "Hom" vindt dus ook een hemizygote <code>1</code> op chrX bij een man of op chrM. Eén definitie bedient alle filters, tellingen en tracks.</p>
 <p><strong>De novo bij een zoon op X en Y.</strong> Buiten de pseudo-autosomale regio's heeft een man één X en één Y. Een de-novovariant daar staat meestal als <code>1</code> of <code>1/1</code> in de VCF; ook een <code>0/1</code> (bv. bij mozaïcisme) telt als call met het alternatieve allel. Het de-novo/dominant-patroon telt zo'n call bij een aangedane man als één kopie. De strikte de-novocontrole volgt de overdracht: een zoon krijgt zijn X van zijn moeder en zijn Y van zijn vader. Alleen die ouder moet dus betrouwbaar referentie zijn; de andere ouder mag de variant niet dragen (dat wijst op een artefact). De grenzen van de pseudo-autosomale regio's liggen per assembly vast (GRCh38, GRCh37 en T2T-CHM13v2.0); op een assembly zonder bekende grenzen gelden de diploïde regels. Die van T2T-CHM13v2.0 komen uit het PAR-bestand van het T2T-consortium (<code>chm13v2.0_PAR.bed</code>) en het regiorapport van NCBI voor GCF_009914755.1, die overeenkomen: PAR1 loopt er vanaf de eerste base, PAR2 tot de laatste.</p>
+<p><strong>Dominant met onvolledige penetrantie.</strong> Niet elke drager van een dominante oorzaak toont de aandoening: een ouder die niet aangedaan is, kan ze doorgeven. <em>De novo/dominant</em> laat zo'n variant weg, want daar mag geen niet-aangedaan lid een ALT-allel dragen. <em>Dominant, incomplete penetrance</em> vraagt van de aangedane leden hetzelfde, één kopie bij elk (bij een man waar hij hemizygoot is ook een haploïde call), en leest de niet-aangedane leden niet: een variant die een gezonde ouder ook draagt, blijft over. Het model geldt voor elk gen (beslissing van de eigenaar van 2026-12-01). Een lid met onbekende status lezen de overervingsmodellen niet. In de rangschikking weegt zo'n variant minder dan een dominante en meer dan een variant zonder patroon (hoofdstuk 12).</p>
 <p class="waar"><strong>Waar in de code:</strong> <code>frontend/src/pages/families/smallVariantSearch.ts</code>; de genotypeklassen in <code>backend/app/services/genotypes.py</code> (gespiegeld in <code>frontend/src/lib/genotypes.ts</code>); de PAR-grenzen in <code>backend/app/services/sex_chromosomes.py</code>.</p>
 <h3>Het endpoint en de filterservice</h3>
 <p><code>GET /api/families/{family_id}/small-variants</code> begrenst de paginagrootte, leest alle filters via één gedeelde dependency (dezelfde als de CSV-export) en bouwt het toegangscheckpoint van de familie. Daarna kiest de service een weg:</p>
@@ -4459,7 +4460,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Segregatie</td>
-<td>Het overervingspatroon in de stamboom (de novo, homozygoot recessief, compound heterozygoot, X-gebonden, dominant). Bij een zoon op X of Y buiten de pseudo-autosomale regio's volgt het de-novogewicht de ouder die dat chromosoom doorgeeft (hoofdstuk 8). Een structurele variant draagt de <em>Inheritance</em>-annotatie van NeedlR voor het query-sample. <em>De novo</em> telt als de novo. Een geërfde SV telt alleen als dominant als het kind en de ouder van wie ze komt (maternaal: de moeder, paternaal: de vader) aangedaan zijn; anders telt ze niet mee</td>
+<td>Het overervingspatroon in de stamboom (de novo, homozygoot recessief, compound heterozygoot, X-gebonden, dominant, dominant met onvolledige penetrantie). Dominant met onvolledige penetrantie krijgt een variant die elk aangedaan lid draagt en een niet-aangedaan lid ook, als ze geen ander patroon past; ze weegt minder dan dominant en meer dan geen patroon. Bij een zoon op X of Y buiten de pseudo-autosomale regio's volgt het de-novogewicht de ouder die dat chromosoom doorgeeft (hoofdstuk 8). Een structurele variant draagt de <em>Inheritance</em>-annotatie van NeedlR voor het query-sample. <em>De novo</em> telt als de novo. Een geërfde SV in een aangedaan kind telt als dominant als de ouder van wie ze komt (maternaal: de moeder, paternaal: de vader) aangedaan is, en als dominant met onvolledige penetrantie als die ouder dat niet is; in een niet-aangedaan kind telt ze niet mee</td>
 </tr>
 <tr>
 <td>Fenotype</td>
@@ -7563,7 +7564,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><em>Inheritance</em></td>
-<td>inheritance model (de novo/dominant, recessive, X-linked, compound heterozygous, <em>All, compound het grouped</em>), genotype per family member, <em>expanded carrier screening</em></td>
+<td>inheritance model (de novo/dominant, dominant with incomplete penetrance, recessive, X-linked, compound heterozygous, <em>All, compound het grouped</em>), genotype per family member, <em>expanded carrier screening</em></td>
 </tr>
 <tr>
 <td><em>Pathogenicity</em></td>
@@ -7678,6 +7679,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </ul>
 <p>The backend reads genotypes as <strong>classes</strong>, not as literal text: <em>hom_alt</em> (all alleles the same ALT, including a haploid <code>1</code>), <em>het</em> (at least one ALT, including <code>1/2</code> or <code>./1</code>), <em>hom_ref</em> (all alleles <code>0</code>) and <em>no_call</em>. A filter on "Hom" therefore also finds a hemizygous <code>1</code> on chrX in a male or on chrM. One definition serves all filters, counts and tracks.</p>
 <p><strong>De novo in a son on X and Y.</strong> Outside the pseudo-autosomal regions a male has one X and one Y. A de novo variant there is usually written as <code>1</code> or <code>1/1</code> in the VCF; a <code>0/1</code> (e.g. with mosaicism) also counts as a call with the alternative allele. The de novo/dominant pattern counts such a call in an affected male as one copy. The strict de novo check follows the transmission: a son gets his X from his mother and his Y from his father. Only that parent therefore has to be reliably reference; the other parent must not carry the variant (that points to an artefact). The boundaries of the pseudo-autosomal regions are fixed per assembly (GRCh38, GRCh37 and T2T-CHM13v2.0); on an assembly without known boundaries the diploid rules apply. Those of T2T-CHM13v2.0 come from the T2T consortium's PAR file (<code>chm13v2.0_PAR.bed</code>) and NCBI's region report for GCF_009914755.1, which agree: there, PAR1 runs from the first base and PAR2 to the last.</p>
+<p><strong>Dominant with incomplete penetrance.</strong> Not every carrier of a dominant cause shows the disorder: a parent who is not affected can pass it on. <em>De novo/dominant</em> leaves such a variant out, because there no unaffected member may carry an ALT allele. <em>Dominant, incomplete penetrance</em> asks the same of the affected members, one copy in each (for a male where he is hemizygous, a haploid call too), and does not read the unaffected members: a variant that a healthy parent also carries is kept. The model applies to every gene (the owner's decision of 2026-12-01). The inheritance models do not read a member whose status is unknown. In the ranking such a variant weighs less than a dominant one and more than a variant without a pattern (chapter 12).</p>
 <p class="waar"><strong>Where in the code:</strong> <code>frontend/src/pages/families/smallVariantSearch.ts</code>; the genotype classes in <code>backend/app/services/genotypes.py</code> (mirrored in <code>frontend/src/lib/genotypes.ts</code>); the PAR boundaries in <code>backend/app/services/sex_chromosomes.py</code>.</p>
 <h3>The endpoint and the filter service</h3>
 <p><code>GET /api/families/{family_id}/small-variants</code> bounds the page size, reads all filters through one shared dependency (the same one as the CSV export) and builds the family's access checkpoint. The service then chooses a path:</p>
@@ -9496,7 +9498,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Segregation</td>
-<td>The inheritance pattern in the pedigree (de novo, homozygous recessive, compound heterozygous, X-linked, dominant). For a son, on X or Y outside the pseudo-autosomal regions, the de novo weight follows the parent who passes on that chromosome (chapter 8). A structural variant carries NeedlR's <em>Inheritance</em> annotation for the query sample. <em>De novo</em> counts as de novo. An inherited SV counts as dominant only if the child and the parent it comes from (maternal: the mother, paternal: the father) are affected; otherwise it does not count</td>
+<td>The inheritance pattern in the pedigree (de novo, homozygous recessive, compound heterozygous, X-linked, dominant, dominant with incomplete penetrance). Dominant with incomplete penetrance goes to a variant that every affected member carries and an unaffected member too, if it fits no other pattern; it weighs less than dominant and more than no pattern. For a son, on X or Y outside the pseudo-autosomal regions, the de novo weight follows the parent who passes on that chromosome (chapter 8). A structural variant carries NeedlR's <em>Inheritance</em> annotation for the query sample. <em>De novo</em> counts as de novo. An inherited SV in an affected child counts as dominant if the parent it comes from (maternal: the mother, paternal: the father) is affected, and as dominant with incomplete penetrance if that parent is not; in an unaffected child it does not count</td>
 </tr>
 <tr>
 <td>Phenotype</td>

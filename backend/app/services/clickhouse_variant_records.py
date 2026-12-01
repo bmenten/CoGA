@@ -112,6 +112,7 @@ class SmallSegregationFlags:
     filter applies: one definition of each mode."""
 
     de_novo_dominant: bool
+    dominant_incomplete_penetrance: bool
     recessive_homozygous: bool
     x_linked: bool
 

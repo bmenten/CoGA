@@ -249,7 +249,14 @@ describe('smallVariantSearch preset helpers', () => {
     // about variants a filter leaves out or cannot, is not raised for it.
     expect(inheritanceLeavesVariantsOut('')).toBe(false);
     expect(inheritanceLeavesVariantsOut('all_compound_het_grouped')).toBe(false);
-    for (const mode of ['compound_het', 'recessive', 'de_novo_dominant', 'recessive_homozygous', 'x_linked']) {
+    for (const mode of [
+      'compound_het',
+      'recessive',
+      'de_novo_dominant',
+      'dominant_incomplete_penetrance',
+      'recessive_homozygous',
+      'x_linked',
+    ]) {
       expect(inheritanceLeavesVariantsOut(mode)).toBe(true);
     }
   });

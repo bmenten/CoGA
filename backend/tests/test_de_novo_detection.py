@@ -31,7 +31,11 @@ from backend.app.services.clickhouse_variant_queries import (
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
-from backend.app.services.variant_prioritization import MODE_DE_NOVO, MODE_DOMINANT
+from backend.app.services.variant_prioritization import (
+    MODE_DE_NOVO,
+    MODE_DOMINANT_INCOMPLETE_PENETRANCE,
+    MODE_X_LINKED,
+)
 from backend.tests._segregation_flags import flag, members_of
 
 X_NON_PAR = 31_500_000
@@ -242,6 +246,29 @@ def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:
         )
 
 
+def test_incomplete_penetrance_keeps_a_variant_an_unaffected_parent_passed_on() -> None:
+    # The son's variant from his unaffected mother: de novo / dominant leaves it out, dominant
+    # with incomplete penetrance keeps it. A variant the son lacks fits neither.
+    from_mother = _record("chr2", 2_000, _call("SON", "0/1"), _call("MOTHER", "0/1"), _call("FATHER", "0/0"))
+    de_novo = _record("chr2", 3_000, _call("SON", "0/1"), _call("MOTHER", "0/0"), _call("FATHER", "0/0"))
+    mother_only = _record("chr2", 4_000, _call("SON", "0/0"), _call("MOTHER", "0/1"), _call("FATHER", "0/0"))
+    records = flag(
+        [from_mother, de_novo, mother_only], affected=["SON"], unaffected=["MOTHER", "FATHER"], sexes=SEXES
+    )
+
+    def kept(inheritance: str) -> list[str]:
+        items = _inheritance_result_items(
+            inheritance=inheritance,
+            records=records,
+            affected_samples=["SON"],
+            unaffected_samples=["MOTHER", "FATHER"],
+        )
+        return [payload.variant_id for _kind, payload in items]
+
+    assert kept("de_novo_dominant") == [de_novo.variant_id]
+    assert kept("dominant_incomplete_penetrance") == [from_mother.variant_id, de_novo.variant_id]
+
+
 def _sql_context(sex: str, assembly: str | None = "GRCh38") -> types.SimpleNamespace:
     return types.SimpleNamespace(
         affected_sample_names=["PROBAND"],
@@ -326,9 +353,14 @@ def test_the_segregation_modes_call_a_sons_hemizygous_x_variant_de_novo() -> Non
     )
     de_novo = _record("chrX", X_NON_PAR, _call("SON", "1"), _call("MOTHER", "0/0"), _call("FATHER", "."))
     inherited = _record("chrX", X_NON_PAR + 1, _call("SON", "1"), _call("MOTHER", "0/1"), _call("FATHER", "0"))
+    from_mother = _record("chr2", 2_000, _call("SON", "0/1"), _call("MOTHER", "0/1"), _call("FATHER", "0/0"))
     # As the ranking fetches them: with the modes the SQL finds each to fit.
-    modes = _segregation_modes_by_variant(flag([de_novo, inherited], **members_of(context)), context=context)
+    modes = _segregation_modes_by_variant(
+        flag([de_novo, inherited, from_mother], **members_of(context)), context=context
+    )
 
     assert MODE_DE_NOVO in modes[de_novo.variant_id]
-    assert MODE_DE_NOVO not in modes[inherited.variant_id]
-    assert MODE_DOMINANT not in modes[inherited.variant_id]
+    # His unaffected mother carries it: X-linked recessive, its own mode, and no other.
+    assert modes[inherited.variant_id] == [MODE_X_LINKED]
+    # An autosomal variant from her fits no mode but dominant with incomplete penetrance.
+    assert modes[from_mother.variant_id] == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]

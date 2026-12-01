@@ -110,6 +110,8 @@ from .clickhouse_variant_queries import (
     IMPUTED_SMALL_VARIANT_SOURCES,
     PER_SAMPLE_SMALL_VARIANT_SOURCES,
     vaf_genotype,
+    _RECESSIVE_INHERITANCE,
+    _SEGREGATION_FLAG_MODES,
     _SMALL_COUNT_LIMIT,
     _StructuralPanelMatch,
     _append_limit_offset,
@@ -1788,7 +1790,9 @@ async def _fetch_small_variant_rows(
         # The per-call FILTER values and caller metrics, the two last columns.
         sample_filters = row[21] if len(row) > 21 else None
         sample_metrics = row[22] if len(row) > 22 else None
-        segregation = _segregation_flags_from_row(row[23:26]) if segregation_flags else None
+        segregation = (
+            _segregation_flags_from_row(row[23 : 23 + len(_SEGREGATION_FLAG_MODES)]) if segregation_flags else None
+        )
         calls: list[SmallVariantCall] = []
         sample_id_list = _listify(sample_ids)
         for index, sample_id in enumerate(sample_id_list):
@@ -1857,11 +1861,12 @@ def _segregation_flags_from_row(values: Sequence[Any]) -> SmallSegregationFlags:
         if value not in (0, 1):
             raise ValueError(f"a segregation flag column read {value!r}")
         flags.append(bool(value))
-    if len(flags) != 3:
+    if len(flags) != len(_SEGREGATION_FLAG_MODES):
         raise ValueError("a row lacks its segregation flag columns")
-    de_novo_dominant, recessive_homozygous, x_linked = flags
+    de_novo_dominant, dominant_incomplete_penetrance, recessive_homozygous, x_linked = flags
     return SmallSegregationFlags(
         de_novo_dominant=de_novo_dominant,
+        dominant_incomplete_penetrance=dominant_incomplete_penetrance,
         recessive_homozygous=recessive_homozygous,
         x_linked=x_linked,
     )
@@ -3604,9 +3609,7 @@ def _kept_small_candidates(
 
 # The searches that keep a variant by a single-variant mode, the recessive one among them:
 # their candidates are read with the modes each fits (``segregation_flags``).
-_SEGREGATION_FLAGGED_SEARCHES = frozenset(
-    {"de_novo_dominant", "recessive_homozygous", "x_linked", "recessive"}
-)
+_SEGREGATION_FLAGGED_SEARCHES = frozenset({*_SEGREGATION_FLAG_MODES, _RECESSIVE_INHERITANCE})
 
 
 def _small_inheritance_items(
