@@ -231,12 +231,23 @@ The endpoint is `GET /api/families/{family_id}/structural-variants`; the paramet
 | --- | --- | --- |
 | Filtering | Mostly in ClickHouse, with annotation indexes | Partly in ClickHouse; otherwise first fetched and then filtered in Python, with a hard limit (50,000 SVs). Above that limit the total is a lower bound (`candidates_capped`, `candidate_limit`) and the page shows the same warning as for small variants. A review selection (tag, classification, note), such as the report's list of reported SVs, goes into the SQL as variant ids (`_structural_variant_where_clauses`), before the limit, so that the limit cannot cut off a reported SV. A gene panel of any size and the loci of a gene also go into the SQL |
 | Cytoband | From the Postgres table `chromosomes` (on the cards) | From the Postgres table `chromosomes` |
+| Gene location | From the annotation (consequence, exon, intron) | From the Postgres table `genes` (`sv_gene_location.py`) |
 | Review | `small_variant_review_pg.py` | `structural_variant_review_pg.py` |
-| Track mode | Yes | Yes, without review and cytoband |
+| Track mode | Yes | Yes, without review, cytoband and gene location |
 
 Every SV comes with `copy_change`: `loss` if it removes a copy of what it spans, `gain` if it adds one, otherwise nothing. This follows the rule of the SV ranking (`sv_copy_change.py`), from the calls that the row shows. A track asks for one sample and so gets the change of that sample's call; the family's list gets that of all carriers, like the ranking. The SV tracks and the Circos plot use it to draw an SV (chapter 9).
 
-**Where in the code:** `backend/app/routers/families_structural_variants.py`; `get_family_structural_variants_page` in `clickhouse_family_variants.py`; the length rule in `structural_variant_length_filters_match` (`backend/app/services/family_variant_filters.py`).
+Every SV of the list and the export also comes with `gene_location`: where it lies against the genes. *exonic* if it overlaps exons, with each gene's exon numbers and total; *intronic* if it lies in a gene without reaching an exon, with the intron; *intergenic* if it reaches no gene. The page reads that location when it shows the SV, from the assembly's transcripts (the Postgres table `genes`), as it reads the cytoband, and not from the caller's gene list, which can also name a gene beside the SV (`sv_gene_location.py`). The rules:
+
+- Only protein-coding genes count, by the gene type the reference states (GENCODE's `gene_type`). A reference without gene types (T2T's RefSeq GTF, a text upload) counts its curated mRNAs, the transcripts with an `NM_` accession.
+- A gene is read on one transcript, of its transcripts the SV overlaps: its MANE Select, else its Ensembl canonical transcript, else the one with the most exons, else the longest.
+- The exons are numbered along the transcript: exon 1 at the 5' end, on the minus strand the right-most. Intron n lies between exon n and exon n + 1.
+- A deletion, duplication, inversion or CNV is read over its span, from start to end; a breakend (BND, TRA) at its own breakpoint and at its mate's, never over the stretch between them.
+- An assembly without transcripts gives no SV a location (`null`): without transcripts no SV is called intergenic.
+
+One query reads the transcripts of all the page's loci, as arrays. A transcript overlaps a locus if it starts no later than the locus's end and ends no earlier than its start; since no transcript is longer than the assembly's longest, it also starts no earlier than the start minus that length, which bounds the read of the index `idx_genes_assembly_region`. The table shows the location as a chip, the genes over exons first; the card also names the transcript, and the CSV export has the columns *Gene location* and *Exons or introns*.
+
+**Where in the code:** `backend/app/routers/families_structural_variants.py`; `get_family_structural_variants_page` in `clickhouse_family_variants.py`; the length rule in `structural_variant_length_filters_match` (`backend/app/services/family_variant_filters.py`); the gene location in `backend/app/services/sv_gene_location.py` and `frontend/src/pages/families/svGeneLocation.ts`.
 
 ## Security and traceability in Part A
 

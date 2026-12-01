@@ -23,6 +23,7 @@ import {
   type StructuralVariantGenotype,
 } from './structuralVariantSearch';
 import { SV_IGV_FLANK_BP, buildStructuralVariantNavigation } from './structuralVariantNavigation';
+import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import VariantScoreCell from './VariantScoreCell';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
 import { raw, routePath } from '../../lib/routePath';
@@ -171,6 +172,15 @@ export default function StructuralVariantTable({
                 Gene {sortKey === 'gene' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
+            {visible.gene_location && (
+              <th
+                className="table-sortable"
+                onClick={() => onSort('gene_location')}
+                title="Where the SV lies against the protein-coding genes: over exons (how many), only in an intron, or between genes"
+              >
+                Gene location {sortKey === 'gene_location' && (sortAsc ? '▲' : '▼')}
+              </th>
+            )}
             {visible.cytoband && (
               <th className="table-sortable" onClick={() => onSort('cytoband')}>
                 Band {sortKey === 'cytoband' && (sortAsc ? '▲' : '▼')}
@@ -263,6 +273,18 @@ export default function StructuralVariantTable({
                 {visible.gene && (
                   <td className="table-wrap-cell">
                     <span className="sv-gene-list">{variant.gene || '—'}</span>
+                  </td>
+                )}
+                {visible.gene_location && (
+                  <td className="sv-gene-location-cell">
+                    {variant.gene_location ? (
+                      <div className="sv-gene-location">
+                        <SvGeneLocationChip location={variant.gene_location} chip="table-chip" />
+                        <SvGeneOverlapList location={variant.gene_location} listed={2} />
+                      </div>
+                    ) : (
+                      <span className="table-empty">—</span>
+                    )}
                   </td>
                 )}
                 {visible.cytoband && (
@@ -485,7 +507,7 @@ export default function StructuralVariantTable({
             })
           ) : (
             <tr>
-              <td colSpan={hasPriority ? 19 : 18}>
+              <td colSpan={hasPriority ? 20 : 19}>
                 <p className="table-empty">No structural variants match the current search.</p>
               </td>
             </tr>

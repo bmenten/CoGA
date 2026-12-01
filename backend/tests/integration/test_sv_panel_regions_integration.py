@@ -345,6 +345,7 @@ def test_the_sv_search_applies_a_panel_of_any_size_in_sql_before_the_cap(monkeyp
     monkeypatch.setattr(hub, "list_matching_structural_variant_review_ids", no_review_ids)
     monkeypatch.setattr(hub, "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(hub, "_fetch_structural_cytoband_map", nothing)
+    monkeypatch.setattr(hub, "fetch_sv_gene_locations", nothing)
     monkeypatch.setattr(hub, "_affected_present_hpo", no_phenotypes)
     # A cap of three SVs: the six SVs outside the panel come first in the read's order.
     monkeypatch.setattr(hub, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP", 3)

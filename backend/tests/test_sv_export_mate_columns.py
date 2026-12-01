@@ -11,7 +11,7 @@ Each export here runs through the route and the real SV search: unranked (the ca
 native page), filtered (the rows filtered in Python) and ranked (the SV page's default). The
 search reads a NeedlR breakend and deletion as the package's NeedlR reader stores them, and a
 Sniffles2 breakend and deletion as the SV upload reads and stores them; Postgres holds no
-reviews, cytobands or phenotypes. The records and the family are synthetic.
+reviews, cytobands, transcripts or phenotypes. The records and the family are synthetic.
 ``e2e/test_e2e_sv_length_filter.py`` exports the golden trio's NeedlR breakend and an
 uploaded Sniffles2 breakend from the real stores.
 """
@@ -64,6 +64,8 @@ _COLUMNS = [
     "Length",
     "Source",
     "Gene",
+    "Gene location",
+    "Exons or introns",
     "Cytoband",
     "Inheritance",
     "Control AF",
@@ -207,7 +209,7 @@ def _family() -> FamilyMetadataContext:
 def export(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[list[str]]]:
     """The export as ``_USER`` with the given query, its CSV as rows, the header first.
     ClickHouse answers with the NeedlR and the uploaded calls; Postgres holds no reviews,
-    cytobands or phenotypes."""
+    cytobands, transcripts or phenotypes."""
     records = [*_needlr(), *_uploaded()]
 
     async def fetch_rows(_context, _filters, *, limit=None, offset=0, **_kwargs):

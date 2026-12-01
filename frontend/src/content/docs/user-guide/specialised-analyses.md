@@ -25,6 +25,25 @@ annotation names that gene otherwise, and a small panel an SV annotated with one
 not overlap it, such as a gene a few kilobases away. With both a gene panel and a **Gene symbol**
 filled in, an SV must meet both.
 
+**Gene location** says where an SV lies against the genes: *Exonic* with the number of exons it
+overlaps, *Intronic* when it lies in a gene without reaching an exon, or *Intergenic* when it lies
+outside every gene. It is read from the assembly's own transcripts, not from the caller's gene list,
+which can also name a gene beside the SV:
+
+- only protein-coding genes count; in a reference that states no gene types, such as T2T's, the
+  RefSeq mRNAs (`NM_`) do;
+- each gene is read on one transcript of those the SV overlaps: its MANE Select, else its Ensembl
+  canonical transcript, else the one with the most exons;
+- exons are numbered along the transcript, exon 1 at its 5' end, and intron *n* lies between exon *n*
+  and exon *n* + 1;
+- a deletion, duplication, inversion or CNV is read over its span; a breakend (BND, TRA) at its own
+  breakpoint and its mate's, never over the stretch between them.
+
+The table lists the genes over exons first, each with its exons (*exons 4–6 of 12*) or the intron the
+SV lies in; the card also names each gene's transcript. **Download CSV** has a *Gene location* and an
+*Exons or introns* column. On an assembly without transcripts the column stays empty: no SV is then
+called intergenic.
+
 The classification under **Review** keeps an SV by the class its review shows, as on the small-variant
 page. A class word typed as the classification (*VUS*) gives its class; otherwise the review's class tag
 gives it, the most severe of two; otherwise the classification as typed. A CNV classification counts

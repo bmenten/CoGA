@@ -2741,6 +2741,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>Uit de Postgres-tabel <code>chromosomes</code></td>
 </tr>
 <tr>
+<td>Genlocatie</td>
+<td>Uit de annotatie (consequentie, exon, intron)</td>
+<td>Uit de Postgres-tabel <code>genes</code> (<code>sv_gene_location.py</code>)</td>
+</tr>
+<tr>
 <td>Review</td>
 <td><code>small_variant_review_pg.py</code></td>
 <td><code>structural_variant_review_pg.py</code></td>
@@ -2748,12 +2753,21 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td>Track-modus</td>
 <td>Ja</td>
-<td>Ja, zonder review en cytoband</td>
+<td>Ja, zonder review, cytoband en genlocatie</td>
 </tr>
 </tbody>
 </table></div>
 <p>Elke SV komt met <code>copy_change</code>: <code>loss</code> als hij een kopie verwijdert van wat hij overspant, <code>gain</code> als hij er een toevoegt, anders niets. Dat volgt de regel van de SV-rangschikking (<code>sv_copy_change.py</code>), uit de calls die de rij toont. Een track vraagt één sample en krijgt dus de verandering van diens call; de lijst van de familie die van alle dragers, zoals de rangschikking. De SV-tracks en de Circos-plot tekenen een SV ermee (hoofdstuk 9).</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/routers/families_structural_variants.py</code>; <code>get_family_structural_variants_page</code> in <code>clickhouse_family_variants.py</code>; de lengteregel in <code>structural_variant_length_filters_match</code> (<code>backend/app/services/family_variant_filters.py</code>).</p>
+<p>Elke SV van de lijst en de export komt ook met <code>gene_location</code>: waar hij ligt tegenover de genen. <em>exonic</em> als hij exonen overlapt, met per gen hun nummers en het totaal; <em>intronic</em> als hij in een gen ligt zonder een exon te raken, met het intron; <em>intergenic</em> als hij geen gen raakt. De pagina leest die locatie bij het tonen uit de transcripten van de assembly (de Postgres-tabel <code>genes</code>), zoals de cytoband, en niet uit de genlijst van de caller, die ook een gen naast de SV kan noemen (<code>sv_gene_location.py</code>). De regels:</p>
+<ul>
+<li>Alleen eiwitcoderende genen tellen, volgens het gentype dat de referentie geeft (<code>gene_type</code> van GENCODE). Een referentie zonder gentypes (de RefSeq-GTF van T2T, een tekstupload) telt haar gecureerde mRNA's, de transcripten met een <code>NM_</code>-accessie.</li>
+<li>Een gen wordt gelezen op één transcript, van zijn transcripten die de SV overlapt: zijn MANE Select, anders zijn Ensembl-canonical transcript, anders dat met de meeste exonen, anders het langste.</li>
+<li>De exonen zijn genummerd langs het transcript: exon 1 aan het 5'-einde, op de minstreng het meest rechtse. Intron n ligt tussen exon n en exon n + 1.</li>
+<li>Een deletie, duplicatie, inversie of CNV wordt gelezen over haar span, van start tot einde; een breakend (BND, TRA) op zijn eigen breekpunt en op dat van zijn mate, nooit over het stuk ertussen.</li>
+<li>Een assembly zonder transcripten geeft geen SV een locatie (<code>null</code>): zonder transcripten heet geen SV intergenisch.</li>
+</ul>
+<p>Eén vraag leest de transcripten van alle loci van de pagina, als arrays. Een transcript overlapt een locus als het ten laatste aan het einde ervan begint en ten vroegste aan de start ervan eindigt; omdat geen transcript langer is dan het langste van de assembly, begint het ook niet vóór de start min die lengte, wat de lezing van de index <code>idx_genes_assembly_region</code> begrenst. De tabel toont de locatie als chip, de genen met exonen eerst; de kaart noemt ook het transcript, en de CSV-export heeft de kolommen <em>Gene location</em> en <em>Exons or introns</em>.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/routers/families_structural_variants.py</code>; <code>get_family_structural_variants_page</code> in <code>clickhouse_family_variants.py</code>; de lengteregel in <code>structural_variant_length_filters_match</code> (<code>backend/app/services/family_variant_filters.py</code>); de genlocatie in <code>backend/app/services/sv_gene_location.py</code> en <code>frontend/src/pages/families/svGeneLocation.ts</code>.</p>
 <h2>Veiligheid en traceerbaarheid in deel A</h2>
 <ul>
 <li><strong>Toegang aan de poort.</strong> Elk endpoint vraagt <code>get_current_user</code> (uploads <code>get_current_admin_user</code>, het beheer van de eigen tags <code>get_current_superuser</code>) en doorloopt het toegangscheckpoint van de familie.</li>
@@ -7790,6 +7804,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>From the Postgres table <code>chromosomes</code></td>
 </tr>
 <tr>
+<td>Gene location</td>
+<td>From the annotation (consequence, exon, intron)</td>
+<td>From the Postgres table <code>genes</code> (<code>sv_gene_location.py</code>)</td>
+</tr>
+<tr>
 <td>Review</td>
 <td><code>small_variant_review_pg.py</code></td>
 <td><code>structural_variant_review_pg.py</code></td>
@@ -7797,12 +7816,21 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td>Track mode</td>
 <td>Yes</td>
-<td>Yes, without review and cytoband</td>
+<td>Yes, without review, cytoband and gene location</td>
 </tr>
 </tbody>
 </table></div>
 <p>Every SV comes with <code>copy_change</code>: <code>loss</code> if it removes a copy of what it spans, <code>gain</code> if it adds one, otherwise nothing. This follows the rule of the SV ranking (<code>sv_copy_change.py</code>), from the calls that the row shows. A track asks for one sample and so gets the change of that sample's call; the family's list gets that of all carriers, like the ranking. The SV tracks and the Circos plot use it to draw an SV (chapter 9).</p>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/routers/families_structural_variants.py</code>; <code>get_family_structural_variants_page</code> in <code>clickhouse_family_variants.py</code>; the length rule in <code>structural_variant_length_filters_match</code> (<code>backend/app/services/family_variant_filters.py</code>).</p>
+<p>Every SV of the list and the export also comes with <code>gene_location</code>: where it lies against the genes. <em>exonic</em> if it overlaps exons, with each gene's exon numbers and total; <em>intronic</em> if it lies in a gene without reaching an exon, with the intron; <em>intergenic</em> if it reaches no gene. The page reads that location when it shows the SV, from the assembly's transcripts (the Postgres table <code>genes</code>), as it reads the cytoband, and not from the caller's gene list, which can also name a gene beside the SV (<code>sv_gene_location.py</code>). The rules:</p>
+<ul>
+<li>Only protein-coding genes count, by the gene type the reference states (GENCODE's <code>gene_type</code>). A reference without gene types (T2T's RefSeq GTF, a text upload) counts its curated mRNAs, the transcripts with an <code>NM_</code> accession.</li>
+<li>A gene is read on one transcript, of its transcripts the SV overlaps: its MANE Select, else its Ensembl canonical transcript, else the one with the most exons, else the longest.</li>
+<li>The exons are numbered along the transcript: exon 1 at the 5' end, on the minus strand the right-most. Intron n lies between exon n and exon n + 1.</li>
+<li>A deletion, duplication, inversion or CNV is read over its span, from start to end; a breakend (BND, TRA) at its own breakpoint and at its mate's, never over the stretch between them.</li>
+<li>An assembly without transcripts gives no SV a location (<code>null</code>): without transcripts no SV is called intergenic.</li>
+</ul>
+<p>One query reads the transcripts of all the page's loci, as arrays. A transcript overlaps a locus if it starts no later than the locus's end and ends no earlier than its start; since no transcript is longer than the assembly's longest, it also starts no earlier than the start minus that length, which bounds the read of the index <code>idx_genes_assembly_region</code>. The table shows the location as a chip, the genes over exons first; the card also names the transcript, and the CSV export has the columns <em>Gene location</em> and <em>Exons or introns</em>.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/routers/families_structural_variants.py</code>; <code>get_family_structural_variants_page</code> in <code>clickhouse_family_variants.py</code>; the length rule in <code>structural_variant_length_filters_match</code> (<code>backend/app/services/family_variant_filters.py</code>); the gene location in <code>backend/app/services/sv_gene_location.py</code> and <code>frontend/src/pages/families/svGeneLocation.ts</code>.</p>
 <h2>Security and traceability in Part A</h2>
 <ul>
 <li><strong>Access at the gate.</strong> Every endpoint requires <code>get_current_user</code> (uploads <code>get_current_admin_user</code>, managing the custom tags <code>get_current_superuser</code>) and passes through the family's access checkpoint.</li>

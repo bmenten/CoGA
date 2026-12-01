@@ -89,6 +89,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   genotypes: [],
   hemizygous_in_males: false,
   copy_change: null,
+  gene_location: null,
   internal_cohort: null,
   priority: null,
   sv_second_hit: null,

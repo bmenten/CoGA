@@ -98,6 +98,7 @@ export default function StructuralVariantResults({
     // its own evidence and drift.
     source: true,
     gene: true,
+    gene_location: true,
     cytoband: true,
     inheritance: true,
     control_af: true,

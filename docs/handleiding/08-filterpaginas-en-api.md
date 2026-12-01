@@ -231,12 +231,23 @@ Het endpoint is `GET /api/families/{family_id}/structural-variants`; de paramete
 | --- | --- | --- |
 | Filteren | Vooral in ClickHouse, met annotatie-indexen | Deels in ClickHouse; anders eerst ophalen en in Python filteren, met een harde grens (50.000 SV's). Boven die grens is het totaal een ondergrens (`candidates_capped`, `candidate_limit`) en toont de pagina dezelfde waarschuwing als bij small variants. Een reviewselectie (tag, classificatie, notitie), zoals de lijst van gerapporteerde SV's van het rapport, gaat als variant-id's mee in de SQL (`_structural_variant_where_clauses`), vóór de grens, zodat die geen gerapporteerde SV kan afsnijden. Ook een genpanel van elke grootte en de loci van een gen gaan mee in de SQL |
 | Cytoband | Uit de Postgres-tabel `chromosomes` (op de kaarten) | Uit de Postgres-tabel `chromosomes` |
+| Genlocatie | Uit de annotatie (consequentie, exon, intron) | Uit de Postgres-tabel `genes` (`sv_gene_location.py`) |
 | Review | `small_variant_review_pg.py` | `structural_variant_review_pg.py` |
-| Track-modus | Ja | Ja, zonder review en cytoband |
+| Track-modus | Ja | Ja, zonder review, cytoband en genlocatie |
 
 Elke SV komt met `copy_change`: `loss` als hij een kopie verwijdert van wat hij overspant, `gain` als hij er een toevoegt, anders niets. Dat volgt de regel van de SV-rangschikking (`sv_copy_change.py`), uit de calls die de rij toont. Een track vraagt één sample en krijgt dus de verandering van diens call; de lijst van de familie die van alle dragers, zoals de rangschikking. De SV-tracks en de Circos-plot tekenen een SV ermee (hoofdstuk 9).
 
-**Waar in de code:** `backend/app/routers/families_structural_variants.py`; `get_family_structural_variants_page` in `clickhouse_family_variants.py`; de lengteregel in `structural_variant_length_filters_match` (`backend/app/services/family_variant_filters.py`).
+Elke SV van de lijst en de export komt ook met `gene_location`: waar hij ligt tegenover de genen. *exonic* als hij exonen overlapt, met per gen hun nummers en het totaal; *intronic* als hij in een gen ligt zonder een exon te raken, met het intron; *intergenic* als hij geen gen raakt. De pagina leest die locatie bij het tonen uit de transcripten van de assembly (de Postgres-tabel `genes`), zoals de cytoband, en niet uit de genlijst van de caller, die ook een gen naast de SV kan noemen (`sv_gene_location.py`). De regels:
+
+- Alleen eiwitcoderende genen tellen, volgens het gentype dat de referentie geeft (`gene_type` van GENCODE). Een referentie zonder gentypes (de RefSeq-GTF van T2T, een tekstupload) telt haar gecureerde mRNA's, de transcripten met een `NM_`-accessie.
+- Een gen wordt gelezen op één transcript, van zijn transcripten die de SV overlapt: zijn MANE Select, anders zijn Ensembl-canonical transcript, anders dat met de meeste exonen, anders het langste.
+- De exonen zijn genummerd langs het transcript: exon 1 aan het 5'-einde, op de minstreng het meest rechtse. Intron n ligt tussen exon n en exon n + 1.
+- Een deletie, duplicatie, inversie of CNV wordt gelezen over haar span, van start tot einde; een breakend (BND, TRA) op zijn eigen breekpunt en op dat van zijn mate, nooit over het stuk ertussen.
+- Een assembly zonder transcripten geeft geen SV een locatie (`null`): zonder transcripten heet geen SV intergenisch.
+
+Eén vraag leest de transcripten van alle loci van de pagina, als arrays. Een transcript overlapt een locus als het ten laatste aan het einde ervan begint en ten vroegste aan de start ervan eindigt; omdat geen transcript langer is dan het langste van de assembly, begint het ook niet vóór de start min die lengte, wat de lezing van de index `idx_genes_assembly_region` begrenst. De tabel toont de locatie als chip, de genen met exonen eerst; de kaart noemt ook het transcript, en de CSV-export heeft de kolommen *Gene location* en *Exons or introns*.
+
+**Waar in de code:** `backend/app/routers/families_structural_variants.py`; `get_family_structural_variants_page` in `clickhouse_family_variants.py`; de lengteregel in `structural_variant_length_filters_match` (`backend/app/services/family_variant_filters.py`); de genlocatie in `backend/app/services/sv_gene_location.py` en `frontend/src/pages/families/svGeneLocation.ts`.
 
 ## Veiligheid en traceerbaarheid in deel A
 

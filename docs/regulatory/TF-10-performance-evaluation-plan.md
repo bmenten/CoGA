@@ -271,6 +271,11 @@ pull request updates this list only when it adds clinical behaviour that no area
     INFO/CHR2 and END). A deletion, duplication, inversion or CNV that states neither END nor
     SVLEN is left out and counted.
   - An uploaded CNV's copy number, which gives it its gain or loss.
+  - Where an SV lies against the genes, read from the assembly's transcripts: exonic with its
+    exons numbered along the gene's transcript (its MANE Select, else its Ensembl canonical one,
+    else the one with the most exons), intronic with its intron, or intergenic; protein-coding
+    genes only; a breakend at its two breakpoints; no location on an assembly without
+    transcripts.
   - Two events on one position are two SVs, by an order of the events, in an upload as in a
     NeedlR import. NeedlR calls are stored one SV per event, named by its coordinates as an
     uploaded call is; two calls under one record ID are never one SV; each sample keeps its own

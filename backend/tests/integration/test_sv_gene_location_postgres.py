@@ -1,0 +1,140 @@
+"""Where an SV lies against the genes, read from real Postgres (``sv_gene_location``).
+
+The transcript a gene is read on, and which genes are read, are the SQL's: a gene's MANE
+Select over a transcript with more exons, another of its transcripts where the SV misses the
+MANE Select, protein-coding genes only, a RefSeq reference without gene types read on its
+NM_ mRNAs, and a gene longer than the stretch the SV sits in found from its far-away start.
+
+Synthetic genes on an assembly of their own, deleted afterwards. Skipped unless
+``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
+"""
+
+from __future__ import annotations
+
+import json
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import text
+
+from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
+from backend.tests.integration._datastores import fresh_assembly, fresh_species, run_closing_stores
+
+pytestmark = pytest.mark.integration
+
+_INSERT_GENE = text(
+    """
+    INSERT INTO genes (assembly_id, gene_id, hgnc_symbol, chr, start, "end", exons, strand,
+                       biotype, description, source, extra)
+    VALUES (CAST(:assembly AS uuid), :transcript, :gene, :chr, :start, :end, CAST(:exons AS jsonb),
+            1, 'protein_coding', '', 'test', CAST(:extra AS jsonb))
+    """
+)
+
+# (gene, transcript, chromosome, exons, extra): each transcript spans its exons.
+_TRANSCRIPTS = [
+    # GENEA: its MANE Select (3 exons) and a longer transcript with 5.
+    ("GENEA", "TXA-MANE", "7", [(10_000, 10_100), (15_000, 15_100), (19_900, 20_000)],
+     {"gene_type": "protein_coding", "tags": ["MANE_Select", "Ensembl_canonical"]}),
+    ("GENEA", "TXA-LONG", "7",
+     [(5_000, 5_100), (10_000, 10_100), (15_000, 15_100), (19_900, 20_000), (29_900, 30_000)],
+     {"gene_type": "protein_coding"}),
+    # A non-coding gene is not read.
+    ("LNCA", "TXL", "7", [(40_000, 40_400), (40_600, 41_000)], {"gene_type": "lncRNA"}),
+    # A RefSeq reference states no gene types: its NM_ mRNAs are read, its NR_ RNAs not.
+    ("GENER", "NM_000001.1", "7", [(50_000, 50_400), (50_600, 51_000)], {}),
+    ("NCRR", "NR_000002.1", "7", [(60_000, 60_400), (60_600, 61_000)], {}),
+    # A 3 Mb gene, its first intron 3 Mb long.
+    ("GENEL", "TXLONGGENE", "8", [(1_000, 1_100), (2_999_900, 3_000_000)],
+     {"gene_type": "protein_coding"}),
+]
+
+
+def _deletion(variant_id: str, chrom: str, start: int, end: int) -> StructuralVariantRecord:
+    return StructuralVariantRecord(
+        variant_key=None,
+        variant_id=variant_id,
+        chr=chrom,
+        start=start,
+        end=end,
+        sv_type="DEL",
+        source="needlr",
+        remote_chr=None,
+        remote_start=None,
+        remote_end=None,
+        sv_len=None,
+        filters=[],
+        gene_symbols=[],
+        annotations=[],
+        calls=[],
+    )
+
+
+def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() -> None:
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.sv_gene_location import fetch_sv_gene_locations
+
+    async def _run() -> dict[str, tuple[str, list[tuple[str, str, bool, list[int], list[int], int]]]]:
+        sessionmaker = get_postgres_sessionmaker()
+        async with sessionmaker() as session:
+            species = await fresh_species(session, f"sv-gene-location {uuid4()}")
+            assembly = await fresh_assembly(session, species, f"sv-gene-location-{uuid4()}")
+            for gene, transcript, chrom, exons, extra in _TRANSCRIPTS:
+                await session.execute(
+                    _INSERT_GENE,
+                    {
+                        "assembly": assembly,
+                        "transcript": transcript,
+                        "gene": gene,
+                        "chr": chrom,
+                        "start": exons[0][0],
+                        "end": exons[-1][1],
+                        "exons": json.dumps(
+                            [{"name": f"exon{i}", "start": s, "end": e} for i, (s, e) in enumerate(exons, 1)]
+                        ),
+                        "extra": json.dumps(extra),
+                    },
+                )
+            await session.commit()
+            try:
+                locations = await fetch_sv_gene_locations(
+                    session,
+                    assembly_id=assembly,
+                    records=[
+                        _deletion("over-mane-exon", "chr7", 14_000, 16_000),
+                        _deletion("past-mane", "chr7", 29_000, 29_950),
+                        _deletion("in-lncrna", "chr7", 40_100, 40_200),
+                        _deletion("in-refseq-mrna", "chr7", 50_450, 50_550),
+                        _deletion("in-refseq-ncrna", "chr7", 60_450, 60_550),
+                        _deletion("deep-in-long-gene", "chr8", 1_500_000, 1_500_100),
+                    ],
+                )
+            finally:
+                await session.execute(
+                    text("DELETE FROM assemblies WHERE id = CAST(:a AS uuid)"), {"a": assembly}
+                )
+                await session.execute(
+                    text("DELETE FROM species WHERE id = CAST(:s AS uuid)"), {"s": species}
+                )
+                await session.commit()
+        return {
+            variant_id: (
+                location.location,
+                [
+                    (gene.gene, gene.transcript_id, gene.mane_select, gene.exons, gene.introns, gene.exon_count)
+                    for gene in location.genes
+                ],
+            )
+            for variant_id, location in locations.items()
+        }
+
+    located = run_closing_stores(_run, init_schema=True)
+
+    # The MANE Select, though the other transcript has more exons.
+    assert located["over-mane-exon"] == ("exonic", [("GENEA", "TXA-MANE", True, [2], [], 3)])
+    # Past the MANE Select's end: the transcript the SV does overlap.
+    assert located["past-mane"] == ("exonic", [("GENEA", "TXA-LONG", False, [5], [], 5)])
+    assert located["in-lncrna"] == ("intergenic", [])
+    assert located["in-refseq-mrna"] == ("intronic", [("GENER", "NM_000001.1", False, [], [1], 2)])
+    assert located["in-refseq-ncrna"] == ("intergenic", [])
+    assert located["deep-in-long-gene"] == ("intronic", [("GENEL", "TXLONGGENE", False, [], [1], 2)])

@@ -30,6 +30,7 @@ import { geneInfoHref } from '../../lib/geneInfo';
 import { omimGeneHref, omimSearchHref } from '../../lib/omim';
 import { formatStructuralLength } from './StructuralVariantTable';
 import VariantPriorityBlock from './VariantPriorityBlock';
+import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
 
 interface StructuralVariantCardsProps {
@@ -137,6 +138,11 @@ export default function StructuralVariantCards({
         });
         const phenotype = extra.omim_phenotype || extra.gencc_phenotype || '';
         const genes = svGenes(variant.gene);
+        const location = variant.gene_location;
+        // The card's gene is the annotation's, which the disease beside it is of; without one,
+        // the first gene the SV overlaps. "Intergenic SV" only where it overlaps no gene, which
+        // an assembly without transcripts cannot tell.
+        const cardGene = genes[0] || location?.genes[0]?.gene;
         const regionFlags = Array.isArray(extra.region_flags) ? extra.region_flags : [];
         const populationFrequencies = Object.entries(extra.population_frequencies || {}).filter(
           ([, value]) => typeof value === 'number' && Number.isFinite(value),
@@ -185,8 +191,8 @@ export default function StructuralVariantCards({
                 (to OMIM), what the SV is, and at the right its classification. */}
             <div className="variant-card-head">
               <GeneDiseaseHeading
-                gene={genes[0] || 'Intergenic SV'}
-                geneHref={geneInfoHref(genes[0], familyId, projectId)}
+                gene={cardGene || (location?.location === 'intergenic' ? 'Intergenic SV' : 'SV')}
+                geneHref={geneInfoHref(cardGene, familyId, projectId)}
                 diseases={phenotype ? [{ name: phenotype, omimUrl: omimSearchHref(phenotype) }] : []}
               >
                 {genes.length > 1 ? (
@@ -195,6 +201,7 @@ export default function StructuralVariantCards({
                   </InfoTip>
                 ) : null}
                 <span className="variant-card-chip variant-card-chip--impact">{variant.type || 'SV'}</span>
+                {location ? <SvGeneLocationChip location={location} chip="variant-card-chip" /> : null}
                 <span className="variant-card-chip variant-card-chip--soft">
                   {formatStructuralLength(variant.length)}
                 </span>
@@ -213,7 +220,7 @@ export default function StructuralVariantCards({
 
             {isExcluded ? (
               <ExcludedCardBar
-                subject={genes[0] || locus}
+                subject={cardGene || locus}
                 tagMetadata={variant.review?.tag_metadata}
                 expanded={excludedCards.isUnfolded(rowKey)}
                 onToggleExpanded={() => excludedCards.toggle(rowKey)}
@@ -263,6 +270,16 @@ export default function StructuralVariantCards({
                       <div>
                         <dt>Length</dt>
                         <dd>{formatStructuralLength(variant.length)}</dd>
+                      </div>
+                      <div>
+                        <dt>Gene overlap</dt>
+                        <dd>
+                          {location?.genes.length ? (
+                            <SvGeneOverlapList location={location} listed={5} showTranscript />
+                          ) : (
+                            '—'
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt>Cytoband</dt>
@@ -432,7 +449,7 @@ export default function StructuralVariantCards({
                       href: viewHref,
                       label: `Open chromosome view around ${variant.chr}:${variant.start}-${variant.end}`,
                     }}
-                    omim={genes[0] ? omimGeneHref(genes[0]) : null}
+                    omim={cardGene ? omimGeneHref(cardGene) : null}
                   />
                 </div>
               </>

@@ -33,6 +33,7 @@ from ..services.structural_variant_review_pg import (
     save_structural_variant_filter_preset as save_structural_variant_filter_preset_record,
     upsert_structural_variant_review as upsert_structural_variant_review_record,
 )
+from ..services.sv_gene_location import gene_overlap_text
 from ..services.variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from .families_small_variants import PRIORITY_EXPORT_COLUMNS, _family_export_cell
 from .query_params import AnalysisParam, FiniteThreshold
@@ -214,6 +215,11 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("length", "Length"),
     ("source", "Source"),
     ("gene", "Gene"),
+    # Where the SV lies against the genes (exonic, intronic, intergenic), then the exons or
+    # introns of each gene it overlaps (`sv_gene_location`); both empty where the assembly
+    # holds no transcripts.
+    ("gene_location", "Gene location"),
+    ("gene_location_genes", "Exons or introns"),
     ("cytoband", "Cytoband"),
     ("inheritance", "Inheritance"),
     ("control_af", "Control AF"),
@@ -229,8 +235,13 @@ _FAMILY_SV_EXPORT_COLUMNS: list[tuple[str, str]] = [
 
 
 def _family_sv_export_cell(variant: VariantOut, field: str) -> str:
-    """The SV-only columns, read from ``annotation_extra``; every other column as in the
-    small-variant export (priority, review, genotypes, plain attributes)."""
+    """The SV-only columns, read from ``annotation_extra`` and ``gene_location``; every other
+    column as in the small-variant export (priority, review, genotypes, plain attributes)."""
+    location = variant.gene_location
+    if field == "gene_location":
+        return location.location if location else ""
+    if field == "gene_location_genes":
+        return "; ".join(gene_overlap_text(gene) for gene in location.genes) if location else ""
     extra = variant.annotation_extra or {}
     if field in {"cytoband", "inheritance", "control_af", "population_af"}:
         value = extra.get(field)

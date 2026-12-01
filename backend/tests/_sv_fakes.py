@@ -89,7 +89,7 @@ def proband_family() -> FamilyMetadataContext:
 
 
 def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Postgres holds no SV reviews, cytobands or phenotypes for the SV search."""
+    """Postgres holds no SV reviews, cytobands, gene locations or phenotypes for the SV search."""
 
     async def no_review_ids(*_args: Any, **_kwargs: Any) -> set[str]:
         return set()
@@ -103,6 +103,7 @@ def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(SV_SEARCH + "list_matching_structural_variant_review_ids", no_review_ids)
     monkeypatch.setattr(SV_SEARCH + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(SV_SEARCH + "_fetch_structural_cytoband_map", nothing)
+    monkeypatch.setattr(SV_SEARCH + "fetch_sv_gene_locations", nothing)
     monkeypatch.setattr(SV_SEARCH + "_affected_present_hpo", no_phenotypes)
 
 

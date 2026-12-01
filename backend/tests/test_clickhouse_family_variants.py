@@ -973,6 +973,10 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
         "backend.app.services.clickhouse_family_variants._fetch_structural_cytoband_map",
         fake_fetch_cytoband_map,
     )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.fetch_sv_gene_locations",
+        fake_fetch_cytoband_map,
+    )
 
     page = await get_family_structural_variants_page(
         None,  # type: ignore[arg-type]
@@ -1109,6 +1113,10 @@ async def _run_non_native_structural_page(
     )
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._fetch_structural_cytoband_map",
+        fake_fetch_cytoband_map,
+    )
+    monkeypatch.setattr(
+        "backend.app.services.clickhouse_family_variants.fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
     kwargs: dict[str, object] = {
@@ -2747,6 +2755,7 @@ async def test_prioritized_structural_variants_tie_order_is_deterministic(
         monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _empty_set)
         monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
         monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
+        monkeypatch.setattr(m + "fetch_sv_gene_locations", _empty)
         page = await _prioritized_structural_variants_page(
             None,  # type: ignore[arg-type]
             context=_family_context(),
@@ -2830,6 +2839,7 @@ async def test_a_reported_sv_beyond_the_candidate_cap_is_still_found(
     monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _reported)
     monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
     monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
+    monkeypatch.setattr(m + "fetch_sv_gene_locations", _empty)
     monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
 
     page = await get_family_structural_variants_page(
@@ -2868,6 +2878,7 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
     monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _none)
     monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
     monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
+    monkeypatch.setattr(m + "fetch_sv_gene_locations", _empty)
 
     # A Python-side filter (the type) keeps the search off the native page; no review
     # selection means no id restriction in SQL.

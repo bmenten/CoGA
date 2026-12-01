@@ -184,6 +184,8 @@ MODULE_FLOORS: dict[str, float] = {
     # second hit and the SV ranking)
     "backend/app/services/sv_copy_change.py": 97.0,
     "backend/app/services/sv_gene_index_service.py": 96.0,  # (99.6, 2026-11-03)
+    # (100.0 measured locally: where an SV lies against the genes, its exons or intron)
+    "backend/app/services/sv_gene_location.py": 97.0,
     # (91.2 measured locally: the Variant Explorer's carrier summary, the per-family
     # contributions, the writers' hook and the reconciler; its counts against the rows are
     # compared on real stores in the smoke job)

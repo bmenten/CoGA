@@ -11,6 +11,7 @@ import {
   structuralLocationProblem,
   structuralVariantRowKey,
   useStructuralVariantSearchState,
+  type StructuralVariant,
 } from '../structuralVariantSearch';
 import { countPresetRules } from '../smallVariantSearch';
 
@@ -250,5 +251,32 @@ describe('sortStructuralVariants by priority', () => {
       sortStructuralVariants(variants, 'priority', asc).map((variant) => variant._id);
     expect(ids(true)).toEqual(['first', 'second', 'unranked']);
     expect(ids(false)).toEqual(['unranked', 'second', 'first']);
+  });
+});
+
+describe('sortStructuralVariants by gene location', () => {
+  const gene = (exons: number[]) => ({
+    gene: 'GENEA',
+    transcript_id: 'TXA',
+    mane_select: true,
+    exon_count: 20,
+    exons,
+    introns: exons.length ? [] : [1],
+  });
+  const sv = (id: string, gene_location: StructuralVariant['gene_location']) =>
+    ({ _id: id, chr: '1', start: 1, end: 2, type: 'DEL', gene_location }) as StructuralVariant;
+
+  it('orders no location, intergenic, intronic, then exonic by the exons it overlaps', () => {
+    const variants = [
+      sv('three-exons', { location: 'exonic', genes: [gene([1, 2, 3])] }),
+      sv('intergenic', { location: 'intergenic', genes: [] }),
+      sv('unknown', null),
+      sv('one-exon', { location: 'exonic', genes: [gene([7])] }),
+      sv('intronic', { location: 'intronic', genes: [gene([])] }),
+    ];
+    const ids = (asc: boolean) =>
+      sortStructuralVariants(variants, 'gene_location', asc).map((variant) => variant._id);
+    expect(ids(true)).toEqual(['unknown', 'intergenic', 'intronic', 'one-exon', 'three-exons']);
+    expect(ids(false)).toEqual(['three-exons', 'one-exon', 'intronic', 'intergenic', 'unknown']);
   });
 });

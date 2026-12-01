@@ -217,6 +217,7 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
     monkeypatch.setattr(module + "list_matching_structural_variant_review_ids", _no_ids)
     monkeypatch.setattr(module + "get_structural_variant_review_map", _nothing)
     monkeypatch.setattr(module + "_fetch_structural_cytoband_map", _nothing)
+    monkeypatch.setattr(module + "fetch_sv_gene_locations", _nothing)
 
     page = await _prioritized_structural_variants_page(
         None,  # type: ignore[arg-type]
@@ -324,6 +325,7 @@ async def test_a_track_reads_the_copy_change_of_its_own_samples_call(
     monkeypatch.setattr(module + "list_matching_structural_variant_review_ids", _no_ids)
     monkeypatch.setattr(module + "get_structural_variant_review_map", _nothing)
     monkeypatch.setattr(module + "_fetch_structural_cytoband_map", _nothing)
+    monkeypatch.setattr(module + "fetch_sv_gene_locations", _nothing)
 
     async def served(samples: list[str], *, track_mode: bool) -> dict[str, str | None]:
         page = await get_family_structural_variants_page(

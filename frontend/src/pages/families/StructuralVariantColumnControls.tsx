@@ -11,6 +11,7 @@ const COLUMN_LABELS: Record<string, string> = {
   remote_start: 'Remote start',
   control_af: 'Control AF',
   region_flags: 'Regions',
+  gene_location: 'Gene location',
   cytoband: 'Band',
 };
 
