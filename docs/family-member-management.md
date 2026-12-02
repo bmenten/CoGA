@@ -30,7 +30,7 @@ Every pedigree change is kept twice; neither record can be edited or deleted:
   pedigree as it then stood. The table is append-only and hash-chained per family, like the
   clinical audit trail ([database.md](database.md#04_traceabilitysql-provenance-audit-and-integrity));
 - **a `pedigree` event on the clinical audit trail**: who changed what and when, with the
-  before and after values of each changed member (sex, role, affected status, carrier status,
+  before and after values of each changed member (sex, tissue, role, affected status, carrier status,
   type and evidence, whether it is active, its father, mother and other parents, and its sample
   ID when renamed), and of the couples, links of unknown degree and same-individual links when
   any of them changed. Its summary names at most five changes (*Pedigree changed: P1 renamed P2:
@@ -78,10 +78,18 @@ These also refer to a member:
 
 The web interface has one editor of a family's members: the **Family members** table of the
 family page (`FamilyMembersCard.tsx`), which Admin → Family & sample data shows too. An
-administrator's **Edit members** turns each row into its fields (role, sex, father, mother,
-partner, related to, same individual, affected status, carrier status and type) and adds a row
-for a new member. The member dialog edits the same draft (`familyMembersDraft.ts`) and adds the
+administrator's **Edit members** turns each row into its fields (role, sex, tissue, father,
+mother, partner, related to, same individual, affected status, carrier status and type) and adds
+a row for a new member. The member dialog edits the same draft (`familyMembersDraft.ts`) and adds the
 sample ID and the HPO terms.
+
+**Tissue** is the tissue the sample's DNA was taken from, one of CoGA's fixed list
+(`sample_tissue.py`, the same as the package's `tissue`), or none: it is always optional. It tells
+apart the samples of a person sampled more than once (blood, and a muscle and a liver biopsy for a
+mitochondrial disorder). Read only, the table shows the column for a family with a member whose
+tissue is recorded, and the pedigree names each sample's tissue in its symbol's tooltip. A tissue
+set, corrected or cleared is a pedigree change like any other (a structure version and a
+`pedigree` event), and marks no analysis stale.
 
 **Same individual** links the member to another sample of the same person: the plasma of a
 conventional NIPT under another sample ID than the monogenic NIPT's plasma of the same
@@ -113,7 +121,7 @@ shows the member's other fields greyed out and says why.
 | Endpoint | Does |
 | --- | --- |
 | `PUT /families/{family_id}/structure` | adds, updates, renames and removes members and replaces relationships in one request: the editor's save |
-| `PUT /families/{family_id}/members/{sample_id}` | edits one member (states, sex, role, parents, rename) |
+| `PUT /families/{family_id}/members/{sample_id}` | edits one member (states, sex, tissue, role, parents, rename) |
 | `PUT /families/{family_id}/members/batch` | edits several members in one transaction |
 | `DELETE /families/{family_id}/members/{sample_id}?confirm=true` | removes a member; without `confirm` it returns 409 with the impact |
 

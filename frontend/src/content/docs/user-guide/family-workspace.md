@@ -51,8 +51,9 @@ family, **Review ROI markers →** opens the marker review.
 ### Family members
 
 One row per sample: role, parents, partner, **Related to**, status, HPO terms and a **Seq. QC** chip,
-and **Same individual** when the family links two samples of one person (below). The chip shows the
-sequencing QC verdict and mean depth; hover or focus it for the metrics.
+**Same individual** when the family links two samples of one person, and **Tissue** when a member's
+tissue is recorded (below). The chip shows the sequencing QC verdict and mean depth; hover or focus
+it for the metrics.
 
 - A passing chip shows the number alone. Any other state is a word on the chip.
 - *Warning* or *Fail*: a metric crossed its limit, which the tooltip names.
@@ -87,10 +88,16 @@ and are never also each other's relatives: a link, an edit or a package import t
 is refused, and so is a father or mother role that the sex recorded on another of the person's samples
 contradicts.
 
+**Tissue** is the tissue a sample's DNA was taken from, from a fixed list, and is always optional. A
+person sampled from more than one tissue (blood, and a muscle and a liver biopsy for a mitochondrial
+disorder) is one sample per tissue, linked as the same individual: hover the person's symbol in the
+pedigree to see each sample's tissue. Setting or correcting a tissue is recorded like any member
+change, and leaves every analysis as it is.
+
 Only an administrator edits the members, here and in **Admin → Family & sample data**, which shows
 this same table:
 
-1. Press **Edit members**. Each row turns into its fields: role, sex, father, mother, partner,
+1. Press **Edit members**. Each row turns into its fields: role, sex, tissue, father, mother, partner,
    **Related to**, **Same individual**, affected status, carrier status and, for a carrier, its type.
    A last row adds a member. **Same individual** offers the members of the same sex or of unknown sex
    (in the last row, of the sex chosen for the new member); a choice replaces the member's link, so

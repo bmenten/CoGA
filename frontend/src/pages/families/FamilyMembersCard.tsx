@@ -60,7 +60,9 @@ import {
   SameIndividualSelect,
   sameIndividualText,
   SexSelect,
+  TissueSelect,
 } from './FamilyMemberFields';
+import { tissueLabel } from '../../lib/sampleTissue';
 
 type Status = { tone: 'success' | 'error'; message: string } | null;
 
@@ -200,6 +202,8 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
   const view = draft ?? saved;
   // Read, the Same individual column is shown only for a family with such a link.
   const showSameIndividual = editing || view.sameIndividual.length > 0;
+  // So is the Tissue column, only for a family with a member whose tissue is recorded.
+  const showTissue = editing || view.members.some((member) => member.tissue !== '');
   const changed = draft ? draftChanged(draft, saved) : false;
   const changedCount = draft ? changedMemberCount(draft, saved) : 0;
   const problems = draft ? draftProblems(draft) : [];
@@ -387,15 +391,16 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
               a compact pill, a narrow one. */}
           {editing ? (
             <colgroup>
-              <col style={{ width: '10%' }} />
+              <col style={{ width: '9%' }} />
               <col style={{ width: '7%' }} />
               <col style={{ width: '6%' }} />
-              <col style={{ width: '8%' }} />
-              <col style={{ width: '8%' }} />
               <col style={{ width: '7%' }} />
-              <col style={{ width: '8%' }} />
-              <col style={{ width: '8%' }} />
-              <col style={{ width: '16%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '14%' }} />
               <col style={{ width: '8%' }} />
               <col style={{ width: '7%' }} />
               <col style={{ width: '7%' }} />
@@ -406,6 +411,7 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
               <th>Sample</th>
               <th>Role</th>
               {editing && <th>Sex</th>}
+              {showTissue && <th title="The tissue the sample's DNA was taken from">Tissue</th>}
               <th>Father</th>
               <th>Mother</th>
               <th>Partner</th>
@@ -483,6 +489,20 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
                         onChange={(sex) => change((current) => withMemberFields(current, id, { sex }))}
                         disabled={disabled}
                       />
+                    </td>
+                  )}
+                  {showTissue && (
+                    <td>
+                      {editing ? (
+                        <TissueSelect
+                          aria-label={`Tissue for ${id}`}
+                          value={member.tissue}
+                          onChange={(tissue) => change((current) => withMemberFields(current, id, { tissue }))}
+                          disabled={disabled}
+                        />
+                      ) : (
+                        tissueLabel(member.tissue) || '-'
+                      )}
                     </td>
                   )}
                   {(['father', 'mother'] as const).map((role) => (
@@ -679,6 +699,14 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
                     aria-label="New member sex"
                     value={newMember.sex}
                     onChange={(sex) => setNewMember((member) => ({ ...member, sex }))}
+                    disabled={busy}
+                  />
+                </td>
+                <td>
+                  <TissueSelect
+                    aria-label="New member tissue"
+                    value={newMember.tissue}
+                    onChange={(tissue) => setNewMember((member) => ({ ...member, tissue }))}
                     disabled={busy}
                   />
                 </td>

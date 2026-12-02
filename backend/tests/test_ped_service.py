@@ -186,15 +186,16 @@ async def test_create_family_inserts_samples_one_by_one_for_returning_ids() -> N
         pedigree="demo pedigree",
         members=[
             {"sample_id": "father", "sex": "male", "role": "father", "affected": False},
-            {"sample_id": "proband", "sex": "female", "role": "proband", "affected": True},
+            {"sample_id": "proband", "sex": "female", "role": "proband", "affected": True, "tissue": "muscle"},
         ],
         project_id="00000000-0000-0000-0000-000000000001",
     )
 
+    # A member's tissue is stored where the package names one, and none otherwise.
     sample_insert_calls = [params for sql, params in session.calls if "INSERT INTO samples" in sql]
     assert sample_insert_calls == [
-        {"sample_id": "father", "family_uuid": "family-uuid", "sex": "male", "metadata_json": "{}"},
-        {"sample_id": "proband", "family_uuid": "family-uuid", "sex": "female", "metadata_json": "{}"},
+        {"sample_id": "father", "family_uuid": "family-uuid", "sex": "male", "tissue": None, "metadata_json": "{}"},
+        {"sample_id": "proband", "family_uuid": "family-uuid", "sex": "female", "tissue": "muscle", "metadata_json": "{}"},
     ]
     family_insert = next(params for sql, params in session.calls if "INSERT INTO families" in sql)
     assert family_insert["metadata_json"] == "{}"

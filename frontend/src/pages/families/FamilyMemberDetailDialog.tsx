@@ -29,6 +29,7 @@ import {
   SameIndividualSelect,
   RoleSelect,
   SexSelect,
+  TissueSelect,
 } from './FamilyMemberFields';
 import { apiPath } from '../../lib/apiPath';
 import QueryFailure from '../../components/QueryFailure';
@@ -317,6 +318,15 @@ const FamilyMemberDetailDialog: React.FC<FamilyMemberDetailDialogProps> = ({
                       id={`${fieldId}-sex`}
                       value={member.sex}
                       onChange={(sex) => changeMember((current) => withMemberFields(current, memberId, { sex }))}
+                      disabled={fieldsDisabled}
+                    />
+                  </label>
+                  <label className="field-label" htmlFor={`${fieldId}-tissue`}>
+                    Tissue
+                    <TissueSelect
+                      id={`${fieldId}-tissue`}
+                      value={member.tissue}
+                      onChange={(tissue) => changeMember((current) => withMemberFields(current, memberId, { tissue }))}
                       disabled={fieldsDisabled}
                     />
                   </label>

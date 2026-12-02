@@ -5,6 +5,7 @@ import type { PedRow } from '../../lib/pedigree';
 import { isAffectedMember, isCarrierStatus } from '../../lib/familyMembers';
 import { isFiniteNumber } from '../../lib/number';
 import { personOfSamples } from '../../lib/acmg/pedigree';
+import { tissueLabel, type Tissue } from '../../lib/sampleTissue';
 
 interface PedigreeMember {
   sample_id: string;
@@ -14,6 +15,7 @@ interface PedigreeMember {
   clinical_status?: string | null;
   sex?: string | null;
   affected?: boolean | null;
+  tissue?: Tissue | null;
 }
 
 interface PedigreeRelationship {
@@ -1411,6 +1413,12 @@ const Pedigree: React.FC<Props> = ({
     () => describePedigree(layout, phenotypeSampleIds, qcStatusBySample),
     [layout, phenotypeSampleIds, qcStatusBySample]
   );
+  // Each sample's tissue, named in its symbol's tooltip: a person drawn with several samples
+  // (blood and a muscle biopsy, say) tells them apart there.
+  const tissueOf = useMemo(
+    () => new Map(members.map((member) => [trimId(member.sample_id), tissueLabel(member.tissue)])),
+    [members]
+  );
 
   useEffect(() => {
     const normalizedInheritance = (inheritanceModel || '').trim().toUpperCase();
@@ -1631,9 +1639,14 @@ const Pedigree: React.FC<Props> = ({
         .attr('data-generation-index', generationIndex)
         .attr('transform', `translate(${position.x}, ${position.y})`);
       if (qc) group.attr('data-qc-status', qc.status);
-      // One tooltip for what the symbol's colours say: the QC reason, and the carrier type,
-      // which the half-fill's colour alone would otherwise carry.
+      // One tooltip for what the label and colours do not say: each sample's tissue, the QC
+      // reason, and the carrier type, which the half-fill's colour alone would otherwise carry.
+      const tissues = samples.flatMap((sampleId) => {
+        const tissue = tissueOf.get(sampleId);
+        return tissue ? [`${sampleId}: ${tissue}`] : [];
+      });
       const tooltip = [
+        tissues.length ? tissues.join(', ') : null,
         qc ? qc.label || `QC: ${qc.status}` : null,
         carrier && !affected
           ? `Carrier${member?.carrier_type ? ` (${member.carrier_type})` : ''}`
@@ -1811,7 +1824,7 @@ const Pedigree: React.FC<Props> = ({
         .attr('font-size', labelFontSize(member))
         .text(symbolLabel(layout.samplesOf, row.iid));
     });
-  }, [layout, inheritanceModel, phenotypeSampleIds, highlightedSampleIds, qcStatusBySample]);
+  }, [layout, inheritanceModel, phenotypeSampleIds, highlightedSampleIds, qcStatusBySample, tissueOf]);
 
   return <svg ref={svgRef} className="pedigree-svg" role="img" aria-label={chartLabel} />;
 };

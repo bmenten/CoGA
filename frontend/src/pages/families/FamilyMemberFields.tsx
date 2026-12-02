@@ -28,6 +28,7 @@ import {
   type ParentRole,
 } from './familyMembersDraft';
 import { sampleKey } from './familyDetailHelpers';
+import { TISSUE_LABELS, TISSUE_OPTIONS } from '../../lib/sampleTissue';
 
 /**
  * The controls of a member's fields, the same in the Family members table, its add-member row
@@ -76,6 +77,20 @@ export const SexSelect: React.FC<
     {SEX_OPTIONS.map((sex) => (
       <option key={sex} value={sex}>
         {SEX_LABELS[sex]}
+      </option>
+    ))}
+  </select>
+);
+
+/** The sample's tissue, from CoGA's list; — for none recorded. */
+export const TissueSelect: React.FC<
+  SelectProps & { value: StructureMemberDraft['tissue']; onChange: (tissue: StructureMemberDraft['tissue']) => void }
+> = ({ value, onChange, ...props }) => (
+  <select {...props} value={value} onChange={(event) => onChange(event.target.value as StructureMemberDraft['tissue'])}>
+    <option value="">—</option>
+    {TISSUE_OPTIONS.map((tissue) => (
+      <option key={tissue} value={tissue}>
+        {TISSUE_LABELS[tissue]}
       </option>
     ))}
   </select>

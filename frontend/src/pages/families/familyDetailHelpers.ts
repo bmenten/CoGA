@@ -58,6 +58,7 @@ export const memberDraftFromFamilyMember = (member: ApiFamilyRecord['members'][n
   sample_id: member.sample_id,
   new_sample_id: member.sample_id,
   sex: member.sex === 'male' || member.sex === 'female' ? member.sex : 'und',
+  tissue: member.tissue ?? '',
   role: ROLE_OPTIONS.includes(member.role as StructureMemberDraft['role'])
     ? (member.role as StructureMemberDraft['role'])
     : 'relative',
