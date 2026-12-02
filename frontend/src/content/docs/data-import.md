@@ -302,6 +302,19 @@ FAM001/
   qc/         report/PROBAND/PROBAND_FAM001_qc_report.html, nanoplot/PROBAND/…, depth/PROBAND/…
 ```
 
+A run of nf-cmgg/lrsvar with ONT adaptive sampling (the LR-AS analysis) over a target set (the targeted
+genes and chrM) writes its NanoPlot and mosdepth over the targets to folders of their own:
+
+```text
+FAM001/
+  qc/         nanoplot_ontarget/PROBAND/…, depth_ontarget/PROBAND/PROBAND.mosdepth.summary.txt
+```
+
+CoGA takes those before a whole-genome `qc/nanoplot/` or `qc/depth/` file, and reads the run's depth over
+its targets: the mean depth of its nuclear targets (*On-target mean depth*), and chrM's apart. Its
+genome-wide depth, well below 1x, is not read, so a whole-genome depth cut-off never judges it. Its
+cut-offs are those of the profile **Long-read adaptive sampling**.
+
 CoGA links the pipeline's own QC report of each sample before a MultiQC or NanoPlot report. mitorsaw writes
 one allele per mitochondrial haplotype (`1|1|1|1`, `0|0|1|0`): the filters read a call whose alleles are all
 the variant's as homozygous, while the mtDNA workspace reads the heteroplasmy from the call's `VAF`.
@@ -839,7 +852,7 @@ Paraphase results are replaced.
 ### After the import
 
 - **Sequencing QC** appears per sample in the **Family members** table as a chip with the QC verdict
-  and the mean depth.
+  and the mean depth, over its nuclear targets for an LR-AS run (*32.0x on target*).
   - A sample sequenced in more than one analysis (short-read and then long-read WGS of the same DNA)
     has a chip of each, named by its analysis (*Short-read WGS: Pass 35.0x*). Each analysis's QC is
     kept and judged on its own.

@@ -149,6 +149,8 @@ page is an administrator's alone.
   each taken on its own from the analysis's own profile, else from the profile the family names, else
   from the default profile: a warning set alone in the analysis's profile keeps the default's error
   cut-off. The mtDNA QC is judged by the profile of the analysis whose import holds the mtDNA calls.
+  Long-read adaptive sampling has a profile of its own, judged on its **On-target mean depth** and
+  chrM depth, never on a genome-wide depth.
   A metric without a cut-off reads as *not assessed*, and a sample with no cut-off for any of its
   metrics shows *Not run* on the chip. The *Conventional NIPT* profile holds the bounds of the cNIPT
   result rule: until QA sets a bound there, with its reason, the rule applies its provisional value,

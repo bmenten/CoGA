@@ -855,6 +855,9 @@ CREATE INDEX IF NOT EXISTS idx_qc_thresholds_profile ON qc_thresholds USING btre
 INSERT INTO qc_threshold_profiles (key, label, description, is_default, sort_order) VALUES
     ('default', 'Default', 'Applies to any family that does not name a profile.', true, 10),
     ('long_read_wgs', 'Long-read WGS', 'PacBio HiFi / ONT whole-genome runs.', false, 20),
+    -- Judged on its depth over the targets (depth.target_mean_depth): its genome-wide depth,
+    -- well below 1x, is not read.
+    ('long_read_adaptive_sampling', 'Long-read adaptive sampling', 'ONT adaptive sampling over a target set (targeted genes and chrM).', false, 25),
     ('short_read_wgs', 'Short-read WGS', 'Illumina whole-genome runs.', false, 30),
     ('short_read_panel', 'Short-read panel', 'Targeted panels, where expected depth is far higher.', false, 40),
     -- Assays whose adequacy is judged on a different footing entirely: NIPT works

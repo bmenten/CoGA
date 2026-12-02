@@ -294,7 +294,8 @@ cards, and the parent-sex rows appear in the per-sample table.
 **Sequencing & embryo QC.** The same per-sample table holds, under its own heading, the sequencing QC
 each sample's pipeline reported, one column per measure:
 
-- the mean depth and Qualimap's alignment metrics;
+- the mean depth (over its nuclear targets for long-read adaptive sampling) and Qualimap's alignment
+  metrics;
 - for a PGT embryo, the numbers the PGT pipeline's dashboard shows: its allele drop-out (**ADO**) and
   drop-in (**ADI**), from Picard (`picard/<family>_ADO_ADI.csv`), and its Mendelian concordance with
   its parents before and after imputation, from RTG Tools (`rtgtools/<family>_cohort_concordance.csv`

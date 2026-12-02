@@ -201,6 +201,23 @@ describe('SampleQcCell', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it("shows a targeted run's depth as its depth over the targets", async () => {
+    render(
+      <SampleQcCell
+        familyId="pacbio"
+        member={member({ sequencing_qc: { depth: { target_mean_depth: 32, mito_mean_depth: 500 } } })}
+      />,
+    );
+
+    // Long-read adaptive sampling records no genome-wide depth: the chip says what its number is.
+    const chip = screen.getByText('Not run 32.0x on target');
+    await userEvent.hover(chip);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('on-target depth 32.0x');
+    expect(tooltip).toHaveTextContent('chrM depth 500x');
+    expect(tooltip).not.toHaveTextContent('mean depth');
+  });
+
   it('offers the report even when no metrics were parsed', async () => {
     render(
       <SampleQcCell
