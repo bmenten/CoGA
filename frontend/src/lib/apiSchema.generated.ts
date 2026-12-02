@@ -4580,6 +4580,7 @@ export interface ReportSnapshot {
   package_source_changes: SnapshotPackageSourceChange[];
   reported_variants: SnapshotReportedVariant[];
   reported_structural_variants: SnapshotReportedStructuralVariant[];
+  members: Unavailable | SnapshotMembers;
   variant_descriptions: Unavailable | SnapshotVariantDescriptions;
   gene_panels: Unavailable | SnapshotGenePanels;
   reference_data: SnapshotReferenceData;
@@ -5305,6 +5306,20 @@ export interface SnapshotIntakeDelivery {
   revision: number | null;
   package_sha256: string | null;
   corrections: SnapshotIntakeCorrection[];
+}
+
+/** A member whose sample the analysis read, as the family held it at sign-out. */
+export interface SnapshotMember {
+  sample_id: string;
+  role: "proband" | "father" | "mother" | "sibling" | "embryo" | "fetus" | "relative";
+  sex: "male" | "female" | "und";
+  clinical_status: "unknown" | "unaffected" | "affected";
+  tissue: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
+  same_individual_as: string[];
+}
+
+export interface SnapshotMembers {
+  members: SnapshotMember[];
 }
 
 export interface SnapshotMendelianCheck {

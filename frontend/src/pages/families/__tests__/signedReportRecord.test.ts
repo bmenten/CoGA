@@ -36,6 +36,7 @@ import {
   splitNotedDrift,
 } from '../signedDriftWording';
 import { describeSignedQcMetric } from '../signedQcWording';
+import { describeSignedMember } from '../SignedMembersSection';
 import { describeClinvarCoga, describeFrozenEvidenceValues } from '../signedSmallVariantEvidence';
 import {
   describeCountCorrections,
@@ -62,6 +63,7 @@ import {
   SIGNED_COVERAGE_TRACKS,
   SIGNED_GENE_PANELS,
   SIGNED_GENE_REFERENCE,
+  SIGNED_MEMBERS,
   SIGNED_NIPT,
   SIGNED_NIPT_COVERAGE_NOTES,
   SIGNED_PGT_ANALYSIS,
@@ -1304,6 +1306,41 @@ describe('what each coverage track held', () => {
     ).toEqual({ state: 'unavailable', reason: 'The coverage tracks could not be read.' });
     // The check names the section, when it changed since, in words.
     expect(describeReportSections(['coverage_tracks', 'paraphase'])).toBe('coverage tracks and Paraphase results');
+  });
+});
+
+// The members whose samples the analysis read, each with its tissue and the other samples of its
+// person (signed_record_sections.analysis_members).
+describe('the members the analysis read', () => {
+  it('reads each member the record holds', () => {
+    expect(parseSignedReport(SNAPSHOT).members).toEqual({ state: 'recorded', value: SIGNED_MEMBERS });
+  });
+
+  it('words each member: role, sex, status, the tissue where one was recorded, and its other samples', () => {
+    expect(SIGNED_MEMBERS.members.map(describeSignedMember)).toEqual([
+      'mother, female, unaffected',
+      'proband, female, affected, blood; same individual as PROBAND_M',
+      'relative, female, affected status unknown, muscle; same individual as PROBAND',
+    ]);
+    expect(
+      describeSignedMember({
+        sample_id: 'S1',
+        role: 'sibling',
+        sex: 'und',
+        clinical_status: 'unknown',
+        tissue: 'skin_fibroblasts',
+        same_individual_as: ['S2', 'S3'],
+      }),
+    ).toBe('sibling, sex unknown, affected status unknown, skin fibroblasts; same individual as S2 and S3');
+  });
+
+  it('reads a record that could not capture the members as unavailable', () => {
+    expect(
+      parseSignedReport({ ...SNAPSHOT, members: { unavailable: 'The members the analysis read could not be read.' } })
+        .members,
+    ).toEqual({ state: 'unavailable', reason: 'The members the analysis read could not be read.' });
+    // The check names the section, when it changed since, in words.
+    expect(describeReportSections(['members'])).toBe('members the analysis read');
   });
 });
 

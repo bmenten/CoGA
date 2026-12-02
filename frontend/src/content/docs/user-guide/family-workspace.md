@@ -94,7 +94,8 @@ contradicts.
 person sampled from more than one tissue (blood, and a muscle and a liver biopsy for a mitochondrial
 disorder) is one sample per tissue, linked as the same individual: hover the person's symbol in the
 pedigree to see each sample's tissue. Setting or correcting a tissue is recorded like any member
-change, and leaves every analysis as it is.
+change, and leaves every analysis as it is. A signed version holds each member's tissue, so the
+report page says when a tissue changed after a version was signed.
 
 Only an administrator edits the members, here and in **Admin → Family & sample data**, which shows
 this same table:

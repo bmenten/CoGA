@@ -546,6 +546,17 @@ that cannot be read is frozen as `{"unavailable": <a fixed sentence>}`, never as
 and named in `not_captured` (a part of `reference_data` on its own). The error's own text, which
 may quote what it read, is not frozen.
 
+**`members`** (REQ-TRACE-007; `signed_record_sections.analysis_members`). Each member whose sample
+the analysis read (not a member only another analysis's package lists,
+`AnalysisScope.left_out_members`), in the family's order: its sample ID, role, sex and affected
+status (`clinical_status`), the tissue its DNA was taken from (`tissue`, one of `sample_tissue.py`'s
+list; null when none is recorded) and the other samples of its person the analysis read
+(`same_individual_as`, from the family's same-individual links, `family_people.py`). A person sampled
+in several tissues is several members, so the record says of which sample, of which tissue, each
+genotype and call is. Every family holds the section; the sign-out check compares it whole, so a
+tissue, role, sex or affected status edited after sign-out, or a same-individual link made or
+removed, reads as a change to the members.
+
 **`variant_descriptions`** (REQ-TRACE-007; `services/signed_record_variants.py`). Each reported
 variant as the analyst reviewed it, read from the family's variant lists as the report page reads
 them (`review_tag=report`), one entry per callset or caller that calls it.
@@ -881,6 +892,7 @@ A sign-out of analysis X freezes and checks:
 | Part of the record | X's part |
 | --- | --- |
 | `reported_variants`, `reported_structural_variants`, their evidence drift (`drift`, `structural_drift`) and their descriptions (`variant_descriptions`) | the variants X's reviews report: X's own review of each variant, else the shared one (*Reviews per analysis*); the drift checks the classifications of those reviews. Each small variant's description, genotypes and evidence now are read from X's own callsets (`analysis_scope.py`): a variant another analysis's callset holds too is described from X's |
+| `members` | X's members: not a member only another analysis's package lists |
 | `coverage_tracks` | the tracks of X's sources or of no other analysis's |
 | `repeat_expansions` and `paraphase`, with their reviews, `finding_review_drift` and `unreviewed_findings` (gate 7) | each section whole when the calls are X's by the sources they are stored under (`repeat_expansions.source`; Paraphase's one source), or when the family holds none; otherwise the section and its reviews hold no call, as in the record of a family without such calls |
 | `pgt_analysis`, `nipt`, `cnipt` | the PGT embryo calls for `pgt` or `monogenic_nipt`, the NIPT results for `monogenic_nipt`, the cNIPT results for `conventional_nipt`; a section of an application none of whose analyses the family holds goes to every analysis |
@@ -1495,8 +1507,9 @@ given) for what a sign-out of one analysis freezes of it (*One sign-out per anal
    label in `REPORT_SECTION_LABELS`, which names the check's changed sections. The view renders
    the generated type as it is; a `Signed*` type is added only where the record is read into
    words, a label or an order.
-4. **Its rendering** in `SignedFamilyReport.tsx`, through `RecordSectionBlock`, which says what
-   a record could not capture.
+4. **Its rendering** in `SignedFamilyReport.tsx`, or in a component of its own that view renders
+   (`SignedMembersSection.tsx`), through `RecordSectionBlock` (`SignedRecordSectionBlock.tsx`),
+   which says what a record could not capture.
 5. **Its description** here, under *Sign-out* (*What the analysis looked at*), and in the in-app
    reference and handleiding chapter 11, with tests of each (`test_signed_record_sections.py`,
    `signedReportRecord.test.ts`, `FamilyReportPage.test.tsx`).

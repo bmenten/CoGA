@@ -15,6 +15,7 @@ import type {
   SnapshotCoverageTracks,
   SnapshotGenePanels,
   SnapshotGeneReference,
+  SnapshotMembers,
   SnapshotNipt,
   SnapshotNiptCoverageNotes,
   SnapshotNiptRecessiveGene,
@@ -390,9 +391,41 @@ export const SIGNED_COVERAGE_TRACKS: SnapshotCoverageTracks = {
   ],
 };
 
+// The members the analysis read (signed_record_sections.analysis_members): the proband sampled in
+// blood and in a muscle biopsy, and her mother, with no tissue recorded.
+export const SIGNED_MEMBERS: SnapshotMembers = {
+  members: [
+    {
+      sample_id: 'MOTHER',
+      role: 'mother',
+      sex: 'female',
+      clinical_status: 'unaffected',
+      tissue: null,
+      same_individual_as: [],
+    },
+    {
+      sample_id: 'PROBAND',
+      role: 'proband',
+      sex: 'female',
+      clinical_status: 'affected',
+      tissue: 'blood',
+      same_individual_as: ['PROBAND_M'],
+    },
+    {
+      sample_id: 'PROBAND_M',
+      role: 'relative',
+      sex: 'female',
+      clinical_status: 'unknown',
+      tissue: 'muscle',
+      same_individual_as: ['PROBAND'],
+    },
+  ],
+};
+
 export const SIGNED_ANALYSIS: Pick<
   ReportSnapshot,
   | 'record_statement'
+  | 'members'
   | 'variant_descriptions'
   | 'gene_panels'
   | 'reference_data'
@@ -402,6 +435,7 @@ export const SIGNED_ANALYSIS: Pick<
   | 'package_intake'
 > = {
   record_statement: SIGNED_STATEMENT,
+  members: SIGNED_MEMBERS,
   variant_descriptions: SIGNED_VARIANT_DESCRIPTIONS,
   gene_panels: SIGNED_GENE_PANELS,
   reference_data: SIGNED_REFERENCE_DATA,
