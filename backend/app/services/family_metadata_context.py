@@ -182,6 +182,7 @@ async def build_family_metadata_context(
                 s.id::text AS sample_uuid,
                 s.sample_id,
                 s.sex,
+                s.tissue,
                 s.metadata AS sample_metadata,
                 fm.role,
                 fm.affected,

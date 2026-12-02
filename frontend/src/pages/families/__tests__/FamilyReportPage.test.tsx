@@ -1938,7 +1938,9 @@ describe('FamilyReportPage', () => {
         'section',
       )!;
       expect(note).toHaveTextContent('the population frequency and the in silico predictions the live report shows');
-      expect(note).toHaveTextContent('the segregation in the family, and the family’s members');
+      expect(note).toHaveTextContent('the segregation in the family');
+      // The members the analysis read are in the record (`members`), so the note does not name them.
+      expect(note).not.toHaveTextContent('members');
       expect(note).toHaveTextContent('the gene description, its associated conditions and its gene panels');
       expect(note).toHaveTextContent('the phenotype (HPO) terms and their overlap with the gene');
       expect(note).toHaveTextContent('the clinical audit trail and the analysis pipeline settings');
@@ -2258,6 +2260,40 @@ describe('FamilyReportPage', () => {
       expect(second.container.querySelector('footer')).toHaveTextContent(
         'Coverage tracks as signed: not captured (The coverage tracks could not be read.)',
       );
+    });
+
+    // The members whose samples the analysis read (signed_record_sections.analysis_members): a
+    // person sampled in several tissues is several members, each told apart by its tissue.
+    it('lists each member the analysis read, with its tissue and its person’s other samples', async () => {
+      mockSignedCase({ snapshot: { ...SIGNED_SNAPSHOT, ...SIGNED_ANALYSIS } });
+      renderPage();
+
+      const members = (await screen.findByRole('heading', { name: 'Members' })).closest('section')!;
+      expect(within(members).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'MOTHER — mother, female, unaffected',
+        'PROBAND — proband, female, affected, blood; same individual as PROBAND_M',
+        'PROBAND_M — relative, female, affected status unknown, muscle; same individual as PROBAND',
+      ]);
+      expect(members.closest('.no-print')).toBeNull();
+    });
+
+    it('says what a record could not capture of the members, and names them when they changed since', async () => {
+      mockSignedCase({
+        snapshot: {
+          ...SIGNED_SNAPSHOT,
+          ...SIGNED_ANALYSIS,
+          members: { unavailable: 'The members the analysis read could not be read.' },
+        },
+        check: () => checkResult({ matches: false, changed_sections: ['members'] }),
+      });
+      renderPage();
+
+      const missing = (await screen.findByRole('heading', { name: 'Members' })).closest('section')!;
+      expect(missing).toHaveTextContent(
+        'Not captured: the members the analysis read could not be read when version 2 was signed (The members the analysis read could not be read.).',
+      );
+      const line = (await screen.findByText(/Changed since this version was signed:/)).closest('p')!;
+      expect(line).toHaveTextContent('⚠ Changed since this version was signed: members the analysis read.');
     });
 
     it('names the coverage tracks when they changed since the latest signed version', async () => {

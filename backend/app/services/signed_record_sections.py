@@ -6,6 +6,9 @@ its report code). Besides the reported reviews and the checks
 (``report_signout_service.build_report_snapshot``), the record freezes, each as a section
 of its own:
 
+* ``members`` — each member whose sample the analysis read: its role, sex and affected status,
+  the tissue its DNA was taken from and the other samples of its person, so that the record says
+  which sample of whom, and of which tissue, each result is of (``analysis_members``);
 * ``variant_descriptions`` — each reported variant as the analyst reviewed it, one entry per
   callset or caller that calls it (``signed_record_variants``, REQ-TRACE-007);
 * ``gene_panels`` — each gene-panel version the family's searches applied, with the release
@@ -102,6 +105,8 @@ from ..schemas.signed_record import (
     SnapshotIntakeChange,
     SnapshotIntakeCorrection,
     SnapshotIntakeDelivery,
+    SnapshotMember,
+    SnapshotMembers,
     SnapshotPackageIntake,
     SnapshotReferenceData,
     SnapshotVariantDescriptions,
@@ -154,6 +159,8 @@ class RecordSection:
     application: str | None = None
 
 
+# Every family's: a pedigree or tissue edit after sign-out reads as a change.
+MEMBERS = RecordSection("members", "Members", "The members the analysis read could not be read.")
 VARIANT_DESCRIPTIONS = RecordSection(
     "variant_descriptions",
     "Variant descriptions",
@@ -209,6 +216,7 @@ CNIPT_RESULTS = RecordSection(
 )
 
 RECORD_SECTIONS: tuple[RecordSection, ...] = (
+    MEMBERS,
     VARIANT_DESCRIPTIONS,
     GENE_PANELS,
     REFERENCE_DATA,
@@ -247,6 +255,31 @@ async def _guarded(
     except Exception:  # a section that cannot be read must not break the sign-out
         logger.warning("A signed-record section could not be read: %s", unavailable, exc_info=True)
         return Unavailable(unavailable=unavailable)
+
+
+# --- The members the analysis read --------------------------------------------------------
+
+
+async def analysis_members(context: FamilyMetadataContext) -> SnapshotMembers:
+    """Each member whose sample the analysis read (``FamilyMetadataContext.people``: not a sample
+    only another analysis's package lists), in the family's order of samples: its role, sex and
+    affected status, the tissue its DNA was taken from, and the other samples of its person the
+    analysis read. A person sampled in several tissues is several members, told apart by tissue."""
+    person_of = {sample: person for person in context.people.people for sample in person}
+    return SnapshotMembers(
+        members=[
+            SnapshotMember(
+                sample_id=row["sample_id"],
+                role=row["role"],
+                sex=row["sex"],
+                clinical_status=row["clinical_status"],
+                tissue=row["tissue"],
+                same_individual_as=[sample for sample in person if sample != row["sample_id"]],
+            )
+            for row in context.sample_rows
+            if (person := person_of.get(row["sample_id"])) is not None
+        ]
+    )
 
 
 # --- Reference data --------------------------------------------------------------
@@ -576,6 +609,7 @@ class RecordSections:
     key: a section that could not be read as :class:`Unavailable`, and the section of an
     application the family is not of as None."""
 
+    members: SnapshotMembers | Unavailable
     variant_descriptions: SnapshotVariantDescriptions | Unavailable
     gene_panels: SnapshotGenePanels | Unavailable
     reference_data: SnapshotReferenceData
@@ -630,6 +664,7 @@ async def build_record_sections(
     )
     cnipt = holds_ccnv_output(context) and scope.holds_application(CNIPT_SECTION_ANALYSES)
     return RecordSections(
+        members=await _guarded(session, MEMBERS.unavailable, lambda: analysis_members(context)),
         variant_descriptions=descriptions,
         gene_panels=await _guarded(session, GENE_PANELS.unavailable, lambda: _gene_panels(session, context)),
         reference_data=await reference_data(session, context, described_genes(descriptions)),

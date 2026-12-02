@@ -35,6 +35,7 @@ from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
 from backend.app.services import signed_record_variants as srv
+from backend.app.services.family_people import FamilyPeople
 from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
 from backend.app.services.signout_scope import SignoutScope
 from backend.tests._query_results import MappingRows as _Result
@@ -74,6 +75,8 @@ def _context() -> types.SimpleNamespace:
         assembly_id="22222222-2222-2222-2222-222222222222",
         assembly_name="GRCh38",
         sample_rows=[],
+        # The members section reads none of these fakes' rows (test_signed_record_members.py).
+        people=FamilyPeople(),
     )
 
 
@@ -182,7 +185,7 @@ def test_a_section_that_cannot_be_read_is_frozen_as_unavailable_and_named(monkey
     assert sections["repeat_expansions"]["loci"][0]["locus_id"] == "HD_HTT"
     assert sections["gene_panels"] == {"applied": []}
     # One per section and per part of the reference data (gene reference, clinical CNVs, ClinVar).
-    assert session.savepoints == 9
+    assert session.savepoints == 10
     # The reference data names no gene when no variant could be described.
     assert sections["reference_data"]["gene_reference"]["genes"] == []
 
@@ -274,8 +277,8 @@ def test_a_nipt_family_holds_its_nipt_results_read_for_its_reported_variants(mon
     assert sections["pgt_analysis"] is None and sections["cnipt"] is None
     assert sections["nipt"] == nipt_section()
     assert asked == [{"family": "FAM1", "reported": ["1-1001-A-G"]}]
-    # In a savepoint of its own, as every section: eight for a family without one, nine here.
-    assert session.savepoints == 10
+    # In a savepoint of its own, as every section: ten for a family without one, eleven here.
+    assert session.savepoints == 11
     # Whether it is a NIPT family is read from its metadata, bound, never spliced in.
     [(sql, params)] = [
         (sql, params) for sql, params in session.executed if "FROM families" in sql and "package_import" not in sql
@@ -406,7 +409,7 @@ def test_a_pgt_familys_record_freezes_the_analysis_the_family_page_shows(monkeyp
     assert set(sections) == {section.key for section in srs.RECORD_SECTIONS}
     assert sections["nipt"] is None and sections["cnipt"] is None
     # In a savepoint of its own, like every section.
-    assert session.savepoints == 10
+    assert session.savepoints == 11
 
 
 def test_a_family_without_an_embryo_holds_no_pgt_section(monkeypatch) -> None:

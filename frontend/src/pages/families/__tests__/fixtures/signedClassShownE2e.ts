@@ -306,6 +306,13 @@ const SIGNED_SNAPSHOT = {
     ]
   },
   record_statement: "This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to this record by its report code.",
+  members: {
+    members: [
+      { sample_id: "FATHER", role: "father", sex: "male", clinical_status: "unaffected", tissue: null, same_individual_as: [] },
+      { sample_id: "MOTHER", role: "mother", sex: "female", clinical_status: "unaffected", tissue: null, same_individual_as: [] },
+      { sample_id: "PROBAND", role: "proband", sex: "male", clinical_status: "affected", tissue: null, same_individual_as: [] }
+    ]
+  },
   structural_drift: {
     checked: 2,
     drifted: [
@@ -1309,6 +1316,13 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
     ]
   },
   record_statement: "This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to this record by its report code.",
+  members: {
+    members: [
+      { sample_id: "FATHER", role: "father", sex: "male", clinical_status: "unaffected", tissue: null, same_individual_as: [] },
+      { sample_id: "MOTHER", role: "mother", sex: "female", clinical_status: "unaffected", tissue: null, same_individual_as: [] },
+      { sample_id: "PROBAND", role: "proband", sex: "male", clinical_status: "affected", tissue: null, same_individual_as: [] }
+    ]
+  },
   structural_drift: {
     checked: 2,
     drifted: [

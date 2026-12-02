@@ -28,6 +28,8 @@ import {
   describePackageSourceChange,
 } from '../../components/PackageSourceChangedBanner';
 import FamilyPageHeader from './FamilyPageHeader';
+import RecordSectionBlock from './SignedRecordSectionBlock';
+import SignedMembersSection from './SignedMembersSection';
 import { ClassificationMotivationSentence, ReportClassificationChip } from './ReportClassification';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
 import { formatCount, joinWithAnd } from '../../lib/format';
@@ -145,45 +147,12 @@ import MultiplePregnancyNote from './MultiplePregnancyNote';
 // hold. The signed view leaves these out and says so; it never fills them in from live data.
 const NOT_IN_RECORD: string[] = [
   'the population frequency and the in silico predictions the live report shows',
-  'the segregation in the family, and the family’s members',
+  'the segregation in the family',
   'the gene description, its associated conditions and its gene panels',
   'the phenotype (HPO) terms and their overlap with the gene',
   'the clinical audit trail and the analysis pipeline settings',
 ];
 const NOT_IN_RECORD_PER_VARIANT = 'Not in the signed record: the segregation, gene and phenotype.';
-
-/**
- * A section of what the analysis looked at, in each of its states: not captured when it could
- * not be read, else as `children` renders it. Every section of signed_record_sections.py is shown
- * through this, so none drops out of the signed view without a trace.
- */
-function RecordSectionBlock<T>({
-  title,
-  what,
-  section,
-  version,
-  children,
-}: {
-  title: string;
-  /** What the section holds, in the sentence that says it was not captured. */
-  what: string;
-  section: SignedRecordSection<T>;
-  version: number;
-  children: (value: T) => React.ReactNode;
-}) {
-  return (
-    <section className="surface-card report-signed-checks">
-      <h2 className="report-audit-heading">{title}</h2>
-      {section.state === 'unavailable' ? (
-        <p className="report-paragraph" role="note">
-          Not captured: {what} could not be read when version {version} was signed ({section.reason}).
-        </p>
-      ) : (
-        children(section.value)
-      )}
-    </section>
-  );
-}
 
 const GenotypeList: React.FC<{ genotypes: SignedGenotype[] }> = ({ genotypes }) =>
   genotypes.length ? (
@@ -1905,6 +1874,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
             ) : null}
           </section>
 
+          <SignedMembersSection record={record} version={version} />
           <NiptResults record={record} version={version} />
           <CniptResults record={record} version={version} />
 

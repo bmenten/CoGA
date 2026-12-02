@@ -4101,6 +4101,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>De zin die zegt wat het record is: de analytische ondertekening, waarnaar het EPD verwijst via de rapportcode</td>
 </tr>
 <tr>
+<td><code>members</code></td>
+<td>Elk lid waarvan de analyse het sample las (niet een lid dat alleen het pakket van een andere analyse noemt), in de volgorde van de familie: het sample-ID, de rol, het geslacht, de status (<code>clinical_status</code>), het weefsel waaruit het DNA genomen werd (<code>tissue</code>, uit de vaste lijst van <code>sample_tissue.py</code>; leeg als er geen genoteerd is) en de andere samples van dezelfde persoon die de analyse las (<code>same_individual_as</code>). Wie in meer weefsels bemonsterd werd, is meer leden, zodat het record zegt van welk sample, van welk weefsel, elk genotype en elke call is. Elke familie heeft deze sleutel, zodat een weefsel, rol, geslacht of status die na het ondertekenen gewijzigd werd, of een koppeling als hetzelfde individu die erbij kwam of verdween, als wijziging telt (REQ-TRACE-007)</td>
+</tr>
+<tr>
 <td><code>variant_descriptions</code></td>
 <td>Elke gerapporteerde variant zoals de analist ze zag (<code>signed_record_variants.py</code>), één per callset of caller. Small variant: de positie, het gen, het transcript (en of het MANE Select is), HGVS g. (VEP's HGVSg, <code>null</code> als de annotatie er geen heeft), c. en p., de consequentie, en per sample het genotype met diepte, GQ, allel-dieptes en allelfractie. SV of CNV: het type, de kopiewijziging (verlies of winst), de positie, de lengte, de genen die de annotatie noemt (<code>annotated_genes</code>), waar ze ligt tegenover de transcripten van de assembly en de genen die ze daarop overlapt, in de volgorde waarin haar kaart ze rangschikte, elk met de exonen of het intron op het transcript waarop het gelezen werd (<code>gene_location</code> met <code>location</code> en <code>genes</code>, <code>null</code> zonder transcripten), de cytoband, de caller, en per sample het genotype en het kopieaantal (REQ-TRACE-007)</td>
 </tr>
@@ -4166,7 +4170,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 </tbody>
 </table></div>
-<p>De negen van <code>variant_descriptions</code> tot <code>package_intake</code> leest <code>signed_record_sections.py</code>, elk in een eigen savepoint (een deel van de transactie dat apart kan mislukken).</p>
+<p>De elf van <code>members</code> tot <code>package_intake</code> leest <code>signed_record_sections.py</code>, elk in een eigen savepoint (een deel van de transactie dat apart kan mislukken).</p>
 <ul>
 <li>Een sectie van één toepassing (<code>pgt_analysis</code> bij een PGT-familie, <code>nipt</code> bij een monogene NIPT-familie, <code>cnipt</code> bij een familie met ccnv-output) noemt die toepassing in haar <code>RecordSection</code> (<code>application="pgt"</code>, <code>application="nipt"</code>, <code>application="cnipt"</code>). Ze wordt alleen voor zo'n familie gebouwd: een andere familie heeft die sleutel niet.</li>
 <li>De controle (<code>sign-out-check</code>) vergelijkt zo'n sectie als het record of de huidige data van de familie ze heeft (heeft maar één van beide ze, dan is dat een wijziging); hebben geen van beide ze, dan niet.</li>
@@ -4188,7 +4192,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>De ondertekende weergave toont de notities onder <em>Coverage tracks not read as depth</em>, met waarvoor de controle liep (<em>The coverage check ran without a gene or panel, over the family’s region of interest …</em>).</li>
 <li>De controle vergelijkt de sectie helemaal, de notities (ook als <code>null</code>) inbegrepen. Een spoor dat sindsdien geladen, verklaard of verwijderd werd, of een gewijzigde ROI, die de notities of de regio veranderen, telt als een wijziging.</li>
 </ul>
-<p><strong>Een sectie toevoegen</strong> vraagt vier stukken: een builder in <code>signed_record_sections.py</code> (deterministisch, JSON-veilig, in <code>RECORD_SECTIONS</code> en <code>build_record_sections</code>); het lezen in <code>signedReportRecord.ts</code> (<code>recordSection</code>, via het gegenereerde type) met een label in <code>REPORT_SECTION_LABELS</code>; het tonen in <code>SignedFamilyReport.tsx</code> (<code>RecordSectionBlock</code>); en de beschrijving in <code>docs/clinical-traceability.md</code>. Zonder het tweede en derde stuk ontbreekt de sectie zonder spoor in de ondertekende weergave.</p>
+<p><strong>Een sectie toevoegen</strong> vraagt vier stukken: een builder in <code>signed_record_sections.py</code> (deterministisch, JSON-veilig, in <code>RECORD_SECTIONS</code> en <code>build_record_sections</code>); het lezen in <code>signedReportRecord.ts</code> (<code>recordSection</code>, via het gegenereerde type) met een label in <code>REPORT_SECTION_LABELS</code>; het tonen in <code>SignedFamilyReport.tsx</code> (<code>RecordSectionBlock</code>, uit <code>SignedRecordSectionBlock.tsx</code>); en de beschrijving in <code>docs/clinical-traceability.md</code>. Zonder het tweede en derde stuk ontbreekt de sectie zonder spoor in de ondertekende weergave.</p>
 <p>Bij het ondertekenen komen er de versie, het tijdstip, de ondertekenaar en de erkenningen met hun redenen bij. Zo is het snapshot aan <strong>drie versie-assen</strong> gebonden:</p>
 <ul>
 <li><strong>Software:</strong> <code>app_version</code> en <code>git_sha</code>, bij het bouwen van de image vastgelegd.</li>
@@ -4347,7 +4351,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>backend/app/services/signed_record_sections.py</code> · <code>signed_record_variants.py</code> · <code>signed_record_findings.py</code> · <code>signed_record_nipt.py</code> · <code>signed_record_cnipt.py</code></td>
-<td>De secties van het record (beschrijvingen, panels, referentiedata, repeats, Paraphase, dekking, intake, PGT, NIPT, conventionele NIPT)</td>
+<td>De secties van het record (leden, beschrijvingen, panels, referentiedata, repeats, Paraphase, dekking, intake, PGT, NIPT, conventionele NIPT)</td>
 </tr>
 <tr>
 <td><code>backend/app/services/package_changed_after_import.py</code></td>
@@ -9179,6 +9183,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>The sentence that says what the record is: the analytical sign-out, which the EPD refers to through the report code</td>
 </tr>
 <tr>
+<td><code>members</code></td>
+<td>Every member whose sample the analysis read (not a member only another analysis's package names), in the family's order: the sample ID, the role, the sex, the status (<code>clinical_status</code>), the tissue the DNA was taken from (<code>tissue</code>, from the fixed list of <code>sample_tissue.py</code>; empty if none is recorded) and the other samples of the same person that the analysis read (<code>same_individual_as</code>). Whoever was sampled in more tissues is more members, so that the record says of which sample, of which tissue, every genotype and every call is. Every family has this key, so that a tissue, role, sex or status changed after sign-out, or a link as the same individual that was added or removed, counts as a change (REQ-TRACE-007)</td>
+</tr>
+<tr>
 <td><code>variant_descriptions</code></td>
 <td>Every reported variant as the analyst saw it (<code>signed_record_variants.py</code>), one per callset or caller. Small variant: the position, the gene, the transcript (and whether it is MANE Select), HGVS g. (VEP's HGVSg, <code>null</code> if the annotation has none), c. and p., the consequence, and per sample the genotype with depth, GQ, allele depths and allele fraction. SV or CNV: the type, the copy change (loss or gain), the position, the length, the genes its annotation names (<code>annotated_genes</code>), where it lies against the assembly's transcripts and the genes it overlaps on them, in the order its card ranked them, each with the exons or the intron on the transcript it was read on (<code>gene_location</code> with <code>location</code> and <code>genes</code>, <code>null</code> without transcripts), the cytoband, the caller, and per sample the genotype and the copy number (REQ-TRACE-007)</td>
 </tr>
@@ -9244,7 +9252,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 </tbody>
 </table></div>
-<p>The nine from <code>variant_descriptions</code> to <code>package_intake</code> are read by <code>signed_record_sections.py</code>, each in its own savepoint (a part of the transaction that can fail on its own).</p>
+<p>The eleven from <code>members</code> to <code>package_intake</code> are read by <code>signed_record_sections.py</code>, each in its own savepoint (a part of the transaction that can fail on its own).</p>
 <ul>
 <li>A section of a single application (<code>pgt_analysis</code> for a PGT family, <code>nipt</code> for a monogenic NIPT family, <code>cnipt</code> for a family with ccnv output) names that application in its <code>RecordSection</code> (<code>application="pgt"</code>, <code>application="nipt"</code>, <code>application="cnipt"</code>). It is built only for such a family: another family does not have that key.</li>
 <li>The check (<code>sign-out-check</code>) compares such a section if the record or the family's current data has it (if only one of the two has it, that is a change); if neither has it, it does not.</li>
@@ -9266,7 +9274,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>The signed view shows the notes under <em>Coverage tracks not read as depth</em>, with what the check ran for (<em>The coverage check ran without a gene or panel, over the family’s region of interest …</em>).</li>
 <li>The check compares the whole section, the notes (also when <code>null</code>) included. A track that has been loaded, declared or deleted since, or a changed ROI, which change the notes or the region, counts as a change.</li>
 </ul>
-<p><strong>Adding a section</strong> takes four pieces: a builder in <code>signed_record_sections.py</code> (deterministic, JSON-safe, in <code>RECORD_SECTIONS</code> and <code>build_record_sections</code>); the reading in <code>signedReportRecord.ts</code> (<code>recordSection</code>, through the generated type) with a label in <code>REPORT_SECTION_LABELS</code>; the display in <code>SignedFamilyReport.tsx</code> (<code>RecordSectionBlock</code>); and the description in <code>docs/clinical-traceability.md</code>. Without the second and the third piece, the section is missing from the signed view without a trace.</p>
+<p><strong>Adding a section</strong> takes four pieces: a builder in <code>signed_record_sections.py</code> (deterministic, JSON-safe, in <code>RECORD_SECTIONS</code> and <code>build_record_sections</code>); the reading in <code>signedReportRecord.ts</code> (<code>recordSection</code>, through the generated type) with a label in <code>REPORT_SECTION_LABELS</code>; the display in <code>SignedFamilyReport.tsx</code> (<code>RecordSectionBlock</code>, from <code>SignedRecordSectionBlock.tsx</code>); and the description in <code>docs/clinical-traceability.md</code>. Without the second and the third piece, the section is missing from the signed view without a trace.</p>
 <p>At sign-out the version, the time, the signer and the acknowledgements with their reasons are added. That binds the snapshot to <strong>three version axes</strong>:</p>
 <ul>
 <li><strong>Software:</strong> <code>app_version</code> and <code>git_sha</code>, recorded when the image is built.</li>
@@ -9425,7 +9433,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td><code>backend/app/services/signed_record_sections.py</code> · <code>signed_record_variants.py</code> · <code>signed_record_findings.py</code> · <code>signed_record_nipt.py</code> · <code>signed_record_cnipt.py</code></td>
-<td>The sections of the record (descriptions, panels, reference data, repeats, Paraphase, coverage, intake, PGT, NIPT, conventional NIPT)</td>
+<td>The sections of the record (members, descriptions, panels, reference data, repeats, Paraphase, coverage, intake, PGT, NIPT, conventional NIPT)</td>
 </tr>
 <tr>
 <td><code>backend/app/services/package_changed_after_import.py</code></td>

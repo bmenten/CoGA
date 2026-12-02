@@ -89,7 +89,9 @@ apart the samples of a person sampled more than once (blood, and a muscle and a 
 mitochondrial disorder). Read only, the table shows the column for a family with a member whose
 tissue is recorded, and the pedigree names each sample's tissue in its symbol's tooltip. A tissue
 set, corrected or cleared is a pedigree change like any other (a structure version and a
-`pedigree` event), and marks no analysis stale.
+`pedigree` event), and marks no analysis stale. A signed version holds each member's tissue with its
+role, sex and affected status (`members`, [clinical-traceability.md](clinical-traceability.md)), so
+the sign-out check names a tissue changed since as a change to the members.
 
 **Same individual** links the member to another sample of the same person: the plasma of a
 conventional NIPT under another sample ID than the monogenic NIPT's plasma of the same

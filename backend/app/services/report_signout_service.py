@@ -1442,10 +1442,11 @@ async def build_report_snapshot(
     # results), by the sources they are stored under: the record of an analysis that holds none
     # of them holds those sections, and their reviews, empty.
     finding_kinds = await finding_kinds_held(session, context, scope)
-    # What the analysis looked at: each reported variant's description, the gene-panel
-    # versions its searches applied, the reference-data releases, the family's repeat
-    # expansions and Paraphase results, what each coverage track holds, a PGT family's embryo
-    # calls and a monogenic NIPT family's NIPT results (signed_record_sections, one key each).
+    # What the analysis looked at: the members it read, each reported variant's description,
+    # the gene-panel versions its searches applied, the reference-data releases, the family's
+    # repeat expansions and Paraphase results, what each coverage track holds, a PGT family's
+    # embryo calls and a monogenic NIPT family's NIPT results (signed_record_sections, one key
+    # each).
     sections = await build_record_sections(
         session,
         context=context,
@@ -1516,6 +1517,7 @@ async def build_report_snapshot(
         package_source_changes=package_source_changes,
         reported_variants=reported,
         reported_structural_variants=reported_structural,
+        members=sections.members,
         variant_descriptions=sections.variant_descriptions,
         gene_panels=sections.gene_panels,
         reference_data=sections.reference_data,
@@ -2340,11 +2342,11 @@ REPORT_CONTENT_SECTIONS = (
     "paraphase_reviews",
     "finding_review_drift",
     "unreviewed_findings",
-    # What the analysis looked at (signed_record_sections): the variant descriptions, the
-    # gene panels applied, the reference-data releases, the repeat expansions, the
-    # Paraphase results, the coverage tracks, the delivered package and its corrections at
-    # intake and, in a PGT family, the embryo calls, in a monogenic NIPT family, the NIPT
-    # results.
+    # What the analysis looked at (signed_record_sections): the members it read, the variant
+    # descriptions, the gene panels applied, the reference-data releases, the repeat
+    # expansions, the Paraphase results, the coverage tracks, the delivered package and its
+    # corrections at intake and, in a PGT family, the embryo calls, in a monogenic NIPT
+    # family, the NIPT results.
     *(section.key for section in RECORD_SECTIONS),
 )
 # Each section is compared whole. A section of one application (the PGT embryo calls, the

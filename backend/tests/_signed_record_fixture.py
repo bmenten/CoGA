@@ -732,6 +732,27 @@ SNAPSHOT_BODY: dict[str, Any] = {
             "class_shown": "cnv_class_4",
         }
     ],
+    # One person sampled in two tissues: two members, each read, told apart by tissue.
+    "members": {
+        "members": [
+            {
+                "sample_id": "PROBAND",
+                "role": "proband",
+                "sex": "female",
+                "clinical_status": "affected",
+                "tissue": "blood",
+                "same_individual_as": ["PROBAND_M"],
+            },
+            {
+                "sample_id": "PROBAND_M",
+                "role": "relative",
+                "sex": "female",
+                "clinical_status": "unknown",
+                "tissue": "muscle",
+                "same_individual_as": ["PROBAND"],
+            },
+        ]
+    },
     "variant_descriptions": {
         "small": [
             {
@@ -1096,6 +1117,7 @@ def record_sections() -> dict[str, Any]:
     """What ``build_record_sections`` returns for a family with nothing to freeze: every
     section empty, and one application's section null."""
     return {
+        "members": {"members": []},
         "variant_descriptions": {"small": [], "structural": []},
         "gene_panels": {"applied": []},
         "reference_data": {

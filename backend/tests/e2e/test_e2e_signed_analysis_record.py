@@ -6,9 +6,10 @@ refers to the frozen record by its report code. Over the golden trio, through th
 * applies a gene panel to the family's searches, edits it to a second version and applies
   that too: each version goes on the family's clinical audit trail once;
 * tags a small variant and a structural variant for the report and signs the family out;
-* reads the signed record back: each reported variant's description as reviewed (gene,
-  transcript, consequence, each sample's genotype; for the SV, the gene of a transcript seeded
-  inside it, as its card ranked it, and the gene its annotation names), both panel versions,
+* reads the signed record back: the members the analysis read, with their roles and statuses;
+  each reported variant's description as reviewed (gene, transcript, consequence, each sample's
+  genotype; for the SV, the gene of a transcript seeded inside it, as its card ranked it, and
+  the gene its annotation names), both panel versions,
   the reference-data releases, the TRGT calls with their status and thresholds, the Paraphase
   results, the sentence that says what the record is, a verified content hash and a verified
   chain;
@@ -39,7 +40,7 @@ STRUCTURAL_VARIANT = "1-7000-12000-DEL---"  # the NeedlR deletion of BRCA2
 # of the run: the record freezes the gene the SV overlaps beside the gene its annotation names.
 SEEDED_GENE = "E2E_SV_GENE"
 _SEEDED_TRANSCRIPT_SOURCE = "e2e-signed-analysis-record"
-ANALYSIS_SECTIONS = ("variant_descriptions", "gene_panels", "reference_data", "repeat_expansions", "paraphase")
+ANALYSIS_SECTIONS = ("members", "variant_descriptions", "gene_panels", "reference_data", "repeat_expansions", "paraphase")
 SIGN_OUT_BODY = {
     "acknowledge_drift": True,
     "drift_acknowledgement_reason": "e2e: the reported SV holds no CNV scoring",
@@ -303,6 +304,20 @@ def test_the_record_says_what_it_is(signed) -> None:
         "the medical sign-off of the patient report happens in the EPD, which refers to this "
         "record by its report code."
     )
+
+
+def test_the_record_holds_each_member_the_analysis_read(signed) -> None:
+    # The trio's PED: each member's role, sex and affected status; no tissue recorded, and no
+    # member sampled twice.
+    members = _snapshot(signed)["members"]["members"]
+    assert [
+        (m["sample_id"], m["role"], m["sex"], m["clinical_status"], m["tissue"], m["same_individual_as"])
+        for m in members
+    ] == [
+        ("FATHER", "father", "male", "unaffected", None, []),
+        ("MOTHER", "mother", "female", "unaffected", None, []),
+        ("PROBAND", "proband", "male", "affected", None, []),
+    ]
 
 
 def test_each_reported_variant_is_described_as_reviewed(signed) -> None:

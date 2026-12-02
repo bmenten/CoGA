@@ -208,6 +208,8 @@ SHA-256 content hash), the version the clinical report in the EPD refers to. It 
   and concordance included), not only those outside a cut-off;
 - whether the family's data imported completely, and if not, which datasets failed;
 - what the analysis looked at:
+  - the **members** whose samples the analysis read: each one's role, sex, affected status and the
+    tissue its DNA was taken from, and the other samples of the same person;
   - each reported variant's **description** as you reviewed it: gene, transcript, HGVS g. (VEP's,
     where the annotation has it), c. and p.,
     consequence and each sample's genotype; for a structural variant its type, copy change, position,
@@ -280,7 +282,7 @@ that analysis's data only:
   is not in the long-read analysis's signed version unless it is reviewed there too, and a variant
   reviewed in both holds its own review in each. A review made while the family held no analysis
   counts in each analysis that has no review of its own of the variant;
-- its coverage tracks;
+- its members and its coverage tracks;
 - the repeat expansions and the Paraphase results, with their reviews and the *Findings without a
   review* check, when the calls are the analysis's or no other analysis's. Otherwise the signed version
   holds none of them and says so of its analysis (*The short-read WGS had no repeat-expansion
@@ -533,6 +535,8 @@ fingerprint.
 
 It shows what the record holds (section 4):
 
+- the members whose samples the analysis read (*Members*), each with its role, sex, affected status
+  and tissue, and the other samples of the same person;
 - each reported small variant, named by its variant ID, with its description as you reviewed it, its
   classification and points, the accepted ACMG criteria and their evidence, its tags and its note. Its
   frozen evidence is the annotation version, each ALT's ClinVar with its release, the consequence,
@@ -572,7 +576,7 @@ It shows what the record holds (section 4):
   S1 WisecondorX (package) — log2 ratio; …*).
 
 The record does not hold the rest of what the live report shows: the population frequency and the in
-silico predictions, the segregation and the family's members, the gene description, conditions and
+silico predictions, the segregation, the gene description, conditions and
 panels, the phenotype match, the audit trail and the pipeline settings. The page says so, once for the
 report and on each variant, and never fills them in from current data.
 

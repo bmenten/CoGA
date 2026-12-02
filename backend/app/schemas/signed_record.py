@@ -31,6 +31,8 @@ from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
+from ..services.sample_tissue import Tissue
+from .families import ClinicalStatus, MemberRole, MemberSex
 from .pgt import PgtAnalysisOut
 from .reviews import AcmgClassificationPayload, CnvAcmgClassificationPayload
 from .signed_record_findings import (
@@ -599,14 +601,35 @@ class SnapshotPackageIntake(SnapshotModel):
     deliveries: List[SnapshotIntakeDelivery]
 
 
+# --- The members the analysis read (``signed_record_sections.analysis_members``) -----------
+
+
+class SnapshotMember(SnapshotModel):
+    """A member whose sample the analysis read, as the family held it at sign-out."""
+
+    sample_id: str
+    role: MemberRole
+    sex: MemberSex
+    clinical_status: ClinicalStatus
+    # The tissue the sample's DNA was taken from (``sample_tissue``); null: none recorded.
+    tissue: Optional[Tissue]
+    # The other samples of the member's person the analysis read (``same_individual``).
+    same_individual_as: List[str]
+
+
+class SnapshotMembers(SnapshotModel):
+    members: List[SnapshotMember]
+
+
 # --- The snapshot --------------------------------------------------------------------------
 
 
 class ReportSnapshotBody(SnapshotModel):
     """What ``build_report_snapshot`` assembles of one of the family's analyses: what the
     record is, its provenance, the reported variants with their reviews, the drift and QC
-    states, the import state, the package folders, what the analysis looked at, and the repeat
-    and Paraphase reviews with their drift and the findings without a review."""
+    states, the import state, the package folders, the members the analysis read and what it
+    looked at, and the repeat and Paraphase reviews with their drift and the findings without a
+    review."""
 
     record_statement: str
     family_id: str
@@ -625,6 +648,7 @@ class ReportSnapshotBody(SnapshotModel):
     package_source_changes: List[SnapshotPackageSourceChange]
     reported_variants: List[SnapshotReportedVariant]
     reported_structural_variants: List[SnapshotReportedStructuralVariant]
+    members: Union[Unavailable, SnapshotMembers]
     variant_descriptions: Union[Unavailable, SnapshotVariantDescriptions]
     gene_panels: Union[Unavailable, SnapshotGenePanels]
     reference_data: SnapshotReferenceData

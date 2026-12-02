@@ -63,6 +63,8 @@ It refers to exactly one signed version: the one it rests on.
 **Sign out report** freezes the reported result into a numbered version with a unique fingerprint. The
 version also holds what the analysis looked at:
 
+- the members whose samples the analysis read: each one's role, sex, affected status and tissue, and
+  the other samples of the same person;
 - each reported variant's description as you reviewed it;
 - the gene panels the family's searches applied;
 - the reference-data releases;

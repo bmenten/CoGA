@@ -10,7 +10,9 @@ from .common import (
     ApiId,
 )
 from .families import (
+    ClinicalStatus,
     FamilyStructureCoupleUpdate,
+    MemberSex,
     PackageSourceChangeOut,
 )
 
@@ -434,8 +436,8 @@ class ManualPedMemberCreate(BaseModel):
     sample_id: str = Field(min_length=1)
     father_id: Optional[str] = None
     mother_id: Optional[str] = None
-    sex: Literal["male", "female", "und"] = "und"
-    clinical_status: Literal["unknown", "unaffected", "affected"] = "unknown"
+    sex: MemberSex = "und"
+    clinical_status: ClinicalStatus = "unknown"
     affected: bool = False
     is_proband: bool = False
     carrier_status: Literal["unknown", "not_carrier", "carrier"] = "unknown"
