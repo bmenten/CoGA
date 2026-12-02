@@ -6,7 +6,9 @@
   records and no other family's, ``stub_sv_postgres_lookups`` a Postgres without reviews, cytobands or phenotypes, and
   ``forbid_sv_native_page`` keeps the callset's native page from answering a search whose
   filters its SQL does not apply. ``kept_by_record_filter`` runs the record filter
-  (``_structural_record_matches``) alone.
+  (``_structural_record_matches``) alone. ``gene_overlap``, ``gene_reference`` and
+  ``place_svs_in_genes`` give the SV ranking the genes it scores on: where each SV lies against
+  them and what the gene reference says of them.
 * **The per-sample SV upload** (``variant_upload_service.upload_structural_variant_file``).
   ``SvStore`` is the family's stored SV rows, served by source as the real read serves them,
   and the rewrites made; ``install_sv_upload_fakes`` puts it, the gene table and the manifest's
@@ -23,6 +25,12 @@ from typing import Any
 import pytest
 
 from backend.app.services import annotation_manifest_service, variant_upload_service
+from backend.app.schemas import (
+    GeneAcmgSecondaryFindingOut,
+    GeneDiseaseLinksOut,
+    GeneDosageSensitivityOut,
+    SvGeneOverlapBase,
+)
 from backend.app.services.clickhouse_variant_queries import _structural_record_matches
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
@@ -31,6 +39,9 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+from backend.app.services.sv_gene_location import SvGeneLocation
+from backend.app.services.sv_gene_ranking import GeneReference
+from backend.app.services.sv_prioritization import SvGenes
 
 # The module the SV search's stores are patched on.
 SV_SEARCH = "backend.app.services.clickhouse_family_variants."
@@ -68,6 +79,80 @@ def stored_sv_row(record: StructuralVariantRecord, key: int) -> tuple[Any, ...]:
     )
 
 
+def gene_overlap(gene: str, *, exons: Iterable[int] = (2, 3), whole: bool = False) -> SvGeneOverlapBase:
+    """``gene`` as an SV overlaps it on its four-exon transcript: over ``exons``, or, with none, in
+    its intron 1."""
+    exon_numbers = list(exons)
+    return SvGeneOverlapBase(
+        gene=gene,
+        transcript_id=f"TX_{gene}",
+        mane_select=True,
+        exon_count=4,
+        exons=exon_numbers,
+        introns=[] if exon_numbers else [1],
+        whole_transcript=whole,
+    )
+
+
+def gene_reference(
+    gene: str, pli: float | None = None, *, hi: int | None = None, ts: int | None = None
+) -> GeneReference:
+    """What the gene reference says of ``gene``: its pLI and, given a score, ClinGen's dosage."""
+    dosage = (
+        None
+        if hi is None and ts is None
+        else GeneDosageSensitivityOut(
+            haploinsufficiency_score=hi,
+            haploinsufficiency=None,
+            triplosensitivity_score=ts,
+            triplosensitivity=None,
+            gene_url="https://search.clinicalgenome.org/kb/genes/HGNC:1",
+            report_url=None,
+        )
+    )
+    links = GeneDiseaseLinksOut(
+        symbol=gene,
+        monarch=[],
+        omim=[],
+        inheritance=[],
+        dosage=dosage,
+        acmg_secondary_finding=GeneAcmgSecondaryFindingOut(status="not_consulted"),
+    )
+    return GeneReference(links, pli)
+
+
+def place_svs_in_genes(
+    monkeypatch: pytest.MonkeyPatch,
+    locations: Mapping[str, SvGeneLocation],
+    references: Iterable[GeneReference] = (),
+    flanking: Mapping[str, list[str]] | None = None,
+) -> None:
+    """The assembly's transcripts place each SV at its ``locations`` (by variant id), the gene
+    reference holds ``references`` (every other gene with no facts), and the genes beside an SV
+    outside every gene are ``flanking``'s: for the ranking and for the page's rows."""
+    by_symbol = {reference.links.symbol.upper(): reference for reference in references}
+
+    def references_of(symbols: Iterable[str]) -> dict[str, GeneReference]:
+        return {symbol.upper(): by_symbol.get(symbol.upper(), gene_reference(symbol)) for symbol in symbols}
+
+    async def fetch_locations(_session: Any, *, assembly_id: str | None, records: Any) -> dict[str, SvGeneLocation]:
+        return {record.variant_id: locations[record.variant_id] for record in records if record.variant_id in locations}
+
+    async def fetch_references(_session: Any, *, assembly_id: str | None, symbols: Iterable[str]) -> dict[str, GeneReference]:
+        return references_of(symbols)
+
+    async def read_genes(_session: Any, *, assembly_id: str | None, records: Any) -> SvGenes:
+        return SvGenes(
+            locations=locations,
+            references=references_of(gene.gene for location in locations.values() for gene in location.genes),
+            flanking=flanking or {},
+        )
+
+    monkeypatch.setattr(SV_SEARCH + "fetch_sv_gene_locations", fetch_locations)
+    monkeypatch.setattr(SV_SEARCH + "fetch_gene_references", fetch_references)
+    monkeypatch.setattr(SV_SEARCH + "read_sv_genes", read_genes)
+
+
 def kept_by_record_filter(records: Iterable[StructuralVariantRecord], **filters: Any) -> list[str]:
     """The ids of ``records`` the SV record filter keeps for ``filters``, in order."""
     query = StructuralVariantQueryFilters(page=1, page_size=100, **filters)
@@ -90,7 +175,7 @@ def proband_family() -> FamilyMetadataContext:
 
 
 def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Postgres holds no SV reviews, cytobands, gene locations or phenotypes for the SV search."""
+    """Postgres holds no SV reviews, cytobands, transcripts or phenotypes for the SV search."""
 
     async def no_review_ids(*_args: Any, **_kwargs: Any) -> set[str]:
         return set()
@@ -104,8 +189,8 @@ def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(SV_SEARCH + "list_matching_structural_variant_review_ids", no_review_ids)
     monkeypatch.setattr(SV_SEARCH + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(SV_SEARCH + "_fetch_structural_cytoband_map", nothing)
-    monkeypatch.setattr(SV_SEARCH + "fetch_sv_gene_locations", nothing)
     monkeypatch.setattr(SV_SEARCH + "_affected_present_hpo", no_phenotypes)
+    place_svs_in_genes(monkeypatch, {})
 
 
 def forbid_sv_native_page(monkeypatch: pytest.MonkeyPatch, why: str) -> None:

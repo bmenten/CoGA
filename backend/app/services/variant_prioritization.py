@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 from typing import Final, Literal
 
 from .clickhouse_variant_records import clinvar_low_penetrance
-from .sv_copy_change import COPY_GAIN, COPY_LOSS, CopyChange, sv_kind
 
 # Segregation modes (compatible inheritance patterns given the pedigree).
 MODE_DE_NOVO = "de_novo"
@@ -69,7 +68,7 @@ RANK_BY_VARIANT_SCORE: Final = "variant_score"
 
 # Predictor-only evidence is capped below 1.0; a perfect score is reserved for ClinVar
 # pathogenic assertions, so variant scores spread out instead of saturating.
-_MAX_PREDICTOR_PATHOGENICITY = 0.9
+MAX_PREDICTOR_PATHOGENICITY = 0.9
 
 _HIGH_IMPACT = "high"
 # ClinVar significance is matched on whole words (splitting on the ,/&|_ and space
@@ -86,7 +85,7 @@ _AM_PATHOGENIC_SCORE = 0.85  # treat a likely-pathogenic AlphaMissense call like
 _AM_BENIGN_CAP = 0.25  # AlphaMissense-benign missense is de-prioritized when nothing else flags it
 
 # Gene-level constraint priors (gnomAD pLI for LoF intolerance, missense-Z for missense).
-_PLI_CONSTRAINED = 0.9
+PLI_CONSTRAINED = 0.9
 _MISSENSE_Z_CONSTRAINED = 3.0
 _CONSTRAINED_LOF_FLOOR = 0.9  # a LoF in a highly LoF-intolerant gene is high-confidence
 _CONSTRAINED_MISSENSE_PRIOR = 0.6  # missense in a missense-constrained gene
@@ -148,7 +147,7 @@ def pathogenicity_score(
     if (
         is_lof
         and gene_pli is not None
-        and _PLI_CONSTRAINED <= gene_pli <= 1.0
+        and PLI_CONSTRAINED <= gene_pli <= 1.0
     ):
         base = max(base, _CONSTRAINED_LOF_FLOOR)
 
@@ -172,7 +171,7 @@ def pathogenicity_score(
     ):
         predictors.append(_CONSTRAINED_MISSENSE_PRIOR)
 
-    score = min(_MAX_PREDICTOR_PATHOGENICITY, max(predictors))
+    score = min(MAX_PREDICTOR_PATHOGENICITY, max(predictors))
 
     # AlphaMissense-benign missense, with nothing else strongly flagging it, is
     # de-prioritized — this is the main missense-sharpening signal.
@@ -231,100 +230,6 @@ def priority_order_key(
     if rank_by == RANK_BY_VARIANT_SCORE:
         return (variant_score, combined_score)
     return (combined_score, variant_score)
-
-
-# --- Structural / copy-number variant scoring -------------------------------
-#
-# SVs lack the per-variant predictors (CADD/REVEL/SpliceAI) used above, so their
-# predicted impact is derived from the event class, the number of overlapped genes,
-# and gene-level constraint (a copy-number loss of a LoF-intolerant gene mimics
-# haploinsufficiency). Frequency, segregation, and phenotype combine exactly like
-# small variants, so the combined score is directly comparable for ranking.
-#
-# A copy-number change is scored by its direction, which the caller reads by the rule the
-# SNV + SV second hit reads too (``sv_copy_change.copy_change``): a deletion of any subtype
-# (``DEL:ME``) or a CNV whose copy number shows a loss scores as a loss, a duplication of
-# any subtype (``DUP:TANDEM``) or a CNV gain as a gain, never as an unknown event.
-_SV_COPY_CHANGE_BASE: dict[CopyChange, float] = {COPY_LOSS: 0.7, COPY_GAIN: 0.5}
-# Every other event, by its type without subtypes (``sv_copy_change.sv_kind``).
-_SV_TYPE_BASE = {
-    "INS": 0.5,
-    "INV": 0.45,
-    "BND": 0.6,
-    "TRA": 0.6,
-}
-_SV_DEFAULT_BASE = 0.4
-# An SV that overlaps no gene is most likely non-coding / benign for ranking purposes.
-_SV_NO_GENE_CAP = 0.15
-_SV_MULTI_GENE_THRESHOLD = 3
-_SV_MULTI_GENE_BUMP = 0.1
-
-
-def structural_pathogenicity_score(
-    *,
-    sv_type: str | None,
-    copy_change: CopyChange | None,
-    gene_count: int,
-    gene_pli: float | None = None,
-) -> float:
-    """Predicted impact of a structural variant in [0, 1].
-
-    ``copy_change`` is the SV's copy-number change (``sv_copy_change.copy_change``). A loss
-    scores as a deletion, and in a gene with a pLI of 0.9 or more at least as a
-    high-confidence loss of function (haploinsufficiency); a gain scores as a duplication.
-    An SV that changes no copy number scores by its type without subtypes.
-    """
-    if gene_count <= 0:
-        return _SV_NO_GENE_CAP
-    if copy_change is not None:
-        score = _SV_COPY_CHANGE_BASE[copy_change]
-    else:
-        score = _SV_TYPE_BASE.get(sv_kind(sv_type), _SV_DEFAULT_BASE)
-    if (
-        copy_change == COPY_LOSS
-        and gene_pli is not None
-        and _PLI_CONSTRAINED <= gene_pli <= 1.0
-    ):
-        score = max(score, _CONSTRAINED_LOF_FLOOR)
-    if gene_count >= _SV_MULTI_GENE_THRESHOLD:
-        score = score + _SV_MULTI_GENE_BUMP
-    return min(_MAX_PREDICTOR_PATHOGENICITY, score)
-
-
-def score_structural_variant(
-    *,
-    sv_type: str | None,
-    copy_change: CopyChange | None,
-    gene_count: int,
-    control_af: float | None,
-    population_af: float | None,
-    segregation_modes: list[str],
-    phenotype_score: float | None,
-    segregation_evaluated: bool = True,
-    gene_pli: float | None = None,
-) -> VariantScore:
-    """Rank-oriented score for a structural variant (see module docstring).
-
-    ``copy_change`` is the SV's copy-number change, from ``sv_copy_change.copy_change``.
-    """
-    pathogenicity = structural_pathogenicity_score(
-        sv_type=sv_type, copy_change=copy_change, gene_count=gene_count, gene_pli=gene_pli
-    )
-    # Rarer is more interesting: prefer the population AF, fall back to the cohort
-    # control AF (reusing the small-variant rarity bands).
-    frequency = frequency_score(gnomad_popmax_af=population_af, gnomad_af=control_af)
-    seg_weight = segregation_weight(segregation_modes, evaluated=segregation_evaluated)
-    variant_score = pathogenicity * frequency * seg_weight
-    combined = combine(variant_score, phenotype_score)
-    return VariantScore(
-        pathogenicity=pathogenicity,
-        frequency=frequency,
-        segregation_weight=seg_weight,
-        variant_score=variant_score,
-        phenotype_score=phenotype_score,
-        combined_score=combined,
-        segregation_modes=list(segregation_modes),
-    )
 
 
 def score_variant(

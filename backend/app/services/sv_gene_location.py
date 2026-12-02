@@ -17,6 +17,9 @@ genes beside it as well.
   its own position and at its mate's.
 * Exons are numbered along the transcript, exon 1 at its 5' end (the right-most on the minus
   strand), and intron n lies between exon n and exon n + 1.
+* The genes beside an SV (``fetch_flanking_genes``), which the SV ranking matches the phenotype
+  on for an SV outside every gene: at each of its loci, the read gene whose transcript ends
+  nearest before it and the one that starts nearest after it, each within 1 Mb.
 
 An assembly that holds no transcripts gives no SV a location: without them, none can be
 called intergenic.
@@ -66,6 +69,12 @@ class SvGeneLocation:
 
     location: SvGeneLocationKind
     genes: list[SvGeneOverlapBase] = field(default_factory=list)
+
+
+# How far beside an SV outside every gene its genes are looked for: the nearest gene on each
+# side within this reach, whose regulation (a promoter, an enhancer) the SV may disturb (the
+# owner's decision of 2 December 2026).
+FLANKING_REACH = 1_000_000
 
 
 def sv_loci(record: StructuralVariantRecord) -> list[Locus]:
@@ -173,25 +182,39 @@ def kept_over_exons(location: SvGeneLocation | None) -> bool:
     return location is None or location.location == "exonic"
 
 
-# Each locus's genes, one transcript per gene by the order the module states. A transcript
-# overlaps [start, end] when it starts no later than the end and ends no earlier than the
-# start; as no transcript is longer than the assembly's longest, it starts no earlier than
-# start − longest, which bounds the read of the (assembly_id, chr, start, end) index.
-_OVERLAPPING_TRANSCRIPTS_SQL = text(
-    """
-    WITH locus AS (
+# A gene as the module names it: its symbol, else its Ensembl gene ID, else its transcript's ID.
+_GENE_NAME_SQL = "COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id)"
+# The transcripts the module reads: a protein-coding gene's, or, where the reference states no
+# gene types, a curated mRNA's (NM_).
+_READ_TRANSCRIPT_SQL = """jsonb_array_length(g.exons) > 0
+      AND (
+        g.extra ->> 'gene_type' = 'protein_coding'
+        OR (g.extra ->> 'gene_type' IS NULL AND left(g.gene_id, 3) = 'NM_')
+      )"""
+# The loci read, each an SV's variant id with one of its loci, in the order given.
+_LOCUS_SQL = """locus AS (
         SELECT *
         FROM unnest(
             CAST(:keys AS text[]),
             CAST(:chroms AS text[]),
             CAST(:starts AS bigint[]),
             CAST(:ends AS bigint[])
-        ) AS locus(key, chr, start, "end")
-    )
-    SELECT DISTINCT ON (locus.key, COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id))
+        ) WITH ORDINALITY AS locus(key, chr, start, "end", ord)
+    )"""
+
+_LONGEST_TRANSCRIPT_SQL = text('SELECT max("end" - start) FROM genes WHERE assembly_id = CAST(:assembly_id AS uuid)')
+
+# Each locus's genes, one transcript per gene by the order the module states. A transcript
+# overlaps [start, end] when it starts no later than the end and ends no earlier than the
+# start; as no transcript is longer than the assembly's longest, it starts no earlier than
+# start − longest, which bounds the read of the (assembly_id, chr, start, end) index.
+_OVERLAPPING_TRANSCRIPTS_SQL = text(
+    f"""
+    WITH {_LOCUS_SQL}
+    SELECT DISTINCT ON (locus.key, {_GENE_NAME_SQL})
         locus.key,
         -- A transcript whose gene the reference does not name: its Ensembl gene, else itself.
-        COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id) AS gene,
+        {_GENE_NAME_SQL} AS gene,
         g.gene_id,
         g.chr,
         g.start,
@@ -209,14 +232,10 @@ _OVERLAPPING_TRANSCRIPTS_SQL = text(
      AND g.chr = locus.chr
      AND g.start BETWEEN locus.start - CAST(:longest AS bigint) AND locus."end"
      AND g."end" >= locus.start
-    WHERE jsonb_array_length(g.exons) > 0
-      AND (
-        g.extra ->> 'gene_type' = 'protein_coding'
-        OR (g.extra ->> 'gene_type' IS NULL AND left(g.gene_id, 3) = 'NM_')
-      )
+    WHERE {_READ_TRANSCRIPT_SQL}
     ORDER BY
         locus.key,
-        COALESCE(NULLIF(btrim(g.hgnc_symbol), ''), g.extra ->> 'ensembl_gene_id', g.gene_id),
+        {_GENE_NAME_SQL},
         COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["MANE_Select"]'::jsonb DESC,
         COALESCE(g.extra -> 'tags', '[]'::jsonb) @> '["Ensembl_canonical"]'::jsonb DESC,
         jsonb_array_length(g.exons) DESC,
@@ -224,6 +243,61 @@ _OVERLAPPING_TRANSCRIPTS_SQL = text(
         g.gene_id
     """
 )
+
+
+# The nearest gene on each side of each locus, within :reach. A gene ending before the locus
+# starts no earlier than its end − longest, which bounds the read of the index as above.
+_FLANKING_GENES_SQL = text(
+    f"""
+    WITH {_LOCUS_SQL}
+    SELECT locus.key, beside.gene
+    FROM locus
+    CROSS JOIN LATERAL (
+        (
+            SELECT 0 AS side, {_GENE_NAME_SQL} AS gene
+            FROM genes AS g
+            WHERE g.assembly_id = CAST(:assembly_id AS uuid)
+              AND g.chr = locus.chr
+              AND g.start BETWEEN locus.start - CAST(:reach AS bigint) - CAST(:longest AS bigint)
+                              AND locus.start - 1
+              AND g."end" BETWEEN locus.start - CAST(:reach AS bigint) AND locus.start - 1
+              AND {_READ_TRANSCRIPT_SQL}
+            ORDER BY g."end" DESC, gene
+            LIMIT 1
+        )
+        UNION ALL
+        (
+            SELECT 1 AS side, {_GENE_NAME_SQL} AS gene
+            FROM genes AS g
+            WHERE g.assembly_id = CAST(:assembly_id AS uuid)
+              AND g.chr = locus.chr
+              AND g.start BETWEEN locus."end" + 1 AND locus."end" + CAST(:reach AS bigint)
+              AND {_READ_TRANSCRIPT_SQL}
+            ORDER BY g.start, gene
+            LIMIT 1
+        )
+    ) AS beside
+    ORDER BY locus.ord, beside.side
+    """
+)
+
+
+async def _longest_transcript(session: AsyncSession, assembly_id: str) -> int | None:
+    """The length of the assembly's longest transcript, which bounds every read of its genes by
+    locus; None when it holds none."""
+    longest = (await session.execute(_LONGEST_TRANSCRIPT_SQL, {"assembly_id": assembly_id})).scalar()
+    return None if longest is None else int(longest)
+
+
+def _loci_params(loci_by_variant: dict[str, list[Locus]]) -> dict[str, list[str] | list[int]]:
+    """The loci as ``_LOCUS_SQL`` reads them: each variant id once per locus, in order."""
+    located = [(variant_id, locus) for variant_id, loci in loci_by_variant.items() for locus in loci]
+    return {
+        "keys": [variant_id for variant_id, _locus in located],
+        "chroms": [locus.chrom for _variant_id, locus in located],
+        "starts": [locus.start for _variant_id, locus in located],
+        "ends": [locus.end for _variant_id, locus in located],
+    }
 
 
 async def fetch_sv_gene_locations(
@@ -236,27 +310,14 @@ async def fetch_sv_gene_locations(
     transcripts."""
     if not assembly_id or not records:
         return {}
-    longest = (
-        await session.execute(
-            text('SELECT max("end" - start) FROM genes WHERE assembly_id = CAST(:assembly_id AS uuid)'),
-            {"assembly_id": assembly_id},
-        )
-    ).scalar()
+    longest = await _longest_transcript(session, assembly_id)
     if longest is None:
         return {}
     loci_by_variant = {record.variant_id: sv_loci(record) for record in records}
-    located = [(variant_id, locus) for variant_id, loci in loci_by_variant.items() for locus in loci]
     rows = (
         await session.execute(
             _OVERLAPPING_TRANSCRIPTS_SQL,
-            {
-                "assembly_id": assembly_id,
-                "longest": int(longest),
-                "keys": [variant_id for variant_id, _locus in located],
-                "chroms": [locus.chrom for _variant_id, locus in located],
-                "starts": [locus.start for _variant_id, locus in located],
-                "ends": [locus.end for _variant_id, locus in located],
-            },
+            {"assembly_id": assembly_id, "longest": longest, **_loci_params(loci_by_variant)},
         )
     ).mappings().all()
     transcripts: dict[str, list[Transcript]] = {variant_id: [] for variant_id in loci_by_variant}
@@ -276,3 +337,38 @@ async def fetch_sv_gene_locations(
         variant_id: gene_location(loci, transcripts[variant_id])
         for variant_id, loci in loci_by_variant.items()
     }
+
+
+async def fetch_flanking_genes(
+    session: AsyncSession,
+    *,
+    assembly_id: str | None,
+    records: Sequence[StructuralVariantRecord],
+) -> dict[str, list[str]]:
+    """The genes beside each record: at each of its loci, the nearest gene the module reads on
+    each side, within ``FLANKING_REACH``. Keyed by variant id, each gene once, a locus's left
+    gene before its right one; a record with none beside it is left out, and so is every
+    record where the assembly holds no transcripts."""
+    if not assembly_id or not records:
+        return {}
+    longest = await _longest_transcript(session, assembly_id)
+    if longest is None:
+        return {}
+    loci_by_variant = {record.variant_id: sv_loci(record) for record in records}
+    rows = (
+        await session.execute(
+            _FLANKING_GENES_SQL,
+            {
+                "assembly_id": assembly_id,
+                "longest": longest,
+                "reach": FLANKING_REACH,
+                **_loci_params(loci_by_variant),
+            },
+        )
+    ).mappings().all()
+    flanking: dict[str, list[str]] = {}
+    for row in rows:
+        genes = flanking.setdefault(row["key"], [])
+        if str(row["gene"]) not in genes:
+            genes.append(str(row["gene"]))
+    return flanking

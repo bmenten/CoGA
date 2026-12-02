@@ -27,6 +27,8 @@ from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.sv_gene_index_service import summarize_second_hit
+from backend.app.services.sv_gene_location import SvGeneLocation
+from backend.tests._sv_fakes import gene_overlap, gene_reference, place_svs_in_genes
 
 # On GRCh38: chrX outside the PARs, where a male carries one copy; inside PAR1, where he has
 # two; chrY outside the PARs; an autosome.
@@ -124,15 +126,15 @@ def test_a_female_and_a_sample_of_unknown_sex_have_two_copies_of_chrx() -> None:
 # --- the two callers, on the same SVs ----------------------------------------------------------
 
 # Each SV: its id, type, calls (sample, genotype, copy number) and locus, the change the rule
-# gives it, and the pathogenicity the SV ranking gives it in one gene with a pLI of 0.99 (a
-# loss 0.7, at least 0.9 in a gene that LoF-intolerant; a gain 0.5; an SV that changes no
-# copy number by its type, 0.4 when the type is not one the ranking knows).
+# gives it, and the pathogenicity the SV ranking gives it over the whole of one gene with a pLI
+# of 0.99 (a loss 0.7, at least 0.9 in a gene that LoF-intolerant; a gain 0.5, its
+# triplosensitivity read; a CNV whose carriers keep their copies changes the gene not at all, 0.2).
 CASES: list[tuple[str, str, list[tuple[str, str, int | None]], tuple[str, int, int], str | None, float]] = [
     ("del", "DEL", [("SON", "0/1", None)], AUTOSOME, "loss", 0.9),
     ("del-me", "DEL:ME", [("SON", "0/1", None)], AUTOSOME, "loss", 0.9),
     ("cnv-one-copy", "CNV", [("SON", "0/1", 1)], AUTOSOME, "loss", 0.9),
     ("cnv-three-copies", "CNV", [("SON", "0/1", 3)], AUTOSOME, "gain", 0.5),
-    ("cnv-son-x-one-copy", "CNV", [("SON", "1", 1)], X_OUTSIDE_PARS, None, 0.4),
+    ("cnv-son-x-one-copy", "CNV", [("SON", "1", 1)], X_OUTSIDE_PARS, None, 0.2),
     ("cnv-mother-x-one-copy", "CNV", [("MOTHER", "0/1", 1)], X_OUTSIDE_PARS, "loss", 0.9),
     ("dup", "DUP", [("SON", "0/1", None)], AUTOSOME, "gain", 0.5),
     ("dup-tandem", "DUP:TANDEM", [("SON", "0/1", None)], AUTOSOME, "gain", 0.5),
@@ -177,7 +179,7 @@ def _record(
         sv_len=end - start,
         filters=["PASS"],
         gene_symbols=["GENE1"],
-        annotations=[{"pLI": "0.99"}],
+        annotations=[{}],
         calls=[
             StructuralVariantCall(
                 sample=sample,
@@ -217,7 +219,11 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
     monkeypatch.setattr(module + "list_matching_structural_variant_review_ids", _no_ids)
     monkeypatch.setattr(module + "get_structural_variant_review_map", _nothing)
     monkeypatch.setattr(module + "_fetch_structural_cytoband_map", _nothing)
-    monkeypatch.setattr(module + "fetch_sv_gene_locations", _nothing)
+    place_svs_in_genes(
+        monkeypatch,
+        {record.variant_id: SvGeneLocation("exonic", [gene_overlap("GENE1", exons=(1, 2, 3, 4), whole=True)]) for record in records},
+        [gene_reference("GENE1", 0.99)],
+    )
 
     page = await _prioritized_structural_variants_page(
         None,  # type: ignore[arg-type]

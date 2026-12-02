@@ -77,13 +77,25 @@ Both are in Postgres (baseline `backend/db/schema/postgres/02_reference.sql`); c
   cache row of its own. The CSV export of a ranked search writes the combined score (*Priority*), the
   *Variant score* and the *Rank*.
   `GET /api/families/{family_id}/structural-variants?prioritize=true` (not cached, `rank_by` as for
-  small variants) scores an SV's
-  pathogenicity from its event class, the genes it overlaps and their pLI
-  (`structural_pathogenicity_score`). A copy-number change is scored by its direction, with the rule of
-  the SNV + SV second hit (`sv_copy_change.copy_change`):
-  - loss (0.7, at least 0.9 in a gene with pLI ≥ 0.9): a `DEL` of any subtype, or a `CNV` whose
-    carriers' copy number shows a loss (or that stores none);
-  - gain (0.5): a `DUP` of any subtype, or a CNV gain.
+  small variants) scores an SV's pathogenicity from what it does to the genes of the assembly's
+  transcripts it lies in (`sv_prioritization.structural_pathogenicity_score`, over
+  `sv_gene_location`), never from its caller's gene list or pLI:
+  - an SV that changes a gene (over its exons, or a breakend's end in it) scores by its event: a
+    loss 0.7, a gain 0.5, a breakend 0.6, an insertion 0.5, an inversion 0.45, any other 0.4. A
+    copy-number change is read by its direction, with the rule of the SNV + SV second hit
+    (`sv_copy_change.copy_change`): a `DEL` of any subtype, or a `CNV` whose carriers' copy number
+    shows a loss (or that stores none), is a loss; a `DUP` of any subtype, or a CNV gain, a gain;
+  - at least 0.9 where a changed gene is dosage sensitive by the curation its SV card ranks it on
+    (`sv_gene_ranking.ranked_dosage`): ClinGen's score 3 or 2, or, for haploinsufficiency, a pLI of
+    0.9 or more in the gene reference. A gain over part of a gene reads its haploinsufficiency only
+    inside it, over neither its first exon nor its last;
+  - three changed genes add 0.1, 25 add 0.2; no SV scores above 0.9;
+  - an SV that lies in a gene but changes none scores 0.2, one outside every gene 0.15, and one on an
+    assembly without transcripts by its event alone.
+
+  Its phenotype is matched on every gene it lies in, an intronic one too, and for an SV outside
+  every gene on the nearest gene on each side within 1 Mb (`sv_gene_location.fetch_flanking_genes`).
+  These are the owner's decisions of 2026-12-02.
 - **ACMG PP4 and the de novo strength** — the ACMG dialog reads the variant's phenotype score, or,
   for a variant no ranking scored, the gene's score in the family from
   `GET /api/families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score`, the

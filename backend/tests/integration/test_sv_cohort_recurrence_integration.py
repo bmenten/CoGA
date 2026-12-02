@@ -197,7 +197,6 @@ def _entries() -> str:
 def test_the_sv_search_shows_and_filters_on_the_count(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.core.clickhouse import close_clickhouse_client
     from backend.app.schemas import SvRecurrenceOut
-    from backend.app.services import clickhouse_family_variants as hub
     from backend.app.services.clickhouse_family_variants import (
         export_family_structural_variants,
         get_family_structural_variants_page,
@@ -208,6 +207,7 @@ def test_the_sv_search_shows_and_filters_on_the_count(monkeypatch: pytest.Monkey
     )
     from backend.app.services.family_metadata_context import FamilyMetadataContext
     from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+    from backend.tests._sv_fakes import stub_sv_postgres_lookups
 
     family_uuid = str(uuid4())
     project = str(uuid4())
@@ -270,20 +270,7 @@ def test_the_sv_search_shows_and_filters_on_the_count(monkeypatch: pytest.Monkey
         "sv-deletion-at-boundary": SvRecurrenceOut(other_families=1, other_samples=1),
     }
 
-    async def nothing(*_args: Any, **_kwargs: Any) -> dict:
-        return {}
-
-    async def no_review_ids(*_args: Any, **_kwargs: Any) -> set[str]:
-        return set()
-
-    async def no_phenotypes(*_args: Any, **_kwargs: Any) -> tuple[list[str], dict[str, str]]:
-        return [], {}
-
-    monkeypatch.setattr(hub, "list_matching_structural_variant_review_ids", no_review_ids)
-    monkeypatch.setattr(hub, "get_structural_variant_review_map", nothing)
-    monkeypatch.setattr(hub, "_fetch_structural_cytoband_map", nothing)
-    monkeypatch.setattr(hub, "fetch_sv_gene_locations", nothing)
-    monkeypatch.setattr(hub, "_affected_present_hpo", no_phenotypes)
+    stub_sv_postgres_lookups(monkeypatch)
 
     async def search(**options: Any) -> Any:
         max_other_families = options.pop("max_other_families", None)
