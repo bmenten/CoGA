@@ -1211,7 +1211,8 @@ def _family_pedigree(context: FamilyMetadataContext) -> FamilyPedigree:
     """The pedigree the compound-het phase (compound_het_phase) and an SV's inheritance
     (structural_variant_inheritance) are traced through.
 
-    The same parent links as the de novo check, so all read one pedigree.
+    The same parent links as the de novo check, so all read one pedigree, with the people the
+    search reads (``FamilyMetadataContext.people``), through whom an SV's inheritance is read.
     """
     sample_sex = _sample_sex_map(context.sample_rows)
     return FamilyPedigree(
@@ -1219,6 +1220,7 @@ def _family_pedigree(context: FamilyMetadataContext) -> FamilyPedigree:
         parent_roles=_parent_roles(context),
         males=frozenset(sample for sample, value in sample_sex.items() if _is_male_sex(value)),
         assembly_name=context.assembly_name,
+        people=context.people,
     )
 
 

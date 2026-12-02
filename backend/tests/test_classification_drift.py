@@ -12,6 +12,7 @@ from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services import small_variant_review_acmg as acmg
 from backend.app.schemas import ClinvarCogaOut
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
+from backend.app.services.family_people import FamilyPeople
 from backend.app.services.small_variant_review_acmg import build_evidence_snapshot
 
 _WHEN = datetime(2026, 6, 25, tzinfo=timezone.utc)
@@ -115,7 +116,7 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
     async def _context(session, *, family_identifier, user, project_id=None, analysis=None):
         return types.SimpleNamespace(
             family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", assembly_id=_ASSEMBLY_ID,
-            scope=AnalysisScope(), sample_rows=[], relationship_rows=[],
+            scope=AnalysisScope(), sample_rows=[], relationship_rows=[], people=FamilyPeople(),
         )
 
     class _Result:
@@ -181,7 +182,7 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
     async def _no_assembly(session, *, family_identifier, user, project_id=None, analysis=None):
         return types.SimpleNamespace(
             family_uuid="u1", family_id="FAM1", assembly_name=None, assembly_id=None, scope=AnalysisScope(),
-            sample_rows=[], relationship_rows=[],
+            sample_rows=[], relationship_rows=[], people=FamilyPeople(),
         )
 
     async def _never(**_kwargs):
