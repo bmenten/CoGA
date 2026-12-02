@@ -4465,7 +4465,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Lokaal</strong> (<code>monarch_phenotype_score.py</code>), voor de variantprioritering. Daar moet <em>elk</em> gen met een kandidaatvariant een score krijgen, niet alleen de beste. De methode (Resnik, <em>best-match average</em>) berekent de informatie-inhoud uit de lokale Monarch-tabellen. De selectie van termen hangt niet af van de volgorde: dezelfde invoer geeft altijd dezelfde score.</li>
 </ol>
 <h2>Variantprioritering</h2>
-<p>De scoring zit in <code>backend/app/services/variant_prioritization.py</code>: een zuivere functie, zonder databank of netwerk. Dat maakt testen en herhalen eenvoudig. Ze volgt het model van Exomiser en combineert vier deelscores:</p>
+<p>De scoring zit in <code>backend/app/services/variant_prioritization.py</code>, die van een structurele variant in <code>sv_prioritization.py</code>: zuivere functies, zonder databank of netwerk (<code>read_sv_genes</code> leest vooraf de genen van een structurele variant). Dat maakt testen en herhalen eenvoudig. Ze volgt het model van Exomiser en combineert vier deelscores:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -4476,7 +4476,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tbody>
 <tr>
 <td>Pathogeniciteit</td>
-<td>Voorspelde schadelijkheid: impact en loss-of-function, ClinVar, de voorspellers (CADD, REVEL, SpliceAI, AlphaMissense) en genconstraint. Een structurele variant heeft die voorspellers niet: ze scoort op het soort gebeurtenis, het aantal geraakte genen en de genconstraint. Een kopieverlies scoort als deletie, in een gen met een pLI van 0,9 of meer als haploinsufficiënt: een <code>DEL</code>, ook <code>DEL:ME</code>, of een <code>CNV</code> waarvan het opgeslagen kopieaantal een verlies toont (dezelfde regel als de tweede hit, hoofdstuk 8, in <code>sv_copy_change.py</code>). Een kopiewinst scoort als duplicatie: een <code>DUP</code>, ook <code>DUP:TANDEM</code>, of een <code>CNV</code> die een winst toont</td>
+<td>Voorspelde schadelijkheid: impact en loss-of-function, ClinVar, de voorspellers (CADD, REVEL, SpliceAI, AlphaMissense) en genconstraint. Een structurele variant heeft die voorspellers niet: ze scoort op wat ze doet met de genen waarin ze ligt, volgens de transcripten van de assembly, niet op de genen die haar caller ernaast noemt. Raakt ze de exonen van een gen, of ligt een breekpunt van een translocatie in het gen, dan scoort ze op het soort gebeurtenis: een kopieverlies 0,7 als deletie, een kopiewinst 0,5 als duplicatie, een breekpunt 0,6, een insertie 0,5, een inversie 0,45. In een dosisgevoelig gen (ClinGen-score 3 of 2, of voor haploinsufficiëntie een pLI van 0,9 of meer) scoort ze minstens 0,9; een duplicatie over een deel van een gen leest de haploinsufficiëntie alleen als ze binnen het gen ligt. Drie geraakte genen tellen 0,1 bij, 25 genen 0,2, tot hoogstens 0,9. Een SV in een intron scoort 0,2, een SV buiten elk gen 0,15. Een kopieverlies is een <code>DEL</code>, ook <code>DEL:ME</code>, of een <code>CNV</code> waarvan het opgeslagen kopieaantal een verlies toont (dezelfde regel als de tweede hit, hoofdstuk 8, in <code>sv_copy_change.py</code>); een kopiewinst een <code>DUP</code>, ook <code>DUP:TANDEM</code>, of een <code>CNV</code> die een winst toont</td>
 </tr>
 <tr>
 <td>Frequentie</td>
@@ -4488,7 +4488,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Fenotype</td>
-<td>Hoe goed het gen bij het klinische beeld past</td>
+<td>Hoe goed het gen bij het klinische beeld past. Bij een structurele variant het best passende gen waarin ze ligt, ook in een intron; bij een SV buiten elk gen het dichtste gen aan elke kant, binnen 1 Mb, want ze kan de regulatie ervan verstoren</td>
 </tr>
 </tbody>
 </table></div>
@@ -4615,6 +4615,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/variant_prioritization.py</code></td>
 <td>De scoring</td>
+</tr>
+<tr>
+<td><code>backend/app/services/sv_prioritization.py</code></td>
+<td>De scoring van een structurele variant: wat ze doet met de genen waarin ze ligt</td>
 </tr>
 <tr>
 <td><code>backend/app/services/sv_copy_change.py</code></td>
@@ -9538,7 +9542,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Locally</strong> (<code>monarch_phenotype_score.py</code>), for variant prioritisation. There <em>every</em> gene with a candidate variant must get a score, not only the best ones. The method (Resnik, <em>best-match average</em>) computes the information content from the local Monarch tables. The selection of terms does not depend on their order: the same input always gives the same score.</li>
 </ol>
 <h2>Variant prioritisation</h2>
-<p>The scoring is in <code>backend/app/services/variant_prioritization.py</code>: a pure function, without database or network. That makes testing and repeating simple. It follows the Exomiser model and combines four partial scores:</p>
+<p>The scoring is in <code>backend/app/services/variant_prioritization.py</code>, that of a structural variant in <code>sv_prioritization.py</code>: pure functions, without database or network (<code>read_sv_genes</code> reads a structural variant's genes beforehand). That makes testing and repeating simple. It follows the Exomiser model and combines four partial scores:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -9549,7 +9553,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tbody>
 <tr>
 <td>Pathogenicity</td>
-<td>Predicted harmfulness: impact and loss of function, ClinVar, the predictors (CADD, REVEL, SpliceAI, AlphaMissense) and gene constraint. A structural variant does not have those predictors: it scores on the kind of event, the number of genes hit and the gene constraint. A copy loss scores as a deletion, in a gene with a pLI of 0.9 or more as haploinsufficient: a <code>DEL</code>, including <code>DEL:ME</code>, or a <code>CNV</code> whose stored copy number shows a loss (the same rule as for the second hit, chapter 8, in <code>sv_copy_change.py</code>). A copy gain scores as a duplication: a <code>DUP</code>, including <code>DUP:TANDEM</code>, or a <code>CNV</code> that shows a gain</td>
+<td>Predicted harmfulness: impact and loss of function, ClinVar, the predictors (CADD, REVEL, SpliceAI, AlphaMissense) and gene constraint. A structural variant does not have those predictors: it scores on what it does to the genes it lies in, by the assembly's transcripts, not on the genes its caller names beside it. If it hits a gene's exons, or a translocation's breakpoint lies in the gene, it scores on the kind of event: a copy loss 0.7 as a deletion, a copy gain 0.5 as a duplication, a breakpoint 0.6, an insertion 0.5, an inversion 0.45. In a dosage-sensitive gene (ClinGen score 3 or 2, or for haploinsufficiency a pLI of 0.9 or more) it scores at least 0.9; a duplication over part of a gene reads the haploinsufficiency only if it lies inside the gene. Three genes hit add 0.1, 25 genes 0.2, up to 0.9 at most. An SV in an intron scores 0.2, an SV outside every gene 0.15. A copy loss is a <code>DEL</code>, including <code>DEL:ME</code>, or a <code>CNV</code> whose stored copy number shows a loss (the same rule as for the second hit, chapter 8, in <code>sv_copy_change.py</code>); a copy gain a <code>DUP</code>, including <code>DUP:TANDEM</code>, or a <code>CNV</code> that shows a gain</td>
 </tr>
 <tr>
 <td>Frequency</td>
@@ -9561,7 +9565,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 </tr>
 <tr>
 <td>Phenotype</td>
-<td>How well the gene fits the clinical picture</td>
+<td>How well the gene fits the clinical picture. For a structural variant, the best-fitting gene it lies in, also in an intron; for an SV outside every gene, the nearest gene on each side, within 1 Mb, as it may disturb its regulation</td>
 </tr>
 </tbody>
 </table></div>
@@ -9688,6 +9692,10 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <tr>
 <td><code>backend/app/services/variant_prioritization.py</code></td>
 <td>The scoring</td>
+</tr>
+<tr>
+<td><code>backend/app/services/sv_prioritization.py</code></td>
+<td>The scoring of a structural variant: what it does to the genes it lies in</td>
 </tr>
 <tr>
 <td><code>backend/app/services/sv_copy_change.py</code></td>

@@ -49,6 +49,7 @@ from backend.app.services.family_variant_filters import StructuralVariantQueryFi
 from backend.app.services.structural_variant_review_pg import list_matching_structural_variant_review_ids
 from backend.app.schemas.variants import SvGeneLocationKind
 from backend.app.services.sv_gene_location import SvGeneLocation
+from backend.tests._sv_fakes import place_svs_in_genes
 
 _LIST_ROUTE = "/{family_id}/structural-variants"
 _EXPORT_ROUTE = "/{family_id}/structural-variants/export"
@@ -575,14 +576,6 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     async def nothing(*_args: Any, **_kwargs: Any) -> dict:
         return {}
 
-    async def gene_locations(
-        _session: Any, *, assembly_id: Any, records: list[StructuralVariantRecord]
-    ) -> dict[str, SvGeneLocation]:
-        return {
-            record.variant_id: SvGeneLocation(location=_GENE_LOCATIONS.get(record.variant_id, "intergenic"))
-            for record in records
-        }
-
     async def no_phenotypes(*_args: Any, **_kwargs: Any) -> tuple[list[str], dict[str, str]]:
         return [], {}
 
@@ -593,9 +586,15 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     monkeypatch.setattr(_M + "_fetch_panel_constraints", panel)
     monkeypatch.setattr(_M + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(_M + "_fetch_structural_cytoband_map", nothing)
-    monkeypatch.setattr(_M + "fetch_sv_gene_locations", gene_locations)
     monkeypatch.setattr(_M + "_fetch_structural_recurrence_map", nothing)
     monkeypatch.setattr(_M + "_affected_present_hpo", no_phenotypes)
+    place_svs_in_genes(
+        monkeypatch,
+        {
+            record.variant_id: SvGeneLocation(location=_GENE_LOCATIONS.get(record.variant_id, "intergenic"))
+            for record in _CALLSET
+        },
+    )
 
     def _run(query: list[tuple[str, str]]) -> tuple[_Shown, _Shown]:
         listed = routes.get(_LIST, params=[("page_size", "100"), *query])

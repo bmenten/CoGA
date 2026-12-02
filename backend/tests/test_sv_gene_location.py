@@ -2,8 +2,9 @@
 many, only in introns, or outside every gene.
 
 The exons are numbered along the transcript, so on the minus strand exon 1 is the right-most;
-a breakend is read at its two breakpoints, never over the stretch between them; and an
-assembly without transcripts gives no SV a location. Synthetic genes only (``GENEA``…).
+a breakend is read at its two breakpoints, never over the stretch between them; an assembly
+without transcripts gives no SV a location; and the genes beside an SV are read at each of its
+loci. Synthetic genes only (``GENEA``…).
 """
 
 from __future__ import annotations
@@ -17,8 +18,10 @@ from backend.app.routers.families_structural_variants import _family_sv_export_c
 from backend.app.schemas import GeneAcmgSecondaryFindingOut, SvGeneLocationOut, SvGeneOverlapOut, VariantOut
 from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
 from backend.app.services.sv_gene_location import (
+    FLANKING_REACH,
     Locus,
     Transcript,
+    fetch_flanking_genes,
     fetch_sv_gene_locations,
     gene_location,
     kept_over_exons,
@@ -305,3 +308,45 @@ async def test_no_assembly_or_no_records_reads_nothing() -> None:
     assert await fetch_sv_gene_locations(session, assembly_id=None, records=[_record("DEL", 1, 2)]) == {}  # type: ignore[arg-type]
     assert await fetch_sv_gene_locations(session, assembly_id="assembly", records=[]) == {}  # type: ignore[arg-type]
     assert session.params == []
+
+
+@pytest.mark.asyncio
+async def test_the_genes_beside_each_sv_are_read_at_each_of_its_loci_each_once() -> None:
+    deletion = _record("DEL", 50_000, 52_000)
+    bnd = _record("BND", 20_000, 20_000, remote_chr="5", remote_start=30_000)
+    session = _Session(
+        2_000_000,
+        [
+            {"key": deletion.variant_id, "gene": "LEFT"},
+            {"key": deletion.variant_id, "gene": "RIGHT"},
+            {"key": bnd.variant_id, "gene": "GENEB"},
+            # The gene beside the breakend's own end and its mate's: named once.
+            {"key": bnd.variant_id, "gene": "GENEB"},
+            {"key": bnd.variant_id, "gene": "MATE"},
+        ],
+    )
+
+    flanking = await fetch_flanking_genes(
+        session,  # type: ignore[arg-type]
+        assembly_id="assembly",
+        records=[deletion, bnd],
+    )
+
+    assert flanking == {deletion.variant_id: ["LEFT", "RIGHT"], bnd.variant_id: ["GENEB", "MATE"]}
+    params = session.params[1]
+    assert (params["reach"], params["longest"]) == (FLANKING_REACH, 2_000_000) == (1_000_000, 2_000_000)
+    assert params["keys"] == [deletion.variant_id, bnd.variant_id, bnd.variant_id]
+    assert params["chroms"] == ["1", "1", "5"]
+    assert params["starts"] == [50_000, 20_000, 30_000]
+    assert params["ends"] == [52_000, 20_000, 30_000]
+
+
+@pytest.mark.asyncio
+async def test_no_genes_are_read_beside_an_sv_without_transcripts_an_assembly_or_records() -> None:
+    session = _Session(None, [])
+    assert await fetch_flanking_genes(session, assembly_id="assembly", records=[_record("DEL", 1, 2)]) == {}  # type: ignore[arg-type]
+    assert len(session.params) == 1
+    idle = _Session(1, [])
+    assert await fetch_flanking_genes(idle, assembly_id=None, records=[_record("DEL", 1, 2)]) == {}  # type: ignore[arg-type]
+    assert await fetch_flanking_genes(idle, assembly_id="assembly", records=[]) == {}  # type: ignore[arg-type]
+    assert idle.params == []

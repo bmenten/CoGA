@@ -38,6 +38,7 @@ from backend.app.services.family_variant_filters import (
     StructuralVariantQueryFilters,
 )
 from backend.app.services.monarch_phenotype_score import GenePhenotypeScore
+from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.app.services.variant_prioritization import (
     RANK_BY_COMBINED_SCORE,
     RANK_BY_VARIANT_SCORE,
@@ -45,6 +46,7 @@ from backend.app.services.variant_prioritization import (
     priority_order_key,
 )
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
+from backend.tests._sv_fakes import gene_overlap, gene_reference, place_svs_in_genes
 
 BROAD = "0b5e1c1e-0000-4000-8000-0000000000b1"
 NARROW = "0b5e1c1e-0000-4000-8000-0000000000b2"
@@ -304,7 +306,7 @@ def test_the_order_key_takes_the_score_asked_for_first(rank_by: RankBy, key: tup
 # --- structural variants ---------------------------------------------------------------------
 
 
-def _sv(variant_id: str, sv_type: str, gene: str, *, pli: str | None, start: int) -> StructuralVariantRecord:
+def _sv(variant_id: str, sv_type: str, gene: str, *, start: int) -> StructuralVariantRecord:
     return StructuralVariantRecord(
         variant_key=None,
         variant_id=variant_id,
@@ -319,7 +321,7 @@ def _sv(variant_id: str, sv_type: str, gene: str, *, pli: str | None, start: int
         sv_len=100_000,
         filters=["PASS"],
         gene_symbols=[gene],
-        annotations=[{"pLI": pli}] if pli else [{}],
+        annotations=[{}],
         calls=[
             StructuralVariantCall(
                 sample="PROBAND", gt="0/1", qual=None, read_support=None, filter="PASS", copy_number=None
@@ -329,8 +331,8 @@ def _sv(variant_id: str, sv_type: str, gene: str, *, pli: str | None, start: int
 
 
 # A duplication in the phenotype-matched gene, and a deletion of a LoF-intolerant novel gene.
-SV_KNOWN_DUP = _sv("sv-known-dup", "DUP", "KNOWN", pli=None, start=1_000_000)
-SV_NOVEL_DEL = _sv("sv-novel-del", "DEL", "NOVEL", pli="0.99", start=5_000_000)
+SV_KNOWN_DUP = _sv("sv-known-dup", "DUP", "KNOWN", start=1_000_000)
+SV_NOVEL_DEL = _sv("sv-novel-del", "DEL", "NOVEL", start=5_000_000)
 
 
 async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantPage:
@@ -358,7 +360,15 @@ async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantP
     monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _no_ids)
     monkeypatch.setattr(m + "get_structural_variant_review_map", _nothing)
     monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _nothing)
-    monkeypatch.setattr(m + "fetch_sv_gene_locations", _nothing)
+    # Each over the exons of its gene; the novel gene LoF-intolerant.
+    place_svs_in_genes(
+        monkeypatch,
+        {
+            SV_KNOWN_DUP.variant_id: SvGeneLocation("exonic", [gene_overlap("KNOWN")]),
+            SV_NOVEL_DEL.variant_id: SvGeneLocation("exonic", [gene_overlap("NOVEL")]),
+        },
+        [gene_reference("NOVEL", 0.99)],
+    )
     return await cfv._prioritized_structural_variants_page(
         None,  # type: ignore[arg-type]
         context=_context(),

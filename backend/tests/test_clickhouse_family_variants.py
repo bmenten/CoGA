@@ -64,6 +64,7 @@ from backend.app.services.genotypes import genotype_vocabulary
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
 from backend.tests._segregation_flags import flag, members_of
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
+from backend.tests._sv_fakes import place_svs_in_genes
 
 
 @pytest.fixture(autouse=True)
@@ -2850,7 +2851,7 @@ async def test_prioritized_structural_variants_tie_order_is_deterministic(
         monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _empty_set)
         monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
         monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
-        monkeypatch.setattr(m + "fetch_sv_gene_locations", _empty)
+        place_svs_in_genes(monkeypatch, {})
         page = await _prioritized_structural_variants_page(
             None,  # type: ignore[arg-type]
             context=_family_context(),
@@ -2934,8 +2935,9 @@ async def test_a_reported_sv_beyond_the_candidate_cap_is_still_found(
     monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _reported)
     monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
     monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
-    monkeypatch.setattr(m + "fetch_sv_gene_locations", _empty)
     monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
+    # The assembly holds no transcripts, for the page and for the ranking.
+    place_svs_in_genes(monkeypatch, {})
 
     page = await get_family_structural_variants_page(
         None,  # type: ignore[arg-type]

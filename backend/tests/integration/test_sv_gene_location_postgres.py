@@ -4,6 +4,7 @@ The transcript a gene is read on, and which genes are read, are the SQL's: a gen
 Select over a transcript with more exons, another of its transcripts where the SV misses the
 MANE Select, protein-coding genes only, a RefSeq reference without gene types read on its
 NM_ mRNAs, and a gene longer than the stretch the SV sits in found from its far-away start.
+So are the genes beside an SV: the nearest read gene on each side, within 1 Mb.
 
 Synthetic genes on an assembly of their own, deleted afterwards. Skipped unless
 ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
@@ -75,6 +76,36 @@ def _deletion(variant_id: str, chrom: str, start: int, end: int) -> StructuralVa
     )
 
 
+async def _seeded_assembly(session) -> tuple[str, str]:
+    """A species and an assembly of their own holding ``_TRANSCRIPTS``."""
+    species = await fresh_species(session, f"sv-gene-location {uuid4()}")
+    assembly = await fresh_assembly(session, species, f"sv-gene-location-{uuid4()}")
+    for gene, transcript, chrom, exons, extra in _TRANSCRIPTS:
+        await session.execute(
+            _INSERT_GENE,
+            {
+                "assembly": assembly,
+                "transcript": transcript,
+                "gene": gene,
+                "chr": chrom,
+                "start": exons[0][0],
+                "end": exons[-1][1],
+                "exons": json.dumps(
+                    [{"name": f"exon{i}", "start": s, "end": e} for i, (s, e) in enumerate(exons, 1)]
+                ),
+                "extra": json.dumps(extra),
+            },
+        )
+    await session.commit()
+    return species, assembly
+
+
+async def _drop(session, species: str, assembly: str) -> None:
+    await session.execute(text("DELETE FROM assemblies WHERE id = CAST(:a AS uuid)"), {"a": assembly})
+    await session.execute(text("DELETE FROM species WHERE id = CAST(:s AS uuid)"), {"s": species})
+    await session.commit()
+
+
 def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() -> None:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services.sv_gene_location import fetch_sv_gene_locations
@@ -82,25 +113,7 @@ def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() ->
     async def _run() -> dict[str, tuple[str, list[tuple[str, str, bool, list[int], list[int], int]]]]:
         sessionmaker = get_postgres_sessionmaker()
         async with sessionmaker() as session:
-            species = await fresh_species(session, f"sv-gene-location {uuid4()}")
-            assembly = await fresh_assembly(session, species, f"sv-gene-location-{uuid4()}")
-            for gene, transcript, chrom, exons, extra in _TRANSCRIPTS:
-                await session.execute(
-                    _INSERT_GENE,
-                    {
-                        "assembly": assembly,
-                        "transcript": transcript,
-                        "gene": gene,
-                        "chr": chrom,
-                        "start": exons[0][0],
-                        "end": exons[-1][1],
-                        "exons": json.dumps(
-                            [{"name": f"exon{i}", "start": s, "end": e} for i, (s, e) in enumerate(exons, 1)]
-                        ),
-                        "extra": json.dumps(extra),
-                    },
-                )
-            await session.commit()
+            species, assembly = await _seeded_assembly(session)
             try:
                 locations = await fetch_sv_gene_locations(
                     session,
@@ -116,13 +129,7 @@ def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() ->
                     ],
                 )
             finally:
-                await session.execute(
-                    text("DELETE FROM assemblies WHERE id = CAST(:a AS uuid)"), {"a": assembly}
-                )
-                await session.execute(
-                    text("DELETE FROM species WHERE id = CAST(:s AS uuid)"), {"s": species}
-                )
-                await session.commit()
+                await _drop(session, species, assembly)
         return {
             variant_id: (
                 location.location,
@@ -145,3 +152,37 @@ def test_sv_gene_location_reads_the_chosen_transcripts_of_the_counted_genes() ->
     assert located["in-refseq-ncrna"] == ("intergenic", [])
     assert located["deep-in-long-gene"] == ("intronic", [("GENEL", "TXLONGGENE", False, [], [1], 2)])
     assert located["over-unnamed"] == ("exonic", [("ENSGNONAME", "TXNONAME", False, [1, 2], [], 2)])
+
+
+def test_the_genes_beside_an_sv_are_the_nearest_read_gene_on_each_side_within_1_mb() -> None:
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.sv_gene_location import fetch_flanking_genes
+
+    async def _run() -> dict[str, list[str]]:
+        async with get_postgres_sessionmaker()() as session:
+            species, assembly = await _seeded_assembly(session)
+            try:
+                return await fetch_flanking_genes(
+                    session,
+                    assembly_id=assembly,
+                    records=[
+                        # Between GENEA's longer transcript (to 30 kb) and GENER; the lncRNA beside
+                        # it is not read.
+                        _deletion("between", "chr7", 42_000, 43_000),
+                        # 949 kb past GENER, the NR_ RNA between them not read.
+                        _deletion("within-reach", "chr7", 1_000_000, 1_000_100),
+                        _deletion("beyond-reach", "chr7", 2_000_000, 2_000_100),
+                        # Past the 3 Mb gene, found from its far-away start.
+                        _deletion("past-long-gene", "chr8", 3_100_000, 3_100_100),
+                        _deletion("before-unnamed", "chr9", 60_000, 60_100),
+                    ],
+                )
+            finally:
+                await _drop(session, species, assembly)
+
+    assert run_closing_stores(_run, init_schema=True) == {
+        "between": ["GENEA", "GENER"],
+        "within-reach": ["GENER"],
+        "past-long-gene": ["GENEL"],
+        "before-unnamed": ["ENSGNONAME"],
+    }

@@ -62,6 +62,7 @@ from .sv_cohort_recurrence import structural_recurrence_counts
 from .sv_copy_change import copy_change
 from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations, kept_over_exons
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
+from .sv_prioritization import read_sv_genes, score_structural_variant
 from .sv_gene_index_service import (
     get_sv_hit_genes,
     get_sv_second_hits,
@@ -82,7 +83,6 @@ from .variant_prioritization import (
     RANK_BY_COMBINED_SCORE,
     RankBy,
     priority_order_key,
-    score_structural_variant,
     score_variant,
 )
 from .structural_variant_review_pg import (
@@ -4713,9 +4713,9 @@ async def _prioritized_structural_variants_page(
 ) -> VariantPage:
     """Phenotype-aware ranking of structural variants (Exomiser-style).
 
-    Mirrors ``_prioritized_small_variants_page``: fetch a candidate window, score each
-    SV by event class + overlapped-gene constraint + rarity + segregation, blend with
-    the best overlapped-gene HPO phenotype match, sort by the combined score or, for
+    Mirrors ``_prioritized_small_variants_page``: fetch a candidate window, score each SV by
+    what it does to the genes it lies in, rarity and segregation (``sv_prioritization``),
+    blend with the best HPO phenotype match of its genes, sort by the combined score or, for
     ``rank_by`` the variant score, by the variant score, then paginate.
     """
     # The males, who keep a single copy of chrX and chrY outside the PARs (a CNV that leaves
@@ -4756,9 +4756,12 @@ async def _prioritized_structural_variants_page(
     segregation_evaluated = bool(affected_names)
     patient_terms, term_labels = await _affected_present_hpo(session, context)
 
-    # One phenotype-scoring pass over the union of every overlapped gene; each SV then
-    # takes its best-matching overlapped gene.
-    all_gene_symbols = {symbol for record in filtered for symbol in record.gene_symbols if symbol}
+    # The genes each SV's pathogenicity and phenotype match read (``sv_prioritization``).
+    sv_genes = await read_sv_genes(session, assembly_id=context.assembly_id, records=filtered)
+
+    # One phenotype-scoring pass over the union of every SV's genes; each SV then takes its
+    # best-matching gene.
+    all_gene_symbols = {symbol for record in filtered for symbol in sv_genes.phenotype_genes(record.variant_id)}
     phenotype_scores = (
         await score_genes_for_hpo(
             session, gene_symbols=all_gene_symbols, patient_hpo_ids=patient_terms
@@ -4770,37 +4773,34 @@ async def _prioritized_structural_variants_page(
     scored_records: list[tuple[StructuralVariantRecord, VariantPriorityOut]] = []
     for record in filtered:
         annotation_extra = _structural_annotation_extra(record)
-        gene_pli = annotation_extra.get("pli")
-        gene_pli = float(gene_pli) if isinstance(gene_pli, (int, float)) else None
-
         best_gene: str | None = None
         best_gene_score = None
-        for symbol in record.gene_symbols:
-            candidate = phenotype_scores.get(symbol.upper()) if symbol else None
+        for symbol in sv_genes.phenotype_genes(record.variant_id):
+            candidate = phenotype_scores.get(symbol.upper())
             if candidate and (best_gene_score is None or candidate.score > best_gene_score.score):
                 best_gene_score = candidate
                 best_gene = symbol
         phenotype_value = best_gene_score.score if best_gene_score else None
 
+        # Whether the SV removes or adds a copy, by the rule of the SNV + SV second hit: a
+        # DEL:ME is a deletion, and a CNV goes by its copy number.
+        change = copy_change(
+            record.sv_type,
+            [(call.sample, call.gt, call.copy_number) for call in record.calls],
+            chrom=record.chr,
+            start=record.start,
+            end=record.end,
+            pedigree=pedigree,
+        )
         scored = score_structural_variant(
             sv_type=record.sv_type,
-            # Whether the SV removes or adds a copy, by the rule of the SNV + SV second
-            # hit: a DEL:ME is a deletion, and a CNV goes by its copy number.
-            copy_change=copy_change(
-                record.sv_type,
-                [(call.sample, call.gt, call.copy_number) for call in record.calls],
-                chrom=record.chr,
-                start=record.start,
-                end=record.end,
-                pedigree=pedigree,
-            ),
-            gene_count=len([symbol for symbol in record.gene_symbols if symbol]),
+            copy_change=change,
+            location=sv_genes.located(record.variant_id, change),
             control_af=_coerce_float(annotation_extra.get("control_af")),
             population_af=_coerce_float(annotation_extra.get("population_af")),
             segregation_modes=structural_segregation_modes(record, pedigree, affected_names),
             segregation_evaluated=segregation_evaluated,
             phenotype_score=phenotype_value,
-            gene_pli=gene_pli,
         )
         phenotype_matches = (
             [

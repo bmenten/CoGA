@@ -59,14 +59,14 @@ CoGA computes similarity in two ways:
 
 ## Variant prioritisation
 
-The scoring is in `backend/app/services/variant_prioritization.py`: a pure function, without database or network. That makes testing and repeating simple. It follows the Exomiser model and combines four partial scores:
+The scoring is in `backend/app/services/variant_prioritization.py`, that of a structural variant in `sv_prioritization.py`: pure functions, without database or network (`read_sv_genes` reads a structural variant's genes beforehand). That makes testing and repeating simple. It follows the Exomiser model and combines four partial scores:
 
 | Partial score | Measures |
 | --- | --- |
-| Pathogenicity | Predicted harmfulness: impact and loss of function, ClinVar, the predictors (CADD, REVEL, SpliceAI, AlphaMissense) and gene constraint. A structural variant does not have those predictors: it scores on the kind of event, the number of genes hit and the gene constraint. A copy loss scores as a deletion, in a gene with a pLI of 0.9 or more as haploinsufficient: a `DEL`, including `DEL:ME`, or a `CNV` whose stored copy number shows a loss (the same rule as for the second hit, chapter 8, in `sv_copy_change.py`). A copy gain scores as a duplication: a `DUP`, including `DUP:TANDEM`, or a `CNV` that shows a gain |
+| Pathogenicity | Predicted harmfulness: impact and loss of function, ClinVar, the predictors (CADD, REVEL, SpliceAI, AlphaMissense) and gene constraint. A structural variant does not have those predictors: it scores on what it does to the genes it lies in, by the assembly's transcripts, not on the genes its caller names beside it. If it hits a gene's exons, or a translocation's breakpoint lies in the gene, it scores on the kind of event: a copy loss 0.7 as a deletion, a copy gain 0.5 as a duplication, a breakpoint 0.6, an insertion 0.5, an inversion 0.45. In a dosage-sensitive gene (ClinGen score 3 or 2, or for haploinsufficiency a pLI of 0.9 or more) it scores at least 0.9; a duplication over part of a gene reads the haploinsufficiency only if it lies inside the gene. Three genes hit add 0.1, 25 genes 0.2, up to 0.9 at most. An SV in an intron scores 0.2, an SV outside every gene 0.15. A copy loss is a `DEL`, including `DEL:ME`, or a `CNV` whose stored copy number shows a loss (the same rule as for the second hit, chapter 8, in `sv_copy_change.py`); a copy gain a `DUP`, including `DUP:TANDEM`, or a `CNV` that shows a gain |
 | Frequency | Rarity in gnomAD: the rarer, the higher |
 | Segregation | The inheritance pattern in the pedigree (de novo, homozygous recessive, compound heterozygous, X-linked, dominant, dominant with incomplete penetrance). Dominant with incomplete penetrance goes to a variant that every affected member carries and an unaffected member too, if it fits no other pattern; it weighs less than dominant and more than no pattern. When the gene of a small variant is on the list of genes with incomplete penetrance (chapter 15), or CoGA's ClinVar release calls the variant *low penetrance*, that pattern weighs as dominant, and the card's score breakdown says why. For a son, on X or Y outside the pseudo-autosomal regions, the de novo weight follows the parent who passes on that chromosome (chapter 8). CoGA reads the inheritance of a structural variant from the parents' calls, not from NeedlR's *Inheritance* label (chapter 8). *De novo* in an affected child counts as de novo. An inherited SV in an affected child counts as dominant if a parent it may come from (maternal: the mother, paternal: the father, both parents: either of them) is affected, and as dominant with incomplete penetrance if that parent is not; in an unaffected child it does not count |
-| Phenotype | How well the gene fits the clinical picture |
+| Phenotype | How well the gene fits the clinical picture. For a structural variant, the best-fitting gene it lies in, also in an intron; for an SV outside every gene, the nearest gene on each side, within 1 Mb, as it may disturb its regulation |
 
 The first three together form the variant score. The final score is a weighted combination of the variant score and the phenotype score. Two choices safeguard clinical reliability:
 
@@ -153,6 +153,7 @@ The endpoint collects the `present` terms of the family (or of one member) and e
 | `backend/app/services/monarch_ingest.py` | Downloading and replacing Monarch, status, search |
 | `backend/app/services/monarch_semsim.py` · `monarch_phenotype_score.py` | Similarity: live through Monarch; locally for the prioritisation |
 | `backend/app/services/variant_prioritization.py` | The scoring |
+| `backend/app/services/sv_prioritization.py` | The scoring of a structural variant: what it does to the genes it lies in |
 | `backend/app/services/sv_copy_change.py` | Whether an SV removes or adds a copy: for the SV scoring, the second hit and the drawing of SVs (chapter 9) |
 | `backend/app/services/variant_ranking_cache.py` | The ranking cache |
 | `backend/app/routers/hpo.py` · `backend/app/routers/admin.py` | HPO endpoints; administration of HPO and Monarch |

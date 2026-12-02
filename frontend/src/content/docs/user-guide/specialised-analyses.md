@@ -14,7 +14,10 @@ opens and laid out as on the small-variant page: **Phenotype**, **Inheritance an
 **Review**; the presets are
 *Mendeliome*, *Dominant*, *Recessive-like* and *Any affected*. **Phenotype prioritization** ranks SVs by
 the same phenotype score as small variants, and **Rank by** *Variant score* orders them by the variant
-score alone, as on the small-variant page. **Clear all filters** removes the default.
+score alone, as on the small-variant page. An SV's variant score reads what it does to the genes it lies
+in, not the genes its caller lists beside it: an SV over a gene's exons scores above one in an intron,
+and one outside every gene lowest. Its phenotype match reads every gene it lies in, an intronic one too,
+and for an SV outside every gene the nearest gene on each side, within 1 Mb. **Clear all filters** removes the default.
 
 **Inheritance** is read from the calls the SV lists: the child's and its parents'. NeedlR's own
 *Inheritance* label is not shown, as it often disagrees with the parents' calls in the same line. A
