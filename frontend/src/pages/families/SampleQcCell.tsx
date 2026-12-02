@@ -152,7 +152,8 @@ const leadSentence = (evaluation: ApiSampleSequencingQcEvaluation | null | undef
 /**
  * Sequencing QC for one family member — a compact pill beside the Status chip.
  *
- * It shows the QC verdict and one number: the mean depth (or the read-length N50), or,
+ * It shows the QC verdict and one number: the mean depth (over the targets of a targeted run,
+ * "32.0x on target"), or the read-length N50, or,
  * for a sample that has neither, the value of the metric that decided the verdict, such as
  * an embryo's allele drop-out when the PGT pipeline's family tables are all its QC holds
  * ("Fail ADO 32.1%"). Every recorded metric, the cut-offs it was judged against and which

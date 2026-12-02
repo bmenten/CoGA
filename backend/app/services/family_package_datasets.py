@@ -42,6 +42,7 @@ from .family_metadata_context import (
     FamilyMetadataContext,
     SampleMetadataContext,
 )
+from .family_analysis_types import TARGETED_ANALYSIS_TYPES
 from .family_identifiers import visible
 from .family_variant_write_lock import STRUCTURAL_VARIANTS, lock_family_variant_writes
 from .hpo_service import (
@@ -3170,7 +3171,8 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
 
     The read-level numbers (NanoPlot/NanoStats) and per-chromosome depth (mosdepth)
     are parsed at import and stored on the sample, so the workspace shows them without
-    re-reading pipeline output. The rendered HTML report is recorded by path only --
+    re-reading pipeline output; a targeted analysis's depth is read over its targets
+    (``TARGETED_ANALYSIS_TYPES``). The rendered HTML report is recorded by path only --
     it is untrusted pipeline output and is never inlined into the application.
 
     The PGT pipeline (nf-cmgg/copgtm) adds, per sample, a Qualimap summary, a mean
@@ -3188,12 +3190,13 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
         return await _register_only(summary, "Registered only; QC dataset has no per_sample entries")
     sample_results: dict[str, Any] = {}
     sample_ids = list(dict.fromkeys([*dataset.per_sample, *pgt_metrics]))
+    over_targets = bundle.manifest.analysis_type in TARGETED_ANALYSIS_TYPES
     for sample_id in sample_ids:
         sample_context = sample_contexts.get(sample_id)
         raw_entry = dataset.per_sample.get(sample_id, {})
         if sample_context is None or not isinstance(raw_entry, dict):
             continue
-        metrics = _sample_qc_metrics(bundle.root, sample_id, raw_entry)
+        metrics = _sample_qc_metrics(bundle.root, sample_id, raw_entry, over_targets=over_targets)
         if sample_id in pgt_metrics:
             metrics["pgt"] = pgt_metrics[sample_id]
         if not metrics:
@@ -3237,8 +3240,9 @@ async def _import_qc_dataset(job: DatasetImportJob) -> FamilyImportDatasetSummar
     )
 
 
-def _sample_qc_metrics(root: Path, sample_id: str, entry: dict[str, Any]) -> dict[str, Any]:
-    """One sample's QC from its per-sample artefacts."""
+def _sample_qc_metrics(root: Path, sample_id: str, entry: dict[str, Any], *, over_targets: bool) -> dict[str, Any]:
+    """One sample's QC from its per-sample artefacts; its depth over the targets of a targeted
+    analysis (``over_targets``)."""
     metrics: dict[str, Any] = {}
     read_stats_path = _resolve_package_path(root, entry.get("read_stats"))
     if read_stats_path is not None and read_stats_path.is_file():
@@ -3248,7 +3252,7 @@ def _sample_qc_metrics(root: Path, sample_id: str, entry: dict[str, Any]) -> dic
     depth_summary_path = _resolve_package_path(root, entry.get("depth_summary"))
     if depth_summary_path is not None and depth_summary_path.is_file():
         metrics["depth"] = parse_mosdepth_summary_text(
-            read_path_text_bounded(depth_summary_path, kind="mosdepth summary")
+            read_path_text_bounded(depth_summary_path, kind="mosdepth summary"), over_targets=over_targets
         )
     qualimap_path = _resolve_package_path(root, entry.get("qualimap_summary"))
     if qualimap_path is not None and qualimap_path.is_file():

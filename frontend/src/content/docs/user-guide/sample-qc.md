@@ -54,7 +54,8 @@ of sites). A genotype with a quality (GQ) below 20 counts as a no-call.
   with each sample of the other person.
 - **Paternity**, **Fetal sex** and **cfDNA category QC** — for a cfDNA family.
 - **Sequencing & embryo QC** — under its own heading in the per-sample table: each sample's sequencing
-  QC as its pipeline reported it, one column per measure. These are mean depth and alignment and, for a
+  QC as its pipeline reported it, one column per measure. These are mean depth (over the targets for
+  long-read adaptive sampling) and alignment and, for a
   PGT embryo, its allele drop-out (ADO) and drop-in (ADI) and its Mendelian concordance with its parents
   before and after imputation: the numbers of the pipeline's dashboard. A value outside the lab's
   cut-off shows its verdict; a value without a cut-off is shown, not judged. **Seq. QC** is the

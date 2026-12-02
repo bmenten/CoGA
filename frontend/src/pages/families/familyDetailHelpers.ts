@@ -128,8 +128,10 @@ export interface SampleSequencingQc {
     read_count?: number;
     total_bases?: number;
   };
+  /** A whole-genome run's genome-wide depth, or a targeted run's depth over its targets. */
   depth?: {
     mean_depth?: number;
+    target_mean_depth?: number;
     mito_mean_depth?: number;
   };
   /** Qualimap bamqc headline numbers (the PGT pipeline runs it on every sample). */
@@ -192,7 +194,8 @@ const formatKilobases = (bases: number): string =>
   `${(bases / 1000).toFixed(bases < 10_000 ? 1 : 0)} kb`;
 
 /**
- * The single headline number for the members-table chip: mean depth.
+ * The single headline number for the members-table chip: mean depth, genome-wide or, for a
+ * targeted run (long-read adaptive sampling), over its targets.
  *
  * The chip sits in a narrow column beside the Status pill and has to stay that
  * compact, so it carries one measurement and the QC verdict; every other metric is on
@@ -204,6 +207,9 @@ export const formatSequencingQcSummary = (qc: SampleSequencingQc | undefined): s
   if (!qc) return null;
   if (typeof qc.depth?.mean_depth === 'number') {
     return `${qc.depth.mean_depth.toFixed(1)}x`;
+  }
+  if (typeof qc.depth?.target_mean_depth === 'number') {
+    return `${qc.depth.target_mean_depth.toFixed(1)}x on target`;
   }
   if (typeof qc.reads?.read_length_n50 === 'number') {
     return `N50 ${formatKilobases(qc.reads.read_length_n50)}`;
@@ -217,6 +223,9 @@ export const formatSequencingQcDetail = (qc: SampleSequencingQc | undefined): st
   const parts: string[] = [];
   if (typeof qc.depth?.mean_depth === 'number') {
     parts.push(`mean depth ${qc.depth.mean_depth.toFixed(1)}x`);
+  }
+  if (typeof qc.depth?.target_mean_depth === 'number') {
+    parts.push(`on-target depth ${qc.depth.target_mean_depth.toFixed(1)}x`);
   }
   if (typeof qc.depth?.mito_mean_depth === 'number') {
     parts.push(`chrM depth ${Math.round(qc.depth.mito_mean_depth).toLocaleString()}x`);

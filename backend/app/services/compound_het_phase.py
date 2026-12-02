@@ -42,6 +42,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Collection, Iterable, Literal, Mapping, Sequence
 
+from .family_people import FamilyPeople, Person
 from .genotypes import ALT_CLASSES, HOM_REF, classify_genotype
 from .sex_chromosomes import hemizygous_chromosome
 
@@ -111,15 +112,26 @@ class FamilyPedigree:
     parent_roles: Mapping[str, str] = field(default_factory=dict)
     males: frozenset[str] = frozenset()
     assembly_name: str | None = None
+    # The people the samples make, with who is affected: what an SV's inheritance reads
+    # (``children``, ``parent_with_role``). A sample of no person is a person alone.
+    people: FamilyPeople = field(default_factory=FamilyPeople)
 
-    def parent_with_role(self, child: str, role: str) -> str | None:
-        """The child's mother or father (``role``), when the pedigree names exactly one."""
-        named = [
-            parent
-            for parent in self.parents_of.get(child, frozenset())
+    @property
+    def children(self) -> tuple[Person, ...]:
+        """The people the pedigree names a parent of, each once: a person is a child when the
+        pedigree names a parent of one of their samples."""
+        return tuple(dict.fromkeys(self.people.samples_of(child) for child in self.parents_of))
+
+    def parent_with_role(self, child: Person, role: str) -> Person | None:
+        """The mother or father (``role``) of the person ``child``, as a person: the one the
+        pedigree names for their samples, when it names exactly one."""
+        named = {
+            self.people.samples_of(parent)
+            for sample in child
+            for parent in self.parents_of.get(sample, frozenset())
             if self.parent_roles.get(parent) == role
-        ]
-        return named[0] if len(named) == 1 else None
+        }
+        return next(iter(named)) if len(named) == 1 else None
 
     def single_copy_samples(self, loci: Iterable[Locus]) -> frozenset[str]:
         """The males who carry a single copy at any of these loci (chrX/chrY outside the PARs)."""

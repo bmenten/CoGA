@@ -368,8 +368,11 @@ def test_the_seeded_profiles_ship_without_cut_offs() -> None:
     ).read_text(encoding="utf-8")
 
     # Every assay that is judged on a different footing needs its own profile —
-    # a WGS depth bound would report every NIPT and PGT run as inadequate.
-    for key in ("nipt_monogenic", "pgt", "long_read_wgs", "short_read_panel"):
+    # a WGS depth bound would report every NIPT and PGT run as inadequate. The profile
+    # of each analysis type is seeded: an unseeded one would be skipped without a word.
+    from app.services.qc_threshold_service import ANALYSIS_QC_PROFILES
+
+    for key in {"short_read_panel", *ANALYSIS_QC_PROFILES.values()}:
         assert f"'{key}'" in schema, key
     # And none of them ship a value: an invented cut-off would look authoritative
     # while never having been agreed by anyone.
@@ -940,6 +943,44 @@ async def test_a_warning_only_cut_off_of_the_analysis_keeps_the_defaults_error_b
         "default",
     )
     assert by_key["reads.read_length_n50"]["verdict"] == "warn"
+
+
+@pytest.mark.asyncio
+async def test_an_adaptive_sampling_run_is_judged_on_its_targets_never_by_a_whole_genome_depth_cut_off() -> None:
+    from app.services.qc_threshold_service import ANALYSIS_QC_PROFILES, resolve_analysis_qc_thresholds
+
+    assert ANALYSIS_QC_PROFILES["long_read_adaptive_sampling"] == "long_read_adaptive_sampling"
+    # QA set a whole-genome depth cut-off in the default profile and on-target and chrM cut-offs
+    # in the adaptive-sampling profile (synthetic values).
+    session = _ProfilesSession(
+        None,
+        {
+            "long_read_adaptive_sampling": {
+                "depth.target_mean_depth": (20.0, 15.0),
+                "depth.mito_mean_depth": (200.0, 100.0),
+            },
+            "default": {"depth.mean_depth": (20.0, 10.0)},
+        },
+    )
+    resolved = await resolve_analysis_qc_thresholds(
+        session, family_uuid="u1", analysis="long_read_adaptive_sampling"
+    )
+
+    assert [profile["key"] for profile in resolved["profiles"]] == ["long_read_adaptive_sampling", "default"]
+    # The sample's QC as a targeted run records it: its depth over the targets, no genome-wide
+    # depth (family_package_qc.parse_mosdepth_summary_text).
+    targeted = {"depth": {"target_mean_depth": 32.0, "mito_mean_depth": 150.0}}
+    evaluation = evaluate_sequencing_qc(targeted, resolved["thresholds"])
+    by_key = {metric["metric_key"]: metric for metric in evaluation["metrics"]}
+
+    assert set(by_key) == {"depth.target_mean_depth", "depth.mito_mean_depth"}
+    assert by_key["depth.target_mean_depth"]["verdict"] == "pass"
+    assert by_key["depth.target_mean_depth"]["label"] == "On-target mean depth"
+    assert (by_key["depth.mito_mean_depth"]["verdict"], by_key["depth.mito_mean_depth"]["warn_profile_key"]) == (
+        "warn",
+        "long_read_adaptive_sampling",
+    )
+    assert evaluation["verdict"] == "warn"
 
 
 @pytest.mark.asyncio

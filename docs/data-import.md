@@ -1660,6 +1660,31 @@ FAM001/
   `1|1|1` at a VAF of 0.90 is homozygous to the filters and heteroplasmic in the workspace.
 - The run's methylation, Exomiser and joint Sniffles2 output are not read.
 
+A run of nf-cmgg/lrsvar with ONT adaptive sampling (analysis `long_read_adaptive_sampling`, LR-AS)
+over a target set (the targeted genes and chrM) is laid out the same way, but writes its NanoPlot
+and mosdepth over the targets to folders of their own:
+
+```text
+FAM001/
+  qc/nanoplot_ontarget/PROBAND/PROBANDNanoStats.txt, PROBANDNanoPlot-report.html
+  qc/depth_ontarget/PROBAND/PROBAND.mosdepth.summary.txt, .regions.bed.gz, .mosdepth.global.dist.txt
+```
+
+- Discover takes the `*_ontarget` files before a whole-genome `qc/nanoplot/` or `qc/depth/` file
+  (`report`, `read_stats`, `depth_summary`, `depth_regions`, `depth_global_dist`).
+- A targeted analysis (`family_analysis_types.TARGETED_ANALYSIS_TYPES`) reads its depth over its
+  targets: mosdepth's `_region` rows, which it computes over the target BED, never its plain rows,
+  which spread the reads over whole contigs (a genome-wide depth well below 1x). Its on-target mean
+  depth (`depth.target_mean_depth`) is that of its nuclear targets, their bases over their length:
+  chrM, read at hundreds to tens of thousands x as the tissue's mtDNA copy number goes, would swamp
+  `total_region` in muscle or liver, and is recorded on its own (`depth.mito_mean_depth`, from
+  `chrM_region`). No genome-wide `depth.mean_depth` is recorded, so a whole-genome depth cut-off
+  never judges the run.
+- The analysis is judged by the profile `long_read_adaptive_sampling`
+  ([database.md](database.md), *Sequencing-QC limits*). Its `depth_summary` must be the mosdepth
+  run over the targets: a whole-genome summary read as one reads its windows as targets, and its
+  genome-wide depth as the on-target depth.
+
 A family on conventional short-read WGS (Illumina, analysis `short_read_wgs`, SR-WGS) has its PED,
 its joint callset (GATK HaplotypeCaller per sample, joint-genotyped with GenotypeGVCFs) twice at
 the top of the folder, and a folder per sample for its alignment:
@@ -2291,7 +2316,7 @@ callsets and checks its own members.
 | `paraphase` | Paraphase results (Postgres), shown on the family's Paraphase page. Paraphase 3's JSON and Paraphase 4's are read alike: Paraphase 3 writes the fields of a region's own analysis (`gene_cn`, `fusions_called`, SMN1's copy numbers, read counts and haplotypes, RCCX's alleles and phasing) at a result's top level, Paraphase 4 under the result's `region_specific_info`. The stored `payload` keeps each result as Paraphase wrote it |
 | `cnv` (HiFiCNV) | structural variants, source `hificnv`, each named by its coordinates, type and source, never by the record's ID (its annotation keeps it); one event in two samples' VCFs is one SV with both calls. The depth bigWig as `coverage` and the copy-number bedGraph as `segments`, both stored as log2 ratios like the other callers, each with its transform recorded in its `sample_interval_track_sources` row ([database.md](database.md)); a depth file without autosomal depth gives no median to normalise by, so its depths are stored as read, recorded as `none`. The MAF bigWig as `apcad` |
 | `mito` | chrM small variants, source `mito`, annotated from the mutserve table, from a chrM VCF per sample or a sample's rows of one mtDNA-Server table for all samples (`table`, `table_id`); each sample's mtDNA haplogroup is the one most of its annotated variants name. The chrM SV file (`sv_vcf`, Sniffles2 `--mosaic`) as structural variants, source `mito_sv`, with each sample's heteroplasmy (`INFO/VAF`) and the mtDNA genes it overlaps, shown on the mtDNA page |
-| `qc` | the sample's sequencing QC, shown as a chip in the family members table: NanoPlot and mosdepth, or the PGT pipeline's mean coverage, Qualimap summary and report, and ngs-bits sex. The PGT pipeline's family tables (`ado_adi`, `concordance`, `imputed_concordance`) go onto each embryo, its KING table (`kinship`) onto the family. Each sample's QC is recorded under the analysis the package names (`samples.metadata.sequencing_qc`, keyed as the family's package records are), beside the sample's QC of other analyses, and judged against that analysis's cut-offs ([database.md](database.md), *Sequencing-QC limits*); its QC report is read in that analysis's package folder and nowhere else. A sample sequenced short-read and then long-read has a chip of each |
+| `qc` | the sample's sequencing QC, shown as a chip in the family members table: NanoPlot and mosdepth (over its targets for LR-AS, [section 4](#4-package-layout-and-manifest)), or the PGT pipeline's mean coverage, Qualimap summary and report, and ngs-bits sex. The PGT pipeline's family tables (`ado_adi`, `concordance`, `imputed_concordance`) go onto each embryo, its KING table (`kinship`) onto the family. Each sample's QC is recorded under the analysis the package names (`samples.metadata.sequencing_qc`, keyed as the family's package records are), beside the sample's QC of other analyses, and judged against that analysis's cut-offs ([database.md](database.md), *Sequencing-QC limits*); its QC report is read in that analysis's package folder and nowhere else. A sample sequenced short-read and then long-read has a chip of each |
 | `alignments` | the CRAM/BAM location, used by IGV: the package-relative path of the file and its index, recorded on the sample under the analysis whose import recorded it (`samples.metadata.alignments`), beside the other analyses' alignments of that sample. IGV reads the file there, under any name, in the package folder that analysis's import read (below `FAMILY_IMPORT_ROOTS`, such as a share or bucket mounted as a second root), never in another analysis's nor in the family's folders: a recorded file that is gone shows no track; a sample sequenced short-read and then long-read shows a track of each, and in a family of several analyses every track names its analysis |
 | `pipeline_info` | tool versions in the annotation manifest; run parameters on the family, under the package's analysis beside the family's other analyses' (for the PGT pipeline also the affected parent, the ROI, the QDNAseq bin size, and the callset and phasing panel it started from) |
 

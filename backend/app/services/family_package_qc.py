@@ -85,43 +85,52 @@ def parse_nanostats_text(text_value: str) -> dict[str, Any]:
     return metrics
 
 
-def parse_mosdepth_summary_text(text_value: str) -> dict[str, Any]:
-    """Per-chromosome and genome-wide mean depth from a mosdepth ``.summary.txt``.
+def parse_mosdepth_summary_text(text_value: str, *, over_targets: bool) -> dict[str, Any]:
+    """Per-chromosome and overall mean depth from a mosdepth ``.summary.txt``.
 
-    mosdepth emits both ``<chrom>`` and ``<chrom>_region`` rows; the ``_region`` rows
-    duplicate the plain ones when no target BED was used, so they are skipped. The
-    ``total`` row is lifted out as the genome-wide mean depth, which is the single
-    number an interpreter looks at first.
+    mosdepth writes a row per contig over the whole contig (``chr1``, ``total``) and, run with
+    ``--by``, a row per contig over the regions given (``chr1_region``, ``total_region``), each
+    with its length, its bases (the depth summed over it) and their mean. A whole-genome run's
+    regions are windows tiling the genome, so its ``_region`` rows repeat the plain ones and are
+    skipped: its ``total`` row is the genome-wide mean depth (``mean_depth``), the number an
+    interpreter reads first.
+
+    A targeted run's regions are its targets (``over_targets``:
+    ``family_analysis_types.TARGETED_ANALYSIS_TYPES``), so its ``_region`` rows are read
+    instead, and its plain rows, which spread the reads over whole contigs, are skipped. Its
+    on-target mean depth (``target_mean_depth``) is that of its nuclear targets, their bases
+    over their length: chrM, a target read at hundreds to tens of thousands x as the tissue's
+    mtDNA copy number goes, would swamp ``total_region`` in a tissue rich in mitochondria, and
+    is judged on its own (``mito_mean_depth``).
     """
-    per_chromosome: dict[str, Any] = {}
+    per_chromosome: dict[str, float] = {}
+    nuclear_length = nuclear_bases = 0
     result: dict[str, Any] = {}
     for line in text_value.splitlines():
         parts = line.rstrip("\n\r").split("\t")
         if len(parts) < 4 or parts[0] in {"", "chrom"}:
             continue
-        chrom = parts[0]
-        if chrom.endswith("_region"):
+        if parts[0].endswith("_region") != over_targets:
             continue
-        mean_depth = _coerce_finite_float(parts[3])
-        if mean_depth is None:
+        chrom = parts[0].removesuffix("_region")
+        length, bases, mean_depth = field_int(parts[1]), field_int(parts[2]), _coerce_finite_float(parts[3])
+        if length is None or bases is None or mean_depth is None:
             continue
         if chrom == "total":
-            result["mean_depth"] = mean_depth
-            result["total_bases"] = field_int(parts[2])
+            if not over_targets:
+                result["mean_depth"] = mean_depth
+            result["total_bases"] = bases
             continue
         per_chromosome[chrom] = mean_depth
+        if chrom.upper().removeprefix("CHR") in {"M", "MT"}:
+            result["mito_mean_depth"] = mean_depth
+        else:
+            nuclear_length += length
+            nuclear_bases += bases
     if per_chromosome:
         result["mean_depth_by_chromosome"] = per_chromosome
-        mito_depth = next(
-            (
-                depth
-                for name, depth in per_chromosome.items()
-                if name.upper().lstrip("CHR") in {"M", "MT"}
-            ),
-            None,
-        )
-        if mito_depth is not None:
-            result["mito_mean_depth"] = mito_depth
+    if over_targets and nuclear_length:
+        result["target_mean_depth"] = round(nuclear_bases / nuclear_length, 2)
     return result
 
 

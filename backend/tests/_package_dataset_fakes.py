@@ -69,15 +69,16 @@ def dataset_job(
     dataset: ManifestDataset,
     *,
     conflict_mode: str = "overwrite",
+    analysis_type: str | None = None,
 ) -> family_package_datasets.DatasetImportJob:
     """The job of the package's one dataset ``dataset_type``, its files under ``root``, run on
-    ``session``."""
+    ``session``; the package names ``analysis_type``, or none."""
     family = family_context(family_id)
     return family_package_datasets.DatasetImportJob(
         session=session,
         bundle=FamilyPackageBundle(
             root=root,
-            manifest=PackageManifest(datasets={dataset_type: dataset}),
+            manifest=PackageManifest(analysis_type=analysis_type, datasets={dataset_type: dataset}),
             ped=ParsedPed(family_ids=[family_id], members=[], sample_ids=list(SAMPLES), text=""),
             kept_manifest_text="{}",
         ),

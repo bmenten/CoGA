@@ -311,12 +311,41 @@ total\t3099851116\t57549232303\t18.57\t0\t43890
 
 
 def test_mosdepth_summary_parser_lifts_genome_and_mito_depth() -> None:
-    depth = parse_mosdepth_summary_text(MOSDEPTH_SUMMARY)
+    depth = parse_mosdepth_summary_text(MOSDEPTH_SUMMARY, over_targets=False)
 
     assert depth["mean_depth"] == 18.57
     assert depth["mito_mean_depth"] == 1557.21
     # The duplicated *_region rows must not double the per-chromosome map.
     assert set(depth["mean_depth_by_chromosome"]) == {"chr1", "chrM"}
+    assert "target_mean_depth" not in depth
+
+
+# A targeted run's mosdepth over its target BED (LR-AS, adaptive sampling): the plain rows
+# spread its reads over whole contigs, the *_region rows hold the depth over the targets.
+# Synthetic numbers; chrM is a target as a whole, read at 20,000x as in a tissue rich in
+# mitochondria, so total_region (196x) says nothing of the nuclear targets (32x).
+MOSDEPTH_ON_TARGET_SUMMARY = """chrom\tlength\tbases\tmean\tmin\tmax
+chr1\t248956422\t32371000\t0.13\t0\t60
+chr1_region\t1000000\t30000000\t30.00\t0\t60
+chr2\t242193529\t31485000\t0.13\t0\t60
+chr2_region\t1000000\t34000000\t34.00\t0\t60
+chrM\t16569\t331380000\t20000.00\t900\t26000
+chrM_region\t16569\t331380000\t20000.00\t900\t26000
+total\t3099851116\t589000000\t0.19\t0\t26000
+total_region\t2016569\t395380000\t196.07\t0\t26000
+"""
+
+
+def test_a_targeted_runs_depth_is_read_over_its_nuclear_targets_and_never_genome_wide() -> None:
+    depth = parse_mosdepth_summary_text(MOSDEPTH_ON_TARGET_SUMMARY, over_targets=True)
+
+    # The nuclear targets' bases over their length, chrM left out: 64 Mb over 2 Mb.
+    assert depth["target_mean_depth"] == 32.0
+    assert depth["mito_mean_depth"] == 20000.0
+    # The genome-wide 0.19x is not the run's depth: a whole-genome cut-off on mean_depth must
+    # never judge it.
+    assert "mean_depth" not in depth
+    assert depth["mean_depth_by_chromosome"] == {"chr1": 30.0, "chr2": 34.0, "chrM": 20000.0}
 
 
 SOFTWARE_VERSIONS = """BAM_SORT:
@@ -1101,6 +1130,79 @@ def test_the_pipelines_own_qc_report_of_a_sample_is_linked_before_nanoplots(tmp_
         "MOTHER": f"qc/report/MOTHER/MOTHER_{TRIO_FAMILY}_qc_report.html",
         "FATHER1": "qc/nanoplot/FATHER1/FATHER1NanoPlot-report.html",
     }
+
+
+def test_an_adaptive_sampling_runs_qc_over_its_targets_is_found_before_whole_genome_qc(tmp_path: Path) -> None:
+    # nf-cmgg/lrsvar with adaptive sampling writes its NanoPlot and mosdepth over the targets
+    # to qc/nanoplot_ontarget/ and qc/depth_ontarget/. Whole-genome QC beside them (the
+    # proband's) is not its run's depth: the on-target files come first.
+    for sample in TRIO:
+        _touch(tmp_path / f"qc/nanoplot_ontarget/{sample}/{sample}NanoPlot-report.html")
+        _touch(tmp_path / f"qc/nanoplot_ontarget/{sample}/{sample}NanoStats.txt")
+        for suffix in (".mosdepth.summary.txt", ".regions.bed.gz", ".mosdepth.global.dist.txt"):
+            _touch(tmp_path / f"qc/depth_ontarget/{sample}/{sample}{suffix}")
+    _touch(tmp_path / "qc/depth/PROBAND/PROBAND.mosdepth.summary.txt")
+    _touch(tmp_path / "qc/nanoplot/PROBAND/PROBANDNanoStats.txt")
+
+    payload, _availability = _trio_payload(tmp_path)
+
+    assert payload["datasets"]["qc"]["per_sample"] == {
+        sample: {
+            "report": f"qc/nanoplot_ontarget/{sample}/{sample}NanoPlot-report.html",
+            "read_stats": f"qc/nanoplot_ontarget/{sample}/{sample}NanoStats.txt",
+            "depth_summary": f"qc/depth_ontarget/{sample}/{sample}.mosdepth.summary.txt",
+            "depth_regions": f"qc/depth_ontarget/{sample}/{sample}.regions.bed.gz",
+            "depth_global_dist": f"qc/depth_ontarget/{sample}/{sample}.mosdepth.global.dist.txt",
+        }
+        for sample in TRIO
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("analysis_type", "depth"),
+    [
+        # Its depth over the nuclear targets, never the genome-wide 0.19x.
+        (
+            "long_read_adaptive_sampling",
+            {"target_mean_depth": 32.0, "mito_mean_depth": 20000.0, "total_bases": 395380000},
+        ),
+        # A whole-genome analysis reads the genome-wide rows of the same file.
+        ("long_read_wgs", {"mean_depth": 0.19, "mito_mean_depth": 20000.0, "total_bases": 589000000}),
+    ],
+)
+async def test_the_qc_import_reads_a_targeted_analysiss_depth_over_its_targets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, analysis_type: str, depth: dict
+) -> None:
+    # The job runs in the backend.app module tree (_package_dataset_fakes), so that tree's
+    # recorder is the one replaced.
+    from backend.app.services import family_package_datasets
+    from backend.app.services.family_package_common import ManifestDataset as PackageDataset
+    from backend.tests._package_dataset_fakes import dataset_job, package_file, run_dataset
+
+    entry = {
+        "read_stats": package_file(tmp_path, "qc/nanoplot_ontarget/S1/S1NanoStats.txt", NANOSTATS),
+        "depth_summary": package_file(
+            tmp_path, "qc/depth_ontarget/S1/S1.mosdepth.summary.txt", MOSDEPTH_ON_TARGET_SUMMARY
+        ),
+    }
+    recorded: dict[str, tuple[str, dict]] = {}
+
+    async def record_sample(_session, *, sample_context, analysis: str, metrics: dict) -> None:
+        recorded[sample_context.sample_id] = (analysis, metrics)
+
+    monkeypatch.setattr(family_package_datasets, "_record_sample_qc_metadata", record_sample)
+    job = dataset_job(
+        None, tmp_path, TRIO_FAMILY, "qc", PackageDataset(per_sample={"S1": entry}), analysis_type=analysis_type
+    )
+
+    result = await run_dataset(job)
+
+    assert result.status == "imported"
+    analysis, metrics = recorded["S1"]
+    assert analysis == analysis_type
+    assert {key: value for key, value in metrics["depth"].items() if key != "mean_depth_by_chromosome"} == depth
+    assert metrics["reads"]["read_length_n50"] == 14283.0
 
 
 def test_the_chrm_calls_of_a_sample_and_their_annotation_are_found_under_mito_snv(tmp_path: Path) -> None:

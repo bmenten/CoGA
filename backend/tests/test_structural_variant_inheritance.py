@@ -3,7 +3,9 @@
 NeedlR's ``Inheritance`` label often contradicts its own parental calls: an SV labelled de
 novo that the father carries homozygously. CoGA reads each child's inheritance from its
 mother's and father's calls (``structural_variant_inheritance``), and the list's value, its
-inheritance filter and the ranking's segregation all follow it.
+inheritance filter and the ranking's segregation all follow it. It reads people, not samples:
+a person sampled in several tissues carries an SV one of their samples carries, and lacks it
+only when their samples' calls all do. All samples are synthetic.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from backend.app.services.clickhouse_variant_queries import (
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
+from backend.app.services.family_people import family_people
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.structural_variant_inheritance import (
     structural_inheritance_by_child,
@@ -109,7 +112,7 @@ def test_the_inheritance_is_read_from_the_parents_calls_not_the_label(
 ) -> None:
     record = _trio_sv(proband, mother, father)
 
-    assert structural_inheritance_by_child(record, _TRIO) == ({"PROBAND": expected} if expected else {})
+    assert structural_inheritance_by_child(record, _TRIO) == ({("PROBAND",): expected} if expected else {})
     assert structural_inheritance_text(record, _TRIO) == expected
 
 
@@ -117,7 +120,7 @@ def test_a_son_hemizygous_on_chrx_with_neither_parent_carrying_it_is_de_novo() -
     calls = (_call("SON", "1/1", 9), _call("MOTHER", *_NOT_FOUND), _call("FATHER", *_NOT_FOUND))
 
     # Outside the PARs he carries a single copy; in PAR1, two, and the homozygous call is none.
-    assert structural_inheritance_by_child(_sv(*calls, chrom="X", start=50_000_000), _TRIO) == {"SON": "de_novo"}
+    assert structural_inheritance_by_child(_sv(*calls, chrom="X", start=50_000_000), _TRIO) == {("SON",): "de_novo"}
     assert structural_inheritance_by_child(_sv(*calls, chrom="X", start=1_000_000), _TRIO) == {}
 
 
@@ -164,11 +167,19 @@ def _half_sibs_sv() -> StructuralVariantRecord:
 def test_each_child_has_its_own_and_the_list_names_them_in_order() -> None:
     record = _half_sibs_sv()
 
-    assert structural_inheritance_by_child(record, _HALF_SIBS) == {"PROBAND": "maternal", "HALF": "de_novo"}
+    assert structural_inheritance_by_child(record, _HALF_SIBS) == {("PROBAND",): "maternal", ("HALF",): "de_novo"}
     assert structural_inheritance_text(record, _HALF_SIBS) == "de_novo, maternal"
 
 
 # --- the ranking ------------------------------------------------------------------------------
+
+
+def _affected(pedigree: FamilyPedigree, *affected: str) -> FamilyPedigree:
+    """``pedigree`` with each of its samples a person, ``affected`` the affected ones."""
+    samples = sorted({*pedigree.parents_of, *pedigree.parent_roles})
+    return replace(
+        pedigree, people=family_people([{"sample_id": sample} for sample in samples], [], affected=affected)
+    )
 
 
 @pytest.mark.parametrize(
@@ -195,21 +206,27 @@ def test_the_ranking_reads_the_inheritance_in_the_affected_children(
 ) -> None:
     record = _trio_sv(("0/1", 9), mother, father)
 
-    assert structural_segregation_modes(record, _TRIO, affected) == expected
+    assert structural_segregation_modes(record, _affected(_TRIO, *affected)) == expected
 
 
 def test_the_reported_case_is_not_ranked_de_novo() -> None:
     record = _trio_sv(("1/1", 21), ("0/1", 4), ("1/1", 20))
 
-    assert structural_segregation_modes(record, _TRIO, {"PROBAND"}) == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
+    assert structural_segregation_modes(record, _affected(_TRIO, "PROBAND")) == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
 
 
 def test_the_strongest_mode_of_the_affected_children_is_kept() -> None:
     record = _half_sibs_sv()
 
     # Maternal from an unaffected mother in PROBAND, de novo in HALF.
-    assert structural_segregation_modes(record, _HALF_SIBS, {"PROBAND", "HALF"}) == [MODE_DE_NOVO]
-    assert structural_segregation_modes(record, _HALF_SIBS, {"PROBAND"}) == [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
+    assert structural_segregation_modes(record, _affected(_HALF_SIBS, "PROBAND", "HALF")) == [MODE_DE_NOVO]
+    assert structural_segregation_modes(record, _affected(_HALF_SIBS, "PROBAND")) == [
+        MODE_DOMINANT_INCOMPLETE_PENETRANCE
+    ]
+
+
+def test_a_pedigree_without_affected_people_gives_no_mode() -> None:
+    assert structural_segregation_modes(_trio_sv(("0/1", 9), _NOT_FOUND, _NOT_FOUND), _TRIO) == []
 
 
 # --- the list ---------------------------------------------------------------------------------
@@ -320,3 +337,120 @@ def test_the_list_never_shows_needlrs_own_label() -> None:
     assert "inheritance" not in _structural_variant_out(record, [], pedigree=pedigree).annotation_extra
     filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance="de_novo")
     assert _structural_record_matches(record, filters, [], [], pedigree=pedigree) is False
+
+
+# --- people, not samples ----------------------------------------------------------------------
+# PROBAND (blood, affected) and PROBAND_M (muscle, no status of its own) are one person, as are
+# MOTHER (blood, unaffected) and MOTHER_S (saliva, no status); FATHER is unaffected. The
+# pedigree links the parents to the blood alone, as a second tissue added as a relative is.
+
+
+def _tissues_context(*, affected_mother: bool = False) -> FamilyMetadataContext:
+    members = {
+        "PROBAND": ("proband", "affected", "female"),
+        "PROBAND_M": ("relative", "unknown", "female"),
+        "MOTHER": ("mother", "affected" if affected_mother else "unaffected", "female"),
+        "MOTHER_S": ("relative", "unknown", "female"),
+        "FATHER": ("father", "unaffected", "male"),
+    }
+
+    def link(first: str, second: str, kind: str, role_a: str | None = None) -> dict[str, str | None]:
+        return {
+            "relationship_type": kind,
+            "sample_id_a": first,
+            "sample_id_b": second,
+            "role_a": role_a,
+            "role_b": "child" if role_a else None,
+        }
+
+    return FamilyMetadataContext(
+        family_uuid="family-uuid",
+        family_id="FAM_TISSUES",
+        project_ids=["project-uuid"],
+        sample_rows=[
+            {"sample_id": sample, "role": role, "clinical_status": status, "sex": sex}
+            for sample, (role, status, sex) in members.items()
+        ],
+        sample_uuid_to_name={f"uuid-{sample}": sample for sample in members},
+        sample_name_to_uuid={sample: f"uuid-{sample}" for sample in members},
+        affected_sample_names=["PROBAND", *(["MOTHER"] if affected_mother else [])],
+        assembly_id="assembly-uuid",
+        assembly_name="GRCh38",
+        relationship_rows=[
+            link("PROBAND", "PROBAND_M", "same_individual"),
+            link("MOTHER", "MOTHER_S", "same_individual"),
+            link("MOTHER", "PROBAND", "parent_child", "mother"),
+            link("FATHER", "PROBAND", "parent_child", "father"),
+        ],
+    )
+
+
+_PROBAND_PERSON = ("PROBAND", "PROBAND_M")
+
+
+def test_an_sv_in_the_probands_second_tissue_alone_is_the_probands() -> None:
+    # Called in the muscle alone; the blood has no call of it and neither parent's calls show it.
+    record = _sv(_call("PROBAND_M", "0/1", 9), _call("MOTHER", *_NOT_FOUND), _call("FATHER", *_NOT_FOUND))
+    pedigree = _family_pedigree(_tissues_context())
+
+    assert structural_inheritance_by_child(record, pedigree) == {_PROBAND_PERSON: "de_novo"}
+    assert structural_segregation_modes(record, pedigree) == [MODE_DE_NOVO]
+    # The list shows it, and its filter keeps it.
+    assert _structural_variant_out(record, [], pedigree=pedigree).annotation_extra["inheritance"] == "de_novo"
+    filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance="de_novo")
+    assert _structural_record_matches(record, filters, [], [], pedigree=pedigree) is True
+
+
+@pytest.mark.parametrize(
+    ("mother_saliva", "expected"),
+    [
+        # The saliva carries it: the mother does, though her blood's call does not.
+        (("0/1", 5), "maternal"),
+        # The saliva's call cannot say: the mother is not read as lacking it, so it is no de novo.
+        (("./.", 3), None),
+        # A sample's call that lacks it too: both her samples lack it.
+        (_NOT_FOUND, "de_novo"),
+        # No call of the saliva: the blood's call is the mother's.
+        (None, "de_novo"),
+    ],
+)
+def test_a_parent_carries_an_sv_one_of_her_samples_carries_and_lacks_it_when_all_do(
+    mother_saliva: tuple[str, int | None] | None, expected: str | None
+) -> None:
+    calls = [_call("PROBAND", "0/1", 9), _call("MOTHER", *_NOT_FOUND), _call("FATHER", *_NOT_FOUND)]
+    if mother_saliva is not None:
+        calls.append(_call("MOTHER_S", *mother_saliva))
+
+    assert structural_inheritance_by_child(_sv(*calls), _family_pedigree(_tissues_context())) == (
+        {_PROBAND_PERSON: expected} if expected else {}
+    )
+
+
+def test_a_child_heterozygous_in_one_tissue_is_heterozygous() -> None:
+    pedigree = _family_pedigree(_tissues_context())
+    parents = (_call("MOTHER", *_NOT_FOUND), _call("FATHER", *_NOT_FOUND))
+
+    # Homozygous in the blood, heterozygous in the muscle: one copy, a de novo SV.
+    mixed = _sv(_call("PROBAND", "1/1", 9), _call("PROBAND_M", "0/1", 7), *parents)
+    assert structural_inheritance_by_child(mixed, pedigree) == {_PROBAND_PERSON: "de_novo"}
+    # Homozygous in each: none.
+    homozygous = _sv(_call("PROBAND", "1/1", 9), _call("PROBAND_M", "1/1", 7), *parents)
+    assert structural_inheritance_by_child(homozygous, pedigree) == {}
+
+
+def test_the_ranking_reads_the_mothers_person_as_the_parent_it_came_from() -> None:
+    # The mother's saliva carries the proband's muscle SV; her blood's call lacks it.
+    record = _sv(
+        _call("PROBAND_M", "0/1", 9),
+        _call("MOTHER", *_NOT_FOUND),
+        _call("MOTHER_S", "0/1", 4),
+        _call("FATHER", *_NOT_FOUND),
+    )
+
+    assert structural_segregation_modes(record, _family_pedigree(_tissues_context())) == [
+        MODE_DOMINANT_INCOMPLETE_PENETRANCE
+    ]
+    # An affected mother: the mode is dominant, whichever of her samples carries it.
+    assert structural_segregation_modes(record, _family_pedigree(_tissues_context(affected_mother=True))) == [
+        MODE_DOMINANT
+    ]

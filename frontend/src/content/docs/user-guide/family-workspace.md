@@ -59,6 +59,8 @@ it for the metrics.
 - *Warning* or *Fail*: a metric crossed its limit, which the tooltip names.
 - *Not run*: the sample's QC was not assessed (no limit set for any of its metrics, or no verdict
   returned). This is never a pass.
+- A long-read adaptive sampling (LR-AS) run shows its depth over its nuclear targets (*32.0x on
+  target*). Its genome-wide depth, well below 1x, is not read; its chrM depth is judged apart.
 - An embryo whose QC holds only the PGT pipeline's embryo metrics has no depth to show. Its chip gives
   the value of the metric that decided the verdict (*Fail ADO 14.2%*), or *Not run* alone.
 - A sample sequenced in more than one analysis (short-read and then long-read WGS) has a chip of each,
