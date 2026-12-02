@@ -40,7 +40,7 @@ def proposed_sections(package: CogaPackage) -> list[str]:
 
 def _added_member(member: PackageMember) -> dict[str, Any]:
     entry: dict[str, Any] = {"sample_id": member.sample_id, "sex": member.sex}
-    for name in ("role", "clinical_status", "father", "mother"):
+    for name in ("role", "clinical_status", "father", "mother", "tissue"):
         value = getattr(member, name)
         if value is not None:
             entry[name] = value
@@ -162,7 +162,7 @@ def _drafted_member(member: dict[str, Any], draft: dict[str, Any]) -> dict[str, 
     format: what is unknown left out."""
     sample_id = str(member["sample_id"])
     entry: dict[str, Any] = {"sample_id": sample_id, "sex": _SEX.get(str(member.get("sex")), "unknown")}
-    for name, key in (("father", "father_id"), ("mother", "mother_id"), ("role", "role")):
+    for name, key in (("father", "father_id"), ("mother", "mother_id"), ("role", "role"), ("tissue", "tissue")):
         if member.get(key):
             entry[name] = str(member[key])
     if member.get("clinical_status") in ("affected", "unaffected"):

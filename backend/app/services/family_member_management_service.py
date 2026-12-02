@@ -427,19 +427,9 @@ def _relationship_payload_for_member_update(
     return relationships
 
 
-def _apply_status_fields(values: dict[str, Any], update: Any) -> None:
-    """Copy the independent phenotype/carrier status fields when set.
-
-    clinical_status (phenotype) and carrier_status (genotype) are stored
-    separately; carrier_type only applies to carriers.
-    """
-
-    if _payload_has_field(update, "clinical_status"):
-        values["clinical_status"] = update.clinical_status
-    if _payload_has_field(update, "carrier_status"):
-        values["carrier_status"] = update.carrier_status
-    if _payload_has_field(update, "carrier_type"):
-        values["carrier_type"] = update.carrier_type
+# The member's fields a member edit passes on to the structure update: each one the edit names,
+# even as null, and none it leaves out, which the structure update then keeps.
+_MEMBER_EDIT_FIELDS = frozenset({"sex", "tissue", "role", "clinical_status", "carrier_status", "carrier_type"})
 
 
 def _member_update_payload(
@@ -447,13 +437,9 @@ def _member_update_payload(
     sample_id: str,
     update: FamilyMemberUpdate | FamilyMemberBatchUpdateItem,
 ) -> FamilyStructureMemberUpdate:
-    values: dict[str, Any] = {"sample_id": sample_id}
-    if _payload_has_field(update, "sex"):
-        values["sex"] = update.sex
-    if _payload_has_field(update, "role"):
-        values["role"] = update.role
-    _apply_status_fields(values, update)
-    return FamilyStructureMemberUpdate(**values)
+    return FamilyStructureMemberUpdate(
+        sample_id=sample_id, **update.model_dump(include=set(_MEMBER_EDIT_FIELDS), exclude_unset=True)
+    )
 
 
 def _current_relationships_update(family: Any) -> FamilyStructureRelationshipsUpdate:

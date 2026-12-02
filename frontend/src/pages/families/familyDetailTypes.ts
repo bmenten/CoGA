@@ -1,3 +1,5 @@
+import type { Tissue } from '../../lib/sampleTissue';
+
 export type ClinicalStatus = 'unknown' | 'unaffected' | 'affected';
 export type CarrierStatus = 'unknown' | 'not_carrier' | 'carrier';
 export type CarrierType = 'obligate' | 'proven' | 'reported' | 'inferred';
@@ -12,6 +14,8 @@ export interface StructureMemberDraft {
   sample_id: string;
   new_sample_id: string;
   sex: 'male' | 'female' | 'und';
+  /** The sample's tissue, or empty for none recorded. */
+  tissue: Tissue | '';
   role: 'proband' | 'father' | 'mother' | 'sibling' | 'embryo' | 'fetus' | 'relative';
   clinical_status: ClinicalStatus;
   carrier_status: CarrierStatus;

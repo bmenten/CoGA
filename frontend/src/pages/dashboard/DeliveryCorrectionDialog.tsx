@@ -15,6 +15,7 @@ import { formatTimestamp } from '../../lib/format';
 import ModalDialog from '../../components/ModalDialog';
 import QueryFailure from '../../components/QueryFailure';
 import { ANALYSIS_TYPES, analysisTypeLabel } from './analysisTypes';
+import { TISSUE_OPTIONS } from '../../lib/sampleTissue';
 
 // The package as CoGA keeps it (docs/coga-package.md): only the parts the form shows.
 interface PackageHpo {
@@ -30,6 +31,7 @@ interface PackageMember {
   clinical_status?: string | null;
   carrier_status?: string | null;
   carrier_type?: string | null;
+  tissue?: string | null;
   hpo?: PackageHpo | null;
   related_to?: string[] | null;
   // Another sample of the same person; corrected in the package's JSON (it may name a member of
@@ -61,6 +63,7 @@ interface MemberForm {
   clinical_status: string;
   carrier_status: string;
   carrier_type: string;
+  tissue: string;
   hpo_present: string;
   hpo_absent: string;
   related_to: string[];
@@ -114,6 +117,7 @@ export const toForm = (pkg: PackageDocument): CorrectionForm => ({
     clinical_status: text(member.clinical_status),
     carrier_status: text(member.carrier_status),
     carrier_type: text(member.carrier_type),
+    tissue: text(member.tissue),
     hpo_present: (member.hpo?.present ?? []).join(', '),
     hpo_absent: (member.hpo?.absent ?? []).join(', '),
     related_to: [...(member.related_to ?? [])],
@@ -136,6 +140,7 @@ const MEMBER_TEXT_FIELDS = [
   'clinical_status',
   'carrier_status',
   'carrier_type',
+  'tissue',
 ] as const;
 
 /** A member the form adds: with no field set but its sex, a relative. */
@@ -148,6 +153,7 @@ export const newMember = (sampleId: string): MemberForm => ({
   clinical_status: '',
   carrier_status: '',
   carrier_type: '',
+  tissue: '',
   hpo_present: '',
   hpo_absent: '',
   related_to: [],
@@ -346,6 +352,7 @@ const MEMBER_FIELD_ORDER = [
   'carrier_type',
   'assay',
   'assay_panel',
+  'tissue',
   'hpo',
   'related_to',
   'same_individual_as',
@@ -789,6 +796,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                 <tr>
                   <th>Sample</th>
                   <th>Sex</th>
+                  <th>Tissue</th>
                   <th>Father</th>
                   <th>Mother</th>
                   <th>Related to</th>
@@ -825,6 +833,15 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
                           value={member.sex}
                           options={['male', 'female', 'unknown']}
                           onChange={set('sex')}
+                        />
+                      </td>
+                      <td>
+                        <Select
+                          label={`Tissue of ${id}`}
+                          value={member.tissue}
+                          options={TISSUE_OPTIONS}
+                          blank="—"
+                          onChange={set('tissue')}
                         />
                       </td>
                       <td>

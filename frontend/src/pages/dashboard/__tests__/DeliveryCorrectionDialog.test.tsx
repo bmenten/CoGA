@@ -155,6 +155,25 @@ describe('changesBetween', () => {
     ]);
   });
 
+  it("sets, corrects or clears a member's tissue, and adds a member with one", () => {
+    const withTissue: PackageDocument = {
+      ...pkg,
+      members: (pkg.members ?? []).map((member) =>
+        member.sample_id === 'MOTHER' ? { ...member, tissue: 'blood' } : member
+      ),
+    };
+    const form = toForm(withTissue);
+    form.members[1].tissue = '';
+    form.members[2].tissue = 'trophectoderm';
+    form.members.push({ ...newMember('MOTHER_M'), sex: 'female', tissue: 'muscle' });
+
+    expect(changesBetween(withTissue, form)).toEqual([
+      { path: ['members', 'MOTHER', 'tissue'], value: null },
+      { path: ['members', 'EMB1', 'tissue'], value: 'trophectoderm' },
+      { path: ['members', 'MOTHER_M'], value: { sex: 'female', role: 'relative', tissue: 'muscle' } },
+    ]);
+  });
+
   it('removes HPO terms all cleared, and a list emptied', () => {
     const withIndexes: PackageDocument = {
       ...pkg,

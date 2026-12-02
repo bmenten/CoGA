@@ -1196,6 +1196,7 @@ export interface FamilyMemberBatchUpdateItem {
   sample_id: string;
   new_sample_id?: string | null;
   sex?: "male" | "female" | "und" | null;
+  tissue?: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
   role?: "proband" | "father" | "mother" | "sibling" | "embryo" | "fetus" | "relative" | null;
   clinical_status?: "unknown" | "unaffected" | "affected" | null;
   carrier_status?: "unknown" | "not_carrier" | "carrier" | null;
@@ -1246,6 +1247,7 @@ export interface FamilyMemberOut {
   role: "proband" | "father" | "mother" | "sibling" | "embryo" | "fetus" | "relative";
   affected: boolean;
   sex: "male" | "female" | "und";
+  tissue: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
   clinical_status: "unknown" | "unaffected" | "affected";
   carrier_status: "unknown" | "not_carrier" | "carrier";
   carrier_type: "obligate" | "proven" | "reported" | "inferred" | null;
@@ -1258,6 +1260,7 @@ export interface FamilyMemberOut {
 export interface FamilyMemberUpdate {
   sample_id?: string | null;
   sex?: "male" | "female" | "und" | null;
+  tissue?: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
   role?: "proband" | "father" | "mother" | "sibling" | "embryo" | "fetus" | "relative" | null;
   clinical_status?: "unknown" | "unaffected" | "affected" | null;
   carrier_status?: "unknown" | "not_carrier" | "carrier" | null;
@@ -1525,6 +1528,7 @@ export interface FamilyStructureCoupleUpdate {
 export interface FamilyStructureMemberCreate {
   sample_id: string;
   sex?: "male" | "female" | "und";
+  tissue?: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
   role?: "proband" | "father" | "mother" | "sibling" | "embryo" | "fetus" | "relative";
   clinical_status?: "unknown" | "unaffected" | "affected";
   carrier_status?: "unknown" | "not_carrier" | "carrier";
@@ -1536,6 +1540,7 @@ export interface FamilyStructureMemberUpdate {
   sample_id: string;
   new_sample_id?: string | null;
   sex?: "male" | "female" | "und" | null;
+  tissue?: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
   role?: "proband" | "father" | "mother" | "sibling" | "embryo" | "fetus" | "relative" | null;
   clinical_status?: "unknown" | "unaffected" | "affected" | null;
   carrier_status?: "unknown" | "not_carrier" | "carrier" | null;

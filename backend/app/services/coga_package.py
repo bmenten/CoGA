@@ -59,6 +59,7 @@ from .family_analysis_types import (
 from .family_identifiers import identifier_problem
 from .family_package_common import manifest_text_problem
 from .family_package_fingerprint import PACKAGE_FINGERPRINT_MAX_ENTRIES, PackageFolderTooLarge
+from .sample_tissue import Tissue
 
 PACKAGE_FILE_NAME = "coga-package.json"
 PACKAGE_SCHEMA = "coga-package/1"
@@ -220,6 +221,9 @@ class PackageMember(_Strict):
     # its capture panel.
     assay: Text | None = None
     assay_panel: Text | None = None
+    # The tissue the sample's DNA was taken from (``sample_tissue``): one person's samples of
+    # several tissues are members linked as the same individual, told apart by it.
+    tissue: Tissue | None = None
     hpo: PackageHpo | None = None
     # Members this one is related to by an unknown degree (a PGT index on the mother's side).
     related_to: list[Identifier] = Field(default_factory=list)

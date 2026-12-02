@@ -780,13 +780,13 @@ A family that holds only the package's analysis, or no package's yet, takes the 
 pedigree:
 
 - `update` adds the members the family lacks, with the links the package gives them, and changes
-  no member the family holds. A package that does (another sex, other parents), or that lacks one
+  no member the family holds (its tissue included). A package that does (another sex, other parents), or that lacks one
   of the family's members, is refused: the delivery's check says so
   (`package_members_differ_from_family`), and its approval with `update` is refused (400), as is
   the import itself. A package that only adds members warns of it (`package_adds_members`).
 - `overwrite` makes the package's members the family's pedigree: a member the family lacks is
   added (one it held before is made active again), each member it holds takes the package's sex,
-  role and statuses, one the package lacks is made inactive (its stored data stays, as for a
+  role and statuses (and its tissue, where the package names one), one the package lacks is made inactive (its stored data stays, as for a
   structure edit), and the family's links are the package's. The family's PED text is the
   package's.
 
@@ -1151,8 +1151,9 @@ file that breaks the format otherwise.
 The delivery keeps the manifest its import will read (`manifest_text`), made from the package
 file, as JSON so that every ID stays text:
 
-- The file's `members` are the pedigree: each becomes a row of `family.add_members`, and no PED is
-  read. Their carrier fields go under `family.members`, their HPO terms under `individuals`,
+- The file's `members` are the pedigree: each becomes a row of `family.add_members` (with its
+  role and tissue, which the import writes as the `role=` and `tissue=` columns of its PED row),
+  and no PED is read. Their carrier fields go under `family.members`, their HPO terms under `individuals`,
   their assay under `samples`, the couples, the relatives and the same-individual links
   (`same_individual_as`, each pair once) under `family.relationships`. A member without a `role`
   gets one from the pedigree, as a PED row does.
@@ -1340,7 +1341,7 @@ SHA-256. The import reads the latest.
 
 | Fields | Rule |
 | --- | --- |
-| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`), a member's role, clinical status, carrier fields, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
+| The laboratory's: the project, the analysis type, the pregnancy (`pregnancy_id`), a member's role, clinical status, carrier fields, tissue, HPO terms, `related_to`, `same_individual_as`, assay and panel, the family's region of interest and PGT details, each dataset's entry (in or out of the import, its options, another file the package lists) | changed freely |
 | Those the pipeline used: a member's sex and parents, and the couples | changed, but while a dataset the pipeline computed with them (`pipeline_used_pedigree`) is in the import, the delivery needs attention (`package_pedigree_changed`) and is not approved: leave those datasets out, or put the value back |
 | Every other field: the format, status and run, the assembly, the family ID, every sample ID, the files, the QC, the request, the reference, the notes and `extra` | the pipeline's: refused (400) |
 

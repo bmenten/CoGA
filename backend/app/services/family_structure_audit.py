@@ -79,6 +79,7 @@ _SNAPSHOT_MEMBERS = text(
     SELECT
         s.sample_id,
         s.sex,
+        s.tissue,
         fm.role,
         fm.clinical_status,
         fm.carrier_status,
@@ -402,6 +403,7 @@ def pedigree_state(
         state_members[sample_id] = {
             "sample_id": sample_id,
             "sex": _optional_text(row.get("sex")),
+            "tissue": _optional_text(row.get("tissue")),
             "role": _optional_text(row.get("role")),
             "clinical_status": _optional_text(row.get("clinical_status")),
             "carrier_status": _optional_text(row.get("carrier_status")),
@@ -459,6 +461,7 @@ def snapshot_pedigree_state(snapshot: Mapping[str, Any]) -> dict[str, Any]:
 _MEMBER_FIELDS: tuple[tuple[str, str], ...] = (
     ("role", "role"),
     ("sex", "sex"),
+    ("tissue", "tissue"),
     ("clinical_status", "affected status"),
     ("carrier_status", "carrier status"),
     ("carrier_type", "carrier type"),
@@ -482,14 +485,17 @@ def _shown(field_name: str, value: Any) -> str:
 
 
 def _described(member: Mapping[str, Any]) -> str:
-    """A member's role, sex and affected status, as a new member is named."""
+    """A member's role, sex and affected status, and its tissue where one is recorded, as a new
+    member is named."""
     sex = member.get("sex")
     status = member.get("clinical_status")
+    tissue = member.get("tissue")
     return ", ".join(
         [
             str(member.get("role") or "no role"),
             "sex unknown" if sex in (None, "", "und") else str(sex),
             "affected status unknown" if status in (None, "", "unknown") else str(status),
+            *([f"tissue {tissue}"] if tissue else []),
         ]
     )
 

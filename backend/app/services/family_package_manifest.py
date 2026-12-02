@@ -10,6 +10,7 @@ from ..schemas import (
 
 from .family_analysis_types import FETUS_ROLE, is_pregnancy_analysis_type
 from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue, _metadata_dict, _normalize_header_key, sample_id_issues
+from .sample_tissue import known_tissue
 
 
 _PED_SEX_CODES = {
@@ -639,7 +640,8 @@ def ped_relatives(ped: ParsedPed) -> list[dict[str, Any]]:
 
 def ped_member_entries(ped: ParsedPed) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """The members of the PED ``ped`` as a manifest names them: each row one ``family.add_members``
-    entry (its sex, its parents, its clinical status, and its role when the row gives one), and
+    entry (its sex, its parents, its clinical status, and its role and tissue when the row gives
+    them), and
     each carrier its rows mark one ``family.members`` entry (carrier status, and type). Discover
     drafts a folder's PED so, for the package a delivery proposes: the import reads no PED. A row
     with a ``related_to=`` column and no role is a relative (``ped_relatives`` names its links)."""
@@ -657,6 +659,8 @@ def ped_member_entries(ped: ParsedPed) -> tuple[list[dict[str, Any]], dict[str, 
             entry["role"] = member.role_hint
         elif ped_related_to(member):
             entry["role"] = "relative"
+        if (tissue := known_tissue(member.extra.get("tissue"))) is not None:
+            entry["tissue"] = tissue
         entries.append(entry)
         carrier_type = _ped_carrier_type(member)
         if carrier_type is not None or _ped_is_carrier(member):
@@ -672,7 +676,8 @@ def _manifest_added_ped_rows(
     """The PED rows of the members ``family.add_members`` names: the pedigree the import reads.
 
     Each member becomes one PED row, so every later step (validation, the family's members, the
-    stored pedigree) sees it as a PED's member; its role is written as a ``role=`` column. Its
+    stored pedigree) sees it as a PED's member; its role is written as a ``role=`` column and its
+    tissue (``sample_tissue``) as a ``tissue=`` column. Its
     ``father`` and ``mother``, when given, go into the row; the PED checks then see that they are
     members of the right sex. Other links go under ``family.relationships``. A member without a
     role gets one as a PED row does, from the pedigree (``_ped_members_for_import``): a parent's
@@ -748,6 +753,16 @@ def _manifest_added_ped_rows(
                 )
             )
             continue
+        tissue_value = _lookup_normalized_key(payload, "tissue")
+        if tissue_value is not None and known_tissue(tissue_value) is None:
+            errors.append(
+                _issue(
+                    "manifest_added_member_invalid",
+                    f"family.add_members gives '{sample_id}' the unsupported tissue '{tissue_value}'",
+                    sample_id=sample_id,
+                )
+            )
+            continue
         phenotype = _ADDED_MEMBER_PHENOTYPE_CODES[clinical_status]
         parents = [
             str(value).strip() if value is not None and str(value).strip() else "0"
@@ -770,7 +785,11 @@ def _manifest_added_ped_rows(
         ):
             role = FETUS_ROLE
         row = f"{family_id} {sample_id} {parents[0]} {parents[1]} {sex} {phenotype}"
-        rows.append(f"{row} role={role}" if role is not None else row)
+        if role is not None:
+            row = f"{row} role={role}"
+        if tissue_value is not None:
+            row = f"{row} tissue={tissue_value}"
+        rows.append(row)
     return rows, errors
 
 
@@ -1189,6 +1208,7 @@ def _ped_members_for_import(
                 "carrier_type": carrier_type,
                 "carrier_evidence": override.get("carrier_evidence") or {},
                 "affected": clinical_status == "affected",
+                "tissue": known_tissue(member.extra.get("tissue")),
                 "metadata": metadata,
             }
         )

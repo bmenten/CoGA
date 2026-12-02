@@ -514,6 +514,25 @@ test('draws the carrier status of either sample of a person', async () => {
   expect(mom?.querySelector('title')?.textContent).toBe('Carrier (obligate)');
 });
 
+test("names each sample's tissue in the tooltip of the person it is a sample of", async () => {
+  const { container } = render(
+    <Pedigree
+      rows={[{ fid: 'F1', iid: 'PROBAND', pid: '0', mid: '0', sex: '2', phen: '2' }, { fid: 'F1', iid: 'PROBAND_M', pid: '0', mid: '0', sex: '2', phen: '0' }]}
+      members={[
+        { sample_id: 'PROBAND', tissue: 'blood' },
+        { sample_id: 'PROBAND_M', tissue: 'muscle' },
+      ]}
+      relationships={[{ relationship_type: 'same_individual', sample_id_a: 'PROBAND', sample_id_b: 'PROBAND_M' }]}
+      qcStatusBySample={{ PROBAND_M: { status: 'warn', label: 'Low depth' } }}
+    />
+  );
+  await waitFor(() => expect(container.querySelector('[data-pedigree-node="PROBAND"]')).not.toBeNull());
+
+  expect(container.querySelector('[data-pedigree-node="PROBAND"] title')?.textContent).toBe(
+    'PROBAND: blood, PROBAND_M: muscle · Low depth'
+  );
+});
+
 const labelExtents = (container: HTMLElement) => {
   const positions = pedigreePositions(container);
   return [...container.querySelectorAll('[data-pedigree-label]')].map((label) => {

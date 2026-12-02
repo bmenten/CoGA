@@ -294,6 +294,37 @@
           "default": null,
           "title": "Assay Panel"
         },
+        "tissue": {
+          "anyOf": [
+            {
+              "enum": [
+                "blood",
+                "cord_blood",
+                "saliva",
+                "buccal_swab",
+                "hair_follicles",
+                "urine",
+                "skin_fibroblasts",
+                "muscle",
+                "liver",
+                "heart",
+                "kidney",
+                "brain",
+                "amniotic_fluid",
+                "chorionic_villi",
+                "placenta",
+                "fetal_tissue",
+                "trophectoderm"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tissue"
+        },
         "hpo": {
           "anyOf": [
             {

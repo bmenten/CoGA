@@ -186,6 +186,19 @@ async def test_only_the_members_an_update_changes_are_written_again(
     assert recorded.updated_members == written
 
 
+@pytest.mark.asyncio
+async def test_a_tissue_set_writes_the_member_and_marks_no_analysis_stale(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded = _patch(monkeypatch, data_counts=NO_DATA, members=TRIO)
+
+    await _update(
+        _RecordingSession(),
+        members=[FamilyStructureMemberUpdate(sample_id="CHILD", tissue="muscle")],
+    )
+
+    assert recorded.updated_members == ["CHILD"]
+    assert recorded.version_metadata["stale_analysis_scopes"] == []
+
+
 # --------------------------------------------------------------------------- #
 # Whether the update kept the family's imported data
 # --------------------------------------------------------------------------- #

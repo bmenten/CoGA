@@ -25,8 +25,8 @@ Which fields may change:
   (``pipeline_used_pedigree``) is in the import, the delivery needs attention
   (``package_pedigree_changed``, ``import_watcher._pedigree_change_issue``).
 - **The laboratory's**: the ``project``, the ``analysis_type``, the ``pregnancy_id``, a member's ``role``,
-  ``clinical_status``, carrier fields, ``hpo``, ``related_to``, ``same_individual_as``, ``assay``
-  and ``assay_panel``, the family's ``roi`` and ``pgt``, and each dataset's entry (in or out of the
+  ``clinical_status``, carrier fields, ``hpo``, ``related_to``, ``same_individual_as``, ``assay``,
+  ``assay_panel`` and ``tissue``, the family's ``roi`` and ``pgt``, and each dataset's entry (in or out of the
   import, its options, another file the package lists).
 
 A correction is a list of changes, or the whole package as the person edited it
@@ -89,6 +89,7 @@ LABORATORY_MEMBER_FIELDS = frozenset(
         "same_individual_as",
         "assay",
         "assay_panel",
+        "tissue",
     }
 )
 PIPELINE_MEMBER_FIELDS = frozenset({"sex", "father", "mother"})
