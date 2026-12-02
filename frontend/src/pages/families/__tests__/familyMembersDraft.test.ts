@@ -47,7 +47,7 @@ const family = (): ApiFamilyRecord =>
       { sample_id: 'EMB1', role: 'embryo', affected: false, sex: 'und', clinical_status: 'unknown', carrier_status: 'unknown' },
       { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female', clinical_status: 'unaffected', carrier_status: 'carrier', carrier_type: 'obligate', carrier_evidence: { derived_from: 'mother' } },
       { sample_id: 'FATHER1', role: 'father', affected: false, sex: 'male', clinical_status: 'unaffected', carrier_status: 'unknown' },
-      { sample_id: 'INDEX1', role: 'relative', affected: true, sex: 'female', clinical_status: 'affected', carrier_status: 'unknown' },
+      { sample_id: 'INDEX1', role: 'relative', affected: true, sex: 'female', clinical_status: 'affected', carrier_status: 'unknown', tissue: 'blood' },
     ],
     relationships: [
       link('parent_child', 'FATHER1', 'EMB1', 'father'),
@@ -86,6 +86,7 @@ describe('the family members draft', () => {
     expect(mother).toEqual({
       sample_id: 'MOTHER',
       sex: 'female',
+      tissue: null,
       role: 'mother',
       clinical_status: 'unaffected',
       carrier_status: 'carrier',
@@ -101,6 +102,24 @@ describe('the family members draft', () => {
     expect(memberChanged(draft, saved, 'MOTHER')).toBe(true);
     expect(changedMemberCount(draft, saved)).toBe(1);
     expect(structureUpdateFromDraft(draft, saved).members?.find((m) => m.sample_id === 'MOTHER')?.carrier_type).toBeNull();
+  });
+
+  it("sets, corrects and clears a member's tissue, and gives a new member one", () => {
+    const saved = draftFromFamily(family());
+    expect(findMember(saved, 'INDEX1')?.tissue).toBe('blood');
+
+    const corrected = withMemberFields(saved, 'INDEX1', { tissue: 'muscle' });
+    const cleared = withMemberFields(saved, 'INDEX1', { tissue: '' });
+    const sent = (draft: typeof saved) =>
+      structureUpdateFromDraft(draft, saved).members?.find((member) => member.sample_id === 'INDEX1')?.tissue;
+
+    expect(memberChanged(corrected, saved, 'INDEX1')).toBe(true);
+    expect(sent(corrected)).toBe('muscle');
+    expect(sent(cleared)).toBeNull();
+    expect(sent(saved)).toBe('blood');
+
+    const added = withNewMember(saved, { ...defaultNewMember, sample_id: 'INDEX1_M', tissue: 'muscle' }, NO_NEW_MEMBER_RELATIONS);
+    expect(structureUpdateFromDraft(added, saved).add_members?.[0]?.tissue).toBe('muscle');
   });
 
   it('counts a change undone as none', () => {
@@ -170,7 +189,7 @@ describe('the family members draft', () => {
     const update = structureUpdateFromDraft(draft, saved);
 
     expect(update.add_members).toEqual([
-      { sample_id: 'EMB2', sex: 'und', role: 'embryo', clinical_status: 'unknown', carrier_status: 'not_carrier', carrier_type: null },
+      { sample_id: 'EMB2', sex: 'und', tissue: null, role: 'embryo', clinical_status: 'unknown', carrier_status: 'not_carrier', carrier_type: null },
     ]);
     expect(update.relationships?.parent_child).toEqual(
       expect.arrayContaining([

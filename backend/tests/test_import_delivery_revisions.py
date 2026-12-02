@@ -74,6 +74,7 @@ def _changes(*items: tuple[list[str], Any]) -> list[ImportDeliveryChange]:
         (["members", "EMB1", "hpo"], "laboratory"),
         (["members", "EMB1", "related_to"], "laboratory"),
         (["members", "EMB1", "assay_panel"], "laboratory"),
+        (["members", "EMB1", "tissue"], "laboratory"),
         (["members", "EMB1", "sex"], "pipeline_used"),
         (["members", "EMB1", "father"], "pipeline_used"),
         (["couples"], "pipeline_used"),

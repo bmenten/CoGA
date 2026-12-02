@@ -147,7 +147,10 @@ export const withMemberFields = (
   draft: FamilyMembersDraft,
   sampleId: string,
   updates: Partial<
-    Pick<StructureMemberDraft, 'new_sample_id' | 'sex' | 'role' | 'clinical_status' | 'carrier_status' | 'carrier_type'>
+    Pick<
+      StructureMemberDraft,
+      'new_sample_id' | 'sex' | 'tissue' | 'role' | 'clinical_status' | 'carrier_status' | 'carrier_type'
+    >
   >,
 ): FamilyMembersDraft => ({
   ...draft,
@@ -307,6 +310,7 @@ export const withNewMember = (
 
 const memberFields = (member: StructureMemberDraft) => [
   member.sex,
+  member.tissue,
   member.role,
   member.clinical_status,
   member.carrier_status,
@@ -438,6 +442,7 @@ export const structureUpdateFromDraft = (
       .map((member) => ({
         sample_id: member.sample_id,
         sex: member.sex,
+        tissue: member.tissue || null,
         role: member.role,
         clinical_status: member.clinical_status,
         carrier_status: member.carrier_status,
@@ -449,6 +454,7 @@ export const structureUpdateFromDraft = (
         sample_id: member.sample_id,
         ...(isRenamed(member) ? { new_sample_id: member.new_sample_id.trim() } : {}),
         sex: member.sex,
+        tissue: member.tissue || null,
         role: member.role,
         clinical_status: member.clinical_status,
         carrier_status: member.carrier_status,

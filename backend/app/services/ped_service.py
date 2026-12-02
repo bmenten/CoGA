@@ -830,11 +830,12 @@ async def _create_family(
         sample_result = await session.execute(
             text(
                 """
-                INSERT INTO samples (sample_id, family_id, sex, metadata)
+                INSERT INTO samples (sample_id, family_id, sex, tissue, metadata)
                 VALUES (
                     :sample_id,
                     CAST(:family_uuid AS uuid),
                     :sex,
+                    :tissue,
                     CAST(:metadata_json AS jsonb)
                 )
                 RETURNING id::text AS sample_uuid, sample_id
@@ -844,6 +845,7 @@ async def _create_family(
                 "sample_id": member["sample_id"],
                 "family_uuid": family_row["family_uuid"],
                 "sex": member["sex"],
+                "tissue": member.get("tissue"),
                 "metadata_json": json.dumps(member.get("metadata") or {}),
             },
         )

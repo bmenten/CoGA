@@ -71,11 +71,13 @@ CREATE TABLE IF NOT EXISTS samples (
     sample_id text NOT NULL,
     family_id uuid NOT NULL,
     sex text NOT NULL,
+    tissue text,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
     CONSTRAINT samples_pkey PRIMARY KEY (id),
     CONSTRAINT samples_sample_id_key UNIQUE (sample_id),
     CONSTRAINT samples_sex_check CHECK ((sex = ANY (ARRAY['male'::text, 'female'::text, 'und'::text]))),
+    CONSTRAINT samples_tissue_check CHECK ((tissue = ANY (ARRAY['blood'::text, 'cord_blood'::text, 'saliva'::text, 'buccal_swab'::text, 'hair_follicles'::text, 'urine'::text, 'skin_fibroblasts'::text, 'muscle'::text, 'liver'::text, 'heart'::text, 'kidney'::text, 'brain'::text, 'amniotic_fluid'::text, 'chorionic_villi'::text, 'placenta'::text, 'fetal_tissue'::text, 'trophectoderm'::text]))),
     CONSTRAINT samples_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 );
 

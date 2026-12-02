@@ -25,6 +25,7 @@ export const defaultNewMember: StructureMemberDraft = {
   sample_id: '',
   new_sample_id: '',
   sex: 'und',
+  tissue: '',
   role: 'relative',
   clinical_status: 'unknown',
   carrier_status: 'unknown',

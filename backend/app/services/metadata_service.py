@@ -132,6 +132,7 @@ def _family_member_out_from_row(row: dict[str, Any]) -> FamilyMemberOut:
         role=row["role"],
         affected=clinical_status == "affected",
         sex=row["sex"],
+        tissue=row.get("tissue"),
         clinical_status=clinical_status,  # type: ignore[arg-type]
         carrier_status=_carrier_status_from_row(row),  # type: ignore[arg-type]
         carrier_type=row.get("carrier_type"),
@@ -1479,6 +1480,7 @@ async def _fetch_family_sample_rows(
             s.id::text AS sample_uuid,
             s.sample_id,
             s.sex,
+            s.tissue,
             fm.role,
             fm.affected,
             fm.clinical_status,

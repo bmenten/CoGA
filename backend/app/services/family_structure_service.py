@@ -122,6 +122,7 @@ async def _fetch_family_member_rows(
                 s.id::text AS sample_uuid,
                 s.sample_id,
                 s.sex,
+                s.tissue,
                 fm.role,
                 fm.clinical_status,
                 fm.carrier_status,
@@ -366,6 +367,7 @@ def _member_payload(
         "sample_uuid": None,
         "sample_id": sample_id,
         "sex": member.sex,
+        "tissue": member.tissue,
         "role": member.role,
         "clinical_status": member.clinical_status,
         "carrier_status": carrier_status,
@@ -387,6 +389,11 @@ def _apply_member_update(
             raise HTTPException(status_code=400, detail="Invalid sex value")
         structure_changed = structure_changed or target.get("sex") != update_fields["sex"]
         target["sex"] = update_fields["sex"]
+    # A tissue given, even as None (none recorded), is set: an update that leaves it out keeps it.
+    # The update's model (``FamilyStructureMemberUpdate``) admits only a tissue of the list. It
+    # changes the member, not its pedigree or statuses: no analysis reads it.
+    if "tissue" in update_fields:
+        target["tissue"] = update_fields["tissue"]
     if "role" in update_fields and update_fields["role"] is not None:
         if update_fields["role"] not in MEMBER_ROLES:
             raise HTTPException(status_code=400, detail="Invalid family member role")
@@ -982,11 +989,12 @@ async def _insert_new_member(
     sample_result = await session.execute(
         text(
             """
-            INSERT INTO samples (sample_id, family_id, sex, metadata)
+            INSERT INTO samples (sample_id, family_id, sex, tissue, metadata)
             VALUES (
                 :sample_id,
                 CAST(:family_uuid AS uuid),
                 :sex,
+                :tissue,
                 '{}'::jsonb
             )
             RETURNING id::text AS sample_uuid
@@ -996,6 +1004,7 @@ async def _insert_new_member(
             "sample_id": member["sample_id"],
             "family_uuid": family_uuid,
             "sex": member["sex"],
+            "tissue": member.get("tissue"),
         },
     )
     member["sample_uuid"] = str(sample_result.scalar_one())
@@ -1063,13 +1072,15 @@ async def _update_member_row(
         text(
             """
             UPDATE samples
-            SET sex = :sex
+            SET sex = :sex,
+                tissue = :tissue
             WHERE id = CAST(:sample_uuid AS uuid)
             """
         ),
         {
             "sample_uuid": member["sample_uuid"],
             "sex": member["sex"],
+            "tissue": member.get("tissue"),
         },
     )
     await session.execute(
@@ -1349,10 +1360,11 @@ async def _update_family_structure(
         if target is None:
             raise HTTPException(status_code=404, detail=f"Family member '{visible(sample_id)}' not found")
         was_active = bool(target.get("active"))
+        held = dict(target)
         changed_status, changed_structure = _apply_member_update(target, update_fields)
         status_changed = status_changed or changed_status
         structure_changed = structure_changed or changed_structure
-        if changed_status or changed_structure:
+        if target != held:
             dirty_member_keys.add(key)
         if was_active and not target.get("active"):
             removed_sample_ids.append(str(target["sample_id"]))
@@ -1606,8 +1618,11 @@ def _json_metadata(value: Any) -> Mapping[str, Any]:
 
 def _package_member_fields(member: Mapping[str, Any]) -> dict[str, Any]:
     """A package member (``family_package_manifest._ped_members_for_import``) as a structure
-    update names its fields."""
+    update names its fields. Its tissue only when the package names one: a package that names
+    none leaves a member's recorded tissue as it is."""
+    tissue = member.get("tissue")
     return {
+        **({"tissue": tissue} if tissue is not None else {}),
         "sample_id": str(member["sample_id"]),
         "sex": member.get("sex") if member.get("sex") in SEX_VALUES else "und",
         "role": member.get("role") if member.get("role") in MEMBER_ROLES else "relative",
@@ -1644,7 +1659,8 @@ async def take_package_pedigree(
       the family holds agree with the package's (``family_member_differences``).
     - ``replace=True`` (an overwrite) of a family that holds only this analysis: the package's
       members and links become the family's: a member the family lacks is added (one it holds
-      inactive is made active again), one it holds takes the package's sex, role and statuses, one
+      inactive is made active again), one it holds takes the package's sex, role and statuses (and
+      its tissue, where the package names one), one
       the package lacks is made inactive (its data stays, as a structure edit leaves it), and the
       links are the package's.
 
@@ -1652,7 +1668,7 @@ async def take_package_pedigree(
     pregnancy, each with its own package; ``family_package_registration.other_analyses_of``), whose
     members keep every value the family knows (the owner's decision of 2026-11-20). Then, in either
     mode, a member the family holds keeps its sex, role, statuses and links: the package fills a sex
-    the family does not know and adds the links the family lacks, but none that gives a child a
+    or a tissue the family does not know and adds the links the family lacks, but none that gives a child a
     second father or mother (``family_member_differences`` refused a package that names another one
     before the import marked the family); the statuses are the registration's to fill
     (``_register_package_samples``). ``kept``: the members the import keeps though the package does
@@ -1728,6 +1744,17 @@ async def take_package_pedigree(
     )
 
 
+def _unknown_values_filled(held: Mapping[str, Any], package: Mapping[str, Any]) -> dict[str, Any]:
+    """The sex and the tissue a package gives a member that the family holds without one: what a
+    merge fills (``_merge_package_pedigree``), each value the family knows kept."""
+    filled: dict[str, Any] = {}
+    if held.get("sex") not in ("male", "female") and package.get("sex") in ("male", "female"):
+        filled["sex"] = package["sex"]
+    if held.get("tissue") is None and package.get("tissue") is not None:
+        filled["tissue"] = package["tissue"]
+    return filled
+
+
 async def _merge_package_pedigree(
     session: AsyncSession,
     *,
@@ -1756,9 +1783,9 @@ async def _merge_package_pedigree(
     )
     removed_keys = {_sample_key(sample_id) for sample_id in removed}
     updates = [
-        FamilyStructureMemberUpdate(sample_id=str(fields["sample_id"]), sex=fields["sex"])
+        FamilyStructureMemberUpdate(sample_id=str(fields["sample_id"]), **filled)
         for key, fields in package.items()
-        if key in active and held[key].get("sex") not in ("male", "female") and fields.get("sex") in ("male", "female")
+        if key in active and (filled := _unknown_values_filled(held[key], fields))
     ]
 
     def ends(link: Mapping[str, Any]) -> set[str]:

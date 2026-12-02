@@ -130,6 +130,7 @@ def test_the_audited_pedigree_holds_each_member_with_its_parents_and_the_active_
     assert state["members"]["P1"] == {
         "sample_id": "P1",
         "sex": "und",
+        "tissue": None,
         "role": "proband",
         "clinical_status": "unknown",
         "carrier_status": "unknown",
@@ -161,6 +162,22 @@ def test_a_status_change_names_the_member_and_its_old_and_new_value() -> None:
     assert phrases == ["P1: affected status unknown → affected"]
     assert was == {"members": {"P1": before["members"]["P1"]}}
     assert now == {"members": {"P1": after["members"]["P1"]}}
+
+
+def test_a_tissue_set_or_corrected_names_the_member_and_a_new_member_its_tissue() -> None:
+    before = audit.pedigree_state(*_trio())
+    members, relationships = _trio()
+    members[2] = {**members[2], "tissue": "blood"}
+    members.append(_member("P1M", "relative", "und", "unknown", tissue="muscle"))
+    after = audit.pedigree_state(members, relationships)
+
+    phrases, was, now = audit.diff_pedigree(before, after)
+
+    assert phrases == [
+        "P1: tissue none → blood",
+        "P1M added (relative, sex unknown, affected status unknown, tissue muscle)",
+    ]
+    assert (was["members"]["P1"]["tissue"], now["members"]["P1"]["tissue"]) == (None, "blood")
 
 
 def test_a_member_added_deleted_or_made_inactive_is_named() -> None:

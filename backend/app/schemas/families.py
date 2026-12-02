@@ -18,6 +18,7 @@ from .hpo import (
 from .qc import (
     SampleSequencingQcEvaluationOut,
 )
+from ..services.sample_tissue import Tissue
 
 
 class FamilyMemberOut(BaseModel):
@@ -27,6 +28,8 @@ class FamilyMemberOut(BaseModel):
     role: Literal["proband", "father", "mother", "sibling", "embryo", "fetus", "relative"]
     affected: bool
     sex: Literal["male", "female", "und"] = "und"
+    # The tissue the sample's DNA was taken from, when one is recorded.
+    tissue: Optional[Tissue] = None
     clinical_status: Literal["unknown", "unaffected", "affected"] = "unknown"
     carrier_status: Literal["unknown", "not_carrier", "carrier"] = "unknown"
     carrier_type: Optional[Literal["obligate", "proven", "reported", "inferred"]] = None
@@ -211,6 +214,7 @@ class FamilyStatusUpdate(BaseModel):
 class FamilyStructureMemberCreate(BaseModel):
     sample_id: str = Field(min_length=1)
     sex: Literal["male", "female", "und"] = "und"
+    tissue: Optional[Tissue] = None
     role: Literal["proband", "father", "mother", "sibling", "embryo", "fetus", "relative"] = "relative"
     clinical_status: Literal["unknown", "unaffected", "affected"] = "unknown"
     carrier_status: Literal["unknown", "not_carrier", "carrier"] = "unknown"
@@ -224,6 +228,8 @@ class FamilyStructureMemberUpdate(BaseModel):
     # names the member by its stored ID, `sample_id`.
     new_sample_id: Optional[str] = None
     sex: Optional[Literal["male", "female", "und"]] = None
+    # Given, even as null, the member's tissue is set to it (null: none recorded); left out, kept.
+    tissue: Optional[Tissue] = None
     role: Optional[Literal["proband", "father", "mother", "sibling", "embryo", "fetus", "relative"]] = None
     clinical_status: Optional[Literal["unknown", "unaffected", "affected"]] = None
     carrier_status: Optional[Literal["unknown", "not_carrier", "carrier"]] = None
@@ -316,6 +322,8 @@ class FamilyMemberDetailOut(BaseModel):
 class FamilyMemberUpdate(BaseModel):
     sample_id: Optional[str] = None
     sex: Optional[Literal["male", "female", "und"]] = None
+    # Given, even as null, the member's tissue is set to it (null: none recorded); left out, kept.
+    tissue: Optional[Tissue] = None
     role: Optional[Literal["proband", "father", "mother", "sibling", "embryo", "fetus", "relative"]] = None
     # Phenotype and carrier status are independent axes and are stored
     # separately (clinical_status = phenotype, carrier_status = genotype).
@@ -332,6 +340,8 @@ class FamilyMemberBatchUpdateItem(BaseModel):
     sample_id: str = Field(min_length=1)
     new_sample_id: Optional[str] = None
     sex: Optional[Literal["male", "female", "und"]] = None
+    # Given, even as null, the member's tissue is set to it (null: none recorded); left out, kept.
+    tissue: Optional[Tissue] = None
     role: Optional[Literal["proband", "father", "mother", "sibling", "embryo", "fetus", "relative"]] = None
     clinical_status: Optional[Literal["unknown", "unaffected", "affected"]] = None
     carrier_status: Optional[Literal["unknown", "not_carrier", "carrier"]] = None
