@@ -802,6 +802,8 @@ whether a structure update kept the imported data; see
   the profile the family names (`families.metadata->>'qc_profile'`); else from the `is_default`
   profile. So a warning-only cut-off in the analysis's profile keeps the default's error bound.
   The analyses with a profile of their own are in `ANALYSIS_QC_PROFILES`: `long_read_wgs`,
+  `long_read_adaptive_sampling` (judged on its depth over its targets, `depth.target_mean_depth`,
+  and records no genome-wide depth: [data-import.md](data-import.md#4-package-layout-and-manifest)),
   `short_read_wgs`, `pgt`, and the NIPTs (`monogenic_nipt` → `nipt_monogenic`,
   `conventional_nipt` → `nipt_conventional`). An analysis without one, such as that of a package
   that names none (`unspecified`), is judged by the family's profile and the default. A verdict
@@ -812,9 +814,9 @@ whether a structure update kept the imported data; see
   record lists the mitochondrial callsets (`mitochondrial_analysis._mtdna_analysis`), or, when no
   record or more than one does, by the family's profile and the default.
 - A partial unique index allows only one default profile.
-- The seeded profiles (`default`, `long_read_wgs`, `short_read_wgs`, `short_read_panel`,
-  `nipt_monogenic`, `nipt_conventional`, `pgt`) are empty, because the laboratory agrees the
-  cut-offs. The conventional NIPT's result rule reads the bounds `cnipt.*` from
+- The seeded profiles (`default`, `long_read_wgs`, `long_read_adaptive_sampling`, `short_read_wgs`,
+  `short_read_panel`, `nipt_monogenic`, `nipt_conventional`, `pgt`) are empty, because the
+  laboratory agrees the cut-offs. The conventional NIPT's result rule reads the bounds `cnipt.*` from
   `nipt_conventional` and applies a provisional value of its own, marked so in the result, to a
   bound QA has not set ([conventional-nipt.md](conventional-nipt.md#the-result)). The monogenic
   NIPT's QC gate reads `mnipt.expected_fetal_reads` from `nipt_monogenic` the same way, with a

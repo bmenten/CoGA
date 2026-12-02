@@ -103,15 +103,28 @@ QC_METRICS: tuple[QcMetric, ...] = (
         "Mean depth",
         "x",
         "lower_is_worse",
-        "Genome-wide mean coverage (mosdepth, or the PGT pipeline's mean-coverage step). "
-        "The first number an interpreter reads.",
+        "Genome-wide mean coverage of a whole-genome run (mosdepth, or the PGT pipeline's "
+        "mean-coverage step). The first number an interpreter reads.",
+    ),
+    # A targeted run's depth (family_analysis_types.TARGETED_ANALYSIS_TYPES), in its own metric:
+    # a whole-genome cut-off on depth.mean_depth never judges it, and its genome-wide depth,
+    # meaningless for it, is not read.
+    _metric(
+        "depth.target_mean_depth",
+        "On-target mean depth",
+        "x",
+        "lower_is_worse",
+        "Mean coverage over the nuclear targets of a targeted run (long-read adaptive "
+        "sampling): mosdepth's region rows over the target BED, chrM left out (its own "
+        "metric, chrM mean depth).",
     ),
     _metric(
         "depth.mito_mean_depth",
         "chrM mean depth",
         "x",
         "lower_is_worse",
-        "Mitochondrial coverage; drives whether heteroplasmy is callable.",
+        "Mitochondrial coverage (over chrM's target in a targeted run); drives whether "
+        "heteroplasmy is callable.",
     ),
     _metric(
         "reads.read_length_n50",
@@ -853,6 +866,7 @@ async def resolve_profile_thresholds(session: AsyncSession, profile_key: str) ->
 # profile and the default.
 ANALYSIS_QC_PROFILES: dict[str, str] = {
     "long_read_wgs": "long_read_wgs",
+    "long_read_adaptive_sampling": "long_read_adaptive_sampling",
     "short_read_wgs": "short_read_wgs",
     "monogenic_nipt": "nipt_monogenic",
     "conventional_nipt": "nipt_conventional",

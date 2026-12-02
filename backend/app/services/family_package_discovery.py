@@ -521,10 +521,15 @@ NAMING_SCHEMES: dict[str, dict[str, Any]] = {
                 # The first that exists is the one to link: the pipeline's own report of the
                 # sample (nf-cmgg/lrsvar writes <sample>_<family>_qc_report.html, which
                 # summarises its NanoPlot and mosdepth), then MultiQC's, then NanoPlot's.
+                # A targeted run (LR-AS, adaptive sampling) writes its NanoPlot and mosdepth
+                # over the targets to the *_ontarget folders. They come first: their depth is
+                # the one read for a targeted analysis (TARGETED_ANALYSIS_TYPES), and a
+                # whole-genome run has none.
                 "report": [
                     "qc/report/{sample_id}/{sample_id}_{family_id}_qc_report.html",
                     "qc/multiqc/{sample_id}/multiqc_report.html",
                     "qc/multiqc/multiqc_report.html",
+                    "qc/nanoplot_ontarget/{sample_id}/{sample_id}NanoPlot-report.html",
                     "qc/nanoplot/{sample_id}/{sample_id}NanoPlot-report.html",
                     "qc/nanoplot/{sample_id}/NanoPlot-report.html",
                     "qc/{sample_id}/*report*.html",
@@ -532,18 +537,22 @@ NAMING_SCHEMES: dict[str, dict[str, Any]] = {
                     "qualimap/{sample_id}/qualimapReport.html",
                 ],
                 "read_stats": [
+                    "qc/nanoplot_ontarget/{sample_id}/{sample_id}NanoStats.txt",
                     "qc/nanoplot/{sample_id}/{sample_id}NanoStats.txt",
                     "qc/nanoplot/{sample_id}/NanoStats.txt",
                 ],
                 "depth_summary": [
+                    "qc/depth_ontarget/{sample_id}/{sample_id}.mosdepth.summary.txt",
                     "qc/depth/{sample_id}/{sample_id}.mosdepth.summary.txt",
                     "qc/mosdepth/{sample_id}/{sample_id}.mosdepth.summary.txt",
                 ],
                 "depth_regions": [
+                    "qc/depth_ontarget/{sample_id}/{sample_id}.regions.bed.gz",
                     "qc/depth/{sample_id}/{sample_id}.regions.bed.gz",
                     "qc/mosdepth/{sample_id}/{sample_id}.regions.bed.gz",
                 ],
                 "depth_global_dist": [
+                    "qc/depth_ontarget/{sample_id}/{sample_id}.mosdepth.global.dist.txt",
                     "qc/depth/{sample_id}/{sample_id}.mosdepth.global.dist.txt",
                     "qc/mosdepth/{sample_id}/{sample_id}.mosdepth.global.dist.txt",
                 ],
