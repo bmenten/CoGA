@@ -36,7 +36,7 @@ from backend.app.services.variant_prioritization import (
     MODE_DOMINANT_INCOMPLETE_PENETRANCE,
     MODE_X_LINKED,
 )
-from backend.tests._segregation_flags import flag, members_of
+from backend.tests._segregation_flags import flag, members_of, one_sample_people
 
 X_NON_PAR = 31_500_000
 X_PAR1 = 1_000_000
@@ -227,13 +227,12 @@ def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:
     # segregation flags): the hemizygous son's call reads as one copy there, on chrX outside
     # the PARs.
     record = _record("chrX", X_NON_PAR, _call("SON", "1"), _call("MOTHER", "0/0"), _call("FATHER", "0"))
-    (flagged,) = flag([record], affected=["SON"], unaffected=["MOTHER", "FATHER"], sexes=SEXES)
+    (flagged,) = flag([record], affected=[("SON",)], unaffected=[("MOTHER",), ("FATHER",)], sexes=SEXES)
     assert flagged.segregation is not None and flagged.segregation.de_novo_dominant
     items = _inheritance_result_items(
         inheritance="de_novo_dominant",
         records=[flagged],
-        affected_samples=["SON"],
-        unaffected_samples=["MOTHER", "FATHER"],
+        people=one_sample_people(["SON"], ["MOTHER", "FATHER"]),
     )
     assert [(kind, payload.variant_id) for kind, payload in items] == [("variant", record.variant_id)]
     # A record read without its flags is refused, never taken for one that fits no mode.
@@ -241,8 +240,7 @@ def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:
         _inheritance_result_items(
             inheritance="de_novo_dominant",
             records=[record],
-            affected_samples=["SON"],
-            unaffected_samples=["MOTHER", "FATHER"],
+            people=one_sample_people(["SON"], ["MOTHER", "FATHER"]),
         )
 
 
@@ -253,15 +251,14 @@ def test_incomplete_penetrance_keeps_a_variant_an_unaffected_parent_passed_on() 
     de_novo = _record("chr2", 3_000, _call("SON", "0/1"), _call("MOTHER", "0/0"), _call("FATHER", "0/0"))
     mother_only = _record("chr2", 4_000, _call("SON", "0/0"), _call("MOTHER", "0/1"), _call("FATHER", "0/0"))
     records = flag(
-        [from_mother, de_novo, mother_only], affected=["SON"], unaffected=["MOTHER", "FATHER"], sexes=SEXES
+        [from_mother, de_novo, mother_only], affected=[("SON",)], unaffected=[("MOTHER",), ("FATHER",)], sexes=SEXES
     )
 
     def kept(inheritance: str) -> list[str]:
         items = _inheritance_result_items(
             inheritance=inheritance,
             records=records,
-            affected_samples=["SON"],
-            unaffected_samples=["MOTHER", "FATHER"],
+            people=one_sample_people(["SON"], ["MOTHER", "FATHER"]),
         )
         return [payload.variant_id for _kind, payload in items]
 
@@ -269,8 +266,11 @@ def test_incomplete_penetrance_keeps_a_variant_an_unaffected_parent_passed_on() 
     assert kept("dominant_incomplete_penetrance") == [from_mother.variant_id, de_novo.variant_id]
 
 
-def _sql_context(sex: str, assembly: str | None = "GRCh38") -> types.SimpleNamespace:
-    return types.SimpleNamespace(
+def _sql_context(sex: str, assembly: str | None = "GRCh38") -> FamilyMetadataContext:
+    return FamilyMetadataContext(
+        family_uuid="family-uuid",
+        family_id="FAM1",
+        project_ids=[],
         affected_sample_names=["PROBAND"],
         sample_rows=[
             {"sample_id": "PROBAND", "clinical_status": "affected", "sex": sex},
@@ -278,7 +278,9 @@ def _sql_context(sex: str, assembly: str | None = "GRCh38") -> types.SimpleNames
         ],
         relationship_rows=[],
         sample_name_to_uuid={"PROBAND": "u-proband", "MOTHER": "u-mother"},
+        sample_uuid_to_name={"u-proband": "PROBAND", "u-mother": "MOTHER"},
         scope=WHOLE_FAMILY_SCOPE,
+        assembly_id=None,
         assembly_name=assembly,
     )
 

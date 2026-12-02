@@ -373,6 +373,7 @@ const GlobalSmallVariantExplorerPage = () => {
           draftFilters={search.draftFilters}
           handleApply={search.handleApply}
           handleGtToggle={search.handleGtToggle}
+          handlePersonScopeChange={search.handlePersonScopeChange}
           handleReset={search.handleReset}
           handleSampleFieldChange={search.handleSampleFieldChange}
           members={search.members}

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import uuid_list_bindparam, uuid_values
 from .haplotype_phase_correction import FAMILY_METADATA_KEY as PHASE_CORRECTIONS_KEY, corrections_from_metadata
 from .analysis_scope import WHOLE_FAMILY_SCOPE, AnalysisScope, analysis_scope
+from .family_people import FamilyPeople, family_people
 from .metadata_service import get_accessible_family_mapping, get_accessible_sample_mapping
 from .access_control import CurrentUser, visible_metadata_project_ids
 
@@ -34,6 +35,17 @@ class FamilyMetadataContext:
     scope: AnalysisScope = WHOLE_FAMILY_SCOPE
     # The family's ``families.metadata``: its analyses and their package records.
     family_metadata: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def people(self) -> FamilyPeople:
+        """The people the variant search reads of the analysis ``scope`` names: its members, joined
+        by their same-individual links (``family_people``)."""
+        return family_people(
+            self.sample_rows,
+            self.relationship_rows,
+            affected=self.affected_sample_names,
+            left_out=self.scope.left_out_members,
+        )
 
 
 @dataclass(slots=True)

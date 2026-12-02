@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ChangeEvent, SyntheticEvent } from 'react';
 import {
   ALL_GT_GROUPS,
@@ -19,8 +19,10 @@ import {
   type SmallVariantSearchState,
   type SmallVariantTagDefinition,
 } from './smallVariantSearch';
+import { filterPeople, placePersonRequirements } from './smallVariantPeople';
 import {
   DEFAULT_OPEN_SECTIONS,
+  EVERY_GT_GROUP,
   GT_GROUP_OPTIONS,
   type FilterSectionForm,
   type GtGroupId,
@@ -51,6 +53,7 @@ type SmallVariantFilterFormProps = Pick<
   | 'draftFilters'
   | 'handleApply'
   | 'handleGtToggle'
+  | 'handlePersonScopeChange'
   | 'handleReset'
   | 'handleSampleFieldChange'
   | 'members'
@@ -166,7 +169,7 @@ const draftKey = (
   return Array.from(params.entries())
     .map(([key, value]) => {
       if (key !== 'sample_filter') return `${key}=${value}`;
-      // sample:gt|gt…:qual:dp:af:ad_alt — the genotypes in the order they were ticked.
+      // sample:gt|gt…:qual:dp:af:ad_alt[:person] — the genotypes in the order they were ticked.
       const [sample, gt = '', ...thresholds] = value.split(':');
       return `${key}=${[sample, gt.split('|').sort().join('|'), ...thresholds].join(':')}`;
     })
@@ -190,6 +193,7 @@ const SmallVariantFilterForm = ({
   draftFilters,
   handleApply,
   handleGtToggle,
+  handlePersonScopeChange,
   handleReset,
   handleSampleFieldChange,
   members,
@@ -248,6 +252,7 @@ const SmallVariantFilterForm = ({
     loadedPreset.baseline !== null &&
     loadedPreset.baseline !== currentDraftKey;
   const carrierScreeningCouple = resolveCarrierScreeningCoupleMembers(members, relationships);
+  const people = useMemo(() => filterPeople(members, relationships), [members, relationships]);
   const availableBuiltInPresets = builtInPresets.filter(
     (preset) => preset.value !== 'expanded_carrier_screening' || carrierScreeningCouple,
   );
@@ -420,11 +425,14 @@ const SmallVariantFilterForm = ({
     });
   };
 
+  // A quick choice's genotypes, placed as the presets place them (smallVariantPeople.ts): an
+  // affected person's samples other than its stand-in keep every genotype.
   const updateInheritanceGenotypes = (
     strategy: (member: FamilyMember) => ReadonlySet<GtGroupId>,
   ) => {
-    members.forEach((member) => {
-      setSampleGtGroups(member.sample_id, strategy(member));
+    placePersonRequirements(people, strategy).forEach(({ sample, value, person }) => {
+      setSampleGtGroups(sample, value ?? EVERY_GT_GROUP);
+      handlePersonScopeChange(sample, person);
     });
   };
 
@@ -441,6 +449,7 @@ const SmallVariantFilterForm = ({
     draftLocationProblems,
     handleDraftFieldChange,
     handleGtToggle,
+    handlePersonScopeChange,
     handleSampleFieldChange,
     handleSectionToggle,
     members,
@@ -450,6 +459,7 @@ const SmallVariantFilterForm = ({
     offers,
     openSections,
     panels,
+    people,
     sampleDraftFilters,
     selectedHeldTagOptions,
     setDraftFilterValue,

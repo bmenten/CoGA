@@ -139,6 +139,7 @@ const FamilySmallVariantsPage: React.FC = () => {
     goToPage,
     handleApply,
     handleGtToggle,
+    handlePersonScopeChange,
     handleReset,
     handleSampleFieldChange,
     members,
@@ -507,6 +508,7 @@ const FamilySmallVariantsPage: React.FC = () => {
           handleApply={handleApply}
           draftLocationProblems={draftLocationProblems}
           handleGtToggle={handleGtToggle}
+          handlePersonScopeChange={handlePersonScopeChange}
           handleReset={handleReset}
           handleSampleFieldChange={handleSampleFieldChange}
           members={members}

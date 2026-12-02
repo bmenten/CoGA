@@ -21,6 +21,7 @@ import {
   type SmallVariantSampleFilter,
   type SmallVariantSearchState,
 } from './smallVariantSearch';
+import { personOf, samePersonNote, type FilterPerson } from './smallVariantPeople';
 import { GENOTYPE_GROUP_HINTS } from '../../lib/genotypes';
 import { countNonEmpty } from './variantFilterFormUtils';
 import RankByField from './RankByField';
@@ -610,6 +611,7 @@ export interface FilterSectionForm
     | 'members'
     | 'sampleDraftFilters'
     | 'handleGtToggle'
+    | 'handlePersonScopeChange'
     | 'handleSampleFieldChange'
     | 'setDraftFilterValue'
     | 'toggleDraftFilterListValue'
@@ -634,6 +636,8 @@ export interface FilterSectionForm
   ) => void;
   toggleSingleValueCheckbox: (key: keyof SmallFilterState, optionValue: string) => void;
   updateInheritanceGenotypes: (strategy: (member: FamilyMember) => ReadonlySet<GtGroupId>) => void;
+  /** The family's people: its members joined by their same-individual links. */
+  people: FilterPerson[];
   /** The members whose genotypes are narrowed (some, not all, genotype groups ticked). */
   activeGenotypeMemberCount: number;
   /** The members with a call-quality minimum set. */
@@ -838,7 +842,7 @@ export const SvSecondHitFilterSection = ({ form }: { form: FilterSectionForm }) 
   );
 };
 
-const EVERY_GT_GROUP: ReadonlySet<GtGroupId> = new Set(['hom-group', 'het-group', 'ref-group']);
+export const EVERY_GT_GROUP: ReadonlySet<GtGroupId> = new Set(['hom-group', 'het-group', 'ref-group']);
 
 /**
  * The Inheritance row's quick choices, in the order its menu lists them. Each sets its mode (All
@@ -907,16 +911,19 @@ export const InheritanceFilterSection = ({ form }: { form: FilterSectionForm }) 
     draftFilters,
     handleDraftFieldChange,
     handleGtToggle,
+    handlePersonScopeChange,
     handleSectionToggle,
     members,
     membersWithoutCallsNote,
     openSections,
+    people,
     sampleDraftFilters,
     setDraftFilterValue,
     summarizeSection,
     toggleSingleValueCheckbox,
     updateInheritanceGenotypes,
   } = form;
+  const peopleNote = samePersonNote(people);
   const inheritanceFilterCount = SECTION_FILTER_COUNTS.inheritance(form);
 
   const applyInheritanceQuickFilter = (value: string) => {
@@ -963,6 +970,11 @@ export const InheritanceFilterSection = ({ form }: { form: FilterSectionForm }) 
             {membersWithoutCallsNote}
           </p>
         ) : null}
+        {peopleNote ? (
+          <p className="status-note" role="note">
+            {peopleNote}
+          </p>
+        ) : null}
         {carrierScreeningCouple ? (
           <label className="analysis-checkbox">
             <input
@@ -994,6 +1006,9 @@ export const InheritanceFilterSection = ({ form }: { form: FilterSectionForm }) 
             const filter = sampleDraftFilters[sample];
             const sexSymbol =
               member.sex === 'male' ? '♂' : member.sex === 'female' ? '♀' : '⚧';
+            // A sample reads as its person: a second tissue of an affected patient is affected.
+            const person = personOf(people, sample);
+            const affected = person?.standIn.affected ?? member.affected;
             return (
               <div key={sample} className="variant-sample-row">
                 <div className="variant-sample-heading">
@@ -1002,10 +1017,8 @@ export const InheritanceFilterSection = ({ form }: { form: FilterSectionForm }) 
                   </span>
                   <div className="variant-sample-meta">
                     <span className="table-chip">{member.role}</span>
-                    <span
-                      className={`table-chip ${member.affected ? 'badge-chip--signature' : ''}`}
-                    >
-                      {member.affected ? 'affected' : 'unaffected'}
+                    <span className={`table-chip ${affected ? 'badge-chip--signature' : ''}`}>
+                      {affected ? 'affected' : 'unaffected'}
                     </span>
                   </div>
                 </div>
@@ -1032,6 +1045,16 @@ export const InheritanceFilterSection = ({ form }: { form: FilterSectionForm }) 
                       </label>
                     ))}
                   </div>
+                  {person && person.members.length > 1 ? (
+                    <label className="analysis-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={filter?.person ?? false}
+                        onChange={(event) => handlePersonScopeChange(sample, event.target.checked)}
+                      />
+                      Any sample of this person
+                    </label>
+                  ) : null}
                 </div>
               </div>
             );

@@ -30,6 +30,7 @@ from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
 from backend.app.services.small_variant_review_acmg import _normalize_acmg_payload
 from backend.app.services.small_variant_review_repository import _review_document_has_any_content
+from backend.tests._segregation_flags import one_sample_people
 
 # A family that holds no analysis: its reviews are stored, and read, under none.
 _WHOLE = AnalysisScope()
@@ -443,6 +444,7 @@ def _clear(monkeypatch, existing: dict, payload: SmallVariantReviewUpdate):
         assembly_id="assembly-uuid",
         project_ids=[],
         affected_sample_names=[],
+        people=one_sample_people([]),
         scope=_WHOLE,
     )
     user = types.SimpleNamespace(id=None, username="carol", email="carol@x.org", role="admin")

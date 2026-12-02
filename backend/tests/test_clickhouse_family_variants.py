@@ -62,7 +62,7 @@ from backend.app.services.sv_gene_location import SvGeneLocation
 import backend.app.services.clickhouse_family_variants as _cfv
 from backend.app.services.genotypes import genotype_vocabulary
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
-from backend.tests._segregation_flags import flag, members_of
+from backend.tests._segregation_flags import flag, members_of, one_sample_people
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._sv_fakes import place_svs_in_genes
 
@@ -94,8 +94,7 @@ def _inheritance_filter_records(
     records,
     *,
     inheritance,
-    affected_samples,
-    unaffected_samples,
+    people,
     sample_rows=None,
 ):
     """Adapt the production inheritance selector (_inheritance_result_items, which
@@ -107,8 +106,8 @@ def _inheritance_filter_records(
     # The records as the search fetches them, with the modes the SQL finds each to fit.
     flagged = flag(
         records,
-        affected=affected_samples,
-        unaffected=unaffected_samples,
+        affected=people.affected,
+        unaffected=people.unaffected,
         sexes={str(row.get("sample_id")): str(row.get("sex") or "") for row in sample_rows or []},
         assembly_name=None,
     )
@@ -116,8 +115,7 @@ def _inheritance_filter_records(
     for kind, payload in _inheritance_result_items(
         inheritance=inheritance,
         records=flagged,
-        affected_samples=affected_samples,
-        unaffected_samples=unaffected_samples,
+        people=people,
     ):
         if kind == "group":
             matched_ids.update(record.variant_id for record in payload.records)
@@ -1568,8 +1566,7 @@ async def test_fetch_small_variant_rows_prefilters_expanded_carrier_candidates(
 
     assert len(rows) == 1
     query, params = queries[0]
-    assert "carrier_screen_partner_alt_0_gts" in params
-    assert "carrier_screen_partner_alt_1_gts" in params
+    assert params["carrier_screen_partner_alt_samples"] == ("MOM", "DAD")
     assert "length(e.gene_symbols) > 0" in query
     assert " OR " in query
     # Mitochondrial variants are not part of the couple rule: they never take a place in
@@ -1620,8 +1617,7 @@ def test_compound_het_pairs_require_family_consistent_pairs() -> None:
 
     pairs = _compound_het_pairs(
         records,
-        affected_samples=["PROBAND"],
-        unaffected_samples=["MOM", "DAD", "SIB"],
+        people=one_sample_people(["PROBAND"], ["MOM", "DAD", "SIB"]),
     )
 
     assert {frozenset((pair.left.variant_id, pair.right.variant_id)) for pair in pairs} == {
@@ -1663,8 +1659,7 @@ def test_recessive_inheritance_keeps_homozygous_and_compound_het_variants() -> N
     filtered = _inheritance_filter_records(
         records,
         inheritance="recessive",
-        affected_samples=["PROBAND"],
-        unaffected_samples=["MOM", "DAD"],
+        people=one_sample_people(["PROBAND"], ["MOM", "DAD"]),
     )
 
     assert [record.variant_id for record in filtered] == ["v1", "v2", "v4"]
@@ -1731,8 +1726,7 @@ def test_de_novo_dominant_and_x_linked_inheritance_filters() -> None:
     dominant_filtered = _inheritance_filter_records(
         records,
         inheritance="de_novo_dominant",
-        affected_samples=["PROBAND"],
-        unaffected_samples=["MOM", "DAD", "SIB"],
+        people=one_sample_people(["PROBAND"], ["MOM", "DAD", "SIB"]),
         sample_rows=sample_rows,
     )
     assert [record.variant_id for record in dominant_filtered] == ["dom-1"]
@@ -1740,8 +1734,7 @@ def test_de_novo_dominant_and_x_linked_inheritance_filters() -> None:
     x_linked_filtered = _inheritance_filter_records(
         records,
         inheritance="x_linked",
-        affected_samples=["PROBAND"],
-        unaffected_samples=["MOM", "DAD", "SIB"],
+        people=one_sample_people(["PROBAND"], ["MOM", "DAD", "SIB"]),
         sample_rows=sample_rows,
     )
     assert [record.variant_id for record in x_linked_filtered] == ["x-1"]
@@ -1790,8 +1783,7 @@ async def test_get_family_small_variants_page_applies_compound_het_inheritance(
         return _inheritance_filter_records(
             records,
             inheritance=filters.inheritance,
-            affected_samples=["PROBAND"],
-            unaffected_samples=["MOM", "DAD", "SIB"],
+            people=one_sample_people(["PROBAND"], ["MOM", "DAD", "SIB"]),
             sample_rows=_family_context().sample_rows,
         )
 
@@ -2045,8 +2037,7 @@ async def test_get_family_small_variants_page_supports_coga_like_inheritance_mod
         return _inheritance_filter_records(
             records,
             inheritance=filters.inheritance,
-            affected_samples=["PROBAND"],
-            unaffected_samples=["MOM", "DAD", "SIB"],
+            people=one_sample_people(["PROBAND"], ["MOM", "DAD", "SIB"]),
             sample_rows=_family_context().sample_rows,
         )
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -172,8 +172,10 @@ def _is_het_call(gt: str) -> bool:
 
 def has_affected_het_call(
     variant: SmallVariantFamilyRecord,
-    affected_sample_names: list[str],
+    affected_sample_names: Sequence[str],
 ) -> bool:
+    """Whether one of the affected samples (the affected people's, ``FamilyPeople``) has a
+    heterozygous call of ``variant``; True in a family without an affected member."""
     if not affected_sample_names:
         return True
     return any(

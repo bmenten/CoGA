@@ -48,6 +48,7 @@ const defaultSampleFilter = (): SmallVariantSampleFilter => ({
   dp: '',
   af: '',
   ad_alt: '',
+  person: false,
 });
 
 describe('the couple of a carrier screen', () => {
@@ -86,6 +87,7 @@ describe('smallVariantSearch preset helpers', () => {
         dp: '10',
         af: '0.2',
         ad_alt: '4',
+        person: false,
       },
       S2: defaultSampleFilter(),
     };
@@ -157,6 +159,7 @@ describe('smallVariantSearch preset helpers', () => {
         dp: '10',
         af: '0.2',
         ad_alt: '4',
+        person: false,
       },
     });
     expect(payload.sample_templates).toEqual({
@@ -166,6 +169,7 @@ describe('smallVariantSearch preset helpers', () => {
         dp: '10',
         af: '0.2',
         ad_alt: '4',
+        person: false,
       },
       'status:affected': {
         gt: [...HET_GT_GROUP],
@@ -173,6 +177,7 @@ describe('smallVariantSearch preset helpers', () => {
         dp: '10',
         af: '0.2',
         ad_alt: '4',
+        person: false,
       },
       proband: {
         gt: [...HET_GT_GROUP],
@@ -180,6 +185,7 @@ describe('smallVariantSearch preset helpers', () => {
         dp: '10',
         af: '0.2',
         ad_alt: '4',
+        person: false,
       },
     });
   });
@@ -211,13 +217,14 @@ describe('smallVariantSearch preset helpers', () => {
       updated_at: '2026-04-15T09:00:00Z',
     };
 
-    expect(resolveSampleFiltersFromPreset(preset, members)).toEqual({
+    expect(resolveSampleFiltersFromPreset(preset, members, [])).toEqual({
       S1: {
         gt: [...HET_GT_GROUP],
         qual: '15',
         dp: '8',
         af: '0.25',
         ad_alt: '',
+        person: false,
       },
       S2: {
         gt: [...ALL_GT_GROUPS],
@@ -225,6 +232,7 @@ describe('smallVariantSearch preset helpers', () => {
         dp: '',
         af: '',
         ad_alt: '',
+        person: false,
       },
     });
   });
@@ -318,11 +326,11 @@ describe('smallVariantSearch preset helpers', () => {
     const members = [{ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' }];
     const ranking = (chips: ReturnType<typeof buildActiveFilterChips>) =>
       chips.filter((chip) => chip.kind === 'top' && (chip.key === 'prioritize' || chip.key === 'rank_by'));
-    expect(ranking(buildActiveFilterChips(filters, members, {})).map((chip) => chip.label)).toEqual([
+    expect(ranking(buildActiveFilterChips(filters, members, {}, [])).map((chip) => chip.label)).toEqual([
       'Phenotype prioritization, ranked by variant score',
     ]);
     filters.rank_by = '';
-    expect(ranking(buildActiveFilterChips(filters, members, {})).map((chip) => chip.label)).toEqual([
+    expect(ranking(buildActiveFilterChips(filters, members, {}, [])).map((chip) => chip.label)).toEqual([
       'Phenotype prioritization',
     ]);
   });
@@ -861,7 +869,7 @@ describe('a NIPT search on the small-variant list', () => {
   });
 
   it('chips only what the list applies, and names the rest once', () => {
-    const chips = buildActiveFilterChips(niptSearch(), members, {});
+    const chips = buildActiveFilterChips(niptSearch(), members, {}, []);
     const applied = chips.filter(smallVariantAppliesFilterChip);
     expect(applied.map((chip) => chip.label)).toEqual([
       'Impact: HIGH',
@@ -883,7 +891,7 @@ describe('a NIPT search on the small-variant list', () => {
   // The NIPT list reads no callers' FILTER: a saved search's Pass variants only is named there,
   // and applied on the small-variant list.
   it('names Pass variants only as a filter the NIPT list does not apply', () => {
-    const chips = buildActiveFilterChips({ ...createEmptySmallFilters(), pass_only: 'true' }, members, {});
+    const chips = buildActiveFilterChips({ ...createEmptySmallFilters(), pass_only: 'true' }, members, {}, []);
     const passOnly = chips.find((chip) => chip.label === 'Pass variants only');
     expect(passOnly).toBeDefined();
     expect(smallVariantAppliesFilterChip(passOnly!)).toBe(true);
@@ -894,7 +902,7 @@ describe('a NIPT search on the small-variant list', () => {
 
   // The family list and the NIPT list both apply a saved search's callset recurrence.
   it('chips the callset recurrence on the small-variant and the NIPT list alike', () => {
-    const chips = buildActiveFilterChips({ ...createEmptySmallFilters(), max_callset_families: '2' }, members, {});
+    const chips = buildActiveFilterChips({ ...createEmptySmallFilters(), max_callset_families: '2' }, members, {}, []);
     const recurrence = chips.find((chip) => chip.kind === 'top' && chip.key === 'max_callset_families');
     expect(recurrence?.label).toBe('Max other families (callset): 2');
     expect(smallVariantAppliesFilterChip(recurrence!)).toBe(true);
@@ -903,7 +911,7 @@ describe('a NIPT search on the small-variant list', () => {
 
   it('chips another spelling of a mode by that mode, and the NIPT page names it so', () => {
     const search = { ...createEmptySmallFilters(), inheritance: 'dominant', has_notes: 'true' };
-    const chips = buildActiveFilterChips(search, members, {});
+    const chips = buildActiveFilterChips(search, members, {}, []);
     expect(chips.filter(smallVariantAppliesFilterChip).map((chip) => chip.label)).toEqual([
       'Inheritance: De novo / dominant',
       'ClinVar P/LP overrides frequency, consequence and in silico',

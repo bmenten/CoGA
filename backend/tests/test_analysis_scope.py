@@ -21,10 +21,7 @@ from backend.app.services.analysis_scope import (
     analysis_scope,
     review_belongs,
 )
-from backend.app.services.clickhouse_variant_queries import (
-    _family_affected_unaffected_sample_names,
-    _small_variant_where_clauses,
-)
+from backend.app.services.clickhouse_variant_queries import _small_variant_where_clauses
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_package_records import package_sources
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
@@ -203,10 +200,14 @@ def test_the_whole_family_s_sample_qc_reads_the_callset_it_names(monkeypatch: py
 
 def test_an_inheritance_mode_reads_the_members_of_the_analysis() -> None:
     # The long-read analysis reads its proband's second sample; the short-read one its trio.
-    affected, unaffected = _family_affected_unaffected_sample_names(_context(analysis_scope(_TWO_WGS, "long_read_wgs")))
-    assert (affected, unaffected) == (["PROBAND2"], [])
-    affected, unaffected = _family_affected_unaffected_sample_names(_context(analysis_scope(_TWO_WGS, "short_read_wgs")))
-    assert (affected, unaffected) == (["PROBAND"], ["MOTHER"])
+    def people(analysis: str) -> tuple[Any, Any]:
+        context = FamilyMetadataContext(
+            **vars(_context(analysis_scope(_TWO_WGS, analysis))), family_id="FAM1", assembly_id="assembly-uuid"
+        )
+        return context.people.affected, context.people.unaffected
+
+    assert people("long_read_wgs") == ((("PROBAND2",),), ())
+    assert people("short_read_wgs") == ((("PROBAND",),), (("MOTHER",),))
 
 
 def test_the_sample_qc_reads_the_callset_that_covers_most_of_its_members(monkeypatch: pytest.MonkeyPatch) -> None:

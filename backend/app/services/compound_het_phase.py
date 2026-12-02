@@ -225,8 +225,9 @@ def segregation_phase(
     """The phase of two hits, from the family (see the module docstring).
 
     ``first`` and ``second`` give each sample's carriage of the two hits. The caller has
-    already established that every affected sample carries both. ``loci`` are the hits'
-    positions, which decide where a male carries one copy.
+    already established that every affected individual carries both: ``affected`` are their
+    samples, of which only the parents are read. ``loci`` are the hits' positions, which
+    decide where a male carries one copy.
     """
     if any(first(sample) == CARRIER and second(sample) == CARRIER for sample in unaffected):
         return PHASE_CIS

@@ -56,6 +56,7 @@ def _stub_variant_records(monkeypatch, svr) -> None:
 
 async def _new_family(sm, label: str) -> SimpleNamespace:
     from backend.app.services.analysis_scope import AnalysisScope
+    from backend.app.services.family_people import family_people
 
     async with sm() as s:
         family_uuid = (
@@ -71,7 +72,8 @@ async def _new_family(sm, label: str) -> SimpleNamespace:
         project_ids=[],
         assembly_name="GRCh38",
         assembly_id=None,
-        affected_sample_names=["PROBAND"],
+        # The pair save reads the affected people's samples.
+        people=family_people([{"sample_id": "PROBAND"}], [], affected=["PROBAND"]),
         # A family that holds no analysis: its reviews are stored under none.
         scope=AnalysisScope(),
     )

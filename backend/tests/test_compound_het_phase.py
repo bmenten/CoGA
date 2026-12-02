@@ -44,7 +44,7 @@ from backend.app.services.compound_het_phase import (
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.sv_gene_index_service import summarize_second_hit
-from backend.tests._segregation_flags import flag, members_of
+from backend.tests._segregation_flags import flag, members_of, one_sample_people
 
 # =========================================================================================
 # Read-backed phase
@@ -86,8 +86,7 @@ def _phase(left_gt: str, right_gt: str, *, left_ps=None, right_ps=None) -> str |
     return _compound_het_pair_phase(
         _variant("left", calls=[_call("PROBAND", left_gt, left_ps)], start=100),
         _variant("right", calls=[_call("PROBAND", right_gt, right_ps)], start=200),
-        affected_samples=AFFECTED,
-        unaffected_samples=[],
+        people=one_sample_people(AFFECTED),
     )
 
 
@@ -154,7 +153,7 @@ class TestPairingRules:
         right = _variant("right", calls=[_call("PROBAND", "1|0", 1), _call("MOTHER", "0/1")], start=200)
         assert (
             _compound_het_pair_phase(
-                left, right, affected_samples=AFFECTED, unaffected_samples=UNAFFECTED
+                left, right, people=one_sample_people(AFFECTED, UNAFFECTED)
             )
             is None
         )
@@ -166,7 +165,7 @@ class TestPairingRules:
         right = _variant("right", calls=[_call("SIB1", "1|0", 5), _call("SIB2", "0|1", 7)], start=200)
         assert (
             _compound_het_pair_phase(
-                left, right, affected_samples=["SIB1", "SIB2"], unaffected_samples=[]
+                left, right, people=one_sample_people(["SIB1", "SIB2"])
             )
             is None
         )
@@ -176,7 +175,7 @@ class TestPairingRules:
         right = _variant("right", calls=[_call("SIB1", "1|0", 5), _call("SIB2", "0/1")], start=200)
         assert (
             _compound_het_pair_phase(
-                left, right, affected_samples=["SIB1", "SIB2"], unaffected_samples=[]
+                left, right, people=one_sample_people(["SIB1", "SIB2"])
             )
             == "trans"
         )
@@ -186,8 +185,7 @@ class TestPairingRules:
             _compound_het_pair_phase(
                 _variant("left", calls=[_call("PROBAND", "0|1", 1)]),
                 _variant("right", calls=[_call("PROBAND", "1|0", 1)], start=200),
-                affected_samples=[],
-                unaffected_samples=[],
+                people=one_sample_people([]),
             )
             is None
         )
@@ -202,7 +200,7 @@ class TestPairsInAGene:
             _variant("B", calls=[_call("PROBAND", "0|1", 42)], start=200),
             _variant("C", calls=[_call("PROBAND", "1|0", 42)], start=300),
         ]
-        pairs = _compound_het_pairs(records, affected_samples=AFFECTED, unaffected_samples=[])
+        pairs = _compound_het_pairs(records, people=one_sample_people(AFFECTED))
 
         assert {(pair.left.variant_id, pair.right.variant_id) for pair in pairs} == {
             ("A", "C"),
@@ -215,7 +213,7 @@ class TestPairsInAGene:
             _variant("A", calls=[_call("PROBAND", "0/1")], start=100),
             _variant("B", calls=[_call("PROBAND", "0/1")], start=200),
         ]
-        pairs = _compound_het_pairs(records, affected_samples=AFFECTED, unaffected_samples=[])
+        pairs = _compound_het_pairs(records, people=one_sample_people(AFFECTED))
 
         assert len(pairs) == 1
         assert pairs[0].phase == "unknown"
@@ -270,8 +268,7 @@ class TestBothPathsReadAPhasedCallAlike:
         pair = _compound_het_pair_verdict(
             _variant("left", calls=[_call("PROBAND", first_gt, 7)], start=100),
             _variant("right", calls=[_call("PROBAND", second_gt, 7)], start=200),
-            affected_samples=AFFECTED,
-            unaffected_samples=[],
+            people=one_sample_people(AFFECTED),
         )
         badge = summarize_second_hit(
             [
@@ -466,7 +463,7 @@ class TestReadsAndParents:
             _variant("A", calls=[_call("PROBAND", "0|1", 42)], start=100),
             _variant("B", calls=[_call("PROBAND", "1|0", 42)], start=200),
         ]
-        pairs = _compound_het_pairs(records, affected_samples=AFFECTED, unaffected_samples=[])
+        pairs = _compound_het_pairs(records, people=one_sample_people(AFFECTED))
         assert [(pair.phase, pair.phase_evidence) for pair in pairs] == [("trans", "read")]
 
     def test_the_reads_outrank_the_parents(self) -> None:
@@ -486,8 +483,7 @@ class TestReadsAndParents:
             _compound_het_pair_phase(
                 left,
                 right,
-                affected_samples=AFFECTED,
-                unaffected_samples=["MOTHER", "FATHER"],
+                people=one_sample_people(AFFECTED, ["MOTHER", "FATHER"]),
                 pedigree=_pedigree({"PROBAND": {"MOTHER", "FATHER"}}),
             )
             is None
@@ -521,8 +517,7 @@ def _snv_pair_verdict(scenario: Scenario) -> tuple[str, str | None] | None:
             _record("first", 100, scenario.first, scenario.first_dp),
             _record("second", 200, scenario.second, {}),
         ],
-        affected_samples=list(scenario.affected),
-        unaffected_samples=list(scenario.unaffected),
+        people=one_sample_people(list(scenario.affected), list(scenario.unaffected)),
         pedigree=_pedigree(scenario.parents_of),
     )
     assert len(pairs) <= 1
@@ -813,7 +808,7 @@ class TestPairsByGene:
     def _genes(self):
         pedigree = _pedigree({"P": {"M", "F"}})
         pairs = _compound_het_pairs(
-            self._records(), affected_samples=["P"], unaffected_samples=["M", "F"], pedigree=pedigree
+            self._records(), people=one_sample_people(["P"], ["M", "F"]), pedigree=pedigree
         )
         return _compound_het_genes(pairs, affected_samples=["P"], pedigree=pedigree)
 
@@ -845,7 +840,7 @@ class TestPairsByGene:
             record.gene_symbols = ["OTHER"]
             record.annotations = [{"gene": "OTHER"}]
         pairs = _compound_het_pairs(
-            [*self._records(), *other_gene], affected_samples=["P"], unaffected_samples=["M", "F"], pedigree=pedigree
+            [*self._records(), *other_gene], people=one_sample_people(["P"], ["M", "F"]), pedigree=pedigree
         )
         genes = _compound_het_genes(pairs, affected_samples=["P"], pedigree=pedigree)
         assert [[record.variant_id for record in gene.records] for gene in genes] == [

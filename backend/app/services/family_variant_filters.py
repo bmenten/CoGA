@@ -52,6 +52,9 @@ class SmallVariantSampleFilter:
     minimum_allele_frequency: float | None = None
     minimum_alt_depth: int | None = None
     include_absent: bool = False
+    # Whether the filter is met by any sample of the sample's person (its samples joined by
+    # same-individual links, ``FamilyPeople.samples_of``), not by the sample alone.
+    person: bool = False
 
 
 @dataclass(slots=True)
@@ -354,11 +357,21 @@ def parse_structural_sample_filter(entry: str) -> StructuralSampleFilter | None:
     )
 
 
+# The last part of a small-variant sample filter that reads the sample's person.
+PERSON_SAMPLE_FILTER_SCOPE = "person"
+
+
 def parse_small_variant_sample_filter(entry: str) -> SmallVariantSampleFilter | None:
-    parts = split_filter_entry(entry, expected_parts=6)
+    """``sample:genotypes:GQ:DP:AF:AD-alt[:person]``: the filter of one sample, or with
+    ``person``, of any sample of the sample's person."""
+    parts = split_filter_entry(entry, expected_parts=7)
     sample_name = parts[0]
     if not sample_name:
         return None
+    if parts[6] not in ("", PERSON_SAMPLE_FILTER_SCOPE):
+        raise SampleFilterError(
+            f"Sample filter for {sample_name}: {parts[6]!r} is not {PERSON_SAMPLE_FILTER_SCOPE!r}."
+        )
 
     genotype_classes, include_absent = parse_genotype_filter(parts[1] or None)
     return SmallVariantSampleFilter(
@@ -369,4 +382,5 @@ def parse_small_variant_sample_filter(entry: str) -> SmallVariantSampleFilter | 
         minimum_allele_frequency=_sample_filter_number(sample_name, "AF", parts[4]),
         minimum_alt_depth=_optional_int(_sample_filter_number(sample_name, "AD alt", parts[5])),
         include_absent=include_absent,
+        person=parts[6] == PERSON_SAMPLE_FILTER_SCOPE,
     )

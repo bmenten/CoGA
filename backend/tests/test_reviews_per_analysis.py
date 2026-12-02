@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from backend.tests._segregation_flags import one_sample_people
 from fastapi import HTTPException
 
 from app.schemas import SmallVariantReviewUpdate, StructuralVariantReviewUpdate
@@ -297,6 +298,7 @@ def _context(scope: AnalysisScope) -> SimpleNamespace:
         assembly_id=None,
         project_ids=[],
         affected_sample_names=["PROBAND"],
+        people=one_sample_people(["PROBAND"]),
         scope=scope,
     )
 
