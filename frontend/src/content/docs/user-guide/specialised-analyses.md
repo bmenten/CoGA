@@ -28,6 +28,12 @@ or chrY there. A homozygous call that both parents lack is not de novo. Only Nee
 inheritance: another caller's no-call does not mean *not found*. The filter, the ranking, the report
 and the CNV classification's 5B and 5F suggestions read the same value.
 
+The inheritance reads people, not samples, as the small-variant inheritance models do. Samples linked
+as the same individual (a patient's blood and a muscle biopsy, say) are one person, so an SV called
+in the muscle alone is the child's. A parent carries an SV when one of their samples' calls does, and
+lacks it only when every call of theirs is *not found*: a `./.` with reads supporting the SV in any of
+their samples leaves them undecided, and the SV then has no de novo inheritance.
+
 **Save current** keeps your filters as a saved search: for this family, or, with *Every family I open
 (reusable)*, for each family you open. Your saved searches are listed under the presets. Choose one and
 **Delete saved search** removes it; a reusable one goes from every family.
@@ -253,6 +259,13 @@ count: WisecondorX's and QDNAseq's bins, HiFiCNV's normalised depth and a covera
 log2 ratio (they hold log2 ratios, not depths), and a coverage BED that does not say what it holds. A
 sample without a track of read depth shows the depth of its chrM calls, and the page's QC notes name
 each track left out and why.
+
+Each variant's **Transmission** reads the proband's maternal line, with the mother the pedigree
+links to the proband: *Maternal transmission* when the proband and that mother carry it, *Not seen in
+mother* when a mother with mtDNA data was looked at and does not, and *Mother not assessed* when there
+is no such mother. The proband is a person: a variant in one of their tissues alone (samples linked as
+the same individual, such as blood, muscle and liver) is the proband's, so in a singleton sampled in
+three tissues it reads *Mother not assessed*, not *Family private*.
 
 Each mtDNA variant has the same review as a small variant, and its card the same controls:
 **Review**, **Exclude**, **Report**, **Tags & notes** and **ACMG classify**. It is one review: the

@@ -28,6 +28,7 @@ from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.clickhouse_variant_queries import _structural_variant_out, _structural_variant_where_clauses
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
+from backend.app.services.family_people import FamilyPeople
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.hash_chain import canonical_hash
 from backend.tests._sv_fakes import proband_family
@@ -455,6 +456,7 @@ _CONTEXT = types.SimpleNamespace(
     scope=AnalysisScope(),
     sample_rows=[],
     relationship_rows=_TRIO_LINKS,
+    people=FamilyPeople(),
 )
 
 
@@ -548,6 +550,7 @@ _SAVE_CONTEXT = types.SimpleNamespace(
     scope=AnalysisScope(),
     sample_rows=[],
     relationship_rows=_TRIO_LINKS,
+    people=FamilyPeople(),
 )
 _USER = CurrentUser(
     id="u1",

@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from typing import Any, Iterable, Literal, Protocol, Sequence
+from dataclasses import dataclass
+from typing import Any, Iterable, Literal, Sequence
 from urllib.parse import quote
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +40,7 @@ from .coverage_read_depth import (
 )
 from .clinvar_coga import clinvar_classification, clinvar_coga_of, clinvar_coga_read, clinvar_coga_values
 from .family_metadata_context import FamilyMetadataContext
+from .family_people import Person
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
 from .genotypes import HET, HOM_ALT, NO_CALL, classify_genotype
 from .family_package_common import MITO_SOURCE, MITO_SV_SOURCE
@@ -508,16 +510,6 @@ def _has_alt_call(call: MitoDNAVariantSampleCallOut | None) -> bool:
     return call is not None and call.zygosity in {"homoplasmic", "heteroplasmic", "low_level"}
 
 
-class _MemberWithRole(Protocol):
-    """What the transmission check reads: a family member and a mito-sample row both fit."""
-
-    @property
-    def sample_id(self) -> str: ...
-
-    @property
-    def role(self) -> str | None: ...
-
-
 MaternalTransmission = Literal[
     "maternal_shared",
     "maternal_not_observed",
@@ -530,21 +522,52 @@ MaternalTransmission = Literal[
 ]
 
 
+@dataclass(frozen=True, slots=True)
+class _MaternalLine:
+    """The samples whose calls place a variant in the proband's maternal line, empty without a
+    proband (``_maternal_line``)."""
+
+    # The proband, a person: their every sample, each tissue's.
+    proband: Person = ()
+    # The samples of the mother and of the father the pedigree links to the proband.
+    mothers: frozenset[str] = frozenset()
+    fathers: frozenset[str] = frozenset()
+    # The samples of every child of that mother, the proband's among them.
+    children: frozenset[str] = frozenset()
+
+
+def _maternal_line(context: FamilyMetadataContext, samples: Sequence[MitoDNASampleOut]) -> _MaternalLine:
+    """The proband's maternal line. mtDNA passes from a mother to each of her children, so the
+    calls that decide are those of the proband's mother and father and of the children: the
+    proband and every member the pedigree gives the same mother.
+
+    The proband is a person (``FamilyMetadataContext.people``): a variant in one of their tissues
+    is theirs, with or without a mother in the pedigree. The parents are the ones the pedigree
+    links to the proband (read by ``_parent_child_links`` as the de novo mode reads them, per
+    person), not the members with the role "mother" or "father": a PED import gives everyone
+    with a child that role, so a paternal grandmother who carried the variant would read as a
+    carrier mother."""
+    proband_sample = next((sample.sample_id for sample in samples if sample.role == "proband"), None)
+    if proband_sample is None:
+        return _MaternalLine()
+    proband = context.people.samples_of(proband_sample)
+    links = links_per_person(_parent_child_links(context), same_individual_pairs(context.relationship_rows))
+    mothers = frozenset(parent for child, parent, role in links if child in proband and role == "mother")
+    siblings = (child for child, parent, role in links if role == "mother" and parent in mothers)
+    return _MaternalLine(
+        proband=proband,
+        mothers=mothers,
+        fathers=frozenset(parent for child, parent, role in links if child in proband and role == "father"),
+        children=frozenset({*proband, *siblings}),
+    )
+
+
 def _maternal_transmission(
     calls: dict[str, MitoDNAVariantSampleCallOut],
-    samples: Sequence[_MemberWithRole],
-    parent_links: Sequence[tuple[str, str, str]],
+    line: _MaternalLine,
     mtdna_samples: set[str] | None = None,
 ) -> MaternalTransmission:
-    """How the variant sits in the proband's maternal line.
-
-    mtDNA passes from a mother to each of her children, so the calls that decide are those of
-    the proband's mother and father and of the children: the proband and every member the
-    pedigree gives the same mother. The parents are the ones the pedigree links to the
-    proband (``parent_links``, read by ``_parent_child_links`` as the de novo mode reads them),
-    not the members with the role "mother" or "father": a PED import gives everyone with a
-    child that role, so a paternal grandmother who carried the variant would read as a
-    carrier mother.
+    """How the variant sits in the proband's maternal ``line``.
 
     "Not seen in mother" needs a mother who was looked at: one the pedigree links to the
     proband, with mtDNA data (``mtdna_samples``: members with a chrM coverage track of read
@@ -554,18 +577,13 @@ def _maternal_transmission(
     a proband (a couple in carrier screening) there is no maternal line to read:
     ``no_proband``.
     """
-    proband = next((sample.sample_id for sample in samples if sample.role == "proband"), None)
-    mothers = {parent for child, parent, role in parent_links if child == proband and role == "mother"}
-    fathers = {parent for child, parent, role in parent_links if child == proband and role == "father"}
-    children = {proband} if proband else set()
-    children |= {child for child, parent, role in parent_links if role == "mother" and parent in mothers}
-    mother_alt = any(_has_alt_call(calls.get(sample_id)) for sample_id in mothers)
-    father_alt = any(_has_alt_call(calls.get(sample_id)) for sample_id in fathers)
-    child_alt = any(_has_alt_call(calls.get(sample_id)) for sample_id in children)
+    mother_alt = any(_has_alt_call(calls.get(sample_id)) for sample_id in line.mothers)
+    father_alt = any(_has_alt_call(calls.get(sample_id)) for sample_id in line.fathers)
+    child_alt = any(_has_alt_call(calls.get(sample_id)) for sample_id in line.children)
     any_alt = any(_has_alt_call(call) for call in calls.values())
     if not any_alt:
         return "no_alt_calls"
-    if proband is None:
+    if not line.proband:
         return "no_proband"
     if child_alt and mother_alt:
         return "maternal_shared"
@@ -573,7 +591,7 @@ def _maternal_transmission(
         mother_assessed = any(
             (mtdna_samples is None or mother in mtdna_samples)
             and (calls.get(mother) is None or calls[mother].zygosity != "no_call")
-            for mother in mothers
+            for mother in line.mothers
         )
         return "maternal_not_observed" if mother_assessed else "mother_not_assessed"
     if mother_alt and not child_alt:
@@ -587,8 +605,7 @@ def _variant_out(
     record: SmallVariantRecord,
     *,
     member_by_sample: dict[str, dict[str, Any]],
-    samples: Sequence[_MemberWithRole],
-    parent_links: Sequence[tuple[str, str, str]],
+    line: _MaternalLine,
     clinvar_coga: ClinvarCogaOut | None,
     mtdna_samples: set[str] | None = None,
 ) -> MitoDNAVariantOut:
@@ -608,7 +625,7 @@ def _variant_out(
         rsid=record.rsid,
         annotation=_annotation_for_record(record, clinvar_coga=clinvar_coga),
         calls=calls,
-        maternal_transmission=_maternal_transmission(calls, samples, parent_links, mtdna_samples),
+        maternal_transmission=_maternal_transmission(calls, line, mtdna_samples),
     )
 
 
@@ -1094,7 +1111,7 @@ async def get_family_mitochondrial_analysis_response(
         sample.coverage.source is not None or sample.coverage.mean_depth is not None
         for sample in samples
     )
-    parent_links = links_per_person(_parent_child_links(context), same_individual_pairs(context.relationship_rows))
+    line = _maternal_line(context, samples)
     # Members with any mtDNA data: a coverage track of read depth or call depth on some MT
     # record. A track of log2 ratios alone does not count (_mt_depth_sources).
     mtdna_samples = {
@@ -1111,8 +1128,7 @@ async def get_family_mitochondrial_analysis_response(
         _variant_out(
             record,
             member_by_sample=member_by_sample,
-            samples=samples,
-            parent_links=parent_links,
+            line=line,
             clinvar_coga=clinvar_coga_of(record.alt, None, values),
             mtdna_samples=mtdna_samples,
         )

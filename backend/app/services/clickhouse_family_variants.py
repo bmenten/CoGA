@@ -4717,7 +4717,7 @@ async def _prioritized_structural_variants_page(
     """
     # The males, who keep a single copy of chrX and chrY outside the PARs (a CNV that leaves
     # one of them one copy there removes none), and each child's parents, whose calls give an
-    # SV its inheritance (the filter's, and the ranking's segregation).
+    # SV its inheritance (the filter's, and the ranking's segregation), read per person.
     pedigree = _family_pedigree(context)
     # A candidate window the size the unranked page reads, as it reads it.
     candidates = await _structural_candidates(
@@ -4749,8 +4749,7 @@ async def _prioritized_structural_variants_page(
     )
     filtered = filtered[:_PRIORITIZE_CANDIDATE_LIMIT]
 
-    people = context.people
-    segregation_evaluated = bool(people.affected)
+    segregation_evaluated = bool(pedigree.people.affected)
     patient_terms, term_labels = await _affected_present_hpo(session, context)
 
     # The genes each SV's pathogenicity and phenotype match read (``sv_prioritization``).
@@ -4795,7 +4794,7 @@ async def _prioritized_structural_variants_page(
             location=sv_genes.located(record.variant_id, change),
             control_af=_coerce_float(annotation_extra.get("control_af")),
             population_af=_coerce_float(annotation_extra.get("population_af")),
-            segregation_modes=structural_segregation_modes(record, pedigree, people.affected_samples),
+            segregation_modes=structural_segregation_modes(record, pedigree),
             segregation_evaluated=segregation_evaluated,
             phenotype_score=phenotype_value,
         )
