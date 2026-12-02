@@ -129,7 +129,6 @@ from .clickhouse_variant_queries import (
     _collect_annotations,
     _decode_json_payload,
     _dedupe_regions,
-    _family_affected_unaffected_sample_names,
     _family_pedigree,
     _filter_expanded_carrier_screening,
     _float_list,
@@ -1296,7 +1295,7 @@ async def _attach_sv_second_hits(
         )
         if not second_hits:
             return
-        affected, unaffected = _family_affected_unaffected_sample_names(context)
+        people = context.people
         pedigree = _family_pedigree(context)
         for variant in variants:
             # A variant can hit several genes and the SV may be on any of them, so record
@@ -1323,8 +1322,8 @@ async def _attach_sv_second_hits(
                     {
                         **summarize_second_hit(
                             hit["svs"],
-                            list(affected),
-                            unaffected_samples=list(unaffected),
+                            list(people.affected_samples),
+                            unaffected_samples=list(people.unaffected_samples),
                             snv_gt_by_sample=snv_gt,
                             snv_ps_by_sample=snv_ps,
                             snv_dp_by_sample=snv_dp,
@@ -2253,7 +2252,8 @@ async def family_members_without_calls(
     gives the identical answer. A no-call (``./.``) is no call: an inheritance filter reads it as
     no ALT allele too. Empty when the read callsets hold no row of the family, as the list then
     holds no variant. Each member says how an inheritance filter reads it
-    (``MemberWithoutCallsOut.inheritance_reading``)."""
+    (``MemberWithoutCallsOut.inheritance_reading``): the filter reads people (``FamilyPeople``),
+    so a sample of a person another of whose samples holds calls is read through that one."""
     left_out = context.scope.left_out_members
     members = [
         row
@@ -2299,10 +2299,11 @@ async def family_members_without_calls(
     if not int(sites or 0):
         return []
     with_calls = {_stored_sample_id(sample_id) for sample_id in called_samples or []}
-    affected, unaffected = _family_affected_unaffected_sample_names(context)
+    people = context.people
+    # A person another of whose samples holds calls is read through that sample.
     readings: dict[str, Literal["affected", "unaffected"]] = {
-        **{sample: "unaffected" for sample in unaffected},
-        **{sample: "affected" for sample in affected},
+        **{sample: "affected" for person in people.affected if with_calls.isdisjoint(person) for sample in person},
+        **{sample: "unaffected" for person in people.unaffected if with_calls.isdisjoint(person) for sample in person},
     }
     return [
         MemberWithoutCallsOut(
@@ -2608,10 +2609,9 @@ async def _affected_present_hpo(
     session: AsyncSession, context: FamilyMetadataContext
 ) -> tuple[list[str], dict[str, str]]:
     """Present HPO terms for affected individuals (all members if none flagged)."""
-    affected_names, _unaffected = _family_affected_unaffected_sample_names(context)
     affected_uuids = [
         context.sample_name_to_uuid[name]
-        for name in affected_names
+        for name in context.people.affected_samples
         if name in context.sample_name_to_uuid
     ]
     clauses = ["family_id = CAST(:family_uuid AS uuid)", "ih.status = 'present'"]
@@ -3063,8 +3063,7 @@ async def _rank_small_variants(
     by the design's one rule (B8): CoGA's release of the request (``clinvar_coga_release``,
     which the cache key holds with the filters) where it holds the allele, else the annotation.
     """
-    affected_names, _unaffected = _family_affected_unaffected_sample_names(context)
-    segregation_evaluated = bool(affected_names)
+    segregation_evaluated = bool(context.people.affected)
 
     # Scored on each variant's primary transcript, whatever the search's filters: the
     # ranking and its cache hold no filter transcript.
@@ -3704,13 +3703,11 @@ def _small_inheritance_items(
 ) -> list[_SmallResultItem]:
     """What an inheritance mode keeps of ``records``, with the family's pedigree: its
     compound-het pairs and single variants (``_inheritance_result_items``)."""
-    affected_sample_names, unaffected_sample_names = _family_affected_unaffected_sample_names(context)
     return list(
         _inheritance_result_items(
             inheritance=inheritance,
             records=records,
-            affected_samples=affected_sample_names,
-            unaffected_samples=unaffected_sample_names,
+            people=context.people,
             pedigree=_family_pedigree(context),
         )
     )
@@ -4752,8 +4749,8 @@ async def _prioritized_structural_variants_page(
     )
     filtered = filtered[:_PRIORITIZE_CANDIDATE_LIMIT]
 
-    affected_names, _unaffected = _family_affected_unaffected_sample_names(context)
-    segregation_evaluated = bool(affected_names)
+    people = context.people
+    segregation_evaluated = bool(people.affected)
     patient_terms, term_labels = await _affected_present_hpo(session, context)
 
     # The genes each SV's pathogenicity and phenotype match read (``sv_prioritization``).
@@ -4798,7 +4795,7 @@ async def _prioritized_structural_variants_page(
             location=sv_genes.located(record.variant_id, change),
             control_af=_coerce_float(annotation_extra.get("control_af")),
             population_af=_coerce_float(annotation_extra.get("population_af")),
-            segregation_modes=structural_segregation_modes(record, pedigree, affected_names),
+            segregation_modes=structural_segregation_modes(record, pedigree, people.affected_samples),
             segregation_evaluated=segregation_evaluated,
             phenotype_score=phenotype_value,
         )

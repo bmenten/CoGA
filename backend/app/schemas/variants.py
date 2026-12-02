@@ -612,7 +612,8 @@ class MemberWithoutCallsOut(BaseModel):
     # How an inheritance filter reads the member: "unaffected" (its missing calls pass the
     # filter's "no ALT call" rules as reference, so the filter cannot leave out a variant the
     # member carries), "affected" (the filter needs the member's ALT call, so it keeps no
-    # variant), or None (the filter does not read a member of unknown status).
+    # variant), or None (the filter does not read a member of unknown status, and reads a
+    # person another of whose samples holds calls through that sample).
     inheritance_reading: Optional[Literal["affected", "unaffected"]] = None
 
 

@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from backend.tests._segregation_flags import one_sample_people
 from fastapi import HTTPException
 
 from app.schemas import SmallVariantReviewUpdate
@@ -169,6 +170,7 @@ def _save(monkeypatch, store: _Store, payload: SmallVariantReviewUpdate, variant
         assembly_id=None,
         project_ids=[],
         affected_sample_names=["PROBAND"],
+        people=one_sample_people(["PROBAND"]),
         # A family that holds no analysis: its reviews are stored under none.
         scope=AnalysisScope(),
     )

@@ -4,7 +4,7 @@ import json
 import re
 from bisect import bisect_right
 from dataclasses import dataclass
-from typing import Any, Callable, Collection, Final, Iterable, NamedTuple, Protocol, Sequence, cast
+from typing import Any, Callable, Collection, Final, Iterable, Mapping, NamedTuple, Protocol, Sequence, cast
 
 from fastapi import HTTPException
 
@@ -28,6 +28,7 @@ from .clickhouse_variant_ids import (
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .variant_annotation_parser import MANE_REFSEQ_KEY, _spliceai_delta
 from .family_metadata_context import FamilyMetadataContext
+from .family_people import FamilyPeople, Person
 from .family_package_records import PREGNANCY_SOURCE_PATTERN
 from .compound_het_phase import (
     CONFIDENT_REFERENCE_MIN_DP,
@@ -1337,43 +1338,43 @@ def _compound_het_pair_verdict(
     left: SmallVariantRecord,
     right: SmallVariantRecord,
     *,
-    affected_samples: Sequence[str],
-    unaffected_samples: Sequence[str],
+    people: FamilyPeople,
     pedigree: FamilyPedigree | None = None,
 ) -> tuple[str, str | None] | None:
     """The pair's ``(phase, evidence)``, or None when it is not a compound-het candidate.
 
-    Genotype rules first: every affected sample het for both, and no unaffected sample
-    carrying both. Then read-backed phasing: a pair the reads place on the same haplotype
-    in any affected sample is in cis, so that sample carries one intact copy of the gene
+    Genotype rules first, read per person (``FamilyPeople``): every affected person het for
+    both in one of their samples, and no unaffected sample carrying both. Then read-backed
+    phasing, in the affected samples het for both: a pair the reads place on the same
+    haplotype in any of them is in cis, so that person carries one intact copy of the gene
     and the pair cannot be the recessive explanation; opposite haplotypes are trans. Where
-    the reads say nothing, the parents (``pedigree``) are traced by the rule the SNV + SV
-    second hit also uses (compound_het_phase): both hits traced to one parent is cis and
-    drops the pair, one hit to each parent is trans.
+    the reads say nothing, the parents (``pedigree``) of the affected people's samples are
+    traced by the rule the SNV + SV second hit also uses (compound_het_phase): both hits
+    traced to one parent is cis and drops the pair, one hit to each parent is trans.
     """
-    if left.variant_id == right.variant_id:
-        return None
-    if not affected_samples:
+    if left.variant_id == right.variant_id or not people.affected:
         return None
 
     left_calls = _small_call_map(left)
     right_calls = _small_call_map(right)
 
-    if not all(
-        _call_is_het(left_calls.get(sample)) and _call_is_het(right_calls.get(sample))
-        for sample in affected_samples
-    ):
+    het_for_both = {
+        sample
+        for sample in people.affected_samples
+        if _call_is_het(left_calls.get(sample)) and _call_is_het(right_calls.get(sample))
+    }
+    if not all(het_for_both.intersection(person) for person in people.affected):
         return None
 
     if any(
         _call_has_alt(left_calls.get(sample)) and _call_has_alt(right_calls.get(sample))
-        for sample in unaffected_samples
+        for sample in people.unaffected_samples
     ):
         return None
 
     resolved = {
         phase
-        for sample in affected_samples
+        for sample in het_for_both
         if (phase := _pair_phase_for_sample(left_calls.get(sample), right_calls.get(sample)))
     }
     if COMPOUND_HET_PHASE_CIS in resolved:
@@ -1382,8 +1383,8 @@ def _compound_het_pair_verdict(
         return COMPOUND_HET_PHASE_TRANS, PHASE_EVIDENCE_READ
 
     by_family = segregation_phase(
-        affected=affected_samples,
-        unaffected=unaffected_samples,
+        affected=people.affected_samples,
+        unaffected=people.unaffected_samples,
         first=lambda sample: _call_carriage(left_calls.get(sample)),
         second=lambda sample: _call_carriage(right_calls.get(sample)),
         pedigree=pedigree,
@@ -1401,11 +1402,10 @@ def _compound_het_pair_verdict(
 def _compound_het_pairs(
     records: Sequence[SmallVariantRecord],
     *,
-    affected_samples: Sequence[str],
-    unaffected_samples: Sequence[str],
+    people: FamilyPeople,
     pedigree: FamilyPedigree | None = None,
 ) -> list[SmallVariantCompoundHetPair]:
-    if not affected_samples:
+    if not people.affected:
         return []
 
     grouped: dict[tuple[str, str], list[SmallVariantRecord]] = {}
@@ -1426,13 +1426,7 @@ def _compound_het_pairs(
                 pair_ids = (first_id, second_id)
                 if pair_ids in pair_map:
                     continue
-                verdict = _compound_het_pair_verdict(
-                    left,
-                    right,
-                    affected_samples=affected_samples,
-                    unaffected_samples=unaffected_samples,
-                    pedigree=pedigree,
-                )
+                verdict = _compound_het_pair_verdict(left, right, people=people, pedigree=pedigree)
                 if verdict is None:
                     continue
                 phase, phase_evidence = verdict
@@ -2070,46 +2064,22 @@ def _structural_variant_out(
     )
 
 
-def _family_affected_unaffected_sample_names(
-    context: FamilyMetadataContext,
-) -> tuple[list[str], list[str]]:
-    """The affected and the unaffected members' samples an inheritance mode reads, of the
-    analysis the family is read for: a member only another analysis's package lists (a person's
-    second sample, sequenced for that analysis) is neither required nor read, as the analysis's
-    callset holds no call of it (``AnalysisScope.left_out_members``)."""
-    left_out = context.scope.left_out_members
-    affected_sample_names = [
-        sample_name
-        for sample_name in context.affected_sample_names
-        if sample_name in context.sample_name_to_uuid and sample_name not in left_out
-    ]
-    affected_sample_set = set(affected_sample_names)
-    unaffected_sample_names = [
-        str(row.get("sample_id") or "").strip()
-        for row in context.sample_rows
-        if str(row.get("sample_id") or "").strip()
-        and str(row.get("clinical_status") or "").lower() == "unaffected"
-        and str(row.get("sample_id") or "").strip() not in affected_sample_set
-        and str(row.get("sample_id") or "").strip() not in left_out
-    ]
-    return affected_sample_names, unaffected_sample_names
-
-
 def _small_native_inheritance_supported(inheritance: str | None) -> bool:
     """Whether the SQL alone applies ``inheritance``: no mode, or a single-variant one."""
     return inheritance is None or inheritance in _SEGREGATION_FLAG_MODES
 
 
 def _small_sample_gt_exists_condition(
-    context: FamilyMetadataContext,
     *,
-    sample_name: str,
+    samples: Sequence[str],
     classes: Iterable[GenotypeClass],
     prefix: str,
     params: dict[str, Any],
 ) -> str:
+    """SQL: one of ``samples`` (a person's, ``FamilyPeople``) has a call of one of ``classes`` on
+    the entries row ``e``."""
     sample_param = f"{prefix}_samples"
-    params[sample_param] = (sample_name,)
+    params[sample_param] = tuple(samples)
     gt_condition = clickhouse_genotype_condition(
         "gt", classes, param=f"{prefix}_gts", params=params
     )
@@ -2120,45 +2090,42 @@ def _small_sample_gt_exists_condition(
     )
 
 
-def _small_all_samples_have_gts_condition(
-    context: FamilyMetadataContext,
+def _small_people_gt_conditions(
+    people: Sequence[Person],
     *,
-    sample_names: Sequence[str],
     classes: Iterable[GenotypeClass],
     prefix: str,
     params: dict[str, Any],
 ) -> list[str]:
+    """SQL, one condition per person of ``people``: one of the person's samples has a call of
+    one of ``classes``."""
     return [
         _small_sample_gt_exists_condition(
-            context,
-            sample_name=sample_name,
-            classes=classes,
-            prefix=f"{prefix}_{index}",
-            params=params,
+            samples=person, classes=classes, prefix=f"{prefix}_{index}", params=params
         )
-        for index, sample_name in enumerate(sample_names)
+        for index, person in enumerate(people)
     ]
 
 
-def _small_no_samples_have_gts_condition(
-    context: FamilyMetadataContext,
+def _small_people_without_gts_conditions(
+    people: Sequence[Person],
     *,
-    sample_names: Sequence[str],
     classes: Iterable[GenotypeClass],
     prefix: str,
     params: dict[str, Any],
 ) -> list[str]:
+    """SQL, one condition per person of ``people``: none of the person's samples has a call of
+    one of ``classes``."""
     return [
-        "NOT "
-        + _small_sample_gt_exists_condition(
-            context,
-            sample_name=sample_name,
-            classes=classes,
-            prefix=f"{prefix}_{index}",
-            params=params,
-        )
-        for index, sample_name in enumerate(sample_names)
+        f"NOT {condition}"
+        for condition in _small_people_gt_conditions(people, classes=classes, prefix=prefix, params=params)
     ]
+
+
+def _is_male_person(person: Person, sample_sex: Mapping[str, str]) -> bool:
+    """Whether one of ``person``'s samples is male: the samples of one person agree on their sex,
+    a sample of unknown sex taking its person's."""
+    return any(_is_male_sex(sample_sex.get(sample, "")) for sample in person)
 
 
 def _small_hemizygous_position_condition(
@@ -2202,33 +2169,33 @@ _SEGREGATION_FLAG_MODES: Final[tuple[str, ...]] = (
 def _small_one_copy_in_every_affected_clauses(
     context: FamilyMetadataContext,
     *,
-    affected_samples: Sequence[str],
+    affected: Sequence[Person],
     prefix: str,
     params: dict[str, Any],
 ) -> list[str]:
-    """SQL: one copy in every affected member, as the dominant modes ask it: a heterozygous
-    call or, for a male where he is hemizygous, a haploid ``1`` or ``1/1`` call."""
+    """SQL: one copy in every affected person, as the dominant modes ask it: a heterozygous call
+    in one of the person's samples or, for a male where he is hemizygous, a haploid ``1`` or
+    ``1/1`` call."""
     clauses: list[str] = []
     sample_sex = _sample_sex_map(context.sample_rows)
+    males = [_is_male_person(person, sample_sex) for person in affected]
     hemizygous_position: str | None = None
-    if any(_is_male_sex(sample_sex.get(sample, "")) for sample in affected_samples):
+    if any(males):
         hemizygous_position = _small_hemizygous_position_condition(
             context.assembly_name, prefix=f"{prefix}_hemizygous", params=params
         )
-    for index, sample_name in enumerate(affected_samples):
+    for index, (person, male) in enumerate(zip(affected, males, strict=True)):
         het_condition = _small_sample_gt_exists_condition(
-            context,
-            sample_name=sample_name,
+            samples=person,
             classes=frozenset({HET}),
             prefix=f"{prefix}_affected_het_{index}",
             params=params,
         )
-        if hemizygous_position is None or not _is_male_sex(sample_sex.get(sample_name, "")):
+        if hemizygous_position is None or not male:
             clauses.append(het_condition)
             continue
         hemizygous_condition = _small_sample_gt_exists_condition(
-            context,
-            sample_name=sample_name,
+            samples=person,
             classes=frozenset({HOM_ALT}),
             prefix=f"{prefix}_affected_hemizygous_{index}",
             params=params,
@@ -2241,8 +2208,7 @@ def _small_inheritance_mode_clauses(
     context: FamilyMetadataContext,
     mode: str,
     *,
-    affected_samples: Sequence[str],
-    unaffected_samples: Sequence[str],
+    people: FamilyPeople,
     prefix: str,
     params: dict[str, Any],
 ) -> list[str]:
@@ -2250,17 +2216,20 @@ def _small_inheritance_mode_clauses(
     definition of de novo / dominant, dominant with incomplete penetrance, homozygous recessive
     and X-linked, which the search's inheritance filter (``_small_native_inheritance_clauses``)
     and the segregation flags the ranking and the paired searches read
-    (``_small_segregation_flag_columns``) both apply. ``affected_samples`` is not empty. Every
+    (``_small_segregation_flag_columns``) both apply. ``people.affected`` is not empty. Every
     parameter is named from ``prefix``, so two modes can share one query.
 
-    - de novo / dominant: one copy in every affected member (a heterozygous call or, for a
+    Each mode reads people (``FamilyPeople``): a person carries a call when one of their
+    samples does.
+
+    - de novo / dominant: one copy in every affected person (a heterozygous call or, for a
       male where he is hemizygous, a haploid ``1`` or ``1/1`` call), no ALT call in
-      any unaffected member;
-    - dominant with incomplete penetrance: one copy in every affected member, whatever an
-      unaffected member carries;
-    - homozygous recessive: off chromosome X, homozygous ALT in every affected member and in
+      any unaffected person;
+    - dominant with incomplete penetrance: one copy in every affected person, whatever an
+      unaffected person carries;
+    - homozygous recessive: off chromosome X, homozygous ALT in every affected person and in
       no unaffected one;
-    - X-linked: on chromosome X, an ALT call in every affected member, none in an unaffected
+    - X-linked: on chromosome X, an ALT call in every affected person, none in an unaffected
       male, and no unaffected female homozygous.
     """
     clauses: list[str] = []
@@ -2268,40 +2237,31 @@ def _small_inheritance_mode_clauses(
     if mode == _DE_NOVO_DOMINANT_INHERITANCE:
         clauses.extend(
             _small_one_copy_in_every_affected_clauses(
-                context, affected_samples=affected_samples, prefix=prefix, params=params
+                context, affected=people.affected, prefix=prefix, params=params
             )
         )
         clauses.extend(
-            _small_no_samples_have_gts_condition(
-                context,
-                sample_names=unaffected_samples,
-                classes=ALT_CLASSES,
-                prefix=f"{prefix}_unaffected_alt",
-                params=params,
+            _small_people_without_gts_conditions(
+                people.unaffected, classes=ALT_CLASSES, prefix=f"{prefix}_unaffected_alt", params=params
             )
         )
     elif mode == _DOMINANT_INCOMPLETE_PENETRANCE_INHERITANCE:
         clauses.extend(
             _small_one_copy_in_every_affected_clauses(
-                context, affected_samples=affected_samples, prefix=prefix, params=params
+                context, affected=people.affected, prefix=prefix, params=params
             )
         )
     elif mode == _RECESSIVE_HOMOZYGOUS_INHERITANCE:
         params[x_chromosomes] = _X_CHROMOSOME_NAMES
         clauses.append(f"e.chrom NOT IN %({x_chromosomes})s")
         clauses.extend(
-            _small_all_samples_have_gts_condition(
-                context,
-                sample_names=affected_samples,
-                classes=frozenset({HOM_ALT}),
-                prefix=f"{prefix}_affected_hom_alt",
-                params=params,
+            _small_people_gt_conditions(
+                people.affected, classes=frozenset({HOM_ALT}), prefix=f"{prefix}_affected_hom_alt", params=params
             )
         )
         clauses.extend(
-            _small_no_samples_have_gts_condition(
-                context,
-                sample_names=unaffected_samples,
+            _small_people_without_gts_conditions(
+                people.unaffected,
                 classes=frozenset({HOM_ALT}),
                 prefix=f"{prefix}_unaffected_hom_alt",
                 params=params,
@@ -2311,30 +2271,22 @@ def _small_inheritance_mode_clauses(
         params[x_chromosomes] = _X_CHROMOSOME_NAMES
         clauses.append(f"e.chrom IN %({x_chromosomes})s")
         clauses.extend(
-            _small_all_samples_have_gts_condition(
-                context,
-                sample_names=affected_samples,
-                classes=ALT_CLASSES,
-                prefix=f"{prefix}_affected_alt",
-                params=params,
+            _small_people_gt_conditions(
+                people.affected, classes=ALT_CLASSES, prefix=f"{prefix}_affected_alt", params=params
             )
         )
         sample_sex = _sample_sex_map(context.sample_rows)
-        male_unaffected = [sample for sample in unaffected_samples if _is_male_sex(sample_sex.get(sample, ""))]
-        other_unaffected = [sample for sample in unaffected_samples if sample not in set(male_unaffected)]
         clauses.extend(
-            _small_no_samples_have_gts_condition(
-                context,
-                sample_names=male_unaffected,
+            _small_people_without_gts_conditions(
+                [person for person in people.unaffected if _is_male_person(person, sample_sex)],
                 classes=ALT_CLASSES,
                 prefix=f"{prefix}_unaffected_male_alt",
                 params=params,
             )
         )
         clauses.extend(
-            _small_no_samples_have_gts_condition(
-                context,
-                sample_names=other_unaffected,
+            _small_people_without_gts_conditions(
+                [person for person in people.unaffected if not _is_male_person(person, sample_sex)],
                 classes=frozenset({HOM_ALT}),
                 prefix=f"{prefix}_unaffected_hom_alt",
                 params=params,
@@ -2350,16 +2302,15 @@ def _small_segregation_flag_columns(context: FamilyMetadataContext) -> tuple[lis
     read as the WHERE admits it, by any of its rows (``max``). Without an affected member
     no variant fits a mode, as the inheritance filter keeps none."""
     params: dict[str, Any] = {}
-    affected_samples, unaffected_samples = _family_affected_unaffected_sample_names(context)
+    people = context.people
     columns: list[str] = []
     for mode in _SEGREGATION_FLAG_MODES:
         condition = "0"
-        if affected_samples:
+        if people.affected:
             clauses = _small_inheritance_mode_clauses(
                 context,
                 mode,
-                affected_samples=affected_samples,
-                unaffected_samples=unaffected_samples,
+                people=people,
                 prefix=f"segregation_{mode}",
                 params=params,
             )
@@ -2385,14 +2336,14 @@ def _small_native_inheritance_clauses(
         )
         if partners is None:
             return ["0"], params
-        partner_alt_clauses = _small_all_samples_have_gts_condition(
-            context,
-            sample_names=[*partners[0], *partners[1]],
-            classes=ALT_CLASSES,
-            prefix="carrier_screen_partner_alt",
-            params=params,
+        clauses.append(
+            _small_sample_gt_exists_condition(
+                samples=(*partners[0], *partners[1]),
+                classes=ALT_CLASSES,
+                prefix="carrier_screen_partner_alt",
+                params=params,
+            )
         )
-        clauses.append(f"({' OR '.join(partner_alt_clauses)})")
         clauses.append("length(e.gene_symbols) > 0")
         # Mitochondrial variants are not part of the couple rule
         # (_filter_expanded_carrier_screening): they must not fill its candidate window.
@@ -2404,39 +2355,26 @@ def _small_native_inheritance_clauses(
     if not inheritance or inheritance == _ALL_COMPOUND_HET_GROUPED_INHERITANCE:
         return clauses, params
 
-    affected_samples, unaffected_samples = _family_affected_unaffected_sample_names(context)
-    if not affected_samples:
+    people = context.people
+    if not people.affected:
         return ["0"], params
 
     if inheritance in _SEGREGATION_FLAG_MODES:
         clauses.extend(
             _small_inheritance_mode_clauses(
-                context,
-                inheritance,
-                affected_samples=affected_samples,
-                unaffected_samples=unaffected_samples,
-                prefix="inheritance",
-                params=params,
+                context, inheritance, people=people, prefix="inheritance", params=params
             )
         )
     elif inheritance == _COMPOUND_HET_INHERITANCE:
         clauses.extend(
-            _small_all_samples_have_gts_condition(
-                context,
-                sample_names=affected_samples,
-                classes=frozenset({HET}),
-                prefix="inheritance_affected_het",
-                params=params,
+            _small_people_gt_conditions(
+                people.affected, classes=frozenset({HET}), prefix="inheritance_affected_het", params=params
             )
         )
     elif inheritance == _RECESSIVE_INHERITANCE:
         clauses.extend(
-            _small_all_samples_have_gts_condition(
-                context,
-                sample_names=affected_samples,
-                classes=ALT_CLASSES,
-                prefix="inheritance_affected_alt",
-                params=params,
+            _small_people_gt_conditions(
+                people.affected, classes=ALT_CLASSES, prefix="inheritance_affected_alt", params=params
             )
         )
 
@@ -3374,16 +3312,18 @@ def _small_native_sample_filter_clauses(
     context: FamilyMetadataContext,
     filters: SmallVariantQueryFilters,
 ) -> tuple[list[str], dict[str, Any]]:
+    """The search's sample filters, each on its sample's calls or, a filter of the person
+    (``SmallVariantSampleFilter.person``), on the calls of any sample of the sample's person
+    (``FamilyPeople.samples_of``)."""
     clauses: list[str] = []
     params: dict[str, Any] = {}
     for index, entry in enumerate(filters.sample_filters):
         parsed = parse_small_variant_sample_filter(entry)
         if parsed is None:
             continue
+        samples = context.people.samples_of(parsed.sample_name) if parsed.person else (parsed.sample_name,)
         clauses.append(
-            _small_sample_call_condition(
-                (parsed.sample_name,), parsed, prefix=f"sample_filter_{index}", params=params
-            )
+            _small_sample_call_condition(samples, parsed, prefix=f"sample_filter_{index}", params=params)
         )
     return clauses, params
 
@@ -3396,10 +3336,10 @@ def _small_sample_call_condition(
     params: dict[str, Any],
     alias: str = "e",
 ) -> str:
-    """One sample filter on the calls of the rows ``alias``: the sample, by any of its
-    stored ``sample_ids``, has a call of one of the filter's genotype classes (any, without
-    one) that meets its GQ, DP, allele-fraction and ALT-depth minimums; with
-    ``include_absent``, a row without a call of the sample passes too. The family search
+    """One sample filter on the calls of the rows ``alias``: one of ``sample_ids`` (a sample's
+    stored IDs, or the samples of its person) has a call of one of the filter's genotype
+    classes (any, without one) that meets its GQ, DP, allele-fraction and ALT-depth minimums;
+    with ``include_absent``, a row without a call of any of them passes too. The family search
     reads each sample filter here (``_small_native_sample_filter_clauses``), and the Variant
     Explorer its genotype filter (``variant_explorer_service._carriers_where``)."""
     sample_param = f"{prefix}_samples"
@@ -4253,8 +4193,7 @@ def _inheritance_result_items(
     *,
     inheritance: str,
     records: Sequence[SmallVariantRecord],
-    affected_samples: Sequence[str],
-    unaffected_samples: Sequence[str],
+    people: FamilyPeople,
     pedigree: FamilyPedigree | None = None,
 ) -> list[tuple[str, SmallVariantCompoundHetGene | SmallVariantRecord]]:
     """What an inheritance mode keeps of ``records``: the compound-het pairs it finds among
@@ -4264,13 +4203,8 @@ def _inheritance_result_items(
     grouped view keeps every record: the genes with pairs, and each record in no pair as a
     single variant."""
     genes = _compound_het_genes(
-        _compound_het_pairs(
-            records,
-            affected_samples=affected_samples,
-            unaffected_samples=unaffected_samples,
-            pedigree=pedigree,
-        ),
-        affected_samples=affected_samples,
+        _compound_het_pairs(records, people=people, pedigree=pedigree),
+        affected_samples=people.affected_samples,
         pedigree=pedigree,
     )
     pair_items: list[tuple[str, SmallVariantCompoundHetGene | SmallVariantRecord]] = [
@@ -4318,19 +4252,14 @@ def _segregation_modes_by_variant(
     *,
     context: FamilyMetadataContext,
 ) -> dict[str, list[str]]:
-    affected, unaffected = _family_affected_unaffected_sample_names(context)
+    people = context.people
     sample_sex = _sample_sex_map(context.sample_rows)
     child_parents = _child_parent_map(context)
     parent_roles = _parent_roles(context)
     modes: dict[str, list[str]] = {record.variant_id: [] for record in records}
-    if not affected:
+    if not people.affected:
         return modes
-    for pair in _compound_het_pairs(
-        records,
-        affected_samples=affected,
-        unaffected_samples=unaffected,
-        pedigree=_family_pedigree(context),
-    ):
+    for pair in _compound_het_pairs(records, people=people, pedigree=_family_pedigree(context)):
         for vid in (pair.left.variant_id, pair.right.variant_id):
             if MODE_COMPOUND_HET not in modes.setdefault(vid, []):
                 modes[vid].append(MODE_COMPOUND_HET)
@@ -4346,7 +4275,7 @@ def _segregation_modes_by_variant(
         # is ranking evidence, read here alone: no search keeps or drops a variant by it.
         if _record_matches_de_novo(
             record,
-            affected_samples=affected,
+            affected_samples=people.affected_samples,
             child_parents=child_parents,
             sample_sex=sample_sex,
             parent_roles=parent_roles,

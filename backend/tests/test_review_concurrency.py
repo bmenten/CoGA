@@ -23,6 +23,7 @@ from backend.app.services.analysis_reviews import ScopedReview
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.review_pg_utils import _raise_on_stale_review
 from backend.app.services.small_variant_review_repository import _review_document_has_any_content
+from backend.tests._segregation_flags import one_sample_people
 
 T1 = datetime(2026, 9, 28, 10, 0, 0, 123456, tzinfo=timezone.utc)
 T2 = T1 + timedelta(minutes=3)
@@ -111,6 +112,7 @@ def _context():
         assembly_name="GRCh38",
         project_ids=["p1"],
         affected_sample_names=[],
+        people=one_sample_people([]),
         # A family that holds no analysis: each review is its own (analysis_reviews).
         scope=AnalysisScope(),
     )

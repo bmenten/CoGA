@@ -46,6 +46,19 @@ from them.* An affected member without calls leaves the filter no variant at all
 **Inheritance** row says the same, and the CSV export names those members in its last column,
 *Members without calls*.
 
+One person sampled more than once (the blood, liver and muscle of a patient with a mitochondrial
+disorder, each linked to the others as the same individual) is read as one person. The inheritance
+models read people, not samples: an affected person carries a variant when one of their samples
+does, so a variant in one tissue alone is kept, and an unaffected person carries it in none of their
+samples. A compound-het pair needs one sample of the affected person to carry both variants. The
+presets and the inheritance model's quick choices set an affected person's genotypes once, on the
+sample with the clinical status, ticked *Any sample of this person*: any of the person's samples
+meets that filter, its call-quality minimums too, and the person's other samples stay free. An
+unaffected person's genotypes are set on each of their samples. Untick *Any sample of this person*
+to ask one sample alone, such as *in the muscle, not in the blood*. The **Inheritance** row names
+the samples it reads as one person, and the chip names them all: *Any of PROBAND_BLOOD,
+PROBAND_LIVER, PROBAND_MUSCLE: Het*.
+
 ### ClinVar
 
 > **One ClinVar: the release CoGA loads itself.** For a small variant, CoGA shows and uses one

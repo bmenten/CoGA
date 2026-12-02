@@ -34,6 +34,7 @@ import { intervalListProblems, parseGeneOrRegionInput } from '../../lib/variantS
 import { reviewTagLabel } from '../../lib/reviewTags';
 import type { AcmgMitoContext } from '../../lib/acmg';
 import { personOfSamples } from '../../lib/acmg';
+import { filterPeople, personSamples, placePersonRequirements } from './smallVariantPeople';
 import {
   RANK_BY_VARIANT_SCORE,
   prioritizationChipLabel,
@@ -234,7 +235,13 @@ export type SmallVariantSampleFilter = {
   dp: string;
   af: string;
   ad_alt: string;
+  // Whether any sample of the member's person meets the filter, not the member's sample alone
+  // (`person` in the query; smallVariantPeople.ts).
+  person: boolean;
 };
+
+// A per-sample minimum of the call's quality.
+export type SampleThresholdField = Exclude<keyof SmallVariantSampleFilter, 'gt' | 'person'>;
 
 export type SmallFilterState = {
   locus: string;
@@ -321,7 +328,7 @@ export type ActiveSmallFilterChip =
       label: string;
       kind: 'sample-field';
       sample: string;
-      field: Exclude<keyof SmallVariantSampleFilter, 'gt'>;
+      field: SampleThresholdField;
     };
 
 export type SmallPreset =
@@ -763,20 +770,17 @@ const SMALL_FILTER_LABELS: Record<keyof SmallFilterState, string> = {
   max_unexplained_recurrence: 'Max unexplained recurrence',
 };
 
-const SAMPLE_FIELD_LABELS: Record<Exclude<keyof SmallVariantSampleFilter, 'gt'>, string> = {
+const SAMPLE_FIELD_LABELS: Record<SampleThresholdField, string> = {
   qual: 'QUAL',
   dp: 'DP',
   af: 'AF',
   ad_alt: 'AD alt',
 };
 
-const SINGLE_SAMPLE_FILTER_KEYS: Array<keyof SmallVariantSampleFilter> = [
-  'gt',
-  'qual',
-  'dp',
-  'af',
-  'ad_alt',
-];
+const SAMPLE_THRESHOLD_FIELDS = Object.keys(SAMPLE_FIELD_LABELS) as SampleThresholdField[];
+
+// The sample filter's last part when any sample of the member's person may meet it.
+const PERSON_SAMPLE_FILTER_SCOPE = 'person';
 
 export const MULTI_VALUE_FILTER_KEYS = new Set<
   keyof SmallFilterState
@@ -810,6 +814,7 @@ const cloneSingleSampleFilter = (
   dp: filter?.dp ? String(filter.dp) : '',
   af: filter?.af ? String(filter.af) : '',
   ad_alt: filter?.ad_alt ? String(filter.ad_alt) : '',
+  person: filter?.person === true,
 });
 
 const normalizeStoredSampleFilterMap = (
@@ -826,18 +831,11 @@ const normalizeStoredSampleFilterMap = (
         if (Array.isArray(rawFilter.gt)) {
           normalizedFilter.gt = rawFilter.gt.map((value) => String(value));
         }
-        if (rawFilter.qual !== undefined && rawFilter.qual !== null) {
-          normalizedFilter.qual = String(rawFilter.qual);
-        }
-        if (rawFilter.dp !== undefined && rawFilter.dp !== null) {
-          normalizedFilter.dp = String(rawFilter.dp);
-        }
-        if (rawFilter.af !== undefined && rawFilter.af !== null) {
-          normalizedFilter.af = String(rawFilter.af);
-        }
-        if (rawFilter.ad_alt !== undefined && rawFilter.ad_alt !== null) {
-          normalizedFilter.ad_alt = String(rawFilter.ad_alt);
-        }
+        SAMPLE_THRESHOLD_FIELDS.forEach((field) => {
+          const value = rawFilter[field];
+          if (value !== undefined && value !== null) normalizedFilter[field] = String(value);
+        });
+        if (typeof rawFilter.person === 'boolean') normalizedFilter.person = rawFilter.person;
 
         return [key, normalizedFilter];
       }),
@@ -922,18 +920,7 @@ export const createEmptySmallFilters = (): SmallFilterState => ({
 const buildDefaultSampleFilters = (
   members: FamilyMember[],
 ): Record<string, SmallVariantSampleFilter> =>
-  Object.fromEntries(
-    members.map((member) => [
-      member.sample_id,
-      {
-        gt: [...ALL_GT_GROUPS],
-        qual: '',
-        dp: '',
-        af: '',
-        ad_alt: '',
-      },
-    ]),
-  );
+  Object.fromEntries(members.map((member) => [member.sample_id, cloneSingleSampleFilter()]));
 
 const cloneSampleFilters = (filters: Record<string, SmallVariantSampleFilter>) =>
   Object.fromEntries(
@@ -954,6 +941,7 @@ const sampleFiltersEqual = (
     normalizedLeft.dp === normalizedRight.dp &&
     normalizedLeft.af === normalizedRight.af &&
     normalizedLeft.ad_alt === normalizedRight.ad_alt &&
+    normalizedLeft.person === normalizedRight.person &&
     sortedLeftGt.length === sortedRightGt.length &&
     sortedLeftGt.every((value, index) => value === sortedRightGt[index])
   );
@@ -1005,6 +993,7 @@ export const resolveCarrierScreeningCoupleMembers = (
 const buildPresetState = (
   preset: SmallPreset,
   members: FamilyMember[],
+  relationships: SmallVariantFamily['relationships'],
   carrierScreeningPanelId = '',
 ): {
   filters: SmallFilterState;
@@ -1012,31 +1001,23 @@ const buildPresetState = (
 } => {
   const filters = createEmptySmallFilters();
   const sampleFilters = buildDefaultSampleFilters(members);
+  const people = filterPeople(members, relationships);
 
-  const setAffectedGenotypes = (gt: string[], thresholds?: Partial<SmallVariantSampleFilter>) => {
-    members.forEach((member) => {
-      if (!member.affected) return;
-      sampleFilters[member.sample_id] = {
-        ...sampleFilters[member.sample_id],
-        ...thresholds,
-        gt: [...gt],
-      };
-    });
-  };
-
-  const setUnaffectedGenotypes = (
-    gt: string[],
-    thresholds?: Partial<SmallVariantSampleFilter>,
+  // Sets each person's genotypes and minimums `requirement` reads off the person's stand-in: an
+  // affected person's once, as a filter of the person; every other person's on each sample.
+  const setPeopleGenotypes = (
+    requirement: (standIn: FamilyMember) => Partial<SmallVariantSampleFilter> | null,
   ) => {
-    members.forEach((member) => {
-      if (member.affected) return;
-      sampleFilters[member.sample_id] = {
-        ...sampleFilters[member.sample_id],
-        ...thresholds,
-        gt: [...gt],
-      };
+    placePersonRequirements(people, requirement).forEach(({ sample, value, person }) => {
+      if (value) sampleFilters[sample] = { ...sampleFilters[sample], ...value, person };
     });
   };
+
+  const setAffectedGenotypes = (gt: string[], thresholds?: Partial<SmallVariantSampleFilter>) =>
+    setPeopleGenotypes((standIn) => (standIn.affected ? { ...thresholds, gt: [...gt] } : null));
+
+  const setUnaffectedGenotypes = (gt: string[]) =>
+    setPeopleGenotypes((standIn) => (standIn.affected ? null : { gt: [...gt] }));
 
   // A frequency ceiling has to bound popmax as well as the global AF. An annotation run
   // can carry VEP's MAX_AF while carrying no gnomAD AF at all, and the query reads a
@@ -1122,7 +1103,7 @@ const buildPresetState = (
     setCarrierScreenVariants();
     leaveOutCallsetRecurrent();
   } else if (preset === 'expanded_carrier_screening') {
-    const couple = resolveCarrierScreeningCoupleMembers(members);
+    const couple = resolveCarrierScreeningCoupleMembers(members, relationships);
     if (!couple) {
       return { filters, sampleFilters };
     }
@@ -1170,16 +1151,11 @@ const buildPresetState = (
     filters.canonical_only = 'true';
     leaveOutCallsetRecurrent();
     setAffectedGenotypes(HOM_GT_GROUP, { qual: '20', dp: '8', af: '0.75', ad_alt: '5' });
-    members.forEach((member) => {
-      if (member.role === 'mother' || member.role === 'father') {
-        sampleFilters[member.sample_id] = {
-          ...sampleFilters[member.sample_id],
-          gt: [...HET_GT_GROUP],
-          qual: '15',
-          dp: '8',
-        };
-      }
-    });
+    setPeopleGenotypes((standIn) =>
+      standIn.role === 'mother' || standIn.role === 'father'
+        ? { gt: [...HET_GT_GROUP], qual: '15', dp: '8' }
+        : null,
+    );
   } else if (preset === 'recessive_permissive') {
     filters.inheritance = 'recessive';
     setFrequencyCeiling('0.02');
@@ -1213,14 +1189,7 @@ const buildPresetState = (
     filters.clinvar = 'Pathogenic';
     filters.classification = joinFilterValues(PATHOGENIC_TO_VUS_CLASSIFICATIONS);
     filters.has_notes = 'true';
-    members.forEach((member) => {
-      if (member.affected) {
-        sampleFilters[member.sample_id] = {
-          ...sampleFilters[member.sample_id],
-          gt: [...HET_GT_GROUP, ...HOM_GT_GROUP],
-        };
-      }
-    });
+    setAffectedGenotypes([...HET_GT_GROUP, ...HOM_GT_GROUP]);
   }
 
   return { filters, sampleFilters };
@@ -1433,9 +1402,10 @@ export const buildSmallVariantQueryParams = (
   });
 
   Object.entries(currentSampleFilters).forEach(([sample, filter]) => {
-    const { gt, qual, dp, af, ad_alt } = filter;
+    const { gt, qual, dp, af, ad_alt, person } = filter;
     if (hasActiveSampleFilter(filter)) {
-      params.append('sample_filter', [sample, gt.join('|'), qual, dp, af, ad_alt].join(':'));
+      const scope = person ? [PERSON_SAMPLE_FILTER_SCOPE] : [];
+      params.append('sample_filter', [sample, gt.join('|'), qual, dp, af, ad_alt, ...scope].join(':'));
     }
   });
 
@@ -1446,8 +1416,10 @@ export const buildActiveFilterChips = (
   filters: SmallFilterState,
   members: FamilyMember[],
   sampleFilters: Record<string, SmallVariantSampleFilter>,
+  relationships: SmallVariantFamily['relationships'],
 ): ActiveSmallFilterChip[] => {
   const chips: ActiveSmallFilterChip[] = [];
+  const people = filterPeople(members, relationships);
 
   // Phenotype prioritization is family-aware; surface it as a removable chip
   // (it is hidden from the family-agnostic global explorer, which has no HPO).
@@ -1537,25 +1509,26 @@ export const buildActiveFilterChips = (
   members.forEach((member) => {
     const filter = sampleFilters[member.sample_id];
     if (!filter) return;
+    // A filter of the person names every sample that may meet it.
+    const samples = filter.person ? personSamples(people, member.sample_id) : [member.sample_id];
+    const who = samples.length > 1 ? `Any of ${samples.join(', ')}` : member.sample_id;
 
     if (hasNonDefaultGenotypeSelection(filter.gt, ALL_GT_GROUPS)) {
       chips.push({
         id: `sample:${member.sample_id}:gt`,
-        label: `${member.sample_id}: ${describeGenotypeSelection(filter.gt, SMALL_GT_GROUPS)}`,
+        label: `${who}: ${describeGenotypeSelection(filter.gt, SMALL_GT_GROUPS)}`,
         kind: 'sample-gt',
         sample: member.sample_id,
       });
     }
 
-    (Object.entries(SAMPLE_FIELD_LABELS) as [
-      Exclude<keyof SmallVariantSampleFilter, 'gt'>,
-      string,
-    ][]).forEach(([field, label]) => {
+    SAMPLE_THRESHOLD_FIELDS.forEach((field) => {
+      const label = SAMPLE_FIELD_LABELS[field];
       const value = filter[field];
       if (!value) return;
       chips.push({
         id: `sample:${member.sample_id}:${field}`,
-        label: `${member.sample_id} ${label} ${value}`,
+        label: `${who} ${label} ${value}`,
         kind: 'sample-field',
         sample: member.sample_id,
         field,
@@ -1637,32 +1610,38 @@ export const buildSampleTemplatesForPreset = (
   return templates;
 };
 
+/**
+ * A saved preset's filter of each member: the templates of the member's person, read off its
+ * stand-in and placed as the presets place genotypes (smallVariantPeople.ts), then the member's
+ * own saved filter.
+ */
 export const resolveSampleFiltersFromPreset = (
   preset: SmallVariantFilterPreset,
   members: FamilyMember[],
+  relationships: SmallVariantFamily['relationships'],
 ) => {
   const exactFilters = normalizeStoredSampleFilterMap(preset.sample_filters);
   const templateFilters = normalizeStoredSampleFilterMap(preset.sample_templates);
-  const defaults = buildDefaultSampleFilters(members);
+  const templateKeysOf = (standIn: FamilyMember) =>
+    [
+      'all',
+      standIn.affected ? 'status:affected' : 'status:unaffected',
+      `role:${standIn.role}`,
+      standIn.role,
+      standIn.role === 'proband' ? 'proband' : null,
+    ].filter((value): value is string => Boolean(value));
 
   return Object.fromEntries(
-    members.map((member) => {
-      let resolvedFilter = cloneSingleSampleFilter(defaults[member.sample_id]);
-      const templateKeys = [
-        'all',
-        member.affected ? 'status:affected' : 'status:unaffected',
-        `role:${member.role}`,
-        member.role,
-        member.role === 'proband' ? 'proband' : null,
-      ].filter((value): value is string => Boolean(value));
-
-      templateKeys.forEach((templateKey) => {
-        resolvedFilter = mergePresetSampleFilter(resolvedFilter, templateFilters[templateKey]);
-      });
-
-      resolvedFilter = mergePresetSampleFilter(resolvedFilter, exactFilters[member.sample_id]);
-      return [member.sample_id, resolvedFilter];
-    }),
+    placePersonRequirements(filterPeople(members, relationships), templateKeysOf).map(
+      ({ sample, value: templateKeys, person }) => {
+        const fromTemplates = (templateKeys ?? []).reduce(
+          (filter, templateKey) => mergePresetSampleFilter(filter, templateFilters[templateKey]),
+          cloneSingleSampleFilter(),
+        );
+        // Whether a filter is the person's is this family's to say: a template's scope is not read.
+        return [sample, mergePresetSampleFilter({ ...fromTemplates, person }, exactFilters[sample])];
+      },
+    ),
   );
 };
 
@@ -1699,7 +1678,7 @@ export const useSmallVariantSearchState = ({
     () => sortFamilyMembersProbandFirst(family?.members || []),
     [family?.members],
   );
-  const relationships = family?.relationships || [];
+  const relationships = useMemo(() => family?.relationships ?? [], [family?.relationships]);
 
   const [filters, setFilters] = useState(emptyFilters);
   const [draftFilters, setDraftFilters] = useState(emptyFilters);
@@ -1749,7 +1728,7 @@ export const useSmallVariantSearchState = ({
       defaultInitKeyRef.current = familyKey;
       const presetState =
         members.length && freshOpenPreset
-          ? buildPresetState(freshOpenPreset, members)
+          ? buildPresetState(freshOpenPreset, members, relationships)
           : {
               filters: createEmptySmallFilters(),
               sampleFilters: buildDefaultSampleFilters(family.members),
@@ -1842,6 +1821,7 @@ export const useSmallVariantSearchState = ({
         dp: parts[3] ?? '',
         af: parts[4] ?? '',
         ad_alt: parts[5] ?? '',
+        person: parts[6] === PERSON_SAMPLE_FILTER_SCOPE,
       };
     });
 
@@ -1860,6 +1840,7 @@ export const useSmallVariantSearchState = ({
     familyKey,
     mendeliomePanelId,
     panelsLoaded,
+    relationships,
   ]);
 
   const applySearchState = (
@@ -1920,15 +1901,16 @@ export const useSmallVariantSearchState = ({
     });
   };
 
-  const handleSampleFieldChange = (
-    sample: string,
-    field: keyof SmallVariantSampleFilter,
-    value: string,
-  ) => {
+  const handleSampleFieldChange = (sample: string, field: SampleThresholdField, value: string) => {
     setSampleDraftFilters((prev) => ({
       ...prev,
       [sample]: { ...prev[sample], [field]: value },
     }));
+  };
+
+  // Whether any sample of the member's person may meet the member's filter.
+  const handlePersonScopeChange = (sample: string, person: boolean) => {
+    setSampleDraftFilters((prev) => ({ ...prev, [sample]: { ...prev[sample], person } }));
   };
 
   const handleGtToggle = (sample: string, group: string, checked: boolean) => {
@@ -1957,7 +1939,7 @@ export const useSmallVariantSearchState = ({
 
   const applyPreset = (preset: SmallPreset) => {
     if (!members.length) return;
-    const presetState = buildPresetState(preset, members, carrierScreeningPanelId);
+    const presetState = buildPresetState(preset, members, relationships, carrierScreeningPanelId);
     setDraftFilters(presetState.filters);
     setSampleDraftFilters(cloneSampleFilters(presetState.sampleFilters));
   };
@@ -1965,7 +1947,7 @@ export const useSmallVariantSearchState = ({
   const applySavedPreset = (preset: SmallVariantFilterPreset) => {
     if (!members.length) return;
     const nextFilters = deserializePresetFilters(preset.filters);
-    const nextSampleFilters = resolveSampleFiltersFromPreset(preset, members);
+    const nextSampleFilters = resolveSampleFiltersFromPreset(preset, members, relationships);
     // Populate the draft only; the single "Apply filters" button runs the search.
     setDraftFilters(nextFilters);
     setSampleDraftFilters(cloneSampleFilters(nextSampleFilters));
@@ -2046,8 +2028,8 @@ export const useSmallVariantSearchState = ({
   );
 
   const activeFilterChips = useMemo(
-    () => buildActiveFilterChips(filters, members, sampleFilters),
-    [filters, members, sampleFilters],
+    () => buildActiveFilterChips(filters, members, sampleFilters, relationships),
+    [filters, members, sampleFilters, relationships],
   );
 
   const removeActiveFilterChip = (chip: ActiveSmallFilterChip) => {
@@ -2105,6 +2087,7 @@ export const useSmallVariantSearchState = ({
     handleApply,
     draftLocationProblems,
     handleGtToggle,
+    handlePersonScopeChange,
     handleReset,
     handleSampleFieldChange,
     members,
@@ -2252,14 +2235,12 @@ export const mergePresetSampleFilter = (
 ) => {
   const merged = cloneSingleSampleFilter(base);
   if (!override) return merged;
-  SINGLE_SAMPLE_FILTER_KEYS.forEach((key) => {
-    if (key === 'gt') {
-      if (override.gt?.length) merged.gt = [...override.gt];
-      return;
-    }
-    const nextValue = override[key];
-    if (typeof nextValue === 'string') merged[key] = nextValue;
+  if (override.gt?.length) merged.gt = [...override.gt];
+  SAMPLE_THRESHOLD_FIELDS.forEach((field) => {
+    const nextValue = override[field];
+    if (typeof nextValue === 'string') merged[field] = nextValue;
   });
+  if (typeof override.person === 'boolean') merged.person = override.person;
   return merged;
 };
 

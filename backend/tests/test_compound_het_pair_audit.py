@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+from backend.tests._segregation_flags import one_sample_people
 from types import SimpleNamespace
 from typing import Any
 
@@ -117,6 +118,7 @@ def _save(monkeypatch, rows: dict[str, dict[str, Any]], payload: SmallVariantRev
         assembly_name="GRCh38",
         project_ids=[],
         affected_sample_names=["PROBAND"],
+        people=one_sample_people(["PROBAND"]),
         scope=AnalysisScope(),
     )
     user = SimpleNamespace(id="22222222-2222-2222-2222-222222222222", username="analyst-c", email="c@example.org")

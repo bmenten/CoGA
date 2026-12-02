@@ -557,9 +557,9 @@ async def upsert_small_variant_review(
                     status_code=400,
                     detail="Compound-het review currently requires both variants to share the same gene",
                 )
-            if not has_affected_het_call(variant, context.affected_sample_names) or not has_affected_het_call(
-                partner_variant,
-                context.affected_sample_names,
+            affected_samples = context.people.affected_samples
+            if not has_affected_het_call(variant, affected_samples) or not has_affected_het_call(
+                partner_variant, affected_samples
             ):
                 raise HTTPException(
                     status_code=400,

@@ -12,6 +12,7 @@ import {
   type SmallPreset,
   type SmallVariantFamily,
   type SmallVariantFilterPreset,
+  type SampleThresholdField,
   type SmallVariantSampleFilter,
 } from '../families/smallVariantSearch';
 
@@ -197,7 +198,7 @@ export const useGlobalSmallVariantSearchState = () => {
   }, [emptyFilters]);
 
   const activeFilterChips = useMemo(
-    () => buildActiveFilterChips(filters, EMPTY_MEMBERS, EMPTY_SAMPLE_FILTERS),
+    () => buildActiveFilterChips(filters, EMPTY_MEMBERS, EMPTY_SAMPLE_FILTERS, EMPTY_RELATIONSHIPS),
     [filters],
   );
 
@@ -346,6 +347,7 @@ export const useGlobalSmallVariantSearchState = () => {
   // familyAware={false}, but the prop contract still requires them).
   const noopGtToggle = useCallback(() => {}, []);
   const noopSampleFieldChange = useCallback(() => {}, []);
+  const noopPersonScopeChange = useCallback(() => {}, []);
   const noopApplyPreset = useCallback(() => {}, []);
   const noopApplySavedPreset = useCallback(() => {}, []);
 
@@ -357,10 +359,11 @@ export const useGlobalSmallVariantSearchState = () => {
     filters,
     handleApply,
     handleGtToggle: noopGtToggle as (sample: string, group: string, checked: boolean) => void,
+    handlePersonScopeChange: noopPersonScopeChange as (sample: string, person: boolean) => void,
     handleReset,
     handleSampleFieldChange: noopSampleFieldChange as (
       sample: string,
-      field: keyof SmallVariantSampleFilter,
+      field: SampleThresholdField,
       value: string,
     ) => void,
     members: EMPTY_MEMBERS,

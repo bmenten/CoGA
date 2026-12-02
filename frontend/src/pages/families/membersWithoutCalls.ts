@@ -68,13 +68,13 @@ export const membersWithoutCallsNote = (
   if (affected.length) {
     sentences.push(
       `${capitalize(describeMembers(affected))} ${have(affected)} no calls ${where}: the inheritance filter asks ` +
-        'every affected member for an ALT call, so it keeps no variant.',
+        'every affected person for an ALT call in one of their samples, so it keeps no variant.',
     );
   }
   if (unread.length) {
     sentences.push(
-      `${capitalize(describeMembers(unread))} ${have(unread)} no calls either; the filter reads affected and ` +
-        'unaffected members only.',
+      `${capitalize(describeMembers(unread))} ${have(unread)} no calls either; the filter does not read them: ` +
+        'their status is unknown, or another sample of the same person holds calls.',
     );
   }
   return { tone: 'warning', text: sentences.join(' ') };

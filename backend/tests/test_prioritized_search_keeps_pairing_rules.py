@@ -40,7 +40,6 @@ from backend.app.services.clickhouse_variant_queries import (
     _call_has_alt,
     _call_is_het,
     _carrier_partners,
-    _family_affected_unaffected_sample_names,
     _is_mitochondrial_chromosome,
     _small_call_map,
 )
@@ -180,10 +179,10 @@ def _trio() -> FamilyMetadataContext:
 def _sql_prefilter(record: SmallVariantRecord, filters, context: FamilyMetadataContext) -> bool:
     """The inheritance and carrier part of the SQL filter (``_small_native_inheritance_clauses``),
     through the record matchers it mirrors: the per-variant modes in full, the pairing modes
-    by what each variant of a pair must show (heterozygous, or carrying the allele, in every
-    affected member), and carrier screening by a partner carrying the allele in a gene,
-    outside chrM."""
-    affected, unaffected = _family_affected_unaffected_sample_names(context)
+    by what each variant of a pair must show (heterozygous, or carrying the allele, in a sample
+    of every affected person), and carrier screening by a partner carrying the allele in a
+    gene, outside chrM."""
+    affected = context.people.affected
     calls = _small_call_map(record)
     if filters.expanded_carrier_screening:
         partners = _carrier_partners(
@@ -199,9 +198,9 @@ def _sql_prefilter(record: SmallVariantRecord, filters, context: FamilyMetadataC
     if mode in (None, "all_compound_het_grouped"):
         return True
     if mode == "compound_het":
-        return all(_call_is_het(calls.get(sample)) for sample in affected)
+        return all(any(_call_is_het(calls.get(sample)) for sample in person) for person in affected)
     if mode == "recessive":
-        return all(_call_has_alt(calls.get(sample)) for sample in affected)
+        return all(any(_call_has_alt(calls.get(sample)) for sample in person) for person in affected)
     if mode in ("de_novo_dominant", "recessive_homozygous", "x_linked"):
         return getattr(segregation_flags(record, **members_of(context)), mode)
     raise AssertionError(mode)

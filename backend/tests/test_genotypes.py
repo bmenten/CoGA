@@ -9,13 +9,12 @@ The SQL side of the classification is checked against real ClickHouse in
 
 from __future__ import annotations
 
-import types
-
 import pytest
 
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.services import genotypes as g
 from backend.app.services.clickhouse_variant_queries import _small_native_inheritance_clauses
+from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters, parse_small_variant_sample_filter
 
 
@@ -105,7 +104,10 @@ def test_the_ref_filter_keeps_a_haploid_reference_call() -> None:
 
 
 def test_the_x_linked_sql_admits_haploid_alt_calls() -> None:
-    context = types.SimpleNamespace(
+    context = FamilyMetadataContext(
+        family_uuid="family-uuid",
+        family_id="FAM1",
+        project_ids=[],
         affected_sample_names=["SON"],
         sample_rows=[
             {"sample_id": "SON", "clinical_status": "affected", "sex": "male"},
@@ -113,7 +115,10 @@ def test_the_x_linked_sql_admits_haploid_alt_calls() -> None:
         ],
         relationship_rows=[],
         sample_name_to_uuid={"SON": "u-son", "FATHER": "u-father"},
+        sample_uuid_to_name={"u-son": "SON", "u-father": "FATHER"},
         scope=WHOLE_FAMILY_SCOPE,
+        assembly_id=None,
+        assembly_name=None,
     )
     filters = SmallVariantQueryFilters(page=1, page_size=50, inheritance="x_linked")
     clauses, params = _small_native_inheritance_clauses(context, filters)
