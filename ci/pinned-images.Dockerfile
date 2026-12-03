@@ -19,18 +19,18 @@
 FROM python:3.12@sha256:cad37dd20c7cac861af9003af8796d03ea7a998ec1e3a664429740fc9d7d2691 AS python
 
 # generate-sbom.sh: the frontend's SBOM, outside CI (CI runs it --native).
-FROM node:22@sha256:e13726ca604184d7a91fcacab1fc09eefd642dc28e79ac34e85540dd93b78cfb AS node
+FROM node:22@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e AS node
 
 # The GCS emulator of the smoke job (.github/workflows/ci.yml) and of
 # backend/tests/integration/test_gcs_storage_integration.py.
 FROM fsouza/fake-gcs-server:1.56.1@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef AS fake-gcs-server
 
 # The builder that ci/cloudbuild.backend.yaml and ci/cloudbuild.frontend.yaml run.
-FROM gcr.io/cloud-builders/docker:20.10.24@sha256:2d89b48c704ddcc4a199dd1cc70c21813fb675227600f19cb77e5bbf368012bc AS cloud-build-docker
+FROM gcr.io/cloud-builders/docker:20.10.24@sha256:99f0e932c7c728e3443ee75c89a23acebf6e4bb8a79062b9fb92d1e5c7e72cf1 AS cloud-build-docker
 
 # The Terraform version .github/workflows/build.yml installs (terraform_version).
 FROM hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475 AS terraform
 
 # The metrics collector beside the backend on Cloud Run (terraform/variables.tf,
 # metrics_collector_image).
-FROM us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google:0.165.1@sha256:8cdd5c85128a7f0b73710761487ee747ff9eadc7d7c090d91873aa3fdc1663cd AS metrics-collector
+FROM us-docker.pkg.dev/cloud-ops-agents-artifacts/google-cloud-opentelemetry-collector/otelcol-google:0.166.0@sha256:0636f9e9b777de1ac52107ee3d527ba01ac58667b609638cccaa80d7e9c916f8 AS metrics-collector
