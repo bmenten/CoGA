@@ -1,0 +1,70 @@
+---
+name: coga-database-change
+description: Make Postgres schema, append-only traceability table, or ClickHouse storage and writer changes in CoGA safely. Use when editing backend/db/schema/postgres/ baselines, adding append-only or hash-chained tables, modifying ClickHouse variant or interval-track tables, or adding any writer of family variants.
+---
+
+# CoGA Database Change (Postgres & ClickHouse)
+
+Use this skill whenever changing Postgres tables, grants, triggers, or ClickHouse storage/writers in CoGA. `docs/database.md` is the table-by-table source of truth; keep it current in the same change.
+
+## Storage Boundary
+
+- **Postgres** is authoritative for metadata, RBAC, reference data, reviews, classifications, QC limits, ranking cache, interval-track source records, and IVDR traceability records (annotation manifests, evidence snapshots, append-only audit/UI/QC tables, hash-chained clinical audit, sign-outs, pedigree structure versions, integrity anchors).
+- **ClickHouse** stores per-assembly variant payloads (`small_variants`, `structural_variants`, `entries`, family summaries, `SNV_INDEL/carriers`) and interval tracks (coverage, capture target coverage, copy-number segments, APCAD, PCF, embryo segregation, haplotypes).
+
+## Part A — Postgres Schema Changes (Pre-Release-Candidate Rule)
+
+CoGA is in development with test data only; every instance starts from an empty database.
+
+1. **Edit the baseline files directly — do not add an Alembic revision.**
+   - Schema lives in five domain baselines under `backend/db/schema/postgres/`:
+     - `01_access.sql` — genome foundation, users, roles, project access
+     - `02_reference.sql` — reference and annotation data
+     - `03_assay.sql` — families, samples, assay data, reviews
+     - `04_traceability.sql` — provenance, clinical audit, sign-out, integrity anchors, migration ledger
+     - `05_grants.sql` — restricted runtime role `coga_app` grants and revokes
+   - Alembic revision `0001` applies these five files to an empty database and records their SHA-256 digest in `schema_baselines` and the revision in `alembic_version` (`backend/app/core/postgres_migrations.py`).
+   - **Never put `ALTER TABLE` or upgrade statements inside a baseline file.** `backend/tests/test_postgres_migrations.py` explicitly fails if a baseline alters a table it created.
+   - **Never write read shims, fallback reads, or backfills** for columns an earlier build lacked.
+   - After editing a baseline, recreate local/test databases from empty (`docker compose down -v`); the migration step refuses any database made from different baseline files.
+   - *(Post-RC only: once the release candidate freezes the baselines' SHA-256, every schema change becomes a forward-only Alembic revision via `alembic revision --rev-id <next> -m "<summary>"`, run only through `postgres_migrations.py` as the table owner, never as `coga_app`.)*
+
+2. **Adding an append-only or hash-chained table (IVDR data integrity):**
+   Every append-only table MUST wire all four layers:
+   1. Define its table in `04_traceability.sql` (or its owning baseline) with a `BEFORE UPDATE OR DELETE` trigger named `*_block_mutation`.
+   2. Add `REVOKE UPDATE, DELETE, TRUNCATE ON <table_name> FROM coga_app;` in `backend/db/schema/postgres/05_grants.sql` (default privileges otherwise grant `UPDATE`/`DELETE` to `coga_app`).
+   3. Register `<table_name>` in `_APPEND_ONLY` and `_UPDATE_SQL` in `backend/tests/integration/test_app_role_privileges.py` (this integration test reads every `*_block_mutation` trigger from the Postgres catalogue and fails if the table is missing).
+   4. If the table is hash-chained (like `clinical_audit_events`, `report_signouts`, `family_structure_versions`), take the per-family advisory lock before reading the previous `row_hash` and inserting the next row, preserve `ON DELETE SET NULL` carve-outs where user/family deletion must still work under `coga_app`, and wire chain verification + anchor coverage.
+
+## Part B — ClickHouse Storage & Writer Rules
+
+`backend/db/schema/clickhouse/001_coga_variant_storage.sql` only creates the database; per-assembly tables are created at runtime in `backend/app/services/clickhouse_variant_storage.py` and `backend/app/services/clickhouse_interval_tracks.py`.
+
+1. **Hold the family variant write lock.** ClickHouse has no transactions. Every writer of a family's variants, repeat expansions, or interval tracks MUST hold `lock_family_variant_writes` (or `hold_family_variant_writes` for multi-transaction imports; `try_lock_family_variant_writes` only for skippable precomputes) from `backend/app/services/family_variant_write_lock.py`:
+   - Acquire the lock **before** the first read of rows to be replaced, and hold it until the transaction commits or rolls back.
+   - When a writer needs both locks, always acquire `small_variants` **before** `structural_variants` to prevent deadlocks.
+   - Package imports also take `hold_family_import` (keyed by family identifier) before every other family lock.
+   - Once the lock is held, re-verify that the family and samples still exist; answer `404` if a concurrent delete removed them.
+2. **Deletes are synchronous — never write `sign = -1` rows.**
+   - Even though `entries` tables use `CollapsingMergeTree(sign)`, CoGA never stores cancel rows because readers filter `sign = 1` without `FINAL`.
+   - Every delete or rewrite MUST run `ALTER TABLE … DELETE … SETTINGS mutations_sync = 1` before inserting replacement rows.
+3. **Inserts are synchronous.**
+   - Route inserts through `core/clickhouse.insert_clickhouse` (which defaults to `async_insert = 0`). Do not bypass it or enable `async_insert = 1` without documenting the writer and rationale in `docs/database.md`.
+4. **Maintain derived state and upload safety marks:**
+   - Remove the family's contribution from the variant carrier summary before writing `entries` so the carrier worker reconciles cleanly under the same lock.
+   - Single-file uploads and data deletions write `families.metadata.import_unfinished` on a separate committed connection while holding the write locks, before locking the family row in the main transaction.
+5. **Parameterized queries only.** Never interpolate values into ClickHouse SQL; allowlist `ORDER BY` and int-coerce `LIMIT`/`OFFSET`.
+
+## Documentation & Verification
+
+1. Update `docs/database.md` (table definitions, ERD if applicable, writer lock table under *One write at a time per family*, and `05_grants.sql` summary) and handleiding chapter 3 (`docs/handleiding/03-databankstructuren.md` and `docs/handleiding/en/03-database-structures.md`, then rebuild `coga-handleiding.html`).
+2. Run verification tests:
+   ```bash
+   # Unit checks (baseline rules, migration ledger, ClickHouse storage/query tests)
+   ruff check . && mypy
+   python -m pytest backend/tests/test_postgres_migrations.py -q
+   python -m pytest -q
+
+   # Integration checks (against a clean Postgres + ClickHouse)
+   RUN_INTEGRATION=1 python -m pytest backend/tests/integration/test_postgres_migrations.py backend/tests/integration/test_app_role_privileges.py -q
+   ```
