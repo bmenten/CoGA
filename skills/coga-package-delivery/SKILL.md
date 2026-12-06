@@ -1,0 +1,121 @@
+---
+name: coga-package-delivery
+description: Produce, validate, and deliver coga-package/1 family sequencing packages (coga-package.json) into CoGA's watched import folders from bioinformatics pipelines (Nextflow, Snakemake, or custom wrappers). Use when writing a pipeline integration that outputs data for CoGA, building a coga-package.json file, or debugging package delivery validation errors.
+---
+
+# Delivering Sequencing Packages to CoGA (`coga-package/1`)
+
+Use this skill when building or maintaining an upstream bioinformatics pipeline or automation script that delivers family genomic data packages to CoGA.
+
+CoGA never modifies a pipeline's package folder (it may be mounted read-only). CoGA's import watcher polls `<watched_folder>/<project>/<package>/coga-package.json`, validates the package, and lists it in **Deliveries** for human approval before anything is imported.
+
+## 1. Folder Placement & Atomic Delivery Protocol
+
+1. **Exact folder path:** Place the package folder inside its project subfolder under the watched import root:
+   ```text
+   <watched_folder>/<project>/<package>/coga-package.json
+   ```
+   The `<project>` folder name MUST match the `project` field inside `coga-package.json` exactly.
+2. **Copy files — never symlink them:** CoGA refuses to read files through symlinks. In Nextflow, use `publishDir mode: 'copy'`.
+3. **Write `coga-package.json` atomically:** Write to `.coga-package.json.tmp` in the same folder and `rename()` it over `coga-package.json` so the watcher never reads a partial file.
+4. **Use `status` as the lifecycle signal:**
+   - `"running"` (optional, written at pipeline start): tells CoGA the folder is actively changing and immediately supersedes any undecided prior delivery of that folder.
+   - `"complete"` (the go-ahead): write **last**, only after every output file is fully copied into the folder (in Nextflow, from `workflow.onComplete` or after the final copy step — never while `publishDir` is still copying).
+   - `"failed"`: tells CoGA the run stopped; offers nothing and supersedes undecided deliveries.
+5. **Strict JSON encoding:**
+   - UTF-8, single JSON object, ≤ 20 MB, **no duplicate keys**, no `NaN` or `Infinity`, no NUL or lone surrogates.
+   - Never use YAML for `coga-package.json` (YAML silently coerces IDs like `012345`, `NA`, or `no`).
+   - Unknown keys are rejected; put custom pipeline metadata under `extra`.
+
+## 2. Format Reference (`coga-package/1`)
+
+### Top-Level Fields
+
+| Field | Required | Rules & Values |
+| --- | --- | --- |
+| `schema` | always | `"coga-package/1"` |
+| `status` | always | `"running"`, `"complete"`, or `"failed"` |
+| `written_at` | always | ISO-8601 timestamp **with timezone** (e.g. `"2026-11-10T15:42:10+01:00"`) |
+| `pipeline` | always | `{ "name": "...", "version": "...", "run_id": "..." }` (`run_id` consistent across `running` and `complete`) |
+| `project` | `complete` | Exact CoGA project name (determines assembly) |
+| `assembly` | `complete` | Reference assembly matching the project's build (e.g. `"GRCh38"`; `"GRCh38.p14"` / `"hg38"` match GRCh38) |
+| `analysis_type` | `complete` | One of: `long_read_wgs`, `long_read_adaptive_sampling`, `short_read_wgs`, `pgt`, `expanded_carrier_screening`, `monogenic_nipt`, `conventional_nipt` |
+| `pregnancy_id` | NIPT `complete` | **Required** for `monogenic_nipt` and `conventional_nipt`; **forbidden** for all other `analysis_type` values. Printable, no whitespace, no `/` or `\`, not `.` or `..`, ≤ 64 chars (e.g. `"ZW2026-001"`). |
+| `family` | `complete` | `{ "family_id": "...", "roi": "CFTR" \| "chr7:1000-2000", "pgt": { ... } }` (`roi` and `pgt` optional) |
+| `members` | optional* | Pedigree list (replaces PED; if omitted in a minimal file, CoGA proposes members from a PED/folder and warns `package_members_proposed`). |
+| `couples` | optional | `[{ "partners": ["FATHER1", "MOTHER"], "context": "reproductive" \| "carrier screening" }]` |
+| `datasets` | optional* | Dataset map (if omitted in a minimal file, CoGA proposes datasets from folder layout and warns `package_datasets_proposed`). |
+| `pipeline_used_pedigree` | optional | List of dataset keys computed using pedigree or sex (e.g. `["apcad", "haplotypes"]`, phased family VCFs). Guards against post-run pedigree edits contradicting computed outputs. |
+| `files` | `complete` | Non-empty list of `{ "path": "relative/path", "size": <bytes>, "sha256": "<64-hex>" }` (`md5` accepted if SHA-256 unavailable; omitting checksum warns `package_files_without_checksum`). Relative `/`-separated paths only, no `..`, no `~`, never list `coga-package.json` itself. |
+| `qc` | optional | `{ "status": "pass" \| "warn" \| "fail", "report": "relative/qc.html" }` |
+| `request_id` | optional | Laboratory request identifier |
+| `reference` | optional | Alignment reference FASTA name (recorded in annotation manifest) |
+| `notes` / `extra` | optional | Free text (`notes`); arbitrary pipeline metadata ignored by CoGA (`extra`) |
+
+### Members (`members[]`)
+
+Every member—including a fetus without sequencing data—must be listed when `members` is present. A PED file in the folder is **not** read when `members` is given (CoGA only cross-checks it and warns on mismatch).
+
+- `sample_id` (required): printable, no whitespace, no `/` or `\`, not `.` or `..`.
+- `sex` (required): `"male"`, `"female"`, or `"unknown"`.
+- `father`, `mother`: member `sample_id`s (father cannot be female; mother cannot be male).
+- `role`: `"proband"`, `"father"`, `"mother"`, `"sibling"`, `"embryo"`, `"fetus"`, or `"relative"`.
+- `clinical_status`: `"affected"`, `"unaffected"`, or `"unknown"`.
+- `carrier_status` / `carrier_type`: `"carrier"` | `"not_carrier"` | `"unknown"`; `"obligate"` | `"proven"` | `"reported"` | `"inferred"`.
+- `tissue`: must be one of `blood`, `cord_blood`, `saliva`, `buccal_swab`, `hair_follicles`, `urine`, `skin_fibroblasts`, `muscle`, `liver`, `heart`, `kidney`, `brain`, `amniotic_fluid`, `chorionic_villi`, `placenta`, `fetal_tissue`, `trophectoderm`.
+- `assay` / `assay_panel`: e.g. `assay: "nipt_cfdna"` (monogenic NIPT plasma) or `"cnipt_cfdna"` (conventional NIPT plasma) and capture panel name.
+- `hpo`: `{ "present": ["HP:0001250"], "absent": [...] }`.
+- `related_to`: list of member `sample_id`s related by unknown degree (e.g. PGT maternal index).
+- `same_individual_as`: list of other `sample_id`s belonging to the same person (in this package or already stored in the family, exact case match; cannot overlap with parents/children/relatives or disagree on known sex).
+
+### Application-Specific Requirements
+
+- **Monogenic & Conventional NIPT (`monogenic_nipt`, `conventional_nipt`):**
+  - Must set `pregnancy_id`. Multiple pregnancies of one woman use distinct `pregnancy_id`s; monogenic + conventional NIPT of the **same** pregnancy share the same `pregnancy_id`.
+  - A maternal plasma sample and a `fetus` belong to one pregnancy only; reusing them under another `pregnancy_id` is refused. The father's `sample_id` may be reused across pregnancies.
+  - List two `fetus` members for a twin/multiple pregnancy.
+- **PGT-M (`pgt`):**
+  - Provide `family.pgt`: `{ "inheritance_model": "AD" | "AR" | "XLD" | "XLR" | "mitochondrial", "affected_parents": [...], "indexes": [...] }` and `family.roi` (gene symbol or `chrN:start-end`).
+  - Include pedigree-derived datasets (e.g. `apcad`, `pcf`, `haplotypes`) in `pipeline_used_pedigree`.
+
+### Supported `datasets` Keys
+
+Every file path referenced inside `datasets` MUST also appear in `files`.
+
+- `snv`: family VCF or `per_sample` VCFs. Optional settings:
+  - `source_format`: caller name (`haplotypecaller`, `mutect2`, `clair3`, `deepvariant`, etc.), `glimpse2` (imputed genotypes + haplotype blocks), or `auto` (must be identifiable from VCF header or validation fails with `dataset_callset_unnamed`).
+  - `exclude_filters`: e.g. `["RefCall", "NoCall"]` (drops a record only when all its FILTER values are listed).
+  - `vcf_sample`: explicit VCF column name when it differs from `sample_id`.
+- `sv_needlr`, `cnv`, `mito`, `repeats_trgt`, `paraphase`, `wisecondorx`, `qdnaseq`, `ccnv` (per-sample `bins`, `segments`, `calls`, `qc`), `apcad` (`file`, `segregation`), `pcf` (`maternal`, `paternal`), `haplotypes`, `alignments`, `qc`, `pipeline_info` (`params`, `versions`).
+- `coverage`: per-sample `target_table` or `bed`. **Always declare `content: "read_depth"` or `content: "log2_ratio"`** on a coverage BED (omitting it imports as `unknown` and warns `coverage_content_undeclared`, preventing depth-based checks from reading it).
+
+## 3. Minimal Example (Quick Start)
+
+```json
+{
+  "schema": "coga-package/1",
+  "status": "complete",
+  "written_at": "2026-11-10T16:30:00+01:00",
+  "pipeline": { "name": "example-pipeline", "version": "1.0.0", "run_id": "RUN-2026-0001" },
+  "project": "LR-WGS",
+  "assembly": "GRCh38",
+  "analysis_type": "long_read_wgs",
+  "family": { "family_id": "FAM001" },
+  "files": [
+    { "path": "FAM001.ped", "size": 256, "sha256": "<64-hex>" },
+    { "path": "snv/FAM001.annotated.vcf.gz", "size": 1048576, "sha256": "<64-hex>" },
+    { "path": "snv/FAM001.annotated.vcf.gz.tbi", "size": 8192, "sha256": "<64-hex>" }
+  ]
+}
+```
+
+## 4. Validate Before Writing `status: "complete"`
+
+1. Validate `coga-package.json` against CoGA's JSON Schema (`docs/schemas/coga-package-1.schema.json`):
+   ```bash
+   check-jsonschema --schemafile coga-package-1.schema.json .coga-package.json.tmp
+   ```
+2. Verify every entry in `files` exists on disk, is a regular file (not a symlink), matches `size` in bytes, and matches its `sha256`.
+3. Verify `coga-package.json` itself is **not** listed in `files`.
+4. Atomically rename `.coga-package.json.tmp` → `coga-package.json`.
+5. Never alter fixed pipeline fields (`schema`, `pipeline`, `assembly`, `family.family_id`, `sample_id`s, `files`, `qc`) after delivery—if any of those are wrong, refuse the delivery in CoGA and deliver a corrected run.
