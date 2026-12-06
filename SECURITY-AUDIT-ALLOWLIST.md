@@ -35,7 +35,7 @@ so the production gate blocks on **any** high or critical advisory.
 | --- | --- |
 | Exposure | **Build and test tools only** — nothing in this tree ships in the deployed frontend. |
 | Mechanism | A non-blocking `npm audit --audit-level=high` step in `security.yml` shows any advisory as a CI `::warning::`. |
-| Status (2026-11-05) | `npm audit` over the full tree reports **no advisories**. `minimatch` GHSA-g3hv-75wg-m249 (moderate, denial of service through glob-pattern amplification) affects 7.0.0 up to 11.0.1: the ESLint toolchain's `minimatch` 3.1.5 (`eslint` 9, `@eslint/config-array`, `@eslint/eslintrc`, `eslint-plugin-react@7.37.5`, `eslint-plugin-jsx-a11y@6.10.2`) is outside it; the 10.x copy `@typescript-eslint/typescript-estree` asks for is inside. Its fixed release, 11.0.1, is a major version that typescript-estree's `^10.2.2` does not accept. So an npm `overrides` entry in `frontend/package.json` gives typescript-estree `minimatch` ^11.0.1 (11.0.4 in the lockfile). It calls only the `minimatch()` function, which 11 keeps. **Remove the override** once typescript-eslint accepts `minimatch` 11. |
+| Status (2026-12-06) | `npm audit` over the full tree reports **no advisories**. The ESLint toolchain holds two `minimatch` copies: 3.1.5 (`eslint` 9, `@eslint/config-array`, `@eslint/eslintrc`, `eslint-plugin-react@7.37.5`, `eslint-plugin-jsx-a11y@6.10.2`), outside every `minimatch` advisory, and the 11.0.10 that `@typescript-eslint/typescript-estree` asks for (`^11.0.1`). `eslint`'s `cross-spawn` is 7.1.2. `frontend/package.json` holds no `overrides`. |
 | Flip action | Make the step blocking. Nothing in the tree prevents it today; **🔲 owner decision**. |
 
 ---
