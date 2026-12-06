@@ -17,7 +17,7 @@ fastapi==0.165.0
 # normalisation in app/main.py, which must keep /api/* from 307-redirecting to the internal
 # backend host. Re-verify that before moving the pin.
 starlette==1.10.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 sqlalchemy>=2.1.9
 greenlet>=3.5.6
 asyncpg
