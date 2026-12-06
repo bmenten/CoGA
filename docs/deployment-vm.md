@@ -21,7 +21,7 @@ worker and the frontend; a reverse proxy on the VM terminates TLS. This is the s
 | --- | --- |
 | Operating system | Ubuntu 26.04 or 24.04 LTS, or Debian 12; Docker's own apt repository serves each |
 | CPU and memory | 8 vCPU and 32 GB at least; 16 vCPU and 64 GB to test at scale. ClickHouse caps each query at 4 GB ([`clickhouse/users.d/memory-guards.xml`](../clickhouse/users.d/memory-guards.xml)), so more memory runs more queries at once, not larger ones |
-| Disks | a system disk of 50 GB, and a separate SSD data disk (500 GB to 1 TB) for the Docker volumes and the family packages; snapshots of the data disk, if the provider offers them |
+| Disks | a system disk of 50 GB, and a separate SSD data disk (500 GB to 1 TB) for the Docker volumes and the family packages, attached as a disk of its own rather than as an extension of the system disk; snapshots of the data disk, if the provider offers them |
 | Host name | a DNS name, such as `coga-test.example.org` |
 | Inbound traffic | 443 (and 80 for an ACME certificate) from the institution's network or VPN only; 22 from the administrators' addresses only. Nothing else: Postgres, ClickHouse and the backend listen on loopback |
 | Outbound traffic | HTTPS to the internet: Docker pulls the images from Docker Hub, the image builds fetch packages from PyPI and npm, and the first start downloads the reference data (GENCODE, UCSC, HGNC, NCBI, ClinGen, GenCC, HPO, Monarch, Orphanet, DGV; the hosts are in the check of [step 2](#2-prepare-the-vm)) |
@@ -103,20 +103,40 @@ such as Ghent University's it is mandatory.
    done
    ```
 
-2. **Give `/srv` a volume of its own** for Docker, the code and the packages. Mount the data
-   disk there. With a single disk and an LVM install, Ubuntu's installer can leave part of the
-   volume group free (`sudo vgs` shows it): make that the volume for `/srv`, and a data disk
-   added later extends it in place.
+2. **Give `/srv` the data disk** for Docker, the code and the packages. Put the filesystem
+   straight on the disk, with no partition and no LVM, so that growing the disk later is a
+   resize of the filesystem alone. `lsblk` shows the disk, say `/dev/sdb`, with no filesystem
+   yet:
 
    ```bash
-   sudo lvcreate -n srv -l 100%FREE ubuntu-vg
-   sudo mkfs.ext4 -L srv /dev/ubuntu-vg/srv
-   echo '/dev/ubuntu-vg/srv /srv ext4 defaults 0 2' | sudo tee -a /etc/fstab
-   sudo systemctl daemon-reload && sudo mount /srv
+   sudo mkfs.ext4 -m 1 -L srv /dev/sdb
+   echo "UUID=$(sudo blkid -s UUID -o value /dev/sdb) /srv ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
+   sudo mkdir -p /srv && sudo systemctl daemon-reload && sudo mount /srv
    ```
 
-   A data disk added later, say `/dev/sdb`:
-   `sudo pvcreate /dev/sdb && sudo vgextend ubuntu-vg /dev/sdb && sudo lvextend -r -l +100%FREE ubuntu-vg/srv`.
+   - `-m 1` keeps 1 % of the disk for root instead of 5 %. `nofail` lets the VM boot, and you
+     sign in over SSH, when the disk is missing; the Docker drop-in of item 4 keeps Docker from
+     starting on an empty `/srv` then.
+   - Once the provider has grown the disk, while CoGA runs:
+     `echo 1 | sudo tee /sys/class/block/sdb/device/rescan && sudo resize2fs /dev/sdb`.
+   - A data disk that arrives once CoGA runs from `/srv` on the system disk: stop the stack
+     and Docker, unmount the share ([step 8](#a-network-share)) and set the folder aside,
+
+     ```bash
+     (cd /srv/coga && docker compose stop)
+     sudo systemctl stop docker.socket docker.service containerd.service
+     sudo umount /srv/coga/data/share && sudo mv /srv /srv.old
+     ```
+
+     run the block above, then copy the folder onto the disk and start again:
+
+     ```bash
+     sudo rsync -aHAXx --numeric-ids /srv.old/ /srv/
+     sudo mount /srv/coga/data/share && sudo systemctl start docker
+     (cd /srv/coga && docker compose up -d --wait)
+     ```
+
+     Remove `/srv.old` once CoGA works from the new disk.
 
 3. **Install Docker** from Docker's own apt repository
    (<https://docs.docker.com/engine/install/>), not the distribution's `docker.io` package. Put
@@ -143,12 +163,15 @@ such as Ghent University's it is mandatory.
    is 2.24.4 or later (the override file of step 5 needs it), and `docker run --rm hello-world`
    pulls from Docker Hub.
 
-4. **Let a shutdown of the VM wait for ClickHouse.** The stack gives ClickHouse five minutes
-   to stop. Give the Docker service more, so the operating system does not cut it off:
+4. **Have Docker wait for the data disk, and a shutdown of the VM wait for ClickHouse.**
+   Docker starts only once `/srv` is mounted, so it never starts on an empty folder. The stack
+   gives ClickHouse five minutes to stop: give the Docker service more, so the operating system
+   does not cut it off:
 
    ```bash
    sudo mkdir -p /etc/systemd/system/docker.service.d
-   printf '[Service]\nTimeoutStopSec=6min\n' | sudo tee /etc/systemd/system/docker.service.d/coga.conf
+   printf '[Unit]\nRequiresMountsFor=/srv\n\n[Service]\nTimeoutStopSec=6min\n' \
+     | sudo tee /etc/systemd/system/docker.service.d/coga.conf
    sudo systemctl daemon-reload && sudo systemctl restart docker
    ```
 
