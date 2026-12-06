@@ -428,8 +428,8 @@ jobs:
   catalogue:
     # Guards the generated/derived docs that nothing else would catch drifting. Despite
     # the job name (kept verbatim — it is a required status check in the main ruleset,
-    # and renaming it would leave the requirement permanently pending), this covers two
-    # invariants: the test catalogue, and the handleiding page.
+    # and renaming it would leave the requirement permanently pending), this covers three
+    # invariants: the test catalogue, the handleiding page, and the agent skills.
     name: catalogue (test overview in sync)
     runs-on: ubuntu-latest
     steps:
@@ -439,6 +439,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Check agent skills match the repository
+        run: python scripts/check-skills-sync.py
       - name: Install the handleiding generator's dependency
         # Pinned (#520): the version the committed HTML is generated and checked with.
         run: pip install markdown==3.11.3
