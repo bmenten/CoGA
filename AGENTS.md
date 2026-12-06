@@ -154,6 +154,31 @@
 - The end-to-end harness (API contract, import, sign-out, Playwright journeys) backs the IVDR
   verification records — see `docs/regulatory/TF-09c` and `TF-09d`.
 
+## Repository Skills
+
+Project skills live in `.agents/skills/<name>/SKILL.md` and are symlinked from `.claude/skills/`
+so Antigravity, Cursor, OpenHands, Codex and Claude Code load the same files. Self-contained
+skills for external agents interacting with CoGA (pipelines, import/reference automation, QA
+audits) live in `skills/` (indexed in `skills/README.md`).
+
+- **Keep skills in sync with the code.** Whenever a change alters a workflow, API route,
+  `coga-package.json` schema, database rule, script or convention that a skill describes, update
+  the affected skill(s) in `.agents/skills/` and `skills/` in the same PR and run
+  `python scripts/check-skills-sync.py` (CI's `catalogue` job enforces frontmatter, `.claude/skills/`
+  symlinks, skill indexes, referenced repository paths and `coga-package-1.schema.json` enums).
+
+Invoke the matching repository skill whenever a task touches its area:
+
+| Skill | Path | When to use |
+| --- | --- | --- |
+| `coga-api-endpoint` | `.agents/skills/coga-api-endpoint/SKILL.md` | Adding or changing `/api` routes, Pydantic schemas, RBAC checks, generated OpenAPI types, or frontend API/route consumers. |
+| `coga-database-change` | `.agents/skills/coga-database-change/SKILL.md` | Editing Postgres baselines, adding append-only or hash-chained tables, changing ClickHouse tables, or writing family variants. |
+| `coga-signed-record-section` | `.agents/skills/coga-signed-record-section/SKILL.md` | Adding or modifying a frozen section of the signed analysis record (`ReportSnapshot`), its parser, or its signed report view. |
+| `coga-handleiding-and-docs` | `.agents/skills/coga-handleiding-and-docs/SKILL.md` | Updating the bilingual handleiding (NL/EN + rebuilt HTML), in-app user guide/docs, technical docs, or `coga-package.json` schema. |
+| `coga-ivdr-regulatory-impact` | `.agents/skills/coga-ivdr-regulatory-impact/SKILL.md` | Assessing clinical safety, IVDR Art. 5(5) technical file (`docs/regulatory/TF-*`) impact, and TF-18/H11.1-OP5 patch/minor/major classification. |
+| `coga-pr-verification` | `.agents/skills/coga-pr-verification/SKILL.md` | Running pre-commit and pre-PR gates sequentially, keeping catalogues/schemas/locks/skills in sync, and preparing QA-ready PRs. |
+| `thermo-nuclear-code-quality-review` | `.agents/skills/thermo-nuclear-code-quality-review/SKILL.md` | Mandatory maintainability and structural simplification review before every commit, push, or PR (below). |
+
 ## Agent Specific Instructions
 
 - **GitHub Actions:** Ensure github actions are using the latest version at all times, updating the workflow files as needed. Reverting to older versions is strictly forbidden.
