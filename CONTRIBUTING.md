@@ -58,6 +58,7 @@ python scripts/generate-api-types.py --check
 # repository gates
 ./scripts/check-test-catalogue.sh      # docs/testing.md lists every test file
 ./scripts/check-handleiding-sync.sh    # the handleiding HTML matches its Markdown, in both languages
+python scripts/check-skills-sync.py    # .agents/skills/ and skills/ stay in sync with code and schemas
 node scripts/audit-frontend-prod.mjs   # production dependency audit
 ```
 
@@ -70,7 +71,12 @@ The rules these gates enforce, and the ones they cannot:
 
 - **Tests are catalogued.** A new test file needs its row in [docs/testing.md](docs/testing.md),
   and a deleted one loses its row. The `catalogue` check fails otherwise, and also when the
-  handleiding HTML is out of date.
+  handleiding HTML or agent skills are out of date.
+- **Agent skills stay in sync with the code.** Repository skills live in `.agents/skills/`
+  (symlinked from `.claude/skills/`) and external consumer/operator skills live in
+  [skills/](skills/README.md). When a change alters a workflow, endpoint, schema, script or
+  convention they describe, update the affected `SKILL.md` files in the same pull request and
+  run `python scripts/check-skills-sync.py`.
 - **The handleiding is rebuilt, in both languages.** A chapter exists in Dutch
   (`docs/handleiding/`) and English (`docs/handleiding/en/`); edit both, then run
   `python docs/handleiding/build_site.py` and commit the regenerated `coga-handleiding.html`.
