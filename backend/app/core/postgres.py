@@ -44,6 +44,16 @@ async def _cloud_sql_connect():
     )
 
 
+def _pool_options() -> dict[str, int | bool]:
+    return {
+        "pool_size": settings.postgres_pool_size,
+        "max_overflow": settings.postgres_max_overflow,
+        "pool_timeout": settings.postgres_pool_timeout,
+        "pool_recycle": settings.postgres_pool_recycle,
+        "pool_pre_ping": True,
+    }
+
+
 def get_postgres_engine() -> AsyncEngine:
     global _engine, _sessionmaker
     if _engine is None:
@@ -54,12 +64,14 @@ def get_postgres_engine() -> AsyncEngine:
                 "postgresql+asyncpg://",
                 future=True,
                 async_creator=_cloud_sql_connect,
+                **_pool_options(),
             )
         else:
             _engine = create_async_engine(
                 settings.postgres_dsn,
                 future=True,
                 connect_args=settings.postgres_connect_args,
+                **_pool_options(),
             )
         _sessionmaker = async_sessionmaker(_engine, expire_on_commit=False)
     return _engine
