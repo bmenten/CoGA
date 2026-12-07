@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
+import zlib
 from dataclasses import fields
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -366,6 +367,11 @@ def _call(sample: str, gt: str) -> StructuralVariantCall:
     return StructuralVariantCall(sample=sample, gt=gt, qual=50.0, read_support=10, filter="PASS")
 
 
+def _key(variant_id: str) -> int:
+    """The SV's storage key, as the recurrence names it."""
+    return zlib.crc32(variant_id.encode())
+
+
 def _sv(
     variant_id: str,
     chrom: str,
@@ -381,7 +387,7 @@ def _sv(
     mate: tuple[str | None, int | None] = (None, None),
 ) -> StructuralVariantRecord:
     return StructuralVariantRecord(
-        variant_key=None,
+        variant_key=_key(variant_id),
         variant_id=variant_id,
         chr=chrom,
         start=start,
@@ -518,26 +524,24 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
         limit: int | None = None,
         offset: int = 0,
         gene: PanelFilterConstraints | None = None,
+        recurrent_keys: Any = (),
         **_kwargs: Any,
     ) -> list[StructuralVariantRecord]:
         # ClickHouse narrows by what its SQL reads: here by the search's own rule, and by the
-        # other families that carry each SV.
+        # SVs the search's recurrence leaves out.
         pedigree = _family_pedigree(context)
         gene_match = _StructuralPanelMatch(gene) if gene is not None else None
         rows = [
             record
             for record in _CALLSET
             if _structural_record_matches(record, filters, [], pedigree=pedigree, gene=gene_match)
-            and (
-                filters.max_other_families is None
-                or _OTHER_FAMILIES.get(record.variant_id, 0) <= filters.max_other_families
-            )
+            and record.variant_key not in recurrent_keys
         ]
         rows = rows[offset:]
         return rows if limit is None else rows[:limit]
 
-    async def summary(context: Any, filters: StructuralVariantQueryFilters) -> tuple[int, dict]:
-        rows = await fetch_rows(context, filters)
+    async def summary(context: Any, filters: StructuralVariantQueryFilters, recurrent_keys: Any = ()) -> tuple[int, dict]:
+        rows = await fetch_rows(context, filters, recurrent_keys=recurrent_keys)
         counts: dict[str, dict[str, int]] = {}
         for row in rows:
             by_source = counts.setdefault(row.sv_type, {})
@@ -581,6 +585,13 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     async def nothing(*_args: Any, **_kwargs: Any) -> dict:
         return {}
 
+    async def recurrent_keys(_context: Any, filters: StructuralVariantQueryFilters) -> frozenset[int]:
+        # The SVs more other families carry than the search allows, read once per search.
+        most = filters.max_other_families
+        return frozenset(
+            _key(variant_id) for variant_id, count in _OTHER_FAMILIES.items() if most is not None and count > most
+        )
+
     async def no_phenotypes(*_args: Any, **_kwargs: Any) -> tuple[list[str], dict[str, str]]:
         return [], {}
 
@@ -592,6 +603,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     monkeypatch.setattr(_M + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(_M + "_fetch_structural_cytoband_map", nothing)
     monkeypatch.setattr(_M + "_fetch_structural_recurrence_map", nothing)
+    monkeypatch.setattr(_M + "_recurrent_structural_variant_keys", recurrent_keys)
     monkeypatch.setattr(_M + "_affected_present_hpo", no_phenotypes)
     place_svs_in_genes(
         monkeypatch,

@@ -36,6 +36,7 @@ def test_backups_no_running_import_owns_are_dropped() -> None:
         init_postgres_schema,
     )
     from backend.app.services.clickhouse_family_snapshot import (
+        _FAMILY_TABLE_RELS,
         drop_import_backup_tables,
         list_import_backup_tables,
         orphaned_import_backups,
@@ -77,7 +78,7 @@ def test_backups_no_running_import_owns_are_dropped() -> None:
         try:
             for owner in (running_job, ended_job, run_owner):
                 await snapshot_family_clickhouse_state("GRCh38", family, owner=owner)
-                assert len(await owned(owner)) == 5, owner
+                assert len(await owned(owner)) == len(_FAMILY_TABLE_RELS), owner
                 assert all(f"GRCh38/SNAPSHOT/{owner}/" in name for name in await owned(owner))
 
             async with sm() as s:
@@ -91,8 +92,8 @@ def test_backups_no_running_import_owns_are_dropped() -> None:
             dropped = await drop_orphaned_import_backups()
             assert set(ended_backups) <= set(dropped)
             assert await owned(ended_job) == []
-            assert len(await owned(running_job)) == 5
-            assert len(await owned(run_owner)) == 5
+            assert len(await owned(running_job)) == len(_FAMILY_TABLE_RELS)
+            assert len(await owned(run_owner)) == len(_FAMILY_TABLE_RELS)
 
             # A day later, the one made outside a job goes too.
             later = datetime.now(timezone.utc) + timedelta(days=2)
@@ -102,7 +103,7 @@ def test_backups_no_running_import_owns_are_dropped() -> None:
                 now=later,
                 grace=timedelta(days=1),
             )
-            assert len(await drop_import_backup_tables(orphaned)) == 5
+            assert len(await drop_import_backup_tables(orphaned)) == len(_FAMILY_TABLE_RELS)
             assert await owned(run_owner) == []
 
             # The worker ends the running job, as its claim does once its heartbeat is

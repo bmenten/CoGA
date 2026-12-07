@@ -6,7 +6,8 @@ The benchmark is
 [`scripts/benchmark_clickhouse_scale.py`](../scripts/benchmark_clickhouse_scale.py); every figure
 below comes from its results, measured on 2 and 3 November 2026, the Variant Explorer's on
 12 and 18 November 2026, the family search's and the variant statistics' on 18 November 2026, the
-callset recurrence filter's on 6 and 7 December 2026.
+callset recurrence filter's on 6 and 7 December 2026, the SV recurrence's on 7 December 2026
+(its own script, below).
 The family search tests its
 per-transcript annotation filters on each `entries` row's own transcripts (`transcripts`), and
 narrows the subqueries that still read the shared annotation tables to the variants the family
@@ -35,6 +36,12 @@ carries (`_small_family_key_condition`); this page calls that *the family-key bo
   109 M in 4.6 s, and 16 M in 1.3 s once each project's rows were one part. A broad search (rare
   over the whole genome) reads the whole table either way. The projection takes 6 % of `entries`
   at 250 genomes; ClickHouse's own inserts, merges and a family's delete take 40 to 75 % longer.
+- **The SV "In CoGA" count reads a cohort-ordered table of SV sites, not every family's SVs**
+  (`SV/cohort_sites`, sorted by chromosome, kind and a bin of the start). At 1,000 trio families
+  of 20,000 SVs, a page's counts read 0.66 M rows in 0.07 s, where every family's `entries` and
+  details cost 42.5 M rows and 0.5–0.7 s. The `max_other_families` filter reads 19.8 M rows in
+  1.0–1.5 s, once per search, where its clause read 42.4 M rows in 2.3–3.3 s inside each of the
+  search's queries (twice in a page's count and rows). The sites take 606 MB, 80 % of `SV/entries`.
 - **The family-key bound stays where a subquery reads the shared tables:** a panel's genes, the
   rsID, a transcript or HGVS text. Without it, a 5,300-gene panel's set grew with the cohort
   (745 MiB at 250 genomes, 437 MiB with it), and the rare-only search, when it read the shared
@@ -276,6 +283,45 @@ What the projection costs, on the same cohort with and without it:
   the projection of the 250-genome table (60 M rows, 7.6 GiB) took 9 s to build, and the disk
   grew by its 0.5 GB, 0.8 GB at the most: the mutation links the table's columns into the new
   parts and writes the projection alone.
+
+### SV recurrence
+
+The "In CoGA" count of an SV (`sv_cohort_recurrence`) matches the family's SVs against every other
+family's ([database.md](database.md#the-sv-cohort-sites)). The benchmark is
+[`scripts/benchmark_sv_recurrence.py`](../scripts/benchmark_sv_recurrence.py), on the same
+throwaway server as the small variants' (ClickHouse 26.8, 10 cores, 6.6 GB for the server, 4 GB a
+query): 1,000 trio families of 20,000 SVs each, 83 % of them drawn from a pool of 50,000 SV sites
+(a few in most families, most in a few) with each family's breakpoints moved, one family in ten
+under a second project; 22 M `SV/entries` rows in 18 parts, 20 M `SV/variants/details` rows. For a
+trio, each query is the median of three runs; the code before the cohort sites and after it
+measured one after the other on the same data. Both left out the same 16,627 of the trio's 20,000
+SVs at `max_other_families = 3`, and gave the page the same counts.
+
+| At 1,000 families | Before: every family's `entries` and details | After: `SV/cohort_sites` |
+| --- | --- | --- |
+| A page's counts (100 SVs) | 42.5 M rows, 2.86 GB read, 0.47–0.67 s, 51 MB | 0.66 M rows, 39 MB read, 0.07–0.10 s, 34 MB |
+| `max_other_families = 3` over the trio's SVs | 42.4 M rows, 2.01 GB read, 2.3–3.3 s, 750 MB, in each of the search's queries | 19.8 M rows, 0.88 GB read, 1.0–1.5 s, 540 MB, once per search |
+| On disk | `entries` 745 MB, details 772 MB | the sites 606 MB besides, 19.7 M rows |
+
+- **A page reads the bins of its SVs.** Each SV lies in one bin of a width its length sets, and
+  a match of it in its own bin or one beside it, at its width, or for a span also at half or
+  twice it; sorted by those, a page of 100 SVs read about 650 granules of 1,024 rows. Before, the
+  count read every row of `SV/entries` and the details' mates for every page.
+- **The filter reads nearly all of the sites, once.** The trio's 20,000 SVs, at three bins each
+  over the whole genome, touch 19,155 of the table's 19,230 granules. It counts the families
+  alone: the same read counting the samples too, as the page does, took 3.0 s and 1.65 GB. Before,
+  the clause ran inside the page's count and its rows (or once in the candidate read of a search
+  with a frequency filter), each time reading the cohort.
+- **Writing the sites costs an `INSERT … SELECT` from the family's rows per write.** Filling them
+  for all 1,000 families from their `entries`, one family at a time, took 30.5 s, about 30 ms a
+  family; a family's import writes the sites of each batch it stores the same way. A family's
+  delete (`ALTER TABLE … DELETE`, `mutations_sync = 1`) rewrites every part of the sites, as its
+  rows lie along the whole genome: 12 parts in 0.02–0.08 s, where the same family's `SV/entries`
+  delete took 0.55 s.
+- **A projection of `SV/entries` would not serve it.** ClickHouse keeps a projection per part,
+  so a page would cost a granule of every part for each of its SVs, about as much as reading the
+  table (see "Callset recurrence filter", above); and a projection holds the table's rows, one per
+  project, without the mate, which only `SV/variants/details` holds.
 
 ### Variant Explorer
 
@@ -583,3 +629,11 @@ ends. Options:
   `--compare-backend-dir <other checkout>/backend` measures every step a second time with the other
   checkout's code, as pass B did. Or keep the container (`--keep-container`) and measure later with
   `--reuse-container --measure-only --backend-dir <other checkout>/backend`.
+
+The SV recurrence has its own script. It starts its own server, or uses one of yours with
+`--host`, and measures another checkout's code on the cohort a run left there (with
+`--keep-container`, or on your server) with `--measure-only --backend-dir <other checkout>/backend`:
+
+```bash
+python scripts/benchmark_sv_recurrence.py --families 250,1000 --results /tmp/sv-recurrence.json
+```
