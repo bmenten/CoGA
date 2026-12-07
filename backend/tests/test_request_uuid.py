@@ -230,7 +230,7 @@ SAME = "as an unknown record"
 # (method, path, JSON body, the answer to a UUID that names no record, the answer to a value
 # that is no UUID: SAME, or the 400 the route answers an invalid id with)
 ROUTES: list[tuple[str, str, Any, tuple[int, Any], Any]] = [
-    ("GET", "/api/admin/data/files/{v}/download", None, (404, {"detail": "File not found"}), SAME),
+    ("POST", "/api/admin/data/files/{v}/download-link", None, (404, {"detail": "File not found"}), SAME),
     ("POST", "/api/admin/data/files/{v}/verify", None, (404, {"detail": "File not found"}), SAME),
     ("GET", "/api/family-imports/{v}", None, (404, {"detail": "Family import job not found"}), SAME),
     ("PUT", "/api/families/FAM1/hpo/{v}", {}, (404, {"detail": "HPO annotation was not found"}), SAME),

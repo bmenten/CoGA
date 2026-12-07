@@ -1,10 +1,9 @@
-import asyncio
 import logging
 from typing import Any, Dict, List
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error, error_text, own_error_message
@@ -108,7 +107,6 @@ from ..services.admin_service import (
     ensure_clickhouse_variant_status,
     get_family_data_inventory_detail,
     get_family_raw_files,
-    get_raw_import_file_record,
     list_data_inventory_page,
     list_clickhouse_variant_status,
     check_clickhouse_variant_integrity_status,
@@ -117,7 +115,6 @@ from ..services.admin_service import (
     rebuild_clickhouse_small_variant_gene_index_status,
     verify_raw_import_file_by_id,
 )
-from ..services.raw_import_files_pg import local_file_to_download
 from ..services.family_status_service import (
     create_family_status,
     delete_family_status,
@@ -527,23 +524,6 @@ async def list_family_raw_files(
     user: CurrentUser = Depends(get_current_admin_user),
 ) -> FamilyRawFilesOut:
     return await get_family_raw_files(session, family_id=family_id)
-
-
-@router.get("/data/files/{file_id}/download")
-async def download_raw_import_file(
-    file_id: str,
-    session: AsyncSession = Depends(get_postgres_session),
-    user: CurrentUser = Depends(get_current_admin_user),
-) -> FileResponse:
-    record = await get_raw_import_file_record(session, file_id=file_id)
-    # The recorded path is data: only a file inside the folders CoGA reads source files from
-    # is served, by its real path (403 elsewhere, 410 gone).
-    path = await asyncio.to_thread(local_file_to_download, record)
-    return FileResponse(
-        path=path,
-        filename=record["file_name"],
-        media_type="application/octet-stream",
-    )
 
 
 @router.post("/data/files/{file_id}/verify", response_model=RawImportFileVerifyOut)

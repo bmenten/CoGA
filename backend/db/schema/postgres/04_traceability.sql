@@ -210,6 +210,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_raw_import_files_identity
     );
 
 -- ---------------------------------------------------------------------------
+-- raw_file_download_tickets — single-use links for a raw import file's download
+-- ---------------------------------------------------------------------------
+-- A source file is downloaded natively by the browser, by a navigation that cannot carry the
+-- bearer header: an admin's authenticated request mints a ticket for one file and the download
+-- URL carries it (services/raw_file_download_tickets.py). Only the ticket's SHA-256 is kept.
+-- The download consumes the row (DELETE ... RETURNING), so a ticket works once, and only
+-- before expires_at; minting removes the expired rows.
+CREATE TABLE IF NOT EXISTS raw_file_download_tickets (
+    ticket_hash TEXT PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    raw_import_file_id UUID NOT NULL REFERENCES raw_import_files(id) ON DELETE CASCADE,
+    -- When it was minted: a logout of its account after then refuses it.
+    created_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_raw_file_download_tickets_expires_at
+    ON raw_file_download_tickets (expires_at);
+
+-- ---------------------------------------------------------------------------
 -- family_annotation_manifest — per-analysis upstream annotation provenance
 -- ---------------------------------------------------------------------------
 -- Phase 0 of clinical-grade traceability (see docs/clinical-traceability.md):

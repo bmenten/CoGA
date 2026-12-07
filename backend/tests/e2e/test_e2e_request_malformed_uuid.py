@@ -1,7 +1,7 @@
 """A value that is no UUID, or a UUID spelled otherwise, is answered and never fails (E2E).
 
 asyncpg's uuid codec takes nothing but hex digits and hyphens. Each route that binds an id
-into ``CAST(... AS uuid)`` (``GET /api/admin/data/files/<id>/download``, the import job, the HPO
+into ``CAST(... AS uuid)`` (``POST /api/admin/data/files/<id>/download-link``, the import job, the HPO
 annotation, the NIPT artifact, panel, preset, user, project and clinical CNV routes, and the
 panel filter of the variant pages) reads the value once (``core/sql.py``: ``canonical_uuid``,
 ``require_uuid``), so neither a value that is no UUID nor a UUID in braces or after
@@ -50,9 +50,12 @@ HPO_TERM = "HP:0001250"
 
 def _record(answer: dict[str, Any]) -> tuple[int, Any]:
     """The status, and the record the answer is about: its id, the ids of a list, the text
-    of a file, or the refusal's detail."""
+    of a file, the path of a link to it (without its single-use ticket), or the refusal's
+    detail."""
     body = answer["json"]
     if isinstance(body, dict):
+        if "url" in body:
+            return answer["status"], body["url"].split("?")[0]
         body = body.get("panel", body)
         for key in ("id", "_id", "panel_id", "file_id", "detail"):
             if key in body:
@@ -379,12 +382,12 @@ async def _collect(run: str) -> dict[str, Any]:
                     r[f"viewer_{method}_{'own' if family == family_b else 'other'}"] = await _answers(
                         viewer, method, f"/api/families/{family}/hpo/{{v}}", not_a_uuid, ids["annotation"], body
                     )
-            r["viewer_file"] = await _answers(viewer, "GET", "/api/admin/data/files/{v}/download", not_a_uuid, ids["file"])
+            r["viewer_file"] = await _answers(viewer, "POST", "/api/admin/data/files/{v}/download-link", not_a_uuid, ids["file"])
             r["annotation_after_viewer"] = capture(await ac.get(f"/api/families/{family_a}/hpo"))
 
             # --- reads and changes: each spelling of the id -----------------------------
             reads = {
-                "file_download": ("GET", "/api/admin/data/files/{v}/download", "file", None),
+                "file_download_link": ("POST", "/api/admin/data/files/{v}/download-link", "file", None),
                 "file_verify": ("POST", "/api/admin/data/files/{v}/verify", "file", None),
                 "job": ("GET", "/api/family-imports/{v}", "job", None),
                 "annotation_update": ("PUT", f"/api/families/{family_a}/hpo/{{v}}", "annotation", {"note": "e2e"}),
@@ -453,7 +456,7 @@ async def _collect(run: str) -> dict[str, Any]:
 
         async with sessionmaker() as session:
             out["audit_not_a_uuid"] = await _audit_rows(
-                session, method="GET", path=f"/api/admin/data/files/{not_a_uuid}/download"
+                session, method="POST", path=f"/api/admin/data/files/{not_a_uuid}/download-link"
             )
     finally:
         raw_import_files_pg.DATA_DIR = saved_data_dir
@@ -496,7 +499,7 @@ def _status(answer: dict[str, Any]) -> tuple[int, Any]:
 # The answer to a UUID that names no record, and, where the route answers an invalid id with
 # a 400 of its own, that 400 (None: the same answer as the unknown UUID).
 NOT_FOUND = {
-    "file_download": ((404, {"detail": "File not found"}), None),
+    "file_download_link": ((404, {"detail": "File not found"}), None),
     "file_verify": ((404, {"detail": "File not found"}), None),
     "job": ((404, {"detail": "Family import job not found"}), None),
     "annotation_update": ((404, {"detail": "HPO annotation was not found"}), None),
@@ -534,7 +537,7 @@ def test_a_value_that_is_no_uuid_is_answered_as_an_unknown_record(snap: dict[str
 
 
 READS = [
-    "file_download",
+    "file_download_link",
     "file_verify",
     "job",
     "annotation_update",

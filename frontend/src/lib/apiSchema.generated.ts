@@ -4160,6 +4160,15 @@ export interface QcThresholdUpdate {
   error_value?: number | null;
 }
 
+/**
+ * A single-use URL that downloads one raw import file, for a browser navigation
+ * (``services/raw_file_download_tickets.py``).
+ */
+export interface RawImportFileDownloadLinkOut {
+  url: string;
+  expires_at: string;
+}
+
 export interface RawImportFileOut {
   id: string;
   scope: string;

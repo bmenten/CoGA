@@ -198,8 +198,9 @@ Legend: ✅ enforced in code · 🟡 partial, or depends on configuration or a f
   sign-in, so the 401 comes first and the refusal's audit row names the caller. It runs before
   any route looks a value up, with the same answer for every caller, so it reveals nothing about
   which families exist or who may see them. Every route that takes a path or query value signs
-  its caller in, except the QC-report download, which checks its own signed link first
-  (`test_request_control_characters.py`).
+  its caller in, except the QC-report download, which checks its own signed link first, and the
+  raw-file download, which redeems its own single-use ticket first (below;
+  `test_request_control_characters.py`).
 - ✅ **Admin-only and superuser changes.** These require `get_current_admin_user`: structure
   changes and deletions of families and data (member and structure edits, region of interest,
   project assignment, family and sample deletions), replacing a family's annotation manifest,
@@ -274,6 +275,30 @@ Legend: ✅ enforced in code · 🟡 partial, or depends on configuration or a f
   upload folder, and skips any other path a managed row names, with a log line. So an edited row
   can neither download any file the backend can read, nor make a delete remove any file it may
   write, nor name another family's package.
+- ✅ **Raw-file download through a single-use ticket.** A source file can be many gigabytes, so
+  the admin page has the browser save it natively, streamed to disk, by a navigation, which
+  cannot carry the bearer header (`routers/raw_file_downloads.py`,
+  `services/raw_file_download_tickets.py`):
+  - The admin's signed-in, audited request (`POST /api/admin/data/files/<id>/download-link`,
+    `get_current_admin_user`) checks that the file can be served (403 outside the folders above,
+    410 gone) and mints a ticket bound to that admin and that one file: 256 random bits
+    (`secrets.token_urlsafe(32)`), stored only as their SHA-256 in `raw_file_download_tickets`,
+    valid for 60 seconds. It answers a URL that carries the ticket as `token`.
+  - The download (`GET /api/admin/data/files/<id>/download?token=…`) takes the ticket instead
+    of the bearer header and consumes it in one statement (`DELETE … RETURNING`, with the file
+    and the expiry in its condition), so of two requests with it only one finds it. It then
+    re-reads the account and serves the file only while it is active, still an admin and has
+    not signed out since the ticket was minted, and checks the file's path again. A ticket that
+    is unknown, used, expired, for another file or of an account that may no longer download is
+    answered as an unknown file (404). The answer is `Cache-Control: private, no-store` and
+    `Referrer-Policy: no-referrer`.
+  - The download's audit row names the admin the ticket was minted for. The ticket is in no
+    log line and no audit row: uvicorn's access log masks a `token` query value
+    (`RedactQueryTokenFilter`), and the request log and audit row record the query string by its
+    keys, or with `token` masked (`AUDIT_LOG_QUERY_STRING_MODE`). Expired rows are removed at
+    the next mint (`e2e/test_e2e_raw_file_download_tickets.py`, `test_raw_file_download_tickets.py`).
+  - The URL, with its ticket, does reach the browser's history and download list; it is spent
+    by then, and expires within the minute if it was not used.
 - ✅ **A package import reads only its own folder.** Package Import takes a folder only below
   `FAMILY_IMPORT_ROOTS` (`package_folder_not_allowed`), local folders only: a bucket is read
   through the folder it is mounted on, and a root with a scheme (`gs://`, `s3://`) stops the

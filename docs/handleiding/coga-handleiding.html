@@ -787,7 +787,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Herkomst en klinisch auditspoor</td>
-<td><code>raw_import_files</code>, <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (de eenmalige downloadtickets van een bronbestand), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -2305,6 +2305,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td><code>admin.py</code></td>
 <td><code>/admin</code></td>
 <td>Alle beheerfuncties, elk achter <code>get_current_admin_user</code>; de varianttags, het overzicht van de presetfilters en de grenzen voor sequencing-QC achter <code>get_current_superuser</code> (hoofdstuk 15)</td>
+</tr>
+<tr>
+<td><code>raw_file_downloads.py</code></td>
+<td><code>/admin/data/files</code></td>
+<td>Het downloaden van een bronbestand door een beheerder: een eenmalige, kortlevende link die de browser zelf downloadt, zonder het bestand in het geheugen van de pagina te houden (hoofdstuk 2)</td>
 </tr>
 <tr>
 <td><code>ui_events.py</code></td>
@@ -5872,7 +5877,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Provenance and clinical audit trail</td>
-<td><code>raw_import_files</code>, <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (the single-use download tickets of a source file), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -7390,6 +7395,11 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td><code>admin.py</code></td>
 <td><code>/admin</code></td>
 <td>All administration functions, each behind <code>get_current_admin_user</code>; the variant tags, the overview of the preset filters and the limits for sequencing QC behind <code>get_current_superuser</code> (chapter 15)</td>
+</tr>
+<tr>
+<td><code>raw_file_downloads.py</code></td>
+<td><code>/admin/data/files</code></td>
+<td>An administrator's download of a source file: a single-use, short-lived link the browser downloads itself, without holding the file in the page's memory (chapter 2)</td>
 </tr>
 <tr>
 <td><code>ui_events.py</code></td>

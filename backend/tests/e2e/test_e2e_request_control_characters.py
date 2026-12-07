@@ -44,9 +44,13 @@ from backend.tests.e2e._harness import capture, ensure_postgres_schema
 pytestmark = pytest.mark.integration
 
 _NUL = "%00"
-# The QC-report download is opened by a browser navigation, without a bearer token: it
-# checks the signed link in its query string before it looks anything up.
-_SIGNS_IN_ITSELF = {("GET", "/api/families/{family_id}/qc-report/{sample_id}")}
+# The QC-report and raw-file downloads are opened by a browser navigation, without a bearer
+# token: each checks the link in its query string (a signed link, a single-use ticket) before it
+# looks anything up.
+_SIGNS_IN_ITSELF = {
+    ("GET", "/api/families/{family_id}/qc-report/{sample_id}"),
+    ("GET", "/api/admin/data/files/{file_id}/download"),
+}
 
 
 async def _audit_rows(session: Any, *, method: str, path: str) -> list[dict[str, Any]]:
@@ -294,5 +298,6 @@ def test_no_operation_answers_a_nul_with_a_500(snap: dict[str, Any]) -> None:
         if probe["status"] != 400
     }
     assert {operation for operation, _parameter, _status in others} <= _SIGNS_IN_ITSELF, sorted(others)
-    # Its link is invalid (403), or missing when a path parameter was probed (422).
-    assert {status for _operation, _parameter, status in others} <= {403, 422}
+    # Its link is invalid (403 for the QC report, 404 for the raw file), or missing when a path
+    # parameter was probed (422).
+    assert {status for _operation, _parameter, status in others} <= {403, 404, 422}

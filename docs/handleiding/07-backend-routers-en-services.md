@@ -124,6 +124,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `family_imports.py` | `/family-imports` | Pakketimport: de leveringen (uit een bewaakte importmap of met de hand toegevoegd), hun correctie, goedkeuring of weigering, en de importjobs. Alleen voor een superuser of beheerder; een bestaande familie overschrijven alleen voor een beheerder (hoofdstuk 6) |
 | `product.py` | `/product` | De releasecatalogus |
 | `admin.py` | `/admin` | Alle beheerfuncties, elk achter `get_current_admin_user`; de varianttags, het overzicht van de presetfilters en de grenzen voor sequencing-QC achter `get_current_superuser` (hoofdstuk 15) |
+| `raw_file_downloads.py` | `/admin/data/files` | Het downloaden van een bronbestand door een beheerder: een eenmalige, kortlevende link die de browser zelf downloadt, zonder het bestand in het geheugen van de pagina te houden (hoofdstuk 2) |
 | `ui_events.py` | `/ui-events` | UI-telemetrie (hoofdstuk 15) |
 | `lookups.py` | `/family-statuses`, `/users` | De statuslijst voor de keuzelijst op de familiepagina, en de lijst van actieve accounts (alleen voor beheerders) |
 

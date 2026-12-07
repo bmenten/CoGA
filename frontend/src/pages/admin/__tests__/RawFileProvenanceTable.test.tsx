@@ -10,6 +10,7 @@ vi.mock('../../../lib/api', () => ({
     get: vi.fn(),
     post: vi.fn(),
   },
+  resolveApiUrl: (value: string) => `/api${value}`,
 }));
 
 // One file on disk and one gone from it. Two more are recorded where CoGA does not read from
@@ -137,32 +138,25 @@ describe('RawFileProvenanceTable', () => {
     expect(api.post).toHaveBeenCalledWith('/admin/data/files/local/verify');
   });
 
-  it('downloads a file under its own name, and says when the download fails', async () => {
-    const createObjectURL = vi.fn(() => 'blob:raw-file');
-    const revokeObjectURL = vi.fn();
-    const original = { createObjectURL: window.URL.createObjectURL, revokeObjectURL: window.URL.revokeObjectURL };
-    Object.assign(window.URL, { createObjectURL, revokeObjectURL });
+  it('downloads a file natively through a single-use link, and says when it cannot', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const link = '/admin/data/files/local/download?token=synthetic-ticket';
     let fail = false;
-    (api.get as unknown as Mock).mockImplementation((url: string) => {
-      if (url === '/admin/data/families/F1/files') return Promise.resolve({ data: rawFiles });
-      return fail ? Promise.reject(new Error('HTTP 410')) : Promise.resolve({ data: 'CRAM' });
-    });
+    (api.post as unknown as Mock).mockImplementation(() =>
+      fail ? Promise.reject(new Error('HTTP 410')) : Promise.resolve({ data: { url: link, expires_at: '2026-06-01T00:01:00Z' } }),
+    );
     try {
-      render(
-        <QueryClientProvider client={createTestQueryClient()}>
-          <RawFileProvenanceTable familyId="F1" />
-        </QueryClientProvider>,
-      );
+      renderTable();
       const local = await rowOf('local.cram');
 
       fireEvent.click(local.getByRole('button', { name: 'Download' }));
       await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-      expect(api.get).toHaveBeenCalledWith('/admin/data/files/local/download', { responseType: 'blob' });
-      const link = click.mock.contexts[0] as HTMLAnchorElement;
-      expect(link.download).toBe('local.cram');
-      expect(link.getAttribute('href')).toBe('blob:raw-file');
-      expect(revokeObjectURL).toHaveBeenCalledWith('blob:raw-file');
+      expect(api.post).toHaveBeenCalledWith('/admin/data/files/local/download-link');
+      // The browser opens the link itself: the file is never fetched into the page.
+      expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining('/download'), expect.anything());
+      const anchor = click.mock.contexts[0] as HTMLAnchorElement;
+      expect(anchor.download).toBe('local.cram');
+      expect(anchor.getAttribute('href')).toBe(`/api${link}`);
       // A file gone from disk offers no download at all.
       expect((await rowOf('gone.cram')).getByRole('button', { name: 'Download' })).toBeDisabled();
 
@@ -173,7 +167,6 @@ describe('RawFileProvenanceTable', () => {
       ).toHaveClass('status-note--error');
       expect(click).toHaveBeenCalledTimes(1);
     } finally {
-      Object.assign(window.URL, original);
       click.mockRestore();
     }
   });
