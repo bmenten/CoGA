@@ -24,7 +24,7 @@ from .hpo_service import (
     parse_manifest_inline_hpo,
 )
 
-from .family_package_common import CORE_DATASETS, HAPLOTYPE_ORIGIN_ROLES, IDENTIFIER_ISSUE_CODES, LONG_READ_DATASET_ROLES, MANIFEST_KEPT_IN_COGA, PCF_ROLE_KEYS, QC_FAMILY_ROLES, UNREADABLE_FILE_ERRORS, FamilyPackageBundle, ManifestDataset, PackageManifest, PackageVcfRead, PackageVcfReader, ParsedPed, SUPPORTED_DATASETS, _display_path, _is_uncompressed_vcf, _issue, _package_path_or_none, _resolve_package_path, _unreadable_reason, _vcf_index_candidates, family_id_issue, manifest_text_problem, manifest_text_sha256, read_package_vcf_whole, unreadable_vcf_issue, UnreadableVcf, vcf_holds_a_data_line, whole_package_text_handle
+from .family_package_common import CORE_DATASETS, HAPLOTYPE_ORIGIN_ROLES, IDENTIFIER_ISSUE_CODES, LONG_READ_DATASET_ROLES, MANIFEST_KEPT_IN_COGA, PCF_ROLE_KEYS, QC_FAMILY_ROLES, UNREADABLE_FILE_ERRORS, FamilyPackageBundle, ManifestDataset, PackageManifest, PackageVcfRead, PackageVcfReader, ParsedPed, SUPPORTED_DATASETS, _display_path, _is_uncompressed_vcf, _issue, _package_path_or_none, _resolve_package_path, _unreadable_reason, _vcf_index_candidates, family_id_issue, manifest_text_problem, manifest_text_sha256, read_package_vcf_whole, unreadable_vcf_issue, UnreadableVcf, VcfSampleColumnError, vcf_holds_a_data_line, vcf_sample_alias_map, whole_package_text_handle
 from .family_package_manifest import _manifest_added_member_entries, _manifest_added_ped_rows, _manifest_derived_statuses, _manifest_pgt_metadata, _manifest_relationship_issues, _manifest_roi_value, _normalize_manifest_samples, _parse_ped_text_strict
 from .family_package_fingerprint import PackageFingerprint, PackageFolderTooLarge, package_fingerprint
 from .family_package_mito_table import MitoTable, mito_sample_calls, read_mito_table
@@ -237,6 +237,7 @@ def _validate_family_vcf_dataset(
     root: Path,
     dataset_type: str,
     dataset: ManifestDataset,
+    ped_sample_ids: set[str],
     errors: list[FamilyImportValidationIssue],
     warnings: list[FamilyImportValidationIssue] | None = None,
 ) -> FamilyImportDatasetSummary:
@@ -288,12 +289,31 @@ def _validate_family_vcf_dataset(
         )
     if dataset_type == "snv":
         _check_snv_callset_named(dataset, vcf_path, errors)
+        if read is not None:
+            _check_snv_columns_one_sample_each(dataset, read.columns, ped_sample_ids, errors)
     return FamilyImportDatasetSummary(
         dataset_type=dataset_type,
         enabled=True,
         status="error" if len(errors) > before else "valid",
         files=list(dict.fromkeys(files)),
     )
+
+
+def _check_snv_columns_one_sample_each(
+    dataset: ManifestDataset,
+    columns: list[str],
+    ped_sample_ids: set[str],
+    errors: list[FamilyImportValidationIssue],
+) -> None:
+    """Refuse an SNV family VCF whose columns do not each resolve to a sample of their own:
+    the import would store one person's genotypes as another's."""
+    extra = dataset.model_extra or {}
+    try:
+        vcf_sample_alias_map(
+            columns, ped_sample_ids, declared=extra.get("vcf_sample") or extra.get("sample_name")
+        )
+    except VcfSampleColumnError as refused:
+        errors.append(_issue("dataset_vcf_sample_shared", f"The SNV family VCF: {refused}", dataset="snv"))
 
 
 def _check_snv_callset_named(
@@ -1737,6 +1757,7 @@ def _validate_dataset(
             root=root,
             dataset_type=dataset_type,
             dataset=dataset,
+            ped_sample_ids=ped_sample_ids,
             errors=errors,
             warnings=warnings,
         )
