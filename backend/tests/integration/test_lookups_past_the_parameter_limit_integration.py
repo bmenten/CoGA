@@ -2,21 +2,19 @@
 
 asyncpg refuses a statement with more than 32,767 parameters, so one parameter per item (an
 expanding IN) would fail these lookups past that many items: a panel's genes and a NIPT
-target's gene terms, a PED file's families and samples, the family list's families (every
-family the caller may see), and the admin data inventory's families and samples. A
+target's gene terms, a PED file's families and samples, families by name with their members,
+relationships and structure versions, and the admin data inventory's families and samples. A
 laboratory's families and samples grow past that limit in time; the others need an input that
 long. Each lookup binds its items as one array, as the export lookups do.
 
 Each lookup is run with 40,000 items, the seeded one among them past the 32,767th, and finds
-exactly what was seeded for it; the project family lookup, which reads a project's families
-itself, is run over one. Synthetic data only, deleted afterwards. Skipped unless
+exactly what was seeded for it. Synthetic data only, deleted afterwards. Skipped unless
 ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
 """
 
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
@@ -132,7 +130,6 @@ def test_each_lookup_finds_its_item_among_40000() -> None:
 
     from backend.app.core.postgres import close_postgres_engine, get_postgres_sessionmaker, init_postgres_schema
     from backend.app.services import admin_service, metadata_service, nipt_service, panel_metadata_service, ped_service
-    from backend.app.services.access_control import CurrentUser
     from backend.app.services.clickhouse_interval_tracks import interval_counts_by_family, interval_counts_by_sample
 
     label = f"DATA6-{uuid4().hex[:12]}"
@@ -167,8 +164,7 @@ def test_each_lookup_finds_its_item_among_40000() -> None:
                     await ped_service._ensure_sample_ids_are_available(session, sample_names)
                 assert refused.value.status_code == 409 and f"{label}-proband" in str(refused.value.detail)
 
-                # The family list: by name, and every family's members, relationships and
-                # structure version.
+                # Families by name, and their members, relationships and structure versions.
                 listed = await metadata_service._fetch_family_rows(session, family_identifiers=family_names)
                 assert [row["id"] for row in listed] == [family]
                 members = await metadata_service._fetch_family_sample_rows(session, families)
@@ -177,18 +173,6 @@ def test_each_lookup_finds_its_item_among_40000() -> None:
                 relationships = await metadata_service._fetch_family_relationship_rows(session, families)
                 assert set(relationships) == {family} and len(relationships[family]) == 1
                 assert await metadata_service._fetch_family_structure_version_rows(session, families) == {}
-                admin = CurrentUser(
-                    id=str(uuid4()),
-                    username="data6-admin",
-                    email="data6-admin@example.org",
-                    role="admin",
-                    created_at=datetime.now(timezone.utc),
-                )
-                by_family_id, families_by_project = await metadata_service._fetch_project_family_rows(
-                    session, [seeded["project"]], admin
-                )
-                assert set(by_family_id) == {family} and families_by_project[seeded["project"]] == [family]
-
                 # The admin data inventory: members, repeat calls and coverage tracks.
                 inventory = await admin_service._sample_rows_by_family(session, families)
                 assert {key for key, rows in inventory.items() if rows} == {family}

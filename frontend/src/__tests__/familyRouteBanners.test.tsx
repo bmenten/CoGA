@@ -17,8 +17,8 @@
 // page says the family could not be loaded, offers a retry, and shows nothing else.
 //
 // A family page, its breadcrumbs included, names its project and assembly from the light
-// project list (`GET /projects/summaries`), never from the dashboard's catalogue, which holds
-// every family (`GET /projects`).
+// project list (`GET /projects/summaries`), never from the dashboard's catalogue
+// (`GET /projects`).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';

@@ -44,13 +44,13 @@ Een job die nog niet liep, loopt niet meer als het account dat hem vroeg intusse
 
 Elk verzoek naar een familie, sample of variant gaat door hetzelfde checkpoint. Er zijn twee mechanismen: één voor lijsten, één voor losse objecten.
 
-**Lijsten filteren in de databank, niet achteraf.** Vraagt een gebruiker de families op, dan zit de projectfilter in de SQL-query zelf: een `EXISTS`-voorwaarde op `family_projects` laat alleen families door die aan minstens één van zijn projecten hangen. Families buiten zijn projecten komen dus nooit uit de databank; een vergeten filter in de applicatiecode kan ze niet laten lekken. Een gebruiker zonder projecten krijgt meteen een lege lijst. Voor een superuser en een beheerder valt de filter weg (`has_superuser_rights`).
+**Lijsten filteren in de databank, niet achteraf.** Vraagt een gebruiker de families op (de familiecatalogus van het dashboard, `GET /api/families`), dan zit de projectfilter in de SQL-query zelf: een `EXISTS`-voorwaarde op `family_projects` laat alleen families door die aan minstens één van zijn projecten hangen. Families buiten zijn projecten komen dus nooit uit de databank; een vergeten filter in de applicatiecode kan ze niet laten lekken. Dat geldt ook voor de zoekopdracht en de totalen van de catalogus: een familie buiten zijn projecten wordt niet gevonden en niet geteld, ook niet via de naam van een project dat hij niet ziet. Een gebruiker zonder projecten krijgt meteen een lege lijst. Voor een superuser en een beheerder valt de filter weg (`has_superuser_rights`).
 
 **Losse objecten worden gecontroleerd bij het ophalen.** Vraagt iemand één familie op via haar id, dan controleert de backend of de projecten van die familie en die van de gebruiker overlappen. Zo niet, dan antwoordt de backend precies zoals voor een onbestaand id: `HTTP 404` met `Family not found`, of voor een sample `Sample not found`. Een project buiten zijn projecten, opgegeven in de Family Builder of bij een genprofiel, krijgt zo `404 Project not found`. Een superuser en een beheerder passeren. Zo kan niemand een familie openen door haar id te raden (bescherming tegen *IDOR*, *Insecure Direct Object Reference*). Het antwoord verraadt ook niet of een familie of sample van een ander project bestaat. De auditlog houdt het verschil wel bij (`request_meta.record_hidden`, hoofdstuk 7).
 
 Beide controles komen samen in `build_family_metadata_context`: het gedeelde checkpoint dat vrijwel elke familiegebonden view (varianten, tracks, rapport) eerst doorloopt. Het laadt de familie alleen als de gebruiker ze mag zien, en beperkt de zichtbare projecten tot die van de gebruiker. `build_sample_metadata_context` doet hetzelfde voor één sample.
 
-**Waar in de code:** `backend/app/services/access_control.py` (de toegangsregels, o.a. `user_can_access_metadata_projects`), `backend/app/services/metadata_service.py` (de gefilterde queries en `get_accessible_family_mapping`) en `backend/app/services/family_metadata_context.py` (het checkpoint).
+**Waar in de code:** `backend/app/services/access_control.py` (de toegangsregels, o.a. `user_can_access_metadata_projects`), `backend/app/services/metadata_service.py` (`get_accessible_family_mapping`), `backend/app/services/family_catalog.py` (de gefilterde lijst) en `backend/app/services/family_metadata_context.py` (het checkpoint).
 
 ## De backend is de echte poort
 
@@ -188,7 +188,8 @@ Elke onderdrukking van een beveiligingsscan (afhankelijkheden, geheimen, SAST) i
 | --- | --- |
 | `backend/app/dependencies.py` | `get_current_user`, `get_current_superuser` en `get_current_admin_user` |
 | `backend/app/services/access_control.py` | De rollen (`USER_ROLES`, `has_role` en de verzamelingen per recht), de toegangsregels, het ondertekeningsrecht en het toegangsniveau per project (analist of lezer) |
-| `backend/app/services/metadata_service.py` | Projectfilter in de queries |
+| `backend/app/services/metadata_service.py` | Projectfilter bij het ophalen van één familie of sample |
+| `backend/app/services/family_catalog.py` | Projectfilter in de query van de familiecatalogus en zijn totalen |
 | `backend/app/services/family_metadata_context.py` | Het gedeelde toegangscheckpoint voor familie- en sampledata |
 | `backend/app/core/config.py` | Weigering van zwakke geheimen, CORS-controle, uploadgrenzen |
 | `backend/app/middleware/` | Client-IP, security-headers en request-logging |

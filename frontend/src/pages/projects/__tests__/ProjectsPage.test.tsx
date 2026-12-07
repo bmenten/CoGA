@@ -6,6 +6,7 @@ import ProjectsPage from '../ProjectsPage';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { useFactoryGet } from '../../../test/factoryGet';
+import { answerFamilyCatalog, catalogFamily } from '../../../test/familyCatalog';
 
 vi.mock('../../../lib/api', () => ({
   default: {
@@ -21,23 +22,14 @@ vi.mock('../../../lib/api', () => ({
               assembly_id: 'asm1',
               user_ids: ['u1'],
               reader_user_ids: [],
-              families: [
-                {
-                  family_id: 'F2',
-                  created_at: '2026-05-10T12:00:00Z',
-                  members: [{ sample_id: 'S3' }],
-                },
-                {
-                  family_id: 'F1',
-                  created_at: '2026-04-01T12:00:00Z',
-                  members: [{ sample_id: 'S1' }, { sample_id: 'S2' }],
-                },
-              ],
-              samples: ['S1'],
+              family_count: 2,
+              sample_count: 3,
             },
           ],
         });
       }
+      const catalogPage = answerFamilyCatalog(url, FAMILIES);
+      if (catalogPage) return Promise.resolve({ data: catalogPage });
       if (url === '/species') {
         return Promise.resolve({
           data: [
@@ -88,6 +80,14 @@ vi.mock('../../../lib/api', () => ({
 
 type ProjectRow = Record<string, unknown>;
 
+// Project One's families, as the catalogue serves them, and Project Two's.
+const FAMILIES = [
+  catalogFamily('F2', ['S3'], ['p1'], { created_at: '2026-05-10T12:00:00Z' }),
+  catalogFamily('F1', ['S1', 'S2'], ['p1'], { created_at: '2026-04-01T12:00:00Z' }),
+  catalogFamily('F10', ['S0'], ['p1'], { created_at: '2026-03-01T12:00:00Z' }),
+  catalogFamily('F9', ['S9'], ['p2'], { created_at: '2026-06-01T12:00:00Z' }),
+];
+
 const renderPage = (queryClient: QueryClient = createTestQueryClient()) => {
   render(
     <QueryClientProvider client={queryClient}>
@@ -118,8 +118,8 @@ const PROJECT_TWO = {
   assembly_version: null,
   user_ids: [],
   reader_user_ids: [],
-  families: [{ family_id: 'F9', created_at: '2026-06-01T12:00:00Z', members: [{ sample_id: 'S9' }] }],
-  samples: [],
+  family_count: 1,
+  sample_count: 1,
 };
 const PROJECT_THREE = {
   id: 'p3',
@@ -127,8 +127,8 @@ const PROJECT_THREE = {
   description: '',
   user_ids: [],
   reader_user_ids: [],
-  families: [],
-  samples: [],
+  family_count: 0,
+  sample_count: 0,
 };
 
 const catalogRow = (name: string) => screen.getByRole('button', { name }).closest('tr') as HTMLElement;
@@ -173,7 +173,7 @@ describe('ProjectsPage', () => {
       expect(screen.getAllByDisplayValue('Pilot oncology cohort').length).toBeGreaterThan(0),
     );
     expect(screen.getByText(/View Er · viewer@example.com/)).toBeInTheDocument();
-    expect(screen.getAllByText('F1').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('F1')).length).toBeGreaterThan(0);
     expect(screen.getByText('S1')).toBeInTheDocument();
     // The selected project reads top to bottom in one column: its settings, who has access,
     // then its families and samples; none of them a card inside the project's card.
@@ -238,7 +238,6 @@ describe('ProjectsPage', () => {
     const three = catalogRow('Project Three');
     expect(within(three).getByText('Not set')).toBeInTheDocument();
     expect(within(three).getByText('Reference not set')).toBeInTheDocument();
-    expect(within(three).getByText('No linked families')).toBeInTheDocument();
     expect(three.querySelector('.project-catalog-note-cell')).toHaveTextContent(/^—$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Project Three' }));
@@ -248,8 +247,9 @@ describe('ProjectsPage', () => {
     expect(screen.getByText('No project notes have been added yet.')).toBeInTheDocument();
   });
 
-  // The search reads a project's title, notes, organism, assembly, family IDs and sample IDs,
-  // case-insensitively; a selected project the search hides gives way to the first it shows.
+  // The search reads a project's title, notes, organism and assembly, case-insensitively (the
+  // dashboard searches the families and samples); a selected project the search hides gives way
+  // to the first it shows.
   it.each([
     ['its title', 'project TWO', 'Project Two'],
     ['its notes', 'carrier screening', 'Project Two'],
@@ -257,8 +257,6 @@ describe('ProjectsPage', () => {
     ['the assembly it names', 'grcz11', 'Project Two'],
     ['the organism of the record it points to', 'homo sapiens', 'Project One'],
     ['the assembly of the record it points to', 'grch38', 'Project One'],
-    ['a family ID', 'f9', 'Project Two'],
-    ['a sample ID', 's9', 'Project Two'],
   ])('finds a project by %s', async (_field, term, expected) => {
     serveProjects((defaults) => [...defaults, PROJECT_TWO, PROJECT_THREE]);
     renderPage();
@@ -504,7 +502,7 @@ describe('ProjectsPage', () => {
 
   /** Project One as served, without its families: a project that can be deleted. */
   const serveWithoutFamilies = () =>
-    serveProjects((defaults) => defaults.map((project) => ({ ...project, families: [] })));
+    serveProjects((defaults) => defaults.map((project) => ({ ...project, family_count: 0, sample_count: 0 })));
 
   it('deletes the selected project under its own path and reloads the list', async () => {
     serveWithoutFamilies();
@@ -523,19 +521,19 @@ describe('ProjectsPage', () => {
   // would unlink its families and leave their variants under the deleted project, where none of
   // their pages looks. A project families are linked to is not deleted (the server refuses it, 409):
   // Delete project is off and says why, naming how many, until each family is moved or deleted.
-  it.each<[string, ProjectRow[], string]>([
+  it.each<[string, number, string]>([
     [
       'one family',
-      [],
+      1,
       "1 family is linked to this project. Move it to other projects, or to none, or delete it in Admin → Family & sample data first: a family's small and structural variants are stored per project, and would stay behind under the deleted one.",
     ],
     [
       'more families',
-      [{ family_id: 'F1', members: [] }, { family_id: 'F2', members: [] }],
+      2,
       "2 families are linked to this project. Move each to other projects, or to none, or delete them in Admin → Family & sample data first: a family's small and structural variants are stored per project, and would stay behind under the deleted one.",
     ],
   ])('keeps Delete project off for a project with %s, saying why', async (_how, families, reason) => {
-    serveProjects(() => [{ ...PROJECT_TWO, families: families.length ? families : PROJECT_TWO.families }]);
+    serveProjects(() => [{ ...PROJECT_TWO, family_count: families }]);
     renderPage();
     await screen.findByRole('heading', { level: 2, name: 'Project Two' });
 
@@ -657,18 +655,9 @@ describe('ProjectsPage', () => {
     expect(await screen.findByRole('combobox', { name: 'Access level of student@example.com' })).toHaveValue('reader');
   });
 
-  // Families sort by upload date, newest first, by default; a family without a date sorts as
-  // the oldest, and ties fall back to the family ID in natural order (F2 before F10).
+  // Families sort by upload date, newest first, by default; a click on a header sorts by its
+  // column on the server, and again turns the order round; the family ID breaks ties.
   it('sorts linked families by upload date newest first by default, and by each column on a click', async () => {
-    serveProjects((defaults) =>
-      defaults.map((project) => ({
-        ...project,
-        families: [
-          ...(project.families as ProjectRow[]),
-          { family_id: 'F10', created_at: null, members: [{ sample_id: 'S0' }] },
-        ],
-      })),
-    );
     renderPage();
 
     await screen.findByRole('heading', { level: 2, name: 'Project One' });
@@ -683,6 +672,7 @@ describe('ProjectsPage', () => {
     const sortBy = (column: RegExp) => fireEvent.click(within(linkedFamiliesSection).getByText(column));
 
     await waitFor(() => expect(order()).toEqual(['F2', 'F1', 'F10']));
+    expect(get).toHaveBeenCalledWith('/families?page=1&page_size=50&project_id=p1&sort=created_at&descending=true');
     expect(within(linkedFamiliesSection).getByText(/Uploaded/)).toHaveTextContent('Uploaded ▼');
     expect(linkedFamiliesSection.querySelector('tbody tr .project-family-uploaded-cell')).toHaveAttribute(
       'title',
@@ -690,20 +680,20 @@ describe('ProjectsPage', () => {
     );
 
     sortBy(/Uploaded/);
-    expect(order()).toEqual(['F10', 'F1', 'F2']);
+    await waitFor(() => expect(order()).toEqual(['F10', 'F1', 'F2']));
     expect(within(linkedFamiliesSection).getByText(/Uploaded/)).toHaveTextContent('Uploaded ▲');
 
     // F2 and F10 have one sample each: the tie goes to the family ID.
     sortBy(/^Samples/);
-    expect(order()).toEqual(['F2', 'F10', 'F1']);
+    await waitFor(() => expect(order()).toEqual(['F10', 'F2', 'F1']));
     expect(within(linkedFamiliesSection).getByText(/Uploaded/)).toHaveTextContent(/^Uploaded\s*$/);
-
-    sortBy(/^Sample IDs/);
-    expect(order()).toEqual(['F10', 'F1', 'F2']);
+    // The sample IDs are listed, not sorted by.
+    expect(within(linkedFamiliesSection).getByText('Sample IDs')).not.toHaveClass('table-sortable');
 
     sortBy(/^Family/);
-    expect(order()).toEqual(['F1', 'F2', 'F10']);
+    await waitFor(() => expect(order()).toEqual(['F1', 'F10', 'F2']));
     sortBy(/^Family/);
-    expect(order()).toEqual(['F10', 'F2', 'F1']);
+    await waitFor(() => expect(order()).toEqual(['F2', 'F10', 'F1']));
+    expect(get).toHaveBeenCalledWith('/families?page=1&page_size=50&project_id=p1&sort=family_id&descending=true');
   });
 });

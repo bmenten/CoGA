@@ -9,7 +9,7 @@ from ..dependencies import get_current_admin_user, get_current_user
 from ..schemas import (
     ClinvarReanalysisOut,
     ProjectCreate,
-    ProjectDashboardOut,
+    ProjectCatalogOut,
     ProjectOut,
     ProjectSummaryOut,
     ProjectUpdate,
@@ -17,11 +17,11 @@ from ..schemas import (
 from ..services.metadata_service import (
     create_project_record,
     delete_project_record,
-    list_project_dashboards,
     update_project_record,
 )
 from ..services.access_control import CurrentUser
 from ..services.clinvar_reanalysis import clinvar_reanalysis_list
+from ..services.family_catalog import list_project_catalog
 from ..services.project_summaries import list_project_summaries
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -84,12 +84,14 @@ async def update_project(
     )
 
 
-@router.get("", response_model=List[ProjectDashboardOut])
+@router.get("", response_model=List[ProjectCatalogOut])
 async def list_projects(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
-) -> List[ProjectDashboardOut]:
-    return await list_project_dashboards(session, user)
+) -> List[ProjectCatalogOut]:
+    """The caller's projects with their family and sample counts; ``GET /families?project_id=``
+    pages through a project's families."""
+    return await list_project_catalog(session, user)
 
 
 @router.get("/summaries", response_model=List[ProjectSummaryOut])
@@ -98,7 +100,7 @@ async def list_project_summaries_route(
     user: CurrentUser = Depends(get_current_user),
 ) -> List[ProjectSummaryOut]:
     """The caller's projects without their families, for pickers and a family page's
-    reference; ``GET /projects`` is the dashboard's catalogue with every family."""
+    reference; ``GET /projects`` adds each project's members and counts."""
     return await list_project_summaries(session, user)
 
 
