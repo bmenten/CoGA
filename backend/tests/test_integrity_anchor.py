@@ -179,8 +179,8 @@ def test_check_anchor_chain_rejects_non_list_heads() -> None:
 
 
 class _Rows:
-    def __init__(self, rows: list[dict] | None = None, scalar: object = None) -> None:
-        self._rows, self._scalar = rows or [], scalar
+    def __init__(self, rows: list | None = None) -> None:
+        self._rows = rows or []
 
     def mappings(self) -> "_Rows":
         return self
@@ -191,8 +191,8 @@ class _Rows:
     def all(self) -> list[dict]:
         return list(self._rows)
 
-    def scalar_one_or_none(self) -> object:
-        return self._scalar
+    def scalars(self) -> "_Rows":
+        return self
 
 
 class _AnchorDatabase:
@@ -210,7 +210,7 @@ class _AnchorDatabase:
             return _Rows()
         if sql.startswith("SELECT anchor_seq, anchor_hash FROM integrity_anchors"):
             return _Rows(self.anchors[-1:])
-        if sql.startswith("SELECT family_identifier AS fid"):
+        if sql.startswith("SELECT DISTINCT ON (family_identifier) family_identifier AS fid"):
             table = sql.split(" FROM ")[1].split()[0]
             heads = [
                 {"fid": fid, "height": len(hashes), "head_row_hash": hashes[-1]}
@@ -223,12 +223,20 @@ class _AnchorDatabase:
             return _Rows()
         if "FROM integrity_anchors ORDER BY anchor_seq DESC LIMIT 1" in sql:
             return _Rows(self.anchors[-1:])
-        if "FROM integrity_anchors ORDER BY anchor_seq ASC" in sql:
-            return _Rows(list(self.anchors))
-        if sql.startswith("SELECT row_hash FROM"):
-            table = sql.split(" FROM ")[1].split()[0]
-            hashes = self.chains.get(table, {}).get(params.get("fid"), [])
-            return _Rows(scalar=hashes[params["off"]] if params["off"] < len(hashes) else None)
+        if "FROM integrity_anchors" in sql and "ORDER BY anchor_seq ASC LIMIT :limit" in sql:
+            after = params.get("after")
+            later = sorted(
+                (anchor for anchor in self.anchors if after is None or anchor["anchor_seq"] > after),
+                key=lambda anchor: anchor["anchor_seq"],
+            )
+            return _Rows(later[: params["limit"]])
+        if sql.startswith("SELECT chain.row_hash FROM unnest"):
+            table = sql.split(") AS chain")[0].rsplit(" FROM ", 1)[1].strip()
+            live = []
+            for fid, height in zip(params["fids"], params["heights"], strict=True):
+                hashes = self.chains.get(table, {}).get(fid, [])
+                live.append(hashes[max(height, 1) - 1] if max(height, 1) <= len(hashes) else None)
+            return _Rows(live)
         raise AssertionError(f"unexpected SQL: {sql}")
 
     async def commit(self) -> None:
@@ -484,3 +492,35 @@ def test_an_interior_anchor_deleted_breaks_the_chain_before_any_signature_is_rea
 
     assert (whole.status, whole.anchor_seq) == ("chain_broken", 3)
     assert "not contiguous" in (whole.reason or "")
+
+
+def test_the_latest_anchor_is_checked_in_one_statement_per_chained_table(monkeypatch) -> None:
+    database = _anchored(monkeypatch, _gen_key_b64())
+    # More families do not mean more statements: one per chained table, beside the anchor's read.
+    database.chains["report_signouts"].update({f"FAM{n}": [f"r{n}"] for n in range(3, 40)})
+    asyncio.run(ias.create_integrity_anchor(database))  # type: ignore[arg-type]
+    database.statements.clear()
+
+    assert _latest(database).status == "ok"
+
+    assert len(database.statements) == 1 + len(ias._CHAIN_ORDER_COLS), database.statements
+
+
+def test_the_anchor_chain_is_walked_in_pages_with_the_same_verdicts(monkeypatch) -> None:
+    monkeypatch.setattr(ias, "_ANCHOR_PAGE_SIZE", 2)
+    database = _anchored(monkeypatch, _gen_key_b64())
+    for _ in range(4):
+        asyncio.run(ias.create_integrity_anchor(database))  # type: ignore[arg-type]
+    database.statements.clear()
+
+    whole = _whole_chain(database)
+
+    assert (whole.status, whole.anchor_seq, whole.chain_count) == ("ok", 5, 5)
+    pages = [sql for sql in database.statements if "FROM integrity_anchors" in sql]
+    assert len(pages) == 3 and "anchor_seq >" not in pages[0] and "anchor_seq >" in pages[2]
+    # A signature that fails early is the verdict only when no later anchor breaks the
+    # structure: a gap two pages on decides first, as it does in a walk of the whole chain.
+    database.anchors[0]["signature"] = database.anchors[1]["signature"]
+    assert (_whole_chain(database).status, _whole_chain(database).anchor_seq) == ("signature_invalid", 1)
+    del database.anchors[3]
+    assert (_whole_chain(database).status, _whole_chain(database).anchor_seq) == ("chain_broken", 5)
