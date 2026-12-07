@@ -17,7 +17,7 @@ and each one starts with a measurement under OPS-9.
 | Wave | What | Why first |
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
-| 2 | 2.2 connection pool, 2.3 cancelled searches, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
+| 2 | 2.2 connection pool, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.4 family search, 2.5 ranking cache, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
@@ -38,16 +38,6 @@ included, so one API process serves 15 concurrent authenticated requests and the
 
 - Release the connection before a long ClickHouse read in the variant, SV, NIPT and Explorer
   routes. Review each route: advisory-lock and write paths keep their transaction.
-
-### 2.3 Searches nobody waits for
-
-A superseded list search is aborted in the browser, but keeps running in ClickHouse: the
-server does not notice that the client is gone.
-
-- Server side: stop the ClickHouse query when the client is gone (a `query_id` per request and
-  `KILL QUERY`, or the driver's cancellation).
-- `core/clickhouse.py`: on a transient error the retry closes the shared client and waits for
-  every other in-flight query; close the old client in the background instead.
 
 ### 2.4 Family small-variant search
 
