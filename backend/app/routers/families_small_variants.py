@@ -1,13 +1,13 @@
 from functools import partial
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.csv_export import csv_document, export_response_headers
 from ..core.postgres import get_postgres_session
-from ..dependencies import get_current_admin_user, get_current_superuser, get_current_user
+from ..dependencies import get_current_admin_user, get_current_user
 from ..schemas import (
     FamilySmallVariantStatisticsOut,
     SmallVariantFilterPresetCreate,
@@ -15,9 +15,7 @@ from ..schemas import (
     SmallVariantReviewOut,
     SmallVariantReviewSummaryOut,
     SmallVariantReviewUpdate,
-    SmallVariantTagDefinitionCreate,
     SmallVariantTagDefinitionOut,
-    SmallVariantTagDefinitionUpdate,
     SmallVariantUploadResult,
     VariantOut,
     VariantPage,
@@ -43,10 +41,7 @@ from ..services.small_variant_review_pg import (
     upsert_small_variant_review as upsert_small_variant_review_record,
 )
 from ..services.small_variant_review_tags import (
-    create_small_variant_tag_definition,
-    delete_small_variant_tag_definition,
     list_small_variant_tag_definitions,
-    update_small_variant_tag_definition,
 )
 from ..services.small_variant_review_presets import (
     list_small_variant_filter_presets_for_owner,
@@ -570,83 +565,6 @@ async def list_small_variant_tags(
         include_inactive=include_inactive,
         include_held_by_family=True,
     )
-
-
-@router.post(
-    "/{family_id}/small-variant-tags",
-    response_model=SmallVariantTagDefinitionOut,
-)
-async def create_small_variant_tag(
-    family_id: str,
-    payload: SmallVariantTagDefinitionCreate,
-    project_id: str | None = None,
-    session: AsyncSession = Depends(get_postgres_session),
-    user: CurrentUser = Depends(get_current_superuser),
-) -> SmallVariantTagDefinitionOut:
-    context = await build_family_metadata_context(
-        session,
-        family_identifier=family_id,
-        user=user,
-        project_id=project_id,
-    )
-    return await create_small_variant_tag_definition(
-        session,
-        family_uuid=context.family_uuid,
-        payload=payload,
-        user=user,
-        default_project_id=project_id,
-    )
-
-
-@router.put(
-    "/{family_id}/small-variant-tags/{tag_key}",
-    response_model=SmallVariantTagDefinitionOut,
-)
-async def update_small_variant_tag(
-    family_id: str,
-    tag_key: str,
-    payload: SmallVariantTagDefinitionUpdate,
-    project_id: str | None = None,
-    session: AsyncSession = Depends(get_postgres_session),
-    user: CurrentUser = Depends(get_current_superuser),
-) -> SmallVariantTagDefinitionOut:
-    context = await build_family_metadata_context(
-        session,
-        family_identifier=family_id,
-        user=user,
-        project_id=project_id,
-    )
-    return await update_small_variant_tag_definition(
-        session,
-        family_uuid=context.family_uuid,
-        tag_key=tag_key,
-        payload=payload,
-        user=user,
-        default_project_id=project_id,
-    )
-
-
-@router.delete("/{family_id}/small-variant-tags/{tag_key}", status_code=204)
-async def delete_small_variant_tag(
-    family_id: str,
-    tag_key: str,
-    project_id: str | None = None,
-    session: AsyncSession = Depends(get_postgres_session),
-    user: CurrentUser = Depends(get_current_superuser),
-) -> Response:
-    context = await build_family_metadata_context(
-        session,
-        family_identifier=family_id,
-        user=user,
-        project_id=project_id,
-    )
-    await delete_small_variant_tag_definition(
-        session,
-        family_uuid=context.family_uuid,
-        tag_key=tag_key,
-        user=user,
-    )
-    return Response(status_code=204)
 
 
 @router.put(

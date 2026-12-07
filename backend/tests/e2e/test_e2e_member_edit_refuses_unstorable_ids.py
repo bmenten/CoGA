@@ -11,8 +11,6 @@ built with the Family Builder (synthetic IDs):
 
 * renaming a member (``PUT /api/families/{family}/members/{sample}``) to an ID with a tab, a
   NUL or a space, or naming a father with an escape, is refused (400);
-* a batch edit (``PUT /api/families/{family}/members/batch``) whose second rename holds a line
-  break is refused (400), and its first, valid, rename is not written;
 * a structure edit (``PUT /api/families/{family}/structure``) adding a member with an escape,
   a NUL or a space is refused (400);
 * the family's members, sample IDs, relationships, pedigree and structure versions are what
@@ -33,7 +31,7 @@ from backend.tests.e2e._harness import capture, ensure_postgres_schema
 
 pytestmark = pytest.mark.integration
 
-NUL, TAB, LF, ESC = "\x00", "\t", "\n", "\x1b"
+NUL, TAB, ESC = "\x00", "\t", "\x1b"
 # IDs no other test uses: a sample ID is unique across families.
 FAMILY = "FAMEDIT01"
 FATHER, MOTHER, CHILD = "EDITFATHER01", "EDITMOTHER01", "EDITCHILD01"
@@ -128,30 +126,18 @@ async def _collect() -> dict[str, Any]:
         out["before"] = await _state()
 
         member = f"/api/families/{FAMILY}/members/{CHILD}"
-        batch = f"/api/families/{FAMILY}/members/batch"
         structure = f"/api/families/{FAMILY}/structure"
         out["rename_tab"] = capture(await ac.put(member, json={"sample_id": f"EDITCHILD{TAB}02"}))
         out["rename_nul"] = capture(await ac.put(member, json={"sample_id": f"EDITCHILD{NUL}02"}))
         out["rename_space"] = capture(await ac.put(member, json={"sample_id": "EDITCHILD 02"}))
         out["father_esc"] = capture(await ac.put(member, json={"father_id": f"EDITFATHER{ESC}01"}))
-        out["batch_lf"] = capture(
-            await ac.put(
-                batch,
-                json={
-                    "updates": [
-                        {"sample_id": FATHER, "new_sample_id": "EDITFATHER02"},
-                        {"sample_id": MOTHER, "new_sample_id": f"EDITMOTHER{LF}02"},
-                    ]
-                },
-            )
-        )
         for name, sample_id in (("add_esc", f"EDITSIB{ESC}01"), ("add_nul", f"EDITSIB{NUL}01"), ("add_space", "EDITSIB 01")):
             out[name] = capture(
                 await ac.put(structure, json={"add_members": [{"sample_id": sample_id, "sex": "female", "role": "sibling"}]})
             )
         out["after"] = await _state()
 
-        out["valid_rename"] = capture(await ac.put(batch, json={"updates": [{"sample_id": CHILD, "new_sample_id": " EDITCHILD02 "}]}))
+        out["valid_rename"] = capture(await ac.put(member, json={"sample_id": " EDITCHILD02 "}))
         out["valid_add"] = capture(
             await ac.put(structure, json={"add_members": [{"sample_id": " EDITSIB01 ", "sex": "female", "role": "sibling"}]})
         )
@@ -173,7 +159,6 @@ def snap() -> dict[str, Any]:
         ("rename_nul", "Sample ID 'EDITCHILD\\x0002' contains a control character (\\x00)."),
         ("rename_space", "Sample ID 'EDITCHILD 02' contains a space."),
         ("father_esc", "Father ID 'EDITFATHER\\x1b01' contains a control character (\\x1b)."),
-        ("batch_lf", "Sample ID 'EDITMOTHER\\n02' contains a control character (\\n)."),
         ("add_esc", "Sample ID 'EDITSIB\\x1b01' contains a control character (\\x1b)."),
         ("add_nul", "Sample ID 'EDITSIB\\x0001' contains a control character (\\x00)."),
         ("add_space", "Sample ID 'EDITSIB 01' contains a space."),
@@ -189,7 +174,6 @@ def test_an_edit_giving_a_member_an_id_no_sample_can_have_is_refused(snap: dict[
 
 
 def test_a_refused_edit_writes_nothing(snap: dict[str, Any]) -> None:
-    # The batch's first rename (EDITFATHER02) is not written either.
     assert snap["after"] == snap["before"]
     assert [member[0] for member in snap["before"]["members"]] == [CHILD, FATHER, MOTHER]
 

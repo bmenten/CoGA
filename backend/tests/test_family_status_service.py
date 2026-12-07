@@ -78,7 +78,7 @@ class _Result:
 
 
 class _Database:
-    """The ``family_statuses`` table, the active accounts and the families' workflow updates;
+    """The ``family_statuses`` table and the families' workflow updates;
     records each statement and each commit."""
 
     def __init__(self, *statuses: dict[str, Any]) -> None:
@@ -118,13 +118,6 @@ class _Database:
         if sql.startswith("SELECT id::text AS id FROM family_statuses WHERE key"):
             row = self.statuses.get(params["key"])
             return _Result(scalar=row["id"] if row else None)
-        if sql.startswith("SELECT id::text AS id, username, email, first_name, last_name FROM users"):
-            return _Result(
-                [
-                    {"id": ADMIN_ID, "username": "ada", "email": "ada@example.org", "first_name": "Ada", "last_name": None},
-                    {"id": "u-2", "username": "bo", "email": "bo@example.org", "first_name": None, "last_name": None},
-                ]
-            )
         if sql.startswith("UPDATE families SET"):
             self.family_updates.append(params)
             return _Result()
@@ -262,15 +255,6 @@ def test_the_picker_lists_the_active_statuses_and_the_admin_every_one() -> None:
 
     assert [status.key for status in picker] == ["new", "solved"]
     assert [(status.key, status.is_active) for status in dashboard] == [("new", True), ("retired", False), ("solved", True)]
-
-
-def test_the_account_list_names_each_active_account() -> None:
-    accounts = asyncio.run(family_status_service.list_assignable_users(_Database()))  # type: ignore[arg-type]
-
-    assert [(account.id, account.username, account.first_name, account.last_name) for account in accounts] == [
-        (ADMIN_ID, "ada", "Ada", ""),
-        ("u-2", "bo", "", ""),
-    ]
 
 
 # --------------------------------------------------------------------------- a family's save

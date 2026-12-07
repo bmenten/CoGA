@@ -52,7 +52,6 @@ ADMIN_READS_OUTSIDE_THE_ADMIN_PREFIX = {
     ("GET", "/api/assemblies/reference-import/recent"),
     ("GET", "/api/auth/account-request-mail"),
     ("GET", "/api/auth/users"),
-    ("GET", "/api/users"),
 }
 # The superuser routes that only read: the admin dashboard's superuser workspaces and package
 # import's jobs, packages and deliveries.
@@ -139,7 +138,7 @@ def test_every_admin_route_is_walked_and_none_is_left_unguarded() -> None:
     assert {
         ("DELETE", "/api/panels/{panel_id}"),
         ("POST", "/api/panels/mendeliome/regenerate"),
-        ("DELETE", "/api/families/{family_id}/small-variant-tags/{tag_key}"),
+        ("DELETE", "/api/admin/variant-tags/{tag_key}"),
         ("PUT", "/api/admin/qc-thresholds/{profile_key}"),
         ("POST", "/api/family-imports/deliveries"),
     } <= set(SUPERUSER_OPERATIONS)

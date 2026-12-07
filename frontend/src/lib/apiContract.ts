@@ -37,7 +37,6 @@ export type ApiContract = [
   Check<Fits<Api.ApiQcThresholdCatalogue, Schema.QcThresholdCatalogueOut>>,
   Check<Fits<Api.ApiFamilyMemberImpact, Schema.FamilyMemberImpactOut>>,
   Check<Fits<Api.ApiFamilyMemberDetail, Schema.FamilyMemberDetailOut>>,
-  Check<Fits<Api.ApiFamilyMemberBatchUpdateItem, Schema.FamilyMemberBatchUpdateItem>>,
   Check<Fits<Api.ApiFamilyRelationship, Schema.FamilyRelationshipOut>>,
   Check<Fits<Api.ApiFamilyStructureVersion, Schema.FamilyStructureVersionOut>>,
   Check<Fits<Api.ApiFamilyRegionOfInterest, Schema.FamilyRegionOfInterestOut>>,

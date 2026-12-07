@@ -374,26 +374,6 @@ class FamilyMemberUpdate(BaseModel):
     change_reason: Optional[str] = None
 
 
-class FamilyMemberBatchUpdateItem(BaseModel):
-    sample_id: str = Field(min_length=1)
-    new_sample_id: Optional[str] = None
-    sex: Optional[MemberSex] = None
-    # Given, even as null, the member's tissue is set to it (null: none recorded); left out, kept.
-    tissue: Optional[Tissue] = None
-    role: Optional[MemberRole] = None
-    clinical_status: Optional[ClinicalStatus] = None
-    carrier_status: Optional[Literal["unknown", "not_carrier", "carrier"]] = None
-    carrier_type: Optional[Literal["obligate", "proven", "reported", "inferred"]] = None
-    father_id: Optional[str] = None
-    mother_id: Optional[str] = None
-
-
-class FamilyMemberBatchUpdate(BaseModel):
-    expected_structure_version: Optional[int] = None
-    change_reason: Optional[str] = None
-    updates: List[FamilyMemberBatchUpdateItem] = Field(default_factory=list)
-
-
 class FamilyMemberUpdateOut(_FamilyMutationResultOut):
     member: FamilyMemberOut
     father_id: Optional[str] = None
@@ -403,7 +383,3 @@ class FamilyMemberUpdateOut(_FamilyMutationResultOut):
 
 class FamilyMemberDeleteOut(_FamilyMutationResultOut):
     impact: FamilyMemberImpactOut
-
-
-class FamilyMemberBatchUpdateOut(_FamilyMutationResultOut):
-    pass

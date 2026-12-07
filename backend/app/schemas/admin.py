@@ -37,13 +37,6 @@ class FamilyInventoryDetailOut(FamilyInventorySummaryOut):
     samples: List[SampleInventoryOut] = Field(default_factory=list)
 
 
-class FamilyInventoryPageOut(BaseModel):
-    total: int
-    page: int
-    page_size: int
-    items: List[FamilyInventorySummaryOut] = Field(default_factory=list)
-
-
 class ClickHouseVariantTableStatusOut(BaseModel):
     name: str
     variant_type: str

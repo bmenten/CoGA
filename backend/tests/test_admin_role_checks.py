@@ -297,19 +297,17 @@ async def _tag_refusals(user: CurrentUser) -> list[int]:
     calls = [
         small_variant_review_tags.create_small_variant_tag_definition(
             _Session(),
-            family_uuid="f1",
             payload=SmallVariantTagDefinitionCreate(label="Secondary finding"),
             user=user,
         ),
         small_variant_review_tags.update_small_variant_tag_definition(
             _Session(),
-            family_uuid="f1",
             tag_key="secondary_finding",
             payload=SmallVariantTagDefinitionUpdate(),
             user=user,
         ),
         small_variant_review_tags.delete_small_variant_tag_definition(
-            _Session(), family_uuid="f1", tag_key="secondary_finding", user=user
+            _Session(), tag_key="secondary_finding", user=user
         ),
     ]
     statuses = []

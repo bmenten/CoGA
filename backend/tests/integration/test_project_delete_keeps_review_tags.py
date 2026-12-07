@@ -189,7 +189,6 @@ async def _run() -> dict[str, Any]:
             async with sm() as session:
                 created = await create_small_variant_tag_definition(
                     session,
-                    family_uuid="",
                     payload=SmallVariantTagDefinitionCreate(
                         label=f"Safe37 {name} {run}",
                         color=_COLOURS.get(name, "#123456"),
@@ -330,7 +329,6 @@ async def _run() -> dict[str, Any]:
         async with sm() as session:
             again = await create_small_variant_tag_definition(
                 session,
-                family_uuid="",
                 payload=SmallVariantTagDefinitionCreate(
                     label=f"Safe37 a_only {run}", color="#010203", scope="project", project_id=project_b
                 ),

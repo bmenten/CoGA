@@ -16,8 +16,6 @@ from ..schemas import (
     ClickHouseVariantAssemblyStatusOut,
     ClickHouseVariantIntegrityOut,
     FamilyInventoryDetailOut,
-    FamilyInventoryPageOut,
-    FamilyInventorySummaryOut,
     FamilyRawFilesOut,
     RawImportFileOut,
     RawImportFileVerifyOut,
@@ -35,9 +33,7 @@ from .clickhouse_interval_tracks import (
 from .clickhouse_variant_storage import (
     SmallVariantsNotRestored,
     count_family_small_variants,
-    count_family_small_variants_by_family,
     count_family_structural_variants,
-    count_family_structural_variants_by_family,
     count_family_structural_variants_by_sample,
     delete_family_small_variants,
     delete_family_structural_variants,
@@ -114,13 +110,6 @@ def _empty_track_counts(track_types: tuple[str, ...]) -> dict[str, int]:
     return {track_type: 0 for track_type in track_types}
 
 
-def _search_pattern(search: str | None) -> str | None:
-    term = str(search or "").strip()
-    if not term:
-        return None
-    return f"%{term.lower()}%"
-
-
 def _string_list(values: list[Any] | tuple[Any, ...] | None) -> list[str]:
     result: list[str] = []
     seen: set[str] = set()
@@ -131,80 +120,6 @@ def _string_list(values: list[Any] | tuple[Any, ...] | None) -> list[str]:
         seen.add(item)
         result.append(item)
     return result
-
-
-async def _family_rows(
-    session: AsyncSession,
-    *,
-    search: str | None,
-    page: int,
-    page_size: int,
-) -> tuple[int, list[dict[str, Any]]]:
-    pattern = _search_pattern(search)
-    where_clause = ""
-    params: dict[str, Any] = {}
-    if pattern:
-        where_clause = (
-            """
-            WHERE lower(f.family_id) LIKE :pattern
-               OR EXISTS (
-                    SELECT 1
-                    FROM family_members fm2
-                    JOIN samples s2 ON s2.id = fm2.sample_id
-                    WHERE fm2.family_id = f.id
-                      AND lower(s2.sample_id) LIKE :pattern
-               )
-            """
-        )
-        params["pattern"] = pattern
-
-    total_result = await session.execute(
-        text(
-            f"""
-            SELECT COUNT(*)
-            FROM families f
-            {where_clause}
-            """
-        ),
-        params,
-    )
-    total = int(total_result.scalar_one() or 0)
-
-    params["offset"] = max(page - 1, 0) * page_size
-    params["limit"] = page_size
-
-    result = await session.execute(
-        text(
-            f"""
-            SELECT
-                f.id::text AS family_uuid,
-                f.family_id,
-                f.metadata,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT fp.project_id::text)
-                    FILTER (WHERE fp.project_id IS NOT NULL),
-                    '{{}}'::text[]
-                ) AS project_ids,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT a.assembly_name)
-                    FILTER (WHERE a.assembly_name IS NOT NULL),
-                    '{{}}'::text[]
-                ) AS assembly_names,
-                COUNT(DISTINCT fm.sample_id) AS sample_count
-            FROM families f
-            LEFT JOIN family_projects fp ON fp.family_id = f.id
-            LEFT JOIN projects p ON p.id = fp.project_id
-            LEFT JOIN assemblies a ON a.id = p.assembly_id
-            LEFT JOIN family_members fm ON fm.family_id = f.id
-            {where_clause}
-            GROUP BY f.id
-            ORDER BY lower(f.family_id)
-            OFFSET :offset LIMIT :limit
-            """
-        ),
-        params,
-    )
-    return total, [dict(row) for row in result.mappings().all()]
 
 
 async def _sample_rows_by_family(
@@ -435,94 +350,6 @@ async def _structural_variant_rows_without_sample(
                 kept.append(replace(row, record=replace(row.record, calls=remaining_calls)))
         replacements.append((context, stored, kept))
     return replacements
-
-
-def _build_family_inventory_summary(
-    family_row: dict[str, Any],
-    bed_track_counts: dict[str, int],
-    small_variant_count: int,
-    structural_variant_count: int,
-    repeat_expansion_count: int,
-) -> FamilyInventorySummaryOut:
-    track_counts = _empty_track_counts(FAMILY_TRACK_TYPES)
-    track_counts.update(bed_track_counts)
-    track_counts["small_variants"] = small_variant_count
-    track_counts["structural_variants"] = structural_variant_count
-    track_counts["repeat_expansions"] = repeat_expansion_count
-    return FamilyInventorySummaryOut(
-        family_id=family_row["family_id"],
-        metadata=family_row.get("metadata") or {},
-        projects=_string_list(family_row.get("project_ids")),
-        sample_count=int(family_row.get("sample_count") or 0),
-        track_counts=track_counts,
-        total_records=sum(track_counts.values()),
-    )
-
-
-async def list_data_inventory_page(
-    session: AsyncSession,
-    *,
-    page: int,
-    page_size: int,
-    search: str | None = None,
-) -> FamilyInventoryPageOut:
-    total, family_rows = await _family_rows(
-        session,
-        search=search,
-        page=page,
-        page_size=page_size,
-    )
-    family_uuids = [row["family_uuid"] for row in family_rows]
-    interval_counts = await interval_counts_by_family(session, family_uuids, INTERVAL_TRACK_TYPES)
-    repeat_counts = await _repeat_counts_by_family(session, family_uuids)
-    # Count small + structural variants for every family with one GROUP BY query
-    # per assembly, instead of a query per (family, assembly). Each family's
-    # project scope is preserved exactly via (family_guid, project_guid) pairs
-    # (variants are stored replicated per project); project-less families are
-    # counted unscoped.
-    assembly_pairs: dict[str, list[tuple[str, str]]] = {}
-    assembly_no_project: dict[str, list[str]] = {}
-    for family_row in family_rows:
-        family_uuid = family_row["family_uuid"]
-        project_ids = list(dict.fromkeys(_string_list(family_row.get("project_ids"))))
-        for assembly_name in _string_list(family_row.get("assembly_names")):
-            if project_ids:
-                assembly_pairs.setdefault(assembly_name, []).extend(
-                    (family_uuid, project_id) for project_id in project_ids
-                )
-            else:
-                assembly_no_project.setdefault(assembly_name, []).append(family_uuid)
-
-    small_by_family: dict[str, int] = {}
-    structural_by_family: dict[str, int] = {}
-    for assembly_name in set(assembly_pairs) | set(assembly_no_project):
-        pairs = assembly_pairs.get(assembly_name, [])
-        no_project = assembly_no_project.get(assembly_name, [])
-        small = await count_family_small_variants_by_family(
-            assembly_name, family_project_pairs=pairs, families_without_project=no_project
-        )
-        structural = await count_family_structural_variants_by_family(
-            assembly_name, family_project_pairs=pairs, families_without_project=no_project
-        )
-        for family_uuid, count in small.items():
-            small_by_family[family_uuid] = small_by_family.get(family_uuid, 0) + count
-        for family_uuid, count in structural.items():
-            structural_by_family[family_uuid] = structural_by_family.get(family_uuid, 0) + count
-
-    items: list[FamilyInventorySummaryOut] = [
-        _build_family_inventory_summary(
-            family_row=family_row,
-            bed_track_counts=interval_counts.get(
-                family_row["family_uuid"],
-                _empty_track_counts(INTERVAL_TRACK_TYPES),
-            ),
-            small_variant_count=small_by_family.get(family_row["family_uuid"], 0),
-            structural_variant_count=structural_by_family.get(family_row["family_uuid"], 0),
-            repeat_expansion_count=repeat_counts.get(family_row["family_uuid"], 0),
-        )
-        for family_row in family_rows
-    ]
-    return FamilyInventoryPageOut(total=total, page=page, page_size=page_size, items=items)
 
 
 async def get_family_data_inventory_detail(

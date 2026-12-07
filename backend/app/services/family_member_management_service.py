@@ -8,9 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import (
     FamilyMemberDeleteOut,
-    FamilyMemberBatchUpdate,
-    FamilyMemberBatchUpdateOut,
-    FamilyMemberBatchUpdateItem,
     FamilyMemberDetailOut,
     FamilyMemberImpactOut,
     FamilyMemberOut,
@@ -61,18 +58,14 @@ def _payload_has_field(payload: Any, field_name: str) -> bool:
     return isinstance(fields_set, set) and field_name in fields_set
 
 
-def _require_storable_member_ids(
-    update: FamilyMemberUpdate | FamilyMemberBatchUpdateItem,
-    *,
-    new_sample_id_field: str,
-) -> None:
+def _require_storable_member_ids(update: FamilyMemberUpdate) -> None:
     """Refuse (400) an ID the request gives a member that CoGA cannot store (see
     family_identifiers): its new sample ID, its father or its mother. The routes call this
     before anything is read or written under such an ID, and before any member of the
     request is renamed. The whitespace around an ID is stripped first, as where the ID is
     used; a value that is empty once stripped is left to the route."""
     for field_name, kind in (
-        (new_sample_id_field, "Sample ID"),
+        ("sample_id", "Sample ID"),
         ("father_id", "Father ID"),
         ("mother_id", "Mother ID"),
     ):
@@ -419,7 +412,7 @@ def _relationship_payload_for_member_update(
     update: FamilyMemberUpdate,
 ) -> FamilyStructureRelationshipsUpdate | None:
     """The family's links with the member's father and mother replaced as the update asks
-    (as a batch edit replaces them), or None when it names neither: the links then stay."""
+    or None when it names neither: the links then stay."""
     if not _payload_has_field(update, "father_id") and not _payload_has_field(update, "mother_id"):
         return None
     relationships = _current_relationships_update(family)
@@ -435,7 +428,7 @@ _MEMBER_EDIT_FIELDS = frozenset({"sex", "tissue", "role", "clinical_status", "ca
 def _member_update_payload(
     *,
     sample_id: str,
-    update: FamilyMemberUpdate | FamilyMemberBatchUpdateItem,
+    update: FamilyMemberUpdate,
 ) -> FamilyStructureMemberUpdate:
     return FamilyStructureMemberUpdate(
         sample_id=sample_id, **update.model_dump(include=set(_MEMBER_EDIT_FIELDS), exclude_unset=True)
@@ -468,29 +461,11 @@ def _current_relationships_update(family: Any) -> FamilyStructureRelationshipsUp
     return FamilyStructureRelationshipsUpdate(parent_child=parent_child, couples=couples)
 
 
-def _replace_sample_id_in_relationships(
-    relationships: FamilyStructureRelationshipsUpdate,
-    *,
-    old_sample_id: str,
-    new_sample_id: str,
-) -> None:
-    for relationship in relationships.parent_child:
-        if _sample_key(relationship.parent) == _sample_key(old_sample_id):
-            relationship.parent = new_sample_id
-        if _sample_key(relationship.child) == _sample_key(old_sample_id):
-            relationship.child = new_sample_id
-    for couple in relationships.couples:
-        couple.partners = [
-            new_sample_id if _sample_key(partner) == _sample_key(old_sample_id) else partner
-            for partner in couple.partners
-        ]
-
-
 def _apply_parent_updates(
     relationships: FamilyStructureRelationshipsUpdate,
     *,
     child_id: str,
-    update: FamilyMemberUpdate | FamilyMemberBatchUpdateItem,
+    update: FamilyMemberUpdate,
 ) -> None:
     replace_father = _payload_has_field(update, "father_id")
     replace_mother = _payload_has_field(update, "mother_id")
@@ -565,8 +540,8 @@ async def _rename_member(
     sample_id: str,
     new_sample_id: str,
 ) -> None:
-    """Rename the member stored as ``sample_id`` to ``new_sample_id``, as a member edit and a
-    batch edit do: refused (409) when another sample holds the ID, or when the member's
+    """Rename the member stored as ``sample_id`` to ``new_sample_id``, as a member edit does:
+    refused (409) when another sample holds the ID, or when the member's
     genomic data still uses the old one or cannot be checked (``_rename_block_reason``)."""
     await _ensure_sample_id_available(
         session,
@@ -606,7 +581,7 @@ async def update_family_member_for_admin(
     user: CurrentUser,
 ) -> FamilyMemberUpdateOut:
     old_sample_id = _clean_sample_id(sample_id)
-    _require_storable_member_ids(update, new_sample_id_field="sample_id")
+    _require_storable_member_ids(update)
     family_row = await get_accessible_family_mapping(session, family_id, user)
     family_uuid = str(family_row["id"])
     # Before the rename: the pedigree this change records as before is the one it replaces.
@@ -672,106 +647,6 @@ async def update_family_member_for_admin(
         warnings=response.warnings,
         stale_analysis_scopes=response.stale_analysis_scopes,
         data_counts=response.data_counts or impact.data_counts,
-        cleared_data_counts=response.cleared_data_counts,
-    )
-
-
-async def update_family_members_batch_for_admin(
-    session: AsyncSession,
-    *,
-    family_id: str,
-    update: FamilyMemberBatchUpdate,
-    user: CurrentUser,
-) -> FamilyMemberBatchUpdateOut:
-    if not update.updates:
-        family = await get_family_record(session, family_id, user)
-        return FamilyMemberBatchUpdateOut(family=family)
-
-    # Every item's IDs first: the loop below writes an item's rename before it reads the next.
-    for item in update.updates:
-        _require_storable_member_ids(item, new_sample_id_field="new_sample_id")
-    family_row = await get_accessible_family_mapping(session, family_id, user)
-    family_uuid = str(family_row["id"])
-    # Before the renames: the pedigree this change records as before is the one it replaces.
-    await lock_family_pedigree(session, str(family_row["family_id"]))
-    family = await get_family_record(session, family_id, user)
-    relationships_update = _current_relationships_update(family)
-    member_updates: list[FamilyStructureMemberUpdate] = []
-    seen: set[str] = set()
-    relationships_changed = False
-    # Each renamed member's new ID and its old one, for the change's audit event.
-    renamed: dict[str, str] = {}
-
-    for item in update.updates:
-        current_sample_id = _clean_sample_id(item.sample_id)
-        current_key = _sample_key(current_sample_id)
-        if current_key in seen:
-            raise HTTPException(status_code=400, detail="Batch member updates must be unique by sample id")
-        seen.add(current_key)
-        _find_member(family.members, current_sample_id)
-        target_sample_id = current_sample_id
-        if _payload_has_field(item, "new_sample_id") and item.new_sample_id:
-            requested_sample_id = _clean_sample_id(item.new_sample_id, field_name="new_sample_id")
-            if _sample_key(requested_sample_id) != current_key:
-                sample_uuid, resolved_sample_id = await _sample_uuid_for_member(
-                    session,
-                    family_uuid=family_uuid,
-                    sample_id=current_sample_id,
-                )
-                await _rename_member(
-                    session,
-                    family_id=family_id,
-                    user=user,
-                    sample_uuid=sample_uuid,
-                    sample_id=resolved_sample_id,
-                    new_sample_id=requested_sample_id,
-                )
-                _replace_sample_id_in_relationships(
-                    relationships_update,
-                    old_sample_id=resolved_sample_id,
-                    new_sample_id=requested_sample_id,
-                )
-                renamed[requested_sample_id] = resolved_sample_id
-                target_sample_id = requested_sample_id
-                relationships_changed = True
-
-        father_id, mother_id = _parents_for_member(family.relationships, sample_id=current_sample_id)
-        parent_fields_changed = (
-            _payload_has_field(item, "father_id")
-            and _sample_key(item.father_id or "") != _sample_key(father_id or "")
-        ) or (
-            _payload_has_field(item, "mother_id")
-            and _sample_key(item.mother_id or "") != _sample_key(mother_id or "")
-        )
-        if parent_fields_changed:
-            _apply_parent_updates(
-                relationships_update,
-                child_id=target_sample_id,
-                update=item,
-            )
-            relationships_changed = True
-        member_updates.append(
-            _member_update_payload(sample_id=target_sample_id, update=item)
-        )
-
-    response = await update_family_structure_for_admin(
-        session,
-        family_id=family_id,
-        update=FamilyStructureUpdate(
-            expected_structure_version=update.expected_structure_version,
-            change_reason=update.change_reason or "family_member_batch_update",
-            clear_existing_genomic_data=False,
-            members=member_updates,
-            relationships=relationships_update if relationships_changed else None,
-        ),
-        user=user,
-        renamed_members=renamed,
-    )
-    return FamilyMemberBatchUpdateOut(
-        family=response.family,
-        warnings=response.warnings,
-        stale_analysis_scopes=response.stale_analysis_scopes,
-        data_counts=response.data_counts,
         cleared_data_counts=response.cleared_data_counts,
     )
 

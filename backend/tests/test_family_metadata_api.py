@@ -147,23 +147,6 @@ def test_download_family_pedigree_endpoint(family_metadata_client) -> None:
     assert 'filename="FAM1.ped"' in response.headers["content-disposition"]
 
 
-def test_list_users_endpoint(family_metadata_client) -> None:
-    client, monkeypatch = family_metadata_client
-
-    async def fake_users(session):
-        return [
-            {"id": "u1", "username": "ann", "email": "ann@example.com", "first_name": "Ann", "last_name": "Lee"},
-            {"id": "u2", "username": "bob", "email": "bob@example.com", "first_name": "Bob", "last_name": "Ng"},
-        ]
-
-    monkeypatch.setattr(lookups_router, "list_assignable_users", fake_users)
-
-    response = client.get("/api/users")
-    assert response.status_code == 200
-    body = response.json()
-    assert {item["id"] for item in body} == {"u1", "u2"}
-
-
 def test_the_case_pickers_read_the_familys_own_list(family_metadata_client) -> None:
     # The family's analysts and the administrators (test_case_assignee_eligibility.py), asked
     # for the family the page shows and as the signed-in user, so a family outside their

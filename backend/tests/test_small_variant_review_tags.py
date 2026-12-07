@@ -77,7 +77,7 @@ def _create(session: _Session, user: CurrentUser, **payload):
     body = {"label": "Needs segregation", "color": "#AA3366", "group": "custom", **payload}
     return asyncio.run(
         tags.create_small_variant_tag_definition(
-            session, family_uuid="f1", payload=SmallVariantTagDefinitionCreate(**body), user=user
+            session, payload=SmallVariantTagDefinitionCreate(**body), user=user
         )
     )
 
@@ -303,7 +303,6 @@ def _edit(session: _Session, key: str = "probe_rename_x", **payload):
     return asyncio.run(
         tags.update_small_variant_tag_definition(
             session,
-            family_uuid="f1",
             tag_key=key,
             payload=SmallVariantTagDefinitionUpdate(**payload),
             user=_user("admin"),
@@ -385,7 +384,6 @@ def test_a_tag_moved_to_project_scope_without_a_project_takes_the_familys() -> N
     edited = asyncio.run(
         tags.update_small_variant_tag_definition(
             session,
-            family_uuid="f1",
             tag_key="probe_rename_x",
             payload=SmallVariantTagDefinitionUpdate(scope="project"),
             user=_user("admin"),
@@ -415,7 +413,7 @@ def test_a_tag_is_edited_under_the_definitions_lock() -> None:
 
 
 def _delete(session: _Session, user: CurrentUser, key: str) -> None:
-    asyncio.run(tags.delete_small_variant_tag_definition(session, family_uuid="f1", tag_key=key, user=user))
+    asyncio.run(tags.delete_small_variant_tag_definition(session, tag_key=key, user=user))
 
 
 def test_a_built_in_tag_cannot_be_deleted() -> None:

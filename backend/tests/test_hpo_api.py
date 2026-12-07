@@ -256,15 +256,6 @@ def test_family_member_management_endpoints(hpo_api_client) -> None:
             "cleared_data_counts": {},
         }
 
-    async def fake_batch_update(*args, **kwargs):
-        return {
-            "family": family,
-            "warnings": ["Metadata-only update; raw genomic datasets preserved."],
-            "stale_analysis_scopes": ["segregation"],
-            "data_counts": {},
-            "cleared_data_counts": {},
-        }
-
     async def fake_delete(*args, **kwargs):
         return {
             "family": family,
@@ -277,7 +268,6 @@ def test_family_member_management_endpoints(hpo_api_client) -> None:
 
     monkeypatch.setattr(families_router, "get_family_member_detail_for_user", fake_detail)
     monkeypatch.setattr(families_router, "update_family_member_for_admin", fake_update)
-    monkeypatch.setattr(families_router, "update_family_members_batch_for_admin", fake_batch_update)
     monkeypatch.setattr(families_router, "delete_family_member_for_admin", fake_delete)
 
     detail_response = client.get("/api/families/FAM1/members/PROBAND")
@@ -285,27 +275,12 @@ def test_family_member_management_endpoints(hpo_api_client) -> None:
         "/api/families/FAM1/members/PROBAND",
         json={"carrier_status": "carrier", "father_id": "FATHER", "mother_id": "MOTHER"},
     )
-    batch_response = client.put(
-        "/api/families/FAM1/members/batch",
-        json={
-            "updates": [
-                {
-                    "sample_id": "PROBAND",
-                    "carrier_status": "carrier",
-                    "father_id": "FATHER",
-                    "mother_id": "MOTHER",
-                }
-            ]
-        },
-    )
     delete_response = client.delete("/api/families/FAM1/members/PROBAND?confirm=true")
 
     assert detail_response.status_code == 200
     assert detail_response.json()["hpo_annotations"][0]["definition"] == "A seizure phenotype."
     assert update_response.status_code == 200
     assert update_response.json()["member"]["sample_id"] == "PROBAND"
-    assert batch_response.status_code == 200
-    assert batch_response.json()["cleared_data_counts"] == {}
     assert delete_response.status_code == 200
     assert delete_response.json()["warnings"] == ["Removed family members are inactive."]
 
@@ -316,7 +291,7 @@ def test_a_database_error_in_a_member_edit_is_a_server_error_that_names_no_table
     # names no table and does not mention the schema.
     _client, monkeypatch = hpo_api_client
 
-    async def fake_batch_update(*args, **kwargs):
+    async def fake_member_update(*args, **kwargs):
         del args, kwargs
         raise DBAPIError(
             "SELECT",
@@ -324,12 +299,12 @@ def test_a_database_error_in_a_member_edit_is_a_server_error_that_names_no_table
             Exception('relation "family_structure_versions" does not exist'),
         )
 
-    monkeypatch.setattr(families_router, "update_family_members_batch_for_admin", fake_batch_update)
+    monkeypatch.setattr(families_router, "update_family_member_for_admin", fake_member_update)
 
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.put(
-            "/api/families/FAM1/members/batch",
-            json={"updates": [{"sample_id": "PROBAND", "carrier_status": "carrier"}]},
+            "/api/families/FAM1/members/PROBAND",
+            json={"carrier_status": "carrier"},
         )
 
     assert response.status_code == 500
