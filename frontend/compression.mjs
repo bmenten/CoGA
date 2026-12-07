@@ -1,12 +1,10 @@
 // gzip for what this server itself serves: the files under /assets and the app shell. The
 // API is compressed by the backend (the load balancer on Google Cloud sends /api there
 // directly); the /api proxy here only keeps that encoding intact.
-import { readFile, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { gzip, gzipSync } from 'node:zlib';
-import { promisify } from 'node:util';
-
-const gzipAsync = promisify(gzip);
+import { gzipSync } from 'node:zlib';
 
 // Text formats worth compressing; images, fonts (woff2) and the like are already packed.
 const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.map', '.txt']);
@@ -48,36 +46,44 @@ export function sendGzipped(req, res, packed) {
 
 /**
  * Middleware for the files under `assetsDir`, mounted at /assets. A file's name carries a hash
- * of its content, so its gzip is made once, on first request, and kept. Anything it does not
- * answer (a missing, small or already packed file, and HEAD) falls through to express.static.
+ * of its content, so each one is gzipped once, when this is called (the build does not change
+ * while the server runs): a request only looks the file up by name and reads no file. Anything
+ * not found there (a small or already packed file, a missing one, HEAD) falls through to
+ * express.static.
  */
 export function gzippedAssets(assetsDir, cacheControl) {
-  const root = path.resolve(assetsDir);
   const packedFiles = new Map();
-  return async (req, res, next) => {
-    try {
-      const ext = path.extname(req.path).toLowerCase();
-      if (req.method !== 'GET' || !COMPRESSIBLE.has(ext)) return next();
-      varyOnEncoding(res);
-      if (!acceptsGzip(req)) return next();
-      const file = path.resolve(root, `.${decodeURIComponent(req.path)}`);
-      if (!file.startsWith(root + path.sep)) return next();
-      const info = await stat(file).catch(() => null);
-      if (!info?.isFile() || info.size < MIN_BYTES) return next();
-      const key = `${file}:${info.mtimeMs}:${info.size}`;
-      if (!packedFiles.has(key)) {
-        packedFiles.set(key, gzipAsync(await readFile(file)));
-      }
-      const packed = await packedFiles.get(key);
-      res.type(ext).set({
-        'Content-Encoding': 'gzip',
-        'Cache-Control': cacheControl,
-        ETag: `W/"${info.size}-${info.mtimeMs}-gzip"`,
+  if (existsSync(assetsDir)) {
+    for (const entry of readdirSync(assetsDir, { recursive: true, withFileTypes: true })) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!entry.isFile() || !COMPRESSIBLE.has(ext)) continue;
+      const content = readFileSync(path.join(entry.parentPath, entry.name));
+      if (content.length < MIN_BYTES) continue;
+      const body = gzipSync(content);
+      const name = path.relative(assetsDir, path.join(entry.parentPath, entry.name));
+      packedFiles.set(`/${name.split(path.sep).join('/')}`, {
+        body,
+        ext,
+        etag: `W/"${createHash('sha1').update(body).digest('hex')}"`,
       });
-      if (req.fresh) return res.status(304).end();
-      return res.send(packed);
-    } catch {
-      return next();
     }
+  }
+  return (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    varyOnEncoding(res);
+    let packed;
+    try {
+      packed = packedFiles.get(decodeURIComponent(req.path));
+    } catch {
+      return next(); // a malformed %-escape: express.static answers it
+    }
+    if (!packed || !acceptsGzip(req)) return next();
+    res.type(packed.ext).set({
+      'Content-Encoding': 'gzip',
+      'Cache-Control': cacheControl,
+      ETag: packed.etag,
+    });
+    if (req.fresh) return res.status(304).end();
+    return res.send(packed.body);
   };
 }
