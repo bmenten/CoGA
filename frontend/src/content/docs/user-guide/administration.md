@@ -129,6 +129,9 @@ page is an administrator's alone.
     gets them, and a project it leaves no longer holds them. A project on another assembly than
     the family's variants is refused. **Save project access** waits while the family is being
     imported, and takes longer for a family with many variants.
+  - A family's **Small variants** count, and so its **Total records**, show **Import running** while
+    an import of the family is queued or running, and **Import incomplete** while its last import did
+    not complete: its variants may then be changing or partly written.
   - A deletion cannot be undone and is recorded in the audit log. Deleting a sample or a family is also
     written to the family's **Clinical audit trail**; a family's deletion is its last entry.
   - Deleting a family asks for its name, typed out, and the reason it goes, which its last entry

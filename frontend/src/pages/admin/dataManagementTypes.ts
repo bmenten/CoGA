@@ -1,5 +1,6 @@
 import { coverageSourceLabel, orderCoverageSources } from '../../lib/coverageSources';
 import { sourceBase } from '../../lib/pregnancySources';
+import type { FamilyInventoryDetailOut } from '../../lib/apiSchema.generated';
 
 // The responses these pages read are the generated types (FamilyInventoryDetailOut,
 // ClickHouseVariantAssemblyListOut, FamilyRawFilesOut, …). What stays here is the page's own
@@ -63,6 +64,19 @@ export const TRACK_LABELS: Record<FamilyTrackType, string> = {
   structural_variants: 'Structural variants',
   repeat_expansions: 'Repeat expansions',
   small_variants: 'Small variants',
+};
+
+/**
+ * What the inventory shows in place of a family's small-variant count while its rows may be
+ * changing or partly written (`small_variants_state` of the family's inventory), in the family
+ * page's words; `counted` shows the count.
+ */
+export const SMALL_VARIANT_STATE_LABELS: Record<
+  Exclude<FamilyInventoryDetailOut['small_variants_state'], 'counted'>,
+  string
+> = {
+  import_running: 'Import running',
+  import_incomplete: 'Import incomplete',
 };
 
 /** The caller that wrote a track, as the inventory names it: a BED loaded by hand is `web`. */

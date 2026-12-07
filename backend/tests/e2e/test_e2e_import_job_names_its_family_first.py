@@ -200,7 +200,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
                 run["job_after"] = await _job(job_id)
                 async with get_postgres_sessionmaker()() as session:
                     # What the sign-out's job check finds for the family now.
-                    run["found_by_signout"] = await rss._active_import_job(session, FAMILY)
+                    run["found_by_signout"] = await rss.active_import_job(session, FAMILY)
                 out["runs"][name] = run
 
             await _import("records_its_family", named, None)

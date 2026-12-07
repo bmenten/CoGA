@@ -188,7 +188,7 @@ def family(monkeypatch) -> _Family:
     monkeypatch.setattr(rss, "_import_incomplete_state", _import_incomplete)
     monkeypatch.setattr(rss, "_import_unfinished_state", _import_unfinished)
     monkeypatch.setattr(rss, "_package_source_changes_state", _package_source_change)
-    monkeypatch.setattr(rss, "_active_import_job", _no_import_job)
+    monkeypatch.setattr(rss, "active_import_job", _no_import_job)
     monkeypatch.setattr(rss, "try_share_family_variant_writes", _writes_shared)
     monkeypatch.setattr(rss, "build_record_sections", _sections)
     monkeypatch.setattr(rss, "_report_code_taken", _code_free)

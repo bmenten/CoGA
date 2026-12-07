@@ -1,7 +1,7 @@
 """Admin inventory and ClickHouse maintenance."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -33,8 +33,20 @@ class FamilyInventorySummaryOut(BaseModel):
     total_records: int = 0
 
 
+SmallVariantInventoryState = Literal["counted", "import_running", "import_incomplete"]
+
+
 class FamilyInventoryDetailOut(FamilyInventorySummaryOut):
     samples: List[SampleInventoryOut] = Field(default_factory=list)
+    small_variants_state: SmallVariantInventoryState = Field(
+        description=(
+            "`counted`: `track_counts` holds the small variants the family's kept summary counts. "
+            "`import_running`: an import of the family is queued, validating or running; "
+            "`import_incomplete`: the family is flagged import-incomplete or carries an "
+            "unfinished import's or upload's mark. In either of those `track_counts` has no "
+            "`small_variants` count, as its rows may be changing or partly written."
+        )
+    )
 
 
 class FamilyInventoryPageOut(BaseModel):

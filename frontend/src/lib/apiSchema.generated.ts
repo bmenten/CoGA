@@ -1194,6 +1194,8 @@ export interface FamilyInventoryDetailOut {
   track_counts: Record<string, number>;
   total_records: number;
   samples: SampleInventoryOut[];
+  /** `counted`: `track_counts` holds the small variants the family's kept summary counts. `import_running`: an import of the family is queued, validating or running; `import_incomplete`: the family is flagged import-incomplete or carries an unfinished import's or upload's mark. In either of those `track_counts` has no `small_variants` count, as its rows may be changing or partly written. */
+  small_variants_state: "counted" | "import_running" | "import_incomplete";
 }
 
 export interface FamilyInventoryPageOut {

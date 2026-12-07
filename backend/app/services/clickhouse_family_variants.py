@@ -182,6 +182,7 @@ from .small_variant_called_samples import (
     kept_called_samples,
 )
 from .small_variant_gene_total import gene_key_rows, gene_key_rows_query, gene_total
+from .clickhouse_variant_rows import _normalized_project_ids
 from .clickhouse_variant_storage import (
     ensure_clickhouse_variant_tables,
     get_assembly_small_variant_settled_version,
@@ -1805,6 +1806,23 @@ async def _fetch_small_variant_summary(
     ordered_sample_counts.extend(sorted(sample_counts_by_name.values(), key=lambda item: item.sample_id))
     family_variant_summary.sample_counts = ordered_sample_counts
     return family_variant_summary
+
+
+async def kept_family_small_variant_total(context: FamilyMetadataContext) -> int:
+    """The family's count of its small variants as its kept summary holds it (as
+    :func:`_fetch_small_variant_summary` reads it), never counted from its entries: 0 for a
+    family with no summary row, which no write has left with small variants. A family read in
+    no project keeps its rows under ``unassigned``."""
+    if not context.assembly_name:
+        return 0
+    rows = await _kept_small_variant_summary_rows(
+        replace(context, project_ids=_normalized_project_ids(context.project_ids)),
+        context.assembly_name,
+        "family_variant_summary",
+        "max(total_variants)",
+        "HAVING count() > 0",
+    )
+    return int(rows[0][0] or 0) if rows else 0
 
 
 def _drained(rows: list[tuple[Any, ...]]) -> Iterator[tuple[Any, ...]]:

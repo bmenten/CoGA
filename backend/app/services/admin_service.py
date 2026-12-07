@@ -23,6 +23,8 @@ from ..schemas import (
     RawImportFileVerifyOut,
     SampleInventoryOut,
 )
+from ..schemas.admin import SmallVariantInventoryState
+from .clickhouse_family_variants import kept_family_small_variant_total
 from .clickhouse_integrity_monitor import integrity_monitor_state
 from .clickhouse_interval_tracks import (
     INTERVAL_TRACK_TYPES,
@@ -56,6 +58,7 @@ from .clickhouse_variant_storage import (
 from .clickhouse_variant_records import StoredStructuralVariantRow
 from .access_control import CurrentUser
 from .family_metadata_context import FamilyMetadataContext
+from .family_package_jobs import active_import_job
 from .family_project_variants import family_clickhouse_assemblies
 from .family_package_registration import (
     INTERVAL_TRACK_DATA,
@@ -590,16 +593,10 @@ async def get_family_data_inventory_detail(
     )
     sample_structural_counts = await _structural_sample_counts(contexts)
 
-    small_variant_count = 0
     structural_variant_count = 0
     for context in contexts:
         if not context.assembly_name:
             continue
-        small_variant_count += await count_family_small_variants(
-            context.assembly_name,
-            context.family_uuid,
-            project_ids=context.project_ids,
-        )
         structural_variant_count += await count_family_structural_variants(
             context.assembly_name,
             context.family_uuid,
@@ -610,7 +607,13 @@ async def get_family_data_inventory_detail(
     family_track_counts.update(
         interval_counts.get(family_row["family_uuid"], _empty_track_counts(INTERVAL_TRACK_TYPES))
     )
-    family_track_counts["small_variants"] = small_variant_count
+    # No count while an import may be changing the family's small variants.
+    small_variants_state = await _small_variant_inventory_state(session, family_row)
+    del family_track_counts["small_variants"]
+    if small_variants_state == "counted":
+        family_track_counts["small_variants"] = sum(
+            [await kept_family_small_variant_total(context) for context in contexts]
+        )
     family_track_counts["structural_variants"] = structural_variant_count
     family_track_counts["repeat_expansions"] = repeat_counts.get(family_row["family_uuid"], 0)
 
@@ -643,7 +646,24 @@ async def get_family_data_inventory_detail(
         track_counts=family_track_counts,
         total_records=sum(family_track_counts.values()),
         samples=samples,
+        small_variants_state=small_variants_state,
     )
+
+
+async def _small_variant_inventory_state(
+    session: AsyncSession, family_row: dict[str, Any]
+) -> SmallVariantInventoryState:
+    """Whether the family's kept small-variant count can be shown: not while an import of it
+    is queued, validating or running, nor while it is flagged import-incomplete or carries an
+    import's or upload's unfinished mark (``import_unfinished``), as the family page warns.
+    An import whose restore put the family back leaves neither, and its count is the restored
+    one."""
+    if await active_import_job(session, family_row["family_id"]) is not None:
+        return "import_running"
+    metadata = family_row.get("metadata") or {}
+    if metadata.get("import_incomplete") is not None or metadata.get("import_unfinished") is not None:
+        return "import_incomplete"
+    return "counted"
 
 
 async def _resolve_family_uuid(session: AsyncSession, family_id: str) -> str:

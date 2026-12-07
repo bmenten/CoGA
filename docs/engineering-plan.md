@@ -94,7 +94,7 @@ server does not notice that the client is gone.
 | Every request and every 5 s worker round re-reads the state of all families | `variant_carrier_summary.py` | A cheap fingerprint first; the full comparison only when it moved |
 | Annotation display and the callset recurrence filter read cohort tables without the position (OPS-9) | `variant_explorer_service.py` (`_fetch_annotation_display`), `clickhouse_variant_queries.py` | Add the position to the key lookup and chunk an export's keys; a projection for the recurrence read |
 | No index on `small_variant_reviews.variant_id` | `03_assay.sql` | A partial index, if measured |
-| The admin data inventory counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py`, `admin_service.py` | Read the kept summary once every writer is shown to refresh it. Decision: what a family shows mid-import |
+| The admin data inventory list (`GET /admin/data`, no client calls it) counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py` (`count_family_small_variants_by_family`), `admin_service.py` (`list_data_inventory_page`) | Goes with the route's removal ("Endpoints no client calls"). The family's inventory (`GET /admin/data/families/{id}`) reads the kept summary, and shows *Import running* or *Import incomplete* instead of a count |
 | The ancestry sweep re-reads every family's version every 30 s in each worker | `ancestry_service.py` | Exclude unfinished and out-of-scope families in SQL |
 
 ### 2.9 Writes, import and the watcher

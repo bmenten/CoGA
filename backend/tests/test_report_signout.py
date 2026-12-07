@@ -37,6 +37,7 @@ from backend.app.schemas.signed_record import (
     SnapshotUnfinishedImport,
 )
 from backend.app.services import annotation_manifest_service as ams
+from backend.app.services import family_package_jobs
 from backend.app.services import family_package_registration as registration
 from backend.app.services import report_signout_service as rss
 from backend.app.services.access_control import SIGN_OUT_ROLE_DETAIL
@@ -236,7 +237,7 @@ def _patch_common(
     monkeypatch.setattr(rss, "_import_incomplete_state", _import_state, raising=False)
     monkeypatch.setattr(rss, "_import_unfinished_state", _unfinished_state, raising=False)
     # No import of the family is queued or running, and no writer holds its variants.
-    monkeypatch.setattr(rss, "_active_import_job", _no_import_job, raising=False)
+    monkeypatch.setattr(rss, "active_import_job", _no_import_job, raising=False)
     monkeypatch.setattr(rss, "try_share_family_variant_writes", _variant_writes_shared, raising=False)
 
 
@@ -402,7 +403,7 @@ def test_sign_out_is_refused_while_an_import_of_the_family_is_queued_or_running(
     async def _must_not_build(*args, **kwargs):
         raise AssertionError("the snapshot of a family being imported must not be read")
 
-    monkeypatch.setattr(rss, "_active_import_job", _job, raising=False)
+    monkeypatch.setattr(rss, "active_import_job", _job, raising=False)
     monkeypatch.setattr(rss, "build_report_snapshot", _must_not_build)
     session = _Session()
     with pytest.raises(HTTPException) as excinfo:
@@ -456,7 +457,7 @@ def test_sign_out_is_refused_when_an_import_starts_while_the_snapshot_is_read(mo
     async def _audit(*args, **kwargs):
         audited.append(kwargs)
 
-    monkeypatch.setattr(rss, "_active_import_job", _job, raising=False)
+    monkeypatch.setattr(rss, "active_import_job", _job, raising=False)
     monkeypatch.setattr(rss, "record_clinical_event", _audit)
     session = _Session()
     with pytest.raises(HTTPException) as excinfo:
@@ -504,7 +505,7 @@ def test_sign_out_keeps_writers_out_from_before_its_snapshot_until_it_commits(mo
         async def commit(self) -> None:
             order.append("commit")
 
-    monkeypatch.setattr(rss, "_active_import_job", _job, raising=False)
+    monkeypatch.setattr(rss, "active_import_job", _job, raising=False)
     monkeypatch.setattr(rss, "try_share_family_variant_writes", _share, raising=False)
     monkeypatch.setattr(rss, "build_report_snapshot", _build)
     out = asyncio.run(rss.sign_out_report(_OrderedSession(), family_id="FAM1", user=_user()))
@@ -531,7 +532,7 @@ def test_the_active_import_job_query_matches_what_an_import_writes() -> None:
     # A running import names its family in family_id once its validation read the package;
     # a queued one only by the family its request named. A dry run writes nothing; a
     # finished job no longer writes.
-    sql = " ".join(str(rss._ACTIVE_IMPORT_JOB).split())
+    sql = " ".join(str(family_package_jobs.ACTIVE_IMPORT_JOB).split())
     assert "status IN ('queued', 'validating', 'running')" in sql
     assert "NOT dry_run" in sql
     assert "family_id = :family_identifier" in sql
@@ -563,9 +564,9 @@ def test_the_active_import_job_is_read_as_a_mapping() -> None:
             return _JobResult(self.rows)
 
     running = _JobSession([{"id": "job-9", "status": "running"}])
-    assert asyncio.run(rss._active_import_job(running, "FAM1")) == {"id": "job-9", "status": "running"}
+    assert asyncio.run(family_package_jobs.active_import_job(running, "FAM1")) == {"id": "job-9", "status": "running"}
     assert running.params == [{"family_identifier": "FAM1"}]
-    assert asyncio.run(rss._active_import_job(_JobSession([]), "FAM1")) is None
+    assert asyncio.run(family_package_jobs.active_import_job(_JobSession([]), "FAM1")) is None
 
 
 # ---------------------------------------------------------------------------
