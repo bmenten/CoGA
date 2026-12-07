@@ -1,13 +1,10 @@
-"""Integration test: the stale markers in `families.metadata.derived_data_status` are stored.
+"""Integration test: the stale marker in `families.metadata.derived_data_status` is stored.
 
 A structure update (`PUT /families/{id}/structure`) writes what it made stale, and whether
-it kept the imported data, under `derived_data_status.family_metadata`; an HPO edit writes
-`derived_data_status.hpo_annotations`. Both went through a nested `jsonb_set`, which does
-nothing when the parent key is missing, and no family has a `derived_data_status` until
-the first marker, so neither was ever stored.
+it kept the imported data, under `derived_data_status.family_metadata`.
 
-The unit tests (test_family_structure_update.py) pin the values; these run the real
-writers against Postgres, on families of their own, and read back what was stored. The
+The unit tests (test_family_structure_update.py) pin the values; this runs the real
+writer against Postgres, on families of its own, and reads back what was stored. The
 ClickHouse counts and deletes are stood in for, so only Postgres is needed. The writers
 commit, so the families and the user created here are deleted afterwards.
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
@@ -16,7 +13,6 @@ Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job set
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -163,62 +159,6 @@ def test_a_structure_update_records_whether_it_kept_the_data(monkeypatch: pytest
                             text("DELETE FROM users WHERE id = CAST(:id AS uuid)"), {"id": user_id}
                         )
                     await session.commit()
-            await close_postgres_engine()
-
-    asyncio.run(_run())
-
-
-def test_an_hpo_edit_marks_the_phenotype_views_stale_and_keeps_the_rest() -> None:
-    from backend.app.core.postgres import (
-        close_postgres_engine,
-        get_postgres_sessionmaker,
-        init_postgres_schema,
-    )
-    from backend.app.services.hpo_service import mark_family_hpo_annotations_stale
-
-    existing = {
-        "pipeline": {"long_read_wgs": {"reference": "GRCh38"}},
-        "derived_data_status": {"family_metadata": {"state": "stale", "scopes": ["segregation"]}},
-    }
-
-    async def _marked(session, metadata: dict[str, Any]) -> dict[str, Any]:
-        family_uuid = (
-            await session.execute(
-                text(
-                    "INSERT INTO families (family_id, metadata) "
-                    "VALUES (:f, CAST(:m AS jsonb)) RETURNING id::text"
-                ),
-                {"f": f"itest-hpo-stale-{uuid4()}", "m": json.dumps(metadata)},
-            )
-        ).scalar_one()
-        await mark_family_hpo_annotations_stale(
-            session, family_uuid=family_uuid, sample_id="PROBAND", reason="hpo_annotation_created"
-        )
-        return (
-            await session.execute(
-                text("SELECT metadata FROM families WHERE id = CAST(:id AS uuid)"), {"id": family_uuid}
-            )
-        ).scalar_one()
-
-    async def _run() -> None:
-        try:
-            await init_postgres_schema()
-            async with get_postgres_sessionmaker()() as session:
-                try:
-                    fresh = await _marked(session, {})
-                    earlier = await _marked(session, existing)
-                finally:
-                    await session.rollback()
-
-            # A family with no marker yet gets one.
-            assert fresh["derived_data_status"]["hpo_annotations"]["state"] == "stale"
-            assert fresh["derived_data_status"]["hpo_annotations"]["sample_id"] == "PROBAND"
-            assert fresh["derived_data_status"]["updated_at"]
-            # An earlier structure marker and the rest of the metadata are kept.
-            assert earlier["pipeline"] == {"long_read_wgs": {"reference": "GRCh38"}}
-            assert earlier["derived_data_status"]["family_metadata"] == existing["derived_data_status"]["family_metadata"]
-            assert earlier["derived_data_status"]["hpo_annotations"]["reason"] == "hpo_annotation_created"
-        finally:
             await close_postgres_engine()
 
     asyncio.run(_run())

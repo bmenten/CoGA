@@ -26,11 +26,8 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | What happens | Approach | Decision |
 |---|---|---|---|---|
-| `snv.vcf_sample` on a multi-sample VCF | `family_package_common.py` (`resolve_vcf_sample_id`, `vcf_sample_alias_map`), `family_package_datasets.py` | A declared sample that is a family member is returned for every column, so a trio VCF with `vcf_sample` set maps mother and father onto the declared sample | Honour the declared sample only for a single-column file (as `per_sample_vcf_column` does); refuse in validation and in the loader when two columns resolve to one sample; test with a trio VCF | Owner: refuse or ignore |
 | Locked NIPT diagnostic candidates | `nipt_service.py` (`_scoped_diagnostic_candidates`), `nipt_diagnostic_filters.py`, `clickhouse_variant_queries.py` | The first 5,000 rows of the scope are read in genomic order before the locked criteria apply; a capped list is a sign-out concern, but a large panel still reaches the cap | Pre-filter in SQL on the criteria's outer bounds. Each row is classified on its own (family-level inputs only), so a dropped row changes no kept row's class. Blocked until the SQL bound is shown to be a superset: the SQL ClinVar override matches the stored terms `pathogenic` / `likely pathogenic`, the criteria any classification with the token `pathogenic` and no benign or conflict; the criteria's frequency also reads VEP MAX_AF and the `population_frequencies` payload, which the SQL frequency columns do not | Owner, lab director |
-| Saved SV preset with prioritisation off | `structuralVariantSearch.ts` (preset payload) | Loading a preset saved with phenotype prioritisation off turns it back on: the stored payload holds no explicit off value | Store the off value in the preset payload | Owner: stored preset format |
 | Server-side table sort | `SmallVariantTable.tsx`, `StructuralVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the rows of the current page (the headers say so); pagination still walks the server's order | A sort parameter and query on the small-variant and SV list endpoints, as a feature of its own | Owner |
-| `derived_data_status.hpo_annotations` | `hpo_service.py` | Written on every phenotype edit, read nowhere | Remove the marker or give it a reader | Owner |
 
 ## 2. Scale
 
@@ -184,8 +181,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   of `haplotype_phase_correction` beside the one in `data_scope`, the single-entry
   `NAMING_SCHEMES` registry of discovery, `getattr` reads of `assembly_id` and `assembly_name`
   on a typed context (the test doubles lack the fields).
-- **`REFERENCE_MODULE_KEYS`** states a signed-record guarantee no code implements and is cited in
-  TF-09b: implement or remove, with QA.
 
 ### Frontend
 

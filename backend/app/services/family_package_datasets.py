@@ -65,7 +65,7 @@ from .variant_upload_service import (
 )
 
 from .family_package_bigwig import autosomal_median, open_bigwig
-from .family_package_common import APCAD_PCF_SOURCE, APCAD_PCF_TRACK_TYPE, APCAD_SOURCE, CNV_SOURCE, HAPLOTYPE_ORIGIN_ROLES, QC_FAMILY_ROLES, DatasetLeftMissing, DatasetProgressCallback, FamilyPackageBundle, ImportRefused, ManifestDataset, MITO_SOURCE, MITO_SV_SOURCE, _display_path, _read_package_text, _resolve_package_path, _run_with_periodic_progress, known_vcf_sample_ids, per_sample_vcf_column, read_vcf_sample_columns, resolve_vcf_sample_id, vcf_holds_a_data_line, vcf_sample_alias_map
+from .family_package_common import APCAD_PCF_SOURCE, APCAD_PCF_TRACK_TYPE, APCAD_SOURCE, CNV_SOURCE, HAPLOTYPE_ORIGIN_ROLES, QC_FAMILY_ROLES, DatasetLeftMissing, DatasetProgressCallback, FamilyPackageBundle, ImportRefused, ManifestDataset, MITO_SOURCE, MITO_SV_SOURCE, _display_path, _read_package_text, _resolve_package_path, _run_with_periodic_progress, known_vcf_sample_ids, per_sample_vcf_column, read_vcf_sample_columns, resolve_vcf_sample_id, vcf_holds_a_data_line, vcf_sample_alias_map, VcfSampleColumnError
 from .family_package_manifest import _ped_embryo_sample_ids
 from .family_package_mito_table import mito_sample_calls, read_mito_table
 from .family_package_nipt import (
@@ -553,11 +553,14 @@ async def _import_snv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
     # Callers name the VCF's sample column after their own input file rather than the
     # sample; resolve those to family sample ids up front so the loader does not reject
     # the file outright.
-    sample_aliases, unresolved_samples = vcf_sample_alias_map(
-        read_vcf_sample_columns(vcf_path, label="The SNV family VCF"),
-        set(sample_contexts),
-        declared=extra.get("vcf_sample") or extra.get("sample_name"),
-    )
+    try:
+        sample_aliases, unresolved_samples = vcf_sample_alias_map(
+            read_vcf_sample_columns(vcf_path, label="The SNV family VCF"),
+            set(sample_contexts),
+            declared=extra.get("vcf_sample") or extra.get("sample_name"),
+        )
+    except VcfSampleColumnError as refused:
+        raise ImportRefused(f"The SNV family VCF: {error_text(refused)}") from refused
     if unresolved_samples:
         raise ImportRefused(
             f"SNV VCF sample column(s) {unresolved_samples} match no sample in the family"

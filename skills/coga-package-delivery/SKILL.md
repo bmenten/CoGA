@@ -85,7 +85,7 @@ Every file path referenced inside `datasets` MUST also appear in `files`.
 - `snv`: family VCF or `per_sample` VCFs. Optional settings:
   - `source_format`: caller name (`haplotypecaller`, `mutect2`, `clair3`, `deepvariant`, etc.), `glimpse2` (imputed genotypes + haplotype blocks), or `auto` (must be identifiable from VCF header or validation fails with `dataset_callset_unnamed`).
   - `exclude_filters`: e.g. `["RefCall", "NoCall"]` (drops a record only when all its FILTER values are listed).
-  - `vcf_sample`: explicit VCF column name when it differs from `sample_id`.
+  - `vcf_sample`: explicit VCF column name when it differs from `sample_id`; for a file with one sample column (a multi-sample file whose `vcf_sample` binds two columns to one sample is refused, `dataset_vcf_sample_shared`).
 - `sv_needlr`, `cnv`, `mito`, `repeats_trgt`, `paraphase`, `wisecondorx`, `qdnaseq`, `ccnv` (per-sample `bins`, `segments`, `calls`, `qc`), `apcad` (`file`, `segregation`), `pcf` (`maternal`, `paternal`), `haplotypes`, `alignments`, `qc`, `pipeline_info` (`params`, `versions`).
 - `coverage`: per-sample `target_table` or `bed`. **Always declare `content: "read_depth"` or `content: "log2_ratio"`** on a coverage BED (omitting it imports as `unknown` and warns `coverage_content_undeclared`, preventing depth-based checks from reading it).
 

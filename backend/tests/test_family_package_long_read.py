@@ -199,6 +199,37 @@ def test_unresolvable_family_level_columns_are_reported() -> None:
     assert unresolved == ["Stranger"]
 
 
+def test_a_declared_sample_on_a_multi_column_vcf_is_refused() -> None:
+    from app.services.family_package_common import VcfSampleColumnError
+
+    family = {"PROBAND", "MOTHER", "FATHER1"}
+    columns = ["PROBAND", "MOTHER", "FATHER1"]
+    with pytest.raises(VcfSampleColumnError, match="all resolve to the sample PROBAND"):
+        vcf_sample_alias_map(columns, family, declared="PROBAND")
+    # Without a declaration each column keeps its own sample; a one-column file honours it.
+    assert vcf_sample_alias_map(columns, family) == ({}, [])
+    assert vcf_sample_alias_map(["weird-name"], family, declared="PROBAND") == ({"weird-name": "PROBAND"}, [])
+    # Two columns that the suffix rules bind to one sample are refused as well.
+    with pytest.raises(VcfSampleColumnError):
+        vcf_sample_alias_map(["PROBAND", "PROBAND_sort"], family)
+
+
+def test_package_validation_refuses_a_trio_snv_vcf_with_a_declared_sample(tmp_path: Path) -> None:
+    from app.services.family_package_common import ManifestDataset
+    from app.services.family_package_validation import _check_snv_columns_one_sample_each
+
+    family = {"PROBAND", "MOTHER", "FATHER1"}
+    columns = ["PROBAND", "MOTHER", "FATHER1"]
+
+    def codes(**extra: str) -> list[str]:
+        errors: list = []
+        _check_snv_columns_one_sample_each(ManifestDataset.model_validate(extra), columns, family, errors)
+        return [issue.code for issue in errors]
+
+    assert codes(vcf_sample="PROBAND") == ["dataset_vcf_sample_shared"]
+    assert codes() == []
+
+
 def test_read_vcf_sample_columns_reads_only_the_header(tmp_path: Path) -> None:
     path = tmp_path / "calls.vcf.gz"
     with gzip.open(path, "wt", encoding="utf-8") as handle:

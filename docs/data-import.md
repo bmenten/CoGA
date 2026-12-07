@@ -2144,7 +2144,10 @@ The `snv` dataset takes three optional settings:
   the list.
 - `vcf_sample`: the VCF column to use, when the caller named the sample column after its input
   file. CoGA already strips known tool suffixes; a column that matches no family sample fails the
-  import.
+  import. It is for a file with one sample column: a family VCF with several columns whose
+  `vcf_sample` would bind two of them to one sample is refused (`dataset_vcf_sample_shared`, and
+  by the import), so one member's genotypes are never stored as another's. Leave it out of the
+  entry of a multi-sample file; each column resolves by its own name.
 
 A `coverage` entry that names a BED (`bed:`) declares what it holds: `content: read_depth` for
 read depths, `content: log2_ratio` for log2 ratios against the sample's baseline. The import
@@ -3520,7 +3523,8 @@ capture panel takes the panel's key, the `assay_panel` of its cfDNA samples).
 
 | Message or symptom | Cause and fix |
 | --- | --- |
-| "sample column(s) … match no sample in the family" | Set `vcf_sample` on the dataset. |
+| "sample column(s) … match no sample in the family" | Set `vcf_sample` on the dataset (a file with one sample column). |
+| `dataset_vcf_sample_shared` | Two columns of the SNV family VCF resolve to one sample, as a `vcf_sample` on a multi-sample file makes them: remove `vcf_sample` from the entry, or rename the columns to their samples. |
 | "… has no sample column for X: '…' is Y" | A per-sample file names another sample: point the entry at X's own file or, if the file is X's after all, set `vcf_sample` on X's entry. An upload (TRGT, Sniffles, Spectre) takes X's own file. |
 | "… VCF has no #CHROM line", "… has a record before its #CHROM line", "… has more than one #CHROM line" | An uploaded Sniffles or Spectre VCF has no header line naming its sample columns before its records, or two files were joined into one: upload the sample's VCF as the caller wrote it. |
 | `dataset_per_sample_unsupported` | `snv.per_sample` in a family that is not `analysis_type: monogenic_nipt`, whose `source_format` does not name the caller that made the files. For the long-read pipeline's per-sample calls set the caller (`source_format: deepvariant`, or `clair3`…); else give a joint VCF as `snv.family_vcf`. |

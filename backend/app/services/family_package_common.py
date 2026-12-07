@@ -592,13 +592,22 @@ def vcf_sample_alias_map(
     unresolved: list[str] = []
     if target_sample_id is not None and len(header_samples) == 1:
         return {header_samples[0]: target_sample_id}, []
+    columns_of: dict[str, list[str]] = {}
     for header_sample in header_samples:
         resolved = resolve_vcf_sample_id(header_sample, family_sample_ids, declared=declared)
         if resolved is None:
             unresolved.append(header_sample)
             continue
+        columns_of.setdefault(resolved, []).append(header_sample)
         if resolved != header_sample:
             aliases[header_sample] = resolved
+    for sample, columns in columns_of.items():
+        if len(columns) > 1:
+            raise VcfSampleColumnError(
+                f"{_quoted_columns(columns)} of the file all resolve to the sample {sample}, so "
+                "their calls would be stored as one person's. A vcf_sample names the column of a "
+                "file with one sample column: leave it out of the entry of a file with several."
+            )
     return aliases, unresolved
 
 

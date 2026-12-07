@@ -167,7 +167,9 @@ proves that something changed; the manifest says which versions are in use.
 
 Beside the pipeline versions, the manifest lists what CoGA itself loaded. `_platform_modules`
 (same service) reads these live at each build of the manifest, so a sign-out freezes the
-versions in use at that moment.
+versions in use at that moment. A module whose data is not loaded (no Monarch release, no HPO
+terms, no ClinVar release) is absent from the record; a lookup that failed is recorded as
+`unavailable`. The record freezes no list of the modules it could have held.
 
 | Module | What is read |
 | --- | --- |

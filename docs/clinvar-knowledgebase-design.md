@@ -233,8 +233,8 @@ details opzoekt.
 
 - Het manifest krijgt in de platformlaag een module `clinvar_coga` (*ClinVar (CoGA)*): release,
   URL en SHA-256 uit `reference_dataset_imports`. Een eigen sleutel, want bij dezelfde sleutel
-  wint de pipelinelaag van de platformlaag. `REFERENCE_MODULE_KEYS` krijgt `clinvar_coga`, zodat
-  een ondertekend record ook "niet geladen bij de sign-out" vastlegt.
+  wint de pipelinelaag van de platformlaag. Is er geen release geladen, dan staat de module niet
+  in het record; een mislukte opzoeking staat erin als `unavailable`.
 - De sectie `reference_data` van het ondertekende record noemt de ClinVar-release naast de
   genreferentie en de klinische CNV's.
 - De snapshot van elke gerapporteerde review draagt `clinvar_coga`. Dat wordt ingelezen in

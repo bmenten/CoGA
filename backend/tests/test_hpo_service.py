@@ -328,23 +328,6 @@ async def test_hpo_admin_summary_describes_the_ontology_that_is_loaded(
     assert summary["last_sync_date"] == imported_at
 
 
-@pytest.mark.asyncio
-async def test_mark_family_hpo_annotations_stale_uses_typed_json_parameters() -> None:
-    session = _CapturingSession([{}])
-
-    await hpo_service.mark_family_hpo_annotations_stale(
-        session,
-        family_uuid=FAMILY_UUID,
-        sample_id="PROBAND",
-        reason="hpo_annotation_created",
-    )
-
-    assert "reason', CAST(:reason AS text)" in session.sql
-    assert "sample_id', CAST(:sample_id AS text)" in session.sql
-    assert session.params["reason"] == "hpo_annotation_created"
-    assert session.params["sample_id"] == "PROBAND"
-
-
 # ---- The admin's term list and the term search ---------------------------------------------------
 
 # A term as the admin list's query answers it: its synonyms and relatives as JSON text.

@@ -391,14 +391,16 @@ export const cloneSingleSampleFilter = (
   filter: filter?.filter ? String(filter.filter) : '',
 });
 
-const serializeStructuralPresetFilters = (filters: StructuralFilterState) =>
+export const serializeStructuralPresetFilters = (filters: StructuralFilterState) =>
   Object.fromEntries(
     (Object.entries(filters) as [keyof StructuralFilterState, string][])
-      .filter(([, value]) => value.trim())
+      // `prioritize` is always written: its off value is the empty string, and a missing key
+      // would not say off.
+      .filter(([key, value]) => key === 'prioritize' || value.trim())
       .map(([key, value]) => [key, value]),
   );
 
-const deserializeStructuralPresetFilters = (
+export const deserializeStructuralPresetFilters = (
   payload: Record<string, unknown>,
 ): StructuralFilterState => {
   const filters = createEmptyStructuralFilters();
@@ -406,6 +408,8 @@ const deserializeStructuralPresetFilters = (
     const value = payload?.[key];
     if (typeof value === 'string') filters[key] = value;
   });
+  // The default is on, so a payload's own value (always written) decides, never the default.
+  filters.prioritize = payload.prioritize === 'true' ? 'true' : '';
   return filters;
 };
 
