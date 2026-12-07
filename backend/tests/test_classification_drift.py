@@ -67,9 +67,13 @@ def test_build_evidence_snapshot_freezes_the_identity_and_cogas_clinvar_alone() 
     assert not {"clinvar", "clinvar_from_vep_cache", "clinvar_review_status"} & set(snap)
 
 
+def _full_snapshot(hash_: str, version: str = "v1") -> dict:
+    """A stored snapshot of the shape the writer produces: every group present."""
+    return _stored(_freeze(_record(hash_, version=version)))
+
+
 def test_diff_unchanged_is_current() -> None:
-    snap = {"annotation_set_hash": "h1", "annotation_version": "v1", "clinvar_coga": []}
-    assert cds._diff(snap, dict(snap))["status"] == "current"
+    assert cds._diff(_full_snapshot("h1"), _now(_record("h1")))["status"] == "current"
 
 
 def test_diff_changed_hash_is_drifted_with_from_to() -> None:
@@ -128,22 +132,14 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
                 {
                     "variant_id": "1-100-A-G",
                     "acmg_class": "acmg_class_4",
-                    "acmg_evidence_snapshot": {
-                        "annotation_set_hash": "OLD",
-                        "annotation_version": "v1",
-                        "clinvar_coga": [],
-                    },
+                    "acmg_evidence_snapshot": _full_snapshot("OLD"),
                     "updated_by": "alice",
                     "updated_at": _WHEN,
                 },
                 {
                     "variant_id": "2-200-C-T",  # unchanged -> excluded from the drifted list
                     "acmg_class": "acmg_class_3",
-                    "acmg_evidence_snapshot": {
-                        "annotation_set_hash": "SAME",
-                        "annotation_version": "v1",
-                        "clinvar_coga": [],
-                    },
+                    "acmg_evidence_snapshot": _full_snapshot("SAME"),
                     "updated_by": "bob",
                     "updated_at": _WHEN,
                 },
@@ -570,7 +566,7 @@ def test_evaluate_classification_drift_names_the_moved_value(monkeypatch) -> Non
             # Its variant unchanged: not listed.
             "variant_id": "2-200-C-T",
             "acmg_class": "acmg_class_3",
-            "acmg_evidence_snapshot": {"annotation_set_hash": "h9", "annotation_version": "v1", "clinvar_coga": []},
+            "acmg_evidence_snapshot": _stored(_freeze(_annotated("h9", _MANE))),
             "updated_by": "bob",
             "updated_at": _WHEN,
         },
@@ -1233,3 +1229,18 @@ def test_the_snapshot_freezes_what_the_new_criteria_read() -> None:
         0.0005,
         None,
     )
+
+
+def test_a_snapshot_lacking_a_group_or_the_transcript_is_unknown_not_current() -> None:
+    now = _now(_annotated("h1", _MANE))
+    full = _stored(_freeze(_annotated("h1", _MANE)))
+    assert cds._diff(full, now)["status"] == "current"
+    for key in ("transcript_id", "consequence", "frequencies", "in_silico", "gene_constraint"):
+        lacking = {name: value for name, value in full.items() if name != key}
+        assert cds._diff(lacking, now)["status"] == "unknown", key
+
+
+def test_a_group_the_writer_wrote_as_null_still_compares_as_current() -> None:
+    now = _now(_annotated("h1", _MANE))
+    full = _stored(_freeze(_annotated("h1", _MANE)))
+    assert cds._diff({**full, "gene_constraint": None}, now)["status"] == "current"
