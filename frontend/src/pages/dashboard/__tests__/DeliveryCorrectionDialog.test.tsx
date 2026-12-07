@@ -49,7 +49,7 @@ const pkg: PackageDocument = {
 };
 
 const delivery: ImportDeliveryOut = {
-  _id: 'id-FAM001',
+  id: 'id-FAM001',
   watch_root: '/data/share',
   folder_path: '/data/share/FAM001',
   folder_name: 'FAM001',

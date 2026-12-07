@@ -24,7 +24,7 @@ const RELEASE = {
 };
 
 const job = (id: string, status: ClinvarLoadJobOut['status'], extra: Partial<ClinvarLoadJobOut> = {}): ClinvarLoadJobOut => ({
-  _id: id,
+  id: id,
   assembly_id: 'assembly-1',
   assembly_name: 'GRCh38',
   release: '2026-11-29',

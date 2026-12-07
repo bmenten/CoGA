@@ -186,8 +186,8 @@ def test_each_review_is_saved_as_the_case_has_it(signed) -> None:
     for key in ("acmg_classify", "dialog_class_3", "tag_only", "word_before_tag", "word_only", "sv_tag_only", "sv_scored"):
         ok_json(signed, key)
     # The live lists the report reads hold the four small variants and the two SVs.
-    assert {variant["_id"] for variant in ok_json(signed, "live_small")["variants"]} == set(SMALL_VARIANTS)
-    assert {variant["_id"] for variant in ok_json(signed, "live_sv")["variants"]} == set(STRUCTURAL_VARIANTS)
+    assert {variant["id"] for variant in ok_json(signed, "live_small")["variants"]} == set(SMALL_VARIANTS)
+    assert {variant["id"] for variant in ok_json(signed, "live_sv")["variants"]} == set(STRUCTURAL_VARIANTS)
 
 
 def test_the_record_freezes_the_class_each_review_shows_beside_its_scoring(signed) -> None:

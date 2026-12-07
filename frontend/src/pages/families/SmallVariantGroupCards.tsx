@@ -56,7 +56,7 @@ const personName = (samples: string[], members: FamilyMember[]) =>
 
 // A pair of a gene, as its line names it: "Variants 1 + 3" over cards, the two changes in a table.
 const pairName = (variants: SmallVariant[], pair: CompoundHetPair, memberView: MemberView) => {
-  const places = pair.variant_ids.map((id) => variants.findIndex((variant) => variant._id === id));
+  const places = pair.variant_ids.map((id) => variants.findIndex((variant) => variant.id === id));
   if (memberView === 'table') return places.map((place) => formatVariantChange(variants[place])).join(' + ');
   return `Variants ${places.map((place) => place + 1).join(' + ')}`;
 };
@@ -161,7 +161,7 @@ function CompoundHetLines({
   memberView: MemberView;
 }) {
   const parents = tracedParents(group, members);
-  const untraced = group.variants.map((variant) => variant._id).filter((id) => !(id in group.inherited_from));
+  const untraced = group.variants.map((variant) => variant.id).filter((id) => !(id in group.inherited_from));
   return (
     <div className="variant-group-lines">
       <div className="variant-group-summary">
@@ -255,7 +255,7 @@ const compoundHetView = (
     lines: <CompoundHetLines group={group} list={list} members={members} memberView={memberView} />,
     // The parent the variant traces to.
     personChips: (variant) => {
-      const parent = group.inherited_from[variant._id];
+      const parent = group.inherited_from[variant.id];
       if (!parent) return null;
       return (
         <span
@@ -288,7 +288,7 @@ const carrierGeneView = (
   // Each partner who carries the variant.
   personChips: (variant) =>
     group.partners.map((partner, index) =>
-      partner.variant_ids.includes(variant._id) ? (
+      partner.variant_ids.includes(variant.id) ? (
         <span
           key={partner.samples.join('+') || index}
           className={`variant-card-chip variant-group-person variant-group-person--${index + 1}`}
@@ -347,7 +347,7 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
         // A group is never excluded: it folds only when the analyst folds it.
         const { folded, toggle: toggleFold } = list.foldOf(group.group_key, false);
         const geneDiseaseState = geneDiseaseStateOf(list, group.gene || anchorVariant?.gene);
-        const firstCardKey = anchorVariant ? `${group.group_key}:${anchorVariant._id}` : group.group_key;
+        const firstCardKey = anchorVariant ? `${group.group_key}:${anchorVariant.id}` : group.group_key;
         const count = group.variants.length;
         const view = groupView(group, { gene: geneName, list, members, memberView });
 
@@ -402,10 +402,10 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
                   <div className="variant-group-members">
                     {group.variants.map((variant, index) => (
                       <SmallVariantCard
-                        key={variant._id}
+                        key={variant.id}
                         variant={variant}
                         list={list}
-                        cardKey={`${group.group_key}:${variant._id}`}
+                        cardKey={`${group.group_key}:${variant.id}`}
                         grouped={{
                           label: `Variant ${index + 1} of ${count}`,
                           subject: `variant ${index + 1} of ${count} in ${geneName}`,

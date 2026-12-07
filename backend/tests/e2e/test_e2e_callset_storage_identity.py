@@ -371,7 +371,7 @@ def test_a_direct_and_an_imputed_call_of_one_variant_survive_the_merge(run) -> N
 def test_the_diagnostic_list_shows_the_direct_calls(run) -> None:
     listed = run["list"]
     assert listed["status"] == 200, listed["text"]
-    by_id = {variant["_id"]: variant for variant in listed["json"]["variants"]}
+    by_id = {variant["id"]: variant for variant in listed["json"]["variants"]}
     for variant_id in (_DE_NOVO, _CH_LEFT):
         assert by_id[variant_id]["source"] == "clair3"
     assert _genotypes(by_id[_DE_NOVO]) == {"FATHER": "0/0", "MOTHER": "0/0", "PROBAND": "0/1"}
@@ -384,12 +384,12 @@ def test_the_diagnostic_list_shows_the_direct_calls(run) -> None:
 def test_the_de_novo_and_compound_het_views_keep_the_direct_calls(run) -> None:
     de_novo = run["de_novo"]
     assert de_novo["status"] == 200, de_novo["text"]
-    assert _DE_NOVO in {variant["_id"] for variant in de_novo["json"]["variants"]}
+    assert _DE_NOVO in {variant["id"] for variant in de_novo["json"]["variants"]}
 
     compound_het = run["compound_het"]
     assert compound_het["status"] == 200, compound_het["text"]
     groups = {
-        group["gene"]: sorted(variant["_id"] for variant in group["variants"])
+        group["gene"]: sorted(variant["id"] for variant in group["variants"])
         for group in compound_het["json"]["variant_groups"]
     }
     assert groups.get("GENE_CH") == [_CH_LEFT, _CH_RIGHT]
@@ -398,7 +398,7 @@ def test_the_de_novo_and_compound_het_views_keep_the_direct_calls(run) -> None:
 def test_an_explicit_imputed_view_still_reads_the_imputed_rows(run) -> None:
     imputed = run["imputed_list"]
     assert imputed["status"] == 200, imputed["text"]
-    by_id = {variant["_id"]: variant for variant in imputed["json"]["variants"]}
+    by_id = {variant["id"]: variant for variant in imputed["json"]["variants"]}
     assert set(by_id) == {_DE_NOVO, _CH_LEFT, _IMPUTED_ONLY}
     assert _genotypes(by_id[_DE_NOVO])["PROBAND"] == "1|1"
 
@@ -434,7 +434,7 @@ def test_the_sv_page_shows_each_caller_with_its_own_call(run) -> None:
     calls = sorted(
         (variant["source"], _genotypes(variant)["PROBAND"])
         for variant in page["json"]["variants"]
-        if variant["_id"] == _DELETION
+        if variant["id"] == _DELETION
     )
     assert calls == [("sniffles", "0/1"), ("spectre", "1/1")]
 

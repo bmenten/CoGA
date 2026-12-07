@@ -14,7 +14,7 @@ import type { StructuralVariant, StructuralVariantReviewSavePayload } from '../s
 import { review, structuralVariant, svGeneLocation, svGeneOverlap } from '../../../test/variants';
 
 const variant: StructuralVariant = structuralVariant({
-  _id: 'DEL-1-1000-2000000',
+  id: 'DEL-1-1000-2000000',
   chr: 'chr1',
   start: 1000,
   end: 2000000,
@@ -90,7 +90,7 @@ describe('CnvAcmgClassificationModal', () => {
   it('opens a tandem duplication on gain, without the loss criterion 2H', () => {
     render(
       <CnvAcmgClassificationModal
-        variant={{ ...variant, _id: 'DUP-1', type: 'DUP:TANDEM', gene_pli: 0.99 }}
+        variant={{ ...variant, id: 'DUP-1', type: 'DUP:TANDEM', gene_pli: 0.99 }}
         onClose={vi.fn()}
         onSave={noop}
       />,
@@ -163,7 +163,7 @@ describe('CnvAcmgClassificationModal', () => {
     let saved: StructuralVariantReviewSavePayload | undefined;
     render(
       <CnvAcmgClassificationModal
-        variant={{ ...constrainedDeletion, _id: 'DUP-1', type: 'DUP', gene_count: 40 }}
+        variant={{ ...constrainedDeletion, id: 'DUP-1', type: 'DUP', gene_count: 40 }}
         onClose={vi.fn()}
         onSave={async (payload) => {
           saved = payload;
@@ -341,7 +341,7 @@ describe('CnvAcmgClassificationModal', () => {
         variant={{
           ...variant,
           review: review({
-            variant_id: variant._id,
+            variant_id: variant.id,
             cnv_acmg: {
               kind: 'loss',
               criteria: [{ code: '2C-1', points: 0.9, accepted: true, auto_suggested: false }],
@@ -368,7 +368,7 @@ describe('CnvAcmgClassificationModal', () => {
         variant={{
           ...variant,
           review: review({
-            variant_id: variant._id,
+            variant_id: variant.id,
             cnv_acmg: null,
             acmg_unreadable: true,
           }),

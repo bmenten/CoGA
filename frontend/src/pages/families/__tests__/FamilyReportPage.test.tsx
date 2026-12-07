@@ -72,7 +72,7 @@ vi.mock('../../../lib/reference', () => ({
 }));
 
 const reportVariant = {
-  _id: 'v1',
+  id: 'v1',
   chr: 'chr17',
   start: 43000000,
   end: 43000000,
@@ -262,7 +262,7 @@ describe('FamilyReportPage', () => {
     mockApi();
     const base = apiMock.get.getMockImplementation()!;
     const breakend = {
-      _id: '1-20000-20000-BND-5-3000000-3000000',
+      id: '1-20000-20000-BND-5-3000000-3000000',
       chr: '1',
       start: 20000,
       end: 20000,
@@ -295,7 +295,7 @@ describe('FamilyReportPage', () => {
     mockApi();
     const base = apiMock.get.getMockImplementation()!;
     const deletion = {
-      _id: '2-1000-50000-DEL',
+      id: '2-1000-50000-DEL',
       chr: '2',
       start: 1000,
       end: 50000,

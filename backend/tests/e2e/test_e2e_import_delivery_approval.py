@@ -95,7 +95,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         out["unacknowledged"] = await approve(names["NEW"])
         out["approved"] = await approve(names["NEW"], acknowledge_warnings=True)
         out["approved_again"] = await approve(names["NEW"], acknowledge_warnings=True)
-        job_id = out["approved"]["json"]["job"]["_id"]
+        job_id = out["approved"]["json"]["job"]["id"]
         worker = f"e2e-approve-{uuid4().hex[:8]}"
         await claim_import_job(job_id, worker)
         await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
@@ -216,7 +216,7 @@ def test_a_ready_delivery_is_approved_once_its_warnings_are_acknowledged(ran) ->
     job = approved["json"]["job"]
     assert (job["dry_run"], job["project_id"], job["requested_by"]) == (False, ran["project_id"], "admin@example.com")
     assert approved["json"]["delivery"]["state"] == "queued"
-    assert approved["json"]["delivery"]["job_id"] == job["_id"]
+    assert approved["json"]["delivery"]["job_id"] == job["id"]
     assert ran["approved_again"]["status"] == 409
 
 
@@ -250,7 +250,7 @@ def test_a_dry_run_leaves_the_delivery_as_it_was(ran) -> None:
     assert dry["status"] == 200, dry
     assert dry["json"]["job"]["dry_run"] is True
     assert ran["dry_after"]["state"] == "ready"
-    assert ran["dry_after"]["job_id"] == dry["json"]["job"]["_id"]
+    assert ran["dry_after"]["job_id"] == dry["json"]["job"]["id"]
 
 
 def test_a_delivery_whose_folder_changed_since_it_was_checked_is_not_approved(ran) -> None:

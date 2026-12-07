@@ -23,7 +23,7 @@ const mockedGet = api.get as unknown as ReturnType<typeof vi.fn>;
 // LOF variant, very rare in gnomAD, in a haploinsufficient gene → PVS1 + PM2. (Without a gnomAD
 // frequency PM2 is only offered: the annotation does not say whether gnomAD was annotated.)
 const variant: SmallVariant = smallVariant({
-  _id: 'chr1-100-A-T',
+  id: 'chr1-100-A-T',
   chr: 'chr1',
   start: 100,
   end: 100,
@@ -88,7 +88,7 @@ describe('AcmgClassificationModal', () => {
   it('warns before an unreadable stored classification is overwritten', async () => {
     renderModal(undefined, {
       ...variant,
-      review: review({ variant_id: variant._id, acmg: null, acmg_unreadable: true }),
+      review: review({ variant_id: variant.id, acmg: null, acmg_unreadable: true }),
     });
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -187,7 +187,7 @@ describe('AcmgClassificationModal', () => {
   // role 'father' or 'mother': a PED import gives the grandparents those roles too.
   it('compares the proband with the linked parents for PM6, not with a grandparent', async () => {
     const trioVariant: SmallVariant = smallVariant({
-      _id: 'chr3-300-G-A',
+      id: 'chr3-300-G-A',
       chr: 'chr3',
       start: 300,
       end: 300,
@@ -245,7 +245,7 @@ describe('AcmgClassificationModal', () => {
   // phenotype gives it; PS2 and PM6 are never checked together.
   it('proposes PS2 from the Sample QC and swaps it with PM6 when PM6 is checked', async () => {
     const deNovoVariant: SmallVariant = smallVariant({
-      _id: 'chr4-400-C-T',
+      id: 'chr4-400-C-T',
       chr: 'chr4',
       start: 400,
       end: 400,
@@ -347,7 +347,7 @@ describe('AcmgClassificationModal', () => {
   // PM1 and PP3 together count at most Strong: setting one lowers or unchecks the other.
   it('keeps PM1 and PP3 within Strong together', async () => {
     const missense: SmallVariant = smallVariant({
-      _id: 'chr5-500-G-C',
+      id: 'chr5-500-G-C',
       chr: 'chr5',
       start: 500,
       end: 500,
@@ -428,7 +428,7 @@ describe('AcmgClassificationModal', () => {
   it('emits the VUS sub-tier tag for a variant that lands in the VUS band', async () => {
     // Missense, very rare in gnomAD → only PM2 (1 pt) auto-applies → VUS cold.
     const vusVariant: SmallVariant = smallVariant({
-      _id: 'chr2-200-C-G',
+      id: 'chr2-200-C-G',
       chr: 'chr2',
       start: 200,
       end: 200,
@@ -536,7 +536,7 @@ describe('AcmgClassificationModal', () => {
   it('offers a deleted tag only to a review that holds it, marked, to be removed', async () => {
     const onSave = renderModal(
       undefined,
-      { ...variant, review: review({ variant_id: variant._id, tags: ['probe_x'] }) },
+      { ...variant, review: review({ variant_id: variant.id, tags: ['probe_x'] }) },
       tagDefinitions,
     );
     const user = userEvent.setup();

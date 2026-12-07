@@ -17,7 +17,7 @@ and each one starts with a measurement under OPS-9.
 | Wave | What | Why first |
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
-| 2 | 2.3 cancelled searches, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
+| 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.4 family search, 2.5 ranking cache, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
@@ -30,16 +30,6 @@ and each one starts with a measurement under OPS-9.
 | Server-side table sort | `SmallVariantTable.tsx`, `StructuralVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the rows of the current page (the headers say so); pagination still walks the server's order | A sort parameter and query on the small-variant and SV list endpoints, as a feature of its own | Owner |
 
 ## 2. Scale
-
-### 2.3 Searches nobody waits for
-
-A superseded list search is aborted in the browser, but keeps running in ClickHouse: the
-server does not notice that the client is gone.
-
-- Server side: stop the ClickHouse query when the client is gone (a `query_id` per request and
-  `KILL QUERY`, or the driver's cancellation).
-- `core/clickhouse.py`: on a transient error the retry closes the shared client and waits for
-  every other in-flight query; close the old client in the background instead.
 
 ### 2.4 Family small-variant search
 
@@ -144,7 +134,6 @@ server does not notice that the client is gone.
 |---|---|---|
 | Read paths for hand-written manifests, although CoGA writes every manifest | `import_watcher.py`, `coga_package_manifest.py`, validation | One PR: the draft parameter, the member sections, the phenotype-file block and their parsers |
 | About 30 decoders for "JSONB may arrive as text", a case the driver never produces | `stored_values.py` and callers | Per call site: confirm the column is JSONB, delete the string branch |
-| The API serves ids as `_id` and the frontend copies them to `id` | `schemas/common.py`, `lib/entity.ts` | Serve `id`. Decision: API contract |
 
 ## 5. Redundancy and structure
 

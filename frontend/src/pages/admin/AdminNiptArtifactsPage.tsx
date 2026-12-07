@@ -132,8 +132,8 @@ const AdminNiptArtifactsPage: React.FC = () => {
     retry: false,
   });
   const assemblies = assembliesQuery.data ?? [];
-  const assembly = assemblies.find((item) => item._id === assemblyChoice) ?? assemblies[0] ?? null;
-  const assemblyId = assembly?._id ?? '';
+  const assembly = assemblies.find((item) => item.id === assemblyChoice) ?? assemblies[0] ?? null;
+  const assemblyId = assembly?.id ?? '';
 
   const scopesKey = ['admin', 'nipt-artifacts', 'scopes', assemblyId];
   const scopesQuery = useQuery<NiptArtifactScopeOut[]>({
@@ -359,7 +359,7 @@ const AdminNiptArtifactsPage: React.FC = () => {
               }}
             >
               {assemblies.map((item) => (
-                <option key={item._id} value={item._id}>
+                <option key={item.id} value={item.id}>
                   {item.assembly_name}
                 </option>
               ))}

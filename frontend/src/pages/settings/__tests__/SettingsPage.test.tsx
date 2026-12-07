@@ -13,7 +13,7 @@ vi.mock('../../../lib/api', () => ({
 }));
 
 const PRESET = {
-  _id: 'preset-1',
+  id: 'preset-1',
   owner: 'reviewer',
   name: 'Dominant shortlist',
   description: 'Clinical dominant review filter',

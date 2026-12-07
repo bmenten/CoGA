@@ -180,9 +180,9 @@ async def _exercise(
             root = logging.getLogger()
             root.addHandler(lines)
             try:
-                refresh_id = str(refresh.json()["_id"])
+                refresh_id = str(refresh.json()["id"])
                 seen["refresh_taken"] = await take_up_and_run_refresh(refresh_id)
-                rebuild_id = str(rebuild.json()["_id"])
+                rebuild_id = str(rebuild.json()["id"])
                 await run_rebuild(rebuild_id)
             finally:
                 root.removeHandler(lines)
@@ -196,7 +196,7 @@ async def _exercise(
             "/api/admin/gene-reference/refresh-gene", params={"symbol": _GENE}, headers=administrator
         )
         out["control_queued"] = capture(control)
-        control_id = str(control.json()["_id"])
+        control_id = str(control.json()["id"])
         out["control_taken"] = await take_up_and_run_refresh(control_id)
         out["control"] = await refresh_row(control_id)
         out["administrator_id"] = (await client.get("/api/auth/me", headers=administrator)).json()["id"]
@@ -277,7 +277,7 @@ def test_the_refresh_ends_failed_saying_why_and_frees_its_slot(ran, change: str)
     from backend.app.services import gene_info_jobs_pg as gene_jobs
 
     seen = ran[change]
-    assert seen["refresh_taken"] == str(seen["refresh_queued"]["json"]["_id"])
+    assert seen["refresh_taken"] == str(seen["refresh_queued"]["json"]["id"])
     job = seen["refresh"]
     # The worker refuses the refresh, saying why.
     assert job["status"] == "failed", job
@@ -319,7 +319,7 @@ def test_the_log_names_neither_the_account_nor_its_address(ran, change: str) -> 
 
 def test_the_same_refresh_asked_for_by_an_active_administrator_runs(ran) -> None:
     assert ran["control_queued"]["status"] == 200, ran["control_queued"]
-    assert ran["control_taken"] == str(ran["control_queued"]["json"]["_id"])
+    assert ran["control_taken"] == str(ran["control_queued"]["json"]["id"])
     job = ran["control"]
     assert job["status"] == "completed", job
     assert job["requested_by_id"] == ran["administrator_id"]

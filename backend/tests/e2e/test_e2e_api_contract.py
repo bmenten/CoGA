@@ -190,7 +190,7 @@ def test_small_variants_page_contract(api, expected):
     assert body["total"] == expected["snv"]["count"]
     assert body["total_is_estimated"] is False
     variants = body["variants"]
-    assert variants and all("_id" in v for v in variants), "VariantOut must serialize id as _id"
+    assert variants and all("id" in v for v in variants), "VariantOut must serialize its id as id"
     types = {v["type"] for v in variants}
     assert "SNV" in types and "INDEL" in types, types
     snv = next(v for v in variants if v["type"] == "SNV")
@@ -230,14 +230,14 @@ def test_structural_variants_page_contract(api, expected):
     assert (by_type["DEL"]["remote_chr"], by_type["DEL"]["remote_start"]) == (None, None), by_type["DEL"]
     # Each is named by its coordinates and type (the BND's with its mate), not by
     # its record ID (SVDEL1, SVBND1), as an uploaded call of the same event is.
-    assert {v["_id"] for v in body["variants"]} == set(expected["structural_variants"]["ids"])
+    assert {v["id"] for v in body["variants"]} == set(expected["structural_variants"]["ids"])
 
 
 def test_structural_variants_found_by_their_mate(api):
     # A search by the mate's position never found a Needlr breakend.
     resp = _resp(api, "sv_by_mate")
     assert resp["status"] == 200, resp["text"]
-    assert [(v["_id"], v["type"], v["start"]) for v in resp["json"]["variants"]] == [
+    assert [(v["id"], v["type"], v["start"]) for v in resp["json"]["variants"]] == [
         # Its END is its POS, as an upload puts a breakend without END (CLIN-39).
         ("1-20000-20000-BND-5-3000000-3000000", "BND", 20000)
     ]
@@ -403,7 +403,7 @@ def test_explorer_keyset_pagination(api):
 
 def _page_ids(resp: dict) -> set[str]:
     assert resp["status"] == 200, resp["text"]
-    return {v["_id"] for v in resp["json"]["variants"]}
+    return {v["id"] for v in resp["json"]["variants"]}
 
 
 def test_clinvar_pathogenic_survives_the_frequency_ceiling_in_clickhouse(api):
@@ -415,7 +415,7 @@ def test_clinvar_pathogenic_survives_the_frequency_ceiling_in_clickhouse(api):
     assert "1-2000-C-T" not in strict, strict
     # The page serves the variant's ClinVar from that release, and names it.
     page = _resp(api, "freq_rescue_on")["json"]
-    [served] = [variant for variant in page["variants"] if variant["_id"] == "1-2000-C-T"]
+    [served] = [variant for variant in page["variants"] if variant["id"] == "1-2000-C-T"]
     assert (served["clinvar"], page["clinvar_coga_release"]) == ("Pathogenic", _RELEASE.isoformat())
     # The rescue is ClinVar-scoped: the common benign GENE_BENIGN variant (AF 0.42, no
     # ClinVar) stays filtered either way.

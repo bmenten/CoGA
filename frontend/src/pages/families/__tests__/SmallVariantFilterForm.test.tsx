@@ -48,7 +48,7 @@ const props = (overrides: Record<string, unknown> = {}) => ({
   handleSampleFieldChange: vi.fn(),
   members: MEMBERS,
   relationships: [],
-  panels: [{ _id: 'panel-1', name: 'Mendeliome', source: 'panelapp' }],
+  panels: [{ id: 'panel-1', name: 'Mendeliome', source: 'panelapp' }],
   presets: [],
   removeActiveFilterChip: vi.fn(),
   sampleDraftFilters: {

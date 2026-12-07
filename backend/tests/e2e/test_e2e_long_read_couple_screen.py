@@ -323,7 +323,7 @@ def _screen_genes(page: dict, samples: dict) -> list[tuple[str | None, list[str]
     genes = []
     for group in page["json"]["variant_groups"]:
         assert group["group_type"] == "carrier_gene", group
-        loci = {variant["_id"]: locus(variant) for variant in group["variants"]}
+        loci = {variant["id"]: locus(variant) for variant in group["variants"]}
         genes.append(
             (
                 group["gene"],

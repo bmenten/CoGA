@@ -151,7 +151,7 @@ async def _collect(root: Path) -> dict:
         # A panel applied, applied again, edited to version 2 and applied by another search.
         created = await ac.post("/api/panels", json={"name": f"e2e-signed-record-{run}", "genes": ["GENE_PATH"]})
         r["panel_created"] = capture(created)
-        panel_id = created.json()["panel"]["_id"]
+        panel_id = created.json()["panel"]["id"]
         out["panel_id"] = panel_id
         r["search_v1"] = capture(await ac.get(f"{family}/small-variants", params={"panel_id": panel_id}))
         r["search_v1_again"] = capture(

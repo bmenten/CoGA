@@ -101,7 +101,7 @@ async def _exercise(run: str, directory) -> dict[str, Any]:
                 headers=emergency,
             )
             out["project"] = created_project.status_code
-            project_id = created_project.json()["_id"]
+            project_id = created_project.json()["id"]
             created_family = await client.post(
                 "/api/ped/manual",
                 json={

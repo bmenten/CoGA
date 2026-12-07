@@ -27,6 +27,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
+from ..core.clickhouse import detach_from_request
 from .analysis_scope import AnalysisScope
 from .clinvar_coga import ClinvarCogaRead
 from .nipt_qc_gate import NiptGateBound
@@ -119,7 +120,9 @@ class NiptAnalysisCache(Generic[T]):
         data_version: Callable[[], Awaitable[str | None]],
     ) -> T:
         """The analysis ``compute`` gives; let go when it failed or when the family's data
-        version moved while it was computed."""
+        version moved while it was computed. Shared by the requests that read it, so no one
+        request's client going away stops its reads."""
+        detach_from_request()
         try:
             analysis = await compute()
             moved = await data_version() != inputs.data_version

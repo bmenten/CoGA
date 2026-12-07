@@ -2227,13 +2227,13 @@ export const LocationsFilterSection = ({ form }: { form: FilterSectionForm }) =>
             >
               <option value="">Any gene panel</option>
               {panels.map((panel) => (
-                <option key={panel._id} value={panel._id}>
+                <option key={panel.id} value={panel.id}>
                   {panel.name}
                 </option>
               ))}
               {/* An applied panel missing from the list (it failed to load) still shows as
                   applied, not as "Any gene panel". */}
-              {draftFilters.panel_id && !panels.some((panel) => panel._id === draftFilters.panel_id) ? (
+              {draftFilters.panel_id && !panels.some((panel) => panel.id === draftFilters.panel_id) ? (
                 <option value={draftFilters.panel_id}>{`Panel ${draftFilters.panel_id} (not in the panel list)`}</option>
               ) : null}
             </select>

@@ -72,7 +72,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             return capture(await client.post("/api/family-imports/deliveries", json={"project_id": project_id, **body}))
 
         out["added"] = await add(folder_path=str(folder), analysis_type="long_read_wgs")
-        delivery_id = out["added"]["json"]["_id"]
+        delivery_id = out["added"]["json"]["id"]
         url = f"/api/family-imports/deliveries/{delivery_id}"
         out["added_again"] = await add(folder_path=str(folder))
         out["with_file"] = await add(folder_path=str(with_file))
@@ -95,7 +95,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         )
         out["approved"] = capture(await client.post(f"{url}/approve", json=await acknowledged(delivery_id, revision=1)))
         assert out["approved"]["status"] == 200, out["approved"]
-        job_id = out["approved"]["json"]["job"]["_id"]
+        job_id = out["approved"]["json"]["job"]["id"]
         worker = f"e2e-hand-{uuid4().hex[:8]}"
         await claim_import_job(job_id, worker)
         await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
@@ -205,7 +205,7 @@ def test_a_package_without_an_analysis_needs_one(ran) -> None:
 def test_an_imported_folder_is_added_again_as_a_delivery_whose_family_exists(ran) -> None:
     re_added = ran["re_added"]
     assert re_added["status"] == 200, re_added
-    assert re_added["json"]["_id"] != ran["added"]["json"]["_id"]
+    assert re_added["json"]["id"] != ran["added"]["json"]["id"]
     assert re_added["json"]["state"] == "needs_attention"
     assert "existing_family" in {issue["code"] for issue in re_added["json"]["issues"]}
     assert json.dumps(re_added["json"]["warnings"])  # still says it was added by hand

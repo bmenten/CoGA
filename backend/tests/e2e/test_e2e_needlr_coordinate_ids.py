@@ -164,7 +164,7 @@ def test_each_call_is_an_sv_of_its_own_position_or_merged_with_the_same_event(ru
     assert svs["status"] == 200, svs["json"]
     proband, mother, father = (run["samples"][role] for role in ("proband", "mother", "father"))
     listed = {
-        variant["_id"]: (
+        variant["id"]: (
             variant["source"],
             variant["start"],
             variant["end"],

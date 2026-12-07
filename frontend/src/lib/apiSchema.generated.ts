@@ -194,7 +194,7 @@ export interface AssemblyCreate {
 }
 
 export interface AssemblyOut {
-  _id: string;
+  id: string;
   species_id: string;
   assembly_name: string;
   version: string;
@@ -327,7 +327,7 @@ export interface BedUploadResult {
 }
 
 export interface BlacklistRegionOut {
-  _id: string;
+  id: string;
   chr: string;
   start: number;
   end: number;
@@ -426,7 +426,7 @@ export interface CcnvTrackSummaryOut {
 }
 
 export interface ChromosomeOut {
-  _id: string;
+  id: string;
   assembly_id: string;
   chr: string;
   size: number;
@@ -571,7 +571,7 @@ export interface ClinicalAuditOut {
 }
 
 export interface ClinicalCnvKbJobOut {
-  _id: string;
+  id: string;
   assembly_id: string;
   assembly_name: string;
   status: "queued" | "running" | "completed" | "failed";
@@ -597,7 +597,7 @@ export interface ClinicalCnvKbStatusOut {
 }
 
 export interface ClinicalCnvOut {
-  _id: string;
+  id: string;
   chr: string;
   start: number;
   end: number;
@@ -680,7 +680,7 @@ export interface ClinvarConcordanceOut {
  * and the file are known once the job has found the newest file NCBI lists.
  */
 export interface ClinvarLoadJobOut {
-  _id: string;
+  id: string;
   assembly_id: string;
   assembly_name: string;
   release: string | null;
@@ -918,7 +918,7 @@ export interface DgvDensityBin {
 
 /** A load of the pinned DGV release for an assembly (dgv_load_jobs). */
 export interface DgvLoadJobOut {
-  _id: string;
+  id: string;
   assembly_id: string;
   assembly_name: string;
   release: string;
@@ -1294,7 +1294,7 @@ export interface FamilyMitoDNAAnalysisOut {
 
 /** Schema for families returned by the API. */
 export interface FamilyOut {
-  _id: string;
+  id: string;
   family_id: string;
   created_at: string;
   members: FamilyMemberOut[];
@@ -1324,7 +1324,7 @@ export interface FamilyPackageCandidateOut {
 }
 
 export interface FamilyPackageImportJobOut {
-  _id: string;
+  id: string;
   submitted_path: string;
   family_id: string | null;
   project_id: string | null;
@@ -1743,7 +1743,7 @@ export interface GeneHomologOut {
 }
 
 export interface GeneInfoRefreshJobOut {
-  _id: string;
+  id: string;
   scope: "symbol" | "all_human";
   symbol: string | null;
   status: "queued" | "running" | "completed" | "failed";
@@ -1822,7 +1822,7 @@ export interface GeneMonarchAssociationOut {
 }
 
 export interface GeneOut {
-  _id: string;
+  id: string;
   gene_id: string;
   hgnc_symbol: string;
   chr: string;
@@ -1851,7 +1851,7 @@ export interface GenePanelMembershipOut {
 }
 
 export interface GenePanelOut {
-  _id: string;
+  id: string;
   name: string;
   version: number;
   genes: string[];
@@ -1948,7 +1948,7 @@ export interface GenePenetranceListOut {
 
 /** A load of the gene penetrance list (gene_penetrance_load_jobs). */
 export interface GenePenetranceLoadJobOut {
-  _id: string;
+  id: string;
   status: "queued" | "running" | "completed" | "unchanged" | "refused" | "failed";
   requested_by: string;
   requested_at: string;
@@ -2380,7 +2380,7 @@ export interface ImportDeliveryIssue {
  * the package file says it is, and where the delivery stands.
  */
 export interface ImportDeliveryOut {
-  _id: string;
+  id: string;
   watch_root: string;
   folder_path: string;
   folder_name: string;
@@ -3370,7 +3370,7 @@ export interface NiptTrioOut {
  * earlier in this module); ``NiptVariantPage`` forward-references it.
  */
 export interface NiptVariantOut {
-  _id: string;
+  id: string;
   chr: string;
   start: number;
   end: number;
@@ -3981,7 +3981,7 @@ export interface PhenotypeTermRefOut {
  * counted, not listed; ``GET /families?project_id=`` pages through them.
  */
 export interface ProjectCatalogOut {
-  _id: string;
+  id: string;
   name: string;
   description: string | null;
   species_id: string;
@@ -4008,7 +4008,7 @@ export interface ProjectCreate {
 }
 
 export interface ProjectOut {
-  _id: string;
+  id: string;
   name: string;
   description: string | null;
   species_id: string;
@@ -4783,7 +4783,7 @@ export interface SampleSequencingQcMetricOut {
 }
 
 export interface SegmentalDuplicationOut {
-  _id: string;
+  id: string;
   chr: string;
   start: number;
   end: number;
@@ -4908,7 +4908,7 @@ export interface SmallVariantFilterPresetCreate {
 }
 
 export interface SmallVariantFilterPresetOut {
-  _id: string;
+  id: string;
   owner: string;
   name: string;
   description: string | null;
@@ -6226,7 +6226,7 @@ export interface SpeciesCreate {
 }
 
 export interface SpeciesOut {
-  _id: string;
+  id: string;
   name: string;
   common_name: string;
   tax_id: number;
@@ -6265,7 +6265,7 @@ export interface StructuralVariantFilterPresetCreate {
 }
 
 export interface StructuralVariantFilterPresetOut {
-  _id: string;
+  id: string;
   owner: string;
   name: string;
   description: string | null;
@@ -6577,7 +6577,7 @@ export interface VariantLengthOut {
 }
 
 export interface VariantOut {
-  _id: string;
+  id: string;
   chr: string;
   start: number;
   end: number;

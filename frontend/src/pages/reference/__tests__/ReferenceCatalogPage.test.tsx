@@ -39,7 +39,7 @@ describe('ReferenceCatalogPage', () => {
       if (url === '/species') {
         return Promise.resolve({
           data: [
-            { _id: 'species-1', name: 'Homo sapiens', common_name: 'human', tax_id: 9606 },
+            { id: 'species-1', name: 'Homo sapiens', common_name: 'human', tax_id: 9606 },
           ],
         });
       }
@@ -48,7 +48,7 @@ describe('ReferenceCatalogPage', () => {
         return Promise.resolve({
           data: [
             {
-              _id: 'assembly-1',
+              id: 'assembly-1',
               species_id: 'species-1',
               assembly_name: 'GRCh38',
               version: 'p14',
@@ -137,18 +137,18 @@ describe('ReferenceCatalogPage', () => {
       if (url === '/species') {
         return Promise.resolve({
           data: [
-            { _id: 'species-1', name: 'Homo sapiens', common_name: 'human', tax_id: 9606 },
-            { _id: 'species-2', name: 'Mus musculus', common_name: 'house mouse', tax_id: 10090 },
-            { _id: 'species-3', name: 'Danio rerio', common_name: 'zebrafish', tax_id: 7955 },
+            { id: 'species-1', name: 'Homo sapiens', common_name: 'human', tax_id: 9606 },
+            { id: 'species-2', name: 'Mus musculus', common_name: 'house mouse', tax_id: 10090 },
+            { id: 'species-3', name: 'Danio rerio', common_name: 'zebrafish', tax_id: 7955 },
           ],
         });
       }
       if (url === '/assemblies') {
         return Promise.resolve({
           data: [
-            { _id: 'assembly-1', species_id: 'species-1', assembly_name: 'GRCh38', version: 'p14', release_date: '2024-01-01' },
-            { _id: 'assembly-2', species_id: 'species-1', assembly_name: 'GRCh37', version: 'p13', release_date: '2013-06-28' },
-            { _id: 'assembly-3', species_id: 'species-2', assembly_name: 'GRCm39', version: 'v39', release_date: '2020-06-24' },
+            { id: 'assembly-1', species_id: 'species-1', assembly_name: 'GRCh38', version: 'p14', release_date: '2024-01-01' },
+            { id: 'assembly-2', species_id: 'species-1', assembly_name: 'GRCh37', version: 'p13', release_date: '2013-06-28' },
+            { id: 'assembly-3', species_id: 'species-2', assembly_name: 'GRCm39', version: 'v39', release_date: '2020-06-24' },
           ],
         });
       }
@@ -689,7 +689,7 @@ describe('ReferenceCatalogPage', () => {
 
   describe('clinical CNV knowledgebase rebuilds', () => {
     const job = (id: string, status: string, requested: string, error: string | null = null) => ({
-      _id: id,
+      id: id,
       assembly_id: 'assembly-1',
       assembly_name: 'GRCh38',
       status,
@@ -750,7 +750,7 @@ describe('ReferenceCatalogPage', () => {
       size_bytes: 364191405,
     };
     const load = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
-      _id: id,
+      id: id,
       assembly_id: 'assembly-1',
       assembly_name: 'GRCh38',
       release: '2025-12-01',

@@ -49,7 +49,7 @@ const updateStructuralVariantPageReview = (
   return {
     ...page,
     variants: page.variants.map((variant) =>
-      variant._id === variantId ? { ...variant, review } : variant,
+      variant.id === variantId ? { ...variant, review } : variant,
     ),
   };
 };
@@ -94,7 +94,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
   });
   // The generated Mendeliome panel scopes the standard default SV search.
   const mendeliomePanelId = useMemo(
-    () => panels.find((panel) => panel.source === 'mendeliome')?._id,
+    () => panels.find((panel) => panel.source === 'mendeliome')?.id,
     [panels],
   );
 
@@ -245,7 +245,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
   const deletePresetMutation = useMutation({
     mutationFn: async (preset: StructuralVariantFilterPreset) => {
       if (!familyId) throw new Error('Family id is required');
-      await api.delete(apiPath`/families/${familyId}/structural-variant-filter-presets/${preset._id}`);
+      await api.delete(apiPath`/families/${familyId}/structural-variant-filter-presets/${preset.id}`);
     },
     onSuccess: async () => {
       setWorkspaceFeedback({ type: 'success', message: 'Saved search deleted.' });
@@ -267,7 +267,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     StructuralVariantReviewSavePayload
   >({
     queryKey: ['family', familyId, 'structural-variants'],
-    reviewPath: familyId ? (variant) => buildStructuralVariantReviewPath(familyId, variant._id, analysis) : null,
+    reviewPath: familyId ? (variant) => buildStructuralVariantReviewPath(familyId, variant.id, analysis) : null,
     projectId,
     updatePage: updateStructuralVariantPageReview,
     readsReviews: () => searchReadsReviews(listQueryString),

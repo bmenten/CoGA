@@ -121,7 +121,7 @@ const PAGE_DATA: Record<string, PageData> = {
   '/families/:familyId/circos': {
     api: {
       '/chromosomes/GRCh37/details': [...Array.from({ length: 22 }, (_, index) => String(index + 1)), 'X', 'Y'].map(
-        (chr) => ({ _id: `chr-${chr}`, assembly_id: 'assembly-37', chr, size: 1_000_000, bands: [] }),
+        (chr) => ({ id: `chr-${chr}`, assembly_id: 'assembly-37', chr, size: 1_000_000, bands: [] }),
       ),
     },
   },
@@ -187,7 +187,7 @@ const PAGE_DATA: Record<string, PageData> = {
 
 /** Family F1, on project p1 (GRCh37, outside the validated scope), its import incomplete. */
 const FAMILY = {
-  _id: 'family-1',
+  id: 'family-1',
   family_id: 'F1',
   created_at: '2026-09-01T00:00:00+00:00',
   members: [],

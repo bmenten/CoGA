@@ -173,9 +173,9 @@ const ClinicalCnvExplorerPage = () => {
               </thead>
               <tbody>
                 {rows.map((cnv) => (
-                  <tr key={cnv._id}>
+                  <tr key={cnv.id}>
                     <td>
-                      <Link to={routePath`/cnv-details/${cnv._id}`} className="table-link">
+                      <Link to={routePath`/cnv-details/${cnv.id}`} className="table-link">
                         {cnv.label}
                       </Link>
                     </td>

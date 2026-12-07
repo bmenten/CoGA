@@ -191,7 +191,7 @@ async def _exercise(family_id: str) -> dict[str, Any]:
                         params={"page": 1, "page_size": 100, "prioritize": prioritize, **filters},
                     )
                     answers[label] = (
-                        {variant["_id"] for variant in response.json()["variants"]}
+                        {variant["id"] for variant in response.json()["variants"]}
                         if response.status_code == 200
                         else (response.status_code, response.text)
                     )

@@ -37,7 +37,7 @@ describe('AdminPresetFiltersPage', () => {
       Promise.resolve({
         data: [
           {
-            _id: 'preset-1',
+            id: 'preset-1',
             owner: 'reviewer',
             name: 'Dominant shortlist',
             description: 'Reusable dominant review filter',

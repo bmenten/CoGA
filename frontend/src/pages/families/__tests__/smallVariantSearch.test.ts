@@ -193,7 +193,7 @@ describe('smallVariantSearch preset helpers', () => {
 
   it('merges shared, role, status, and exact preset sample filters in order', () => {
     const preset: SmallVariantFilterPreset = {
-      _id: 'preset-1',
+      id: 'preset-1',
       owner: 'reviewer',
       name: 'Layered preset',
       description: null,
@@ -939,7 +939,7 @@ describe('a NIPT search on the small-variant list', () => {
     );
     await waitFor(() => expect(result.current.filters.gene).toBe('BRCA1'));
     const saved: SmallVariantFilterPreset = {
-      _id: 'preset-nipt',
+      id: 'preset-nipt',
       owner: 'analyst',
       name: 'NIPT de novo',
       description: null,

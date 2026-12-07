@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import AdminModal from '../../components/AdminModal';
 import { isAdmin } from '../../lib/auth';
-import { withEntityId } from '../../lib/entity';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { apiPath } from '../../lib/apiPath';
 import QueryFailure from '../../components/QueryFailure';
@@ -27,9 +26,6 @@ import type {
   SpeciesOut,
 } from '../../lib/apiSchema.generated';
 
-// Each served under its `_id`, which withEntityId copies to `id`.
-type Species = SpeciesOut & { id: string };
-type Assembly = AssemblyOut & { id: string };
 // What the reference page reads of the gene reference's status.
 type GeneMetadataStatus = Pick<
   GeneReferenceAdminStatusOut,
@@ -144,19 +140,19 @@ const ReferenceCatalogPage: React.FC = () => {
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
-  const { data: species = [], isError: speciesFailed, refetch: refetchSpecies } = useQuery<Species[]>({
+  const { data: species = [], isError: speciesFailed, refetch: refetchSpecies } = useQuery<SpeciesOut[]>({
     queryKey: ['species'],
     queryFn: async () => {
       const res = await api.get('/species');
-      return (res.data as SpeciesOut[]).map((entry) => withEntityId(entry));
+      return res.data as SpeciesOut[];
     },
   });
 
-  const { data: assemblies = [], isError: assembliesFailed, refetch: refetchAssemblies } = useQuery<Assembly[]>({
+  const { data: assemblies = [], isError: assembliesFailed, refetch: refetchAssemblies } = useQuery<AssemblyOut[]>({
     queryKey: ['assemblies', 'all'],
     queryFn: async () => {
       const res = await api.get('/assemblies');
-      return (res.data as AssemblyOut[]).map((entry) => withEntityId(entry));
+      return res.data as AssemblyOut[];
     },
   });
 
@@ -232,7 +228,7 @@ const ReferenceCatalogPage: React.FC = () => {
   });
 
   const assembliesBySpecies = useMemo(() => {
-    const grouped = new Map<string, Assembly[]>();
+    const grouped = new Map<string, AssemblyOut[]>();
     species.forEach((entry) => grouped.set(entry.id, []));
     assemblies.forEach((assembly) => {
       const current = grouped.get(assembly.species_id) ?? [];
@@ -565,7 +561,7 @@ const ReferenceCatalogPage: React.FC = () => {
    * otherwise an upload icon that opens the upload modal pre-targeted at this
    * assembly + dataset so admins can supply their own reference file.
    */
-  const renderCountAction = (assembly: Assembly, taxId: number, datasetType: string) => {
+  const renderCountAction = (assembly: AssemblyOut, taxId: number, datasetType: string) => {
     if (!userIsAdmin) {
       return null;
     }
@@ -727,7 +723,7 @@ const ReferenceCatalogPage: React.FC = () => {
       {failedCnvRebuilds.length > 0 && (
         <section className="surface-card" aria-label="Failed clinical CNV knowledgebase rebuilds">
           {failedCnvRebuilds.map((job) => (
-            <p key={job._id} className="section-copy" style={{ color: 'var(--color-signature-red-dark)' }}>
+            <p key={job.id} className="section-copy" style={{ color: 'var(--color-signature-red-dark)' }}>
               The clinical CNV knowledgebase rebuild for {job.assembly_name} failed
               {job.completed_at ? ` (${formatDateTime(job.completed_at)})` : ''}:{' '}
               {job.error || 'no reason was recorded'}. Nothing was loaded: the clinical CNVs from
@@ -750,7 +746,7 @@ const ReferenceCatalogPage: React.FC = () => {
       {failedDgvLoads.length > 0 && (
         <section className="surface-card" aria-label="Failed DGV loads">
           {failedDgvLoads.map((job) => (
-            <p key={job._id} className="section-copy" style={{ color: 'var(--color-signature-red-dark)' }}>
+            <p key={job.id} className="section-copy" style={{ color: 'var(--color-signature-red-dark)' }}>
               The DGV load for {job.assembly_name} failed
               {job.completed_at ? ` (${formatDateTime(job.completed_at)})` : ''}:{' '}
               {job.error || 'no reason was recorded'}

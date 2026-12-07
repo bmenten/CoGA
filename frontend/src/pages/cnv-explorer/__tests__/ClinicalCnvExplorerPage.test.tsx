@@ -18,21 +18,21 @@ const mockedGet = vi.mocked(api.get);
 
 // As /assemblies serves them (AssemblyOut).
 const GRCH38: AssemblyOut = {
-  _id: 'asm38',
+  id: 'asm38',
   species_id: 'hs',
   assembly_name: 'GRCh38',
   version: 'p14',
   release_date: '2013-12-17',
 };
 const GRCH37: AssemblyOut = {
-  _id: 'asm37',
+  id: 'asm37',
   species_id: 'hs',
   assembly_name: 'GRCh37',
   version: 'p13',
   release_date: '2009-02-27',
 };
 
-const cnv = (overrides: Partial<ApiClinicalCnv> & Pick<ApiClinicalCnv, '_id' | 'label'>): ApiClinicalCnv => ({
+const cnv = (overrides: Partial<ApiClinicalCnv> & Pick<ApiClinicalCnv, 'id' | 'label'>): ApiClinicalCnv => ({
   chr: '1',
   start: 0,
   end: 0,
@@ -42,7 +42,7 @@ const cnv = (overrides: Partial<ApiClinicalCnv> & Pick<ApiClinicalCnv, '_id' | '
 });
 
 const DEL_22Q11 = cnv({
-  _id: 'cnv-22q11',
+  id: 'cnv-22q11',
   label: '22q11.2 recurrent (DGS/VCFS) region (proximal, A-D)',
   chr: '22',
   start: 18912231,
@@ -50,7 +50,7 @@ const DEL_22Q11 = cnv({
   cytoband: '22q11.21',
 });
 const DUP_17P12 = cnv({
-  _id: 'cnv-17p12',
+  id: 'cnv-17p12',
   label: '17p12 (HNPP/CMT1A) region',
   chr: '17',
   start: 14194598,
@@ -59,7 +59,7 @@ const DUP_17P12 = cnv({
   cytoband: '17p12',
 });
 const DEL_1Q21 = cnv({
-  _id: 'cnv-1q21',
+  id: 'cnv-1q21',
   label: '1q21.1 recurrent region (BP3-BP4, distal)',
   chr: '1',
   start: 147061900,
@@ -143,10 +143,10 @@ describe('ClinicalCnvExplorerPage', () => {
   it('reads each size in bp, kb or Mb and marks a CNV without a cytoband', async () => {
     serve({
       catalogue: [
-        cnv({ _id: 'a', label: 'bp-sized', start: 100, end: 1099, cytoband: '' }),
-        cnv({ _id: 'b', label: 'exactly 1 kb', start: 5000, end: 6000 }),
-        cnv({ _id: 'c', label: 'kb-sized', start: 10000, end: 22345 }),
-        cnv({ _id: 'd', label: 'exactly 1 Mb', start: 2000000, end: 3000000 }),
+        cnv({ id: 'a', label: 'bp-sized', start: 100, end: 1099, cytoband: '' }),
+        cnv({ id: 'b', label: 'exactly 1 kb', start: 5000, end: 6000 }),
+        cnv({ id: 'c', label: 'kb-sized', start: 10000, end: 22345 }),
+        cnv({ id: 'd', label: 'exactly 1 Mb', start: 2000000, end: 3000000 }),
       ],
     });
     renderPage();
@@ -228,7 +228,7 @@ describe('ClinicalCnvExplorerPage', () => {
   });
 
   it('encodes the assembly name as one path segment', async () => {
-    serve({ assemblies: [{ ...GRCH38, _id: 'odd', assembly_name: 'GRCh38/../admin', version: '1' }] });
+    serve({ assemblies: [{ ...GRCH38, id: 'odd', assembly_name: 'GRCh38/../admin', version: '1' }] });
     renderPage();
 
     await waitFor(() =>
@@ -304,7 +304,7 @@ describe('ClinicalCnvExplorerPage', () => {
   it('says when the 1,000-row page is full, so the list may go on', async () => {
     serve({
       catalogue: Array.from({ length: 1000 }, (_, index) =>
-        cnv({ _id: `cnv-${index}`, label: `CNV ${index}`, chr: '1', start: index, end: index + 1 }),
+        cnv({ id: `cnv-${index}`, label: `CNV ${index}`, chr: '1', start: index, end: index + 1 }),
       ),
     });
     renderPage();

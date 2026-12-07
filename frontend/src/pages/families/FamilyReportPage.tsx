@@ -980,7 +980,7 @@ const LiveFamilyReport: React.FC = () => {
           const diseases = Array.from(new Set([...omim, ...gencc]));
 
           return (
-            <article key={variant._id} className="surface-card report-variant">
+            <article key={variant.id} className="surface-card report-variant">
               <div className="report-variant-head">
                 <h2 className="section-title">
                   {`${variant.gene || variant.gene_id || 'Intergenic variant'}${

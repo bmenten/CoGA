@@ -78,12 +78,12 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
                 json={"project_id": project_id, "folder_path": str(folder), "analysis_type": "short_read_wgs"},
             )
         )
-        delivery_id = out["added"]["json"]["_id"]
+        delivery_id = out["added"]["json"]["id"]
         url = f"/api/family-imports/deliveries/{delivery_id}"
         out["package"] = capture(await client.get(f"{url}/package"))
         out["approved"] = capture(await client.post(f"{url}/approve", json=await acknowledged(delivery_id)))
         assert out["approved"]["status"] == 200, out["approved"]
-        job_id = out["approved"]["json"]["job"]["_id"]
+        job_id = out["approved"]["json"]["job"]["id"]
         worker = f"e2e-srwgs-{uuid4().hex[:8]}"
         await claim_import_job(job_id, worker)
         await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
@@ -93,7 +93,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         listed = capture(await client.get("/api/family-imports/deliveries", params={"limit": 200}))
         [out["watched_delivery"]] = [item for item in listed["json"] if item["folder_name"] == watched]
         out["watched_package"] = capture(
-            await client.get(f"/api/family-imports/deliveries/{out['watched_delivery']['_id']}/package")
+            await client.get(f"/api/family-imports/deliveries/{out['watched_delivery']['id']}/package")
         )
 
     async with sessionmaker() as session:

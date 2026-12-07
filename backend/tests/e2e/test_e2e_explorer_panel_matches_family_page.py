@@ -225,7 +225,7 @@ async def _exercise(family_id: str, panelapp_ids: dict[str, int]) -> dict[str, A
                 out["panels"][name] = (imported.status_code, imported.text)
                 if imported.status_code == 201:
                     panel = imported.json()["panel"]
-                    panels[name] = panel["_id"]
+                    panels[name] = panel["id"]
                     out["panels"][name] = {
                         "genes": panel["genes"],
                         "regions": [
@@ -242,7 +242,7 @@ async def _exercise(family_id: str, panelapp_ids: dict[str, int]) -> dict[str, A
                 created = await ac.post("/api/panels", json={"name": f"e2e-clin48-{run}-{name}", "genes": genes})
                 out["panels"][name] = (created.status_code, created.text[:300])
                 if created.status_code == 201:
-                    panels[name] = created.json()["panel"]["_id"]
+                    panels[name] = created.json()["panel"]["id"]
                     out["panels"][name] = {"genes": len(genes)}
             out["assembly_id"] = assembly_id
 
@@ -256,7 +256,7 @@ async def _exercise(family_id: str, panelapp_ids: dict[str, int]) -> dict[str, A
                         f"/api/families/{family_id}/small-variants",
                         params={"page": 1, "page_size": 100, "prioritize": prioritize, "panel_id": panel_id},
                     )
-                    answers[label] = _ids(response, "_id")
+                    answers[label] = _ids(response, "id")
                 response = await ac.get(
                     "/api/variant-explorer/small-variants",
                     params={"page_size": 200, "panel_id": panel_id, **explorer_scope},

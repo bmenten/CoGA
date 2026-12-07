@@ -243,10 +243,10 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
             out["lists"][analysis] = {
                 "status": listed.status_code,
                 "rows": sorted(
-                    (row["_id"], row["source"], {gt["sample"]: gt["gt"] for gt in row["genotypes"]}[trio[1]])
+                    (row["id"], row["source"], {gt["sample"]: gt["gt"] for gt in row["genotypes"]}[trio[1]])
                     for row in listed.json().get("variants", [])
                 ),
-                "de_novo_dominant": sorted(row["_id"] for row in dominant.json().get("variants", [])),
+                "de_novo_dominant": sorted(row["id"] for row in dominant.json().get("variants", [])),
             }
         review = f"{api}/small-variants/{{variant}}/review"
         # A review is one analysis's: a save that names none, of a family of two, is refused.
@@ -267,7 +267,7 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
         for analysis in ("short_read_wgs", "long_read_wgs"):
             listed = await ac.get(f"{api}/small-variants", params={"analysis": analysis, "page_size": 50})
             out["list_rows"][analysis] = {
-                str(row["_id"]): (row.get("review") or {}).get("tags") for row in listed.json().get("variants", [])
+                str(row["id"]): (row.get("review") or {}).get("tags") for row in listed.json().get("variants", [])
             }
         out["first"] = await _sign_out_both(ac, api)
         # Then reviewed in the short-read analysis too, with another classification.
@@ -343,7 +343,7 @@ async def _exercise_proband_only(base: Path, family_id: str) -> dict[str, Any]:
             out[analysis] = {
                 "status": (listed.status_code, dominant.status_code, exported.status_code),
                 "members_without_calls": listed.json().get("members_without_calls"),
-                "de_novo_dominant": sorted(row["_id"] for row in dominant.json().get("variants", [])),
+                "de_novo_dominant": sorted(row["id"] for row in dominant.json().get("variants", [])),
                 "dominant_members_without_calls": dominant.json().get("members_without_calls"),
                 "export_header": table[0] if table else [],
                 "export_last_column": [row[-1] for row in table[1:]],

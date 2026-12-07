@@ -114,7 +114,7 @@ export const niptRecessiveGeneView = (
   lines: <RecessiveLines group={group} gene={gene} memberView={memberView} />,
   personChips: (variant: SmallVariant) =>
     PARENT_CHIPS.map(({ label, title, side }, index) =>
-      group[side].some((allele) => allele.variant_id === variant._id) ? (
+      group[side].some((allele) => allele.variant_id === variant.id) ? (
         <span
           key={label}
           className={`variant-card-chip variant-group-person variant-group-person--${index + 1}`}

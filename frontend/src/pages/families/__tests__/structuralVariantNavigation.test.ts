@@ -9,7 +9,7 @@ import { structuralVariant } from '../../../test/variants';
 
 const variant = (overrides: Partial<StructuralVariant>): StructuralVariant =>
   structuralVariant({
-    _id: 'sv1',
+    id: 'sv1',
     chr: 'chr5',
     start: 1_000_000,
     end: 1_400_000,

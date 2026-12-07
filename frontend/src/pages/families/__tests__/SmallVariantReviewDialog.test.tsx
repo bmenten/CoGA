@@ -29,7 +29,7 @@ const saveWith = async (
     <SmallVariantReviewDialog
       members={[]}
       variant={smallVariant({
-        _id: 'sv1',
+        id: 'sv1',
         chr: 'chr1',
         start: 1000,
         end: 250000,
@@ -119,7 +119,7 @@ describe('SmallVariantReviewDialog opens on the class the review shows', () => {
       <SmallVariantReviewDialog
         members={[]}
         variant={smallVariant({
-          _id: '1-1000-A-G',
+          id: '1-1000-A-G',
           chr: '1',
           start: 1000,
           end: 1000,
@@ -205,7 +205,7 @@ const renderWithTags = (reviewTags: string[], tagDefinitions = TAG_DEFINITIONS) 
     <SmallVariantReviewDialog
       members={[]}
       variant={smallVariant({
-        _id: '1-1000-A-G',
+        id: '1-1000-A-G',
         chr: '1',
         start: 1000,
         end: 1000,
@@ -267,7 +267,7 @@ describe('SmallVariantReviewDialog for a reader', () => {
         <SmallVariantReviewDialog
           members={[]}
           variant={smallVariant({
-            _id: 'v1',
+            id: 'v1',
             chr: 'chr1',
             start: 1000,
             end: 1000,

@@ -53,7 +53,7 @@ const failingOnce = (data: unknown): Handler => {
 /** The rows /chromosomes/{assembly}/details serves, named as given, one band each. */
 const chromosomeRows = (names: string[], sizeOf: (name: string) => number = () => 1_000_000) =>
   names.map((name) => ({
-    _id: `id-${name}`,
+    id: `id-${name}`,
     assembly_id: 'asm-1',
     chr: name,
     size: sizeOf(name),

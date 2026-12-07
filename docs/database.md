@@ -1834,6 +1834,47 @@ family's data: an admin's (deleting a sample, or a sample's SVs, writes the fami
 back), a PED upload or Family Builder save that replaces a family, and a structure change that
 clears its data. A writer that needs the buffer is listed here with the reason.
 
+### Reads nobody waits for are stopped
+
+The browser gives up on a search a newer one has replaced, but ClickHouse runs a query it was
+sent over HTTP to its end when the connection closes: the driver's
+`cancel_http_readonly_queries_on_client_close` applies only to a read sent as read-only, and
+the driver sends every statement as a POST. So a GET request's reads are stopped by CoGA:
+
+- `middleware/client_disconnect.py` reads each GET request's ASGI messages beside the app
+  (uvicorn reports a client that has gone only to the app's next `receive`, which a GET
+  endpoint never calls) and, when the client goes before the response has been sent, calls
+  `RequestReads.client_left` for the request.
+- `core/clickhouse.execute_clickhouse` sends each read of such a request with a query_id of its
+  own (`coga-read-…`). `client_left` kills each read then running with
+  `KILL QUERY WHERE query_id = {query_id:String} ASYNC`; the read the endpoint waits on raises
+  `ClientGone`, and so does each read the request would still start, without being sent.
+  `ClientGone` is answered 499, the status the request's log line and audit row record. A
+  kill that fails is logged by its kind and dropped.
+- Nothing that writes is stopped. A request that has sent a statement that writes (an insert,
+  an `INSERT … SELECT`, a mutation, a `CREATE`) is settled: none of its reads is stopped after
+  that, so a writer that reads between its writes, under `lock_family_variant_writes` or not,
+  runs to its end. A request that leaves before its first write stops before it has written.
+  Requests other than GET are not watched, and a request is settled once it has sent its
+  response, so the background tasks that run after it are not stopped either.
+- A computation that several requests share runs apart from the request that started it
+  (`detach_from_request`): the NIPT analysis kept per worker (`nipt_analysis_cache.py`)
+  serves every request that asks for it, whichever client goes away.
+
+The Python code of the request is not cancelled: it sees the error of its read, as of any
+failed read, and its Postgres session closes as usual. A read already answered when the
+client goes is not undone, and the endpoint's Python work after it (building the page) runs
+until its next read.
+
+### A retry leaves the other statements alone
+
+All requests of a worker share one client (`get_clickhouse_client`). A statement that meets a
+transient error (a dropped connection, a broken stream) is sent once more on a new client;
+an `INSERT … SELECT` that may have taken effect is not (`retry=False`). The failed client is
+swapped out (`_retire_client`) and closed in the background once the statements still
+running on it have ended (`_client_in_use` counts them), so the retry neither waits for the
+other requests' statements nor breaks them.
+
 ### Shared rows are written once
 
 The four `variants` tables of the small variants (`details`, `annotations`,

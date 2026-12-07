@@ -31,7 +31,7 @@ const data = (value: unknown) => () => Promise.resolve({ data: value });
 const requestsTo = (path: string) => vi.mocked(api.get).mock.calls.filter(([url]) => url === path).length;
 
 const DELETION_1P36 = {
-  _id: 'cnv-1',
+  id: 'cnv-1',
   chr: 'chr1',
   start: 10000,
   end: 27600000,
@@ -129,7 +129,7 @@ describe('CnvDetailsPage', () => {
   const withSupport = async (support: Record<string, unknown>) => {
     serve({
       '/cnvs/entry/cnv-1': data({
-        _id: 'cnv-1',
+        id: 'cnv-1',
         chr: '22',
         start: 18924718,
         end: 21111383,

@@ -9,7 +9,6 @@ import type {
   IdeogramBandOut,
   NiptQcOut,
   NiptTargetCoverageOut,
-  ProjectCatalogOut,
   QcMetricCatalogueOut,
   RepeatCountUnitWarningOut,
   RepeatExpansionRowOut,
@@ -477,12 +476,8 @@ export interface ApiSampleIntegrityQc {
   notes: string[];
 }
 
-// A project as the catalogue holds it (useProjectCatalog, the dashboard's and the Projects page's): ProjectCatalogOut, with the `_id`
-// it is served under copied to `id` (withEntityId).
-export type ApiProjectRecord = ProjectCatalogOut & { id: string };
-
 export interface ApiClinicalCnv {
-  _id: string;
+  id: string;
   chr: string;
   start: number;
   end: number;
@@ -925,7 +920,7 @@ export interface GeneLocation {
 }
 
 export interface GenePanel {
-  _id: string;
+  id: string;
   name: string;
   version?: number;
   // Each gene as the panel names it: an HGNC symbol or an Ensembl gene ID.

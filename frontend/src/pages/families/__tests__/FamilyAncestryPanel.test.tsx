@@ -258,7 +258,7 @@ describe('family ancestry PCA', () => {
     expect(screen.getByText(/carries the ALT allele at about 3,960 of the markers/)).toBeInTheDocument();
   });
   it('lets a user choose how an individual is read, with a panel or a BED file, and saves it', async () => {
-    const panels = [{ _id: 'panel-1', name: 'Synthetic panel' }];
+    const panels = [{ id: 'panel-1', name: 'Synthetic panel' }];
     api.get.mockImplementation((url: string) =>
       Promise.resolve({
         data:

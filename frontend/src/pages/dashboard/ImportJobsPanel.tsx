@@ -262,7 +262,7 @@ const ImportJobsPanel: React.FC = () => {
             </thead>
             <tbody>
               {listedJobs.map((job) => (
-                <tr key={job._id}>
+                <tr key={job.id}>
                   <td>
                     {job.status}
                     <RunningDatasetNote job={job} now={now} />
@@ -276,7 +276,7 @@ const ImportJobsPanel: React.FC = () => {
                     <button
                       type="button"
                       className="button-secondary"
-                      onClick={() => setJobId(job._id)}
+                      onClick={() => setJobId(job.id)}
                     >
                       View
                     </button>

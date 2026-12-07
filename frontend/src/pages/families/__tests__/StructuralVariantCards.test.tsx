@@ -41,7 +41,7 @@ const mockDiseaseLinks = (links: Record<string, DiseaseLinks> = {}) => {
 };
 
 const variant = structuralVariant({
-  _id: '2-160120294-160120688-DEL---',
+  id: '2-160120294-160120688-DEL---',
   chr: '2',
   start: 160120294,
   end: 160120688,
@@ -483,7 +483,7 @@ describe('StructuralVariantCards fold', () => {
 
   it('folds an excluded card to its heading and bar, and unfolds it on request', async () => {
     const onToggleReviewTag = vi.fn(async () => undefined);
-    const excluded = { ...variant, review: review({ variant_id: variant._id, tags: ['excluded'] }) };
+    const excluded = { ...variant, review: review({ variant_id: variant.id, tags: ['excluded'] }) };
     const { container } = renderCards({ variants: [excluded], onToggleReviewTag });
     const card = theCard(container);
     expect(card).toHaveClass('variant-card--excluded');
@@ -506,7 +506,7 @@ describe('StructuralVariantCards fold', () => {
 describe('StructuralVariantCards review class', () => {
   const renderReview = (fields: Partial<SmallVariantReview>) =>
     renderCards({
-      variants: [{ ...variant, review: review({ variant_id: variant._id, ...fields }) }],
+      variants: [{ ...variant, review: review({ variant_id: variant.id, ...fields }) }],
       tags: BUILT_IN_REVIEW_TAGS,
       onToggleReviewTag: vi.fn(async () => undefined),
     });
