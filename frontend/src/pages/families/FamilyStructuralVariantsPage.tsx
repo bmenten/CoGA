@@ -4,7 +4,6 @@ import React, { useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import { isReviewConflict, withReviewVersion } from '../../lib/reviewConcurrency';
 import { getErrorMessage } from '../../lib/errorMessage';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
 import FilterCollapseToggle from './FilterCollapseToggle';
@@ -32,8 +31,7 @@ import {
   type StructuralVariantReviewSavePayload,
 } from './structuralVariantSearch';
 import { addableTagDefinitions } from './smallVariantSearch';
-import { pendingNoteAuthorship } from './smallVariantResultUtils';
-import { useFamilyReviewTags, quickTagTogglePayload, searchReadsReviews } from './smallVariantReview';
+import { useFamilyReviewTags, quickTagTogglePayload, searchReadsReviews, useVariantReviewMutation } from './smallVariantReview';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';
 
@@ -41,33 +39,6 @@ import { routePath } from '../../lib/routePath';
 // variants (`structuralVariantAnalysisOf`).
 const buildStructuralVariantReviewPath = (familyId: string, variantId: string, analysis: string | null): string =>
   apiPath`/families/${familyId}/structural-variants/${variantId}/review${raw(analysisQuery(analysis))}`;
-
-const hasReviewContent = (review: StructuralVariantReview | null | undefined): boolean =>
-  Boolean(review?.classification || review?.tags?.length || review?.note);
-
-const buildOptimisticReview = (
-  variant: StructuralVariant,
-  payload: StructuralVariantReviewSavePayload,
-): StructuralVariantReview | null => {
-  const nextReview: StructuralVariantReview = {
-    variant_id: variant.review?.variant_id || variant._id,
-    classification: payload.classification ?? null,
-    tags: payload.tags,
-    tag_metadata: variant.review?.tag_metadata || {},
-    note: payload.note ?? null,
-    ...pendingNoteAuthorship(variant.review, payload.note ?? null),
-    updated_by: variant.review?.updated_by ?? null,
-    // The loaded version, not a client clock: it is sent back with the next save.
-    updated_at: variant.review?.updated_at ?? null,
-    compound_het: null,
-    // The CNV classification comes back with the saved review: the server keeps or
-    // replaces it, and recomputes its points and class.
-    acmg: null,
-    cnv_acmg: null,
-    acmg_unreadable: false,
-  };
-  return hasReviewContent(nextReview) ? nextReview : null;
-};
 
 const updateStructuralVariantPageReview = (
   page: StructuralVariantPage | undefined,
@@ -290,65 +261,26 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     },
   });
 
-  const reviewMutation = useMutation({
-    mutationFn: async ({
-      variant,
-      payload,
-    }: {
-      variant: StructuralVariant;
-      payload: StructuralVariantReviewSavePayload;
-    }) => {
-      if (!familyId) throw new Error('Family id is required');
-      const reviewPath = buildStructuralVariantReviewPath(familyId, variant._id, analysis);
-      const body = withReviewVersion(payload, variant.review);
-      const res = projectId
-        ? await api.put(reviewPath, body, { params: { project_id: projectId } })
-        : await api.put(reviewPath, body);
-      return { review: res.data as StructuralVariantReview, variantId: variant._id };
-    },
-    onMutate: async ({ variant, payload }) => {
-      await queryClient.cancelQueries({ queryKey: ['family', familyId, 'structural-variants'] });
-      const snapshots = queryClient.getQueriesData<StructuralVariantPage>({
-        queryKey: ['family', familyId, 'structural-variants'],
-      });
-      const optimisticReview = buildOptimisticReview(variant, payload);
-      snapshots.forEach(([queryKey]) => {
-        queryClient.setQueryData<StructuralVariantPage>(queryKey, (current) =>
-          updateStructuralVariantPageReview(current, variant._id, optimisticReview),
-        );
-      });
-      return { snapshots };
-    },
-    onSuccess: ({ review, variantId }) => {
-      queryClient
-        .getQueriesData<StructuralVariantPage>({
-          queryKey: ['family', familyId, 'structural-variants'],
-        })
-        .forEach(([queryKey]) => {
-          queryClient.setQueryData<StructuralVariantPage>(queryKey, (current) =>
-            updateStructuralVariantPageReview(current, variantId, hasReviewContent(review) ? review : null),
-          );
-        });
+  const reviewMutation = useVariantReviewMutation<
+    StructuralVariant,
+    StructuralVariantPage,
+    StructuralVariantReviewSavePayload
+  >({
+    queryKey: ['family', familyId, 'structural-variants'],
+    reviewPath: familyId ? (variant) => buildStructuralVariantReviewPath(familyId, variant._id, analysis) : null,
+    projectId,
+    updatePage: updateStructuralVariantPageReview,
+    readsReviews: () => searchReadsReviews(listQueryString),
+    // An SV review has no compound-het pair.
+    compoundHet: false,
+    onSaved: () => {
       setWorkspaceFeedback({ type: 'success', message: 'Variant review saved.' });
-      // As on the small-variant page: the list is searched again only when its filters read
-      // reviews; other cached searches are marked stale.
-      void queryClient.invalidateQueries({
-        queryKey: ['family', familyId, 'structural-variants'],
-        refetchType: searchReadsReviews(listQueryString) ? 'active' : 'none',
-      });
     },
-    onError: (error, _variables, context) => {
-      context?.snapshots.forEach(([queryKey, snapshot]) => {
-        queryClient.setQueryData(queryKey, snapshot);
-      });
+    onFailed: (error) => {
       setWorkspaceFeedback({
         type: 'error',
         message: getErrorMessage(error, 'Unable to save the variant review'),
       });
-      // Someone else saved this review meanwhile: show theirs rather than a stale copy.
-      if (isReviewConflict(error)) {
-        void queryClient.invalidateQueries({ queryKey: ['family', familyId, 'structural-variants'] });
-      }
     },
   });
 

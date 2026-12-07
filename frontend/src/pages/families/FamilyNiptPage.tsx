@@ -10,7 +10,6 @@ import React, { useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import { isReviewConflict, withReviewVersion } from '../../lib/reviewConcurrency';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import type {
@@ -46,14 +45,12 @@ import {
   type SmallVariantFamily,
   type SmallVariantFilterPreset,
   type SmallVariantPage,
-  type SmallVariantReview,
   type SmallVariantReviewSavePayload,
 } from './smallVariantSearch';
 import {
-  buildOptimisticReview,
+  useVariantReviewMutation,
   buildSmallVariantReviewPath,
   useFamilyReviewTags,
-  hasReviewContent,
   quickTagTogglePayload,
   searchReadsReviews,
   updateSmallVariantPageReview,
@@ -452,61 +449,17 @@ const FamilyNiptPage: React.FC = () => {
     placeholderData: keepPreviousData,
   });
 
-  const reviewMutation = useMutation({
-    mutationFn: async ({
-      variant,
-      payload,
-    }: {
-      variant: SmallVariant;
-      payload: SmallVariantReviewSavePayload;
-    }) => {
-      if (!familyId) {
-        throw new Error('Family id is required');
-      }
-      const reviewPath = buildSmallVariantReviewPath(familyId, variant._id, variantAnalysis);
-      const body = withReviewVersion(payload, variant.review);
-      const res = projectId
-        ? await api.put(reviewPath, body, { params: { project_id: projectId } })
-        : await api.put(reviewPath, body);
-      return res.data as SmallVariantReview;
-    },
-    onMutate: async ({ variant, payload }) => {
-      await queryClient.cancelQueries({ queryKey: niptVariantsKey });
-      const snapshots = queryClient.getQueriesData<SmallVariantPage>({ queryKey: niptVariantsKey });
-      const optimisticReview = buildOptimisticReview(variant, payload);
-      snapshots.forEach(([key]) => {
-        queryClient.setQueryData<SmallVariantPage>(key, (current) =>
-          updateSmallVariantPageReview(current, variant._id, optimisticReview),
-        );
-      });
-      return { snapshots };
-    },
-    onSuccess: (review, { variant }) => {
-      queryClient.getQueriesData<SmallVariantPage>({ queryKey: niptVariantsKey }).forEach(([key]) => {
-        queryClient.setQueryData<SmallVariantPage>(key, (current) =>
-          updateSmallVariantPageReview(current, variant._id, hasReviewContent(review) ? review : null),
-        );
-      });
-      // The card shows the saved review already. The analysis is run again only when the
-      // list's filters read reviews (a review tag or an excluded tag can add a variant to it or
-      // drop one); other cached searches are marked stale and run again when next shown.
-      void queryClient.invalidateQueries({
-        queryKey: niptVariantsKey,
-        refetchType: searchReadsReviews(niptParamsSerializer(buildVariantParams(filters, page)))
-          ? 'active'
-          : 'none',
-      });
-      // A tag added or removed changes the count "Show reported" gives.
+  const reviewMutation = useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
+    queryKey: niptVariantsKey,
+    reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant._id, variantAnalysis) : null,
+    projectId,
+    updatePage: updateSmallVariantPageReview,
+    // The analysis is run again only when the list's filters read reviews (a review tag or an
+    // excluded tag can add a variant to it or drop one).
+    readsReviews: () => searchReadsReviews(niptParamsSerializer(buildVariantParams(filters, page))),
+    // A tag added or removed changes the count "Show reported" gives.
+    onSaved: () => {
       void queryClient.invalidateQueries({ queryKey: reviewSummaryKey });
-    },
-    onError: (error, _variables, context) => {
-      context?.snapshots.forEach(([key, snapshot]) => {
-        queryClient.setQueryData(key, snapshot);
-      });
-      // Someone else saved this review meanwhile: show theirs rather than a stale copy.
-      if (isReviewConflict(error)) {
-        void queryClient.invalidateQueries({ queryKey: niptVariantsKey });
-      }
     },
   });
 
