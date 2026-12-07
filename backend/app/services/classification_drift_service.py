@@ -125,15 +125,17 @@ def clinvar_coga_move(frozen: Any, now: Any) -> str | None:
 def _evidence_values(snapshot: Mapping[str, Any]) -> tuple[dict[str, Any] | None, bool]:
     """The transcript and the consequence, frequencies, in-silico scores and gene missense
     Z a snapshot froze, as one mapping of field to value (None when it holds none of them),
-    and whether all of it can be read: a group that is there but is not a mapping cannot be
-    read, and its values cannot be shown unchanged.
+    and whether all of it can be read: the writer (``small_variant_evidence``) always writes
+    the transcript and every group, so a snapshot without one, or with a group that is not a
+    mapping, is not a valid snapshot: its values cannot be shown unchanged.
     """
     values: dict[str, Any] = {}
-    readable = True
-    if "transcript_id" in snapshot:
+    readable = "transcript_id" in snapshot
+    if readable:
         values["transcript_id"] = snapshot["transcript_id"]
     for group in _EVIDENCE_GROUPS:
         if group not in snapshot:
+            readable = False
             continue
         frozen = snapshot[group]
         if frozen is None:
