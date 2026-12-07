@@ -871,7 +871,7 @@ describe('FamilyNiptPage', () => {
           },
         });
       }
-      if (url === '/projects') return Promise.resolve({ data: [offScopeProject('p1')] });
+      if (url === '/projects/summaries') return Promise.resolve({ data: [offScopeProject('p1')] });
       if (url === '/families/NIPT001/nipt/summary') {
         return Promise.resolve({
           data: {

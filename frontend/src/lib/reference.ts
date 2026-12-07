@@ -1,11 +1,9 @@
 import { useCallback, useMemo } from 'react';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import api from './api';
-import type { ProjectDashboardOut } from './apiSchema.generated';
+import type { ProjectDashboardOut, ProjectSummaryOut } from './apiSchema.generated';
 import type { ApiProjectRecord } from './apiTypes';
 import { withEntityId } from './entity';
-
-type ProjectReference = ApiProjectRecord;
 
 export interface FamilyReferenceContext {
   speciesName?: string;
@@ -17,26 +15,47 @@ export interface FamilyReferenceContext {
   projectId?: string;
   isLoading: boolean;
   /**
-   * The project catalogue could not be loaded, so the reference and its validation scope
+   * The project list could not be loaded, so the reference and its validation scope
    * are unknown. Not "not linked": the family may well be linked, and off scope.
    */
   isError: boolean;
-  /** Load the project catalogue again. */
+  /** Load the project list again. */
   retry: () => void;
   hasLinkedProject: boolean;
 }
 
-/** The projects the user can see, with their families: one cache entry for every reader. */
+/**
+ * The projects the user can see, with every family of each: the dashboard's and the Projects
+ * page's catalogue. A reader that needs no family reads `projectSummariesQuery`.
+ */
 export const projectCatalogQuery = queryOptions({
   queryKey: ['projects'],
-  queryFn: async (): Promise<ProjectReference[]> => {
+  queryFn: async (): Promise<ApiProjectRecord[]> => {
     const response = await api.get('/projects');
     return (response.data as ProjectDashboardOut[]).map((entry) => withEntityId(entry));
   },
 });
 
+/** How long a project list read stays fresh: projects change rarely. */
+const PROJECTS_STALE_TIME_MS = 5 * 60 * 1000;
+
 export function useProjectCatalog(enabled = true) {
-  return useQuery({ ...projectCatalogQuery, enabled, staleTime: 5 * 60 * 1000 });
+  return useQuery({ ...projectCatalogQuery, enabled, staleTime: PROJECTS_STALE_TIME_MS });
+}
+
+/**
+ * The projects the user can see, without their families: names, assemblies and the user's
+ * own access, for the pickers, the breadcrumbs and a family page's reference. Under
+ * `['projects', …]`, so whatever invalidates the catalogue invalidates it too.
+ */
+export const projectSummariesQuery = queryOptions({
+  queryKey: ['projects', 'summaries'],
+  queryFn: async (): Promise<ProjectSummaryOut[]> =>
+    (await api.get<ProjectSummaryOut[]>('/projects/summaries')).data,
+});
+
+export function useProjectSummaries(enabled = true) {
+  return useQuery({ ...projectSummariesQuery, enabled, staleTime: PROJECTS_STALE_TIME_MS });
 }
 
 // T2T-CHM13v2.0 under the names it carries: NCBI's T2T-CHM13v2.0, the `T2T CHM13v2.0` the UCSC
@@ -177,57 +196,47 @@ export function formatResolvedReferenceLabel(
   return reference.speciesName ? `${reference.speciesName} • ${assemblyLabel}` : assemblyLabel;
 }
 
+/**
+ * The project a family page works in: the preferred one (the `project_id` its link carries)
+ * when the family is linked to it, else the family's first linked project the user can see.
+ * Undefined when the user sees none of the family's projects.
+ */
+export function linkedProject(
+  projects: readonly ProjectSummaryOut[],
+  familyProjectIds: readonly string[],
+  preferredProjectId?: string | null,
+): ProjectSummaryOut | undefined {
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  const ordered =
+    preferredProjectId && familyProjectIds.includes(preferredProjectId)
+      ? [preferredProjectId, ...familyProjectIds]
+      : familyProjectIds;
+  return ordered.map((projectId) => byId.get(projectId)).find((project) => project !== undefined);
+}
+
 export function useFamilyReference(
   projectIds?: string[],
   preferredProjectId?: string,
 ): FamilyReferenceContext {
-  const linkedProjectIds = useMemo(
-    () => Array.from(new Set((projectIds || []).filter(Boolean))),
-    [projectIds],
-  );
-  const linkedProjectIdSet = useMemo(() => new Set(linkedProjectIds), [linkedProjectIds]);
+  const linkedProjectIds = useMemo(() => (projectIds || []).filter(Boolean), [projectIds]);
   const enabled = linkedProjectIds.length > 0;
-  const { data: projects = [], isLoading, isError, refetch } = useProjectCatalog(enabled);
+  const { data: projects = [], isLoading, isError, refetch } = useProjectSummaries(enabled);
   const retry = useCallback(() => {
     void refetch();
   }, [refetch]);
-
-  const project = useMemo(() => {
-    if (!enabled || projects.length === 0) {
-      return undefined;
-    }
-
-    const linkedProjectsById = new Map(
-      projects
-        .filter((entry) => linkedProjectIdSet.has(entry.id))
-        .map((entry) => [entry.id, entry] as const),
-    );
-
-    if (preferredProjectId) {
-      const preferredProject = linkedProjectsById.get(preferredProjectId);
-      if (preferredProject) {
-        return preferredProject;
-      }
-    }
-
-    const linkedProjectId = linkedProjectIds.find((projectId) =>
-      linkedProjectsById.has(projectId),
-    );
-    if (linkedProjectId) {
-      return linkedProjectsById.get(linkedProjectId);
-    }
-
-    return undefined;
-  }, [enabled, linkedProjectIds, linkedProjectIdSet, preferredProjectId, projects]);
+  const project = useMemo(
+    () => linkedProject(projects, linkedProjectIds, preferredProjectId),
+    [projects, linkedProjectIds, preferredProjectId],
+  );
 
   if (!enabled) {
     return {
       speciesName: undefined,
       assemblyName: undefined,
       assemblyVersion: '',
-      assemblyId: undefined as string | undefined,
+      assemblyId: undefined,
       assemblyValidated: undefined,
-      projectId: undefined as string | undefined,
+      projectId: undefined,
       isLoading: false,
       isError: false,
       retry,
@@ -236,11 +245,11 @@ export function useFamilyReference(
   }
 
   return {
-    speciesName: project?.species_name || undefined,
-    assemblyName: project?.assembly_name || undefined,
-    assemblyVersion: project?.assembly_version || '',
+    speciesName: project?.species_name,
+    assemblyName: project?.assembly_name,
+    assemblyVersion: project?.assembly_version ?? '',
     assemblyId: project?.assembly_id,
-    assemblyValidated: project ? project.assembly_validated === true : undefined,
+    assemblyValidated: project?.assembly_validated,
     projectId: project?.id,
     isLoading,
     isError,

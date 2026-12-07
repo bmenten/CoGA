@@ -179,7 +179,7 @@ describe('FamilyRoiMarkersPage', () => {
           },
         });
       }
-      if (url === '/projects') return Promise.resolve({ data: [offScopeProject('p1')] });
+      if (url === '/projects/summaries') return Promise.resolve({ data: [offScopeProject('p1')] });
       return working(url, config);
     });
     renderPage();

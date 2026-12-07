@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react';
 import { expect } from 'vitest';
+import type { ProjectSummaryOut } from '../lib/apiSchema.generated';
 
 /**
  * A family's metadata after a package import that partly failed (`import_incomplete`), with
@@ -39,18 +40,16 @@ export const INCOMPLETE_IMPORT_METADATA = {
   },
 };
 
-/** A project (from `GET /projects`) on an assembly outside the validated scope. */
-export const offScopeProject = (id: string) => ({
-  _id: id,
+/** A project (from `GET /projects/summaries`) on an assembly outside the validated scope. */
+export const offScopeProject = (id: string): ProjectSummaryOut => ({
+  id,
   name: 'Research project',
-  species_id: 'species-1',
   species_name: 'Homo sapiens',
   assembly_id: 'assembly-37',
   assembly_name: 'GRCh37',
   assembly_version: 'p13',
   assembly_validated: false,
-  families: [],
-  samples: [],
+  read_only: false,
 });
 
 /**

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import PageState from '../../components/PageState';
 import { getErrorMessage } from '../../lib/errorMessage';
-import { useProjectCatalog } from '../../lib/reference';
+import { useProjectSummaries } from '../../lib/reference';
 import {
   sortTagDefinitions,
   SYSTEM_TAG_GROUP_LABELS,
@@ -91,7 +91,7 @@ const SharedProjectChecklist: React.FC<{
 
 const AdminVariantTagsPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { data: projects = [], isLoading: projectsLoading, error: projectsError } = useProjectCatalog();
+  const { data: projects = [], isLoading: projectsLoading, error: projectsError } = useProjectSummaries();
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [status, setStatus] = useState<{ tone: StatusTone; message: string } | null>(null);

@@ -1,4 +1,4 @@
-// Pins the admin Users page: it reads /auth/users and /projects, lists each account with how it
+// Pins the admin Users page: it reads /auth/users and /projects/summaries, lists each account with how it
 // signs in, when it was added, where it stands and its project names. Each write is asked for
 // confirmation first and then PATCHes one field (the activation checkbox is_active, the role
 // select the role, Archive and Restore archived) or DELETEs an account that was never active.
@@ -104,19 +104,18 @@ const DEACTIVATED: TestUser = {
 };
 const MAIL = { enabled: true, recipients: ['ann@example.com'] };
 
-// As /projects serves them (ProjectDashboardOut): a project's id is `_id`. The page read `id`,
-// which the backend never sends, so it listed no user's projects.
+// As /projects/summaries serves them (ProjectSummaryOut), with the fields the page reads.
 const PROJECTS = [
-  { _id: 'p1', name: 'Rare disease', description: 'Trio exomes' },
-  { _id: 'p2', name: 'NIPT' },
-  { _id: 'p3', name: 'Oncology' },
+  { id: 'p1', name: 'Rare disease' },
+  { id: 'p2', name: 'NIPT' },
+  { id: 'p3', name: 'Oncology' },
 ];
 
 // Serve the lists the page reads; any other GET is a request it should not make.
 const serve = (users: TestUser[], mail: unknown = MAIL) => {
   mockedGet.mockImplementation((url: string) => {
     if (url === '/auth/users') return Promise.resolve({ data: users });
-    if (url === '/projects') return Promise.resolve({ data: PROJECTS });
+    if (url === '/projects/summaries') return Promise.resolve({ data: PROJECTS });
     if (url === '/auth/account-request-mail') return Promise.resolve({ data: mail });
     return Promise.reject(new Error(`unexpected GET ${url}`));
   });
@@ -168,7 +167,7 @@ describe('UserListPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Loading users' })).toBeInTheDocument();
     expect(mockedGet).toHaveBeenCalledWith('/auth/users');
-    expect(mockedGet).toHaveBeenCalledWith('/projects');
+    expect(mockedGet).toHaveBeenCalledWith('/projects/summaries');
 
     // The accounts alone are not enough: every project-access cell would read as empty.
     await waitFor(() => expect(queryClient.getQueryData(['admin', 'users'])).toEqual(USERS));
@@ -409,7 +408,7 @@ describe('UserListPage', () => {
 
   it('refuses to draw the table when only the project catalogue fails', async () => {
     mockedGet.mockImplementation((url: string) =>
-      url === '/projects'
+      url === '/projects/summaries'
         ? Promise.reject({ response: { status: 500, data: { detail: 'Projects unavailable' } } })
         : Promise.resolve({ data: USERS }),
     );
@@ -809,7 +808,7 @@ describe('UserListPage', () => {
         ),
       );
       expect(mockedGet.mock.calls.filter(([requested]) => requested === '/auth/users')).toHaveLength(2);
-      expect(mockedGet.mock.calls.filter(([requested]) => requested === '/projects')).toHaveLength(2);
+      expect(mockedGet.mock.calls.filter(([requested]) => requested === '/projects/summaries')).toHaveLength(2);
     });
 
     it('asks before Cancel discards the edits, and sends nothing', async () => {

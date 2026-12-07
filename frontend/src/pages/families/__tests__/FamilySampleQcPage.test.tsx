@@ -198,7 +198,7 @@ describe('FamilySampleQcPage', () => {
           data: { ...TRIO_FAMILY, projects: ['p1'], metadata: INCOMPLETE_IMPORT_METADATA },
         });
       }
-      if (url === '/projects') return Promise.resolve({ data: [offScopeProject('p1')] });
+      if (url === '/projects/summaries') return Promise.resolve({ data: [offScopeProject('p1')] });
       return Promise.resolve({ data: {} });
     });
     renderPage();
@@ -796,7 +796,7 @@ describe('FamilySampleQcPage', () => {
       apiMock.get.mockImplementation((url: string) => {
         if (url === '/families/FAM1/qc/sample-integrity') return Promise.resolve({ data: PASSING_QC });
         if (url === '/families/FAM1') return family();
-        if (url === '/projects') return projects();
+        if (url === '/projects/summaries') return projects();
         return Promise.resolve({ data: {} });
       });
     };

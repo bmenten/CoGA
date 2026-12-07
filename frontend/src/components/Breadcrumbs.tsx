@@ -1,8 +1,9 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { ApiClinicalCnv, ApiProjectRecord, GenePanel } from '../lib/apiTypes';
-import { useProjectCatalog } from '../lib/reference';
+import type { FamilyOut } from '../lib/apiSchema.generated';
+import type { ApiClinicalCnv, GenePanel } from '../lib/apiTypes';
+import { linkedProject, useProjectSummaries } from '../lib/reference';
 
 /** Words a route spells in lower case that read as acronyms or brand names. */
 const ROUTE_WORDS: Record<string, string> = {
@@ -41,32 +42,6 @@ const idLabel = (segment: string): string => {
 };
 
 /**
- * The project a family workspace works in, as `useFamilyReference` chooses it: the
- * `project_id` its link carries when the family is linked to that project, otherwise the
- * family's first linked project in the catalog. Undefined for a family the catalog does not
- * list under a project.
- */
-const familyProject = (
-  projects: ApiProjectRecord[],
-  familyId: string,
-  preferredProjectId: string | null,
-): ApiProjectRecord | undefined => {
-  const linked = projects.filter((project) =>
-    project.families.some((family) => family.family_id === familyId),
-  );
-  const preferred = linked.find((project) => project.id === preferredProjectId);
-  if (preferred) {
-    return preferred;
-  }
-  const familyProjectIds =
-    linked[0]?.families.find((family) => family.family_id === familyId)?.projects ?? [];
-  const firstLinkedId = familyProjectIds.find((projectId) =>
-    linked.some((project) => project.id === projectId),
-  );
-  return linked.find((project) => project.id === firstLinkedId) ?? linked[0];
-};
-
-/**
  * Renders a breadcrumb trail based on the current route.
  * Always begins with a link back to the dashboard and
  * skips rendering on auth pages.
@@ -97,15 +72,23 @@ const Breadcrumbs: React.FC = () => {
     },
   });
 
-  // On a family workspace, the project it works in stands between "Families" and the family.
-  // The catalog is the one the dashboard and the workspace's own reference read.
+  // On a family workspace, the project it works in (as its own reference chooses it) stands
+  // between "Families" and the family: one of the projects of the family record the page loads
+  // (no fetch of our own), named by the project list.
   const workspaceFamilyId = segments[0] === 'families' && segments[1] ? idLabel(segments[1]) : null;
-  const { data: projectCatalog } = useProjectCatalog(workspaceFamilyId !== null);
+  const { data: workspaceFamily } = useQuery<Pick<FamilyOut, 'projects'>>({
+    queryKey: ['family', workspaceFamilyId],
+    enabled: false,
+    queryFn: () => {
+      throw new Error('disabled');
+    },
+  });
+  const { data: projectSummaries } = useProjectSummaries(Boolean(workspaceFamily?.projects.length));
   const workspaceProject =
-    workspaceFamilyId && projectCatalog
-      ? familyProject(
-          projectCatalog,
-          workspaceFamilyId,
+    workspaceFamily && projectSummaries
+      ? linkedProject(
+          projectSummaries,
+          workspaceFamily.projects,
           new URLSearchParams(search).get('project_id'),
         )
       : undefined;

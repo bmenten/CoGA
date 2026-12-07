@@ -8,28 +8,25 @@ import Breadcrumbs from '../Breadcrumbs';
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../lib/api', () => ({ default: apiMock }));
 
-// The project catalog a family workspace's crumb reads: PROBAND_FAM is linked to both
-// projects, the second one first; TRIO_FAM to one.
+// The project list a family workspace's crumb names its project by.
 const PROJECTS = [
-  {
-    _id: 'p-first-listed',
-    name: 'Cardiogenetics',
-    families: [{ family_id: 'PROBAND_FAM', projects: ['p-linked-first', 'p-first-listed'] }],
-  },
-  {
-    _id: 'p-linked-first',
-    name: 'Rare disease WGS',
-    families: [
-      { family_id: 'PROBAND_FAM', projects: ['p-linked-first', 'p-first-listed'] },
-      { family_id: 'TRIO_FAM', projects: ['p-linked-first'] },
-    ],
-  },
+  { id: 'p-first-listed', name: 'Cardiogenetics' },
+  { id: 'p-linked-first', name: 'Rare disease WGS' },
 ];
+
+// The family records the workspace pages load (['family', id]), which the crumb reads from the
+// cache: PROBAND_FAM is linked to both projects, the second one first; TRIO_FAM to one;
+// UNLINKED_FAM to none.
+const FAMILIES: Record<string, { projects: string[] }> = {
+  PROBAND_FAM: { projects: ['p-linked-first', 'p-first-listed'] },
+  TRIO_FAM: { projects: ['p-linked-first'] },
+  UNLINKED_FAM: { projects: [] },
+};
 
 beforeEach(() => {
   apiMock.get.mockReset();
   apiMock.get.mockImplementation((url: string) =>
-    url === '/projects'
+    url === '/projects/summaries'
       ? Promise.resolve({ data: PROJECTS })
       : Promise.reject(new Error(`unexpected request ${url}`)),
   );
@@ -37,6 +34,9 @@ beforeEach(() => {
 
 const renderAt = (entry: string) => {
   const queryClient = createTestQueryClient();
+  for (const [familyId, family] of Object.entries(FAMILIES)) {
+    queryClient.setQueryData(['family', familyId], family);
+  }
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
@@ -161,7 +161,8 @@ test('a family workspace shows its project between Families and the family, lead
   const projectLink = (await screen.findByText('Rare disease WGS')).closest('a');
   expect(projectLink).toHaveAttribute('href', '/dashboard?project_id=p-linked-first');
   expect(crumbTexts()).toEqual(['Dashboard', 'Families', 'Rare disease WGS', 'TRIO_FAM', 'Small variants']);
-  expect(apiMock.get).toHaveBeenCalledWith('/projects');
+  // The light project list, never the catalogue with every family.
+  expect(apiMock.get.mock.calls).toEqual([['/projects/summaries']]);
 });
 
 test('the project crumb is the one the workspace works in: its project_id, else the family’s first linked project', async () => {
@@ -173,7 +174,7 @@ test('the project crumb is the one the workspace works in: its project_id, else 
   expect(screen.queryByText('Rare disease WGS')).not.toBeInTheDocument();
   unmount();
 
-  // Without one, the family's first linked project, not the first the catalog lists.
+  // Without one, the family's first linked project, not the first the list holds.
   renderAt('/families/PROBAND_FAM');
   expect(await screen.findByText('Rare disease WGS')).toBeInTheDocument();
   expect(screen.queryByText('Cardiogenetics')).not.toBeInTheDocument();
@@ -186,16 +187,23 @@ test('a project_id the family is not linked to does not name a project', async (
   expect(screen.queryByText('Cardiogenetics')).not.toBeInTheDocument();
 });
 
-test('a family under no project has no project crumb', async () => {
+test('a family under no project has no project crumb, and asks for no project list', async () => {
   renderAt('/families/UNLINKED_FAM/small-variants');
 
-  await vi.waitFor(() => expect(apiMock.get).toHaveBeenCalledWith('/projects'));
-  // Once the catalog has come, still no project between Families and the family.
   await act(async () => {});
   expect(crumbTexts()).toEqual(['Dashboard', 'Families', 'UNLINKED_FAM', 'Small variants']);
+  expect(apiMock.get).not.toHaveBeenCalled();
 });
 
-test('only a family workspace reads the project catalog', () => {
+test('a family whose record has not come yet has no project crumb until it does', async () => {
+  renderAt('/families/NOT_LOADED_FAM/small-variants');
+
+  await act(async () => {});
+  expect(crumbTexts()).toEqual(['Dashboard', 'Families', 'NOT_LOADED_FAM', 'Small variants']);
+  expect(apiMock.get).not.toHaveBeenCalled();
+});
+
+test('only a family workspace reads the project list', () => {
   renderAt('/admin/data/families');
   renderAt('/panels');
 

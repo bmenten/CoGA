@@ -4030,6 +4030,21 @@ export interface ProjectOut {
   metadata: Record<string, unknown>;
 }
 
+/**
+ * A project as its pickers, the breadcrumbs and a family page's reference read it: no
+ * members, metadata or families (``ProjectDashboardOut`` carries those).
+ */
+export interface ProjectSummaryOut {
+  id: string;
+  name: string;
+  species_name: string;
+  assembly_id: string;
+  assembly_name: string;
+  assembly_version: string;
+  assembly_validated: boolean;
+  read_only: boolean;
+}
+
 export interface ProjectUpdate {
   name?: string | null;
   description?: string | null;

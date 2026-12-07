@@ -623,7 +623,7 @@ describe('FamilyStructuralVariantsPage', () => {
             .then(() => workingGet!(url) as Promise<{ data: Record<string, unknown> }>)
             .then(({ data }) => ({ data: { ...data, projects: ['p1'] } }));
         }
-        if (url === '/projects') return reference.answered.then(() => ({ data: [offScopeProject('p1')] }));
+        if (url === '/projects/summaries') return reference.answered.then(() => ({ data: [offScopeProject('p1')] }));
         return workingGet!(url);
       });
       renderPage();
@@ -654,7 +654,7 @@ describe('FamilyStructuralVariantsPage', () => {
             data: { ...data, projects: ['p1', 'p2'] },
           }));
         }
-        if (url === '/projects') {
+        if (url === '/projects/summaries') {
           return Promise.resolve({
             data: [
               offScopeProject('p1'),

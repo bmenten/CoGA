@@ -58,7 +58,7 @@ const FOLLOW_UP = {
 /** Serves the project catalogue and the tags, with any project context. */
 const serve = (projects: unknown[] = [PROJECTS[0]], tags: unknown[] = [REVIEW, FOLLOW_UP]) => {
   (api.get as unknown as Mock).mockImplementation((url: string) => {
-    if (url === '/projects') return Promise.resolve({ data: projects });
+    if (url === '/projects/summaries') return Promise.resolve({ data: projects });
     if (url === '/admin/variant-tags') return Promise.resolve({ data: tags });
     return Promise.resolve({ data: [] });
   });
@@ -214,7 +214,7 @@ describe('AdminVariantTagsPage', () => {
 
   it('says the project catalogue could not be loaded', async () => {
     (api.get as unknown as Mock).mockImplementation((url: string) =>
-      url === '/projects'
+      url === '/projects/summaries'
         ? Promise.reject({ response: { status: 500, data: { detail: 'Projects unavailable' } } })
         : Promise.resolve({ data: [] }),
     );

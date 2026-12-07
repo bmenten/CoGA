@@ -65,7 +65,7 @@ const referenceMock = vi.hoisted(() => ({ value: undefined as unknown }));
 
 vi.mock('../../../lib/reference', () => ({
   // The family header lists the family's projects by name.
-  useProjectCatalog: () => ({ data: [] }),
+  useProjectSummaries: () => ({ data: [] }),
   useFamilyReference: () => referenceMock.value,
   formatResolvedReferenceLabel: ({ assemblyName }: { assemblyName?: string }) =>
     assemblyName || 'Not linked',

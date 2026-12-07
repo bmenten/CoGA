@@ -60,5 +60,21 @@ class ProjectDashboardOut(ProjectOut):
     samples: List[str] = Field(default_factory=list)
 
 
+class ProjectSummaryOut(BaseModel):
+    """A project as its pickers, the breadcrumbs and a family page's reference read it: no
+    members, metadata or families (``ProjectDashboardOut`` carries those)."""
+
+    id: ApiId
+    name: str
+    species_name: str
+    assembly_id: ApiId
+    assembly_name: str
+    assembly_version: str
+    # Inside the validated scope (VALIDATED_ASSEMBLIES), as on ProjectDashboardOut.
+    assembly_validated: bool
+    # The caller's own access, as on ProjectOut.
+    read_only: bool
+
+
 class ProjectsUpdate(BaseModel):
     project_ids: List[str] = Field(default_factory=list)

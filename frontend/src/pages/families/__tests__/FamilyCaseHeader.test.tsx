@@ -25,7 +25,7 @@ const answer = (url: string) => {
   if (url === '/families/F1') return { data: family };
   if (url === '/family-statuses') return { data: [{ key: 'in_review', label: 'In review' }] };
   if (url === '/families/F1/assignable-users') return { data: [] };
-  if (url === '/projects') return { data: [{ id: 'p1', name: 'Rare disease' }] };
+  if (url === '/projects/summaries') return { data: [{ id: 'p1', name: 'Rare disease' }] };
   if (url.startsWith('/families/F1/small-variants?')) return { data: { total: 12 } };
   if (url.startsWith('/families/F1/structural-variants?')) return { data: { total: 0 } };
   if (url.startsWith('/families/F1/repeat-expansions?')) return { data: { loci_count: 3 } };

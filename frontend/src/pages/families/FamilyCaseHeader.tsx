@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import type { FamilyAssemblyScope } from '../../components/FamilyPageBanners';
-import { useProjectCatalog } from '../../lib/reference';
+import { useProjectSummaries } from '../../lib/reference';
 import FamilyPageHeader, { type FamilyPageHeaderFamily } from './FamilyPageHeader';
 import FamilyCaseControls, { FamilyCaseActions, type FamilyCaseActionKey } from './FamilyCaseControls';
 import FamilyModuleNav, { type FamilyModuleKey } from './FamilyModuleNav';
@@ -64,11 +64,11 @@ const FamilyCaseHeader: React.FC<{
     projectId,
     ready: Boolean(family) && (!family?.projects?.length || Boolean(projectId)),
   });
-  const { data: catalog = [] } = useProjectCatalog();
+  const { data: projectSummaries = [] } = useProjectSummaries(Boolean(family?.projects?.length));
   const projectNames = useMemo(() => {
-    const names = new Map(catalog.map((project) => [project.id, project.name]));
+    const names = new Map(projectSummaries.map((project) => [project.id, project.name]));
     return (family?.projects ?? []).map((id) => ({ id, name: names.get(id) ?? id }));
-  }, [catalog, family?.projects]);
+  }, [projectSummaries, family?.projects]);
   const isMonogenicNipt = holdsMonogenicNipt(family?.metadata);
 
   return (

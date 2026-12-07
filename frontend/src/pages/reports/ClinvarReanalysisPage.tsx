@@ -6,7 +6,7 @@ import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import type { ClinvarCogaOut, ClinvarReanalysisOut } from '../../lib/apiSchema.generated';
 import { clinvarReleaseLabel, clinvarValueText } from '../../lib/clinvar';
-import { useProjectCatalog } from '../../lib/reference';
+import { useProjectSummaries } from '../../lib/reference';
 import { routePath } from '../../lib/routePath';
 import QueryFailure from '../../components/QueryFailure';
 import { formatUtcMinute } from '../../lib/format';
@@ -31,7 +31,7 @@ const describeValues = (values: ClinvarCogaOut[]): string =>
  */
 const ClinvarReanalysisPage: React.FC = () => {
   const [search, setSearch] = useSearchParams();
-  const projects = useProjectCatalog();
+  const projects = useProjectSummaries();
   const choices = projects.data ?? [];
   const projectId = search.get('project') ?? (choices.length === 1 ? choices[0].id : '');
 

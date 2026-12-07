@@ -6,7 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.postgres import get_postgres_session
 from ..core.sql import require_uuid
 from ..dependencies import get_current_admin_user, get_current_user
-from ..schemas import ClinvarReanalysisOut, ProjectCreate, ProjectDashboardOut, ProjectOut, ProjectUpdate
+from ..schemas import (
+    ClinvarReanalysisOut,
+    ProjectCreate,
+    ProjectDashboardOut,
+    ProjectOut,
+    ProjectSummaryOut,
+    ProjectUpdate,
+)
 from ..services.metadata_service import (
     create_project_record,
     delete_project_record,
@@ -15,6 +22,7 @@ from ..services.metadata_service import (
 )
 from ..services.access_control import CurrentUser
 from ..services.clinvar_reanalysis import clinvar_reanalysis_list
+from ..services.project_summaries import list_project_summaries
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -82,6 +90,16 @@ async def list_projects(
     user: CurrentUser = Depends(get_current_user),
 ) -> List[ProjectDashboardOut]:
     return await list_project_dashboards(session, user)
+
+
+@router.get("/summaries", response_model=List[ProjectSummaryOut])
+async def list_project_summaries_route(
+    session: AsyncSession = Depends(get_postgres_session),
+    user: CurrentUser = Depends(get_current_user),
+) -> List[ProjectSummaryOut]:
+    """The caller's projects without their families, for pickers and a family page's
+    reference; ``GET /projects`` is the dashboard's catalogue with every family."""
+    return await list_project_summaries(session, user)
 
 
 @router.get("/{project_id}/clinvar-reanalysis", response_model=ClinvarReanalysisOut)

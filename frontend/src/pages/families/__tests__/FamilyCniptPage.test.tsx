@@ -15,7 +15,7 @@ const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 vi.mock('../../../lib/reference', () => ({
-  useProjectCatalog: () => ({ data: [] }),
+  useProjectSummaries: () => ({ data: [] }),
   useFamilyReference: () => ({ assemblyName: 'GRCh38', projectId: undefined, isLoading: false }),
   formatResolvedReferenceLabel: () => 'GRCh38',
 }));

@@ -5,7 +5,7 @@ import Pedigree from '../../components/visualizations/Pedigree';
 import api from '../../lib/api';
 import { isAdmin } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
-import { useProjectCatalog } from '../../lib/reference';
+import { useProjectSummaries } from '../../lib/reference';
 import type { PedRow } from '../../lib/pedigree';
 import { MONOGENIC_NIPT_ANALYSIS_TYPE } from '../families/niptClassification';
 import type { PedUploadResult } from '../../lib/apiSchema.generated';
@@ -272,7 +272,7 @@ const FamilyIntakePanel: React.FC = () => {
     data: projectCatalog,
     isLoading: projectsLoading,
     error: projectsError,
-  } = useProjectCatalog();
+  } = useProjectSummaries();
   // A family is added to a project by an analyst of it or an admin: the projects where the
   // user is a reader are not offered.
   const projectOptions = useMemo(

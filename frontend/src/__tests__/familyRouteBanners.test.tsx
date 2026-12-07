@@ -15,6 +15,10 @@
 // The warnings come from the family record, so no page shows the family's data without it.
 // Before the record is in, a page shows a page state alone; when it could not be loaded, the
 // page says the family could not be loaded, offers a retry, and shows nothing else.
+//
+// A family page, its breadcrumbs included, names its project and assembly from the light
+// project list (`GET /projects/summaries`), never from the dashboard's catalogue, which holds
+// every family (`GET /projects`).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -23,6 +27,7 @@ import type { ComponentType } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import Breadcrumbs from '../components/Breadcrumbs';
 import { createTestQueryClient } from '../test/createTestQueryClient';
 import {
   INCOMPLETE_IMPORT_METADATA,
@@ -212,7 +217,7 @@ let projectsAnswer: 'answered' | Promise<void> = 'answered';
 const serve = ({ family = {}, api = {} }: PageData) => {
   const record = { ...FAMILY, ...family };
   const table: Record<string, unknown> = {
-    '/projects': [offScopeProject('p1')],
+    '/projects/summaries': [offScopeProject('p1')],
     ...api,
   };
   apiMock.get.mockImplementation((url: string) => {
@@ -222,7 +227,7 @@ const serve = ({ family = {}, api = {} }: PageData) => {
       if (familyAnswer instanceof Promise) return familyAnswer.then(() => ({ data: record }));
       return Promise.resolve({ data: record });
     }
-    if (key === '/projects' && projectsAnswer instanceof Promise) {
+    if (key === '/projects/summaries' && projectsAnswer instanceof Promise) {
       return projectsAnswer.then(() => ({ data: table[key] }));
     }
     return key in table ? Promise.resolve({ data: table[key] }) : serverError();
@@ -231,12 +236,14 @@ const serve = ({ family = {}, api = {} }: PageData) => {
 
 type FamilyRoute = (typeof FAMILY_ROUTES)[number];
 
-const renderRoute = async ({ routePath, page, props }: FamilyRoute) => {
+/** Renders the route's page, and the breadcrumbs above it where `withBreadcrumbs` says so. */
+const renderRoute = async ({ routePath, page, props }: FamilyRoute, withBreadcrumbs = false) => {
   serve(PAGE_DATA[routePath] ?? {});
   const Page = (await pageModule(page)).default;
   return render(
     <QueryClientProvider client={createTestQueryClient()}>
       <MemoryRouter initialEntries={[urlOf(routePath)]}>
+        {withBreadcrumbs ? <Breadcrumbs /> : null}
         <Routes>
           <Route path={routePath} element={<Page {...props} />} />
         </Routes>
@@ -278,6 +285,21 @@ describe('the family routes', () => {
       await findImportIncompleteBanner();
       await findAssemblyScopeBanner();
       await findPackageSourceChangedBanner();
+    },
+  );
+
+  it.each(FAMILY_ROUTES)(
+    '$routePath ($page) reads its project from the project list, never the catalogue with every family',
+    async (route) => {
+      await renderRoute(route, true);
+
+      // The project's name in the breadcrumbs and the case header, and its assembly.
+      await findAssemblyScopeBanner();
+      await screen.findByRole('link', { name: 'Research project' });
+      await settle(apiMock.get);
+      const asked = apiMock.get.mock.calls.map(([url]) => String(url).split('?')[0]);
+      expect(asked).toContain('/projects/summaries');
+      expect(asked).not.toContain('/projects');
     },
   );
 
