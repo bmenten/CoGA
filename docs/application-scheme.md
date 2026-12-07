@@ -275,6 +275,37 @@ done:
   gene panel on the SV page keeps every SV it matches, not only those among the
   first 50,000.
 
+### Postgres connections
+
+A request's Postgres session is opened by its first dependency that reads Postgres (the
+sign-in check) and closed when the request ends (`get_postgres_session`, `core/postgres.py`).
+Each API process has one connection pool (`POSTGRES_POOL_SIZE` plus `POSTGRES_MAX_OVERFLOW`
+connections, 15 by default); a request that finds none free waits up to
+`POSTGRES_POOL_TIMEOUT` seconds and then fails.
+
+- **A reading request** (GET, HEAD, OPTIONS) gets a `ReadingRequestSession`. Whenever the
+  request waits on something other than its next statement, such as a ClickHouse read, the
+  session commits a transaction that holds nothing, which gives the connection back to the pool;
+  the next statement takes one again. Statements in a row keep their connection. So the request
+  holds a connection while Postgres answers it, not while it waits on ClickHouse. The rule, and
+  why the commit changes nothing the request reads, is in
+  [database.md](database.md#a-reading-request-gives-its-connection-back-while-it-waits).
+- **A request that changes something** (POST, PUT, PATCH, DELETE) gets a plain session: its
+  transaction runs from its first statement to its commit, as the route makes it, with its
+  locks (the family's write lock, the sign-out's chain locks, the import lock).
+
+So the pool bounds the number of reading requests that run Postgres statements at the same
+moment, not the number of searches waiting on ClickHouse. The pool still bounds the writes, and
+a reading request that runs a statement while the pool is full waits for a connection. A reading
+request pays one more statement (the check) for each wait, and a commit in place of the
+rollback that ends it; measured on the e2e stack, the family page, a family's small-variant
+page and the family list each run one statement more, with the same number of transactions,
+in the same time within the run-to-run spread.
+
+`test_e2e_postgres_connection_released.py` fires six family searches at once at a pool of two
+connections, with every ClickHouse read held until all six wait on ClickHouse: all six wait at
+once, with no connection checked out, and answer.
+
 ### Monogenic NIPT analysis
 
 Every NIPT view reads the family's analysis of its whole callset, and a plasma's per-sample

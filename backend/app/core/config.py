@@ -17,6 +17,11 @@ from sqlalchemy.engine import URL
 # derivation in request_logging) can strip it without re-hardcoding the path.
 API_PATH_PREFIX = "/api"
 
+# The HTTP methods that only read; a request with any other method changes something. The
+# access checks (services/access_control.py) and the Postgres session a request is given
+# (core/postgres.py) both go by it.
+READING_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
 # The repository's VERSION file, the single source of truth for the version (TF-18 §2): the
 # directory above `backend/` in a checkout, and `/VERSION` in the image, which copies it there
 # so the dev stack's bind mount of `backend/` over `/app` cannot hide it.

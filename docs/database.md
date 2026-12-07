@@ -1757,6 +1757,42 @@ writes the mark before its own transaction locks that row (its record of what it
 the mark's write would wait for that lock. A deletion of the family's data writes its mark the
 same way, under its locks and before its transaction updates or deletes the family row.
 
+### A reading request gives its connection back while it waits
+
+A request's Postgres session is opened by its sign-in check and closed when the request ends
+(`get_postgres_session`, `core/postgres.py`). A request that only reads (GET, HEAD, OPTIONS)
+gets a `ReadingRequestSession`, which **commits on its own**: whenever the request waits on
+something other than its next statement (a ClickHouse read, mostly), it commits the request's
+transaction if the transaction holds nothing, and the connection goes back to the pool. The next
+statement begins a new transaction on a connection from the pool.
+
+- **When.** After each statement the session schedules the release as a task. The task runs only
+  when the request yields to the event loop; the request's next use of the session (a statement,
+  a commit, a rollback, the close) cancels it if it has not started and waits for it if it has.
+  Statements in a row keep their connection and run no check.
+- **Holds nothing** is asked of the server, in one statement: no transaction ID (the transaction
+  wrote nothing and locked no row), no advisory lock (`pg_locks`), no open cursor
+  (`pg_cursors`, apart from the statement's own unnamed portal), and READ COMMITTED. Only a
+  transaction the session began on its own (not one begun with `begin()`, and none with a
+  savepoint open) is committed.
+- **Fails closed.** An answer other than true keeps the connection and the transaction. An error
+  of the check is raised by the request's next use of the session, and nothing is committed.
+- **What it changes.** Nothing the request reads: at READ COMMITTED each statement reads a
+  snapshot of its own, whether or not a commit came between, and the transaction held no lock
+  and no write. A statement's rows are read in full before it returns, and the app loads no ORM
+  objects, so nothing is read lazily after the commit.
+- **What keeps its transaction.** A transaction that wrote or took a lock keeps its connection
+  until its writer commits it, as in any session: in a reading request, the panel-use record on
+  the clinical audit trail, the SV gene index and the ranking cache (each under an advisory
+  lock), and the account a first Microsoft sign-in makes. A request that changes something
+  (POST, PUT, PATCH, DELETE) gets a plain session, which never commits on its own: the family's
+  write lock, the import lock, a sign-out's chain locks and every write keep their transaction
+  as the route makes it.
+
+`test_reading_session_release_integration.py` checks the rule against the server, and
+`test_e2e_postgres_connection_released.py` shows more searches waiting on ClickHouse at once than
+the pool has connections, none of them holding one.
+
 ### Deletes are synchronous
 
 The `entries` tables are `CollapsingMergeTree(sign)`, but CoGA never uses the collapse: no

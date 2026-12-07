@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -14,11 +16,13 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import SessionTransactionOrigin
 
-from .config import settings
+from .config import READING_METHODS, settings
 
 _engine: AsyncEngine | None = None
 _sessionmaker: async_sessionmaker[AsyncSession] | None = None
+_reading_sessionmaker: async_sessionmaker[AsyncSession] | None = None
 # Cloud SQL connector instance (created lazily inside the async creator, bound to the
 # running loop). None unless POSTGRES_USE_CLOUD_SQL_CONNECTOR is set.
 _connector = None
@@ -54,8 +58,95 @@ def _pool_options() -> dict[str, int | bool]:
     }
 
 
+# Whether a session's transaction holds nothing that its commit would give up: it has written
+# nothing and locked no row (no transaction ID), holds no advisory lock, has no cursor open
+# (the unnamed portal is this statement's own), and reads at READ COMMITTED, where every
+# statement reads its own snapshot anyway.
+_HOLDS_NOTHING_SQL = text(
+    """
+    SELECT pg_current_xact_id_if_assigned() IS NULL
+       AND current_setting('transaction_isolation') = 'read committed'
+       AND NOT EXISTS (
+           SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'advisory'
+       )
+       AND NOT EXISTS (SELECT 1 FROM pg_cursors WHERE name <> '')
+    """
+)
+
+
+class ReadingRequestSession(AsyncSession):
+    """The session of a request that only reads (``READING_METHODS``): whenever the request
+    waits on something other than its next statement, such as a ClickHouse read, the session
+    commits a transaction that holds nothing, which gives the connection back to the pool.
+
+    After each statement it schedules that release as a task of its own. The task runs only
+    when the request yields to the event loop; the request's next use of the session cancels
+    it if it has not started (statements in a row keep their connection and pay nothing) and
+    waits for it if it has. So a reading request holds a connection while Postgres answers
+    it, not while it waits on ClickHouse, and one API process serves more concurrent searches
+    than its pool has connections.
+
+    The commit changes nothing the request reads: the server says the transaction wrote
+    nothing and holds no lock (``_HOLDS_NOTHING_SQL``), and at READ COMMITTED the next
+    statement reads a snapshot of its own whether or not a commit came between. Anything else,
+    an answer other than true or an error, keeps the connection: a transaction that wrote,
+    took a lock or opened a cursor (the panel-use record, the SV gene index, the ranking cache)
+    keeps it until its writer commits, as in any other session; so does a transaction begun
+    explicitly or nested. An error of the check is raised by the request's next use of the
+    session. The rows a statement returned are read in full before it returns, and the app
+    loads no ORM objects, so nothing is read lazily after a commit.
+
+    Every entry point the app reads and writes through (``execute``, and ``scalars`` through
+    it, ``commit``, ``rollback``, ``close``) settles the pending release first, so the release
+    never meets another use of the session.
+    """
+
+    _release: asyncio.Task[None] | None = None
+
+    async def execute(self, *args: Any, **kwargs: Any) -> Any:
+        await self._settle_release()
+        result = await super().execute(*args, **kwargs)
+        self._release = asyncio.create_task(self._release_if_holding_nothing())
+        return result
+
+    async def commit(self) -> None:
+        await self._settle_release()
+        await super().commit()
+
+    async def rollback(self) -> None:
+        await self._settle_release()
+        await super().rollback()
+
+    async def close(self) -> None:
+        try:
+            await self._settle_release()
+        finally:
+            await super().close()
+
+    async def _settle_release(self) -> None:
+        release, self._release = self._release, None
+        if release is None:
+            return
+        coroutine = release.get_coro()
+        if coroutine is not None and inspect.getcoroutinestate(coroutine) == inspect.CORO_CREATED:
+            release.cancel()
+        else:
+            await release
+
+    async def _release_if_holding_nothing(self) -> None:
+        transaction = self.sync_session.get_transaction()
+        if (
+            transaction is None
+            or transaction.origin is not SessionTransactionOrigin.AUTOBEGIN
+            or self.in_nested_transaction()
+        ):
+            return
+        if (await super().execute(_HOLDS_NOTHING_SQL)).scalar_one() is True:
+            await super().commit()
+
+
 def get_postgres_engine() -> AsyncEngine:
-    global _engine, _sessionmaker
+    global _engine, _sessionmaker, _reading_sessionmaker
     if _engine is None:
         if settings.postgres_use_cloud_sql_connector:
             # The connector supplies the asyncpg connection (and the TLS identity),
@@ -74,6 +165,9 @@ def get_postgres_engine() -> AsyncEngine:
                 **_pool_options(),
             )
         _sessionmaker = async_sessionmaker(_engine, expire_on_commit=False)
+        _reading_sessionmaker = async_sessionmaker(
+            _engine, class_=ReadingRequestSession, expire_on_commit=False
+        )
     return _engine
 
 
@@ -83,8 +177,15 @@ def get_postgres_sessionmaker() -> async_sessionmaker[AsyncSession]:
     return _sessionmaker
 
 
-async def get_postgres_session() -> AsyncIterator[AsyncSession]:
-    session_factory = get_postgres_sessionmaker()
+async def get_postgres_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """The request's session, opened by its first dependency that reads Postgres (the sign-in
+    check) and closed when the request ends. A reading request gets a
+    ``ReadingRequestSession``; any other keeps its connection from its first statement to the
+    end of each transaction, so a write's transaction and its locks are as the route makes
+    them."""
+    get_postgres_engine()
+    session_factory = _reading_sessionmaker if request.method in READING_METHODS else _sessionmaker
+    assert session_factory is not None
     async with session_factory() as session:
         yield session
 
@@ -186,11 +287,12 @@ async def verify_postgres_schema_revision() -> str:
 
 
 async def close_postgres_engine() -> None:
-    global _engine, _sessionmaker, _connector
+    global _engine, _sessionmaker, _reading_sessionmaker, _connector
     if _engine is not None:
         await _engine.dispose()
     if _connector is not None:
         await _connector.close_async()
     _engine = None
     _sessionmaker = None
+    _reading_sessionmaker = None
     _connector = None

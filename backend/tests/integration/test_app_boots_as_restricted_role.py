@@ -14,7 +14,9 @@ the exact deployed shape of the DSN flip (docs/db-runtime-role-runbook.md):
 
 It then asserts, on a **real ``coga_app`` login connection** (stronger than the ``SET ROLE``
 check in ``test_app_role_privileges``), that the runtime role may append an audit row but may
-not update it — i.e. the append-only revoke is enforced against the actual app credential.
+not update it — i.e. the append-only revoke is enforced against the actual app credential —
+and that it may run the check a reading request's session makes before it gives its connection
+back (core/postgres.py).
 
 The same start refuses a database its migration has not reached: with the ledger one
 revision back, the real lifespan, logged in as ``coga_app``, stops at the schema-revision check.
@@ -41,6 +43,7 @@ _APP_ROLE_PASSWORD = "coga-app-smoke-not-a-real-secret"
 def test_app_boots_and_serves_as_restricted_coga_app_role(monkeypatch) -> None:
     from backend.app.core.config import settings
     from backend.app.core.postgres import (
+        _HOLDS_NOTHING_SQL,
         close_postgres_engine,
         get_postgres_sessionmaker,
     )
@@ -94,6 +97,11 @@ def test_app_boots_and_serves_as_restricted_coga_app_role(monkeypatch) -> None:
                     await s.execute(text("UPDATE clinical_audit_events SET summary = summary"))
                     await s.commit()
             assert "permission denied" in str(exc_info.value).lower(), str(exc_info.value)
+            # A reading request's session asks the server whether its transaction holds
+            # nothing (core/postgres.py) on this login: the catalogue views it reads are
+            # open to the runtime role.
+            async with sm() as s:
+                assert (await s.execute(_HOLDS_NOTHING_SQL)).scalar_one() is True
         finally:
             await close_postgres_engine()
 
