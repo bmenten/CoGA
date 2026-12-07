@@ -156,7 +156,7 @@ def place_svs_in_genes(
 def kept_by_record_filter(records: Iterable[StructuralVariantRecord], **filters: Any) -> list[str]:
     """The ids of ``records`` the SV record filter keeps for ``filters``, in order."""
     query = StructuralVariantQueryFilters(page=1, page_size=100, **filters)
-    return [record.variant_id for record in records if _structural_record_matches(record, query, [], [], pedigree=FamilyPedigree())]
+    return [record.variant_id for record in records if _structural_record_matches(record, query, [], pedigree=FamilyPedigree())]
 
 
 def proband_family() -> FamilyMetadataContext:

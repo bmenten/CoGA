@@ -241,7 +241,7 @@ def test_the_sv_panel_join_keeps_what_each_region_or_gene_keeps() -> None:
 
     def kept_by(rule: PanelFilterConstraints) -> set[int]:
         match = _StructuralPanelMatch(rule)
-        return {key for key, record in records.items() if _structural_record_matches(record, no_locus, [], [], pedigree=FamilyPedigree(), panel=match)}
+        return {key for key, record in records.items() if _structural_record_matches(record, no_locus, [], pedigree=FamilyPedigree(), panel=match)}
 
     for name, answers in kept.items():
         assert answers["joined"] == answers["each region"], name

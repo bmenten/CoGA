@@ -491,7 +491,7 @@ above). "Computed N min ago" is when that broader ranking was computed.
   `_prioritized_items_page`
 - Resolving a panel and keeping its resolution: the same module (`_fetch_panel_constraints`,
   `_read_panel_constraints`, `_panel_resolution_token`, `_PANEL_RESOLUTION_TOKEN_SQL`,
-  `_panel_members`, `_fetch_gene_regions_for_terms`)
+  `_panel_members`, `_fetch_gene_loci_for_terms`)
 - The panel filter: `backend/app/services/clickhouse_variant_queries.py`
   (`_small_panel_filter_condition`); its regions, merged where they share a base
   (`_small_region_bounds`), joined to the family's rows (`_small_family_region_condition`), see

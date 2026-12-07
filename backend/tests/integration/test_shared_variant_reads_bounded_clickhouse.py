@@ -395,7 +395,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
     )
     from backend.app.services.clickhouse_small_variants import get_small_variant_family_record
     from backend.app.services.clickhouse_variant_ids import _small_table_name, _structural_table_name
-    from backend.app.services.clickhouse_variant_records import Region
+    from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         fetch_family_structural_variant_rows,
@@ -460,12 +460,13 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         )
         assert absent is None
 
-        # The family's SV page, the page within a region (its details read for the page's
-        # scope without the region), and an SV's classification evidence.
-        in_region = [Region(chr="7", start=2_100_000, end=2_100_200)]
+        # The family's SV page, the page of a gene filter whose gene's locus is a region (its
+        # details read for the page's scope without the region), and an SV's classification
+        # evidence.
+        in_region = PanelFilterConstraints(regions=(Region(chr="7", start=2_100_000, end=2_100_200),))
         page = await measured(label("sv-page"), _fetch_structural_variant_rows(context, sv_page))
         region_page = await measured(
-            label("sv-region-page"), _fetch_structural_variant_rows(context, sv_page, include_regions=in_region)
+            label("sv-region-page"), _fetch_structural_variant_rows(context, sv_page, gene=in_region)
         )
         evidence = await measured(label("sv-evidence"), fetch_structural_variant_records(context, _SV_TWO_CALLERS))
         with (
@@ -475,7 +476,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             page_reference = await measured(label("sv-page-whole"), _fetch_structural_variant_rows(context, sv_page))
             region_page_reference = await measured(
                 label("sv-region-page-whole"),
-                _fetch_structural_variant_rows(context, sv_page, include_regions=in_region),
+                _fetch_structural_variant_rows(context, sv_page, gene=in_region),
             )
             evidence_reference = await measured(
                 label("sv-evidence-whole"), fetch_structural_variant_records(context, _SV_TWO_CALLERS)

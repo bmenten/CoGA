@@ -541,13 +541,6 @@ def _variant_overlaps_regions(chr_value: str, start: int, end: int, regions: Seq
     )
 
 
-def _variant_hits_gene_symbols(gene_symbols: Sequence[str], query: str | None) -> bool:
-    terms = {_casefold(term) for term in _split_gene_terms(query)}
-    if not terms:
-        return True
-    return bool({_casefold(symbol) for symbol in gene_symbols}.intersection(terms))
-
-
 def _gene_term_set(terms: Iterable[Any]) -> frozenset[str]:
     """Gene names as the SV record filter compares them: casefolded, the blank ones left out."""
     return frozenset(_casefold(term) for term in terms if str(term).strip())
@@ -608,8 +601,9 @@ class _RegionLookup:
 
 
 class _StructuralPanelMatch:
-    """A gene panel as the structural-variant record filter applies it
-    (``_structural_record_matches``), prepared once per search: an SV whose annotation names
+    """A gene panel, or the gene filter's genes (``_fetch_structural_gene_filter``), as the
+    structural-variant record filter applies it (``_structural_record_matches``), prepared
+    once per search: an SV whose annotation names
     one of the panel's genes (its entry's gene symbols, in any capitals), or that overlaps
     one of its regions by the SV region rule (``_structural_region_filter_condition``), is
     kept; a panel with neither keeps no SV. The SQL applies the same rule to the same
@@ -1041,14 +1035,15 @@ def _structural_record_matches_annotations(
 def _structural_record_matches(
     record: StructuralVariantRecord,
     filters: StructuralVariantQueryFilters,
-    include_regions: Sequence[Region],
     selected_samples: Sequence[str],
     *,
     pedigree: FamilyPedigree,
+    gene: _StructuralPanelMatch | None = None,
     panel: _StructuralPanelMatch | None = None,
 ) -> bool:
-    """Whether the search's ``filters``, its regions (a gene filter's loci) and its gene
-    panel (``panel``, prepared once per search) keep ``record``. The inheritance filter
+    """Whether the search's ``filters``, its gene filter (``gene``) and its gene panel
+    (``panel``), each prepared once per search and each kept by the panel rule, keep
+    ``record``. The inheritance filter
     reads the SV's inheritance through the family's ``pedigree``
     (``structural_inheritance_by_child``)."""
     # As the SQL reads the filter (its aliases), so chrM is chrM by any of its names: MT and M
@@ -1086,11 +1081,9 @@ def _structural_record_matches(
         return False
     if filters.remote_start is not None and (record.remote_start is None or record.remote_start < filters.remote_start):
         return False
-    if include_regions and not _variant_overlaps_regions(record.chr, record.start, record.end, include_regions):
+    if gene is not None and not gene.keeps(record):
         return False
     if panel is not None and not panel.keeps(record):
-        return False
-    if filters.gene and not _variant_hits_gene_symbols(record.gene_symbols, filters.gene):
         return False
     if selected_samples:
         selected = set(selected_samples)
@@ -3544,9 +3537,10 @@ def _structural_region_filter_condition(
     start at or before the region's end and its end at or after the region's start. None
     without a region.
 
-    This is the overlap rule of every structural-variant region filter. A gene filter's loci
-    are tested this way; a gene panel's regions, which can be thousands (the Mendeliome's),
-    are found by a join that keeps the same rows (``_structural_family_region_condition``).
+    This is the overlap rule of every structural-variant region filter. It tests the regions
+    of a search without an assembly; with one, a gene filter's loci and a gene panel's
+    regions, which can be thousands (the Mendeliome's), are found by a join that keeps the
+    same rows (``_structural_family_region_condition``).
     The small-variant equivalent works off ``e.pos``/``e.ref``; an SV carries an explicit
     span, so the overlap is between ``e.start``/``e.end`` and the region. An SV's breakend
     mate (its remote locus) is not read.
@@ -3683,19 +3677,21 @@ def _structural_panel_filter_condition(
     filters: StructuralVariantQueryFilters,
     panel: PanelFilterConstraints,
     *,
+    prefix: str,
     params: dict[str, Any],
 ) -> str:
     """An SV that overlaps one of the panel's regions (``_structural_family_region_condition``)
     or whose annotation names one of its genes (the entry row's gene symbols, in any
     capitals): the rule of ``_StructuralPanelMatch``, whatever the panel's size, in SQL and so
-    before the candidate cap. A panel with neither keeps no SV."""
+    before the candidate cap. A panel with neither keeps no SV. The gene filter is applied
+    by the same rule, with its own ``prefix``."""
     conditions: list[str] = []
     in_regions = _structural_family_region_condition(
-        context, filters, panel.regions, prefix="sv_panel_region", params=params
+        context, filters, panel.regions, prefix=f"{prefix}_region", params=params
     )
     if in_regions:
         conditions.append(in_regions)
-    gene_condition = _small_gene_filter_condition(panel.genes, prefix="sv_panel_gene", params=params)
+    gene_condition = _small_gene_filter_condition(panel.genes, prefix=f"{prefix}_gene", params=params)
     if gene_condition:
         conditions.append(gene_condition)
     return f"({' OR '.join(conditions)})" if conditions else "0"
@@ -3704,20 +3700,20 @@ def _structural_panel_filter_condition(
 def _structural_variant_where_clauses(
     context: FamilyMetadataContext,
     filters: StructuralVariantQueryFilters,
-    include_regions: Sequence[Region] = (),
+    gene: PanelFilterConstraints | None = None,
     include_variant_ids: Collection[str] | None = None,
     exclude_variant_ids: Collection[str] = (),
     panel: PanelFilterConstraints | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """The WHERE of the family's SV rows (alias ``e``): its scope
-    (``_structural_variant_scope_clauses``), then its regions, panel and in-house recurrence
-    (``_structural_variant_filter_clauses``)."""
+    (``_structural_variant_scope_clauses``), then its gene filter, panel and in-house
+    recurrence (``_structural_variant_filter_clauses``)."""
     where_clauses, params = _structural_variant_scope_clauses(
         context, filters, include_variant_ids=include_variant_ids, exclude_variant_ids=exclude_variant_ids
     )
     where_clauses.extend(
         _structural_variant_filter_clauses(
-            context, filters, include_regions, panel, scope_clauses=where_clauses, params=params
+            context, filters, gene, panel, scope_clauses=where_clauses, params=params
         )
     )
     return where_clauses, params
@@ -3726,27 +3722,24 @@ def _structural_variant_where_clauses(
 def _structural_variant_filter_clauses(
     context: FamilyMetadataContext,
     filters: StructuralVariantQueryFilters,
-    include_regions: Sequence[Region],
+    gene: PanelFilterConstraints | None,
     panel: PanelFilterConstraints | None,
     *,
     scope_clauses: Sequence[str],
     params: dict[str, Any],
 ) -> list[str]:
-    """The clauses of a search's regions (a gene filter's loci), gene panel and in-house
-    recurrence (``max_other_families``, read over the rows of ``scope_clauses``), on the rows
+    """The clauses of a search's gene filter and gene panel, each by the panel rule
+    (``_structural_panel_filter_condition``), and of its in-house recurrence (``max_other_families``, read over the rows of ``scope_clauses``), on the rows
     of its scope (alias ``e``), binding their values in ``params``.
 
     These filters are applied in SQL. Pushing them into SQL is what makes a candidate cap
     safe: the cap then bounds the ranking of an already-narrowed set rather than deciding,
     before the filter runs, which rows the filter gets to see."""
-    where_clauses: list[str] = []
-    region_condition = _structural_region_filter_condition(
-        include_regions, prefix="sv_include_region", params=params
-    )
-    if region_condition:
-        where_clauses.append(region_condition)
-    if panel is not None:
-        where_clauses.append(_structural_panel_filter_condition(context, filters, panel, params=params))
+    where_clauses = [
+        _structural_panel_filter_condition(context, filters, constraints, prefix=prefix, params=params)
+        for prefix, constraints in (("sv_gene", gene), ("sv_panel", panel))
+        if constraints is not None
+    ]
     if filters.max_other_families is not None and context.assembly_name:
         where_clauses.append(
             recurrent_structural_variant_clause(

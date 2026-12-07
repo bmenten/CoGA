@@ -414,9 +414,8 @@ async def get_family_track_availability_for_user(
     # filter (type/source/length/remote/panel/sample) falls back to the exact
     # row-fetch + per-sample matching — those queries return far less data anyway.
     # Must cover EVERY filter _structural_record_matches applies Python-side. This endpoint
-    # never sets gene / annotation filters (they stay at dataclass defaults), but gene is
-    # guarded defensively so a future param can't silently bypass the aggregate; if SV
-    # annotation filters are ever threaded in, add them here too.
+    # sets no gene or annotation filter (they stay at dataclass defaults); if one is ever
+    # threaded in, resolve and apply it here as the SV search does.
     sv_needs_python = (
         bool(structural_filters.variant_type)
         or bool(structural_filters.source)
@@ -425,7 +424,6 @@ async def get_family_track_availability_for_user(
         or bool(structural_filters.remote_chr)
         or structural_filters.remote_start is not None
         or bool(structural_filters.sample_filters)
-        or bool(structural_filters.gene)
         or sv_panel is not None
     )
     sv_present: set[str] | None = None
@@ -497,7 +495,6 @@ async def get_family_track_availability_for_user(
                 _structural_record_matches(
                     record,
                     sample_structural_filters,
-                    [],
                     [sample_name],
                     pedigree=pedigree,
                     panel=sv_panel,

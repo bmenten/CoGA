@@ -333,22 +333,41 @@ async def _fetch_gene_regions(
     gene_query: str,
     assembly_id: str | None,
 ) -> list[Region]:
-    return await _fetch_gene_regions_for_terms(
-        session,
-        terms=_split_gene_terms(gene_query),
-        assembly_id=assembly_id,
+    loci = await _fetch_gene_loci_for_terms(session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id)
+    return [region for region, _symbol in loci]
+
+
+async def _fetch_structural_gene_filter(
+    session: AsyncSession,
+    *,
+    gene_query: str,
+    assembly_id: str | None,
+) -> PanelFilterConstraints:
+    """The SV gene filter as a panel of the genes its terms name: their symbols and their loci
+    in the assembly's gene reference (``_fetch_gene_loci_for_terms``). The SV search applies it
+    by the panel rule (``_StructuralPanelMatch``): an SV that overlaps one of the loci or whose
+    annotation names one of the symbols. A term is never compared with the annotation itself,
+    so an Ensembl gene ID or a transcript accession finds the SVs its gene's symbol finds;
+    a term the reference does not know finds no gene."""
+    loci = await _fetch_gene_loci_for_terms(
+        session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id
+    )
+    return PanelFilterConstraints(
+        genes=tuple(_unique_texts([symbol for _region, symbol in loci])),
+        regions=_dedupe_regions([region for region, _symbol in loci]),
     )
 
 
-async def _fetch_gene_regions_for_terms(
+async def _fetch_gene_loci_for_terms(
     session: AsyncSession,
     *,
     terms: Sequence[str],
     assembly_id: str | None,
     stand_in_symbols: Sequence[str] = (),
-) -> list[Region]:
-    """The loci of the genes the terms name: by symbol, by transcript accession, or, for a term
-    that is an Ensembl gene ID (``ensembl_gene_id``), by that ID.
+) -> list[tuple[Region, str | None]]:
+    """The loci of the genes the terms name, each with its gene's symbol: by symbol, by
+    transcript accession, or, for a term that is an Ensembl gene ID (``ensembl_gene_id``), by
+    that ID.
 
     ``stand_in_symbols`` are the symbols of a panel's Ensembl gene IDs. They are looked up only
     among the genes the reference gives no Ensembl ID, those of a RefSeq-derived reference
@@ -387,7 +406,7 @@ async def _fetch_gene_regions_for_terms(
     result = await session.execute(
         text(
             f"""
-            SELECT chr, start, "end"
+            SELECT chr, start, "end", hgnc_symbol
             FROM genes
             WHERE {' AND '.join(clauses)}
             """
@@ -395,7 +414,7 @@ async def _fetch_gene_regions_for_terms(
         params,
     )
     return [
-        Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"]))
+        (Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"])), row.get("hgnc_symbol"))
         for row in result.mappings().all()
     ]
 
@@ -594,7 +613,7 @@ async def _read_panel_constraints(
     # A gene the panel names by its Ensembl gene ID is matched by the ID and by its symbol in
     # the variants' annotations (an SV's annotation names its genes by symbol only), and its
     # loci are read by the ID; the symbol finds loci only in a reference that gives its genes
-    # no Ensembl ID (_fetch_gene_regions_for_terms).
+    # no Ensembl ID (_fetch_gene_loci_for_terms).
     id_symbols = [str(row["symbol"]) for row in gene_rows if row.get("symbol")]
     # Each gene once, in the order first read: the panel's genes, its Ensembl gene IDs'
     # symbols, then its regions' genes. A dict keeps that order and finds a gene in constant
@@ -611,14 +630,13 @@ async def _read_panel_constraints(
         )
     )
     if assembly_id and genes:
-        regions.extend(
-            await _fetch_gene_regions_for_terms(
-                session,
-                terms=list(named),
-                assembly_id=assembly_id,
-                stand_in_symbols=id_symbols,
-            )
+        loci = await _fetch_gene_loci_for_terms(
+            session,
+            terms=list(named),
+            assembly_id=assembly_id,
+            stand_in_symbols=id_symbols,
         )
+        regions.extend(region for region, _symbol in loci)
     if genes or regions:
         return PanelFilterConstraints(genes=tuple(genes), regions=_dedupe_regions(regions))
 
@@ -2430,7 +2448,7 @@ async def _fetch_structural_variant_rows(
     limit: int | None = None,
     offset: int = 0,
     track_mode: bool = False,
-    include_regions: Sequence[Region] = (),
+    gene: PanelFilterConstraints | None = None,
     call_sample_names: Sequence[str] = (),
     include_variant_ids: Collection[str] | None = None,
     exclude_variant_ids: Collection[str] = (),
@@ -2438,8 +2456,9 @@ async def _fetch_structural_variant_rows(
 ) -> list[StructuralVariantRecord]:
     """The family view of its SVs: the visible projects and samples, grouped per SV.
 
-    ``panel`` is a gene panel the read applies (``_structural_panel_filter_condition``):
-    the SVs whose annotation names one of its genes or that overlap one of its regions.
+    ``gene`` (the gene filter, ``_fetch_structural_gene_filter``) and ``panel`` (a gene
+    panel) are each applied by the panel rule (``_structural_panel_filter_condition``): the
+    SVs whose annotation names one of its genes or that overlap one of its regions.
 
     For display only. A write path that rewrites stored rows reads them with
     ``clickhouse_variant_storage.fetch_family_structural_variant_rows`` instead: this read
@@ -2464,7 +2483,7 @@ async def _fetch_structural_variant_rows(
     where_clauses = [
         *scope_clauses,
         *_structural_variant_filter_clauses(
-            context, filters, include_regions, panel, scope_clauses=scope_clauses, params=params
+            context, filters, gene, panel, scope_clauses=scope_clauses, params=params
         ),
     ]
     # The genome track never uses the (multi-KB-per-variant) annotation JSON, and its
@@ -4583,10 +4602,10 @@ async def _structural_candidates(
     track_mode: bool = False,
 ) -> _StructuralCandidates | None:
     """The family's SVs ``filters`` keeps, for the ranked and the unranked search alike; None
-    when none can: an empty gene panel, a gene without a locus, a review selection no review
-    meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
+    when none can: an empty gene panel, a gene filter the reference knows no gene of, a review
+    selection no review meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
 
-    The read is narrowed in SQL by the gene's and the panel's regions and by the review selection,
+    The read is narrowed in SQL by the gene filter, the panel and the review selection,
     and capped only after them: capping first would decide which rows a filter may see, so a
     gene-filtered search would return nothing whenever that gene's SV fell outside the first rows,
     which reads as "no such SV" rather than "only part of the callset was read". The report's
@@ -4596,13 +4615,13 @@ async def _structural_candidates(
     panel = await _structural_search_panel(session, filters, context)
     if panel is not None and not panel.genes and not panel.regions:
         return None
-    include_regions: list[Region] = []
-    if filters.gene:
-        include_regions = await _fetch_gene_regions(
-            session, gene_query=filters.gene, assembly_id=context.assembly_id
-        )
-        if not include_regions:
-            return None
+    gene = (
+        await _fetch_structural_gene_filter(session, gene_query=filters.gene, assembly_id=context.assembly_id)
+        if filters.gene
+        else None
+    )
+    if gene is not None and not gene.genes and not gene.regions:
+        return None
     review_variant_ids = await list_matching_structural_variant_review_ids(
         session,
         family_uuid=context.family_uuid,
@@ -4631,13 +4650,14 @@ async def _structural_candidates(
         filters,
         limit=_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP + 1,
         track_mode=track_mode,
-        include_regions=include_regions,
+        gene=gene,
         include_variant_ids=review_variant_ids if include_review_filter_active else None,
         exclude_variant_ids=excluded_review_variant_ids,
         # A track draws one sample: the cap should count that sample's SVs.
         call_sample_names=selected_samples if track_mode and filters.selected_samples else (),
         panel=panel,
     )
+    gene_match = _StructuralPanelMatch(gene) if gene is not None else None
     panel_match = _StructuralPanelMatch(panel) if panel is not None else None
     kept = [
         record
@@ -4645,7 +4665,7 @@ async def _structural_candidates(
         if record.variant_id not in excluded_review_variant_ids
         and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
         and _structural_record_matches(
-            record, filters, include_regions, selected_samples, pedigree=pedigree, panel=panel_match
+            record, filters, selected_samples, pedigree=pedigree, gene=gene_match, panel=panel_match
         )
     ]
     if filters.exonic_only:

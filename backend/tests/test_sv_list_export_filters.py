@@ -37,7 +37,11 @@ from backend.app.routers import families_structural_variants as sv_router
 from backend.app.schemas import VariantPage
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.clickhouse_family_variants import VariantExport
-from backend.app.services.clickhouse_variant_queries import _family_pedigree, _structural_record_matches
+from backend.app.services.clickhouse_variant_queries import (
+    _StructuralPanelMatch,
+    _family_pedigree,
+    _structural_record_matches,
+)
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -455,7 +459,7 @@ _REVIEWS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "sv-del-b": ("", (), "Seen in a relative."),
     "sv-dup-c": ("benign", ("artefact",), ""),
 }
-_GENE_REGIONS = {"GENEA": [Region("1", 9_000, 35_000)]}
+_GENES = {"GENEA": PanelFilterConstraints(genes=("GENEA",), regions=(Region("1", 9_000, 35_000),))}
 # How many other families carry each SV, which the in-house recurrence filter reads (none: 0).
 _OTHER_FAMILIES = {"sv-del-a": 4, "sv-dup-c": 2, "sv-bnd-e": 1}
 # Where each SV lies against the assembly's transcripts, which the exon filter reads (none: intergenic).
@@ -513,16 +517,17 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
         *,
         limit: int | None = None,
         offset: int = 0,
-        include_regions: Any = (),
+        gene: PanelFilterConstraints | None = None,
         **_kwargs: Any,
     ) -> list[StructuralVariantRecord]:
         # ClickHouse narrows by what its SQL reads: here by the search's own rule, and by the
         # other families that carry each SV.
         pedigree = _family_pedigree(context)
+        gene_match = _StructuralPanelMatch(gene) if gene is not None else None
         rows = [
             record
             for record in _CALLSET
-            if _structural_record_matches(record, filters, include_regions, [], pedigree=pedigree)
+            if _structural_record_matches(record, filters, [], pedigree=pedigree, gene=gene_match)
             and (
                 filters.max_other_families is None
                 or _OTHER_FAMILIES.get(record.variant_id, 0) <= filters.max_other_families
@@ -567,8 +572,8 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
             has_notes=has_notes,
         )
 
-    async def gene_regions(_session: Any, *, gene_query: str, assembly_id: Any) -> list[Region]:
-        return _GENE_REGIONS.get(gene_query, [])
+    async def gene_filter(_session: Any, *, gene_query: str, assembly_id: Any) -> PanelFilterConstraints:
+        return _GENES.get(gene_query, PanelFilterConstraints())
 
     async def panel(_session: Any, panel_id: str, *, assembly_id: Any = None) -> PanelFilterConstraints:
         return _PANELS.get(panel_id, PanelFilterConstraints())
@@ -582,7 +587,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     monkeypatch.setattr(_M + "_fetch_structural_variant_rows", fetch_rows)
     monkeypatch.setattr(_M + "_fetch_structural_variant_summary", summary)
     monkeypatch.setattr(_M + "list_matching_structural_variant_review_ids", review_ids)
-    monkeypatch.setattr(_M + "_fetch_gene_regions", gene_regions)
+    monkeypatch.setattr(_M + "_fetch_structural_gene_filter", gene_filter)
     monkeypatch.setattr(_M + "_fetch_panel_constraints", panel)
     monkeypatch.setattr(_M + "get_structural_variant_review_map", nothing)
     monkeypatch.setattr(_M + "_fetch_structural_cytoband_map", nothing)
