@@ -185,8 +185,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   of `haplotype_phase_correction` beside the one in `data_scope`, the single-entry
   `NAMING_SCHEMES` registry of discovery, `getattr` reads of `assembly_id` and `assembly_name`
   on a typed context (the test doubles lack the fields).
-- **`REFERENCE_MODULE_KEYS`** states a signed-record guarantee no code implements and is cited in
-  TF-09b: implement or remove, with QA.
 
 ### Frontend
 

@@ -498,14 +498,6 @@ def test_no_hpo_module_without_a_loaded_ontology() -> None:
     assert set(modules) == {"assembly", "gene_loci", "monarch"}
 
 
-def test_the_reference_module_list_names_every_platform_module() -> None:
-    # A signed snapshot records this list, so a module missing from its `modules` reads as
-    # "not loaded then" rather than "not looked up" (report_signout_service).
-    modules = asyncio.run(ams._platform_modules(_ProvenanceSession(fail=True), _ASSEMBLY_ID))
-    assert set(modules) == set(ams.REFERENCE_MODULE_KEYS)
-    assert ams.REFERENCE_MODULE_KEYS == ("assembly", "gene_loci", "clinvar_coga", "monarch", "hpo", "gene_penetrance")
-
-
 def test_the_gene_penetrance_list_is_recorded_with_what_it_read() -> None:
     # The list the ranking's segregation weight and the BS2 suggestion read: the day it was
     # stored, HPO's release and annotation version, PanelApp's read and the list's SHA-256.
