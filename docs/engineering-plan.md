@@ -139,7 +139,7 @@ terms starts ten.
 | Admin audit-log and UI-event lists: `COUNT(*)` per page, `OFFSET`, `ILIKE '%x%'`, no tiebreaker in the order (SEC-6) | `audit_log_pg.py`, `ui_event_pg.py`, `04_traceability.sql` | Keyset paging on (created_at, id), a default date window, exact or prefix filters; retention and monthly partitions follow SEC-6 |
 | Idle polling writes an audit row every 15 to 30 s per open tab | `ImportJobsPanel.tsx`, `ImportDeliveriesPanel.tsx`, `GeneReferenceAdminPage.tsx` | A longer idle interval. Decision: whether polls are audited |
 | `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Only with a cache keyed on every input of the snapshot |
-| The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Select fewer columns now; an `analysis_type` column on `report_signouts` is a traceability baseline change. Decision |
+| The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Remaining: an `analysis_type` column on `report_signouts` (a traceability baseline change, owner decision: not now) if the list proves slow; the list now reads only the paths it uses of the latest versions' snapshots, and no unused review columns |
 | The integrity sweep and storage status skip the interval and data-version tables | `clickhouse_variant_ids.py` | Add them |
 
 ### 2.11 Other reads
