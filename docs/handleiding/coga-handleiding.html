@@ -3941,6 +3941,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>een foetaal geslacht waarover de X-allelen van de vader en de chrY-dekking elkaar tegenspreken;</li>
 <li>mannelijk DNA als plasma van de moeder (REQ-NIPT-015);</li>
 <li>geen diagnostisch genpanel voor de analyse (REQ-NIPT-019);</li>
+<li>een lijst van diagnostische kandidaten die mogelijk onvolledig is: de scope hield meer varianten dan de analyse in één keer classificeert (REQ-NIPT-020);</li>
 <li>NIPT-resultaten die niet gelezen konden worden: het record bevat dan geen enkele NIPT-controle.</li>
 </ul>
 <p>De <code>409</code> noemt ze in <code>nipt_failed_checks</code> en in <code>qc_summary.messages</code> (dat van het plasma met zijn sample); het auditevent legt ze vast (<code>nipt_failed_checks</code>). Het vaderschap hoort er niet bij: de sample-QC leest het uit dezelfde analyse en blokkeert er al op. NIPT-resultaten die niet gelezen konden worden, staan ook in <code>not_captured</code>.</p>
@@ -9024,6 +9025,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>a fetal sex on which the father's X alleles and the chrY coverage contradict each other;</li>
 <li>male DNA as the mother's plasma (REQ-NIPT-015);</li>
 <li>no diagnostic gene panel for the analysis (REQ-NIPT-019);</li>
+<li>a list of diagnostic candidates that may be incomplete: the scope held more variants than the analysis classifies at once (REQ-NIPT-020);</li>
 <li>NIPT results that could not be read: the record then holds none of the NIPT checks.</li>
 </ul>
 <p>The <code>409</code> names them in <code>nipt_failed_checks</code> and in <code>qc_summary.messages</code> (the plasma one with its sample); the audit event records them (<code>nipt_failed_checks</code>). Paternity is not among them: the sample QC reads it from the same analysis and already blocks on it. NIPT results that could not be read are also in <code>not_captured</code>.</p>

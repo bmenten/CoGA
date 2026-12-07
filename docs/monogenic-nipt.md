@@ -475,7 +475,11 @@ Rarity reads VEP's MAX_AF (`max_af`) beside gnomAD's and TOPMed's (`_POPULATION_
 gene's variants and classifies them as the variant list does; `GET
 /families/{id}/nipt/diagnostic-candidates` (the report, `NiptDiagnosticCandidates.tsx`) and
 `get_family_nipt_record` (the record's `diagnostic_candidates`, over the diagnostic panel) both use
-it.
+it. It reads at most `NIPT_VARIANT_FETCH_LIMIT` (5,000) of the scope's variants, in genomic order,
+before the criteria apply; past the limit the candidates are `capped`: the report says its lists may
+be incomplete, the record freezes `capped`, and `nipt_signout_concerns` adds "NIPT diagnostic
+candidates", which gates the sign-out like the other NIPT checks until the panel is narrowed or a
+reason is recorded.
 
 **The cohort count** (`cohort_count`, as the R validation counts an unannotated allele). An allele
 read off the plasma (a de novo, paternal or maternal candidate, the mother's allele of the recessive
