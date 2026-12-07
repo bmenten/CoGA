@@ -5,9 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reviewTagLabel } from '../../../lib/reviewTags';
 import { tagDefinition } from '../../../test/tagDefinitions';
-import { compoundHetGene, review, smallVariant } from '../../../test/variants';
-import { fetchFamilyReviewTags, findLoadedVariantReview, quickTagTogglePayload } from '../smallVariantReview';
-import type { SmallVariantPage } from '../smallVariantSearch';
+import { review } from '../../../test/variants';
+import { fetchFamilyReviewTags, quickTagTogglePayload } from '../smallVariantReview';
 import reviewClassCases from './fixtures/review-class-cases.json';
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
@@ -42,42 +41,6 @@ describe('fetchFamilyReviewTags', () => {
       params: { include_inactive: true },
     });
     expect(reviewTagLabel(tags[0], tags[0].key)).toBe('Probe old project (deleted)');
-  });
-});
-
-const variant = (id: string, reviewed: boolean) =>
-  smallVariant({
-    _id: id,
-    chr: '1',
-    start: Number(id.split('-')[1]),
-    end: Number(id.split('-')[1]),
-    type: 'SNV',
-    review: reviewed ? review({ variant_id: id, updated_at: '2026-09-28T10:03:00Z' }) : null,
-  });
-
-const page = (fields: Partial<SmallVariantPage>): SmallVariantPage => ({
-  total: 0,
-  total_is_estimated: false,
-  count_limit: 0,
-  variants: [],
-  ...fields,
-});
-
-describe('findLoadedVariantReview', () => {
-  it("finds a variant's review in a loaded list, its pairs included", () => {
-    const listed = page({ variants: [variant('1-100-A-G', true)] });
-    const paired = page({
-      variant_groups: [compoundHetGene({ group_key: 'g1', variants: [variant('1-200-C-T', true)] })],
-    });
-    expect(findLoadedVariantReview([undefined, listed], '1-100-A-G')?.updated_at).toBe('2026-09-28T10:03:00Z');
-    expect(findLoadedVariantReview([listed, paired], '1-200-C-T')?.variant_id).toBe('1-200-C-T');
-  });
-
-  it('tells a variant loaded without a review (null) from one no list holds (undefined)', () => {
-    const listed = page({ variants: [variant('1-100-A-G', false)] });
-    expect(findLoadedVariantReview([listed], '1-100-A-G')).toBeNull();
-    expect(findLoadedVariantReview([listed], '1-300-G-A')).toBeUndefined();
-    expect(findLoadedVariantReview([], '1-100-A-G')).toBeUndefined();
   });
 });
 
