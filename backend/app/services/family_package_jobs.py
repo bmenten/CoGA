@@ -461,7 +461,7 @@ async def _record_job_family(
 
     The report sign-out refuses a family while a package-import job of it is queued,
     validating or running, and finds the job by the family it records
-    (``report_signout_service._ACTIVE_IMPORT_JOB``). So an import records its family here
+    (``ACTIVE_IMPORT_JOB``). So an import records its family here
     before it writes anything of it, and writes nothing if this fails. False when no row
     changed: the job is no longer this worker's to run (another worker claimed it once its
     heartbeat went stale) or has ended.
@@ -601,3 +601,32 @@ async def _update_job_progress(
     )
     await session.commit()
     return rows_matched(result) == 1
+
+
+# The family's package import that is queued, or is validating or writing its data, which the
+# report sign-out refuses a family for and the admin inventory shows instead of a count. A job
+# names its family (``family_id``, committed with ``running``) before its import writes
+# anything of it, and an import whose job cannot record that stops without writing
+# (family_package_import); or the request named it (``metadata.requested_family_id``,
+# which the import requires the package to match). A job whose worker stopped keeps its
+# status until a worker claims it again, and counts: the family it left behind may be half
+# imported, with no import-incomplete flag. A dry run writes nothing.
+ACTIVE_IMPORT_JOB = text(
+    """
+    SELECT id::text AS id, status
+    FROM family_import_jobs
+    WHERE status IN ('queued', 'validating', 'running')
+      AND NOT dry_run
+      AND (family_id = :family_identifier
+           OR metadata ->> 'requested_family_id' = :family_identifier)
+    ORDER BY requested_at
+    LIMIT 1
+    """
+)
+
+
+async def active_import_job(session: AsyncSession, family_identifier: str) -> dict[str, Any] | None:
+    row = (
+        await session.execute(ACTIVE_IMPORT_JOB, {"family_identifier": family_identifier})
+    ).mappings().first()
+    return dict(row) if row is not None else None

@@ -2,7 +2,7 @@
 
 The report sign-out refuses a family while a package-import job of it is queued, validating
 or running, and finds that job by the family the job records (``family_id``) or the one its
-request named (``report_signout_service._ACTIVE_IMPORT_JOB``). An import writes the family's
+request named (``family_package_jobs.ACTIVE_IMPORT_JOB``). An import writes the family's
 pedigree, samples and provenance before it takes the family's variant-write locks, so until
 it holds them its job is all that keeps a sign-out out. The update that records the job as
 ``running`` on its family comes first: when it fails, or matches no row because another
@@ -53,7 +53,7 @@ Fault = Callable[[dict[str, Any], dict[str, Any]], bool]
 
 
 def _a_sign_out_finds_the_import(row: dict[str, Any]) -> bool:
-    """``report_signout_service._ACTIVE_IMPORT_JOB`` over the committed job row."""
+    """``family_package_jobs.ACTIVE_IMPORT_JOB`` over the committed job row."""
     metadata = row["metadata"] if isinstance(row["metadata"], dict) else json.loads(row["metadata"])
     return (
         row["status"] in {"queued", "validating", "running"}

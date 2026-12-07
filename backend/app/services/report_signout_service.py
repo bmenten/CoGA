@@ -104,6 +104,7 @@ from .package_changed_after_import import (
     family_package_source_changes,
     sign_out_source_changes,
 )
+from .family_package_jobs import active_import_job
 from .family_package_records import analysis_data_words, analysis_label
 from .report_code import (
     ReportCodeError,
@@ -946,34 +947,6 @@ def _refuse_unless_shown(
         raise _gate_refusal(gate, detail, concerns, changed=True)
 
 
-# The family's package import that is queued, or is validating or writing its data. A job
-# names its family (``family_id``, committed with ``running``) before its import writes
-# anything of it, and an import whose job cannot record that stops without writing
-# (family_package_import); or the request named it (``metadata.requested_family_id``,
-# which the import requires the package to match). A job whose worker stopped keeps its
-# status until a worker claims it again, and counts: the family it left behind may be half
-# imported, with no import-incomplete flag. A dry run writes nothing.
-_ACTIVE_IMPORT_JOB = text(
-    """
-    SELECT id::text AS id, status
-    FROM family_import_jobs
-    WHERE status IN ('queued', 'validating', 'running')
-      AND NOT dry_run
-      AND (family_id = :family_identifier
-           OR metadata ->> 'requested_family_id' = :family_identifier)
-    ORDER BY requested_at
-    LIMIT 1
-    """
-)
-
-
-async def _active_import_job(session: AsyncSession, family_identifier: str) -> dict[str, Any] | None:
-    row = (
-        await session.execute(_ACTIVE_IMPORT_JOB, {"family_identifier": family_identifier})
-    ).mappings().first()
-    return dict(row) if row is not None else None
-
-
 async def _refuse_while_family_is_written(
     session: AsyncSession, context: FamilyMetadataContext
 ) -> None:
@@ -1019,7 +992,7 @@ async def _refuse_if_import_started(
     nothing), and each statement reads what is committed, so the check after the snapshot
     sees every import that wrote during it.
     """
-    job = await _active_import_job(session, context.family_id)
+    job = await active_import_job(session, context.family_id)
     if job is None:
         return
     state = "queued" if job["status"] == "queued" else "in progress"

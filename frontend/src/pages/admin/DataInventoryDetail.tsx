@@ -7,6 +7,7 @@ import type { ProjectOption } from './dataManagementTypes';
 import {
   FAMILY_TRACK_ORDER,
   SAMPLE_TRACK_ORDER,
+  SMALL_VARIANT_STATE_LABELS,
   TRACK_LABELS,
   normalizeProjectIds,
   phenotypeLabel,
@@ -89,6 +90,12 @@ const DataInventoryDetail: React.FC<DataInventoryDetailProps> = ({
     familyProjectDrafts[selectedFamily.family_id] ?? selectedFamily.projects,
   );
   const normalizedSavedProjectIds = normalizeProjectIds(selectedFamily.projects);
+  // While an import may be changing the family's small variants the page shows that, not a
+  // count: the total includes them too.
+  const smallVariantStateLabel =
+    selectedFamily.small_variants_state === 'counted'
+      ? null
+      : SMALL_VARIANT_STATE_LABELS[selectedFamily.small_variants_state];
   const hasProjectDraftChanges =
     normalizedDraftProjectIds.length !== normalizedSavedProjectIds.length ||
     normalizedDraftProjectIds.some((projectId, index) => projectId !== normalizedSavedProjectIds[index]);
@@ -241,14 +248,16 @@ const DataInventoryDetail: React.FC<DataInventoryDetailProps> = ({
             <div className="admin-data-summary-item">
               <span className="admin-data-summary-label">Total records</span>
               <strong className="admin-data-summary-value">
-                {formatCount(selectedFamily.total_records)}
+                {smallVariantStateLabel ?? formatCount(selectedFamily.total_records)}
               </strong>
             </div>
             {FAMILY_TRACK_ORDER.map((trackType) => (
               <div key={trackType} className="admin-data-summary-item">
                 <span className="admin-data-summary-label">{TRACK_LABELS[trackType]}</span>
                 <strong className="admin-data-summary-value">
-                  {formatCount(selectedFamily.track_counts[trackType] ?? 0)}
+                  {trackType === 'small_variants' && smallVariantStateLabel
+                    ? smallVariantStateLabel
+                    : formatCount(selectedFamily.track_counts[trackType] ?? 0)}
                 </strong>
               </div>
             ))}

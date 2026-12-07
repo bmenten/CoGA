@@ -40,6 +40,7 @@ const familyDetail = {
     haplotype: 22,
   },
   total_records: 11140,
+  small_variants_state: 'counted',
   samples: [
     {
       sample_id: 'S1',
@@ -121,7 +122,7 @@ const rawFiles = {
   ],
 };
 
-const mockResponses = () => {
+const mockResponses = (detail: object = familyDetail) => {
   (api.get as unknown as Mock).mockImplementation((url: string) => {
     // The catalogue the workspace lists (F1 in Proj1), and the project list the access
     // checkboxes read.
@@ -139,7 +140,7 @@ const mockResponses = () => {
     const catalogPage = answerFamilyCatalog(url, [catalogFamily('F1', ['S1', 'S2'], ['P1'])]);
     if (catalogPage) return Promise.resolve({ data: catalogPage });
     if (url === '/admin/data/families/F1') {
-      return Promise.resolve({ data: familyDetail });
+      return Promise.resolve({ data: detail });
     }
     if (url === '/admin/data/families/F1/files') {
       return Promise.resolve({ data: rawFiles });
@@ -164,6 +165,15 @@ const selectFamily = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /proj1/i }));
   const familyButton = await screen.findByRole('button', { name: 'F1' });
   fireEvent.click(familyButton);
+};
+
+/** The family statistics' value under each label, once they show. */
+const familyStatistics = async () => {
+  const summary = await screen.findByLabelText('Family statistics');
+  return (label: string) =>
+    [...summary.querySelectorAll('.admin-data-summary-item')]
+      .find((item) => item.querySelector('.admin-data-summary-label')?.textContent === label)
+      ?.querySelector('.admin-data-summary-value')?.textContent;
 };
 
 describe('DataManagementPage', () => {
@@ -207,6 +217,37 @@ describe('DataManagementPage', () => {
     expect(screen.getByText('Individual-level files')).toBeInTheDocument();
     expect(screen.getByText('F1.annotated.vcf.gz')).toBeInTheDocument();
     expect(screen.getByText('S1_bins.bed')).toBeInTheDocument();
+  });
+
+  it("shows the family's kept small-variant count, and an import's state in its place", async () => {
+    mockResponses();
+    renderPage();
+    await selectFamily();
+
+    const valueOf = await familyStatistics();
+    expect(valueOf('Small variants')).toBe('5,000');
+    expect(valueOf('Total records')).toBe('11,140');
+  });
+
+  it.each([
+    ['import_running', 'Import running'],
+    ['import_incomplete', 'Import incomplete'],
+  ])('shows %s in place of the small-variant count and the total', async (state, label) => {
+    const otherCounts: Record<string, number> = { ...familyDetail.track_counts };
+    delete otherCounts.small_variants;
+    mockResponses({
+      ...familyDetail,
+      track_counts: otherCounts,
+      total_records: 6140,
+      small_variants_state: state,
+    });
+    renderPage();
+    await selectFamily();
+
+    const valueOf = await familyStatistics();
+    expect(valueOf('Small variants')).toBe(label);
+    expect(valueOf('Total records')).toBe(label);
+    expect(valueOf('Structural variants')).toBe('1,200');
   });
 
   it('heads each sample column with what it holds', async () => {
