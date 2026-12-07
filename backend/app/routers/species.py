@@ -12,7 +12,7 @@ from ..schemas import SpeciesCreate, SpeciesOut
 router = APIRouter(prefix="/species", tags=["species"])
 
 
-@router.get("/", response_model=List[SpeciesOut])
+@router.get("", response_model=List[SpeciesOut])
 async def list_species(
     session: AsyncSession = Depends(get_postgres_session),
     # Signed-in users only, like every sibling reference router.
@@ -21,7 +21,7 @@ async def list_species(
     return await list_species_records(session)
 
 
-@router.post("/", response_model=SpeciesOut, status_code=201)
+@router.post("", response_model=SpeciesOut, status_code=201)
 async def create_species(
     species_in: SpeciesCreate,
     session: AsyncSession = Depends(get_postgres_session),

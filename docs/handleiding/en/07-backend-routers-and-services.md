@@ -202,9 +202,8 @@ In Starlette (on which FastAPI runs) the last registered middleware is the outer
 
 1. `CORSMiddleware` — only allowed origins may call the API with credentials.
 2. `log_request_response` — the request logging above.
-3. `normalize_api_collection_root_paths` — accepts collection paths both with and without a trailing slash.
-4. `security_headers_middleware` — sets the security headers on every response (chapter 2).
-5. `TrustedProxyClientMiddleware` — registered last, so the outermost: determines the real client IP (`TRUSTED_PROXY_HOPS`) before logging, rate limiting and audit read it.
+3. `security_headers_middleware` — sets the security headers on every response (chapter 2).
+4. `TrustedProxyClientMiddleware` — registered last, so the outermost: determines the real client IP (`TRUSTED_PROXY_HOPS`) before logging, rate limiting and audit read it.
 
 Outside that chain there is also Starlette's `ServerErrorMiddleware`. It answers an error that nothing else handles with a `500`, through the handler `_answer_server_error` from `main.py`: the same text as Starlette's own response, but with the same security headers, HSTS included. It then raises the error again, so that uvicorn still logs it; by then the request logging has already logged the request and put it in the audit log.
 

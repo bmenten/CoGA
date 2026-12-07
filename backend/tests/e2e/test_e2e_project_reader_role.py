@@ -262,7 +262,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                 ("B", [users["r"], users["p"], users["q"]], [users["r"], users["p"]]),
             ):
                 created = await admin.post(
-                    "/api/projects/",
+                    "/api/projects",
                     json={
                         "name": f"reader-role-{name}-{run}",
                         "species_id": species_id,
@@ -285,7 +285,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                 )
                 assert made.status_code == 200, made.text
 
-            listed = {project["_id"]: project for project in (await admin.get("/api/projects/")).json()}
+            listed = {project["_id"]: project for project in (await admin.get("/api/projects")).json()}
             # Read with .get: a field the API lacks fails its own test below, not the whole run.
             out["admin_projects"] = {
                 name: sorted(listed[project_id].get("reader_user_ids") or []) for name, project_id in projects.items()
@@ -373,7 +373,7 @@ async def _exercise(run: str) -> dict[str, Any]:
             # --- a reader only ---------------------------------------------------------------
             out["me"] = (await pure_reader.get("/api/auth/me")).json().get("reader_projects")
             out["pure_reader_projects"] = {
-                project["_id"]: project.get("read_only") for project in (await pure_reader.get("/api/projects/")).json()
+                project["_id"]: project.get("read_only") for project in (await pure_reader.get("/api/projects")).json()
             }
             # The light list for pickers and family pages: the caller's own projects, each with
             # their own access to it, and no families.

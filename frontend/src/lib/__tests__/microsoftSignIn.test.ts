@@ -132,12 +132,12 @@ describe('the API client', () => {
     persistSession(held, 'a.colleague@example.org', 'viewer', 'microsoft');
     msal.client.acquireTokenSilent.mockResolvedValue({ accessToken: renewed });
 
-    await api.get('/families/');
+    await api.get('/families');
 
     expect(requests).toEqual([
       // How users sign in, asked once, with no session's token.
       { url: '/auth/config', authorization: undefined },
-      { url: '/families/', authorization: `Bearer ${renewed}` },
+      { url: '/families', authorization: `Bearer ${renewed}` },
     ]);
     expect(getAuthToken()).toBe(renewed);
   });
@@ -146,18 +146,18 @@ describe('the API client', () => {
     persistSession(held, 'a.colleague@example.org', 'viewer', 'microsoft');
     msal.client.acquireTokenSilent.mockRejectedValue(new Error('interaction_required'));
 
-    await api.get('/families/');
+    await api.get('/families');
 
-    expect(requests.at(-1)).toEqual({ url: '/families/', authorization: `Bearer ${held}` });
+    expect(requests.at(-1)).toEqual({ url: '/families', authorization: `Bearer ${held}` });
     expect(getAuthToken()).toBe(held);
   });
 
   it('never asks MSAL for a password session', async () => {
     persistSession(held, 'admin@example.org', 'admin');
 
-    await api.get('/families/');
+    await api.get('/families');
 
-    expect(requests).toEqual([{ url: '/families/', authorization: `Bearer ${held}` }]);
+    expect(requests).toEqual([{ url: '/families', authorization: `Bearer ${held}` }]);
     expect(msal.constructed).toBe(0);
   });
 

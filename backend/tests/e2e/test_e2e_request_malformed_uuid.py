@@ -291,7 +291,7 @@ async def _collect(run: str) -> dict[str, Any]:
 
             # --- the records -----------------------------------------------------------
             created = await ac.post(
-                "/api/projects/",
+                "/api/projects",
                 json={
                     "name": f"e2e-uuid-{run}",
                     "species_id": species_id,
@@ -314,7 +314,7 @@ async def _collect(run: str) -> dict[str, Any]:
             annotation = await ac.post(f"/api/families/{family_a}/members/{sample_a}/hpo", json={"hpo_id": HPO_TERM})
             assert annotation.status_code == 200, annotation.text
             ids["annotation"] = annotation.json()["id"]
-            panel = await ac.post("/api/panels/", json={"name": f"E2E UUID panel {run}", "genes": ["E2EGENE1"]})
+            panel = await ac.post("/api/panels", json={"name": f"E2E UUID panel {run}", "genes": ["E2EGENE1"]})
             assert panel.status_code == 201, panel.text
             ids["panel"] = panel.json()["panel"]["_id"]
             for key in ("preset_owner", "preset_family"):
@@ -402,7 +402,7 @@ async def _collect(run: str) -> dict[str, Any]:
             }
             for key, (method, template, record, body) in reads.items():
                 r[key] = await _answers(ac, method, template, not_a_uuid, ids[record], body)
-            r["project_b_after"] = capture(await ac.get("/api/projects/"))
+            r["project_b_after"] = capture(await ac.get("/api/projects"))
             # Only to assemblies that do not exist: an upload to one replaces its reference data.
             upload = {"file": ("cytobands.txt", b"chr1\t0\t2300000\tp36.33\tgneg\n", "text/plain")}
             unknown_assembly = str(uuid4())

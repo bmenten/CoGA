@@ -103,7 +103,7 @@ async def _exercise(run: str) -> dict[str, Any]:
             out["roles"] = {role: accounts[users[role]]["role"] for role in ROLES}
 
             created = await admin.post(
-                "/api/projects/",
+                "/api/projects",
                 json={
                     "name": f"global-roles-{run}",
                     "species_id": species_id,

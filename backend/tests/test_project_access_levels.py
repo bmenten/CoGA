@@ -463,7 +463,7 @@ SUPERUSER_CHANGE_ROUTES = {
     ("POST", "/api/panels/genes/check"),
     ("POST", "/api/panels/import/panelapp"),
     ("POST", "/api/panels/mendeliome/regenerate"),
-    ("POST", "/api/panels/"),
+    ("POST", "/api/panels"),
     ("PUT", "/api/panels/{panel_id}"),
     ("DELETE", "/api/panels/{panel_id}"),
     ("POST", "/api/family-imports/deliveries"),

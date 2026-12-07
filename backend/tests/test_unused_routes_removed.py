@@ -32,7 +32,7 @@ REMOVED = [
 ]
 # What the screens call instead, and what a planned screen needs.
 KEPT = [
-    ("get", "/api/assemblies/"),
+    ("get", "/api/assemblies"),
     ("get", "/api/hpo/search"),
     ("get", "/api/families/{family_id}/hpo"),
     ("put", "/api/families/{family_id}/hpo/{annotation_id}"),

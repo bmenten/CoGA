@@ -112,7 +112,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                 ("B", [users["ben"]], []),
             ):
                 created = await admin_client.post(
-                    "/api/projects/",
+                    "/api/projects",
                     json={
                         "name": f"assignee-{name}-{run}",
                         "species_id": species_id,

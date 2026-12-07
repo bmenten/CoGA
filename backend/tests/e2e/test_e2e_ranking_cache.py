@@ -324,7 +324,7 @@ async def _exercise_sub_panel(root: Path, panelapp_id: int) -> dict:
 
         async def make_panel(key: str, *genes: str) -> None:
             created = await ac.post(
-                "/api/panels/", json={"name": f"e2e-sub-panel-{run}-{key}", "genes": list(genes)}
+                "/api/panels", json={"name": f"e2e-sub-panel-{run}-{key}", "genes": list(genes)}
             )
             assert created.status_code == 201, created.text
             panels[key] = created.json()["panel"]["_id"]

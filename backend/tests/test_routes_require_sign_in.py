@@ -60,9 +60,9 @@ REFERENCE_DATA_OPERATIONS = {
     ("GET", "/api/dgv/{assembly}/{chrom}"),
     ("GET", "/api/blacklist/{assembly}/{chrom}"),
     ("GET", "/api/segmental-duplications/{assembly}/{chrom}"),
-    ("GET", "/api/assemblies/"),
+    ("GET", "/api/assemblies"),
     ("GET", "/api/assemblies/reference-status"),
-    ("GET", "/api/species/"),
+    ("GET", "/api/species"),
 }
 
 

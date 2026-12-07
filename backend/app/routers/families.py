@@ -68,7 +68,7 @@ from ..services.clickhouse_family_variants import (
 router = APIRouter(prefix="/families", tags=["families"])
 
 
-@router.get("/", response_model=List[FamilyOut])
+@router.get("", response_model=List[FamilyOut])
 async def list_families(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),

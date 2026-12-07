@@ -27,7 +27,7 @@ from ..services.project_summaries import list_project_summaries
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
-@router.post("/", response_model=ProjectOut, status_code=201)
+@router.post("", response_model=ProjectOut, status_code=201)
 async def create_project(
     project_in: ProjectCreate,
     session: AsyncSession = Depends(get_postgres_session),
@@ -84,7 +84,7 @@ async def update_project(
     )
 
 
-@router.get("/", response_model=List[ProjectDashboardOut])
+@router.get("", response_model=List[ProjectDashboardOut])
 async def list_projects(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),

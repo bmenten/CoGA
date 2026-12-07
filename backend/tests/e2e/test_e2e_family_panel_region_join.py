@@ -349,13 +349,13 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
             if imported.status_code == 201:
                 panels["PanelApp regions"] = imported.json()["panel"]["_id"]
             created = await ac.post(
-                "/api/panels/", json={"name": f"e2e-eng15-{run}-genes", "genes": sorted(_SEEDED_LOCI)}
+                "/api/panels", json={"name": f"e2e-eng15-{run}-genes", "genes": sorted(_SEEDED_LOCI)}
             )
             out["panels"]["genes and their loci"] = (created.status_code, created.text[:500])
             if created.status_code == 201:
                 panels["genes and their loci"] = created.json()["panel"]["_id"]
             created = await ac.post(
-                "/api/panels/",
+                "/api/panels",
                 json={"name": f"e2e-eng15-{run}-large", "genes": [*sorted(_SEEDED_LOCI), *_FILLER_LOCI]},
             )
             out["panels"]["more than 1,000 regions"] = (created.status_code, created.text[:500])

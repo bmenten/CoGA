@@ -239,7 +239,7 @@ async def _exercise(family_id: str, panelapp_ids: dict[str, int]) -> dict[str, A
                 ("a gene reached by its locus", ["SYN48LOC"]),
                 ("more than 1,000 regions", ["SYN48A", "SYN48LOC", *fillers]),
             ):
-                created = await ac.post("/api/panels/", json={"name": f"e2e-clin48-{run}-{name}", "genes": genes})
+                created = await ac.post("/api/panels", json={"name": f"e2e-clin48-{run}-{name}", "genes": genes})
                 out["panels"][name] = (created.status_code, created.text[:300])
                 if created.status_code == 201:
                     panels[name] = created.json()["panel"]["_id"]

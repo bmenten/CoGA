@@ -172,13 +172,13 @@ def _sweep_bodies(run: str, records: dict[str, str]) -> dict[tuple[str, str], di
         ("PUT", "/api/families/{family_id}/ancestry/choices/{sample_id}"): {"mode": "callset", "callset": "clair3"},
         ("POST", "/api/families/{family_id}/small-variant-tags"): tag,
         ("PUT", "/api/families/{family_id}/small-variant-tags/{tag_key}"): tag,
-        ("POST", "/api/projects/"): {
+        ("POST", "/api/projects"): {
             "name": f"e2e-body-uuid-{run}-probe",
             "species_id": records["species"],
             "assembly_id": records["assembly"],
         },
         ("PUT", "/api/projects/{project_id}"): {},
-        ("POST", "/api/assemblies/"): {
+        ("POST", "/api/assemblies"): {
             "species_id": records["species"],
             "assembly_name": f"E2EBODY{run}",
             "version": "probe",
@@ -347,7 +347,7 @@ async def _collect(run: str, base: Path) -> dict[str, Any]:
 
             # --- the records -----------------------------------------------------------
             created = await ac.post(
-                "/api/projects/",
+                "/api/projects",
                 json={
                     "name": f"e2e-body-uuid-{run}",
                     "species_id": species_id,

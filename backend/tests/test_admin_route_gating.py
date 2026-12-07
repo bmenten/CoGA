@@ -130,7 +130,7 @@ def test_every_admin_route_is_walked_and_none_is_left_unguarded() -> None:
         ("POST", "/api/admin/nipt/artifacts/import"),
         ("PUT", "/api/families/{family_id}/annotation-manifest"),
         ("PUT", "/api/families/{family_id}/structure"),
-        ("POST", "/api/projects/"),
+        ("POST", "/api/projects"),
     } <= set(ADMIN_CHANGES)
     assert {
         ("DELETE", "/api/panels/{panel_id}"),

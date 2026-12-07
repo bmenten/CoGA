@@ -23,9 +23,9 @@ def test_application_routes_are_mounted_under_api_prefix() -> None:
 
     # Every route the API serves, a router added later included: none outside /api.
     assert paths and sorted(path for path in paths if not path.startswith("/api/")) == []
-    assert "/api/projects/" in paths
-    assert "/api/panels/" in paths
-    assert "/api/families/" in paths
+    assert "/api/projects" in paths
+    assert "/api/panels" in paths
+    assert "/api/families" in paths
     assert "/api/auth/login" in paths
     assert "/api/admin/data" in paths
 
@@ -33,14 +33,14 @@ def test_application_routes_are_mounted_under_api_prefix() -> None:
 def test_unprefixed_application_routes_are_not_registered() -> None:
     paths = _route_paths()
 
-    assert "/projects/" not in paths
-    assert "/panels/" not in paths
-    assert "/families/" not in paths
+    assert "/projects" not in paths
+    assert "/panels" not in paths
+    assert "/families" not in paths
     assert "/auth/login" not in paths
     assert "/admin/data" not in paths
 
 
-def test_api_collection_roots_accept_missing_trailing_slash_without_redirect(
+def test_api_collection_roots_answer_without_slash_and_404_with_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     original_overrides = dict(app.dependency_overrides)
@@ -79,5 +79,10 @@ def test_api_collection_roots_accept_missing_trailing_slash_without_redirect(
                 assert response.status_code == 200
                 assert response.json() == []
                 assert "location" not in response.headers
+
+                with_slash = client.get(f"{path}/", follow_redirects=False)
+
+                assert with_slash.status_code == 404
+                assert "location" not in with_slash.headers
     finally:
         app.dependency_overrides = original_overrides
