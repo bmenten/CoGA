@@ -38,7 +38,7 @@ import base64
 import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Mapping
+from typing import Any, AsyncIterator, Mapping
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -46,7 +46,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from sqlalchemy import text
+from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import settings
@@ -61,6 +61,11 @@ _CHAIN_ORDER_COLS = {
     "family_structure_versions": ["created_at", "id"],
 }
 _ANCHOR_LOCK_KEY = "integrity_anchor"
+# The columns a verifier reads of a stored anchor.
+_ANCHOR_COLUMNS = (
+    "anchor_seq, created_at, prev_anchor_hash, anchor_root, anchor_hash, "
+    "heads, chain_count, key_id, algo, signature"
+)
 
 
 def _order_by(table: str, direction: str) -> str:
@@ -165,15 +170,19 @@ def _sort_heads(heads: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def _capture_heads(session: AsyncSession) -> list[dict[str, Any]]:
-    """Snapshot every non-empty chain's head: (family_identifier, table, height, head_row_hash)."""
+    """Snapshot every non-empty chain's head: (family_identifier, table, height, head_row_hash).
+
+    One statement per table: the head is each chain's first row in descending chain order
+    (``DISTINCT ON``, which the chain index serves) and the height its row count."""
     heads: list[dict[str, Any]] = []
     for table in _CHAIN_ORDER_COLS:
         rows = (
             await session.execute(
                 text(
-                    f"SELECT family_identifier AS fid, count(*) AS height, "
-                    f"(array_agg(row_hash ORDER BY {_order_by(table, 'DESC')}))[1] AS head_row_hash "
-                    f"FROM {table} GROUP BY family_identifier"
+                    f"SELECT DISTINCT ON (family_identifier) family_identifier AS fid, "
+                    f"count(*) OVER (PARTITION BY family_identifier) AS height, "
+                    f"row_hash AS head_row_hash "
+                    f"FROM {table} ORDER BY family_identifier, {_order_by(table, 'DESC')}"
                 )
             )
         ).mappings().all()
@@ -296,24 +305,43 @@ class AnchorVerification:
     reason: str | None = None
 
 
-async def _head_row_hash_at_height(
-    session: AsyncSession, table: str, family_identifier: str | None, height: int
-) -> str | None:
-    """The row_hash of the chain's ``height``-th row in canonical order, or None if the
-    live chain has fewer than ``height`` rows (truncated/shrunk)."""
-    fid_clause = "family_identifier IS NULL" if family_identifier is None else "family_identifier = :fid"
-    params: dict[str, Any] = {"off": max(height - 1, 0)}
-    if family_identifier is not None:
-        params["fid"] = family_identifier
-    return (
-        await session.execute(
-            text(
-                f"SELECT row_hash FROM {table} WHERE {fid_clause} "
-                f"ORDER BY {_order_by(table, 'ASC')} OFFSET :off LIMIT 1"
-            ),
-            params,
-        )
-    ).scalar_one_or_none()
+async def _live_hashes_of_heads(session: AsyncSession, heads: list[dict[str, Any]]) -> dict[int, str | None]:
+    """For each anchored head of a chained table, by its position in ``heads``: the row_hash
+    of its chain's ``height``-th row in canonical order, or None where the live chain has
+    fewer rows (truncated/shrunk).
+
+    One statement per table that has heads: the table's heads, numbered, each joined to its
+    chain's rows numbered in chain order; the LEFT JOIN gives every head exactly one row. The
+    orphan chain (NULL family_identifier) is matched as a chain of its own."""
+    live: dict[int, str | None] = {}
+    for table in _CHAIN_ORDER_COLS:
+        positions = [position for position, head in enumerate(heads) if head["table"] == table]
+        if not positions:
+            continue
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT chain.row_hash "
+                    "FROM unnest(CAST(:fids AS text[]), CAST(:heights AS bigint[])) "
+                    "WITH ORDINALITY AS anchored(fid, height, ord) "
+                    "LEFT JOIN ("
+                    "SELECT family_identifier, row_hash, row_number() OVER "
+                    f"(PARTITION BY family_identifier ORDER BY {_order_by(table, 'ASC')}) AS height "
+                    f"FROM {table}"
+                    ") AS chain "
+                    "ON (chain.family_identifier IS NULL, coalesce(chain.family_identifier, '')) "
+                    "= (anchored.fid IS NULL, coalesce(anchored.fid, '')) "
+                    "AND chain.height = greatest(anchored.height, 1) "
+                    "ORDER BY anchored.ord"
+                ),
+                {
+                    "fids": [heads[position]["family_identifier"] for position in positions],
+                    "heights": [heads[position]["height"] for position in positions],
+                },
+            )
+        ).scalars().all()
+        live.update(zip(positions, rows, strict=True))
+    return live
 
 
 async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerification:
@@ -321,11 +349,7 @@ async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerificat
     prefix check. Never raises — always returns a verdict."""
     anchor = (
         await session.execute(
-            text(
-                "SELECT anchor_seq, created_at, prev_anchor_hash, anchor_root, anchor_hash, "
-                "heads, chain_count, key_id, algo, signature FROM integrity_anchors "
-                "ORDER BY anchor_seq DESC LIMIT 1"
-            )
+            text(f"SELECT {_ANCHOR_COLUMNS} FROM integrity_anchors ORDER BY anchor_seq DESC LIMIT 1")
         )
     ).mappings().first()
     if anchor is None:
@@ -364,13 +388,13 @@ async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerificat
             )
 
     # Prefix check: each anchored head must still be the row_hash at that height.
+    live_hashes = await _live_hashes_of_heads(session, heads)
     diverged: list[dict[str, Any]] = []
-    for head in heads:
-        table = head["table"]
-        if table not in _CHAIN_ORDER_COLS:
+    for position, head in enumerate(heads):
+        if head["table"] not in _CHAIN_ORDER_COLS:
             diverged.append({**head, "issue": "unknown_table"})
             continue
-        live = await _head_row_hash_at_height(session, table, head["family_identifier"], head["height"])
+        live = live_hashes[position]
         if live is None:
             diverged.append({**head, "issue": "truncated_or_shrunk", "live_head_row_hash": None})
         elif live != head["head_row_hash"]:
@@ -387,9 +411,11 @@ async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerificat
     )
 
 
-def _check_anchor_chain(anchors: list[dict[str, Any]]) -> AnchorVerification:
-    """Structural walk of the FULL anchor chain (ordered by anchor_seq ASC): contiguous
-    sequence numbers, prev_anchor_hash continuity, and per-anchor hash/root recomputation.
+@dataclass(slots=True)
+class _AnchorChainWalk:
+    """Structural walk of the anchor chain, one anchor at a time in anchor_seq ASC order:
+    contiguous sequence numbers, prev_anchor_hash continuity, and per-anchor hash/root
+    recomputation.
 
     These checks are all keyless SHA-256, so they catch SLOPPY interior tampering (a
     deletion that leaves a sequence gap, or a re-link that leaves a dangling
@@ -397,25 +423,29 @@ def _check_anchor_chain(anchors: list[dict[str, Any]]) -> AnchorVerification:
     whole suffix's hashes leaves NO structural gap — that is caught only by the per-anchor
     SIGNATURE check in verify_anchor_chain (the owner cannot re-sign without the key), or,
     if they downgrade the suffix to unsigned, surfaces as ``unverifiable_unsigned`` there.
-    So this pure/DB-free helper (unit-testable) is one layer; the full guarantee needs
-    verify_anchor_chain's signature loop, and verify_against_latest_anchor separately
+    So this DB-free walk (unit-testable) is one layer; the full guarantee needs
+    verify_anchor_chain's signature check, and verify_against_latest_anchor separately
     checks the latest anchor's heads against the live chains.
     """
-    if not anchors:
-        return AnchorVerification(status="no_anchor", reason="no anchor has been created yet")
+
+    walked: int = 0
+    last_seq: int | None = None
     prev_hash: str | None = None
-    for index, anchor in enumerate(anchors):
+
+    def step(self, anchor: Mapping[Any, Any]) -> AnchorVerification | None:
+        """Take the next anchor: the chain_broken verdict where it breaks the chain, else None."""
         seq = anchor["anchor_seq"]
-        if seq != index + 1:
+        expected = self.walked + 1
+        if seq != expected:
             return AnchorVerification(
                 status="chain_broken",
                 anchor_seq=seq,
                 reason=(
-                    f"anchor_seq is not contiguous (expected {index + 1}, found {seq}) — "
+                    f"anchor_seq is not contiguous (expected {expected}, found {seq}) — "
                     "an interior anchor was deleted"
                 ),
             )
-        if anchor["prev_anchor_hash"] != prev_hash:
+        if anchor["prev_anchor_hash"] != self.prev_hash:
             return AnchorVerification(
                 status="chain_broken",
                 anchor_seq=seq,
@@ -427,7 +457,7 @@ def _check_anchor_chain(anchors: list[dict[str, Any]]) -> AnchorVerification:
         raw_heads = anchor["heads"]
         if not isinstance(raw_heads, list):
             # A JSONB scalar/null (e.g. 'null'::jsonb) decodes to a non-list; treat it as
-            # a broken anchor rather than letting list() raise (this fn never raises).
+            # a broken anchor rather than letting list() raise (the walk never raises).
             return AnchorVerification(
                 status="chain_broken", anchor_seq=seq, reason="heads is not a JSON array",
             )
@@ -437,46 +467,81 @@ def _check_anchor_chain(anchors: list[dict[str, Any]]) -> AnchorVerification:
                 status="chain_broken", anchor_seq=seq,
                 reason="anchor_root does not match stored heads",
             )
-        if hash_chain.chain_row_hash(prev_hash, _core_of(anchor, heads)) != anchor["anchor_hash"]:
+        if hash_chain.chain_row_hash(self.prev_hash, _core_of(anchor, heads)) != anchor["anchor_hash"]:
             return AnchorVerification(
                 status="chain_broken", anchor_seq=seq,
                 reason="anchor_hash does not match anchor content",
             )
-        prev_hash = anchor["anchor_hash"]
-    return AnchorVerification(
-        status="ok", anchor_seq=anchors[-1]["anchor_seq"], chain_count=len(anchors)
-    )
+        self.walked, self.last_seq, self.prev_hash = expected, seq, anchor["anchor_hash"]
+        return None
+
+    def intact(self) -> AnchorVerification:
+        """The verdict on a chain whose every anchor was taken without a break."""
+        if not self.walked:
+            return AnchorVerification(status="no_anchor", reason="no anchor has been created yet")
+        return AnchorVerification(status="ok", anchor_seq=self.last_seq, chain_count=self.walked)
+
+
+def _check_anchor_chain(anchors: list[dict[str, Any]]) -> AnchorVerification:
+    """Structural walk of the FULL anchor chain (ordered by anchor_seq ASC); see
+    :class:`_AnchorChainWalk`."""
+    walk = _AnchorChainWalk()
+    for anchor in anchors:
+        broken = walk.step(anchor)
+        if broken is not None:
+            return broken
+    return walk.intact()
+
+
+_ANCHOR_PAGE_SIZE = 200
+
+
+async def _anchors_in_order(session: AsyncSession) -> AsyncIterator[RowMapping]:
+    """Every anchor in anchor_seq ASC order, read a keyset page at a time (anchor_seq is
+    unique). The first page has no lower bound, so an anchor_seq below 1 is read too."""
+    after: int | None = None
+    while True:
+        page = (
+            await session.execute(
+                text(
+                    f"SELECT {_ANCHOR_COLUMNS} FROM integrity_anchors "
+                    + ("" if after is None else "WHERE anchor_seq > :after ")
+                    + "ORDER BY anchor_seq ASC LIMIT :limit"
+                ),
+                {"limit": _ANCHOR_PAGE_SIZE} | ({} if after is None else {"after": after}),
+            )
+        ).mappings().all()
+        for anchor in page:
+            yield anchor
+        if len(page) < _ANCHOR_PAGE_SIZE:
+            return
+        after = page[-1]["anchor_seq"]
 
 
 async def verify_anchor_chain(session: AsyncSession) -> AnchorVerification:
-    """Verify the ENTIRE anchor chain — structural continuity (via _check_anchor_chain)
-    plus every signed anchor's Ed25519 signature. Complements verify_against_latest_anchor
-    (which checks the latest anchor's heads against the live chains). Never raises."""
-    rows = (
-        await session.execute(
-            text(
-                "SELECT anchor_seq, created_at, prev_anchor_hash, anchor_root, anchor_hash, "
-                "heads, chain_count, key_id, algo, signature FROM integrity_anchors "
-                "ORDER BY anchor_seq ASC"
-            )
-        )
-    ).mappings().all()
-    anchors = [dict(row) for row in rows]
-    structural = _check_anchor_chain(anchors)
-    if structural.status != "ok":
-        return structural
+    """Verify the ENTIRE anchor chain — structural continuity (via _AnchorChainWalk) plus
+    every signed anchor's Ed25519 signature, read in keyset pages. Complements
+    verify_against_latest_anchor (which checks the latest anchor's heads against the live
+    chains). Never raises.
 
-    # Structure is intact; now confirm every signed anchor's signature with the CONFIGURED
-    # key, and flag any unsigned anchor in the chain (not just the latest).
+    A break in the structure anywhere in the chain is the verdict before any signature; then
+    the first signed anchor whose signature fails; then any unsigned anchor in the chain."""
+    walk = _AnchorChainWalk()
     key = _load_signing_key()
+    first_signature_failure: AnchorVerification | None = None
     unsigned = 0
-    for anchor in anchors:
+    async for anchor in _anchors_in_order(session):
+        broken = walk.step(anchor)
+        if broken is not None:
+            return broken
         if anchor["algo"] != "ed25519":
             unsigned += 1
             continue
+        if first_signature_failure is not None:
+            continue
         failure = _signature_failure(key, anchor, _core_of(anchor, list(anchor["heads"])))
         if failure is not None:
-            return AnchorVerification(
+            first_signature_failure = AnchorVerification(
                 status=failure, anchor_seq=anchor["anchor_seq"],
                 reason=(
                     "no configured key matches an anchor's key_id; cannot verify its signature"
@@ -484,13 +549,16 @@ async def verify_anchor_chain(session: AsyncSession) -> AnchorVerification:
                     else _SIGNATURE_INVALID_REASON
                 ),
             )
+    intact = walk.intact()
+    if intact.status != "ok":
+        return intact
+    if first_signature_failure is not None:
+        return first_signature_failure
     if unsigned:
         return AnchorVerification(
             status="unverifiable_unsigned",
-            anchor_seq=anchors[-1]["anchor_seq"],
-            chain_count=len(anchors),
+            anchor_seq=intact.anchor_seq,
+            chain_count=intact.chain_count,
             reason=f"{unsigned} anchor(s) in the chain are unsigned",
         )
-    return AnchorVerification(
-        status="ok", anchor_seq=anchors[-1]["anchor_seq"], chain_count=len(anchors)
-    )
+    return intact
