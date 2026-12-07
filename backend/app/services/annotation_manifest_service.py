@@ -143,11 +143,6 @@ def module_label(key: str) -> str:
 
 _MODULE_ORDER = list(_MODULE_LABELS)
 
-# The reference-layer modules `_platform_modules` looks up. A signed snapshot freezes this
-# list next to its modules, so that one of these missing from the record reads as "not
-# loaded when it was signed" rather than "not looked up by the software that signed it".
-REFERENCE_MODULE_KEYS: tuple[str, ...] = ("assembly", "gene_loci", "clinvar_coga", "monarch", "hpo", "gene_penetrance")
-
 
 def _as_module(value: Any) -> dict[str, Any]:
     """Accept either ``"110"`` or ``{"version": "110", "cache": "…"}``."""
