@@ -899,10 +899,10 @@ def test_structural_variant_annotation_filters_match_needlr_fields() -> None:
         min_pli=0.9,
     )
 
-    assert family_variants._structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree()) is True
+    assert family_variants._structural_record_matches(record, filters, [], pedigree=FamilyPedigree()) is True
 
     filters.max_control_af = 0.0001
-    assert family_variants._structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree()) is False
+    assert family_variants._structural_record_matches(record, filters, [], pedigree=FamilyPedigree()) is False
 
 
 def test_paraphase_rows_store_gene_level_json_payload(tmp_path: Path) -> None:

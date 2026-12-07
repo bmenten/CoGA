@@ -884,6 +884,10 @@ export const compareByRank = (
   return leftRank - rightRank;
 };
 
+/** Header hint on every sortable column of a server-paged table: the sort runs in the browser. */
+export const PAGE_SORT_NOTE =
+  'Sorts the rows shown on this page only; other pages keep the server order.';
+
 export const sortSmallVariants = (
   variants: SmallVariant[],
   tableSortKey: TableSortKey,

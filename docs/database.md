@@ -838,6 +838,8 @@ The provenance of a family's data, and the schema ledger:
 erDiagram
     families ||--o{ raw_import_files : "family_id (cascade)"
     samples |o--o{ raw_import_files : "sample_id (cascade)"
+    raw_import_files ||--o{ raw_file_download_tickets : "raw_import_file_id (cascade)"
+    users ||--o{ raw_file_download_tickets : "user_id (cascade)"
     families ||--o{ family_annotation_manifest : "family_id (cascade)"
     assemblies |o--o{ family_annotation_manifest : "assembly_id (set null)"
     families ||--o{ family_analysis_gene_panels : "family_id (cascade)"
@@ -850,6 +852,13 @@ erDiagram
         text dataset
         text storage_path
         text sha256
+    }
+    raw_file_download_tickets {
+        text ticket_hash PK "SHA-256 of the ticket"
+        uuid user_id FK
+        uuid raw_import_file_id FK
+        timestamptz created_at
+        timestamptz expires_at
     }
     family_annotation_manifest {
         uuid id PK
@@ -944,9 +953,10 @@ erDiagram
 | --- | --- |
 | `alembic_version` | the schema-migration ledger: one row, the revision the database is at. Only the migration step writes it, as the owner; `coga_app` may read it ([Schema Migrations](#schema-migrations)) |
 | `schema_baselines` | one row: the SHA-256 of the five baseline files the database was made from (`baseline_digest`), which revision `0001` writes. Every start compares it with its own baselines. Only the migration step writes it; `coga_app` may read it ([Schema Migrations](#schema-migrations)) |
-| `audit_log_events` | **append-only** log of every HTTP request: user, route, status, duration, client address, and the request body with sensitive fields masked; a value Postgres cannot store is escaped, and each event is stored once, under its `event_id` (below) |
+| `audit_log_events` | **append-only** log of every HTTP request: user, route, status, duration, client address, and the request body with sensitive fields masked (an upload, an oversized body and a UI-event batch are recorded by size, the batch with its event count); a value Postgres cannot store is escaped, and each event is stored once, under its `event_id` (below) |
 | `ui_events` | **append-only** log of UI interactions that never reach the backend (clicks, in-app navigation), masked before storage, escaped and stored once like `audit_log_events`; the browser's time of each, within bounds (below). Not hash-chained (below) |
 | `raw_import_files` | every source file an import used, with its size and SHA-256, for download and integrity checks (below); an uploaded coverage BED's `metadata.content` says what it was declared to hold |
+| `raw_file_download_tickets` | the single-use tickets of the admin page's raw-file downloads, one per link an admin asked for: its SHA-256 (never the ticket), the admin, the file, when it was minted and when it expires, a minute later. The download deletes its row as it redeems it, so a ticket works once; minting removes the expired rows ([security-posture.md](security-posture.md)) |
 | `family_analysis_gene_panels` | per analysis of a family (`analysis`: its key, `monogenic_nipt:<pregnancy>`), the diagnostic gene panel it is read and reported within (REQ-NIPT-019); one row per family and analysis, the current choice. Every change is a clinical audit event (`diagnostic_panel_set`), and a sign-out freezes the panel's version and gene list. A panel that is an analysis's diagnostic panel cannot be deleted (`RESTRICT`) |
 | `family_annotation_manifest` | per analysis of a family (`analysis_type`: its package record's key, `unspecified` for a package that named none and for a single-file upload), the upstream annotation versions (VEP, ClinVar, gnomAD, …) and where they came from (`manifest`, `vcf_header` or `manual`); one row per family and analysis |
 | `clinical_audit_events` | **append-only**, hash-chained log of clinical actions: classification, tags, notes, phenotype changes, compound-het pair reviews, pedigree changes, a family's deletion (its last event), the first search of a family that applies each gene-panel version (`panel_applied`), each change of an analysis's diagnostic gene panel (`diagnostic_panel_set`) and sign-out, with before and after; one chain per family, and chains of their own for the NIPT artifact list (`system:nipt-artifacts`), the repeat loci's counting-unit record (`system:repeat-loci`) and the deliveries of the watched import folders (`system:import-inbox`, by `system:import-watcher`) |
@@ -1184,7 +1194,7 @@ names start with the assembly, for example `GRCh38/SNV_INDEL/entries`.
 | `SNV_INDEL/variants/annotation_index` | per variant and annotation set: its genes and the fields the filters use, pooled over its transcripts, for what holds for the variant as a whole (the rsID filter reads it). The Variant Explorer shows a row's annotation from it, and reads each variant's position here to apply a gene panel's regions to every family at once. The NIPT artifact list's protections pool every annotation of a variant on the assembly here, read by the sort key at the variant's chromosome and position (`clickhouse_variant_ids.small_variant_loci`) |
 | `SNV_INDEL/variants/gene_index` | per gene term (symbol or gene id) and variant, for gene searches and the gene panel filter of the family page and the Variant Explorer |
 | `SNV_INDEL/entries` | the calls: per family and variant, each sample's genotype and call fields (`calls.*`), and `transcripts`: the values of the row's own annotation (its annotation set) that the per-transcript filters test, as its `variants/annotations` rows hold them under the same names and types, each distinct tuple once, without the transcript and HGVS text (`ENTRY_TRANSCRIPT_FIELDS`). The writer builds them from the annotations it writes those rows from; a rewrite keeps them with the row's annotation set. `allele_keys` holds the allele key of each of the row's ALTs, its minimal form hashed with the assembly (`clickhouse_variant_ids.record_allele_keys`; a multi-allelic row one per ALT, an ALT that names no allele none): it joins the row to a ClinVar release (`SNV_INDEL/clinvar`), the one ClinVar a small variant has: the *ClinVar status* filter, the excluded statuses, the P/LP override and the salient variants read it there, and an import reads it for its concordance ([data-import.md](data-import.md#clinvar)). The family search tests its per-transcript filters and the salient variants' impact there (`arrayExists`), so it reads the family's own rows alone, whatever the cohort's size. The variant summary's small-variant statistics read each row's most severe consequence from its transcripts' `effects`, whose terms together are its annotation set's `annotation_index.effects`, so they too read the family's rows alone. The family page also reads a family's own rows here: by position, to apply a gene panel's regions (a join on 64-kb windows); and by key, so that a panel's genes, the rsID filter and a transcript or HGVS text gather the family's own variants into their set, not every family's (`_small_family_key_condition`). The callset recurrence filter reads every family's rows of an allele, by position and allele, from the table's projection (below, "The callset recurrence projection") |
-| `SNV_INDEL/family_variant_summary`, `SNV_INDEL/family_sample_variant_summary` | variant counts per family and per sample |
+| `SNV_INDEL/family_variant_summary`, `SNV_INDEL/family_sample_variant_summary` | variant counts per family and per sample, per project, without the imputed callsets: rebuilt from `entries` for every project of the family after each write and each delete of its rows (`refresh_family_small_variant_summaries`). The family page reads them over the projects it shows the family in and takes the largest of each count, as each project holds the same rows; only a family with no summary row there is counted from its `entries` (`_fetch_small_variant_summary`) |
 | `SNV_INDEL/family_data_version` | one token per change to a family's small variants (below) |
 | `SNV_INDEL/carriers` | the Variant Explorer's carrier summary: per variant, the carriers each family adds, kept as the families' rows are written (below, "The variant carrier summary"). Each row also holds the variant's `allele_keys`, as its `entries` rows do, which the Explorer's ClinVar filters and P/LP override read |
 | `SNV_INDEL/carrier_generations` | what each family's contribution to the carrier summary was computed from |
@@ -1303,6 +1313,7 @@ erDiagram
         String family_guid PK
         DateTime64 bumped_at PK
         UInt64 token
+        UInt8 settled
     }
 ```
 
@@ -1593,8 +1604,15 @@ completes. The count and sum of the family's tokens are its small-variant data v
 the ranking cache puts in its key, a kept monogenic NIPT analysis among its inputs
 (`nipt_analysis_cache`), and each API process the members without calls the family list names
 (`small_variant_called_samples`) beside. Rows are never collapsed, so the version never returns to an earlier
-value. The family page's search reads it before and after it runs, and runs once more
-when it moved. Reason: its subqueries (a panel's window join, the annotation and sample
+value. `settled` is 0 for the row an insert batch appends, part-way through a write, and 1 for
+the row that ends a step of one: the summary refresh (which ends every write of `entries`: an
+insert, a rewrite, a source-scoped delete, a project link or unlink, a snapshot restore) and the
+whole-family delete. The count and sum of every family's settled tokens on the assembly
+(`get_assembly_small_variant_settled_version`) are the cohort's version, which a ranking with
+the callset recurrence filter puts in its key beside the family's own: another family's
+running import does not move it per batch
+([variant-ranking-cache.md](variant-ranking-cache.md#the-cache-key)). The family page's search
+reads the family's version before and after it runs, and runs once more when it moved. Reason: its subqueries (a panel's window join, the annotation and sample
 subqueries) read the family's rows apart from its main read, so a write landing between two of
 them could make the answer miss a row.
 

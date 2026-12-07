@@ -1027,9 +1027,11 @@ def _checked(
     panel: bool = True,
     gate: str = "pass",
     provisional: bool = False,
+    capped: bool = False,
 ) -> dict:
     """A section with the verdicts given, as the writer freezes it."""
     section = nipt_section()
+    section["diagnostic_candidates"]["capped"] = capped
     section["samples"]["maternal_plasma"] = PLASMA
     section["diagnostic_panel"] = (
         {**section["diagnostic_panel"], "panel_id": _PANEL_ID, "name": "NIPT diagnostic", "version": 3} if panel else None
@@ -1120,6 +1122,18 @@ async def test_the_record_freezes_the_locked_criteria_and_the_diagnostic_candida
 
 
 @pytest.mark.asyncio
+async def test_a_candidate_list_cut_at_the_limit_is_frozen_capped_and_gates_the_sign_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The scope holds more variants than the analysis classifies at once (here, one).
+    _wire(monkeypatch, gate_bounds=QA_GATE_BOUND)
+    monkeypatch.setattr(nipt_service, "NIPT_VARIANT_FETCH_LIMIT", 1)
+    section = await _section([])
+    assert section["diagnostic_candidates"]["capped"] is True
+    assert [subject for subject, _why in _concerns(section)] == ["NIPT diagnostic candidates"]
+
+
+@pytest.mark.asyncio
 async def test_the_qc_gate_is_frozen_with_the_bound_it_applied(monkeypatch: pytest.MonkeyPatch) -> None:
     # REQ-NIPT-021: the plasma's median target depth times half the fetal fraction, against
     # QA's bound; the same verdict the NIPT page shows.
@@ -1158,6 +1172,19 @@ def test_each_nipt_check_that_failed_gates_the_sign_out_naming_what_it_read() ->
         ("NIPT fetal sex", "The two signals disagree."),
         (f"Sample {PLASMA} (maternal plasma)", "Male DNA: this sample cannot be maternal plasma."),
     ]
+
+
+def test_a_capped_diagnostic_candidate_list_gates_the_sign_out() -> None:
+    # The scope held more variants than the analysis classifies at once: a candidate may be
+    # among those it did not read.
+    assert _concerns(_checked(capped=True)) == [
+        (
+            "NIPT diagnostic candidates",
+            "the scope held more variants than the analysis classifies at once: the locked "
+            "candidate lists may be incomplete. Narrow the diagnostic panel on the NIPT page.",
+        )
+    ]
+    assert _concerns(_checked(capped=False)) == []
 
 
 @pytest.mark.parametrize(
@@ -1279,14 +1306,14 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     async def manifest(_session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": []}
 
-    async def no_drift(_session, *, family_id, user, project_id=None, analysis=None):
+    async def no_drift(_session, context, *, small_reviews, structural_reviews):
         nothing = {"checked": 0, "drifted_count": 0, "drifted": []}
         return {**nothing, "structural": dict(nothing)}
 
-    async def reported(_session, _family_uuid, _scope=None):
+    def reported(_reviews):
         return built(list[SnapshotReportedVariant], [reported_variant("7-100-A-G")])
 
-    async def nothing_reported(_session, _family_uuid, _scope=None):
+    def nothing_reported(_reviews):
         return []
 
     async def sequencing_qc(_session, _context, _scope=None):
@@ -1304,9 +1331,9 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", nipt_callset)
     monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", no_sites)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", manifest)
-    monkeypatch.setattr(rss, "evaluate_classification_drift", no_drift)
-    monkeypatch.setattr(rss, "_reported_reviews", reported)
-    monkeypatch.setattr(rss, "_reported_structural_reviews", nothing_reported)
+    monkeypatch.setattr(rss, "classification_drift", no_drift)
+    monkeypatch.setattr(rss, "reported_variants", reported)
+    monkeypatch.setattr(rss, "reported_structural_variants", nothing_reported)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", sequencing_qc)
     monkeypatch.setattr(rss, "_import_incomplete_state", complete)
     monkeypatch.setattr(rss, "_import_unfinished_state", unfinished)
@@ -1471,18 +1498,18 @@ async def test_a_database_error_in_the_sample_qc_nipt_step_leaves_the_sign_out_r
     monkeypatch.setattr(nipt_service, "load_nipt_artifacts", nipt_artifact_pg.load_nipt_artifacts)
     reads_after_the_qc: list[str] = []
 
-    async def reported(session, _family_uuid, _scope=None):
+    async def sequencing_qc(_session, _context, _scope=None):
         # The sign-out's next statement, in the same transaction.
-        await session.execute("SELECT variant_id FROM small_variant_reviews")
-        reads_after_the_qc.append("reviews")
-        return []
+        await session.execute("SELECT 1")
+        reads_after_the_qc.append("sequencing_qc")
+        return {"analyses": {}, "unavailable": None}
 
-    monkeypatch.setattr(rss, "_reported_reviews", reported)
+    monkeypatch.setattr(rss, "_canonical_sequencing_qc", sequencing_qc)
     session = _PostgresSignOutSession()
 
     snapshot = json_of(await rss.build_report_snapshot(session, family_id="NIPTFAM1", user=None))  # type: ignore[arg-type]
 
-    assert reads_after_the_qc == ["reviews"] and session.aborted is False
+    assert reads_after_the_qc == ["sequencing_qc"] and session.aborted is False
     qc = snapshot["sample_qc"]
     assert qc["notes"] == ["NIPT cfDNA analysis could not run."]
     assert (qc["paternity_check"], qc["fetal_sex_check"], qc["category_qc_check"]) == (None, None, None)

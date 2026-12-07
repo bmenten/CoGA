@@ -33,12 +33,11 @@ from datetime import datetime
 import json
 from typing import Any, Iterable, Mapping, Sequence
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import ClinvarCogaOut
 
-from .analysis_reviews import effective_reviews, scope_review_clause
+from .analysis_reviews import read_scoped_reviews
 from .clickhouse_small_variants import get_small_variant_family_record
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .access_control import CurrentUser
@@ -249,6 +248,11 @@ def _diff(snapshot: dict[str, Any], current: dict[str, Any] | None) -> dict[str,
     }
 
 
+# The columns of a review each drift check reads (``read_scoped_reviews``).
+SMALL_VARIANT_DRIFT_COLUMNS = "variant_id, acmg_class, acmg_evidence_snapshot, updated_by"
+STRUCTURAL_DRIFT_COLUMNS = "variant_id, classification, cnv_class, cnv_evidence_snapshot, updated_by"
+
+
 async def evaluate_classification_drift(
     session: AsyncSession,
     *,
@@ -268,34 +272,58 @@ async def evaluate_classification_drift(
     # A family with several analyses with small variants of their own names the one whose
     # drift is read (``AnalysisNotNamed``, 422), as its variant list does: never read across them.
     scope = context.scope.require_named()
+    small_reviews = await read_scoped_reviews(
+        session,
+        table="small_variant_reviews",
+        columns=SMALL_VARIANT_DRIFT_COLUMNS,
+        family_uuid=context.family_uuid,
+        scope=scope,
+    )
+    structural_reviews = await read_scoped_reviews(
+        session,
+        table="structural_variant_reviews",
+        columns=STRUCTURAL_DRIFT_COLUMNS,
+        family_uuid=context.family_uuid,
+        scope=scope,
+    )
+    return {
+        "family_id": context.family_id,
+        **await classification_drift(
+            session, context, small_reviews=small_reviews, structural_reviews=structural_reviews
+        ),
+    }
+
+
+async def classification_drift(
+    session: AsyncSession,
+    context: FamilyMetadataContext,
+    *,
+    small_reviews: Sequence[Mapping[str, Any]],
+    structural_reviews: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """The evidence drift of the classifications in ``small_reviews`` and ``structural_reviews``
+    (``structural``), the reviews of the analysis ``context`` is read for, as their reader read
+    them: a sign-out's gate checks the rows its record freezes (``signout_reviews``)."""
+    return {
+        **await small_variant_drift(session, context, small_reviews),
+        "structural": await structural_classification_drift(context, structural_reviews),
+    }
+
+
+async def small_variant_drift(
+    session: AsyncSession, context: FamilyMetadataContext, reviews: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """The evidence drift of the small-variant classifications in ``reviews`` (the analysis's
+    effective review of each variant, each with ``SMALL_VARIANT_DRIFT_COLUMNS`` and its
+    ``updated_at``): every one whose ACMG classification froze an evidence snapshot, compared
+    with the variant as it is now, most recently classified first."""
+    scope = context.scope.require_named()
     # Each variant's evidence now is read from the analysis's own callsets, as its review froze
     # it (``small_variant_review_pg``): the other analyses' rows are left out.
     left_out_sources = scope.left_out_sources("small_variants")
-    params: dict[str, Any] = {"family_uuid": context.family_uuid}
-    belongs = scope_review_clause(scope, params)
-    reviews = effective_reviews(
-        (
-            dict(row)
-            for row in (
-                await session.execute(
-                    text(
-                        f"""
-                        SELECT variant_id, analysis, acmg_class, acmg_evidence_snapshot,
-                               updated_by, updated_at
-                        FROM small_variant_reviews
-                        WHERE family_id = CAST(:family_uuid AS uuid)
-                          AND {belongs}
-                        """
-                    ),
-                    params,
-                )
-            ).mappings().all()
-        ),
-        context.scope,
-    )
     # Most recently classified first: the live drift page's order.
     rows = sorted(
-        (review for review in reviews.values() if review["acmg_evidence_snapshot"] is not None),
+        (review for review in reviews if review["acmg_evidence_snapshot"] is not None),
         key=lambda review: review["updated_at"],
         reverse=True,
     )
@@ -351,11 +379,9 @@ async def evaluate_classification_drift(
         )
 
     return {
-        "family_id": context.family_id,
         "checked": len(compared),
         "drifted_count": len(counted_drift(drifted)),
         "drifted": drifted,
-        "structural": await evaluate_structural_classification_drift(session, context),
     }
 
 
@@ -371,48 +397,23 @@ def _structural_drift_entry(row: dict[str, Any], diff: dict[str, Any]) -> dict[s
     }
 
 
-async def evaluate_structural_classification_drift(
-    session: AsyncSession, context: FamilyMetadataContext
+async def structural_classification_drift(
+    context: FamilyMetadataContext, reviews: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any]:
-    """Evidence drift of the family's SV/CNV classifications in the analysis ``context`` is
-    read for (``context.scope``: its own reviews, else the shared ones): every review whose CNV
-    scoring froze an evidence snapshot, compared with the SV as it is now, in the row of
-    the caller the snapshot was frozen from.
+    """Evidence drift of the SV/CNV classifications in ``reviews`` (the analysis's effective
+    review of each SV, each with ``STRUCTURAL_DRIFT_COLUMNS`` and its ``updated_at``): every
+    review whose CNV scoring froze an evidence snapshot, compared with the SV as it is now, in
+    the row of the caller the snapshot was frozen from.
 
     A snapshot that cannot be read counts as ``unknown`` rather than being skipped, so it
     can never clear the sign-out gate unexamined. Entries are sorted by variant id, which
     the signed record needs for a stable content hash.
     """
-    params: dict[str, Any] = {"family_uuid": context.family_uuid}
-    belongs = scope_review_clause(context.scope, params)
-    reviews = effective_reviews(
-        (
-            dict(row)
-            for row in (
-                await session.execute(
-                    text(
-                        f"""
-                        SELECT variant_id, analysis, classification, cnv_class, cnv_evidence_snapshot,
-                               updated_by, updated_at
-                        FROM structural_variant_reviews
-                        WHERE family_id = CAST(:family_uuid AS uuid)
-                          AND variant_id IS NOT NULL
-                          AND {belongs}
-                        """
-                    ),
-                    params,
-                )
-            ).mappings().all()
-        ),
-        context.scope,
-    )
-    rows: Sequence[Any] = [reviews[variant_id] for variant_id in sorted(reviews)]
-
     # The pedigree an SV's inheritance is read through, as when the evidence was frozen.
     pedigree = _family_pedigree(context)
     drifted: list[dict[str, Any]] = []
     checked = 0
-    for row in rows:
+    for row in reviews:
         snapshot = row.get("cnv_evidence_snapshot")
         if snapshot is None:
             continue

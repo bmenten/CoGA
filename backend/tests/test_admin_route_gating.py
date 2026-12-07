@@ -119,9 +119,13 @@ def viewer_client(monkeypatch: pytest.MonkeyPatch):
 def test_every_admin_route_is_walked_and_none_is_left_unguarded() -> None:
     # No route has both guards: each is an admin's or a superuser's.
     assert not set(ADMIN_OPERATIONS) & set(SUPERUSER_OPERATIONS)
-    # Every route under /api/admin is an admin's or a superuser's.
+    # Every route under /api/admin is an admin's or a superuser's, but the raw-file download: a
+    # browser navigation, it redeems a single-use ticket an admin minted and re-checks that the
+    # account is still an admin (e2e/test_e2e_raw_file_download_tickets.py).
     under_the_prefix = {key for key in route_operations() if key[1].startswith("/api/admin/")}
-    assert under_the_prefix and under_the_prefix <= set(ADMIN_OPERATIONS) | set(SUPERUSER_OPERATIONS)
+    redeems_a_ticket = {("GET", "/api/admin/data/files/{file_id}/download")}
+    assert redeems_a_ticket <= under_the_prefix
+    assert under_the_prefix - redeems_a_ticket <= set(ADMIN_OPERATIONS) | set(SUPERUSER_OPERATIONS)
     # The others that only read are listed: one that lost its guard is missing here.
     elsewhere = {key for key in ADMIN_READS if not key[1].startswith("/api/admin/")}
     assert elsewhere == ADMIN_READS_OUTSIDE_THE_ADMIN_PREFIX

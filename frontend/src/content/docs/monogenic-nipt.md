@@ -715,8 +715,9 @@ signed version shows them:
 Sign-out stops at the family's checks. Besides the Sample QC, a failed NIPT quality check stops it until
 you record a reason: no fetal-fraction estimate, too few expected fetal reads (or a gate on the
 provisional bound QA has not set), a fetal sex whose two signals disagree, male DNA given as the
-maternal plasma, no diagnostic gene panel, or NIPT results the record could not read (it would then
-verify none of these). Tag the variants you report before you sign out: a variant without the
+maternal plasma, no diagnostic gene panel, a diagnostic candidate list that may be incomplete (the
+panel held more variants than the analysis classifies at once: narrow it), or NIPT results the
+record could not read (it would then verify none of these). Tag the variants you report before you sign out: a variant without the
 *report* tag is not frozen with its classification.
 
 **Show reported (N)**, in the page's header, lists what a sign-out would freeze: the

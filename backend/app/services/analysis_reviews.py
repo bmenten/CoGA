@@ -28,6 +28,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from .analysis_scope import NO_ANALYSIS, AnalysisScope, review_belongs
 
 # The order a review saved at no known time takes among a variant's reviews: the first saved.
@@ -108,6 +111,32 @@ def effective_reviews(rows: Iterable[Mapping[str, Any]], scope: AnalysisScope) -
         if current is None or _preference(row, scope) > _preference(current, scope):
             chosen[key] = dict(row)
     return chosen
+
+
+async def read_scoped_reviews(
+    session: AsyncSession, *, table: str, columns: str, family_uuid: str, scope: AnalysisScope
+) -> list[dict[str, Any]]:
+    """The family's reviews of ``table`` the analysis ``scope`` reads, one per variant: its own,
+    else the shared one (``effective_reviews``), in variant order, each with its ``analysis``,
+    ``updated_at`` and ``columns``. ``table`` and ``columns`` are the caller's own identifiers."""
+    params: dict[str, Any] = {"family_uuid": family_uuid}
+    belongs = scope_review_clause(scope, params)
+    rows = (
+        await session.execute(
+            text(
+                f"""
+                SELECT analysis, updated_at, {columns}
+                FROM {table}
+                WHERE family_id = CAST(:family_uuid AS uuid)
+                  AND variant_id IS NOT NULL
+                  AND {belongs}
+                """
+            ),
+            params,
+        )
+    ).mappings().all()
+    reviews = effective_reviews((dict(row) for row in rows), scope)
+    return [reviews[variant_id] for variant_id in sorted(reviews)]
 
 
 def effective_reviews_with_content(

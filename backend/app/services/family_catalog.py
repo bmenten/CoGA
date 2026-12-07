@@ -1,0 +1,279 @@
+"""The catalogue the dashboard and the Projects page read: the caller's projects with their
+family and sample counts (``GET /projects``), and one page of the families the caller can see,
+searched, scoped and ordered in SQL (``GET /families``). A family's full record is
+``GET /families/{family_id}``; the pickers' light project list is ``project_summaries``.
+
+Every family query applies the caller's projects in its WHERE clause, so a family outside them
+is never listed and never counted."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import HTTPException
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..core.sql import uuid_values
+from ..schemas import (
+    ApiId,
+    FamilyCatalogPageOut,
+    FamilyCatalogRowOut,
+    FamilyCatalogSort,
+    ProjectCatalogOut,
+)
+from .access_control import (
+    CurrentUser,
+    RecordNotVisible,
+    has_superuser_rights,
+    unique_strings,
+    user_can_access_metadata_projects,
+    user_can_change_metadata_projects,
+    user_metadata_project_ids,
+    visible_metadata_project_ids,
+)
+from .assembly_scope import is_validated_assembly
+from .metadata_service import family_status_ref_from_mapping, fetch_project_mappings, user_ref_from_mapping
+from .stored_values import dict_or_empty
+
+FAMILY_CATALOG_MAX_PAGE_SIZE = 200
+
+# The ORDER BY of each sort: the only text a request puts into the statement.
+_SORT_EXPRESSIONS: dict[FamilyCatalogSort, str] = {
+    "family_id": "lower(f.family_id)",
+    "created_at": "f.created_at",
+    "samples": "m.sample_count",
+}
+
+# Which families a page reads. Each condition is off when its parameter is NULL (or false), so
+# the statement is one text for every request:
+# - the caller's projects (NULL for a superuser, who sees every family);
+# - one project the caller can see;
+# - only the families linked to no project;
+# - the search: a family ID, an active member's sample ID or the name of one of the family's
+#   projects the caller can see holds the term, in any case.
+_FAMILY_FILTER = """
+    WHERE (
+        CAST(:visible_project_ids AS uuid[]) IS NULL
+        OR EXISTS (
+            SELECT 1 FROM family_projects vp
+            WHERE vp.family_id = f.id AND vp.project_id = ANY(CAST(:visible_project_ids AS uuid[]))
+        )
+    )
+    AND (
+        CAST(:project_id AS uuid) IS NULL
+        OR EXISTS (
+            SELECT 1 FROM family_projects sp
+            WHERE sp.family_id = f.id AND sp.project_id = CAST(:project_id AS uuid)
+        )
+    )
+    AND (
+        NOT CAST(:unassigned AS boolean)
+        OR NOT EXISTS (SELECT 1 FROM family_projects up WHERE up.family_id = f.id)
+    )
+    AND (
+        CAST(:pattern AS text) IS NULL
+        OR f.family_id ILIKE CAST(:pattern AS text) ESCAPE '!'
+        OR EXISTS (
+            SELECT 1 FROM family_members sm
+            JOIN samples ss ON ss.id = sm.sample_id
+            WHERE sm.family_id = f.id AND sm.active
+              AND ss.sample_id ILIKE CAST(:pattern AS text) ESCAPE '!'
+        )
+        OR EXISTS (
+            SELECT 1 FROM family_projects pp
+            JOIN projects pj ON pj.id = pp.project_id
+            WHERE pp.family_id = f.id
+              AND (
+                  CAST(:visible_project_ids AS uuid[]) IS NULL
+                  OR pp.project_id = ANY(CAST(:visible_project_ids AS uuid[]))
+              )
+              AND pj.name ILIKE CAST(:pattern AS text) ESCAPE '!'
+        )
+    )
+"""
+
+_TOTALS = text(
+    f"""
+    WITH matched AS (SELECT f.id FROM families f {_FAMILY_FILTER})
+    SELECT
+        (SELECT count(*) FROM matched) AS total,
+        (
+            SELECT count(DISTINCT fm.sample_id)
+            FROM family_members fm
+            JOIN matched ON matched.id = fm.family_id
+            WHERE fm.active
+        ) AS sample_total
+    """
+)
+
+_PAGE_SELECT = """
+    SELECT
+        f.family_id,
+        f.created_at,
+        fs.key AS status_key,
+        fs.label AS status_label,
+        fs.color AS status_color,
+        au.id::text AS assigned_to_id,
+        au.username AS assigned_to_username,
+        au.email AS assigned_to_email,
+        au.first_name AS assigned_to_first_name,
+        au.last_name AS assigned_to_last_name,
+        ru.id::text AS reviewed_by_id,
+        ru.username AS reviewed_by_username,
+        ru.email AS reviewed_by_email,
+        ru.first_name AS reviewed_by_first_name,
+        ru.last_name AS reviewed_by_last_name,
+        m.sample_ids,
+        (
+            SELECT COALESCE(array_agg(fp.project_id::text ORDER BY fp.project_id), '{}'::text[])
+            FROM family_projects fp
+            WHERE fp.family_id = f.id
+        ) AS project_ids
+"""
+
+_PAGE_FROM = """
+    FROM families f
+    LEFT JOIN family_statuses fs ON fs.id = f.status_id
+    LEFT JOIN users au ON au.id = f.assigned_to_id
+    LEFT JOIN users ru ON ru.id = f.reviewed_by_id
+    CROSS JOIN LATERAL (
+        SELECT
+            COALESCE(array_agg(s.sample_id ORDER BY lower(s.sample_id), s.sample_id), '{}'::text[])
+                AS sample_ids,
+            count(*) AS sample_count
+        FROM family_members fm
+        JOIN samples s ON s.id = fm.sample_id
+        WHERE fm.family_id = f.id AND fm.active
+    ) m
+"""
+
+_PROJECT_COUNTS = text(
+    """
+    SELECT
+        fp.project_id::text AS project_id,
+        count(DISTINCT fp.family_id) AS family_count,
+        count(DISTINCT fm.sample_id) FILTER (WHERE fm.active) AS sample_count
+    FROM family_projects fp
+    LEFT JOIN family_members fm ON fm.family_id = fp.family_id
+    WHERE fp.project_id = ANY(CAST(:project_ids AS uuid[]))
+    GROUP BY fp.project_id
+    """
+)
+
+# A project no family is linked to has no counts row.
+_NO_FAMILIES = {"family_count": 0, "sample_count": 0}
+
+_PROJECT_EXISTS = text("SELECT 1 FROM projects WHERE id = CAST(:project_id AS uuid)")
+
+
+@dataclass(frozen=True)
+class FamilyCatalogQuery:
+    """One request for a page of the catalogue. ``project_id`` is a canonical UUID; ``search`` is
+    the term as typed, matched once stripped."""
+
+    page: int
+    page_size: int
+    search: str = ""
+    project_id: str | None = None
+    unassigned: bool = False
+    sort: FamilyCatalogSort = "family_id"
+    descending: bool = False
+
+
+def _like_pattern(term: str) -> str | None:
+    """The ILIKE pattern that finds ``term`` anywhere, its wildcards escaped with ``!``."""
+    term = term.strip()
+    if not term:
+        return None
+    escaped = term.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return f"%{escaped}%"
+
+
+def _visible_project_ids(user: CurrentUser) -> list[str] | None:
+    return None if has_superuser_rights(user) else uuid_values(user_metadata_project_ids(user))
+
+
+async def _require_visible_project(session: AsyncSession, project_id: str, user: CurrentUser) -> None:
+    """A project outside the caller's projects answers as an unknown one does: 404."""
+    if not user_can_access_metadata_projects([project_id], user):
+        raise RecordNotVisible("project", "Project not found")
+    if (await session.execute(_PROJECT_EXISTS, {"project_id": project_id})).first() is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+
+def _row_out(row: dict[str, Any], user: CurrentUser) -> FamilyCatalogRowOut:
+    return FamilyCatalogRowOut(
+        family_id=row["family_id"],
+        created_at=row["created_at"],
+        status=family_status_ref_from_mapping(row),
+        assigned_to=user_ref_from_mapping(row, "assigned_to_"),
+        reviewed_by=user_ref_from_mapping(row, "reviewed_by_"),
+        sample_ids=list(row["sample_ids"]),
+        project_ids=[ApiId(project_id) for project_id in visible_metadata_project_ids(row["project_ids"], user)],
+    )
+
+
+async def list_family_catalog_page(
+    session: AsyncSession, query: FamilyCatalogQuery, user: CurrentUser
+) -> FamilyCatalogPageOut:
+    """One page of the families the caller can see that match ``query``, in its order, family ID
+    breaking ties, with the totals of every match."""
+    if query.project_id is not None:
+        await _require_visible_project(session, query.project_id, user)
+    params = {
+        "visible_project_ids": _visible_project_ids(user),
+        "project_id": query.project_id,
+        "unassigned": query.unassigned,
+        "pattern": _like_pattern(query.search),
+    }
+    totals = (await session.execute(_TOTALS, params)).mappings().one()
+    direction = "DESC" if query.descending else "ASC"
+    page = text(
+        f"{_PAGE_SELECT} {_PAGE_FROM} {_FAMILY_FILTER} "
+        f"ORDER BY {_SORT_EXPRESSIONS[query.sort]} {direction}, f.family_id {direction} "
+        "LIMIT :limit OFFSET :offset"
+    )
+    result = await session.execute(
+        page,
+        {**params, "limit": int(query.page_size), "offset": int((query.page - 1) * query.page_size)},
+    )
+    return FamilyCatalogPageOut(
+        total=totals["total"],
+        sample_total=totals["sample_total"],
+        page=query.page,
+        page_size=query.page_size,
+        items=[_row_out(dict(row), user) for row in result.mappings().all()],
+    )
+
+
+async def list_project_catalog(session: AsyncSession, user: CurrentUser) -> list[ProjectCatalogOut]:
+    """The caller's projects (a superuser's: every project), each with its family and sample
+    counts."""
+    project_ids = None if has_superuser_rights(user) else unique_strings(user.metadata_project_ids)
+    rows = await fetch_project_mappings(session, project_ids=project_ids)
+    counts_result = await session.execute(
+        _PROJECT_COUNTS, {"project_ids": uuid_values([row["id"] for row in rows])}
+    )
+    counts: dict[str, Any] = {row["project_id"]: row for row in counts_result.mappings().all()}
+    return [
+        ProjectCatalogOut(
+            id=row["id"],
+            name=row["name"],
+            description=row.get("description"),
+            species_id=row["species_id"],
+            assembly_id=row["assembly_id"],
+            user_ids=[ApiId(user_id) for user_id in unique_strings(row.get("user_ids"))],
+            reader_user_ids=[ApiId(user_id) for user_id in unique_strings(row.get("reader_user_ids"))],
+            read_only=not user_can_change_metadata_projects([row["id"]], user),
+            metadata=dict_or_empty(row.get("metadata")),
+            species_name=row["species_name"],
+            assembly_name=row["assembly_name"],
+            assembly_version=row["assembly_version"],
+            assembly_validated=is_validated_assembly(row["assembly_name"]),
+            family_count=counts.get(row["id"], _NO_FAMILIES)["family_count"],
+            sample_count=counts.get(row["id"], _NO_FAMILIES)["sample_count"],
+        )
+        for row in rows
+    ]

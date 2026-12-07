@@ -40,7 +40,7 @@ from backend.app.core.config import settings
 from backend.app.core.postgres import get_postgres_session
 from backend.app.main import app
 from backend.app.middleware import request_logging
-from backend.app.routers import admin
+from backend.app.routers import admin, raw_file_downloads
 from backend.app.services import admin_service
 from backend.app.services import raw_import_files_pg as rif
 from backend.app.services.access_control import CurrentUser
@@ -177,8 +177,13 @@ def records(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, Any]]:
     async def keep_audit_row(payload: Any) -> None:
         return None
 
-    # The download reads the record through the router's name, Verify through the service's.
-    monkeypatch.setattr(admin, "get_raw_import_file_record", record_by_id)
+    async def a_redeemed_ticket(session: Any, *, ticket: str, file_id: str) -> CurrentUser:
+        return await an_admin()
+
+    # The download reads the record through its router's name, Verify through the service's;
+    # the download's ticket is test_raw_file_download_tickets.py's.
+    monkeypatch.setattr(raw_file_downloads, "get_raw_import_file_record", record_by_id)
+    monkeypatch.setattr(raw_file_downloads, "redeem_download_ticket", a_redeemed_ticket)
     monkeypatch.setattr(admin_service, "get_raw_import_file_record", record_by_id)
     monkeypatch.setattr(request_logging, "write_audit_log_event", keep_audit_row)
     monkeypatch.setitem(app.dependency_overrides, get_postgres_session, no_session)
@@ -189,7 +194,7 @@ def records(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, Any]]:
 async def _download(records: dict[str, dict[str, Any]], storage_path: str, package_folder: Any) -> tuple[int, Any]:
     records["rec-1"] = _record(storage_path, package_folder=package_folder)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://coga.test") as client:
-        response = await client.get("/api/admin/data/files/rec-1/download")
+        response = await client.get("/api/admin/data/files/rec-1/download", params={"token": "ticket"})
     if response.status_code == 200:
         return 200, response.text
     return response.status_code, response.json()["detail"]

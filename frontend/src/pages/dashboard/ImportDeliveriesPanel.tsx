@@ -2,6 +2,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import api from '../../lib/api';
+import { pollInterval, VISIBLE_TAB_POLLING } from '../../lib/polling';
 import { apiPath } from '../../lib/apiPath';
 import type {
   ImportDeliveryIssue,
@@ -37,6 +38,8 @@ const OPEN_STATES = new Set([
   'queued',
   'changed_after_import',
 ]);
+// A delivery being copied or imported now: the list follows it at the fast interval.
+const ACTIVE_STATES = new Set(['incomplete', 'queued']);
 const REFUSABLE_STATES = new Set(['incomplete', 'ready', 'needs_attention']);
 // The states whose issues stand in the way now; a decided delivery's are those of its last check,
 // kept folded.
@@ -548,7 +551,12 @@ const ImportDeliveriesPanel: React.FC = () => {
       });
       return (response.data as Delivery[]) || [];
     },
-    refetchInterval: 30_000,
+    refetchInterval: (query) =>
+      pollInterval(
+        Boolean(query.state.data?.some((d) => ACTIVE_STATES.has(d.state))),
+        30_000
+      ),
+    ...VISIBLE_TAB_POLLING,
   });
   const deliveries = useMemo(
     () => deliveriesQuery.data ?? [],
@@ -720,6 +728,14 @@ const ImportDeliveriesPanel: React.FC = () => {
         >
           {waiting} waiting
         </span>
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={deliveriesQuery.isFetching}
+          onClick={() => void deliveriesQuery.refetch()}
+        >
+          Refresh
+        </button>
       </div>
       <p className="table-subtle">
         Packages pipelines delivered with their package file

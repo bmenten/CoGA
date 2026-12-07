@@ -1,4 +1,4 @@
-from typing import Any, List
+from typing import Any, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy import text
@@ -6,8 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
 from ..core.postgres import get_postgres_session
+from ..core.sql import require_uuid
 from ..dependencies import get_current_admin_user, get_current_user
 from ..schemas import (
+    FamilyCatalogPageOut,
+    FamilyCatalogSort,
     FamilyOut,
     FamilyMemberBatchUpdate,
     FamilyMemberBatchUpdateOut,
@@ -48,7 +51,8 @@ from ..services.hpo_service import (
     list_family_hpo_annotations,
     update_individual_hpo_annotation,
 )
-from ..services.metadata_service import get_family_record, list_family_records
+from ..services.family_catalog import FAMILY_CATALOG_MAX_PAGE_SIZE, FamilyCatalogQuery, list_family_catalog_page
+from ..services.metadata_service import get_family_record
 from ..services.monarch_ingest import gene_phenotype_breakdown, phenotype_closure
 from ..services.monarch_semsim import (
     DEFAULT_GROUP,
@@ -68,12 +72,30 @@ from ..services.clickhouse_family_variants import (
 router = APIRouter(prefix="/families", tags=["families"])
 
 
-@router.get("", response_model=List[FamilyOut])
+@router.get("", response_model=FamilyCatalogPageOut)
 async def list_families(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=FAMILY_CATALOG_MAX_PAGE_SIZE),
+    search: str = Query("", max_length=200, description="Part of a family ID, a sample ID or a project name."),
+    project_id: Optional[str] = Query(None, description="Only the families of this project."),
+    unassigned: bool = Query(False, description="Only the families linked to no project."),
+    sort: FamilyCatalogSort = "family_id",
+    descending: bool = False,
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
-) -> List[FamilyOut]:
-    return await list_family_records(session, user)
+) -> FamilyCatalogPageOut:
+    """The family catalogue: one page of the families the caller can see, with a slim row each.
+    A family's full record is ``GET /families/{family_id}``."""
+    query = FamilyCatalogQuery(
+        page=page,
+        page_size=page_size,
+        search=search,
+        project_id=None if project_id is None else require_uuid(project_id, "Project not found", status_code=404),
+        unassigned=unassigned,
+        sort=sort,
+        descending=descending,
+    )
+    return await list_family_catalog_page(session, query, user)
 
 
 @router.get("/{family_id}", response_model=FamilyOut)

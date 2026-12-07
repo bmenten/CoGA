@@ -302,7 +302,7 @@ Bij een SV of CNV vergelijkt de controle het snapshot met de rij van de caller w
 
 De controle vergelijkt alleen de velden die het snapshot bevroor, en leest de SV zoals de SV-pagina hem leest. De header van de CNV-dialoog noemt de caller van de rij waarop hij geopend werd; de SV-tabel toont de kolom *Source* standaard.
 
-**Waar in de code:** `backend/app/services/classification_drift_service.py` (de statuslogica in `_diff`; voor SV's en CNV's `evaluate_structural_classification_drift`, met `fetch_structural_variant_records`, `frozen_evidence_source` en `diff_structural_evidence` uit `structural_variant_evidence.py`).
+**Waar in de code:** `backend/app/services/classification_drift_service.py` (de statuslogica in `_diff`; voor SV's en CNV's `structural_classification_drift`, met `fetch_structural_variant_records`, `frozen_evidence_source` en `diff_structural_evidence` uit `structural_variant_evidence.py`).
 
 ## Belangrijkste bestanden
 

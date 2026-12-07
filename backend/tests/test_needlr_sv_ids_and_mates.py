@@ -618,7 +618,7 @@ def test_the_list_shows_the_mate_and_a_search_by_it_finds_the_breakend() -> None
         filters = StructuralVariantQueryFilters(
             page=1, page_size=100, remote_chr=remote_chr, remote_start=remote_start
         )
-        return _structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree())
+        return _structural_record_matches(record, filters, [], pedigree=FamilyPedigree())
 
     # A search by the mate finds it.
     assert found(remote_chr="5") is True

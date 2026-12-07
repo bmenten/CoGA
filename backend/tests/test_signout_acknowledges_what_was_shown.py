@@ -124,7 +124,7 @@ def family(monkeypatch) -> _Family:
     async def _manifest(session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": [module()]}
 
-    async def _drift(session, *, family_id, user, project_id=None, analysis=None):
+    async def _drift(session, context, *, small_reviews, structural_reviews):
         return {
             "checked": len(state.drifted),
             "drifted_count": len(state.drifted),
@@ -142,7 +142,7 @@ def family(monkeypatch) -> _Family:
     ):
         return copy.deepcopy(state.qc)
 
-    async def _nothing_reported(session, family_uuid, _scope=None):
+    def _nothing_reported(_reviews):
         return []
 
     async def _sequencing_qc(session, context, scope=None):
@@ -180,10 +180,10 @@ def family(monkeypatch) -> _Family:
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
-    monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
+    monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
-    monkeypatch.setattr(rss, "_reported_reviews", _nothing_reported)
-    monkeypatch.setattr(rss, "_reported_structural_reviews", _nothing_reported)
+    monkeypatch.setattr(rss, "reported_variants", _nothing_reported)
+    monkeypatch.setattr(rss, "reported_structural_variants", _nothing_reported)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     monkeypatch.setattr(rss, "_import_incomplete_state", _import_incomplete)
     monkeypatch.setattr(rss, "_import_unfinished_state", _import_unfinished)
@@ -223,9 +223,10 @@ def _shown(detail: object) -> str | None:
 
 
 def _wrote_nothing(session: _Session, family: _Family) -> bool:
-    """No signed record and no audit event: nothing a refused sign-out may write. The locks it
-    holds while it reads (the current ClinVar release's) write nothing."""
-    written = [statement for statement in session.executed if "pg_advisory" not in str(statement[0][0])]
+    """No signed record and no audit event: nothing a refused sign-out may write. Its reads (the
+    family's reviews) and the locks it holds while it reads (the current ClinVar release's)
+    write nothing."""
+    written = [statement for statement in session.executed if not str(statement[0][0]).lstrip().startswith("SELECT")]
     return written == [] and family.audited == []
 
 

@@ -43,6 +43,8 @@ PUBLIC_OPERATIONS = {
     ("GET", "/metrics"),
     # Checks its own signed link first (403), see test_request_control_characters.py.
     ("GET", "/api/families/{family_id}/qc-report/{sample_id}"),
+    # Redeems its own single-use ticket first (404), see e2e/test_e2e_raw_file_download_tickets.py.
+    ("GET", "/api/admin/data/files/{file_id}/download"),
 }
 SIGNED_IN_OPERATIONS = sorted(
     key

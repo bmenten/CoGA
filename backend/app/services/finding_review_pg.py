@@ -700,13 +700,30 @@ class FindingReviews:
     unreviewed_findings: list[SnapshotUnreviewedFinding]
 
 
-async def finding_reviews_for_record(
-    session: AsyncSession,
-    context: FamilyMetadataContext,
-    sections: RecordSections,
-    kinds: Collection[str] = FINDING_KINDS,
-) -> FindingReviews:
-    """The four keys the sign-out adds to the record, from the record's own repeat and
+# The family's repeat and Paraphase reviews a sign-out reads, by the kind of finding they review
+# (``signed_record_findings``: ``REPEAT_FINDINGS``, ``PARAPHASE_FINDINGS``), each by its key.
+FindingReviewRows = Mapping[str, Mapping[str, Mapping[str, Any]]]
+# Each kind of review the record holds, by the kind of finding it reviews.
+_RECORD_KINDS = ((REPEAT, REPEAT_FINDINGS), (PARAPHASE_REGION, PARAPHASE_FINDINGS))
+
+
+async def record_finding_review_rows(
+    session: AsyncSession, context: FamilyMetadataContext, kinds: Collection[str] = FINDING_KINDS
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """The family's reviews of each kind of finding in ``kinds`` (the kinds whose calls are the
+    analysis's a sign-out is of, ``signed_record_findings.finding_kinds_held``), read once for
+    the record: :func:`finding_reviews_for_record` builds its keys from them."""
+    assembly_id = getattr(context, "assembly_id", None)
+    return {
+        held_as: await finding_review_rows(session, kind, family_uuid=context.family_uuid, assembly_id=assembly_id)
+        for kind, held_as in _RECORD_KINDS
+        if held_as in kinds
+    }
+
+
+def finding_reviews_for_record(review_rows: FindingReviewRows, sections: RecordSections) -> FindingReviews:
+    """The four keys the sign-out adds to the record, from the family's reviews as it read them
+    (``review_rows``, :func:`record_finding_review_rows`) and the record's own repeat and
     Paraphase sections (``sections``, as ``build_record_sections`` made them):
 
     * ``repeat_expansion_reviews`` / ``paraphase_reviews``: each review in the family's
@@ -718,9 +735,9 @@ async def finding_reviews_for_record(
       and no review, which the gate of calls without a review lists (REQ-TRACE-016). A section
       that could not be read is listed as such, as its calls cannot be checked.
 
-    A kind whose calls are not the analysis's a sign-out is of (not in ``kinds``,
-    ``signed_record_findings.finding_kinds_held``: those of another analysis the family holds)
-    has an empty review list and adds nothing to the other two, as its section holds no call.
+    A kind whose calls are not the analysis's a sign-out is of (absent from ``review_rows``:
+    those of another analysis the family holds) has an empty review list and adds nothing to
+    the other two, as its section holds no call.
 
     Every list is sorted, so identical content hashes identically.
     """
@@ -729,16 +746,13 @@ async def finding_reviews_for_record(
     drifted: list[SnapshotFindingDriftItem] = []
     checked = 0
     unreviewed: list[SnapshotUnreviewedFinding] = []
-    for kind, held_as, section in (
-        (REPEAT, REPEAT_FINDINGS, sections.repeat_expansions),
-        (PARAPHASE_REGION, PARAPHASE_FINDINGS, sections.paraphase),
-    ):
-        if held_as not in kinds:
+    section_of = {REPEAT_FINDINGS: sections.repeat_expansions, PARAPHASE_FINDINGS: sections.paraphase}
+    for kind, held_as in _RECORD_KINDS:
+        if held_as not in review_rows:
             continue
+        section = section_of[held_as]
         readable = not isinstance(section, Unavailable)
-        rows = await finding_review_rows(
-            session, kind, family_uuid=context.family_uuid, assembly_id=getattr(context, "assembly_id", None)
-        )
+        rows = review_rows[held_as]
         for key, row in sorted(rows.items()):
             if not bears_judgement(row):
                 continue

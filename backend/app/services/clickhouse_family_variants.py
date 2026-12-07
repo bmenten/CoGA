@@ -74,6 +74,7 @@ from .variant_ranking_cache import (
     compute_ranking_hashes,
     find_superset_candidates,
     get_cached_ranking,
+    one_ranking_warm_at_a_time,
     panel_members_digest,
     store_ranking,
 )
@@ -183,7 +184,7 @@ from .small_variant_called_samples import (
 from .small_variant_gene_total import gene_key_rows, gene_key_rows_query, gene_total
 from .clickhouse_variant_storage import (
     ensure_clickhouse_variant_tables,
-    get_assembly_small_variant_data_version,
+    get_assembly_small_variant_settled_version,
     get_family_small_variant_data_version,
     get_family_structural_variant_data_version,
 )
@@ -333,22 +334,41 @@ async def _fetch_gene_regions(
     gene_query: str,
     assembly_id: str | None,
 ) -> list[Region]:
-    return await _fetch_gene_regions_for_terms(
-        session,
-        terms=_split_gene_terms(gene_query),
-        assembly_id=assembly_id,
+    loci = await _fetch_gene_loci_for_terms(session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id)
+    return [region for region, _symbol in loci]
+
+
+async def _fetch_structural_gene_filter(
+    session: AsyncSession,
+    *,
+    gene_query: str,
+    assembly_id: str | None,
+) -> PanelFilterConstraints:
+    """The SV gene filter as a panel of the genes its terms name: their symbols and their loci
+    in the assembly's gene reference (``_fetch_gene_loci_for_terms``). The SV search applies it
+    by the panel rule (``_StructuralPanelMatch``): an SV that overlaps one of the loci or whose
+    annotation names one of the symbols. A term is never compared with the annotation itself,
+    so an Ensembl gene ID or a transcript accession finds the SVs its gene's symbol finds;
+    a term the reference does not know finds no gene."""
+    loci = await _fetch_gene_loci_for_terms(
+        session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id
+    )
+    return PanelFilterConstraints(
+        genes=tuple(_unique_texts([symbol for _region, symbol in loci])),
+        regions=_dedupe_regions([region for region, _symbol in loci]),
     )
 
 
-async def _fetch_gene_regions_for_terms(
+async def _fetch_gene_loci_for_terms(
     session: AsyncSession,
     *,
     terms: Sequence[str],
     assembly_id: str | None,
     stand_in_symbols: Sequence[str] = (),
-) -> list[Region]:
-    """The loci of the genes the terms name: by symbol, by transcript accession, or, for a term
-    that is an Ensembl gene ID (``ensembl_gene_id``), by that ID.
+) -> list[tuple[Region, str | None]]:
+    """The loci of the genes the terms name, each with its gene's symbol: by symbol, by
+    transcript accession, or, for a term that is an Ensembl gene ID (``ensembl_gene_id``), by
+    that ID.
 
     ``stand_in_symbols`` are the symbols of a panel's Ensembl gene IDs. They are looked up only
     among the genes the reference gives no Ensembl ID, those of a RefSeq-derived reference
@@ -387,7 +407,7 @@ async def _fetch_gene_regions_for_terms(
     result = await session.execute(
         text(
             f"""
-            SELECT chr, start, "end"
+            SELECT chr, start, "end", hgnc_symbol
             FROM genes
             WHERE {' AND '.join(clauses)}
             """
@@ -395,7 +415,7 @@ async def _fetch_gene_regions_for_terms(
         params,
     )
     return [
-        Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"]))
+        (Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"])), row.get("hgnc_symbol"))
         for row in result.mappings().all()
     ]
 
@@ -594,7 +614,7 @@ async def _read_panel_constraints(
     # A gene the panel names by its Ensembl gene ID is matched by the ID and by its symbol in
     # the variants' annotations (an SV's annotation names its genes by symbol only), and its
     # loci are read by the ID; the symbol finds loci only in a reference that gives its genes
-    # no Ensembl ID (_fetch_gene_regions_for_terms).
+    # no Ensembl ID (_fetch_gene_loci_for_terms).
     id_symbols = [str(row["symbol"]) for row in gene_rows if row.get("symbol")]
     # Each gene once, in the order first read: the panel's genes, its Ensembl gene IDs'
     # symbols, then its regions' genes. A dict keeps that order and finds a gene in constant
@@ -611,14 +631,13 @@ async def _read_panel_constraints(
         )
     )
     if assembly_id and genes:
-        regions.extend(
-            await _fetch_gene_regions_for_terms(
-                session,
-                terms=list(named),
-                assembly_id=assembly_id,
-                stand_in_symbols=id_symbols,
-            )
+        loci = await _fetch_gene_loci_for_terms(
+            session,
+            terms=list(named),
+            assembly_id=assembly_id,
+            stand_in_symbols=id_symbols,
         )
+        regions.extend(region for region, _symbol in loci)
     if genes or regions:
         return PanelFilterConstraints(genes=tuple(genes), regions=_dedupe_regions(regions))
 
@@ -1648,111 +1667,121 @@ async def _fetch_structural_variant_summary(
     return total, summary
 
 
+async def _kept_small_variant_summary_rows(
+    context: FamilyMetadataContext, assembly_name: str, table: str, columns: str, tail: str
+) -> list[tuple[Any, ...]]:
+    """``columns`` of the family's kept summary ``table`` over the projects it is read in; none
+    for a family read in no project."""
+    if not context.project_ids:
+        return []
+    return await _execute_clickhouse(
+        f"""
+        SELECT {columns}
+        FROM {_small_table_name(assembly_name, table)}
+        WHERE family_guid = %(family_guid)s
+          AND project_guid IN %(project_ids)s
+        {tail}
+        """,
+        {"family_guid": context.family_uuid, "project_ids": tuple(context.project_ids)},
+    )
+
+
+async def _live_small_variant_summary_rows(
+    context: FamilyMetadataContext,
+    assembly_name: str,
+    columns: str,
+    *,
+    array_join: str = "",
+    group_by: str = "",
+    params: dict[str, Any] | None = None,
+) -> list[tuple[Any, ...]]:
+    """``columns`` counted from the family's entries as the kept summaries count them: every
+    callset but the imputed ones (``refresh_family_small_variant_summaries``)."""
+    where_clauses = ["family_guid = %(family_guid)s", "sign = 1", "lowerUTF8(source) NOT IN %(imputed_sources)s"]
+    params = {
+        **(params or {}),
+        "family_guid": context.family_uuid,
+        "imputed_sources": tuple(IMPUTED_SMALL_VARIANT_SOURCES),
+    }
+    if context.project_ids:
+        where_clauses.append("project_guid IN %(project_ids)s")
+        params["project_ids"] = tuple(context.project_ids)
+    return await _execute_clickhouse(
+        f"""
+        SELECT {columns}
+        FROM {_small_table_name(assembly_name, 'entries')}
+        {array_join}
+        WHERE {' AND '.join(where_clauses)}
+        {group_by}
+        """,
+        params,
+    )
+
+
 async def _fetch_small_variant_summary(
     context: FamilyMetadataContext,
 ) -> SmallVariantSummaryOut | None:
-    """The family's kept counts of its small variants (``family_variant_summary``,
-    ``family_sample_variant_summary``). They count every callset of the family: a reading of one
-    of several analyses (``context.scope`` leaving another's callsets out) gets none, as they
-    are not its own counts."""
-    if not context.assembly_name or context.scope.left_out_sources("small_variants"):
+    """The family's counts of its small variants. They count every callset of the family: a
+    reading of one of several analyses (``context.scope`` leaving another's callsets out) gets
+    none, as they are not its own counts.
+
+    They are read from the kept summaries (``family_variant_summary``,
+    ``family_sample_variant_summary``), which every write of the family's entries rebuilds for
+    each of its projects (``refresh_family_small_variant_summaries``). The family's rows are
+    the same in each project it is linked to (every write and every project link stores the
+    same rows under each), so the projects' summaries hold the same counts: the largest of
+    each count is taken, never their sum. Only a family with no summary row in its projects is
+    counted live from its entries."""
+    assembly_name = context.assembly_name
+    if not assembly_name or context.scope.left_out_sources("small_variants"):
         return None
 
-    family_variant_summary: SmallVariantSummaryOut | None = None
-    family_params: dict[str, Any] = {"family_guid": context.family_uuid}
+    family_rows = await _kept_small_variant_summary_rows(
+        context,
+        assembly_name,
+        "family_variant_summary",
+        "max(total_variants), max(snv_count), max(indel_count)",
+        "HAVING count() > 0",
+    ) or await _live_small_variant_summary_rows(
+        context,
+        assembly_name,
+        """
+        countDistinct(key) AS total_variants,
+        countDistinctIf(key, length(ref) = 1 AND length(alt) = 1) AS snv_count,
+        countDistinctIf(key, NOT (length(ref) = 1 AND length(alt) = 1)) AS indel_count
+        """,
+    )
+    total_variants, snv_count, indel_count = family_rows[0] if family_rows else (0, 0, 0)
+    family_variant_summary = SmallVariantSummaryOut(
+        total_variants=int(total_variants or 0),
+        snv_count=int(snv_count or 0),
+        indel_count=int(indel_count or 0),
+    )
 
-    if len(context.project_ids) == 1:
-        family_params["project_guid"] = context.project_ids[0]
-        family_rows = await _execute_clickhouse(
-            f"""
-            SELECT total_variants, snv_count, indel_count
-            FROM {_small_table_name(context.assembly_name, 'family_variant_summary')}
-            WHERE family_guid = %(family_guid)s
-              AND project_guid = %(project_guid)s
-            ORDER BY updated_at DESC
-            LIMIT 1
-            """,
-            family_params,
-        )
-        if family_rows:
-            total_variants, snv_count, indel_count = family_rows[0]
-            family_variant_summary = SmallVariantSummaryOut(
-                total_variants=int(total_variants or 0),
-                snv_count=int(snv_count or 0),
-                indel_count=int(indel_count or 0),
-            )
-
-    if family_variant_summary is None:
-        entries_table = _small_table_name(context.assembly_name, "entries")
-        where_clauses = ["family_guid = %(family_guid)s", "sign = 1"]
-        params: dict[str, Any] = {"family_guid": context.family_uuid}
-        if context.project_ids:
-            where_clauses.append("project_guid IN %(project_ids)s")
-            params["project_ids"] = tuple(context.project_ids)
-        # Exclude imputed callsets so the live-fallback count matches the cached
-        # summary (refresh_family_small_variant_summaries also excludes them).
-        where_clauses.append("lowerUTF8(source) NOT IN %(imputed_sources)s")
-        params["imputed_sources"] = tuple(IMPUTED_SMALL_VARIANT_SOURCES)
-        rows = await _execute_clickhouse(
-            f"""
-            SELECT
-                countDistinct(key) AS total_variants,
-                countDistinctIf(key, length(ref) = 1 AND length(alt) = 1) AS snv_count,
-                countDistinctIf(key, NOT (length(ref) = 1 AND length(alt) = 1)) AS indel_count
-            FROM {entries_table}
-            WHERE {' AND '.join(where_clauses)}
-            """,
-            params,
-        )
-        total_variants, snv_count, indel_count = rows[0] if rows else (0, 0, 0)
-        family_variant_summary = SmallVariantSummaryOut(
-            total_variants=int(total_variants or 0),
-            snv_count=int(snv_count or 0),
-            indel_count=int(indel_count or 0),
-        )
-
-    sample_rows: list[tuple[Any, ...]] = []
-    if len(context.project_ids) == 1:
-        sample_rows = await _execute_clickhouse(
-            f"""
-            SELECT sample_id, non_ref_count, het_count, hom_alt_count
-            FROM {_small_table_name(context.assembly_name, 'family_sample_variant_summary')}
-            WHERE family_guid = %(family_guid)s
-              AND project_guid = %(project_guid)s
-            ORDER BY sample_id
-            """,
-            {
-                "family_guid": context.family_uuid,
-                "project_guid": context.project_ids[0],
-            },
-        )
-
+    sample_rows = await _kept_small_variant_summary_rows(
+        context,
+        assembly_name,
+        "family_sample_variant_summary",
+        "sample_id, max(non_ref_count), max(het_count), max(hom_alt_count)",
+        "GROUP BY sample_id ORDER BY sample_id",
+    )
     if not sample_rows:
-        entries_table = _small_table_name(context.assembly_name, "entries")
-        sample_where_clauses = ["family_guid = %(family_guid)s", "sign = 1"]
-        sample_params: dict[str, Any] = {"family_guid": context.family_uuid}
-        if context.project_ids:
-            sample_where_clauses.append("project_guid IN %(project_ids)s")
-            sample_params["project_ids"] = tuple(context.project_ids)
-        sample_where_clauses.append("lowerUTF8(source) NOT IN %(imputed_sources)s")
-        sample_params["imputed_sources"] = tuple(IMPUTED_SMALL_VARIANT_SOURCES)
-        is_alt = clickhouse_genotype_condition("gt", ALT_CLASSES, param="gt_alt", params=sample_params)
-        is_het = clickhouse_genotype_condition("gt", {HET}, param="gt_het", params=sample_params)
-        is_hom = clickhouse_genotype_condition("gt", {HOM_ALT}, param="gt_hom", params=sample_params)
-        sample_rows = await _execute_clickhouse(
+        params: dict[str, Any] = {}
+        is_alt = clickhouse_genotype_condition("gt", ALT_CLASSES, param="gt_alt", params=params)
+        is_het = clickhouse_genotype_condition("gt", {HET}, param="gt_het", params=params)
+        is_hom = clickhouse_genotype_condition("gt", {HOM_ALT}, param="gt_hom", params=params)
+        sample_rows = await _live_small_variant_summary_rows(
+            context,
+            assembly_name,
             f"""
-            SELECT
-                sample_id,
-                countDistinctIf(key, {is_alt}) AS non_ref_count,
-                countDistinctIf(key, {is_het}) AS het_count,
-                countDistinctIf(key, {is_hom}) AS hom_alt_count
-            FROM {entries_table}
-            ARRAY JOIN `calls.sampleId` AS sample_id, `calls.gt` AS gt
-            WHERE {' AND '.join(sample_where_clauses)}
-            GROUP BY sample_id
-            ORDER BY sample_id
+            sample_id,
+            countDistinctIf(key, {is_alt}) AS non_ref_count,
+            countDistinctIf(key, {is_het}) AS het_count,
+            countDistinctIf(key, {is_hom}) AS hom_alt_count
             """,
-            sample_params,
+            array_join="ARRAY JOIN `calls.sampleId` AS sample_id, `calls.gt` AS gt",
+            group_by="GROUP BY sample_id ORDER BY sample_id",
+            params=params,
         )
 
     sample_counts_by_name: dict[str, SmallVariantSampleSummaryOut] = {}
@@ -2420,7 +2449,7 @@ async def _fetch_structural_variant_rows(
     limit: int | None = None,
     offset: int = 0,
     track_mode: bool = False,
-    include_regions: Sequence[Region] = (),
+    gene: PanelFilterConstraints | None = None,
     call_sample_names: Sequence[str] = (),
     include_variant_ids: Collection[str] | None = None,
     exclude_variant_ids: Collection[str] = (),
@@ -2428,8 +2457,9 @@ async def _fetch_structural_variant_rows(
 ) -> list[StructuralVariantRecord]:
     """The family view of its SVs: the visible projects and samples, grouped per SV.
 
-    ``panel`` is a gene panel the read applies (``_structural_panel_filter_condition``):
-    the SVs whose annotation names one of its genes or that overlap one of its regions.
+    ``gene`` (the gene filter, ``_fetch_structural_gene_filter``) and ``panel`` (a gene
+    panel) are each applied by the panel rule (``_structural_panel_filter_condition``): the
+    SVs whose annotation names one of its genes or that overlap one of its regions.
 
     For display only. A write path that rewrites stored rows reads them with
     ``clickhouse_variant_storage.fetch_family_structural_variant_rows`` instead: this read
@@ -2454,7 +2484,7 @@ async def _fetch_structural_variant_rows(
     where_clauses = [
         *scope_clauses,
         *_structural_variant_filter_clauses(
-            context, filters, include_regions, panel, scope_clauses=scope_clauses, params=params
+            context, filters, gene, panel, scope_clauses=scope_clauses, params=params
         ),
     ]
     # The genome track never uses the (multi-KB-per-variant) annotation JSON, and its
@@ -2964,11 +2994,16 @@ async def _family_small_variant_data_version(context: FamilyMetadataContext) -> 
 async def _ranked_small_variant_data_version(
     context: FamilyMetadataContext, filters: SmallVariantQueryFilters
 ) -> str | None:
-    """The small-variant data a ranking reads, as its cache key holds it: the family's, or,
-    with the callset recurrence filter, which reads every family's rows, the assembly's."""
+    """The small-variant data a ranking reads, as its cache key holds it: the family's version,
+    which every write of its rows moves, insert batches included. With the callset recurrence
+    filter, which reads every family's rows, also the assembly's settled version, which a write
+    of another family moves once a step of it ends, not per insert batch: the recurrence a
+    cached ranking applies may lag another family's running import, never the family's own
+    rows."""
+    family = await _family_small_variant_data_version(context)
     if filters.max_callset_families is None or not context.assembly_name:
-        return await _family_small_variant_data_version(context)
-    return await get_assembly_small_variant_data_version(context.assembly_name)
+        return family
+    return f"{family}|{await get_assembly_small_variant_settled_version(context.assembly_name)}"
 
 
 async def _rank_small_variants(
@@ -3214,8 +3249,8 @@ async def _prioritized_small_variants_page(
 
     # The phenotype-prioritised ranking is expensive (~10s); serve a cached ranking
     # when its inputs are unchanged — filters, HPO, pedigree, panel, reference releases and
-    # the variant data it reads (the storage-level data version: the family's, or every
-    # family's with the callset recurrence filter) — and the genes
+    # the variant data it reads (the storage-level data version: the family's, and with the
+    # callset recurrence filter the cohort's settled one) — and the genes
     # and regions this query applies, read here from the panel and the gene reference. The
     # filters include the inheritance mode and expanded carrier screening, and the pedigree
     # the couple and each member's sex: every input of what the search keeps.
@@ -3426,7 +3461,9 @@ async def precompute_family_ranking_safe(
     the next open of that view is served from cache instead of recomputing (~10s). Opens
     its own session (the triggering request is long gone); logs and swallows every error.
     Does nothing until a family has opened the prioritised view at least once (there is no
-    query to replay yet), so it never guesses filters.
+    query to replay yet), so it never guesses filters. One warm of a family runs at a time,
+    with one more waiting to run (``one_ranking_warm_at_a_time``): ten quick edits compute at
+    most two rankings, each on the inputs as they are when it starts.
     """
     from ..core.postgres import get_postgres_engine, get_postgres_sessionmaker
     from .family_metadata_context import build_family_metadata_context
@@ -3437,89 +3474,106 @@ async def precompute_family_ranking_safe(
     try:
         get_postgres_engine()
         async with get_postgres_sessionmaker()() as session:
-            context = await build_family_metadata_context(
-                session, family_identifier=family_identifier, user=user, project_id=project_id
-            )
-            family_uuid = context.family_uuid
-            row = (
-                await session.execute(
-                    text(
-                        """
-                        SELECT provenance
-                        FROM family_variant_ranking_cache
-                        WHERE family_id = CAST(:family_uuid AS uuid)
-                        ORDER BY computed_at DESC
-                        LIMIT 1
-                        """
-                    ),
-                    {"family_uuid": context.family_uuid},
+            family_uuid = (
+                await build_family_metadata_context(
+                    session, family_identifier=family_identifier, user=user, project_id=project_id
                 )
-            ).mappings().first()
-            provenance = dict(row)["provenance"] if row else None
-            stored_filters = provenance.get("filters") if isinstance(provenance, dict) else None
-            if not stored_filters:
-                return  # nothing to replay yet — leave the first open as a (lazy) miss
-            # Replayed for the analysis it ranked (of a family with several analyses with small
-            # variants, analysis_scope.py).
-            ranked_analysis = provenance.get("analysis") if isinstance(provenance, dict) else None
-            if ranked_analysis is not None:
-                context = await build_family_metadata_context(
-                    session,
-                    family_identifier=family_identifier,
-                    user=user,
-                    project_id=project_id,
-                    analysis=str(ranked_analysis),
-                )
-
-            filters = SmallVariantQueryFilters(**{**stored_filters, "page": 1, "page_size": 100})
-            # Prepared as a live request prepares it, so the ranking goes under the key the
-            # next live request of that view reads. The SV hit genes are resolved
-            # again from the family's index, not replayed from the stored filters: a live
-            # request resolves them, and its key reads them. The scope comes from the
-            # filters' intervals, excluded intervals and excluded genes: without them the
-            # warm would compute a ranking no live request matches, in one of the family's
-            # few cache rows.
-            filters.sv_hit_genes = []
-            if filters.require_sv_second_hit:
-                await _ensure_family_sv_gene_index(session, context)
-                filters.sv_hit_genes = await get_sv_hit_genes(session, family_uuid=context.family_uuid)
-            # So is CoGA's ClinVar release, which the override and the ClinVar (CoGA) filter
-            # read: the current one, as a live request reads it.
-            filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
-            # The no-review default view: the high-value cached case.
-            scope = await _resolve_small_variant_scope(
-                session,
-                context,
-                filters,
-                review_classifications=None,
-                review_tags=None,
-                exclude_review_tags=None,
-                has_notes=False,
-            )
-            if scope is None:
-                return  # a query that matches nothing ranks nothing
-            # Computing it stores the ranking under the now-current inputs hash.
-            await _prioritized_small_variants_page(
-                session,
-                context=context,
-                filters=filters,
-                page=1,
-                page_size=100,
-                panel_constraints=scope.panel_constraints,
-                review_variant_ids=scope.review_variant_ids,
-                excluded_review_variant_ids=scope.excluded_review_variant_ids,
-                include_review_filter_active=scope.include_review_filter_active,
-                include_regions=scope.include_regions,
-                exclude_regions=scope.exclude_regions,
-                exclude_gene_regions=scope.exclude_gene_regions,
-                exclude_gene_terms=scope.exclude_gene_terms,
-                small_variant_summary=None,
-            )
-            logger.info("Warmed prioritised-ranking cache for family %s", family_uuid)
+            ).family_uuid
+        await one_ranking_warm_at_a_time(
+            family_uuid, partial(_warm_family_ranking, family_identifier, user, project_id=project_id)
+        )
     except Exception:  # pragma: no cover - background best-effort
         logger.exception(
             "Background ranking-cache warm failed for family %s", family_uuid or "(not found)"
         )
+
+
+async def _warm_family_ranking(family_identifier: str, user: Any, *, project_id: str | None) -> None:
+    """Replay the family's most recent prioritised query on its inputs as they are now: the
+    warm of :func:`precompute_family_ranking_safe`, in its turn."""
+    from ..core.postgres import get_postgres_sessionmaker
+    from .family_metadata_context import build_family_metadata_context
+
+    async with get_postgres_sessionmaker()() as session:
+        context = await build_family_metadata_context(
+            session, family_identifier=family_identifier, user=user, project_id=project_id
+        )
+        family_uuid = context.family_uuid
+        row = (
+            await session.execute(
+                text(
+                    """
+                    SELECT provenance
+                    FROM family_variant_ranking_cache
+                    WHERE family_id = CAST(:family_uuid AS uuid)
+                    ORDER BY computed_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"family_uuid": context.family_uuid},
+            )
+        ).mappings().first()
+        provenance = dict(row)["provenance"] if row else None
+        stored_filters = provenance.get("filters") if isinstance(provenance, dict) else None
+        if not stored_filters:
+            return  # nothing to replay yet — leave the first open as a (lazy) miss
+        # Replayed for the analysis it ranked (of a family with several analyses with small
+        # variants, analysis_scope.py).
+        ranked_analysis = provenance.get("analysis") if isinstance(provenance, dict) else None
+        if ranked_analysis is not None:
+            context = await build_family_metadata_context(
+                session,
+                family_identifier=family_identifier,
+                user=user,
+                project_id=project_id,
+                analysis=str(ranked_analysis),
+            )
+
+        filters = SmallVariantQueryFilters(**{**stored_filters, "page": 1, "page_size": 100})
+        # Prepared as a live request prepares it, so the ranking goes under the key the
+        # next live request of that view reads. The SV hit genes are resolved
+        # again from the family's index, not replayed from the stored filters: a live
+        # request resolves them, and its key reads them. The scope comes from the
+        # filters' intervals, excluded intervals and excluded genes: without them the
+        # warm would compute a ranking no live request matches, in one of the family's
+        # few cache rows.
+        filters.sv_hit_genes = []
+        if filters.require_sv_second_hit:
+            await _ensure_family_sv_gene_index(session, context)
+            filters.sv_hit_genes = await get_sv_hit_genes(session, family_uuid=context.family_uuid)
+        # So is CoGA's ClinVar release, which the override and the ClinVar (CoGA) filter
+        # read: the current one, as a live request reads it.
+        filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
+        # The no-review default view: the high-value cached case.
+        scope = await _resolve_small_variant_scope(
+            session,
+            context,
+            filters,
+            review_classifications=None,
+            review_tags=None,
+            exclude_review_tags=None,
+            has_notes=False,
+        )
+        if scope is None:
+            return  # a query that matches nothing ranks nothing
+        # Computing it stores the ranking under the now-current inputs hash.
+        await _prioritized_small_variants_page(
+            session,
+            context=context,
+            filters=filters,
+            page=1,
+            page_size=100,
+            panel_constraints=scope.panel_constraints,
+            review_variant_ids=scope.review_variant_ids,
+            excluded_review_variant_ids=scope.excluded_review_variant_ids,
+            include_review_filter_active=scope.include_review_filter_active,
+            include_regions=scope.include_regions,
+            exclude_regions=scope.exclude_regions,
+            exclude_gene_regions=scope.exclude_gene_regions,
+            exclude_gene_terms=scope.exclude_gene_terms,
+            small_variant_summary=None,
+        )
+        logger.info("Warmed prioritised-ranking cache for family %s", family_uuid)
 
 
 @dataclass(slots=True)
@@ -4573,10 +4627,10 @@ async def _structural_candidates(
     track_mode: bool = False,
 ) -> _StructuralCandidates | None:
     """The family's SVs ``filters`` keeps, for the ranked and the unranked search alike; None
-    when none can: an empty gene panel, a gene without a locus, a review selection no review
-    meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
+    when none can: an empty gene panel, a gene filter the reference knows no gene of, a review
+    selection no review meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
 
-    The read is narrowed in SQL by the gene's and the panel's regions and by the review selection,
+    The read is narrowed in SQL by the gene filter, the panel and the review selection,
     and capped only after them: capping first would decide which rows a filter may see, so a
     gene-filtered search would return nothing whenever that gene's SV fell outside the first rows,
     which reads as "no such SV" rather than "only part of the callset was read". The report's
@@ -4586,13 +4640,13 @@ async def _structural_candidates(
     panel = await _structural_search_panel(session, filters, context)
     if panel is not None and not panel.genes and not panel.regions:
         return None
-    include_regions: list[Region] = []
-    if filters.gene:
-        include_regions = await _fetch_gene_regions(
-            session, gene_query=filters.gene, assembly_id=context.assembly_id
-        )
-        if not include_regions:
-            return None
+    gene = (
+        await _fetch_structural_gene_filter(session, gene_query=filters.gene, assembly_id=context.assembly_id)
+        if filters.gene
+        else None
+    )
+    if gene is not None and not gene.genes and not gene.regions:
+        return None
     review_variant_ids = await list_matching_structural_variant_review_ids(
         session,
         family_uuid=context.family_uuid,
@@ -4621,13 +4675,14 @@ async def _structural_candidates(
         filters,
         limit=_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP + 1,
         track_mode=track_mode,
-        include_regions=include_regions,
+        gene=gene,
         include_variant_ids=review_variant_ids if include_review_filter_active else None,
         exclude_variant_ids=excluded_review_variant_ids,
         # A track draws one sample: the cap should count that sample's SVs.
         call_sample_names=selected_samples if track_mode and filters.selected_samples else (),
         panel=panel,
     )
+    gene_match = _StructuralPanelMatch(gene) if gene is not None else None
     panel_match = _StructuralPanelMatch(panel) if panel is not None else None
     kept = [
         record
@@ -4635,7 +4690,7 @@ async def _structural_candidates(
         if record.variant_id not in excluded_review_variant_ids
         and ((not include_review_filter_active) or record.variant_id in review_variant_ids)
         and _structural_record_matches(
-            record, filters, include_regions, selected_samples, pedigree=pedigree, panel=panel_match
+            record, filters, selected_samples, pedigree=pedigree, gene=gene_match, panel=panel_match
         )
     ]
     if filters.exonic_only:

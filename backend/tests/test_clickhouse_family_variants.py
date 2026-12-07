@@ -2841,8 +2841,8 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         # The panel the search names holds neither genes nor regions; no panel without one.
         return PanelFilterConstraints() if filters.panel_id else None
 
-    async def _no_regions(*_a, **_k):
-        return []
+    async def _no_genes(*_a, **_k):
+        return PanelFilterConstraints()
 
     async def _no_reviews(*_a, **_k):
         return set()
@@ -2851,7 +2851,7 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
         raise AssertionError("an SV search that can keep nothing reads no SVs")
 
     monkeypatch.setattr(_cfv, "_structural_search_panel", _panel)
-    monkeypatch.setattr(_cfv, "_fetch_gene_regions", _no_regions)
+    monkeypatch.setattr(_cfv, "_fetch_structural_gene_filter", _no_genes)
     monkeypatch.setattr(_cfv, "list_matching_structural_variant_review_ids", _no_reviews)
     monkeypatch.setattr(_cfv, "_fetch_structural_variant_rows", _unread)
     filters = {

@@ -2,10 +2,6 @@ import React, { useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import {
-  withPartnerReviewVersion,
-  withReviewVersion,
-} from '../../lib/reviewConcurrency';
 import { getErrorMessage } from '../../lib/errorMessage';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
 import FilterCollapseToggle from './FilterCollapseToggle';
@@ -44,7 +40,6 @@ import {
   useVariantReviewMutation,
   buildSmallVariantReviewPath,
   useFamilyReviewTags,
-  findLoadedVariantReview,
   quickTagTogglePayload,
   searchReadsReviews,
   updateSmallVariantPageReview,
@@ -294,23 +289,9 @@ const FamilySmallVariantsPage: React.FC = () => {
     reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant._id, analysis) : null,
     projectId,
     updatePage: updateSmallVariantPageReview,
-    // A pair save writes the partner's review too: it names the version the list loaded.
-    buildBody: (variant, payload) => {
-      const partnerId = payload.compound_het?.partner_variant_id;
-      const partnerReview = partnerId
-        ? findLoadedVariantReview(
-            queryClient
-              .getQueriesData<SmallVariantPage>({ queryKey: ['family', familyId, 'small-variants'] })
-              .map(([, page]) => page),
-            partnerId,
-          )
-        : undefined;
-      return withReviewVersion(withPartnerReviewVersion(payload, partnerReview), variant.review);
-    },
-    // The list is searched again when its filters read reviews (a tag or note can add or drop
-    // a variant there), or when a pair save changed the partner's review too.
-    readsReviews: (payload) =>
-      Boolean(payload.compound_het?.partner_variant_id) || searchReadsReviews(requestQueryString),
+    // The list is searched again when its filters read reviews: a tag or note can add or drop
+    // a variant there.
+    readsReviews: () => searchReadsReviews(requestQueryString),
     onSaved: () => {
       setWorkspaceFeedback({
         tone: 'success',

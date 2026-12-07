@@ -330,6 +330,31 @@ def test_query_string_for_logging_sanitizes_sensitive_values(monkeypatch) -> Non
     assert _query_string_for_logging(_get_with_query(b"&&")) is None
 
 
+def test_a_ui_event_batch_is_audited_as_a_count_and_its_events_are_not_copied() -> None:
+    # The events are stored, masked, in ui_events: the audit row of the request holds how many
+    # there were and how big the body was, never their content, however large the batch.
+    events = [{"event_type": "click", "label": "secret-label", "path": "/families/PROBAND"}] * 400
+    body = json.dumps({"events": events}).encode()
+    assert len(body) > 25_000
+    request = _request_with_content_type("application/json")
+    request.scope["path"] = "/api/ui-events"
+    parsed = _parse_request_body(request, body)
+    assert parsed == {"_stored_by_route": True, "events": 400, "_bytes": len(body)}
+    assert "secret-label" not in json.dumps(parsed)
+
+
+def test_an_unreadable_ui_event_body_stays_a_fail_closed_placeholder() -> None:
+    request = _request_with_content_type("application/json")
+    request.scope["path"] = "/api/ui-events"
+    parsed = _parse_request_body(request, b"not json")
+    assert parsed["_captured"] is False
+
+
+def test_another_route_with_an_events_list_is_recorded_as_before() -> None:
+    parsed = _parse_request_body(_request_with_content_type("application/json"), b'{"events": [1]}')
+    assert parsed == {"events": [1]}
+
+
 @pytest.mark.parametrize(
     ("content_type", "body", "recorded"),
     [

@@ -1,14 +1,16 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import api from '../lib/api';
-import type { FamilyOut } from '../lib/apiSchema.generated';
-import { formatShortDate } from '../lib/format';
+import {
+  FAMILY_SEARCH_DEBOUNCE_MS,
+  familyCatalogQuery,
+  useDebouncedValue,
+  useFamilyCatalogPage,
+} from '../lib/familyCatalog';
+import { getErrorMessage } from '../lib/errorMessage';
 import { assemblyDisplayName, useProjectCatalog } from '../lib/reference';
-import { formatUserRef } from '../lib/users';
-import FamilyStatusBadge from './FamilyStatusBadge';
+import FamilyCatalogTable from './FamilyCatalogTable';
 import PageState from './PageState';
-import VizTooltip from './visualizations/VizTooltip';
 import { routePath } from '../lib/routePath';
 
 interface ProjectCatalogWorkspaceProps {
@@ -30,6 +32,17 @@ interface ProjectCatalogWorkspaceProps {
   openProjectId?: string;
 }
 
+type RenderFamilyName = (familyId: string) => React.ReactNode;
+
+/** An open project's families, a page at a time, read when the project is opened. */
+const ProjectFamilies: React.FC<{ projectId: string; renderFamilyName: RenderFamilyName }> = ({
+  projectId,
+  renderFamilyName,
+}) => {
+  const catalog = useFamilyCatalogPage({ projectId });
+  return <FamilyCatalogTable catalog={catalog} renderFamilyName={renderFamilyName} emptyMessage="No families" />;
+};
+
 const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
   embedded = false,
   searchTerm,
@@ -38,26 +51,23 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
   selectedFamilyId,
   openProjectId,
 }) => {
-  const {
-    data = [],
-    isLoading: projectsLoading,
-    error: projectsError,
-  } = useProjectCatalog();
-
-  const {
-    data: allFamilies = [],
-    isLoading: familiesLoading,
-    error: familiesError,
-  } = useQuery<FamilyOut[]>({
-    queryKey: ['families'],
-    queryFn: async () => {
-      const res = await api.get('/families');
-      return res.data as FamilyOut[];
-    },
-    retry: false,
-  });
+  const { data: projects = [], isLoading: projectsLoading, error: projectsError } = useProjectCatalog();
 
   const [localSearch, setLocalSearch] = useState('');
+  const search = searchTerm ?? localSearch;
+  const setSearch = onSearchTermChange ?? setLocalSearch;
+  // The search runs on the server, once the user stops typing.
+  const serverSearch = useDebouncedValue(search.trim(), FAMILY_SEARCH_DEBOUNCE_MS);
+  const searching = serverSearch.length > 0;
+
+  // Searching, the families that match, every project's together; else the projects, each
+  // reading its families when opened, and the families linked to none.
+  const matches = useFamilyCatalogPage({ search: serverSearch }, searching);
+  const unassigned = useFamilyCatalogPage({ unassigned: true }, !searching);
+  // The totals of the whole catalogue, from a page of one.
+  const { data: overall } = useQuery({ ...familyCatalogQuery({}, 1, 1), enabled: !searching });
+  const totals = searching ? matches.data : overall;
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
     openProjectId ? { [openProjectId]: true } : {},
   );
@@ -69,26 +79,22 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
       row.scrollIntoView?.({ block: 'nearest' });
     }
   }, []);
-  const [sampleTooltip, setSampleTooltip] = useState<{ ids: string[]; x: number; y: number } | null>(
-    null,
+  const projectNames = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.name])),
+    [projects],
   );
-  const search = searchTerm ?? localSearch;
-  const setSearch = onSearchTermChange ?? setLocalSearch;
-  const normalizedSearch = search.trim().toLowerCase();
 
   const toggleProject = (id: string) => {
     setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const renderFamilyName = (familyId: string) => {
+  const renderFamilyName: RenderFamilyName = (familyId) => {
     if (onSelectFamily) {
       const active = familyId === selectedFamilyId;
       return (
         <button
           type="button"
-          className={`table-link family-select-link${
-            active ? ' family-select-link--active' : ''
-          }`}
+          className={`table-link family-select-link${active ? ' family-select-link--active' : ''}`}
           onClick={() => onSelectFamily(familyId)}
           aria-pressed={active}
         >
@@ -103,135 +109,7 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
     );
   };
 
-  // Shared column scaffold for both the per-project nested table and the
-  // unassigned-families table, so they stay in lockstep.
-  const renderFamilyTableHead = () => (
-    <>
-      <colgroup>
-        <col className="family-catalog-family-column" />
-        <col className="family-catalog-samples-column" />
-        <col className="family-catalog-status-column" />
-        <col className="family-catalog-assigned-column" />
-        <col className="family-catalog-reviewed-column" />
-        <col className="family-catalog-added-column" />
-      </colgroup>
-      <thead>
-        <tr>
-          <th>Family ID</th>
-          <th>Samples</th>
-          <th>Status</th>
-          <th>Assigned to</th>
-          <th>Reviewed by</th>
-          <th>Date added</th>
-        </tr>
-      </thead>
-    </>
-  );
-
-  const renderFamilyRow = (family: FamilyOut) => {
-    const sampleIds = family.members.map((member) => member.sample_id);
-    return (
-      <tr key={family.family_id}>
-        <td className="family-catalog-family-cell">{renderFamilyName(family.family_id)}</td>
-        <td className="family-catalog-samples-cell">
-          <span
-            className="family-catalog-sample-count"
-            onMouseEnter={(event) =>
-              sampleIds.length > 0 &&
-              setSampleTooltip({ ids: sampleIds, x: event.clientX, y: event.clientY })
-            }
-            onMouseMove={(event) =>
-              sampleIds.length > 0 &&
-              setSampleTooltip({ ids: sampleIds, x: event.clientX, y: event.clientY })
-            }
-            onMouseLeave={() => setSampleTooltip(null)}
-          >
-            {family.members.length}
-          </span>
-        </td>
-        <td className="family-catalog-status-cell">
-          <FamilyStatusBadge status={family.status} />
-        </td>
-        <td className="family-catalog-assigned-cell">{formatUserRef(family.assigned_to)}</td>
-        <td className="family-catalog-reviewed-cell">{formatUserRef(family.reviewed_by)}</td>
-        <td className="family-catalog-added-cell" title="Date added to the system">
-          {formatShortDate(family.created_at)}
-        </td>
-      </tr>
-    );
-  };
-
-  const familyMatchesSearch = useCallback(
-    (family: FamilyOut) =>
-      family.family_id.toLowerCase().includes(normalizedSearch) ||
-      family.members.some((member) => member.sample_id.toLowerCase().includes(normalizedSearch)),
-    [normalizedSearch],
-  );
-
-  const filteredProjects = useMemo(() => {
-    return data
-      .map((project) => {
-        const projectNameMatch =
-          normalizedSearch.length === 0 || project.name.toLowerCase().includes(normalizedSearch);
-        const matchingProjectSamples =
-          normalizedSearch.length === 0
-            ? project.samples
-            : project.samples.filter((sampleId) => sampleId.toLowerCase().includes(normalizedSearch));
-        const matchingFamilies =
-          normalizedSearch.length === 0 ? project.families : project.families.filter(familyMatchesSearch);
-        const projectDirectMatch = projectNameMatch || matchingProjectSamples.length > 0;
-        const visibleFamilies = projectNameMatch
-          ? project.families
-          : matchingFamilies;
-        const visibleSampleIds = new Set<string>([
-          ...(projectNameMatch ? project.samples : matchingProjectSamples),
-          ...visibleFamilies.flatMap((family) => family.members.map((member) => member.sample_id)),
-        ]);
-
-        return {
-          ...project,
-          projectNameMatch,
-          projectDirectMatch,
-          matchingFamilies,
-          visibleSampleIds: Array.from(visibleSampleIds),
-          visibleFamilies,
-          visibleFamilyCount: visibleFamilies.length,
-          visibleSampleCount: visibleSampleIds.size,
-        };
-      })
-      .filter(
-        (project) =>
-          normalizedSearch.length === 0 ||
-          project.projectDirectMatch ||
-          project.visibleFamilies.length > 0,
-      );
-  }, [data, familyMatchesSearch, normalizedSearch]);
-
-  const { unassignedFamilies, totalFamilies, totalSamples } = useMemo(() => {
-    const assignedFamilyIds = new Set<string>();
-    data.forEach((project) => {
-      project.families.forEach((family) => {
-        assignedFamilyIds.add(family.family_id);
-      });
-    });
-
-    const unassignedFamilies = allFamilies.filter(
-      (family) => !assignedFamilyIds.has(family.family_id) && familyMatchesSearch(family),
-    );
-
-    const totalFamilies =
-      filteredProjects.reduce((sum, project) => sum + project.visibleFamilyCount, 0) +
-      unassignedFamilies.length;
-
-    const totalSamples = new Set<string>([
-      ...filteredProjects.flatMap((project) => project.visibleSampleIds),
-      ...unassignedFamilies.flatMap((family) => family.members.map((member) => member.sample_id)),
-    ]).size;
-
-    return { unassignedFamilies, totalFamilies, totalSamples };
-  }, [allFamilies, data, familyMatchesSearch, filteredProjects]);
-
-  if (projectsLoading || familiesLoading) {
+  if (projectsLoading) {
     if (embedded) {
       return (
         <div className="dashboard-catalog-inline-state">
@@ -254,14 +132,8 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
     );
   }
 
-  if (projectsError || familiesError) {
-    const detail =
-      (projectsError as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-      (familiesError as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-      (projectsError as Error | undefined)?.message ||
-      (familiesError as Error | undefined)?.message ||
-      'The family catalog could not be loaded.';
-
+  if (projectsError) {
+    const detail = getErrorMessage(projectsError, 'The family catalog could not be loaded.');
     if (embedded) {
       return (
         <div className="dashboard-catalog-inline-state">
@@ -275,16 +147,18 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
     return <PageState kicker="Collections" title="Could not load families" message={detail} />;
   }
 
+  const summary = (
+    <div className="family-catalog-summary">
+      <span className="badge-chip">Projects {projects.length}</span>
+      <span className="badge-chip">Families {totals?.total ?? '—'}</span>
+      <span className="badge-chip">Samples {totals?.sample_total ?? '—'}</span>
+    </div>
+  );
+
   return (
     <>
       {embedded ? (
-        <section className="family-catalog-toolbar family-catalog-toolbar--embedded">
-          <div className="family-catalog-summary">
-            <span className="badge-chip">Projects {filteredProjects.length}</span>
-            <span className="badge-chip">Families {totalFamilies}</span>
-            <span className="badge-chip">Samples {totalSamples}</span>
-          </div>
-        </section>
+        <section className="family-catalog-toolbar family-catalog-toolbar--embedded">{summary}</section>
       ) : (
         <section className="surface-card-flat family-catalog-toolbar">
           <label className="field-label family-catalog-search">
@@ -296,14 +170,20 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <div className="family-catalog-summary">
-            <span className="badge-chip">Projects {filteredProjects.length}</span>
-            <span className="badge-chip">Families {totalFamilies}</span>
-            <span className="badge-chip">Samples {totalSamples}</span>
-          </div>
+          {summary}
         </section>
       )}
 
+      {searching ? (
+        <section className="data-table-shell" aria-label="Matching families">
+          <FamilyCatalogTable
+            catalog={matches}
+            renderFamilyName={renderFamilyName}
+            projectNames={projectNames}
+            emptyMessage="No families match the current search."
+          />
+        </section>
+      ) : (
         <div className="data-table-shell overflow-x-auto">
           <table className="analysis-table family-catalog-table">
             <thead>
@@ -313,22 +193,15 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
               </tr>
             </thead>
             <tbody>
-              {filteredProjects.length === 0 && (
+              {projects.length === 0 && (
                 <tr>
                   <td colSpan={2}>
-                    <p className="table-empty">No projects match the current search.</p>
+                    <p className="table-empty">No projects yet.</p>
                   </td>
                 </tr>
               )}
-              {filteredProjects.map((project) => {
-                const referenceLabel =
-                  project.species_name && project.assembly_name
-                    ? `${project.species_name} • ${assemblyDisplayName(project.assembly_name)}`
-                    : 'Reference not set';
-                const showMatchingFamilies =
-                  normalizedSearch.length > 0 && project.matchingFamilies.length > 0;
-                const projectExpanded = expanded[project.id] || showMatchingFamilies;
-
+              {projects.map((project) => {
+                const projectExpanded = Boolean(expanded[project.id]);
                 return (
                   <React.Fragment key={project.id}>
                     <tr>
@@ -341,14 +214,15 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
                           <span>
                             <span className="project-toggle-title">{project.name}</span>
                             <span className="project-toggle-meta">
-                              {project.visibleFamilyCount}{' '}
-                              {project.visibleFamilyCount === 1 ? 'family' : 'families'},{' '}
-                              {project.visibleSampleCount} {project.visibleSampleCount === 1 ? 'sample' : 'samples'}
+                              {project.family_count} {project.family_count === 1 ? 'family' : 'families'},{' '}
+                              {project.sample_count} {project.sample_count === 1 ? 'sample' : 'samples'}
                             </span>
                           </span>
                         </button>
                       </td>
-                      <td className="family-catalog-reference-cell">{referenceLabel}</td>
+                      <td className="family-catalog-reference-cell">
+                        {`${project.species_name} • ${assemblyDisplayName(project.assembly_name)}`}
+                      </td>
                     </tr>
                     {projectExpanded && (
                       <tr
@@ -356,18 +230,7 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
                         ref={project.id === openProjectId ? showOpenProject : undefined}
                       >
                         <td colSpan={2}>
-                          {project.visibleFamilies.length === 0 ? (
-                            <p className="table-empty">No families</p>
-                          ) : (
-                            <div className="family-catalog-detail overflow-x-auto">
-                              <table className="analysis-table family-catalog-nested">
-                                {renderFamilyTableHead()}
-                                <tbody>
-                                  {project.visibleFamilies.map((family) => renderFamilyRow(family))}
-                                </tbody>
-                              </table>
-                            </div>
-                          )}
+                          <ProjectFamilies projectId={project.id} renderFamilyName={renderFamilyName} />
                         </td>
                       </tr>
                     )}
@@ -377,8 +240,9 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
             </tbody>
           </table>
         </div>
+      )}
 
-      {unassignedFamilies.length > 0 && (
+      {!searching && (unassigned.data?.total ?? 0) > 0 && (
         <section data-testid="unassigned-families" className="surface-card-flat space-y-4">
           <div>
             <h2 className="section-title">Unassigned families</h2>
@@ -386,20 +250,14 @@ const ProjectCatalogWorkspace: React.FC<ProjectCatalogWorkspaceProps> = ({
               Families that exist in the catalog but are not linked to a project yet.
             </p>
           </div>
-          <div className="data-table-shell overflow-x-auto">
-            <table className="analysis-table family-catalog-nested">
-              {renderFamilyTableHead()}
-              <tbody>
-                {unassignedFamilies.map((family) => renderFamilyRow(family))}
-              </tbody>
-            </table>
+          <div className="data-table-shell">
+            <FamilyCatalogTable
+              catalog={unassigned}
+              renderFamilyName={renderFamilyName}
+              emptyMessage="No unassigned families."
+            />
           </div>
         </section>
-      )}
-      {sampleTooltip && (
-        <VizTooltip x={sampleTooltip.x} y={sampleTooltip.y}>
-          {sampleTooltip.ids.join(', ')}
-        </VizTooltip>
       )}
     </>
   );

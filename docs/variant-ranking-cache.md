@@ -39,7 +39,7 @@ Each row is keyed by `inputs_hash`, a SHA-256 over everything that changes the r
 | The regions the query kept to or left out, and the genes it left out | as the query resolved them: the intervals, the excluded genes' loci (from `genes`) and names |
 | The present HPO terms of the affected members | `individual_hpo` |
 | The pedigree, who is affected and each member's sex (they name a carrier screen's couple, and the sex decides a son's X-linked inheritance modes) | the loaded family the ranking is computed on: members with sex, role and status, and the relationships |
-| The family's small-variant data or, with the callset recurrence filter (`max_callset_families`, which the default view sets), every family's on the assembly: that filter reads the other families' rows | the ClickHouse `SNV_INDEL/family_data_version` table: every insert, delete or re-import of a family's variants adds a token; with the filter the key reads the assembly's tokens (`get_assembly_small_variant_data_version`), so any family's import moves it |
+| The family's small-variant data and, with the callset recurrence filter (`max_callset_families`, which every family preset but ClinVar review sets), the other families' finished writes on the assembly: that filter reads the other families' rows | the ClickHouse `SNV_INDEL/family_data_version` table: every insert batch, delete or re-import of a family's variants adds a token to the family's version; with the filter the key also reads the assembly's settled tokens (`get_assembly_small_variant_settled_version`), which a write adds when a step of it ends, not per insert batch (see [How fresh the recurrence is](#how-fresh-the-recurrence-is)) |
 | The analysis the family is read for, of a family with several: its key, the other analyses' callsets it leaves out, and the members only another analysis's package lists | the request's `analysis` and the family's package records (`families.metadata`), as `analysis_scope.py` reads them |
 | The Monarch release | `monarch_gene_disease.release_version` |
 | The loaded HPO ontology: its release and import time | the most recently written `hpo_term` row (`release_version`, `updated_at`), read as the signed record reads it ([annotation-provenance.md](annotation-provenance.md#the-reference-modules)) |
@@ -51,6 +51,24 @@ Each row is keyed by `inputs_hash`, a SHA-256 over everything that changes the r
 Gene loci come from the gene reference at query time, not from a version. A reload that moves a
 gene therefore changes the regions, and so the key, of every panel and excluded gene that holds
 it, while the panel's version and the filters stay the same.
+
+### How fresh the recurrence is
+
+A ranking is never served on other rows of its own family: every write of the family's rows,
+each insert batch of an import included, moves the family's version and so the key.
+
+The callset recurrence filter counts the other families that carry each allele. Their writes
+move the key once a step of the write ends, not per insert batch: an import moves it when it has
+cleared a callset it replaces and when it ends (its summary refresh); a single-file upload, a
+per-sample upload, a delete of a family or of its variants, a project link or unlink and the
+restore of a failed import each move it when they end. While another family's import runs, a
+cached ranking stays served, and the recurrence it applied may miss what that import has written
+so far; the import's end moves the key, and the next open computes the ranking again. An import
+that stops without ending (a lost worker) moves it when its restore runs, or with the next
+finished write on the assembly.
+
+The sign-out reads none of this: it freezes the reported variants from fresh reads of the
+family's rows and reviews, not from a ranking.
 
 A gene filter reads no loci: ranked or not, it keeps the variants annotated with the gene. A reload
 changes neither what it keeps nor its key.
@@ -442,8 +460,13 @@ items found within the window: a lower bound, as no SQL count counts pairs.
 
 After an edit that changes the ranking, a background task (`precompute_family_ranking_safe`)
 replays the family's most recent prioritised query with the new inputs, so the next open is fast
-too. It only replays a query the family has already run. Errors are logged and ignored. It runs
-after:
+too. It only replays a query the family has already run. Errors are logged and ignored.
+
+One warm of a family runs at a time, whichever API process asked, and one more waits to run
+(`one_ranking_warm_at_a_time`, two Postgres advisory locks). The waiting warm reads the inputs
+when its turn comes, so it covers every edit made while it waited, and an edit that finds a warm
+waiting starts none: ten HPO terms entered in quick succession compute at most two rankings. It
+runs after:
 
 - an HPO term is added, changed or removed;
 - a structure save or a member edit (single, batch or removal);
@@ -459,7 +482,8 @@ index holds them now. Its ranking thus goes under the key the query's next open 
 | Event | Effect |
 | --- | --- |
 | HPO, member or structure edit | the key changes; the background task computes the new ranking |
-| Variants added, deleted or re-imported, by any route | the data version changes, so the key changes |
+| The family's variants added, deleted or re-imported, by any route | the family's data version changes, so the key changes, also part-way through an import |
+| Another family's variants written (recurrence filter only) | the key changes once the write ends a step, not per insert batch |
 | A gene panel's genes or regions changed by an edit, a Mendeliome rebuild or a PanelApp import | the panel's version and its genes and regions change, so the key changes, and the panel's earlier rankings serve no panel any more |
 | The gene reference reloaded, moving a gene | the regions of the panels and excluded genes that hold the gene change, so their keys change |
 | Monarch, HPO or gene constraint refreshed | every ranking that reads it misses |
@@ -491,7 +515,7 @@ above). "Computed N min ago" is when that broader ranking was computed.
   `_prioritized_items_page`
 - Resolving a panel and keeping its resolution: the same module (`_fetch_panel_constraints`,
   `_read_panel_constraints`, `_panel_resolution_token`, `_PANEL_RESOLUTION_TOKEN_SQL`,
-  `_panel_members`, `_fetch_gene_regions_for_terms`)
+  `_panel_members`, `_fetch_gene_loci_for_terms`)
 - The panel filter: `backend/app/services/clickhouse_variant_queries.py`
   (`_small_panel_filter_condition`); its regions, merged where they share a base
   (`_small_region_bounds`), joined to the family's rows (`_small_family_region_condition`), see
@@ -500,4 +524,7 @@ above). "Computed N min ago" is when that broader ranking was computed.
   (`_structural_region_bounds`), joined to the family's SV rows
   (`_structural_family_region_condition`), and `_StructuralPanelMatch`, see
   [Structural variants](#structural-variants)
-- Warming hooks: `backend/app/routers/families.py`, `backend/app/routers/ped.py`
+- Warming hooks: `backend/app/routers/families.py`, `backend/app/routers/ped.py`; one warm per
+  family at a time: `one_ranking_warm_at_a_time` in `variant_ranking_cache.py`
+- The data versions: `backend/app/services/clickhouse_variant_storage.py`
+  (`bump_family_small_variant_data_version`, `get_assembly_small_variant_settled_version`)

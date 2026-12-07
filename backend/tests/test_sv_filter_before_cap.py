@@ -13,7 +13,7 @@ from backend.app.services.clickhouse_variant_queries import (
     _structural_region_filter_condition,
     _structural_variant_where_clauses,
 )
-from backend.app.services.clickhouse_variant_records import Region
+from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 
 
@@ -23,6 +23,8 @@ class _Context:
     sample_rows: list[dict] = []
     sample_name_to_uuid: dict[str, str] = {}
     scope = WHOLE_FAMILY_SCOPE
+    # No assembly: the gene filter's loci are tested per row, not joined to an entries table.
+    assembly_name = None
 
     def __init__(self, visible: list[str] | None = None):
         self._visible = visible or ["S1"]
@@ -38,8 +40,10 @@ def context(monkeypatch: pytest.MonkeyPatch):
 
 
 def _clauses(context, regions):
+    """The WHERE of a gene filter whose gene has ``regions`` as its loci; none without them."""
+    gene = PanelFilterConstraints(regions=tuple(regions)) if regions else None
     return _structural_variant_where_clauses(
-        context, StructuralVariantQueryFilters(page=1, page_size=10), include_regions=regions
+        context, StructuralVariantQueryFilters(page=1, page_size=10), gene=gene
     )
 
 
@@ -80,13 +84,13 @@ class TestWhereClauses:
         where, params = _clauses(context, [Region(chr="2", start=160099661, end=160657754)])
         joined = " AND ".join(where)
         # Without this the row cap is applied before the gene filter ever runs.
-        assert "sv_include_region_chromosomes" in joined
-        assert params["sv_include_region_starts"] == [160099661]
+        assert "sv_gene_region_chromosomes" in joined
+        assert params["sv_gene_region_starts"] == [160099661]
 
     def test_no_regions_leaves_the_query_untouched(self, context) -> None:
         where, params = _clauses(context, [])
-        assert not any("sv_include_region" in clause for clause in where)
-        assert not any(key.startswith("sv_include_region") for key in params)
+        assert not any("sv_gene_region" in clause for clause in where)
+        assert not any(key.startswith("sv_gene") for key in params)
 
     def test_the_family_and_sign_guards_survive(self, context) -> None:
         where, _params = _clauses(context, [Region(chr="1", start=1, end=2)])

@@ -21,7 +21,7 @@ import pytest
 from backend.app.schemas import GeneLocation, PanelAppImportRequest
 from backend.app.services import panel_metadata_service as pms
 from backend.app.services.clickhouse_family_variants import (
-    _fetch_gene_regions_for_terms,
+    _fetch_gene_loci_for_terms,
     _fetch_panel_constraints,
 )
 from backend.app.services.panelapp_service import PanelAppImportContent
@@ -298,7 +298,7 @@ async def test_an_ensembl_gene_id_is_matched_by_id_and_symbol_and_its_loci_read_
 async def test_a_panel_of_symbols_alone_reads_no_ensembl_gene_id() -> None:
     session = _EnsemblPanelSession()
 
-    await _fetch_gene_regions_for_terms(session, terms=["BRCA1", "TTN"], assembly_id=None)
+    await _fetch_gene_loci_for_terms(session, terms=["BRCA1", "TTN"], assembly_id=None)
 
     [(sql, params)] = session.lookups
     assert "ensembl_gene_id" not in sql

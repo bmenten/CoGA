@@ -638,7 +638,7 @@ async def build_record_sections(
     ``shared_nipt``'s analysis, when the sign-out's Sample QC has read it) and the conventional
     NIPT section of a family that holds a ccnv output. ``reported_ids`` names every small variant
     the report tag selects, by the variant's own review or its compound-het pair's
-    (``report_signout_service._reported_reviews``), ``structural_ids`` every reported SV.
+    (``signout_reviews.reported_variants``), ``structural_ids`` every reported SV.
 
     A sign-out of one of the family's analyses (``scope``, ``signout_scope``) holds that analysis's
     data only: the repeat and Paraphase sections with their calls when they are the analysis's

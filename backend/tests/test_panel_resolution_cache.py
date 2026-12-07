@@ -386,7 +386,7 @@ def test_the_gene_reference_lookup_binds_any_number_of_terms_as_one_parameter() 
     # More genes than asyncpg takes parameters: an expanding IN bound one per term.
     terms = [f"Gene{index}" for index in range(_ASYNCPG_MAX_PARAMETERS + 1_000)]
     session = _RecordingSession()
-    asyncio.run(cfv._fetch_gene_regions_for_terms(session, terms=terms, assembly_id=ASSEMBLY))
+    asyncio.run(cfv._fetch_gene_loci_for_terms(session, terms=terms, assembly_id=ASSEMBLY))
 
     [(statement, params)] = session.calls
     names, values = _sent(statement, params)
@@ -398,7 +398,7 @@ def test_the_gene_reference_lookup_binds_any_number_of_terms_as_one_parameter() 
 
 def test_the_gene_reference_lookup_reads_nothing_without_terms() -> None:
     session = _RecordingSession()
-    assert asyncio.run(cfv._fetch_gene_regions_for_terms(session, terms=["", "  "], assembly_id=ASSEMBLY)) == []
+    assert asyncio.run(cfv._fetch_gene_loci_for_terms(session, terms=["", "  "], assembly_id=ASSEMBLY)) == []
     assert session.calls == []
 
 

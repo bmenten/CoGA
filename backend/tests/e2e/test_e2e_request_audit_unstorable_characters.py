@@ -129,6 +129,7 @@ async def _exercise(run: str) -> dict:
             ) % run
             resp = await ac.post("/api/ui-events", content=events_body.encode(), headers=json_headers)
             responses["ui_event"] = {"status": resp.status_code, "text": resp.text}
+            responses["ui_event_bytes"] = len(events_body.encode())
 
         # The async worker writes a batch in one INSERT: a row Postgres refuses must not take
         # the others with it. Rows like the middleware's, the second with a NUL in its path.
@@ -156,9 +157,9 @@ async def _exercise(run: str) -> dict:
                 session, method="DELETE", path=f"{_PROJECTS}/{run}\\x00x"
             )
             ui_rows = await _audit_rows(session, method="POST", path="/api/ui-events")
-            out["ui_event_audit_rows"] = [
-                row for row in ui_rows if f"audit-{run} " in json.dumps(row["request_body"])
-            ]
+            # The audit row of the batch holds a count and a size, not the events: the last
+            # one is this fixture's own POST (the tests run one after the other).
+            out["ui_event_audit_rows"] = ui_rows[-1:]
             out["ui_events"] = [
                 dict(row)
                 for row in (
@@ -249,7 +250,12 @@ def test_a_ui_event_with_a_nul_is_stored_and_its_request_audited(audited) -> Non
     assert len(audited["ui_event_audit_rows"]) == 1, audited["ui_event_audit_rows"]
     row = audited["ui_event_audit_rows"][0]
     assert row["status_code"] == 202
-    assert row["request_meta"]["_escaped"] == ["request_body"]
+    assert row["request_body"] == {
+        "_stored_by_route": True,
+        "events": 1,
+        "_bytes": audited["responses"]["ui_event_bytes"],
+    }
+    assert "_escaped" not in row["request_meta"]
 
 
 def test_a_batch_holding_a_row_with_a_nul_is_written_whole(audited) -> None:

@@ -50,6 +50,16 @@ OUTSIDE = (
 )
 
 
+async def _download(admin: Any, file_id: str) -> tuple[int, Any]:
+    """A download as the admin page makes it: a single-use link, then a navigation to it
+    without the bearer header. A file that cannot be served is refused at the link."""
+    link = await admin.post(f"/api/admin/data/files/{file_id}/download-link")
+    if link.status_code != 200:
+        return link.status_code, link.json()["detail"]
+    download = await admin.get(f"/api{link.json()['url']}", headers={"Authorization": ""})
+    return download.status_code, download.content if download.status_code == 200 else download.json()["detail"]
+
+
 async def _exercise(run: str, base: Path) -> dict[str, Any]:
     from httpx import ASGITransport, AsyncClient
     from sqlalchemy import text
@@ -185,11 +195,7 @@ async def _exercise(run: str, base: Path) -> dict[str, Any]:
 
             out["downloads"], out["verified"] = {}, {}
             for name in ("package", "upload", "elsewhere", "climbing", "linked_out", "other_package", "linked_across"):
-                download = await admin.get(f"/api/admin/data/files/{ids[name]}/download")
-                out["downloads"][name] = (
-                    download.status_code,
-                    download.content if download.status_code == 200 else download.json()["detail"],
-                )
+                out["downloads"][name] = await _download(admin, ids[name])
                 verify = await admin.post(f"/api/admin/data/files/{ids[name]}/verify")
                 body = verify.json()
                 out["verified"][name] = (verify.status_code, body.get("status") or body.get("detail"))

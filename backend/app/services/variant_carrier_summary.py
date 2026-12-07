@@ -299,7 +299,7 @@ async def _desired_states(
     shown: dict[str, set[str]] = {}
     for row in members.mappings().all():
         shown.setdefault(str(row["family_uuid"]), set()).add(str(row["sample_id"]))
-    person = person_of(await _same_individual_links(session, assembly_id))
+    person = person_of(await same_individual_links(session, assembly_id))
     # The persons shown by more than one family of the assembly. With ``family_uuids``, those
     # families' persons are looked up in every family that shows one of their samples.
     shared = await _persons_shown_twice(
@@ -317,7 +317,7 @@ async def _desired_states(
     return states
 
 
-async def _same_individual_links(session: AsyncSession, assembly_id: str) -> list[tuple[str, str]]:
+async def same_individual_links(session: AsyncSession, assembly_id: str) -> list[tuple[str, str]]:
     """The same-individual links of every family linked to a project of the assembly, as pairs
     of sample IDs: two samples one family links are one person in every family."""
     result = await session.execute(

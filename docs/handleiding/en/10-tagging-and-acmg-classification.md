@@ -302,7 +302,7 @@ For an SV or CNV, the check compares the snapshot with the row of the caller fro
 
 The check compares only the fields the snapshot froze, and reads the SV as the SV page reads it. The header of the CNV dialog names the caller of the row on which it was opened; the SV table shows the *Source* column by default.
 
-**Where in the code:** `backend/app/services/classification_drift_service.py` (the status logic in `_diff`; for SVs and CNVs `evaluate_structural_classification_drift`, with `fetch_structural_variant_records`, `frozen_evidence_source` and `diff_structural_evidence` from `structural_variant_evidence.py`).
+**Where in the code:** `backend/app/services/classification_drift_service.py` (the status logic in `_diff`; for SVs and CNVs `structural_classification_drift`, with `fetch_structural_variant_records`, `frozen_evidence_source` and `diff_structural_evidence` from `structural_variant_evidence.py`).
 
 ## Key files
 

@@ -50,12 +50,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import error_text
 from ..core.config import settings
-from ..schemas.reviews import AcmgClassificationPayload, CnvAcmgClassificationPayload
 from ..schemas.signed_record import (
     ReportSnapshot,
     ReportSnapshotBody,
     SnapshotClassificationDrift,
-    SnapshotCompoundHetPair,
     SnapshotDrift,
     SnapshotFetalSexCheck,
     SnapshotImportIncomplete,
@@ -67,30 +65,24 @@ from ..schemas.signed_record import (
     SnapshotQcProfile,
     SnapshotQcThreshold,
     SnapshotRelatednessCheck,
-    SnapshotReportedStructuralVariant,
-    SnapshotReportedVariant,
     SnapshotSampleQc,
     SnapshotSequencingQc,
     SnapshotSequencingQcAnalysis,
     SnapshotSequencingQcSample,
     SnapshotSexCheck,
-    SnapshotSmallVariantEvidence,
     SnapshotSoftware,
     SnapshotStructuralClassificationDrift,
     SnapshotStructuralDrift,
-    SnapshotStructuralEvidenceSnapshot,
     SnapshotUnfinishedImport,
 )
-from .analysis_reviews import effective_reviews, scope_review_clause
-from .analysis_scope import AnalysisScope, analysis_scope
-from .review_pg_utils import review_class_label
+from .analysis_scope import analysis_scope
 from .annotation_manifest_service import (
     UNAVAILABLE_MODULE_VERSION,
     analysis_annotation_manifest,
 )
 from .assembly_scope import is_validated_assembly, off_scope_message, validated_assemblies
-from .classification_drift_service import NOTED, evaluate_classification_drift
-from .clinical_audit_service import audit_actor, compound_het_pair_state, record_clinical_event
+from .classification_drift_service import NOTED, classification_drift
+from .clinical_audit_service import audit_actor, record_clinical_event
 from .clinvar_releases import hold_current_clinvar_release
 from .family_analysis_types import analysis_type_of, family_analyses
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
@@ -136,11 +128,10 @@ from .sample_integrity_qc import (
     SampleIntegrityReport,
 )
 from .sample_integrity_service import get_family_sample_integrity_qc
+from .signout_reviews import read_signout_reviews, reported_structural_variants, reported_variants
 from .signout_scope import SignoutScope, signout_scope
 
 logger = logging.getLogger(__name__)
-
-_REPORT_TAG = "report"
 
 # Sample-integrity QC statuses that BLOCK sign-out unless acknowledged with a reason.
 # A hard "fail" is a DETECTED mismatch (a sample/pedigree swap — TF-06 H4, rated S5
@@ -348,7 +339,8 @@ def _warning_qc_checks(qc: SnapshotSampleQc, unverifiable: list[str]) -> list[st
 def _nipt_failed_checks(body: ReportSnapshotBody) -> list[str]:
     """The NIPT quality checks of a NIPT family's record that failed (no fetal-fraction
     estimate, too few expected fetal reads or a QC gate on the provisional bound, fetal-sex
-    signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel),
+    signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a
+    diagnostic candidate list that may be incomplete),
     each as the gate lists it. A NIPT family is signed out with its NIPT results, and a check that
     failed gates the sign-out like a failed Sample QC check; [] for any other family."""
     return [_named(subject, message) for subject, message in nipt_signout_concerns(body.nipt)]
@@ -1053,144 +1045,6 @@ def _dataset_list(value: Any) -> list[str] | None:
     return [str(item) for item in value]
 
 
-async def _scoped_reviews(
-    session: AsyncSession, *, table: str, columns: str, family_uuid: str, scope: AnalysisScope
-) -> list[dict[str, Any]]:
-    """The family's reviews of ``table`` the analysis ``scope`` reads, one per variant: its own,
-    else the shared one (``analysis_reviews``), in variant order. ``table`` and ``columns`` are
-    this module's own identifiers."""
-    params: dict[str, Any] = {"family_uuid": family_uuid}
-    belongs = scope_review_clause(scope, params)
-    rows = (
-        await session.execute(
-            text(
-                f"""
-                SELECT analysis, updated_at, {columns}
-                FROM {table}
-                WHERE family_id = CAST(:family_uuid AS uuid)
-                  AND variant_id IS NOT NULL
-                  AND {belongs}
-                """
-            ),
-            params,
-        )
-    ).mappings().all()
-    reviews = effective_reviews((dict(row) for row in rows), scope)
-    return [reviews[variant_id] for variant_id in sorted(reviews)]
-
-
-async def _reported_reviews(
-    session: AsyncSession, family_uuid: str, scope: AnalysisScope
-) -> list[SnapshotReportedVariant]:
-    """The small variants tagged for the report in the analysis signed out (``scope``), each
-    with its review as frozen.
-
-    Each variant's review is the analysis's (``analysis_reviews``): its own review, else the
-    shared one, made while the family held no analysis. A review of another analysis is not
-    its, whether or not that analysis's callset holds the variant (the owner's decision of
-    2026-11-20): the report in the EPD refers 1:1 to one analysis's signed record.
-
-    A variant is reported when its review or its compound-het pair review holds the report
-    tag: the rule of the review-tag filter (``list_matching_small_variant_review_ids``), by
-    which the live report lists its variants and the NIPT page's *Show reported* lists what a
-    sign-out freezes: a tag held on the pair only is frozen among the reported variants,
-    their descriptions, and the NIPT section's variants and the recessive fetal risk it
-    computes from them.
-    The pair review that holds the tag is frozen with the variant (``compound_het``: the
-    partner, the gene, the pair's classification, tags and note, and its phase), so the record
-    says why a variant is reported whose own tags do not; a variant reported by its own tag
-    alone holds none. Each holds its classification text as stored and the class its review
-    shows (``class_shown``, :func:`review_pg_utils.review_class_label` over that text and the
-    tags, as the family page, the Variant Explorer and the classification filters read it; None
-    when the review shows no class: the report says *Not classified*). The ACMG record stays in
-    the entry as it was, shown beside the class as the score.
-    """
-    reported: list[SnapshotReportedVariant] = []
-    for row in await _scoped_reviews(
-        session,
-        table="small_variant_reviews",
-        columns=(
-            "variant_id, classification, acmg_class, acmg, tags, note, acmg_evidence_snapshot, "
-            "compound_het_group_id, compound_het_partner_variant_ids, compound_het_gene, "
-            "compound_het_classification, compound_het_tags, compound_het_note, compound_het_phase_status"
-        ),
-        family_uuid=family_uuid,
-        scope=scope,
-    ):
-        tags = sorted(row["tags"] or [])
-        if _REPORT_TAG not in tags and _REPORT_TAG not in (row["compound_het_tags"] or []):
-            continue
-        pair = compound_het_pair_state(row)
-        evidence = row["acmg_evidence_snapshot"]
-        reported.append(
-            SnapshotReportedVariant(
-                variant_id=row["variant_id"],
-                # The classification text as stored, which the class shown is read from.
-                classification=row["classification"],
-                acmg_class=row["acmg_class"],
-                acmg=AcmgClassificationPayload.model_validate(row["acmg"]) if row["acmg"] is not None else None,
-                tags=tags,
-                note=row["note"],
-                evidence_snapshot=(
-                    SnapshotSmallVariantEvidence.model_validate(evidence) if evidence is not None else None
-                ),
-                compound_het=(
-                    SnapshotCompoundHetPair.model_validate(pair)
-                    if pair is not None and _REPORT_TAG in pair["tags"]
-                    else None
-                ),
-                class_shown=review_class_label(row["classification"], tags),
-            )
-        )
-    return reported
-
-
-async def _reported_structural_reviews(
-    session: AsyncSession, family_uuid: str, scope: AnalysisScope
-) -> list[SnapshotReportedStructuralVariant]:
-    """Structural variants / CNVs tagged for the report in the analysis signed out
-    (``scope``: its own reviews, else the shared ones, as for small variants), with their
-    classification and the evidence its CNV scoring froze.
-
-    The report page renders these beside the small variants, so the signed record freezes
-    them too, each with the class the review shows (``class_shown``), as for the small
-    variants.
-    """
-    reported: list[SnapshotReportedStructuralVariant] = []
-    for row in await _scoped_reviews(
-            session,
-            table="structural_variant_reviews",
-            columns=(
-                "variant_id, classification, cnv_class, cnv_point_total, cnv_acmg, tags, note, "
-                "cnv_evidence_snapshot"
-            ),
-            family_uuid=family_uuid,
-            scope=scope,
-    ):
-        tags = sorted(row["tags"] or [])
-        if _REPORT_TAG not in tags:
-            continue
-        evidence = row["cnv_evidence_snapshot"]
-        reported.append(
-            SnapshotReportedStructuralVariant(
-                variant_id=row["variant_id"],
-                classification=row["classification"],
-                cnv_class=row["cnv_class"],
-                cnv_point_total=row["cnv_point_total"],
-                cnv_acmg=(
-                    CnvAcmgClassificationPayload.model_validate(row["cnv_acmg"]) if row["cnv_acmg"] is not None else None
-                ),
-                tags=tags,
-                note=row["note"],
-                evidence_snapshot=(
-                    SnapshotStructuralEvidenceSnapshot.model_validate(evidence) if evidence is not None else None
-                ),
-                class_shown=review_class_label(row["classification"], tags),
-            )
-        )
-    return reported
-
-
 async def _canonical_sequencing_qc(
     session: AsyncSession,
     context: FamilyMetadataContext,
@@ -1354,8 +1208,15 @@ async def build_report_snapshot(
     # The analysis's own annotation and pipeline versions, never another analysis's: a family
     # sequenced short-read and then long-read keeps each analysis's manifest apart.
     manifest = await analysis_annotation_manifest(session, context, analysis=analysis)
-    drift = await evaluate_classification_drift(
-        session, family_id=family_id, user=user, project_id=project_id, analysis=analysis
+    # The kinds of finding whose calls are the analysis's (the repeat calls, the Paraphase
+    # results), by the sources they are stored under: the record of an analysis that holds none
+    # of them holds those sections, and their reviews, empty.
+    finding_kinds = await finding_kinds_held(session, context, scope)
+    # Every review the record freezes is read here, once, before the drift gate is evaluated
+    # (signout_reviews): the drift gate checks, and every section freezes, the same rows.
+    reviews = await read_signout_reviews(session, context, finding_kinds)
+    drift = await classification_drift(
+        session, context, small_reviews=reviews.small, structural_reviews=reviews.structural
     )
     # A monogenic NIPT family's analysis, over its whole callset, is computed once: the
     # Sample QC's NIPT checks and the record's NIPT section below read the same values.
@@ -1370,8 +1231,8 @@ async def build_report_snapshot(
         genotype_source_held=None if scope.whole else lambda source: scope.holds("small_variants", [source]),
         analysis=None if scope.whole else analysis,
     )
-    reported = await _reported_reviews(session, context.family_uuid, context.scope)
-    reported_structural = await _reported_structural_reviews(session, context.family_uuid, context.scope)
+    reported = reported_variants(reviews.small)
+    reported_structural = reported_structural_variants(reviews.structural)
     sequencing_qc = await _canonical_sequencing_qc(session, context, scope)
     import_incomplete = await _import_incomplete_state(session, context.family_uuid, scope)
     import_unfinished = await _import_unfinished_state(session, context.family_uuid, scope)
@@ -1438,10 +1299,6 @@ async def build_report_snapshot(
         ],
         key=lambda item: item.variant_id,
     )
-    # The kinds of finding whose calls are the analysis's (the repeat calls, the Paraphase
-    # results), by the sources they are stored under: the record of an analysis that holds none
-    # of them holds those sections, and their reviews, empty.
-    finding_kinds = await finding_kinds_held(session, context, scope)
     # What the analysis looked at: the members it read, each reported variant's description,
     # the gene-panel versions its searches applied, the reference-data releases, the family's
     # repeat expansions and Paraphase results, what each coverage track holds, a PGT family's
@@ -1460,8 +1317,8 @@ async def build_report_snapshot(
     # Report tag, with whether the calls each froze are still the family's; those whose calls
     # changed, which the drift gate counts; and each locus or region with an abnormal call and
     # no review, which the gate of unreviewed findings lists (finding_review_pg, from the
-    # repeat and Paraphase sections just built).
-    finding_reviews = await finding_reviews_for_record(session, context, sections, kinds=finding_kinds)
+    # reviews read above and the repeat and Paraphase sections just built).
+    finding_reviews = finding_reviews_for_record(reviews.findings, sections)
     # The record's one definition (schemas/signed_record.py), composed from what each writer
     # built: a key it does not name, or one it names that is missing, is refused here or by the
     # type checker, so nothing is frozen that the signed view cannot show. What is hashed and
