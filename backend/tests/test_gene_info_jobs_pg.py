@@ -10,6 +10,7 @@ import pytest
 
 from backend.app.schemas import GeneBulkRefreshOut
 from backend.app.services import gene_info_jobs_pg
+from backend.app.services import reference_load_jobs as rlj
 from backend.app.services.access_control import CurrentUser
 
 
@@ -560,7 +561,7 @@ class _RefreshJob:
             )
 
         monkeypatch.setattr(gene_info_jobs_pg, "get_postgres_sessionmaker", lambda: _Session)
-        monkeypatch.setattr(gene_info_jobs_pg, "get_current_user_by_id", lookup)
+        monkeypatch.setattr(rlj, "get_current_user_by_id", lookup)
         monkeypatch.setattr(gene_info_jobs_pg, "load_human_gene_bulk_context", load_sources)
         monkeypatch.setattr(gene_info_jobs_pg, "_load_human_gene_groups", gene_groups)
         monkeypatch.setattr(gene_info_jobs_pg, "_refresh_grouped_human_gene_info", write_records)

@@ -26,6 +26,7 @@ import httpx
 import pytest
 
 from backend.app import main as app_main
+from backend.app.core.http_resilience import https_only_client
 from backend.app.core import config
 from backend.app.core.config import Settings
 from backend.app.services import hpo_release_download as release_download
@@ -72,10 +73,12 @@ def _hpo_serves(
         return httpx.Response(404)
 
     def client() -> httpx.AsyncClient:
-        return httpx.AsyncClient(
+        return https_only_client(
+            timeout=release_download._HTTP_TIMEOUT,
+            headers=release_download._HTTP_HEADERS,
+            error=release_download.HpoReleaseUnavailable,
+            source="HPO",
             transport=httpx.MockTransport(serve),
-            follow_redirects=True,
-            event_hooks={"request": [release_download._https_only]},
         )
 
     monkeypatch.setattr(release_download, "_client", client)

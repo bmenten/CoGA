@@ -21,6 +21,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
+from backend.app.core.http_resilience import https_only_client
 from backend.app.core import config
 from backend.app.routers import admin as admin_router
 from backend.app.schemas import HpoOntologySyncRequest
@@ -98,10 +99,12 @@ def _fresh_cache():
 
 
 def _client(handler) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+    return https_only_client(
+        timeout=release_download._HTTP_TIMEOUT,
+        headers=release_download._HTTP_HEADERS,
+        error=release_download.HpoReleaseUnavailable,
+        source="HPO",
         transport=httpx.MockTransport(handler),
-        follow_redirects=True,
-        event_hooks={"request": [release_download._https_only]},
     )
 
 

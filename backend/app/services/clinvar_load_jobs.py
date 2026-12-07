@@ -62,9 +62,9 @@ from ..schemas import (
     ClinvarLoadStatusOut,
     ClinvarReleaseOut,
 )
-from .access_control import CurrentUser, is_admin_user
+from .access_control import CurrentUser
 from .clinical_audit_service import record_clinical_event
-from .reference_load_jobs import JobClosed, JobTable
+from .reference_load_jobs import JobClosed, JobTable, RequesterRefusals, requester_refusal
 from .clinvar_download import (
     ClinvarFile,
     DownloadedClinvarFile,
@@ -88,7 +88,6 @@ from .clinvar_releases import (
     recorded_clinvar_releases,
 )
 from .clinvar_vcf import ClinvarFileReader, ClinvarFileRefused, ClinvarRow
-from .metadata_service import get_current_user_by_id
 from .reference_metadata_service import record_reference_import
 
 logger = logging.getLogger(__name__)
@@ -130,6 +129,9 @@ def _requester_lost(lapse: str) -> str:
 REQUESTER_GONE_ERROR = _requester_lost("no longer exists")
 REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
 REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
+_REQUESTER_REFUSALS = RequesterRefusals(
+    gone=REQUESTER_GONE_ERROR, inactive=REQUESTER_INACTIVE_ERROR, not_admin=REQUESTER_NOT_ADMIN_ERROR
+)
 
 
 class _RequesterRefused(Exception):
@@ -375,23 +377,14 @@ async def queue_clinvar_load_if_missing(
 
 
 async def _requester_refusal(job: dict[str, Any]) -> str | None:
-    """Why the load is not run, or not released, for the account that asked for it: it no
-    longer exists, has been deactivated, or is no longer an administrator. None while it is an
-    active administrator, and for a load a system requester queued, which is no account's."""
-    requester_id = job.get("requested_by_id")
-    if requester_id is None and job.get("requested_by") in _SYSTEM_REQUESTERS:
-        return None
-    user = None
-    if requester_id:
-        async with get_postgres_sessionmaker()() as session:
-            user = await get_current_user_by_id(session, str(requester_id))
-    if user is None:
-        return REQUESTER_GONE_ERROR
-    if not user.is_active:
-        return REQUESTER_INACTIVE_ERROR
-    if not is_admin_user(user):
-        return REQUESTER_NOT_ADMIN_ERROR
-    return None
+    """Why the load is not run, or not released, for the account that asked for it
+    (``requester_refusal``); None for a load a system requester queued, which is no account's."""
+    return await requester_refusal(
+        job.get("requested_by_id"),
+        job.get("requested_by"),
+        _REQUESTER_REFUSALS,
+        system_requesters=_SYSTEM_REQUESTERS,
+    )
 
 
 class _Progress:

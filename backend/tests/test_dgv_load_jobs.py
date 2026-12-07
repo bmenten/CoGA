@@ -22,9 +22,11 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
+from backend.app.core.http_resilience import https_only_client
 from backend.app.core import config
 from backend.app.core.config import DgvPinnedRelease
 from backend.app.services import dgv_load_jobs as dgv
+from backend.app.services import reference_load_jobs as rlj
 from backend.app.services.reference_load_jobs import FAILED, JobClosed
 from backend.app.services.access_control import CurrentUser
 
@@ -116,8 +118,12 @@ def inserts(monkeypatch: pytest.MonkeyPatch) -> list[list[dict[str, Any]]]:
 
 
 def _client(handler) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), event_hooks={"request": [dgv._https_only]}
+    return https_only_client(
+        timeout=dgv._HTTP_TIMEOUT,
+        headers=dgv._HTTP_HEADERS,
+        error=dgv.DgvFileRefused,
+        source="DGV",
+        transport=httpx.MockTransport(handler),
     )
 
 
@@ -182,11 +188,7 @@ def test_dgv_is_read_over_https_only(inserts: list) -> None:
         return httpx.Response(302, headers={"location": "http://dgv.example/elsewhere.txt"})
 
     async def run() -> None:
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(redirect_to_http),
-            follow_redirects=True,
-            event_hooks={"request": [dgv._https_only]},
-        ) as client:
+        async with _client(redirect_to_http) as client:
             await dgv.load_dgv_release(object(), assembly_id="asm-1", pin=_pin(payload), progress=_no_progress, client=client)
 
     with pytest.raises(dgv.DgvFileRefused, match="non-HTTPS"):
@@ -455,8 +457,8 @@ def test_a_load_runs_only_for_an_active_administrator_or_a_start(
     async def lookup(_session: Any, _user_id: str) -> CurrentUser | None:
         return account
 
-    monkeypatch.setattr(dgv, "get_current_user_by_id", lookup)
-    monkeypatch.setattr(dgv, "get_postgres_sessionmaker", lambda: (lambda: _Session()))
+    monkeypatch.setattr(rlj, "get_current_user_by_id", lookup)
+    monkeypatch.setattr(rlj, "get_postgres_sessionmaker", lambda: (lambda: _Session()))
     assert asyncio.run(dgv._requester_refusal(job)) == expected
 
 

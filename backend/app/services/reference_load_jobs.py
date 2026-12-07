@@ -29,6 +29,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
 from ..core.postgres import get_postgres_sessionmaker
+from .access_control import is_admin_user
+from .metadata_service import get_current_user_by_id
+
+# Who asked for a load a start queues: no account, so the worker runs it as it is.
+STARTUP_REQUESTER = "startup-bootstrap"
 
 
 class JobClosed(Exception):
@@ -177,3 +182,44 @@ class JobProgress:
             return
         if not still_ours:
             raise JobClosed()
+
+
+@dataclass(frozen=True)
+class RequesterRefusals:
+    """A load's job errors for a requester who may no longer have it run: the account no longer
+    exists (its deletion unlinks the job), has been deactivated, or is no longer an
+    administrator. The wording is the load's own."""
+
+    gone: str
+    inactive: str
+    not_admin: str
+
+
+async def requester_refusal(
+    requested_by_id: str | None,
+    requested_by: str | None,
+    refusals: RequesterRefusals,
+    *,
+    system_requesters: frozenset[str] = frozenset({STARTUP_REQUESTER}),
+    session: AsyncSession | None = None,
+) -> str | None:
+    """Why a load is not run, or not committed, for the account that asked for it: the
+    ``refusals`` text for an account that is gone, inactive or no administrator. None while it
+    is an active administrator, and for a load a system requester queued, which is no
+    account's. The account is read in ``session``, or in one of its own."""
+    if requested_by_id is None and requested_by in system_requesters:
+        return None
+    user = None
+    if requested_by_id:
+        if session is not None:
+            user = await get_current_user_by_id(session, str(requested_by_id))
+        else:
+            async with get_postgres_sessionmaker()() as own_session:
+                user = await get_current_user_by_id(own_session, str(requested_by_id))
+    if user is None:
+        return refusals.gone
+    if not user.is_active:
+        return refusals.inactive
+    if not is_admin_user(user):
+        return refusals.not_admin
+    return None

@@ -17,6 +17,7 @@ from typing import Any
 import httpx
 import pytest
 
+from backend.app.core.http_resilience import https_only_client
 from backend.app.services import gene_penetrance_sources as sources
 from backend.app.services.gene_penetrance_sources import (
     HpoAnnotation,
@@ -147,8 +148,11 @@ def test_the_list_holds_both_sources_in_one_order_with_one_digest() -> None:
 
 
 def _client(handler) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), event_hooks={"request": [sources._https_only]}
+    return https_only_client(
+        timeout=sources._HTTP_TIMEOUT,
+        headers=sources._HTTP_HEADERS,
+        error=sources.PenetranceSourceRefused,
+        transport=httpx.MockTransport(handler),
     )
 
 

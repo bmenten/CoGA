@@ -63,9 +63,15 @@ from ..core.coga_logging import describe_error, own_error_message
 from ..core.config import settings
 from ..core.postgres import get_postgres_sessionmaker
 from ..schemas import ClinicalCnvKbJobOut, ClinicalCnvKbStatusOut
-from .access_control import CurrentUser, is_admin_user
-from .metadata_service import get_current_user_by_id
-from .reference_load_jobs import FAILED, JobClosed, JobTable
+from .access_control import CurrentUser
+from .reference_load_jobs import (
+    FAILED,
+    STARTUP_REQUESTER,
+    JobClosed,
+    JobTable,
+    RequesterRefusals,
+    requester_refusal,
+)
 from .reference_metadata_service import apply_reference_dataset_text
 
 logger = logging.getLogger(__name__)
@@ -94,7 +100,6 @@ _SOURCES_UNRECORDED = (
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 # Who asked for the rebuild a start queues: no account, so it runs as it is (the gene-reference
 # refresh's requester for the same case).
-STARTUP_REQUESTER = "startup-bootstrap"
 # The assemblies the build knows (its --assembly choices): each has ClinGen's pinned recurrent
 # CNV file. Only these are rebuilt without being asked.
 KNOWLEDGEBASE_ASSEMBLIES = ("GRCh38", "GRCh37")
@@ -117,6 +122,9 @@ def _requester_lost(lapse: str) -> str:
 REQUESTER_GONE_ERROR = _requester_lost("no longer exists")
 REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
 REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
+_REQUESTER_REFUSALS = RequesterRefusals(
+    gone=REQUESTER_GONE_ERROR, inactive=REQUESTER_INACTIVE_ERROR, not_admin=REQUESTER_NOT_ADMIN_ERROR
+)
 
 
 # What the knowledgebase build script needs from the environment, and nothing else: it
@@ -398,24 +406,9 @@ async def queue_clinical_cnv_kb_rebuild_if_missing(
 
 
 async def _requester_refusal(requester_id: str | None, requested_by: str | None = None) -> str | None:
-    """Why the rebuild is not run, or not loaded, for the account that asked for it: it no
-    longer exists (its deletion unlinks the job), has been deactivated, or is no longer an
-    administrator, as the route required. None while it is an active administrator,
-    and for a rebuild a start queued, which is no account's."""
-    if requester_id is None and requested_by == STARTUP_REQUESTER:
-        return None
-    user = None
-    if requester_id:
-        sessionmaker = get_postgres_sessionmaker()
-        async with sessionmaker() as session:
-            user = await get_current_user_by_id(session, requester_id)
-    if user is None:
-        return REQUESTER_GONE_ERROR
-    if not user.is_active:
-        return REQUESTER_INACTIVE_ERROR
-    if not is_admin_user(user):
-        return REQUESTER_NOT_ADMIN_ERROR
-    return None
+    """Why the rebuild is not run, or not loaded, for the account that asked for it
+    (``requester_refusal``); None for a rebuild a start queued, which is no account's."""
+    return await requester_refusal(requester_id, requested_by, _REQUESTER_REFUSALS)
 
 
 class _BuildTimedOut(TimeoutError):

@@ -26,7 +26,7 @@ from ..schemas import (
     GeneInfoSourceSummaryOut,
     GeneReferenceAdminStatusOut,
 )
-from .access_control import CurrentUser, is_admin_user
+from .access_control import CurrentUser
 from .gene_info_bulk_sources import (
     HumanGeneBulkContext,
     build_hgnc_symbol_resolver,
@@ -34,7 +34,7 @@ from .gene_info_bulk_sources import (
     load_human_gene_bulk_context,
 )
 from .gene_info_external import fetch_external_gene_bundle
-from .metadata_service import get_current_user_by_id
+from .reference_load_jobs import STARTUP_REQUESTER, RequesterRefusals, requester_refusal
 from .sex_chromosomes import assembly_display_rank
 from .worker_tasks import stop_worker
 
@@ -55,7 +55,6 @@ GENE_REFERENCE_PROGRESS_COMMIT_SECONDS = 30.0
 # another worker takes a running job up only once its heartbeat is stale.
 GENE_REFERENCE_HEARTBEAT_SECONDS = 60.0
 # Who asked for the refresh a start queues: no account, so the worker runs it as it is.
-STARTUP_REQUESTER = "startup-bootstrap"
 
 
 def _requester_lost(lapse: str) -> str:
@@ -72,6 +71,9 @@ def _requester_lost(lapse: str) -> str:
 REQUESTER_GONE_ERROR = _requester_lost("no longer exists")
 REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
 REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
+_REQUESTER_REFUSALS = RequesterRefusals(
+    gone=REQUESTER_GONE_ERROR, inactive=REQUESTER_INACTIVE_ERROR, not_admin=REQUESTER_NOT_ADMIN_ERROR
+)
 
 
 def _failed_refresh(exc: BaseException) -> str:
@@ -930,21 +932,11 @@ async def _refresh_grouped_human_gene_info(
 
 
 async def _requester_refusal(session: AsyncSession, job_row: RowMapping) -> str | None:
-    """Why the refresh is not run for the account that asked for it: it no longer exists (its
-    deletion unlinks the job), has been deactivated, or is no longer an administrator, as the
-    routes required. None while it is an active administrator, and for the refresh a
-    start queues, which is no account's."""
-    requester_id = job_row.get("requested_by_id")
-    if requester_id is None and job_row.get("requested_by") == STARTUP_REQUESTER:
-        return None
-    user = await get_current_user_by_id(session, str(requester_id)) if requester_id else None
-    if user is None:
-        return REQUESTER_GONE_ERROR
-    if not user.is_active:
-        return REQUESTER_INACTIVE_ERROR
-    if not is_admin_user(user):
-        return REQUESTER_NOT_ADMIN_ERROR
-    return None
+    """Why the refresh is not run for the account that asked for it (``requester_refusal``);
+    None for the refresh a start queues, which is no account's."""
+    return await requester_refusal(
+        job_row.get("requested_by_id"), job_row.get("requested_by"), _REQUESTER_REFUSALS, session=session
+    )
 
 
 async def _beat_gene_reference_job(*, job_id: str, worker_id: str) -> bool:

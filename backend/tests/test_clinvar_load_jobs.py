@@ -31,6 +31,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.services import clinvar_load_jobs as jobs
+from backend.app.services import reference_load_jobs as rlj
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.clickhouse_variant_ids import small_allele_key
 from backend.app.services.clinvar_download import (
@@ -616,8 +617,8 @@ def test_a_load_runs_for_an_active_administrator_or_a_start(
         assert user_id == REQUESTER_ID
         return user
 
-    monkeypatch.setattr(jobs, "get_postgres_sessionmaker", _SessionMaker)
-    monkeypatch.setattr(jobs, "get_current_user_by_id", lookup)
+    monkeypatch.setattr(rlj, "get_postgres_sessionmaker", _SessionMaker)
+    monkeypatch.setattr(rlj, "get_current_user_by_id", lookup)
 
     assert asyncio.run(jobs._requester_refusal(job)) == refusal
 
