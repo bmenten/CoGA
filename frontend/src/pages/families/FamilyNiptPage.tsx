@@ -441,8 +441,9 @@ const FamilyNiptPage: React.FC = () => {
     queryKey: [...niptVariantsKey, niptAnalysis, JSON.stringify(filters), page],
     // Wait for the De novo default (or the URL's search), so no unfiltered search goes out.
     enabled: Boolean(familyId && isMonogenicNipt && searchReady),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(apiPath`/families/${familyId}/nipt/variants`, {
+        signal,
         params: { ...buildVariantParams(filters, page), ...analysisParams },
         paramsSerializer: niptParamsSerializer,
       });

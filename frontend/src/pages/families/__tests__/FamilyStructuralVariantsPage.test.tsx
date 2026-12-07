@@ -285,6 +285,7 @@ describe('FamilyStructuralVariantsPage', () => {
       await waitFor(() => expect(screen.getByText(factText(/Showing 1/))).toBeInTheDocument());
       expect(get).toHaveBeenCalledWith(
         expect.stringMatching(/^\/families\/F1\/structural-variants\?page=1&page_size=100.*analysis=conventional_nipt%3AZW2/),
+        expect.anything(),
       );
       // A review saved is that pregnancy's conventional NIPT's.
       fireEvent.click(screen.getAllByRole('button', { name: /^review$/i })[0]);
@@ -294,7 +295,7 @@ describe('FamilyStructuralVariantsPage', () => {
 
       fireEvent.change(select, { target: { value: 'conventional_nipt:ZW1' } });
       await waitFor(() =>
-        expect(get).toHaveBeenCalledWith(expect.stringMatching(/structural-variants\?.*analysis=conventional_nipt%3AZW1/)),
+        expect(get).toHaveBeenCalledWith(expect.stringMatching(/structural-variants\?.*analysis=conventional_nipt%3AZW1/), expect.anything()),
       );
       // No request reads the family's SVs without naming the analysis, nor names a monogenic NIPT.
       const svReads = get.mock.calls

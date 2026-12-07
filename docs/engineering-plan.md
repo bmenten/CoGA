@@ -69,12 +69,9 @@ included, so one API process serves 15 concurrent authenticated requests and the
 
 ### 2.3 Searches nobody waits for
 
-`lib/queryClient.ts` sets no `retry`, so a failed request, a 404 or a 110 s ClickHouse timeout
-included, is sent three more times. Only the track charts pass React Query's `signal`; a
-superseded list search keeps running in ClickHouse.
+A superseded list search is aborted in the browser, but keeps running in ClickHouse: the
+server does not notice that the client is gone.
 
-- A global retry rule: never retry a 4xx, retry a network or 5xx error once.
-- Pass `signal` in the small-variant, SV and Explorer list queries.
 - Server side: stop the ClickHouse query when the client is gone (a `query_id` per request and
   `KILL QUERY`, or the driver's cancellation).
 - `core/clickhouse.py`: on a transient error the retry closes the shared client and waits for
