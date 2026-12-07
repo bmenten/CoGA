@@ -135,7 +135,7 @@ describe('VariantCarrierModal', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'BRCA2' });
     expect(
-      await within(dialog).findByText('3 samples · Het: 2 · Hom: 1 · in 2 families'),
+      await within(dialog).findByText('3 persons · Het: 2 · Hom: 1 · in 2 families'),
     ).toBeInTheDocument();
     expect(within(dialog).getByText('Carriers')).toBeInTheDocument();
     expect(within(dialog).getByText('13:32316461 G>A · c.7007G>A')).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('VariantCarrierModal', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'BRCA2' });
     expect(
-      await within(dialog).findByText('1 sample · Het: 1 · Hom: 0 · in 1 family'),
+      await within(dialog).findByText('1 person · Het: 1 · Hom: 0 · in 1 family'),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'F1' }).parentElement).toHaveTextContent(
       /^F1 · Rare disease · 1 carrier$/,
