@@ -1178,6 +1178,12 @@ export interface FamilyImportDatasetSummary {
   clinvar_concordances: ClinvarConcordanceOut[];
 }
 
+/** The dataset a running job is importing, as the job list shows it: its name and progress. */
+export interface FamilyImportRunningDataset {
+  dataset_type: string;
+  progress: FamilyImportDatasetProgress | null;
+}
+
 export interface FamilyImportValidationIssue {
   code: string;
   message: string;
@@ -1344,6 +1350,25 @@ export interface FamilyPackageImportJobOut {
   error: string | null;
   manifest_sha256: string | null;
   package_fingerprint: string | null;
+}
+
+/**
+ * A job as the job list shows it: no log, validation issues or dataset reports (the job's
+ * own route holds them), only the running dataset's progress.
+ */
+export interface FamilyPackageImportJobSummaryOut {
+  id: string;
+  submitted_path: string;
+  family_id: string | null;
+  project_id: string | null;
+  status: "queued" | "validating" | "running" | "completed" | "failed";
+  dry_run: boolean;
+  requested_by: string;
+  requested_at: string;
+  started_at: string | null;
+  heartbeat_at: string | null;
+  completed_at: string | null;
+  running_dataset: FamilyImportRunningDataset | null;
 }
 
 /**

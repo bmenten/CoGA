@@ -262,8 +262,11 @@ async def test_a_superuser_and_an_admin_see_every_import_job(role: str) -> None:
     assert job.requested_by == "other@example.org"
     listing = _Session(_Result([]))
     await family_package_jobs.list_family_import_jobs(listing, user=user)
-    assert "WHERE" not in listing.statements[0]
+    selected, _, rows_of = listing.statements[0].partition("FROM family_import_jobs\n")
+    assert "WHERE" not in rows_of  # every job, whoever requested it
     assert listing.params[0] == {"limit": 25}
+    # The list is a summary: it selects no log, validation issue or dataset report column.
+    assert "logs" not in selected and "validation_" not in selected and "metadata" not in selected
     with pytest.raises(HTTPException) as unknown:
         await family_package_jobs.get_family_import_job(_Session(_Result([])), job_id=JOB_ID, user=user)
     assert (unknown.value.status_code, unknown.value.detail) == (404, "Family import job not found")
