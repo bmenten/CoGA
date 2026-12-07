@@ -130,7 +130,7 @@ const lastRequest = (path: string): URLSearchParams => {
 };
 
 const renderPage = () => {
-  render(
+  return render(
     <QueryClientProvider client={createTestQueryClient()}>
       <MemoryRouter initialEntries={['/variant-explorer']}>
         <GlobalSmallVariantExplorerPage />
@@ -144,6 +144,23 @@ afterEach(() => {
 });
 
 describe('the explorer views', () => {
+  it('aborts a variant search in the browser when its query is dropped', async () => {
+    mockApi();
+    const defaultApi = apiGetMock.getMockImplementation() as (url: string) => Promise<unknown>;
+    let searchSignal: AbortSignal | undefined;
+    apiGetMock.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
+      if (url.split('?')[0] !== '/variant-explorer/small-variants') return defaultApi(url);
+      searchSignal = config?.signal;
+      return new Promise(() => {});
+    });
+    const { unmount } = renderPage();
+    await waitFor(() => expect(searchSignal).toBeDefined());
+    expect(searchSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(searchSignal?.aborted).toBe(true);
+  });
+
   it('shows the genes with their variants by impact and carriers summed, and opens a gene', async () => {
     mockApi();
     const user = userEvent.setup();

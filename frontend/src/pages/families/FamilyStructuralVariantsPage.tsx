@@ -213,12 +213,12 @@ const FamilyStructuralVariantsPage: React.FC = () => {
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useQuery<StructuralVariantPage>({
     queryKey: ['family', familyId, 'structural-variants', listQueryString],
     enabled: projectKnown,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       // A location from the URL that reads as neither a gene nor a region fails the
       // search: sent on, it would be searched as a gene name and read as no SVs.
       const locationProblem = structuralLocationProblem(filters);
       if (locationProblem) throw new Error(locationProblem);
-      const res = await api.get(apiPath`/families/${familyId}/structural-variants?${raw(listQueryString)}`);
+      const res = await api.get(apiPath`/families/${familyId}/structural-variants?${raw(listQueryString)}`, { signal });
       return res.data as StructuralVariantPage;
     },
     // Keep the previous page's results on screen while the next page/filter loads

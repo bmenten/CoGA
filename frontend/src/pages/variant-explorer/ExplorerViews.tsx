@@ -133,9 +133,10 @@ export const ExplorerGeneView = ({
     useQuery<ExplorerGenePage>({
       queryKey: ['variant-explorer', 'genes', params.toString()],
       enabled,
-      queryFn: async () => {
+      queryFn: async ({ signal }) => {
         const res = await api.get(
-          apiPath`/variant-explorer/small-variants/genes?${raw(params.toString())}`
+          apiPath`/variant-explorer/small-variants/genes?${raw(params.toString())}`,
+          { signal }
         );
         return res.data as ExplorerGenePage;
       },
@@ -263,9 +264,10 @@ export const ExplorerTranscriptView = ({
     useQuery<ExplorerTranscriptPage>({
       queryKey: ['variant-explorer', 'transcripts', params.toString()],
       enabled,
-      queryFn: async () => {
+      queryFn: async ({ signal }) => {
         const res = await api.get(
-          apiPath`/variant-explorer/small-variants/transcripts?${raw(params.toString())}`
+          apiPath`/variant-explorer/small-variants/transcripts?${raw(params.toString())}`,
+          { signal }
         );
         return res.data as ExplorerTranscriptPage;
       },
@@ -421,9 +423,10 @@ export const ExplorerFrequencyView = ({
     useQuery<ExplorerFrequency>({
       queryKey: ['variant-explorer', 'frequency', queryString],
       enabled,
-      queryFn: async () => {
+      queryFn: async ({ signal }) => {
         const res = await api.get(
-          apiPath`/variant-explorer/small-variants/frequency?${raw(queryString)}`
+          apiPath`/variant-explorer/small-variants/frequency?${raw(queryString)}`,
+          { signal }
         );
         return res.data as ExplorerFrequency;
       },

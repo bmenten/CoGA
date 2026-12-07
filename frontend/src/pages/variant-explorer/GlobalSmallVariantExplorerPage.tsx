@@ -207,8 +207,8 @@ const GlobalSmallVariantExplorerPage = () => {
   } = useQuery<GlobalVariantPage>({
     queryKey: ['variant-explorer', 'small-variants', requestQueryString],
     enabled: Boolean(assemblyId) && view === 'variants',
-    queryFn: async () => {
-      const res = await api.get(apiPath`/variant-explorer/small-variants?${raw(requestQueryString)}`);
+    queryFn: async ({ signal }) => {
+      const res = await api.get(apiPath`/variant-explorer/small-variants?${raw(requestQueryString)}`, { signal });
       return res.data as GlobalVariantPage;
     },
     // Keep the current page on screen while the next page/filter loads (the `isFetching`

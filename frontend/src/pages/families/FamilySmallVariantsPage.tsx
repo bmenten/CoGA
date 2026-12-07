@@ -223,14 +223,14 @@ const FamilySmallVariantsPage: React.FC = () => {
     // The search waits for the filters of the URL, or of the default preset, to be in place,
     // so no unfiltered search of the whole family goes out.
     enabled: variantQueryReady && searchReady,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       // A location from the URL that cannot be read fails the search with its reason:
       // sent on, a malformed locus would be searched as a gene name.
       const locationProblems = smallVariantLocationProblems(filters);
       if (hasLocationProblems(locationProblems)) {
         throw new Error([...locationProblems.include, ...locationProblems.exclude].join(' '));
       }
-      const res = await api.get(apiPath`/families/${familyId}/small-variants?${raw(requestQueryString)}`);
+      const res = await api.get(apiPath`/families/${familyId}/small-variants?${raw(requestQueryString)}`, { signal });
       return res.data as FamilySmallVariantPage;
     },
     // Keep the previous page's results on screen while the next page/filter loads

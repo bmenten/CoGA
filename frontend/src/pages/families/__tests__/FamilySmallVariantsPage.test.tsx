@@ -294,8 +294,7 @@ describe('FamilySmallVariantsPage', () => {
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('/families/F1/small-variants?page=1&page_size=100&project_id=p1'),
-      );
+        expect.stringContaining('/families/F1/small-variants?page=1&page_size=100&project_id=p1'), expect.anything());
     });
     expect(await screen.findByText(factText('Showing 7'))).toBeInTheDocument();
   });
@@ -338,11 +337,11 @@ describe('FamilySmallVariantsPage', () => {
       'long-read WGS',
     ]);
     await waitFor(() => {
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringMatching(/small-variants\?.*analysis=long_read_wgs/));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringMatching(/small-variants\?.*analysis=long_read_wgs/), expect.anything());
     });
     fireEvent.change(select, { target: { value: 'short_read_wgs' } });
     await waitFor(() => {
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringMatching(/small-variants\?.*analysis=short_read_wgs/));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringMatching(/small-variants\?.*analysis=short_read_wgs/), expect.anything());
     });
     // No request reads the family's small variants without naming the analysis.
     const unnamed = apiMock.get.mock.calls
@@ -406,7 +405,7 @@ describe('FamilySmallVariantsPage', () => {
       target: { value: 'short_read_wgs' },
     });
     await waitFor(() => {
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringMatching(/small-variants\?.*analysis=short_read_wgs/));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringMatching(/small-variants\?.*analysis=short_read_wgs/), expect.anything());
     });
     expect(await screen.findByRole('button', { name: 'Collapse the card of BRCA2' })).toHaveAttribute(
       'aria-expanded',
@@ -865,53 +864,40 @@ describe('FamilySmallVariantsPage', () => {
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('inheritance=de_novo_dominant'),
-      );
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=HIGH'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=MODERATE'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('clinvar=Pathogenic'));
+        expect.stringContaining('inheritance=de_novo_dominant'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=HIGH'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=MODERATE'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('clinvar=Pathogenic'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('clinvar=Likely+pathogenic'),
-      );
+        expect.stringContaining('clinvar=Likely+pathogenic'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('clinvar=Uncertain+significance'),
-      );
+        expect.stringContaining('clinvar=Uncertain+significance'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('clinvar=Conflicting+classifications'),
-      );
+        expect.stringContaining('clinvar=Conflicting+classifications'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('max_gnomad_exomes_af=0.01'),
-      );
+        expect.stringContaining('max_gnomad_exomes_af=0.01'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('max_gnomad_genomes_af=0.01'),
-      );
+        expect.stringContaining('max_gnomad_genomes_af=0.01'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('max_gnomad_hom_count=10'),
-      );
+        expect.stringContaining('max_gnomad_hom_count=10'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('max_gnomad_hemi_count=10'),
-      );
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('exclude_clinvar=Benign'));
+        expect.stringContaining('max_gnomad_hemi_count=10'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('exclude_clinvar=Benign'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('exclude_clinvar=Likely+benign'),
-      );
+        expect.stringContaining('exclude_clinvar=Likely+benign'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('exclude_review_tag=excluded'),
-      );
+        expect.stringContaining('exclude_review_tag=excluded'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('classification=Pathogenic+-+class+5'),
-      );
+        expect.stringContaining('classification=Pathogenic+-+class+5'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('classification=Likely+pathogenic+-+class+4'),
-      );
+        expect.stringContaining('classification=Likely+pathogenic+-+class+4'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('classification=VUS+-+class+3'),
-      );
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('panel_id=panel-1'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('sample_filter=PROBAND'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('%3A20%3A10%3A0.2%3A4'));
+        expect.stringContaining('classification=VUS+-+class+3'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('panel_id=panel-1'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('sample_filter=PROBAND'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('%3A20%3A10%3A0.2%3A4'), expect.anything());
       // High quality also keeps only the variants whose calls passed their FILTER, as seqr's.
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('pass_only=true'));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('pass_only=true'), expect.anything());
     });
     // Scoped to the request this click produced, not "any call ever made": the page's
     // default preset already bounds popmax, so a toHaveBeenCalledWith here would be
@@ -947,8 +933,7 @@ describe('FamilySmallVariantsPage', () => {
       await screen.findByRole('button', { name: 'Inheritance: All, compound het grouped' }),
     ).toBeInTheDocument();
     expect(apiMock.get).toHaveBeenCalledWith(
-      expect.stringContaining('inheritance=all_compound_het_grouped'),
-    );
+      expect.stringContaining('inheritance=all_compound_het_grouped'), expect.anything());
   });
 
   it('keeps what an unaffected parent carries too with dominant, incomplete penetrance', async () => {
@@ -993,24 +978,23 @@ describe('FamilySmallVariantsPage', () => {
 
     await waitFor(() => {
       // Phenotype prioritization scoring enabled.
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('prioritize=true'));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('prioritize=true'), expect.anything());
       // Annotations: high or moderate impact.
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=HIGH'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=MODERATE'));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=HIGH'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=MODERATE'), expect.anything());
       // Rare frequency + H/H cap.
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_exomes_af=0.01'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_genomes_af=0.01'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_hom_count=10'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_hemi_count=10'));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_exomes_af=0.01'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_genomes_af=0.01'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_hom_count=10'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_hemi_count=10'), expect.anything());
       // ClinVar P/LP overrides consequence, in silico and frequency.
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('clinvar_pathogenic_override=true'),
-      );
+        expect.stringContaining('clinvar_pathogenic_override=true'), expect.anything());
       // Exclude benign / likely benign.
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('exclude_clinvar=Benign'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('exclude_clinvar=Likely+benign'));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('exclude_clinvar=Benign'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('exclude_clinvar=Likely+benign'), expect.anything());
       // Affected proband constrained to carry the variant (Hom/Het), not WT.
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('sample_filter=PROBAND'));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('sample_filter=PROBAND'), expect.anything());
     });
   });
 
@@ -1043,7 +1027,7 @@ describe('FamilySmallVariantsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /apply filters/i }));
 
     await waitFor(() => {
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('review_tag=review'));
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('review_tag=review'), expect.anything());
     });
   });
 
@@ -1247,8 +1231,7 @@ describe('FamilySmallVariantsPage', () => {
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('/families/F1/small-variants?page=1&page_size=100&impact=HIGH'),
-      );
+        expect.stringContaining('/families/F1/small-variants?page=1&page_size=100&impact=HIGH'), expect.anything());
     });
     fireEvent.click(await screen.findByRole('tab', { name: 'Table' }));
     await screen.findByRole('columnheader', { name: /Chr/i });
@@ -1322,15 +1305,13 @@ describe('FamilySmallVariantsPage', () => {
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('expanded_carrier_screening=true'),
-      );
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=HIGH'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=MODERATE'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_popmax_af=0.05'));
-      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('panel_id=BEGECS'));
+        expect.stringContaining('expanded_carrier_screening=true'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=HIGH'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('impact=MODERATE'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('max_gnomad_popmax_af=0.05'), expect.anything());
+      expect(apiMock.get).toHaveBeenCalledWith(expect.stringContaining('panel_id=BEGECS'), expect.anything());
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('clinvar_pathogenic_override=true'),
-      );
+        expect.stringContaining('clinvar_pathogenic_override=true'), expect.anything());
     });
     expect(screen.getByText('Gene panel: BeGECS v3')).toBeInTheDocument();
   });
@@ -1350,8 +1331,7 @@ describe('FamilySmallVariantsPage', () => {
       expect(apiMock.get).toHaveBeenCalledWith(
         expect.stringContaining(
           'sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4',
-        ),
-      );
+        ), expect.anything());
     });
 
     await waitFor(() => {
@@ -1371,8 +1351,7 @@ describe('FamilySmallVariantsPage', () => {
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(
-        expect.stringContaining('inheritance=compound_het'),
-      );
+        expect.stringContaining('inheritance=compound_het'), expect.anything());
     });
   });
 
