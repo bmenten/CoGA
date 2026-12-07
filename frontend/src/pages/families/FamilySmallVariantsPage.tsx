@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import {
-  isReviewConflict,
   withPartnerReviewVersion,
   withReviewVersion,
 } from '../../lib/reviewConcurrency';
@@ -39,15 +38,13 @@ import {
   type SmallVariantFamily,
   type SmallVariantFilterPreset,
   type SmallVariantPage,
-  type SmallVariantReview,
   type SmallVariantReviewSavePayload,
 } from './smallVariantSearch';
 import {
-  buildOptimisticReview,
+  useVariantReviewMutation,
   buildSmallVariantReviewPath,
   useFamilyReviewTags,
   findLoadedVariantReview,
-  hasReviewContent,
   quickTagTogglePayload,
   searchReadsReviews,
   updateSmallVariantPageReview,
@@ -292,19 +289,13 @@ const FamilySmallVariantsPage: React.FC = () => {
     },
   });
 
-  const reviewMutation = useMutation({
-    mutationFn: async ({
-      variant,
-      payload,
-    }: {
-      variant: SmallVariant;
-      payload: SmallVariantReviewSavePayload;
-    }) => {
-      if (!familyId) {
-        throw new Error('Family id is required');
-      }
-      const reviewPath = buildSmallVariantReviewPath(familyId, variant._id, analysis);
-      // A pair save writes the partner's review too: it names the version the list loaded.
+  const reviewMutation = useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
+    queryKey: ['family', familyId, 'small-variants'],
+    reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant._id, analysis) : null,
+    projectId,
+    updatePage: updateSmallVariantPageReview,
+    // A pair save writes the partner's review too: it names the version the list loaded.
+    buildBody: (variant, payload) => {
       const partnerId = payload.compound_het?.partner_variant_id;
       const partnerReview = partnerId
         ? findLoadedVariantReview(
@@ -314,61 +305,23 @@ const FamilySmallVariantsPage: React.FC = () => {
             partnerId,
           )
         : undefined;
-      const body = withReviewVersion(withPartnerReviewVersion(payload, partnerReview), variant.review);
-      const res = projectId
-        ? await api.put(reviewPath, body, { params: { project_id: projectId } })
-        : await api.put(reviewPath, body);
-      return { review: res.data as SmallVariantReview, variantId: variant._id };
+      return withReviewVersion(withPartnerReviewVersion(payload, partnerReview), variant.review);
     },
-    onMutate: async ({ variant, payload }) => {
-      await queryClient.cancelQueries({ queryKey: ['family', familyId, 'small-variants'] });
-      const snapshots = queryClient.getQueriesData<SmallVariantPage>({
-        queryKey: ['family', familyId, 'small-variants'],
-      });
-      const optimisticReview = buildOptimisticReview(variant, payload);
-      snapshots.forEach(([queryKey]) => {
-        queryClient.setQueryData<SmallVariantPage>(queryKey, (current) =>
-          updateSmallVariantPageReview(current, variant._id, optimisticReview),
-        );
-      });
-      return { snapshots };
-    },
-    onSuccess: ({ review, variantId }, { payload }) => {
-      queryClient
-        .getQueriesData<SmallVariantPage>({ queryKey: ['family', familyId, 'small-variants'] })
-        .forEach(([queryKey]) => {
-          queryClient.setQueryData<SmallVariantPage>(queryKey, (current) =>
-            updateSmallVariantPageReview(current, variantId, hasReviewContent(review) ? review : null),
-          );
-        });
+    // The list is searched again when its filters read reviews (a tag or note can add or drop
+    // a variant there), or when a pair save changed the partner's review too.
+    readsReviews: (payload) =>
+      Boolean(payload.compound_het?.partner_variant_id) || searchReadsReviews(requestQueryString),
+    onSaved: () => {
       setWorkspaceFeedback({
         tone: 'success',
         message: 'Variant review saved.',
       });
-      // The card shows the saved review already. The list is searched again only when its
-      // filters read reviews (a tag or note can add or drop a variant there), or when a pair
-      // save changed the partner's review too; other cached searches are marked stale and
-      // searched again when next shown.
-      void queryClient.invalidateQueries({
-        queryKey: ['family', familyId, 'small-variants'],
-        refetchType:
-          payload.compound_het?.partner_variant_id || searchReadsReviews(requestQueryString)
-            ? 'active'
-            : 'none',
-      });
     },
-    onError: (error, _variables, context) => {
-      context?.snapshots.forEach(([queryKey, snapshot]) => {
-        queryClient.setQueryData(queryKey, snapshot);
-      });
+    onFailed: (error) => {
       setWorkspaceFeedback({
         tone: 'error',
         message: getErrorMessage(error, 'Unable to save the variant review'),
       });
-      // Someone else saved this review meanwhile: show theirs rather than a stale copy.
-      if (isReviewConflict(error)) {
-        void queryClient.invalidateQueries({ queryKey: ['family', familyId, 'small-variants'] });
-      }
     },
   });
 

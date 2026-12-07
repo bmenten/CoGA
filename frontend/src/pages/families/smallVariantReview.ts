@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { isReviewConflict, withReviewVersion } from '../../lib/reviewConcurrency';
 import { analysisQuery } from '../../lib/familyAnalyses';
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
@@ -72,8 +73,10 @@ export const buildSmallVariantReviewPath = (
   analysis?: string | null,
 ): string => apiPath`/families/${familyId}/small-variants/${variantId}/review${raw(analysisQuery(analysis))}`;
 
-export const hasReviewContent = (review: SmallVariantReview | null | undefined): boolean =>
-  Boolean(review?.classification || review?.tags?.length || review?.note || review?.compound_het);
+// A review is empty when it holds no classification, tag or note. `compoundHet: false` is the
+// structural-variant rule: an SV review has no compound-het pair, so one does not count.
+export const hasReviewContent = (review: SmallVariantReview | null | undefined, compoundHet = true): boolean =>
+  Boolean(review?.classification || review?.tags?.length || review?.note || (compoundHet && review?.compound_het));
 
 // The search parameters by which a variant list reads the family's reviews: with one of them, a
 // saved review can add a variant to the list or drop one from it, so the list is searched again.
@@ -89,9 +92,15 @@ export const searchReadsReviews = (queryString: string): boolean => {
   return REVIEW_SEARCH_PARAMS.some((key) => params.has(key));
 };
 
+/** A variant as the review save reads it: its id and the review the list loaded. */
+export type ReviewedVariant = { _id: string; review?: SmallVariantReview | null };
+
+// The review the card shows while its save is in flight. `compoundHet: false` is the
+// structural-variant rule (see hasReviewContent): the pair is neither kept nor counted.
 export const buildOptimisticReview = (
-  variant: SmallVariant,
-  payload: SmallVariantReviewSavePayload,
+  variant: ReviewedVariant,
+  payload: ReviewSavePayload,
+  compoundHet = true,
 ): SmallVariantReview | null => {
   const nextReview: SmallVariantReview = {
     variant_id: variant.review?.variant_id || variant._id,
@@ -104,15 +113,15 @@ export const buildOptimisticReview = (
     // The version the save was made against, not a client clock: a following save sends
     // it back, and a made-up timestamp would read as someone else's edit.
     updated_at: variant.review?.updated_at ?? null,
-    compound_het: variant.review?.compound_het ?? null,
-    // The ACMG classification comes back with the saved review: the server keeps or
+    compound_het: compoundHet ? (variant.review?.compound_het ?? null) : null,
+    // The ACMG and CNV classifications come back with the saved review: the server keeps or
     // replaces it, and recomputes its points and class.
     acmg: null,
     cnv_acmg: null,
     acmg_unreadable: false,
   };
 
-  return hasReviewContent(nextReview) ? nextReview : null;
+  return hasReviewContent(nextReview, compoundHet) ? nextReview : null;
 };
 
 /**
@@ -167,4 +176,91 @@ export const updateSmallVariantPageReview = (
       ),
     })),
   };
+};
+
+/** What a review save sends: the review's content (see SmallVariantReviewSavePayload). */
+export type ReviewSavePayload = { classification?: string | null; tags: string[]; note?: string };
+
+export type VariantReviewMutationOptions<V extends ReviewedVariant, Page, Payload extends ReviewSavePayload> = {
+  /** The cache key of every list the page's variants are cached under. */
+  queryKey: QueryKey;
+  /** The review endpoint of a variant; null while the family is not known. */
+  reviewPath: ((variant: V) => string) | null;
+  projectId: string | undefined;
+  updatePage: (page: Page | undefined, variantId: string, review: SmallVariantReview | null) => Page | undefined;
+  /** The saved body; the default sends the version the variant's review was loaded at. */
+  buildBody?: (variant: V, payload: Payload) => object;
+  /** Whether the search reads reviews, so a save can add a variant to the list or drop one. */
+  readsReviews: (payload: Payload) => boolean;
+  /** The structural-variant rule for compound-het pairs (see hasReviewContent). */
+  compoundHet?: boolean;
+  /** After a save, once the list is marked stale. */
+  onSaved?: () => void;
+  /** After a failed save, once the lists are rolled back. */
+  onFailed?: (error: unknown) => void;
+};
+
+/**
+ * Saves a variant review with an optimistic write: the cached lists show it at once, the
+ * server's review replaces it, and a failure rolls the lists back. A review conflict (someone
+ * else saved meanwhile) searches the list again to show theirs. After a save the list is
+ * searched again only when `readsReviews`; other cached searches are marked stale and searched
+ * again when next shown.
+ */
+export const useVariantReviewMutation = <V extends ReviewedVariant, Page, Payload extends ReviewSavePayload>({
+  queryKey,
+  reviewPath,
+  projectId,
+  updatePage,
+  buildBody,
+  readsReviews,
+  compoundHet = true,
+  onSaved,
+  onFailed,
+}: VariantReviewMutationOptions<V, Page, Payload>) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ variant, payload }: { variant: V; payload: Payload }) => {
+      if (!reviewPath) {
+        throw new Error('Family id is required');
+      }
+      const path = reviewPath(variant);
+      const body = buildBody ? buildBody(variant, payload) : withReviewVersion(payload, variant.review);
+      const res = projectId
+        ? await api.put(path, body, { params: { project_id: projectId } })
+        : await api.put(path, body);
+      return { review: res.data as SmallVariantReview, variantId: variant._id };
+    },
+    onMutate: async ({ variant, payload }) => {
+      await queryClient.cancelQueries({ queryKey });
+      const snapshots = queryClient.getQueriesData<Page>({ queryKey });
+      const optimisticReview = buildOptimisticReview(variant, payload, compoundHet);
+      snapshots.forEach(([key]) => {
+        queryClient.setQueryData<Page>(key, (current) => updatePage(current, variant._id, optimisticReview));
+      });
+      return { snapshots };
+    },
+    onSuccess: ({ review, variantId }, { payload }) => {
+      const saved = hasReviewContent(review, compoundHet) ? review : null;
+      queryClient.getQueriesData<Page>({ queryKey }).forEach(([key]) => {
+        queryClient.setQueryData<Page>(key, (current) => updatePage(current, variantId, saved));
+      });
+      // The card shows the saved review already.
+      void queryClient.invalidateQueries({
+        queryKey,
+        refetchType: readsReviews(payload) ? 'active' : 'none',
+      });
+      onSaved?.();
+    },
+    onError: (error, _variables, context) => {
+      context?.snapshots.forEach(([key, snapshot]) => {
+        queryClient.setQueryData(key, snapshot);
+      });
+      onFailed?.(error);
+      // Someone else saved this review meanwhile: show theirs rather than a stale copy.
+      if (isReviewConflict(error)) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  });
 };

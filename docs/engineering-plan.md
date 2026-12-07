@@ -226,8 +226,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Frontend
 
-- **Variant review save** (optimistic update, rollback, conflict refetch) exists on three list
-  pages: one `useVariantReviewMutation`.
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
