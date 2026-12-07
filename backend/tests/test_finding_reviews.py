@@ -245,6 +245,12 @@ def _rows(monkeypatch, repeat: dict[str, dict], paraphase: dict[str, dict]) -> N
     monkeypatch.setattr(frp, "finding_review_rows", _review_rows)
 
 
+def _for_record(sections: Any, context: Any, kinds: Any = frp.FINDING_KINDS) -> frp.FindingReviews:
+    """The record's review keys, from the reviews the sign-out reads once and ``sections``."""
+    rows = asyncio.run(frp.record_finding_review_rows(None, context, kinds))
+    return frp.finding_reviews_for_record(rows, sections)
+
+
 def _row(key: str, **fields: Any) -> dict[str, Any]:
     return {
         "key": key,
@@ -271,7 +277,7 @@ def test_the_workspace_counts_the_reviews_that_say_anything(monkeypatch) -> None
         },
         {"smn1": _row("smn1", classification="carrier")},
     )
-    summary = asyncio.run(frp.finding_review_summary(None, _context()))  # type: ignore[arg-type]
+    summary = asyncio.run(frp.finding_review_summary(None, _context()))
     assert summary.repeat.model_dump() == {
         "reviewed_count": 2,
         "classified_count": 1,
@@ -280,7 +286,7 @@ def test_the_workspace_counts_the_reviews_that_say_anything(monkeypatch) -> None
     }
     assert (summary.paraphase.reviewed_count, summary.paraphase.classified_count) == (1, 1)
     # Without an assembly the family holds no reviews.
-    empty = asyncio.run(frp.finding_review_summary(None, _context(None)))  # type: ignore[arg-type]
+    empty = asyncio.run(frp.finding_review_summary(None, _context(None)))
     assert empty.repeat.reviewed_count == 0 and empty.paraphase.tag_counts == {}
 
 
@@ -306,7 +312,7 @@ def test_the_record_holds_the_reviews_that_bear_a_judgement_with_their_drift(mon
         repeat_expansions=_repeat_section(htt),
         paraphase=_paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
     )
-    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections)))  # type: ignore[arg-type]
+    record = json_of(_for_record(sections, _context()))
     [repeat] = record["repeat_expansion_reviews"]
     assert repeat["key"] == "HTT" and repeat["classification_label"] == "Pathogenic expansion"
     assert repeat["reported"] is True and repeat["reviewed_at"] == "2026-10-28T10:00:00+00:00"
@@ -346,13 +352,13 @@ def test_a_record_of_an_analysis_without_a_kind_s_calls_holds_none_of_its_review
         repeat_expansions=_repeat_section(),
         paraphase=_paraphase_section(_region("smn1", {"PROBAND": "carrier"})),
     )
-    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections, kinds={"paraphase"})))  # type: ignore[arg-type]
+    record = json_of(_for_record(sections, _context(), kinds={"paraphase"}))
     assert record["repeat_expansion_reviews"] == []
     assert [entry["key"] for entry in record["paraphase_reviews"]] == ["smn1"]
     assert record["finding_review_drift"]["checked"] == 1
     assert [item["kind"] for item in record["finding_review_drift"]["drifted"]] == ["paraphase"]
     # Neither kind: nothing to review.
-    none = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections, kinds=set())))  # type: ignore[arg-type]
+    none = json_of(_for_record(sections, _context(), kinds=set()))
     assert none == {
         "repeat_expansion_reviews": [],
         "paraphase_reviews": [],
@@ -378,7 +384,7 @@ def test_the_gate_lists_each_abnormal_call_without_a_review(monkeypatch) -> None
             _region("gba", {"PROBAND": "normal"}),
         ),
     )
-    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections)))  # type: ignore[arg-type]
+    record = json_of(_for_record(sections, _context()))
     assert record["unreviewed_findings"] == [
         {
             "kind": "paraphase",
@@ -420,7 +426,7 @@ def test_calls_that_could_not_be_read_are_listed_as_such(monkeypatch) -> None:
         repeat_expansions={"unavailable": "The repeat-expansion calls could not be read."},
         paraphase=_paraphase_section(),
     )
-    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(), sections)))  # type: ignore[arg-type]
+    record = json_of(_for_record(sections, _context()))
     assert record["repeat_expansion_reviews"][0]["drift"]["status"] == "unverifiable"
     assert record["unreviewed_findings"] == [
         {"kind": "repeat", "key": None, "gene": None, "status": "unreadable", "samples": []}
@@ -434,7 +440,7 @@ def test_a_family_without_an_assembly_has_no_reviews_but_its_abnormal_calls_are_
         repeat_expansions=_repeat_section(_locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])])),
         paraphase=_paraphase_section(),
     )
-    record = json_of(asyncio.run(frp.finding_reviews_for_record(None, _context(assembly_id=None), sections)))  # type: ignore[arg-type]
+    record = json_of(_for_record(sections, _context(assembly_id=None)))
     assert record["repeat_expansion_reviews"] == [] and record["finding_review_drift"]["checked"] == 0
     assert [finding["key"] for finding in record["unreviewed_findings"]] == ["HTT"]
 
@@ -445,12 +451,8 @@ def test_identical_content_gives_an_identical_record(monkeypatch) -> None:
         _locus("ATXN1", "ATXN1", "pathogenic", [_call("PROBAND", "pathogenic", [30, 50])]),
         _locus("HTT", "HTT", "pathogenic", [_call("PROBAND", "pathogenic", [18, 42])]),
     ]
-    one = json_of(asyncio.run(
-        frp.finding_reviews_for_record(None, _context(), _record_sections(repeat_expansions=_repeat_section(*loci), paraphase=_paraphase_section()))  # type: ignore[arg-type]
-    ))
-    two = json_of(asyncio.run(
-        frp.finding_reviews_for_record(None, _context(), _record_sections(repeat_expansions=_repeat_section(*reversed(loci)), paraphase=_paraphase_section()))  # type: ignore[arg-type]
-    ))
+    one = json_of(_for_record(_record_sections(repeat_expansions=_repeat_section(*loci), paraphase=_paraphase_section()), _context()))
+    two = json_of(_for_record(_record_sections(repeat_expansions=_repeat_section(*reversed(loci)), paraphase=_paraphase_section()), _context()))
     assert one == two
 
 

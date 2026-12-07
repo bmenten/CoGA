@@ -27,7 +27,7 @@ from backend.app.core.postgres import _split_sql_script
 from backend.app.services import clickhouse_variant_storage as cvs
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services import family_package_registration as registration
-from backend.app.services import report_signout_service as rss
+from backend.app.services.signout_reviews import read_signout_reviews, reported_structural_variants
 from backend.tests._signed_record_fixture import json_of
 from backend.app.services import structural_variant_review_pg as svr
 from backend.app.services.clickhouse_variant_records import (
@@ -147,11 +147,11 @@ _SV_REVIEW = {
 
 def test_the_sign_out_freezes_each_reported_sv_without_reading_its_key() -> None:
     session = _Session([dict(_SV_REVIEW)])
-    frozen = json_of(asyncio.run(
-        rss._reported_structural_reviews(session, "00000000-0000-0000-0000-00000000f001", AnalysisScope())
-    ))
+    context = types.SimpleNamespace(family_uuid="00000000-0000-0000-0000-00000000f001", scope=AnalysisScope())
+    reviews = asyncio.run(read_signout_reviews(session, context, ()))  # type: ignore[arg-type]
+    frozen = json_of(reported_structural_variants(reviews.structural))
 
-    [sql] = session.sql
+    [_small, sql] = session.sql
     assert "FROM structural_variant_reviews" in sql and "variant_key" not in sql
     # Nor does the record hold the key.
     assert frozen == [

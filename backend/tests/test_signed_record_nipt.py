@@ -1306,14 +1306,14 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     async def manifest(_session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": []}
 
-    async def no_drift(_session, *, family_id, user, project_id=None, analysis=None):
+    async def no_drift(_session, context, *, small_reviews, structural_reviews):
         nothing = {"checked": 0, "drifted_count": 0, "drifted": []}
         return {**nothing, "structural": dict(nothing)}
 
-    async def reported(_session, _family_uuid, _scope=None):
+    def reported(_reviews):
         return built(list[SnapshotReportedVariant], [reported_variant("7-100-A-G")])
 
-    async def nothing_reported(_session, _family_uuid, _scope=None):
+    def nothing_reported(_reviews):
         return []
 
     async def sequencing_qc(_session, _context, _scope=None):
@@ -1331,9 +1331,9 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", nipt_callset)
     monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", no_sites)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", manifest)
-    monkeypatch.setattr(rss, "evaluate_classification_drift", no_drift)
-    monkeypatch.setattr(rss, "_reported_reviews", reported)
-    monkeypatch.setattr(rss, "_reported_structural_reviews", nothing_reported)
+    monkeypatch.setattr(rss, "classification_drift", no_drift)
+    monkeypatch.setattr(rss, "reported_variants", reported)
+    monkeypatch.setattr(rss, "reported_structural_variants", nothing_reported)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", sequencing_qc)
     monkeypatch.setattr(rss, "_import_incomplete_state", complete)
     monkeypatch.setattr(rss, "_import_unfinished_state", unfinished)
@@ -1498,18 +1498,18 @@ async def test_a_database_error_in_the_sample_qc_nipt_step_leaves_the_sign_out_r
     monkeypatch.setattr(nipt_service, "load_nipt_artifacts", nipt_artifact_pg.load_nipt_artifacts)
     reads_after_the_qc: list[str] = []
 
-    async def reported(session, _family_uuid, _scope=None):
+    async def sequencing_qc(_session, _context, _scope=None):
         # The sign-out's next statement, in the same transaction.
-        await session.execute("SELECT variant_id FROM small_variant_reviews")
-        reads_after_the_qc.append("reviews")
-        return []
+        await session.execute("SELECT 1")
+        reads_after_the_qc.append("sequencing_qc")
+        return {"analyses": {}, "unavailable": None}
 
-    monkeypatch.setattr(rss, "_reported_reviews", reported)
+    monkeypatch.setattr(rss, "_canonical_sequencing_qc", sequencing_qc)
     session = _PostgresSignOutSession()
 
     snapshot = json_of(await rss.build_report_snapshot(session, family_id="NIPTFAM1", user=None))  # type: ignore[arg-type]
 
-    assert reads_after_the_qc == ["reviews"] and session.aborted is False
+    assert reads_after_the_qc == ["sequencing_qc"] and session.aborted is False
     qc = snapshot["sample_qc"]
     assert qc["notes"] == ["NIPT cfDNA analysis could not run."]
     assert (qc["paternity_check"], qc["fetal_sex_check"], qc["category_qc_check"]) == (None, None, None)

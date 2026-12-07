@@ -98,7 +98,7 @@ async def sign_out_report_through_the_dialogs(
             sent = following
 
 
-async def no_finding_reviews(session: Any, context: Any, sections: Any, kinds: Any = None) -> FindingReviews:
+def no_finding_reviews(review_rows: Any, sections: Any) -> FindingReviews:
     """``report_signout_service.finding_reviews_for_record`` for a test whose family holds no
     repeat or Paraphase call and no review of one: its record holds none, and nothing gates.
 
@@ -115,7 +115,14 @@ async def no_finding_reviews(session: Any, context: Any, sections: Any, kinds: A
 
 class NoEarlierSignout:
     """What a fake session answers every statement with for a family's first sign-out: no
-    earlier sign-out (the next version is 1) and no chain head (its row links to genesis)."""
+    earlier sign-out (the next version is 1), no chain head (its row links to genesis) and no
+    review."""
+
+    def mappings(self) -> "NoEarlierSignout":
+        return self
+
+    def all(self) -> list[Any]:
+        return []
 
     def scalar_one(self) -> int:
         return 0

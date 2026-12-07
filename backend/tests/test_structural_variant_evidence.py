@@ -24,6 +24,7 @@ from backend.app.services import classification_drift_service as cds
 from backend.app.services import structural_variant_evidence as sve
 from backend.app.services import structural_variant_review_pg as svr
 from backend.app.services.access_control import CurrentUser
+from backend.app.services.analysis_reviews import read_scoped_reviews
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.clickhouse_variant_queries import _structural_variant_out, _structural_variant_where_clauses
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
@@ -447,6 +448,19 @@ class _Session:
         return _Rows(self.sv_rows if "FROM structural_variant_reviews" in sql else [])
 
 
+async def _structural_drift(session, context) -> dict:
+    """The SV/CNV drift of the reviews ``session`` holds, read in ``context``'s scope as the
+    drift readers read them (``read_scoped_reviews``)."""
+    reviews = await read_scoped_reviews(
+        session,
+        table="structural_variant_reviews",
+        columns=cds.STRUCTURAL_DRIFT_COLUMNS,
+        family_uuid=context.family_uuid,
+        scope=context.scope,
+    )
+    return await cds.structural_classification_drift(context, reviews)
+
+
 # A family that holds no analysis: its reviews are stored, and read, under none.
 _CONTEXT = types.SimpleNamespace(
     family_uuid="u1",
@@ -498,7 +512,7 @@ def test_the_drift_check_reports_each_sv_classification_whose_evidence_moved(mon
         monkeypatch,
         {"sv-unchanged": _record(), "sv-genes": _record(gene_symbols=["TCF4"]), "sv-unreadable": _record()},
     )
-    out = asyncio.run(cds.evaluate_structural_classification_drift(_Session(rows), _CONTEXT))
+    out = asyncio.run(_structural_drift(_Session(rows), _CONTEXT))
 
     assert out["checked"] == 4
     assert out["drifted_count"] == 3
@@ -843,7 +857,7 @@ def test_a_save_without_a_scoring_reads_no_caller(monkeypatch) -> None:
 def test_the_drift_check_compares_each_classification_with_its_own_callers_row(monkeypatch) -> None:
     reviews = [_review("sv-needlr", _frozen(_needlr_row())), _review("sv-upload", _frozen(_upload_row()))]
     looked_up = _patch_current(monkeypatch, {"sv-needlr": _both_callers(), "sv-upload": _both_callers()})
-    out = asyncio.run(cds.evaluate_structural_classification_drift(_Session(reviews), _CONTEXT))
+    out = asyncio.run(_structural_drift(_Session(reviews), _CONTEXT))
 
     # Neither caller's row changed: neither classification drifted, although the other
     # caller's row of its SV has other genes, no pLI or no inheritance.
@@ -860,7 +874,7 @@ def test_the_drift_check_compares_each_classification_with_its_own_callers_row(m
     long_read = types.SimpleNamespace(
         **{**vars(_CONTEXT), "scope": AnalysisScope(analysis="long_read_wgs", held=frozenset({"long_read_wgs", "short_read_wgs"}))}
     )
-    out = asyncio.run(cds.evaluate_structural_classification_drift(_Session(reviews), long_read))
+    out = asyncio.run(_structural_drift(_Session(reviews), long_read))
     assert (out["checked"], out["drifted_count"]) == (1, 0)
     assert looked_up == [("u1", "sv-needlr", "needlr")]
 
@@ -872,7 +886,7 @@ def test_a_change_to_the_classified_callers_row_is_drift_and_one_to_another_call
     # A re-import moves the NeedlR call's genes; the upload's row stays as it was.
     moved = _both_callers(gene_symbols=["TCF4"])
     _patch_current(monkeypatch, {"sv-needlr": moved, "sv-upload": moved})
-    out = asyncio.run(cds.evaluate_structural_classification_drift(_Session(reviews), _CONTEXT))
+    out = asyncio.run(_structural_drift(_Session(reviews), _CONTEXT))
 
     [entry] = out["drifted"]
     assert (entry["variant_id"], entry["status"], entry["changed"]) == ("sv-needlr", "drifted", ["gene_symbols"])
@@ -887,7 +901,7 @@ def test_a_classification_whose_callers_row_is_gone_is_missing_while_another_cal
     # evidence changed.
     _patch_current(monkeypatch, {"sv-needlr": [_upload_row()]})
     out = asyncio.run(
-        cds.evaluate_structural_classification_drift(
+        _structural_drift(
             _Session([_review("sv-needlr", _frozen(_needlr_row()))]), _CONTEXT
         )
     )
@@ -903,12 +917,12 @@ def test_the_drift_check_of_evidence_that_names_no_caller_reads_every_callers_ro
     nameless["evidence"].pop("source")
     nameless["evidence_hash"] = canonical_hash(nameless["evidence"])
     looked_up = _patch_current(monkeypatch, {"sv1": _both_callers()})
-    out = asyncio.run(cds.evaluate_structural_classification_drift(_Session([_review("sv1", nameless)]), _CONTEXT))
+    out = asyncio.run(_structural_drift(_Session([_review("sv1", nameless)]), _CONTEXT))
     assert [item["status"] for item in out["drifted"]] == ["unknown"]
     assert looked_up == [("u1", "sv1", None)]
 
     _patch_current(monkeypatch, {})
-    out = asyncio.run(cds.evaluate_structural_classification_drift(_Session([_review("sv1", nameless)]), _CONTEXT))
+    out = asyncio.run(_structural_drift(_Session([_review("sv1", nameless)]), _CONTEXT))
     assert [item["status"] for item in out["drifted"]] == ["variant_missing"]
 
 

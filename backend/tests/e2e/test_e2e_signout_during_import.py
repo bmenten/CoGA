@@ -167,7 +167,7 @@ async def _collect(root: Path, mp: pytest.MonkeyPatch) -> dict:
             # 3. An import claimed while the sign-out reads its snapshot. It commits its job
             # as running before it writes anything; its first dataset then waits for the
             # sign-out's share of the family's locks.
-            real_drift = rss.evaluate_classification_drift
+            real_drift = rss.classification_drift
             race: dict[str, Any] = {}
 
             async def _drift_while_an_import_starts(*args, **kwargs):
@@ -190,9 +190,9 @@ async def _collect(root: Path, mp: pytest.MonkeyPatch) -> dict:
                     race["datasets_during_snapshot"] = list(started)
                 return await real_drift(*args, **kwargs)
 
-            mp.setattr(rss, "evaluate_classification_drift", _drift_while_an_import_starts)
+            mp.setattr(rss, "classification_drift", _drift_while_an_import_starts)
             r["import_started"] = capture(await ac.post(signout_url, json=_SIGNOUT_BODY))
-            mp.setattr(rss, "evaluate_classification_drift", real_drift)
+            mp.setattr(rss, "classification_drift", real_drift)
             await asyncio.wait_for(race["run"], timeout=120)
             out["race_job"] = race["job"]
             out["race_job_status"] = await _job_status(race["job"])
