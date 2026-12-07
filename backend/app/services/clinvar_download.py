@@ -20,6 +20,7 @@ from pathlib import Path
 import httpx
 
 from ..core.config import settings
+from ..core.http_resilience import https_only_client
 from .clinvar_releases import CLINVAR_ASSEMBLY_FOLDERS
 from .clinvar_vcf import CLINVAR_FILE_NAME, ClinvarFileRefused, release_of_file_name
 
@@ -52,20 +53,14 @@ class DownloadedClinvarFile:
     sha256: str
 
 
-async def _https_only(request: httpx.Request) -> None:
-    """Every request, each redirect included, goes over HTTPS."""
-    if request.url.scheme != "https":
-        raise ClinvarFileRefused(f"Refused to read ClinVar over a non-HTTPS URL: {request.url}")
-
-
 def clinvar_http_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
     """The client a load reads NCBI with: HTTPS only, redirects followed, the files' own bytes.
     ``transport`` stands in for the network in a test."""
-    return httpx.AsyncClient(
+    return https_only_client(
         timeout=HTTP_TIMEOUT,
-        follow_redirects=True,
         headers=HTTP_HEADERS,
-        event_hooks={"request": [_https_only]},
+        error=ClinvarFileRefused,
+        source="ClinVar",
         transport=transport,
     )
 

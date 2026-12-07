@@ -26,6 +26,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from backend.app.core.config import DgvPinnedRelease
+from backend.app.core.http_resilience import https_only_client
 from backend.tests.integration._datastores import fresh_assembly, fresh_species
 
 pytestmark = pytest.mark.integration
@@ -69,7 +70,13 @@ def _with_assembly(dgv, monkeypatch: pytest.MonkeyPatch, payload: bytes, test) -
 
     async def load_from_stand_in(session: Any, **kwargs: Any) -> tuple[int, str]:
         transport = httpx.MockTransport(lambda request: httpx.Response(200, content=served["payload"]))
-        async with httpx.AsyncClient(transport=transport, event_hooks={"request": [dgv._https_only]}) as client:
+        async with https_only_client(
+            timeout=dgv._HTTP_TIMEOUT,
+            headers=dgv._HTTP_HEADERS,
+            error=dgv.DgvFileRefused,
+            source="DGV",
+            transport=transport,
+        ) as client:
             return await real_load(session, client=client, **kwargs)
 
     monkeypatch.setattr(dgv, "load_dgv_release", load_from_stand_in)

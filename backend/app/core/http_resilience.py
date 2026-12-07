@@ -108,3 +108,34 @@ async def resilient_request(
     finally:
         if own_client:
             await http.aclose()
+
+
+def refuse_plain_http(url: httpx.URL | str, *, error: type[Exception], source: str = "") -> None:
+    """``error``, naming ``source``, unless ``url`` is HTTPS."""
+    if httpx.URL(url).scheme != "https":
+        reading = f"read {source}" if source else "read"
+        raise error(f"Refused to {reading} over a non-HTTPS URL: {url}")
+
+
+def https_only_client(
+    *,
+    timeout: httpx.Timeout,
+    headers: dict[str, str],
+    error: type[Exception],
+    source: str = "",
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> httpx.AsyncClient:
+    """The client a load reads its public source with: redirects followed, but every request,
+    each redirect included, over HTTPS, else ``error`` (naming ``source``). ``transport``
+    stands in for the network in a test."""
+
+    async def check_request(request: httpx.Request) -> None:
+        refuse_plain_http(request.url, error=error, source=source)
+
+    return httpx.AsyncClient(
+        timeout=timeout,
+        follow_redirects=True,
+        headers=headers,
+        event_hooks={"request": [check_request]},
+        transport=transport,
+    )

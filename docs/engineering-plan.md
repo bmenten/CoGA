@@ -204,9 +204,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (4,300) are next; the SV and small-variant review summaries and filters are near-copies that
   have diverged (`structural_variant_review_pg.py`): share the matcher and the counting in
   `review_pg_utils`.
-- **Reference load jobs**: the requester check, the HTTPS-only client and the download are copied
-  per source (`clinvar_load_jobs.py`, `clinical_cnv_kb_jobs.py`, DGV, penetrance): one
-  `requester_refusal`, one `https_only_client` in `reference_load_jobs.py`.
 - **Small helpers with several copies**, each to one home: ordered-unique string list
   (`access_control`), canonical JSON and SHA-256 (`hash_chain`; the annotation-row hash stays
   apart), chromosome tests and sort key (`data_scope`), finite-float and whole-number readers

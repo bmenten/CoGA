@@ -362,7 +362,8 @@ def _run(
         return type("Result", (), {"inserted": 1})()
 
     monkeypatch.setattr(kb, "get_postgres_sessionmaker", lambda: _JobSession)
-    monkeypatch.setattr(kb, "get_current_user_by_id", lookup)
+    monkeypatch.setattr(rlj, "get_postgres_sessionmaker", lambda: _JobSession)
+    monkeypatch.setattr(rlj, "get_current_user_by_id", lookup)
     monkeypatch.setattr(kb._JOBS, "claim", claim_job)
     monkeypatch.setattr(kb._JOBS, "update", update_job)
     monkeypatch.setattr(kb.asyncio, "create_subprocess_exec", subprocess_exec)

@@ -44,9 +44,16 @@ from ..core.coga_logging import describe_error, error_text
 from ..core.config import DGV_PINNED_RELEASES, DgvPinnedRelease, settings
 from ..core.postgres import get_postgres_sessionmaker
 from ..schemas import DgvLoadJobOut, DgvLoadStatusOut, DgvPinnedReleaseOut
-from .access_control import CurrentUser, is_admin_user
-from .metadata_service import get_current_user_by_id
-from .reference_load_jobs import FAILED, JobClosed, JobTable
+from ..core.http_resilience import https_only_client, refuse_plain_http
+from .access_control import CurrentUser
+from .reference_load_jobs import (
+    FAILED,
+    STARTUP_REQUESTER,
+    JobClosed,
+    JobTable,
+    RequesterRefusals,
+    requester_refusal,
+)
 from .reference_metadata_service import (
     _DGV_INSERT_CHUNK,
     insert_dgv_batch,
@@ -58,7 +65,6 @@ logger = logging.getLogger(__name__)
 
 # Who asked for the load a start or an unattended import queues: no account, so it runs as it
 # is (the gene-reference refresh's requester for the same case).
-STARTUP_REQUESTER = "startup-bootstrap"
 # The worker writes the job's progress and heartbeat at most this often while it loads, and a
 # job with no sign of its load for the stale window has lost its worker.
 DGV_LOAD_HEARTBEAT_SECONDS = 30.0
@@ -93,6 +99,9 @@ def _requester_lost(lapse: str) -> str:
 REQUESTER_GONE_ERROR = _requester_lost("no longer exists")
 REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
 REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
+_REQUESTER_REFUSALS = RequesterRefusals(
+    gone=REQUESTER_GONE_ERROR, inactive=REQUESTER_INACTIVE_ERROR, not_admin=REQUESTER_NOT_ADMIN_ERROR
+)
 
 
 class DgvFileRefused(RuntimeError):
@@ -325,34 +334,9 @@ async def queue_dgv_load_if_missing(
 
 
 async def _requester_refusal(job: dict[str, Any]) -> str | None:
-    """Why the load is not run, or not committed, for the account that asked for it: it no
-    longer exists (its deletion unlinks the job), has been deactivated, or is no longer an
-    administrator, as the route required. None while it is an active administrator,
-    and for a load a start queued, which is no account's."""
-    requester_id = job.get("requested_by_id")
-    if requester_id is None and job.get("requested_by") == STARTUP_REQUESTER:
-        return None
-    user = None
-    if requester_id:
-        async with get_postgres_sessionmaker()() as session:
-            user = await get_current_user_by_id(session, str(requester_id))
-    if user is None:
-        return REQUESTER_GONE_ERROR
-    if not user.is_active:
-        return REQUESTER_INACTIVE_ERROR
-    if not is_admin_user(user):
-        return REQUESTER_NOT_ADMIN_ERROR
-    return None
-
-
-def _refuse_plain_http(request: httpx.Request) -> None:
-    if request.url.scheme != "https":
-        raise DgvFileRefused(f"Refused to read DGV over a non-HTTPS URL: {request.url}")
-
-
-async def _https_only(request: httpx.Request) -> None:
-    """Every request of the download, each redirect included, goes over HTTPS."""
-    _refuse_plain_http(request)
+    """Why the load is not run, or not committed, for the account that asked for it
+    (``requester_refusal``); None for a load a start queued, which is no account's."""
+    return await requester_refusal(job.get("requested_by_id"), job.get("requested_by"), _REQUESTER_REFUSALS)
 
 
 def _resumes_at(response: httpx.Response, offset: int) -> bool:
@@ -379,11 +363,8 @@ async def load_dgv_release(
     the pinned file (its size or SHA-256 differs), or holds no DGV rows: the caller then does
     not commit. ``progress(bytes_read, bytes_total, inserted)`` is awaited after each part."""
     owned = client is None
-    http = client or httpx.AsyncClient(
-        timeout=_HTTP_TIMEOUT,
-        follow_redirects=True,
-        headers=_HTTP_HEADERS,
-        event_hooks={"request": [_https_only]},
+    http = client or https_only_client(
+        timeout=_HTTP_TIMEOUT, headers=_HTTP_HEADERS, error=DgvFileRefused, source="DGV"
     )
     hasher = hashlib.sha256()
     bytes_read = inserted = 0
@@ -421,7 +402,7 @@ async def load_dgv_release(
 
     interruptions = 0
     try:
-        _refuse_plain_http(httpx.Request("GET", pin.url))
+        refuse_plain_http(pin.url, error=DgvFileRefused, source="DGV")
         while bytes_read < pin.size_bytes:  # a drop after the last byte needs no resume
             # DGV's server can stall or drop the connection part-way through the file: the
             # download then goes on from the byte it reached, as DGV serves byte ranges, so the

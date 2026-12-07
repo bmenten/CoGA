@@ -27,6 +27,7 @@ from typing import Any
 import httpx
 
 from ..core.coga_logging import error_text
+from ..core.http_resilience import https_only_client
 from ..core.config import (
     HPO_LATEST_RELEASE_API_URL,
     HPO_PINNED_RELEASE,
@@ -91,17 +92,9 @@ def pinned_release_date() -> date:
     return hpo_release_date(HPO_PINNED_RELEASE)
 
 
-async def _https_only(request: httpx.Request) -> None:
-    if request.url.scheme != "https":
-        raise HpoReleaseUnavailable(f"Refused to read HPO over a non-HTTPS URL: {request.url}")
-
-
 def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(
-        timeout=_HTTP_TIMEOUT,
-        follow_redirects=True,
-        headers=_HTTP_HEADERS,
-        event_hooks={"request": [_https_only]},
+    return https_only_client(
+        timeout=_HTTP_TIMEOUT, headers=_HTTP_HEADERS, error=HpoReleaseUnavailable, source="HPO"
     )
 
 

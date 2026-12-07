@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx
 
+from ..core.http_resilience import https_only_client
 from .bounded_download import download_bounded_bytes
 from .panelapp_service import PANELAPP_API_ROOT
 from .stored_values import dict_or_empty
@@ -258,19 +259,9 @@ def content_sha256(genes: Iterable[PenetranceGene]) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-async def _https_only(request: httpx.Request) -> None:
-    if request.url.scheme != "https":
-        raise PenetranceSourceRefused(f"Refused to read over a non-HTTPS URL: {request.url}")
-
-
 def penetrance_http_client() -> httpx.AsyncClient:
     """The client a load reads HPO and PanelApp with: HTTPS only, each redirect included."""
-    return httpx.AsyncClient(
-        timeout=_HTTP_TIMEOUT,
-        follow_redirects=True,
-        headers=_HTTP_HEADERS,
-        event_hooks={"request": [_https_only]},
-    )
+    return https_only_client(timeout=_HTTP_TIMEOUT, headers=_HTTP_HEADERS, error=PenetranceSourceRefused)
 
 
 def hpo_annotation_url(release: date, file: str) -> str:
