@@ -7,6 +7,8 @@ import {
   buildStructuralVariantQueryParams,
   cloneSingleSampleFilter,
   createEmptyStructuralFilters,
+  deserializeStructuralPresetFilters,
+  serializeStructuralPresetFilters,
   sortStructuralVariants,
   structuralLocationProblem,
   structuralVariantRowKey,
@@ -342,5 +344,19 @@ describe('sortStructuralVariants by gene location', () => {
       sortStructuralVariants(variants, 'gene_location', asc).map((variant) => variant._id);
     expect(ids(true)).toEqual(['unknown', 'intergenic', 'intronic', 'one-exon', 'three-exons']);
     expect(ids(false)).toEqual(['three-exons', 'one-exon', 'intronic', 'intergenic', 'unknown']);
+  });
+});
+
+describe('SV preset payload and phenotype prioritisation', () => {
+  it.each([
+    ['off', ''],
+    ['on', 'true'],
+  ])('a preset saved with prioritisation %s loads it %s', (_label, prioritize) => {
+    const saved = serializeStructuralPresetFilters({
+      ...createEmptyStructuralFilters(),
+      prioritize,
+    });
+    expect(saved.prioritize).toBe(prioritize);
+    expect(deserializeStructuralPresetFilters(saved).prioritize).toBe(prioritize);
   });
 });
