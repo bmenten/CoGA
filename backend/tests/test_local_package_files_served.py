@@ -38,6 +38,7 @@ import pytest
 from app.core.config import settings
 from app.routers import cram, family_qc_reports, signal_tracks
 from app.services import family_package_source
+from app.services.member_file_access import MemberFiles
 
 # The package on the share, in a folder not named after its family F1, as the pipeline wrote it.
 PACKAGE_FILES = {
@@ -92,42 +93,40 @@ def _alignment(**overrides: Any) -> dict[str, Any]:
     return {"path": "bams/S1.markdup.cram", "format": "cram", "index_path": "bams/S1.markdup.cram.crai", **overrides}
 
 
+# The analysis whose import recorded the signal tracks: each track names it.
+TRACKS_ANALYSIS = "short_read_wgs"
+
+
 class _Session:
-    """Answers the endpoints' queries: each sample's recorded ``alignment`` or
-    ``signal_tracks`` with its family's package folder, and the QC report's row."""
+    """What the database holds of S1: its recorded ``alignment``, ``signal_tracks`` or
+    ``sequencing_qc`` (by sample), and the package folder its family's record of each analysis
+    gives. The routers read it through their access read (``_members``); the QC report's token
+    route reads its own row."""
 
     def __init__(self, recorded: dict[str, Any], package_folder: Any) -> None:
         self.recorded = recorded
         self.package_folder = package_folder
 
+    def package_records(self) -> dict[str, Any]:
+        """The family's package records: each analysis's folder."""
+        return {analysis: {"folder_path": self.package_folder} for analysis in (ANALYSIS, TRACKS_ANALYSIS)}
+
+    def recorded_under(self, key: str, sample_id: str) -> Any:
+        """What the import recorded on the sample under ``samples.metadata[key]``."""
+        value = self.recorded.get(sample_id)
+        if value is None:
+            return None
+        if key == "alignments":
+            return {ANALYSIS: value}
+        if key == "signal_tracks":
+            return {
+                source: {**entry, "package": TRACKS_ANALYSIS} if isinstance(entry, dict) else entry
+                for source, entry in value.items()
+            }
+        return value.get(key)
+
     async def execute(self, statement: Any, params: Any = None) -> Any:
         params = params or {}
-        if "sample_ids" in params:
-            if "package_records" in str(statement):
-                # Signal tracks: each source names the analysis whose import recorded it, and the
-                # family's package records give that analysis's folder (family_package_records).
-                records = {"short_read_wgs": {"folder_path": self.package_folder}}
-                rows = [
-                    (
-                        sample_id,
-                        {
-                            source: {**entry, "package": "short_read_wgs"} if isinstance(entry, dict) else entry
-                            for source, entry in value.items()
-                        },
-                        records,
-                    )
-                    for sample_id, value in self.recorded.items()
-                    if sample_id in set(params["sample_ids"])
-                ]
-                return SimpleNamespace(all=lambda: rows)
-            # Each sample's alignment of the analysis whose import recorded it, with that
-            # analysis's package folder.
-            rows = [
-                (sample_id, ANALYSIS, value, self.package_folder)
-                for sample_id, value in self.recorded.items()
-                if sample_id in set(params["sample_ids"])
-            ]
-            return SimpleNamespace(all=lambda: rows)
         metadata = self.recorded.get(params.get("sample_id"))
         # The QC report's row: the sample's QC of the analysis asked, and its package folder.
         qc = None if metadata is None else (metadata.get("sequencing_qc") or {}).get(params.get("analysis"))
@@ -136,13 +135,26 @@ class _Session:
 
 
 def _members(monkeypatch: pytest.MonkeyPatch, family_id: str = "F1", *sample_ids: str) -> None:
-    async def family_record(session: Any, asked: str, user: Any) -> Any:
+    """The routers' access read: ``family_id``, with the members ``sample_ids`` (S1 without),
+    is the caller's, any other is not found; what is recorded on a member is the session's."""
+    members = sample_ids or ("S1",)
+
+    async def member_files(
+        session: Any, asked: str, user: Any, key: str, wanted: Any = None
+    ) -> MemberFiles:
         if asked != family_id:
             raise HTTPException(status_code=404, detail="Family not found")
-        return SimpleNamespace(members=[SimpleNamespace(sample_id=sample_id) for sample_id in sample_ids or ("S1",)])
+        return MemberFiles(
+            package_records=session.package_records(),
+            recorded={
+                sample_id: session.recorded_under(key, sample_id)
+                for sample_id in members
+                if wanted is None or sample_id in wanted
+            },
+        )
 
     for module in (cram, signal_tracks, family_qc_reports):
-        monkeypatch.setattr(module, "get_family_record", family_record)
+        monkeypatch.setattr(module, "accessible_member_files", member_files)
 
 
 async def _served(endpoint: Any, *args: Any, session: Any, **query: Any) -> str | int:
@@ -203,7 +215,8 @@ async def test_reads_recorded_in_a_package_on_a_second_import_root_are_served(
 
 class _TwoAnalyses(_Session):
     """S1 sequenced short-read (PKG-SR) and then long-read (PKG1): one alignment of each, each
-    with its own analysis's package folder."""
+    with its own analysis's package folder. ``rows`` are ``(sample, analysis, alignment, the
+    analysis's package folder)``."""
 
     def __init__(self, data: Path) -> None:
         super().__init__({}, None)
@@ -212,9 +225,11 @@ class _TwoAnalyses(_Session):
             ("S1", ANALYSIS, _alignment(), _package(data)),
         ]
 
-    async def execute(self, statement: Any, params: Any = None) -> Any:
-        rows = [row for row in self.rows if row[0] in set((params or {}).get("sample_ids", []))]
-        return SimpleNamespace(all=lambda: rows)
+    def package_records(self) -> dict[str, Any]:
+        return {analysis: {"folder_path": folder} for _sample, analysis, _value, folder in self.rows}
+
+    def recorded_under(self, key: str, sample_id: str) -> Any:
+        return {analysis: value for sample, analysis, value, _folder in self.rows if sample == sample_id} or None
 
 
 @pytest.mark.asyncio
@@ -506,12 +521,14 @@ async def test_the_recorded_folder_is_resolved_off_the_event_loop(data: Path, mo
         return real(folder)
 
     monkeypatch.setattr(cram, "local_family_package_folder", resolve)
+    _members(monkeypatch, "F1", "S1")
     session = _Session({"S1": _alignment()}, _package(data))
     loop_thread = threading.get_ident()
 
-    recorded = await cram._recorded_alignments(session, ["S1"])  # type: ignore[arg-type]
+    recorded = await cram._accessible_recorded_alignment(session, "F1", "S1", object(), ANALYSIS)  # type: ignore[arg-type]
 
-    assert recorded[("S1", ANALYSIS)].location == str(data / "share" / "PKG1" / "bams" / "S1.markdup.cram")
+    assert recorded is not None
+    assert recorded.location == str(data / "share" / "PKG1" / "bams" / "S1.markdup.cram")
     assert seen and loop_thread not in seen
 
 

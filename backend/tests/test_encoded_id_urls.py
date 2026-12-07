@@ -139,8 +139,6 @@ class _Families:
         self.root = root
         self.members: dict[str, list[str]] = {}
         self.signal_tracks: dict[str, dict[str, dict[str, str]]] = {}
-        # Each sample's package folder: the family's, as its analysis's import recorded it.
-        self.package_folders: dict[str, str] = {}
         self.reports: dict[tuple[str, str], str] = {}
 
     def add(self, family_id: str, sample_id: str, *, source: str = "hificnv") -> None:
@@ -155,7 +153,6 @@ class _Families:
         (package / "cnv").mkdir(parents=True, exist_ok=True)
         (package / "cnv" / f"depth{number}.bw").write_bytes(content)
         self.signal_tracks[sample_id] = {source: {"depth_bigwig": f"cnv/depth{number}.bw", "package": "long_read_wgs"}}
-        self.package_folders[sample_id] = str(package)
         (package / "qc").mkdir(parents=True, exist_ok=True)
         (package / "qc" / f"report{number}.html").write_bytes(content)
         self.reports[(family_id, sample_id)] = f"qc/report{number}.html"
@@ -174,13 +171,16 @@ def families(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Families:
     monkeypatch.setattr(settings, "secret_key", "x" * 40)
     monkeypatch.setattr(cram, "DATA_DIR", tmp_path)
 
-    async def signal_track_rows(session: Any, sample_ids: list[str]) -> list[tuple[str, dict[str, Any], Any]]:
+    def sample_metadata(family_id: str, sample_id: str) -> dict[str, Any]:
         # Each track names the analysis whose import recorded it, the family's record of it the folder.
-        return [
-            (sample_id, store.signal_tracks[sample_id], {"long_read_wgs": {"folder_path": store.package_folders[sample_id]}})
-            for sample_id in sample_ids
-            if sample_id in store.signal_tracks
-        ]
+        return {
+            "signal_tracks": store.signal_tracks[sample_id],
+            "sequencing_qc": {"long_read_wgs": {"report": store.reports[(family_id, sample_id)]}},
+        }
+
+    def package_records(family_id: str) -> dict[str, Any]:
+        # The family's package folder, as its analysis's import recorded it.
+        return {"long_read_wgs": {"folder_path": str(tmp_path / "families" / family_id)}}
 
     async def recorded_report(session: Any, *, family_id: str, sample_id: str, analysis: str) -> Any:
         if (family_id, sample_id) not in store.reports:
@@ -188,8 +188,15 @@ def families(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Families:
         # Read in the family's package folder, as its analysis's import recorded it.
         return family_qc_reports._RecordedReport(store.reports[(family_id, sample_id)], str(tmp_path / "families" / family_id))
 
-    sign_in_a_viewer_who_reads(monkeypatch, store.members, cram, signal_tracks, family_qc_reports)
-    monkeypatch.setattr(signal_tracks, "_signal_track_rows", signal_track_rows)
+    sign_in_a_viewer_who_reads(
+        monkeypatch,
+        store.members,
+        cram,
+        signal_tracks,
+        family_qc_reports,
+        recorded=sample_metadata,
+        package_records=package_records,
+    )
     monkeypatch.setattr(family_qc_reports, "_recorded_report", recorded_report)
     return store
 

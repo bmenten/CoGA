@@ -7,20 +7,16 @@ from types import SimpleNamespace
 import pytest
 
 from app.routers import cram
+from backend.tests._member_files import fake_member_files
 
 
 # --------------------------------------------------------------------------- #
 # cram manifest                                                               #
 # --------------------------------------------------------------------------- #
-async def _nothing_recorded(session, sample_ids):
-    """No sample records where its import put its reads."""
-    return {}
-
-
 @pytest.mark.asyncio
 async def test_get_alignment_manifest_dedups_preserves_order_and_filters(monkeypatch):
-    async def fake_sample_ids(session, family_id, user):
-        return {"S1", "S2", "S3"}  # S4 is not part of the family
+    # S4 is not part of the family; no sample records where its import put its reads.
+    fake_member_files(monkeypatch, {"FAM1": ["S1", "S2", "S3"]}, cram)
 
     resolved: list[str] = []
     resolved_lock = threading.Lock()
@@ -32,9 +28,7 @@ async def test_get_alignment_manifest_dedups_preserves_order_and_filters(monkeyp
             return None  # sample has no alignment data
         return SimpleNamespace(sample_id=sample_id)
 
-    monkeypatch.setattr(cram, "_get_accessible_family_sample_ids", fake_sample_ids)
     monkeypatch.setattr(cram, "_resolve_alignment_manifest_entry", fake_resolve)
-    monkeypatch.setattr(cram, "_recorded_alignments", _nothing_recorded)
 
     result = await cram.get_alignment_manifest(
         "FAM1",
@@ -54,7 +48,8 @@ async def test_get_alignment_manifest_dedups_preserves_order_and_filters(monkeyp
 
 @pytest.mark.asyncio
 async def test_get_cram_header_offloads_blocking_read(monkeypatch):
-    async def fake_ensure(*_args, **_kwargs):
+    async def nothing_recorded(*_args, **_kwargs):
+        """The sample may be read; no import recorded its reads."""
         return None
 
     read_args: dict[str, tuple[str, str]] = {}
@@ -70,8 +65,7 @@ async def test_get_cram_header_offloads_blocking_read(monkeypatch):
         offloaded.append(getattr(func, "__name__", repr(func)))
         return await real_to_thread(func, *args, **kwargs)
 
-    monkeypatch.setattr(cram, "_ensure_accessible_alignment_sample", fake_ensure)
-    monkeypatch.setattr(cram, "_recorded_alignments", _nothing_recorded)
+    monkeypatch.setattr(cram, "_accessible_recorded_alignment", nothing_recorded)
     monkeypatch.setattr(cram, "_read_alignment_header", fake_read)
     monkeypatch.setattr(cram.asyncio, "to_thread", spy_to_thread)
 

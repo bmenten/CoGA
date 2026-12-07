@@ -34,7 +34,6 @@ from typing import Any, Literal, NotRequired, TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.family_folders import path_in_family_folder
@@ -44,7 +43,7 @@ from ..dependencies import get_current_user
 from ..schemas import SignalTrackManifestEntryOut
 from ..services.family_package_records import package_folder_of
 from ..services.family_package_source import local_family_package_folder
-from ..services.metadata_service import get_family_record
+from ..services.member_file_access import MemberFiles, accessible_member_files
 from ..services.access_control import CurrentUser
 
 router = APIRouter(prefix="/signal-tracks", tags=["signal_tracks"])
@@ -93,56 +92,21 @@ _TRACK_KINDS: dict[str, _TrackKind] = {
 }
 
 
-async def _accessible_sample_ids(
-    session: AsyncSession, family_id: str, user: CurrentUser
-) -> list[str]:
-    family = await get_family_record(session, family_id, user)
-    return [member.sample_id for member in family.members]
-
-
-async def _signal_track_rows(
-    session: AsyncSession, sample_ids: list[str]
-) -> list[tuple[str, dict[str, Any], str | None]]:
-    """``(sample_id, metadata['signal_tracks'], package records)`` for the samples that have
-    one. The package records are the family's (``families.metadata.package_imports``): each
-    source's tracks are looked up in the folder of the analysis whose import recorded them
-    (``_source_folder``)."""
-
-    if not sample_ids:
-        return []
-    result = await session.execute(
-        text(
-            """
-            SELECT s.sample_id,
-                   s.metadata -> 'signal_tracks' AS signal_tracks,
-                   f.metadata -> 'package_imports' AS package_records
-            FROM samples s
-            JOIN families f ON f.id = s.family_id
-            WHERE s.sample_id = ANY(:sample_ids)
-              AND s.metadata ? 'signal_tracks'
-            """
-        ),
-        {"sample_ids": sample_ids},
-    )
-    return [
-        (str(sample_id), signal_tracks, package_records)
-        for sample_id, signal_tracks, package_records in result.all()
-        if isinstance(signal_tracks, dict)
-    ]
-
-
 def _source_folder(package_records: Any, signal_tracks: dict[str, Any], source: str) -> str | None:
     """The package folder a source's tracks were imported from: that of the analysis its entry
-    names (``family_package_records.package_folder_of``)."""
+    names, in the family's package records (``family_package_records.package_folder_of``)."""
     entry = signal_tracks.get(source)
     return package_folder_of(package_records, entry if isinstance(entry, dict) else None)
 
 
-def _track_paths(rows: list[tuple[str, dict[str, Any], Any]]) -> dict[str, dict[str, dict[str, str]]]:
-    """``sample_id -> source -> kind -> package-relative path``, as the import left it."""
+def _track_paths(files: MemberFiles) -> dict[str, dict[str, dict[str, str]]]:
+    """``sample_id -> source -> kind -> package-relative path`` of the members' recorded
+    ``signal_tracks``, as the import left it."""
 
     recorded: dict[str, dict[str, dict[str, str]]] = {}
-    for sample_id, signal_tracks, _package_records in rows:
+    for sample_id, signal_tracks in files.recorded.items():
+        if not isinstance(signal_tracks, dict):
+            continue
         by_source = {
             str(source): {
                 str(kind): str(path)
@@ -216,15 +180,16 @@ async def get_signal_track_manifest(
     file makes the browser show a broken track rather than no track.
     """
 
-    family_sample_ids = await _accessible_sample_ids(session, family_id, user)
-    requested = [s for s in sample_ids if s in family_sample_ids] or family_sample_ids
+    # Every member: the manifest lists them all when the request names none of them.
+    files = await accessible_member_files(session, family_id, user, "signal_tracks")
+    requested = [s for s in sample_ids if s in files.recorded] or list(files.recorded)
     # Preserve request order, drop duplicates.
     ordered = list(dict.fromkeys(requested))
-    rows = await _signal_track_rows(session, ordered)
-    recorded = _track_paths(rows)
+    recorded = _track_paths(files)
     package_folders = {
-        sample_id: {source: _source_folder(records, tracks, source) for source in tracks}
-        for sample_id, tracks, records in rows
+        sample_id: {source: _source_folder(files.package_records, tracks, source) for source in tracks}
+        for sample_id, tracks in files.recorded.items()
+        if isinstance(tracks, dict)
     }
 
     def _build() -> list[SignalTrackManifestEntryOut]:
@@ -270,20 +235,18 @@ async def _requested_track(
     kind: str,
     user: CurrentUser,
 ) -> tuple[str, _TrackKind, str | None]:
-    """``(recorded path, kind, package folder)`` of a track the user may read,
-    after the family-membership check; 404 when nothing is recorded for it. The package folder
-    is that of the analysis whose import recorded the source's tracks (``_source_folder``)."""
+    """``(recorded path, kind, package folder)`` of a track the user may read, read with the
+    access check (``accessible_member_files``); 404 when nothing is recorded for it. The package
+    folder is that of the analysis whose import recorded the source's tracks (``_source_folder``)."""
     if kind not in _TRACK_KINDS:
         raise HTTPException(status_code=404, detail="Unknown signal-track kind")
-    family_sample_ids = await _accessible_sample_ids(session, family_id, user)
-    if sample_id not in family_sample_ids:
-        raise HTTPException(status_code=404, detail="Sample not found in family")
-    rows = await _signal_track_rows(session, [sample_id])
-    relative_path = _track_paths(rows).get(sample_id, {}).get(source, {}).get(kind)
+    files = await accessible_member_files(session, family_id, user, "signal_tracks", [sample_id])
+    tracks = files.require_member(sample_id)
+    relative_path = _track_paths(files).get(sample_id, {}).get(source, {}).get(kind)
     if not relative_path:
         raise HTTPException(status_code=404, detail="Signal track not found")
-    package_folder = next((_source_folder(records, tracks, source) for _sample, tracks, records in rows), None)
-    return relative_path, _TRACK_KINDS[kind], package_folder
+    # A recorded path means the member's tracks are a mapping.
+    return relative_path, _TRACK_KINDS[kind], _source_folder(files.package_records, tracks, source)
 
 
 async def _resolve_requested_track(

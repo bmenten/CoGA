@@ -206,23 +206,20 @@ def recorded(data: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str,
     members are the samples of the returned mapping, ``family -> sample -> (recorded path, the
     analysis's package folder)``: each sample's ``signal_tracks`` row records its path under the
     source ``hificnv``, naming the analysis, and the family's package record of it gives the folder
-    (none recorded: no package record)."""
+    (none: the sample's track names an analysis the family holds no package record of)."""
     families: dict[str, dict[str, tuple[str, str | None]]] = {}
 
-    async def rows(session: Any, sample_ids: list[str]) -> list[tuple[str, dict[str, Any], Any]]:
-        tracks = {sample: track for members in families.values() for sample, track in members.items()}
-        return [
-            (
-                sample,
-                {"hificnv": {KIND: tracks[sample][0], "package": ANALYSIS}},
-                {ANALYSIS: {"folder_path": tracks[sample][1]}} if tracks[sample][1] is not None else {},
-            )
-            for sample in sample_ids
-            if sample in tracks
-        ]
+    def sample_metadata(family_id: str, sample_id: str) -> dict[str, Any]:
+        path, folder = families[family_id][sample_id]
+        return {"signal_tracks": {"hificnv": {KIND: path, "package": ANALYSIS if folder is not None else "unrecorded"}}}
 
-    sign_in_a_viewer_who_reads(monkeypatch, families, signal_tracks)
-    monkeypatch.setattr(signal_tracks, "_signal_track_rows", rows)
+    def package_records(family_id: str) -> dict[str, Any]:
+        folders = {folder for _path, folder in families[family_id].values() if folder is not None}
+        return {ANALYSIS: {"folder_path": folder} for folder in folders}
+
+    sign_in_a_viewer_who_reads(
+        monkeypatch, families, signal_tracks, recorded=sample_metadata, package_records=package_records
+    )
     return families
 
 

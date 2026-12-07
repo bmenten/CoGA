@@ -198,8 +198,18 @@ def test_a_symlink_that_leads_out_of_the_data_directory_is_not_followed(data: Pa
 def recorded(data: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, tuple[str, str | None]]]:
     """The app over ``data`` with a signed-in viewer who may read every family. The families'
     members are the samples of the returned mapping, ``family -> sample -> (recorded report path,
-    the analysis's package folder)``."""
+    the analysis's package folder)``: each sample's sequencing QC of the analysis records the
+    path, and the family's package record of the analysis gives the folder (none: the family
+    holds no package record of it)."""
     families: dict[str, dict[str, tuple[str, str | None]]] = {}
+
+    def sample_metadata(family_id: str, sample_id: str) -> dict[str, Any]:
+        path, _folder = families[family_id][sample_id]
+        return {"sequencing_qc": {"short_read_wgs": {"report": path}}}
+
+    def package_records(family_id: str) -> dict[str, Any]:
+        folders = {folder for _path, folder in families[family_id].values() if folder is not None}
+        return {"short_read_wgs": {"folder_path": folder} for folder in folders}
 
     async def recorded_report(session: Any, *, family_id: str, sample_id: str, analysis: str) -> Any:
         report = families.get(family_id, {}).get(sample_id)
@@ -207,7 +217,9 @@ def recorded(data: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str,
             raise HTTPException(status_code=404, detail="No QC report is recorded for this sample")
         return family_qc_reports._RecordedReport(*report)
 
-    sign_in_a_viewer_who_reads(monkeypatch, families, family_qc_reports)
+    sign_in_a_viewer_who_reads(
+        monkeypatch, families, family_qc_reports, recorded=sample_metadata, package_records=package_records
+    )
     monkeypatch.setattr(family_qc_reports, "_recorded_report", recorded_report)
     return families
 
@@ -236,11 +248,12 @@ async def test_the_link_and_the_report_reach_only_the_analysis_own_report(
     recorded["F1"] = {
         "S1": ("qc/S1.html", short_read),
         # A path into F2's package; a report gone from the package while the family's own folder
-        # holds one of that name; a report without its analysis's package folder.
+        # holds one of that name.
         "S3": ("../RUN-F2/qc/S2.html", short_read),
         "S4": ("qc/S4.html", short_read),
-        "S5": ("qc/S1.html", None),
     }
+    # A report without its analysis's package folder: F3 holds no package record of it.
+    recorded["F3"] = {"S5": ("qc/S1.html", None)}
     _place(data, "families/F1/qc/S4.html", "F1", "S4")
 
     async with asgi_client() as client:
@@ -249,7 +262,9 @@ async def test_the_link_and_the_report_reach_only_the_analysis_own_report(
             f"/api{url_path('families', 'F1', 'qc-report', 'S1', 'link')}", params={"analysis": "short_read_wgs"}
         )
         followed = await client.get(f"{ORIGIN}/api{link.json()['url']}")
-        refused = {sample: await _open(client, "F1", sample) for sample in ("S3", "S4", "S5")}
+        refused = {
+            sample: await _open(client, family, sample) for family, sample in (("F1", "S3"), ("F1", "S4"), ("F3", "S5"))
+        }
         f2 = await _open(client, "F2", "S2")
 
     assert own == (200, 200, _content("RUN-SR", "S1"))

@@ -166,7 +166,6 @@ terms starts ten.
 
 | Item | Where | Approach |
 |---|---|---|
-| Every CRAM, BAM, bigWig range request and QC-report read builds a full family record (about seven queries) to check membership | `routers/cram.py`, `routers/signal_tracks.py`, `routers/family_qc_reports.py` | One access query that also returns the recorded paths |
 | `GET /panels` returns every panel with all genes and regions; seven pages fetch it for a picker | `panel_metadata_service.py` | A summary list; genes and regions on `GET /panels/{id}`; one `usePanels` hook |
 | Windowed coverage is binned in Python from every stored row | `bed_service.py` | Bin in ClickHouse, as APCAD is; compare with the Python result in a test |
 | Sample QC re-reads about 110,000 genotype sites per request | `sample_integrity_service.py` | Measure; then keep the report per data version, structure version and thresholds |

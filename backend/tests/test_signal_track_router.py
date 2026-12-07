@@ -15,6 +15,8 @@ import pytest
 
 from app.core.config import settings
 from app.routers import signal_tracks
+from app.services.member_file_access import MemberFiles
+from backend.tests._member_files import fake_member_files
 
 
 @pytest.fixture
@@ -100,37 +102,29 @@ def test_every_track_kind_declares_how_to_draw_it() -> None:
     assert "max" not in signal_tracks._TRACK_KINDS["depth_bigwig"]
 
 
-@pytest.mark.asyncio
-async def test_only_known_kinds_are_read_out_of_the_recorded_metadata() -> None:
-    class FakeResult:
-        def all(self):
-            return [
-                (
-                    "HG002",
-                    {
-                        "hificnv": {
-                            "depth_bigwig": "cnv/HG002/HG002.Sample0.depth.bw",
-                            # Not a track kind this router serves.
-                            "summary_html": "cnv/HG002/annotation/summary.html",
-                            # Recorded but empty.
-                            "maf_bigwig": "",
-                        },
-                        # Not a mapping.
-                        "broken": "nonsense",
-                    },
-                    None,
-                ),
-                # No usable entries at all: must not appear.
-                ("OTHER", {"hificnv": {"unknown_kind": "x"}}, None),
-            ]
-
-    class FakeSession:
-        async def execute(self, *args, **kwargs):
-            return FakeResult()
-
-    recorded = signal_tracks._track_paths(
-        await signal_tracks._signal_track_rows(FakeSession(), ["HG002", "OTHER"])
+def test_only_known_kinds_are_read_out_of_the_recorded_metadata() -> None:
+    files = MemberFiles(
+        package_records=None,
+        recorded={
+            "HG002": {
+                "hificnv": {
+                    "depth_bigwig": "cnv/HG002/HG002.Sample0.depth.bw",
+                    # Not a track kind this router serves.
+                    "summary_html": "cnv/HG002/annotation/summary.html",
+                    # Recorded but empty.
+                    "maf_bigwig": "",
+                },
+                # Not a mapping.
+                "broken": "nonsense",
+            },
+            # No usable entries at all: must not appear.
+            "OTHER": {"hificnv": {"unknown_kind": "x"}},
+            # A member with no signal tracks recorded.
+            "NONE": None,
+        },
     )
+
+    recorded = signal_tracks._track_paths(files)
 
     # sample -> source -> kind -> package-relative path. The unknown kind, the empty
     # path and the non-mapping source are all dropped, and a sample left with
@@ -140,20 +134,10 @@ async def test_only_known_kinds_are_read_out_of_the_recorded_metadata() -> None:
     }
 
 
-@pytest.mark.asyncio
-async def test_no_samples_means_no_query(monkeypatch: pytest.MonkeyPatch) -> None:
-    class ExplodingSession:
-        async def execute(self, *args, **kwargs):  # pragma: no cover - must not run
-            raise AssertionError("should not query for an empty sample list")
-
-    assert await signal_tracks._signal_track_rows(ExplodingSession(), []) == []
-
-
 # ---------------------------------------------------------------------------
 # The importer and the endpoints
 # ---------------------------------------------------------------------------
 
-from types import SimpleNamespace  # noqa: E402
 from typing import Any  # noqa: E402
 
 from app.services import family_package_datasets  # noqa: E402
@@ -162,27 +146,16 @@ from app.services.family_package_common import FamilyPackageBundle, PackageManif
 DEPTH = "cnv/HG002/HG002.Sample0.depth.bw"
 
 
-class _RowsSession:
-    """Answers the query for each sample's ``signal_tracks`` and its family's package records,
-    ``families.metadata.package_imports`` (none, unless given)."""
-
-    def __init__(self, rows: dict[str, Any], package_records: Any = None) -> None:
-        self.rows = rows
-        self.package_records = package_records
-        self.sql: list[str] = []
-
-    async def execute(self, statement: Any, params: Any = None) -> Any:
-        self.sql.append(" ".join(str(statement).split()))
-        wanted = set(params["sample_ids"])
-        rows = [(sample_id, value, self.package_records) for sample_id, value in self.rows.items() if sample_id in wanted]
-        return SimpleNamespace(all=lambda: rows)
-
-
-def _members(monkeypatch: pytest.MonkeyPatch, *sample_ids: str) -> None:
-    async def family_record(session: Any, family_id: str, user: Any) -> Any:
-        return SimpleNamespace(members=[SimpleNamespace(sample_id=sample_id) for sample_id in sample_ids])
-
-    monkeypatch.setattr(signal_tracks, "get_family_record", family_record)
+def _members(monkeypatch: pytest.MonkeyPatch, signal_tracks_of: dict[str, Any], package_records: Any) -> None:
+    """The family ``pacbio`` with the members of ``signal_tracks_of``, each recording those
+    ``signal_tracks``, and the family's ``package_records``."""
+    fake_member_files(
+        monkeypatch,
+        {"pacbio": list(signal_tracks_of)},
+        signal_tracks,
+        recorded=lambda _family, sample: {"signal_tracks": signal_tracks_of[sample]},
+        package_records=lambda _family: package_records,
+    )
 
 
 def test_the_importer_records_the_package_relative_path_of_each_file_present(tmp_path: Path) -> None:
@@ -204,12 +177,10 @@ def test_the_importer_records_the_package_relative_path_of_each_file_present(tmp
 async def test_the_endpoints_serve_the_recorded_file_with_its_size(
     data_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _members(monkeypatch, "HG002")
     # The track names the analysis whose import recorded it, the family's record of it the folder.
-    session: Any = _RowsSession(
-        {"HG002": {"hificnv": {"depth_bigwig": DEPTH, "package": "long_read_wgs"}}},
-        {"long_read_wgs": {"folder_path": _package(data_root)}},
-    )
+    tracks = {"HG002": {"hificnv": {"depth_bigwig": DEPTH, "package": "long_read_wgs"}}}
+    _members(monkeypatch, tracks, {"long_read_wgs": {"folder_path": _package(data_root)}})
+    session: Any = None
 
     entries = await signal_tracks.get_signal_track_manifest("pacbio", sample_ids=["HG002"], session=session, user=object())
     response = await signal_tracks.get_signal_track("pacbio", "HG002", "hificnv", "depth_bigwig", session=session, user=object())
@@ -221,8 +192,6 @@ async def test_the_endpoints_serve_the_recorded_file_with_its_size(
     assert head.status_code == 200
     assert head.headers["content-length"] == str(len(b"bigwig"))
     assert head.headers["accept-ranges"] == "bytes"
-    # The family's package records are read with each sample's row, from the sample's family.
-    assert "JOIN families f ON f.id = s.family_id" in session.sql[0]
     # Without the family's record of that analysis there is no folder to read: nothing is listed.
-    unrecorded: Any = _RowsSession({"HG002": {"hificnv": {"depth_bigwig": DEPTH, "package": "long_read_wgs"}}}, {})
-    assert await signal_tracks.get_signal_track_manifest("pacbio", sample_ids=["HG002"], session=unrecorded, user=object()) == []
+    _members(monkeypatch, tracks, {})
+    assert await signal_tracks.get_signal_track_manifest("pacbio", sample_ids=["HG002"], session=session, user=object()) == []

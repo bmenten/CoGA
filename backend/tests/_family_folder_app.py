@@ -6,17 +6,16 @@ and the URLs they hand out (``test_encoded_id_urls.py``) are asked through the a
 on the ASGI app, which decodes a path once as uvicorn does. What they check is which file a
 request reaches, so the family check lets the viewer read every family the test lists, the
 database holds no rows (no sample records where its import put a file, so the alignment lookup
-reads the family's folders; a test gives the recorded signal tracks and QC reports itself), and
-nothing is written to the audit table.
+reads the family's folders, unless a test gives the recorded files and package records itself),
+and nothing is written to the audit table.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from types import ModuleType, SimpleNamespace
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
-from fastapi import HTTPException
 import httpx
 import pytest
 
@@ -25,6 +24,7 @@ from backend.app.dependencies import get_current_user
 from backend.app.main import app
 from backend.app.middleware import request_logging
 from backend.app.services.access_control import CurrentUser
+from backend.tests._member_files import fake_member_files
 
 ORIGIN = "http://coga.test"
 
@@ -43,14 +43,15 @@ def sign_in_a_viewer_who_reads(
     monkeypatch: pytest.MonkeyPatch,
     families: Mapping[str, Iterable[str]],
     *routers: ModuleType,
+    recorded: Callable[[str, str], Mapping[str, Any]] | None = None,
+    package_records: Callable[[str], Any] | None = None,
 ) -> None:
     """Sign a viewer in for the routers' family lookups: each family of ``families`` (its ID to
-    its members' sample IDs, read as each request asks) is theirs, any other is not found."""
+    its members' sample IDs, read as each request asks) is theirs, any other is not found. What
+    the import recorded on a member and the family's package records are ``recorded`` and
+    ``package_records`` (``_member_files.fake_member_files``); nothing, without them."""
 
-    async def family_record(session: Any, family_id: str, user: Any) -> Any:
-        if family_id not in families:
-            raise HTTPException(status_code=404, detail="Family not found")
-        return SimpleNamespace(members=[SimpleNamespace(sample_id=sample_id) for sample_id in families[family_id]])
+    fake_member_files(monkeypatch, families, *routers, recorded=recorded, package_records=package_records)
 
     async def no_session():
         yield _NoRows()
@@ -61,8 +62,6 @@ def sign_in_a_viewer_who_reads(
     async def keep_audit_row(payload: Any) -> None:
         return None
 
-    for router in routers:
-        monkeypatch.setattr(router, "get_family_record", family_record)
     monkeypatch.setattr(request_logging, "write_audit_log_event", keep_audit_row)
     monkeypatch.setitem(app.dependency_overrides, get_postgres_session, no_session)
     monkeypatch.setitem(app.dependency_overrides, get_current_user, signed_in)

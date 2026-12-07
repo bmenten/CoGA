@@ -284,15 +284,19 @@ def record_folder(record: Mapping[str, Any] | None) -> str | None:
     return folder if isinstance(folder, str) and folder else None
 
 
+def analysis_folder(package_records: Any, analysis: object) -> str | None:
+    """The folder the import of ``analysis`` read, in the family's ``package_records``
+    (``families.metadata.package_imports``, as stored); None when the family holds no record of
+    it, or one that names no folder."""
+    if not isinstance(package_records, Mapping) or not isinstance(analysis, str):
+        return None
+    record = package_records.get(analysis)
+    return record_folder(record) if isinstance(record, Mapping) else None
+
+
 def package_folder_of(package_records: Any, file_record: Mapping[str, Any] | None) -> str | None:
     """The folder a sample's signal-track record (``file_record``) was imported from: that of the
     package record its ``PACKAGE_KEY`` names, in
     the family's ``package_records`` (``families.metadata.package_imports``). None when it names
     none, or a record the family does not hold."""
-    if not isinstance(package_records, Mapping):
-        return None
-    key = (file_record or {}).get(PACKAGE_KEY)
-    if not isinstance(key, str):
-        return None
-    record = package_records.get(key)
-    return record_folder(record) if isinstance(record, Mapping) else None
+    return analysis_folder(package_records, (file_record or {}).get(PACKAGE_KEY))
