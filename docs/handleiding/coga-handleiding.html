@@ -3713,7 +3713,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>Bevroren bewijs dat geen caller noemt, telt als <code>unknown</code>.</li>
 </ul>
 <p>De controle vergelijkt alleen de velden die het snapshot bevroor, en leest de SV zoals de SV-pagina hem leest. De header van de CNV-dialoog noemt de caller van de rij waarop hij geopend werd; de SV-tabel toont de kolom <em>Source</em> standaard.</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/classification_drift_service.py</code> (de statuslogica in <code>_diff</code>; voor SV's en CNV's <code>evaluate_structural_classification_drift</code>, met <code>fetch_structural_variant_records</code>, <code>frozen_evidence_source</code> en <code>diff_structural_evidence</code> uit <code>structural_variant_evidence.py</code>).</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/classification_drift_service.py</code> (de statuslogica in <code>_diff</code>; voor SV's en CNV's <code>structural_classification_drift</code>, met <code>fetch_structural_variant_records</code>, <code>frozen_evidence_source</code> en <code>diff_structural_evidence</code> uit <code>structural_variant_evidence.py</code>).</p>
 <h2>Belangrijkste bestanden</h2>
 <div class="scroll"><table>
 <thead>
@@ -8796,7 +8796,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>Frozen evidence that names no caller counts as <code>unknown</code>.</li>
 </ul>
 <p>The check compares only the fields the snapshot froze, and reads the SV as the SV page reads it. The header of the CNV dialog names the caller of the row on which it was opened; the SV table shows the <em>Source</em> column by default.</p>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/classification_drift_service.py</code> (the status logic in <code>_diff</code>; for SVs and CNVs <code>evaluate_structural_classification_drift</code>, with <code>fetch_structural_variant_records</code>, <code>frozen_evidence_source</code> and <code>diff_structural_evidence</code> from <code>structural_variant_evidence.py</code>).</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/classification_drift_service.py</code> (the status logic in <code>_diff</code>; for SVs and CNVs <code>structural_classification_drift</code>, with <code>fetch_structural_variant_records</code>, <code>frozen_evidence_source</code> and <code>diff_structural_evidence</code> from <code>structural_variant_evidence.py</code>).</p>
 <h2>Key files</h2>
 <div class="scroll"><table>
 <thead>

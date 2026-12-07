@@ -468,6 +468,17 @@ only one application's families hold (`pgt_analysis`, `nipt`, `cnipt`) is null i
 record, and a section that could not be read is the fixed sentence frozen in its place
 (`{"unavailable": …}`).
 
+**The reviews are read once.** A sign-out reads the reviews it freezes once, before the
+evidence-drift gate is evaluated (`signout_reviews.read_signout_reviews`): the analysis's
+small-variant and SV/CNV reviews (*Reviews per analysis*) and the family's repeat and Paraphase
+reviews. The drift gate checks those rows, and every key that rests on a review is built from
+them: `reported_variants`, `reported_structural_variants`, the drift entries of a reported
+classification without frozen evidence, the reported variants the NIPT section classifies, and
+`repeat_expansion_reviews`, `paraphase_reviews`, `finding_review_drift` and
+`unreviewed_findings`. A review saved while the sign-out runs is in neither its gate nor its
+record, never frozen without the gate having checked it; the next sign-out, and the sign-out
+check, read it.
+
 - **The analysis** (`analysis_type`): the analysis the record closes, by its key as the family's
   `analyses` name it (`short_read_wgs`, or a NIPT with its pregnancy: `monogenic_nipt:ZW1`,
   `conventional_nipt:ZW1`), or null for a family that holds none. The content hash covers it.
@@ -1548,6 +1559,10 @@ anchors can be deleted without trace unless a copy is kept outside the database.
 - The variant description holds no population frequency or in silico prediction, and the snapshot
   no gene or phenotype context: a signed version says what its record lacks, and only the live
   report shows the rest, from current data.
+- `variant_descriptions` reads the reported variants from the variant lists with the Report-tag
+  filter, after the reviews were read (*The reviews are read once*), and keeps those the reviews
+  report: a variant whose Report tag is removed while the sign-out runs is frozen among the
+  reported variants without its description.
 - There is no byte-stable PDF: a signed version is printed from the browser, laid out by the build
   that renders it (named in its footer).
 - The gene reference is frozen for the reported variants' genes only: a record without a reported

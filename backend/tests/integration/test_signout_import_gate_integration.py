@@ -72,7 +72,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
     async def _manifest(session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": [module()]}
 
-    async def _drift(session, *, family_id, user, project_id=None, analysis=None):
+    async def _drift(session, context, *, small_reviews, structural_reviews):
         return {
             "checked": 0,
             "drifted_count": 0,
@@ -93,7 +93,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
     monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
-    monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
+    monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
 

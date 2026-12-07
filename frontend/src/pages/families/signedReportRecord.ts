@@ -266,7 +266,7 @@ export interface SignedSmallVariant {
   /**
    * The compound-het pair review that put the variant in the report, as frozen with it: the
    * pair's report tag reports both its variants, whatever their own reviews hold
-   * (`report_signout_service._reported_reviews`). Null when its own review's report tag does.
+   * (`signout_reviews.reported_variants`). Null when its own review's report tag does.
    */
   compoundHet: SnapshotCompoundHetPair | null;
 }

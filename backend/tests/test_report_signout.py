@@ -48,7 +48,9 @@ from backend.app.services.report_code import parse_report_code, report_code
 from backend.app.services.signed_record_findings import FINDING_KINDS
 from backend.app.services.signed_record_sections import RECORD_SECTIONS, RecordSections
 from backend.app.services.family_package_records import package_sources
+from backend.app.services.analysis_reviews import read_scoped_reviews
 from backend.app.services.analysis_scope import AnalysisScope, review_belongs
+from backend.app.services.signout_reviews import SignoutReviews
 from backend.app.services.signout_scope import WHOLE_FAMILY, SignoutScope
 from backend.app.services.sample_integrity_qc import (
     MendelianCheck,
@@ -192,7 +194,7 @@ def _patch_common(
     async def _manifest(session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": [module()]}
 
-    async def _drift(session, *, family_id, user, project_id=None, analysis=None):
+    async def _drift(session, context, *, small_reviews, structural_reviews):
         return {
             "checked": drifted_count,
             "drifted_count": drifted_count,
@@ -200,7 +202,7 @@ def _patch_common(
             "structural": _NO_STRUCTURAL_DRIFT,
         }
 
-    async def _reviews(session, family_uuid, _scope=None):
+    def _reviews(_reviews):
         return built(list[SnapshotReportedVariant], [reported_variant()])
 
     async def _audit(*args, **kwargs):
@@ -226,9 +228,9 @@ def _patch_common(
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
-    monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
-    monkeypatch.setattr(rss, "_reported_reviews", _reviews)
-    monkeypatch.setattr(rss, "_reported_structural_reviews", _no_structural_reviews)
+    monkeypatch.setattr(rss, "classification_drift", _drift)
+    monkeypatch.setattr(rss, "reported_variants", _reviews)
+    monkeypatch.setattr(rss, "reported_structural_variants", _no_structural_reviews)
     monkeypatch.setattr(rss, "record_clinical_event", _audit)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_import_incomplete_state", _import_state, raising=False)
@@ -238,7 +240,7 @@ def _patch_common(
     monkeypatch.setattr(rss, "try_share_family_variant_writes", _variant_writes_shared, raising=False)
 
 
-async def _no_structural_reviews(session, family_uuid, _scope=None):
+def _no_structural_reviews(_reviews):
     return []
 
 
@@ -797,11 +799,11 @@ def test_reported_variant_without_snapshot_gates_sign_out(monkeypatch) -> None:
     # A reported variant with no frozen evidence snapshot (reported without an ACMG
     # classification) can't be drift-verified, so it must trip the drift gate rather than
     # sign out unchallenged.
-    async def _reviews_no_snapshot(session, family_uuid, _scope=None):
+    def _reviews_no_snapshot(_reviews):
         return built(list[SnapshotReportedVariant], [reported_variant("9-9-A-G", acmg_class=None, evidence_snapshot=None)])
 
     _patch_common(monkeypatch, drifted_count=0)
-    monkeypatch.setattr(rss, "_reported_reviews", _reviews_no_snapshot)
+    monkeypatch.setattr(rss, "reported_variants", _reviews_no_snapshot)
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
     assert excinfo.value.status_code == 409
@@ -811,7 +813,7 @@ def test_reported_variant_without_snapshot_gates_sign_out(monkeypatch) -> None:
 
     # Acknowledging the drift lets it proceed, and the no_snapshot entry is counted.
     _patch_common(monkeypatch, drifted_count=0)
-    monkeypatch.setattr(rss, "_reported_reviews", _reviews_no_snapshot)
+    monkeypatch.setattr(rss, "reported_variants", _reviews_no_snapshot)
     out = asyncio.run(
         _through_the_dialogs(
             _Session(),
@@ -898,7 +900,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
         async def _manifest(session, context, *, analysis):
             return {"assembly": "GRCh38", "modules": [module()]}
 
-        async def _drift(session, *, family_id, user, project_id=None, analysis=None):
+        async def _drift(session, context, *, small_reviews, structural_reviews):
             return {
                 "checked": len(drift_rows),
                 "drifted_count": len(drift_rows),
@@ -906,7 +908,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
                 "structural": _NO_STRUCTURAL_DRIFT,
             }
 
-        async def _reviews(session, family_uuid, _scope=None):
+        def _reviews(_reviews):
             return built(list[SnapshotReportedVariant], [reported_variant()])
 
         async def _qc(
@@ -917,9 +919,9 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
 
         monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
         monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
-        monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
-        monkeypatch.setattr(rss, "_reported_reviews", _reviews)
-        monkeypatch.setattr(rss, "_reported_structural_reviews", _no_structural_reviews)
+        monkeypatch.setattr(rss, "classification_drift", _drift)
+        monkeypatch.setattr(rss, "reported_variants", _reviews)
+        monkeypatch.setattr(rss, "reported_structural_variants", _no_structural_reviews)
         monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
 
     _patch(rows)
@@ -1906,11 +1908,11 @@ def test_reported_structural_variants_are_frozen_and_hashed(monkeypatch) -> None
     # The report page renders structural variants tagged for reporting, so the signed
     # snapshot must hold them: a reported CNV is signed as it is printed.
     def _body(structural):
-        async def _sv_reviews(session, family_uuid, _scope=None):
+        def _sv_reviews(_reviews):
             return built(list[SnapshotReportedStructuralVariant], structural)
 
         _patch_common(monkeypatch, drifted_count=0)
-        monkeypatch.setattr(rss, "_reported_structural_reviews", _sv_reviews)
+        monkeypatch.setattr(rss, "reported_structural_variants", _sv_reviews)
         return json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
     # With the class its review shows, by the family page's rule, as the reader freezes it
@@ -1940,9 +1942,13 @@ class _CheckResult:
     def first(self):
         return self._row
 
+    def all(self):
+        return []
+
 
 class _CheckSession:
-    """Answers the latest-sign-out lookup with a fixed row (or none)."""
+    """Answers the latest-sign-out lookup with a fixed row (or none), and the review reads with
+    no row (the reported reviews are stood in for)."""
 
     def __init__(self, row) -> None:
         self._row = row
@@ -1965,13 +1971,13 @@ def _signed_row(snapshot: dict) -> dict:
 def _patch_check(monkeypatch, *, reviews):
     _patch_common(monkeypatch, drifted_count=0)
 
-    async def _reviews(session, family_uuid, _scope=None):
+    def _reviews(_reviews):
         return built(list[SnapshotReportedVariant], [reported_variant(**item) for item in reviews])
 
     async def _sequencing_qc(session, context, scope=None):
         return sequencing_qc()
 
-    monkeypatch.setattr(rss, "_reported_reviews", _reviews)
+    monkeypatch.setattr(rss, "reported_variants", _reviews)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     _no_finding_reviews(monkeypatch)
 
@@ -1987,7 +1993,7 @@ def _gate_message(state: dict | None = None, unfinished: dict | None = None) -> 
 def _no_finding_reviews(monkeypatch) -> None:
     # The repeat and Paraphase reviews (finding_review_pg), held constant: these checks are
     # about the other sections.
-    async def _findings(session, context, sections, kinds=None):
+    def _findings(review_rows, sections):
         return built(FindingReviews, {
             "repeat_expansion_reviews": [],
             "paraphase_reviews": [],
@@ -3256,7 +3262,7 @@ _UNREVIEWED_REASON = "Both calls are outside the referral question; reviewed wit
 def _patch_unreviewed(monkeypatch, findings: list[dict]) -> None:
     _patch_common(monkeypatch, drifted_count=0)
 
-    async def _findings(session, context, sections, kinds=None):
+    def _findings(review_rows, sections):
         return built(FindingReviews, {
             "repeat_expansion_reviews": [],
             "paraphase_reviews": [],
@@ -3494,7 +3500,7 @@ def _patch_sv(monkeypatch, *, reported: list, structural_drifted: list, small_dr
     """A family whose reported SVs and SV/CNV drift are given; nothing else drifted."""
     _patch_common(monkeypatch, drifted_count=small_drifted)
 
-    async def _drift(session, *, family_id, user, project_id=None, analysis=None):
+    async def _drift(session, context, *, small_reviews, structural_reviews):
         return {
             "checked": small_drifted,
             "drifted_count": small_drifted,
@@ -3506,11 +3512,11 @@ def _patch_sv(monkeypatch, *, reported: list, structural_drifted: list, small_dr
             },
         }
 
-    async def _sv_reviews(session, family_uuid, _scope=None):
+    def _sv_reviews(_reviews):
         return built(list[SnapshotReportedStructuralVariant], [reported_structural_variant(**item) for item in reported])
 
-    monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
-    monkeypatch.setattr(rss, "_reported_structural_reviews", _sv_reviews)
+    monkeypatch.setattr(rss, "classification_drift", _drift)
+    monkeypatch.setattr(rss, "reported_structural_variants", _sv_reviews)
 
 
 def test_a_reported_cnv_whose_evidence_changed_blocks_sign_out(monkeypatch) -> None:
@@ -3629,13 +3635,13 @@ def _as_now(monkeypatch, *, reported: list, structural_drifted: list) -> None:
     """The family as it would be signed now: one reported CNV, no small variant."""
     _patch_sv(monkeypatch, reported=reported, structural_drifted=structural_drifted)
 
-    async def _no_small_reviews(session, family_uuid, _scope=None):
+    def _no_small_reviews(_reviews):
         return []
 
     async def _sequencing_qc(session, context, scope=None):
         return sequencing_qc()
 
-    monkeypatch.setattr(rss, "_reported_reviews", _no_small_reviews)
+    monkeypatch.setattr(rss, "reported_variants", _no_small_reviews)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
 
 
@@ -4911,17 +4917,26 @@ def _stored_marks(monkeypatch, flag: Any, entries: Any) -> None:
     monkeypatch.setattr(rss, "_import_unfinished_state", _entries)
 
 
-def _monogenic_nipt_reviews(seen: dict, reviews: list[dict]):
-    """The reported-review reader of a family whose ``reviews`` are the monogenic NIPT's own
-    (analysis_reviews): read in the scope the sign-out passes, which ``seen`` records."""
+def _monogenic_nipt_reviews(monkeypatch, seen: dict, reviews: list[dict]) -> None:
+    """The reviews of a family whose ``reviews`` are the monogenic NIPT's own (analysis_reviews):
+    read in the scope the sign-out reads them in, which ``seen`` records, and frozen as
+    ``reviews`` when that scope reads the monogenic NIPT's."""
 
-    async def _reviews(session, family_uuid, scope):
+    async def _read(session, context, finding_kinds):
+        scope = context.scope
         seen["review_scope"] = scope
-        if not review_belongs(scope.analysis, scope.held, "monogenic_nipt"):
-            return []
-        return built(list[SnapshotReportedVariant], [dict(review) for review in reviews])
+        held = review_belongs(scope.analysis, scope.held, "monogenic_nipt")
+        return SignoutReviews(
+            small=[{"variant_id": review["variant_id"]} for review in reviews] if held else [],
+            structural=[],
+            findings={kind: {} for kind in finding_kinds},
+        )
 
-    return _reviews
+    def _reported(rows):
+        return built(list[SnapshotReportedVariant], [dict(review) for review in reviews]) if rows else []
+
+    monkeypatch.setattr(rss, "read_signout_reviews", _read)
+    monkeypatch.setattr(rss, "reported_variants", _reported)
 
 
 def _scoped_patches(monkeypatch, seen: dict) -> None:
@@ -4929,8 +4944,8 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
     _stored_marks(monkeypatch, _NIPTS_FLAG, _NIPTS_ENTRIES)
     _holds(monkeypatch, "conventional_nipt", "monogenic_nipt", package_imports=_two_nipt_records())
 
-    async def _drift(session, *, family_id, user, project_id=None, analysis=None):
-        seen["drift_analysis"] = analysis
+    async def _drift(session, context, *, small_reviews, structural_reviews):
+        seen["drift_analysis"] = context.scope.analysis
         return {"checked": 0, "drifted_count": 0, "drifted": [], "structural": _NO_STRUCTURAL_DRIFT}
 
     async def _qc(
@@ -4955,11 +4970,11 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
             ],
         )
 
-    monkeypatch.setattr(rss, "evaluate_classification_drift", _drift)
+    monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "build_record_sections", _sections)
     monkeypatch.setattr(rss, "_package_source_changes_state", _changes)
-    monkeypatch.setattr(rss, "_reported_reviews", _monogenic_nipt_reviews(seen, [_REVIEW]))
+    _monogenic_nipt_reviews(monkeypatch, seen, [_REVIEW])
 
 
 def test_a_sign_out_of_one_analysis_freezes_and_checks_that_analysis_s_data_only(monkeypatch) -> None:
@@ -5152,10 +5167,8 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
         rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user(), analysis_type="conventional_nipt")
     ))
 
-    monkeypatch.setattr(
-        rss,
-        "_reported_reviews",
-        _monogenic_nipt_reviews(seen, [{**_REVIEW, "acmg_class": "acmg_class_5"}, {**_REVIEW, "variant_id": "2-2-C-T"}]),
+    _monogenic_nipt_reviews(
+        monkeypatch, seen, [{**_REVIEW, "acmg_class": "acmg_class_5"}, {**_REVIEW, "variant_id": "2-2-C-T"}]
     )
     _holds(monkeypatch, "conventional_nipt", "monogenic_nipt", package_imports=_two_nipt_records())
     asked: list = []
@@ -5228,6 +5241,16 @@ class _ReviewRowsSession:
         return MappingRows(self.rows)
 
 
+def _read_once(session: Any, scope: AnalysisScope) -> SignoutReviews:
+    """The sign-out's one read of the family's reviews in ``scope`` (no repeat or Paraphase kind)."""
+    return asyncio.run(rss.read_signout_reviews(session, types.SimpleNamespace(family_uuid="u1", scope=scope), ()))
+
+
+def _reported_small(rows: list[dict], scope: AnalysisScope) -> list[dict]:
+    """The small variants the sign-out freezes from the review ``rows`` Postgres returns."""
+    return json_of(rss.reported_variants(_read_once(_ReviewRowsSession(rows), scope).small))
+
+
 def _review_row(variant_id: str, *, tags=(), pair_tags=None, partner: str | None = None) -> dict:
     """A small_variant_reviews row: the variant's own review and, with ``pair_tags``, the
     compound-het pair review its row holds (each variant's row holds the pair's fields)."""
@@ -5281,13 +5304,15 @@ def test_the_reported_variants_are_the_analysis_s_own_reviews_and_the_shared_one
         {**_review_row("1-500-A-G", tags=["report"]), "analysis": "long_read_wgs", "classification": "Pathogenic"},
     ]
     session = _ReviewRowsSession(rows)
-    reported = json_of(asyncio.run(rss._reported_reviews(session, "u1", scope)))
+    reported = json_of(rss.reported_variants(_read_once(session, scope).small))
     assert [(entry["variant_id"], entry["classification"]) for entry in reported] == [
         ("1-200-A-G", None),
         ("1-300-A-G", None),
         ("1-500-A-G", "Pathogenic"),
     ]
-    [(sql, params)] = session.executed
+    # The small-variant reviews, then the SV reviews, each read once.
+    (sql, params), _structural_read = session.executed
+    assert "FROM small_variant_reviews" in sql and "FROM structural_variant_reviews" in _structural_read[0]
     where = " ".join(sql.split()).split("WHERE", 1)[1]
     assert "analysis = CAST(:review_scope_analysis AS text)" in where
     assert params == {
@@ -5297,7 +5322,7 @@ def test_the_reported_variants_are_the_analysis_s_own_reviews_and_the_shared_one
     }
     # A sign-out of a family that holds no analysis reads every review, with no scope bound.
     session = _ReviewRowsSession([{**_review_row("1-100-A-G", tags=["report"]), "analysis": ""}])
-    assert [entry["variant_id"] for entry in json_of(asyncio.run(rss._reported_reviews(session, "u1", AnalysisScope())))] == [
+    assert [entry["variant_id"] for entry in json_of(rss.reported_variants(_read_once(session, AnalysisScope()).small))] == [
         "1-100-A-G"
     ]
     assert session.executed[0][1] == {"family_uuid": "u1"}
@@ -5326,7 +5351,7 @@ def test_the_reported_svs_are_the_analysis_s_own_reviews_and_the_shared_ones() -
         _sv("1-400-900-DEL", "", ["report"]),
         _sv("1-400-900-DEL", "long_read_wgs", []),
     ]
-    reported = json_of(asyncio.run(rss._reported_structural_reviews(_ReviewRowsSession(rows), "u1", scope)))
+    reported = json_of(rss.reported_structural_variants(_read_once(_ReviewRowsSession(rows), scope).structural))
     assert [entry["variant_id"] for entry in reported] == ["1-200-900-DUP", "1-300-900-DEL"]
 
 
@@ -5341,7 +5366,7 @@ def test_a_variant_reported_through_its_pair_is_frozen_with_the_pair_review() ->
         # Tagged on its own review, in a pair that is not reported: no pair key.
         _review_row("1-200-A-G", tags=["report"], pair_tags=["review"], partner="1-201-A-G"),
     ]
-    reported = json_of(asyncio.run(rss._reported_reviews(_ReviewRowsSession(rows), "u1", AnalysisScope())))
+    reported = _reported_small(rows, AnalysisScope())
 
     by_id = {entry["variant_id"]: entry for entry in reported}
     # In variant ID order: the record's order, the same on every read.
@@ -5379,7 +5404,7 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
     # drift gate asks for an acknowledgement: a variant its pair reports as well.
     _patch_common(monkeypatch, drifted_count=0)
 
-    async def _pair_reported(session, family_uuid, _scope=None):
+    def _pair_reported(_reviews):
         return built(list[SnapshotReportedVariant], [
             {
                 "variant_id": "1-3001-A-G",
@@ -5401,7 +5426,7 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
             }
         ])
 
-    monkeypatch.setattr(rss, "_reported_reviews", _pair_reported)
+    monkeypatch.setattr(rss, "reported_variants", _pair_reported)
     snapshot = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert [entry["variant_id"] for entry in snapshot["reported_variants"]] == ["1-3001-A-G"]
     assert snapshot["drift"]["drifted"] == [no_snapshot_drift("1-3001-A-G")]
@@ -5422,8 +5447,9 @@ _REVIEW_CLASS_CASES = json.loads(
     ).read_text(encoding="utf-8")
 )["cases"]
 
-# The real reader of the reported reviews, kept before a test stands a stub in for it.
-_READ_REPORTED_REVIEWS = rss._reported_reviews
+# The real builders of the reported entries, kept before a test stands a stub in for them.
+_REPORTED_VARIANTS = rss.reported_variants
+_REPORTED_STRUCTURAL_VARIANTS = rss.reported_structural_variants
 
 # An ACMG classification of class 4 (PVS1 alone scores 8 points).
 _ACMG_CLASS_4 = {
@@ -5493,9 +5519,6 @@ _OWNER_SV_CASES = [
 ]
 
 
-_READ_REPORTED_STRUCTURAL_REVIEWS = rss._reported_structural_reviews
-
-
 def _sv_review_row(
     variant_id: str,
     classification: str | None = None,
@@ -5525,17 +5548,23 @@ def _patch_reported(monkeypatch, *, rows: list[dict], structural: list[dict] | N
     Postgres returns them; every other section held constant (``_patch_check``)."""
     _patch_check(monkeypatch, reviews=[])
 
-    async def _reviews(session, family_uuid, _scope=None):
-        return await _READ_REPORTED_REVIEWS(
-            _ReviewRowsSession(copy.deepcopy(rows)), family_uuid, _scope or AnalysisScope()
+    async def _read(session, context, finding_kinds):
+        sv_rows = [_sv_review_row(**item) for item in copy.deepcopy(structural or [])]
+
+        async def _scoped(table: str, table_rows: list[dict]) -> list[dict]:
+            return await read_scoped_reviews(
+                _ReviewRowsSession(table_rows), table=table, columns="*", family_uuid="u1", scope=context.scope
+            )
+
+        return SignoutReviews(
+            small=await _scoped("small_variant_reviews", copy.deepcopy(rows)),
+            structural=await _scoped("structural_variant_reviews", sv_rows),
+            findings={kind: {} for kind in finding_kinds},
         )
 
-    async def _structural(session, family_uuid, _scope=None):
-        rows = [_sv_review_row(**item) for item in copy.deepcopy(structural or [])]
-        return await _READ_REPORTED_STRUCTURAL_REVIEWS(_ReviewRowsSession(rows), family_uuid, _scope or AnalysisScope())
-
-    monkeypatch.setattr(rss, "_reported_reviews", _reviews)
-    monkeypatch.setattr(rss, "_reported_structural_reviews", _structural)
+    monkeypatch.setattr(rss, "read_signout_reviews", _read)
+    monkeypatch.setattr(rss, "reported_variants", _REPORTED_VARIANTS)
+    monkeypatch.setattr(rss, "reported_structural_variants", _REPORTED_STRUCTURAL_VARIANTS)
 
 
 def _snapshot_now() -> dict:
@@ -5630,3 +5659,130 @@ def test_signout_check_reads_an_svs_class_changed_since_as_a_change(monkeypatch)
     out = _checked_with_latest(signed)
     assert out["matches"] is False
     assert out["changed_sections"] == ["reported_structural_variants"]
+
+
+# --- One read of the reviews -------------------------------------------------------
+
+
+class _ReviewsSavedDuringSignOut(FirstSignoutSession):
+    """A first sign-out's session whose review tables answer ``before`` until :meth:`save`, and
+    ``after`` from then on: an analyst's save, committed while the sign-out runs, that every
+    later read of the tables would see. It records each review table it is asked to read."""
+
+    def __init__(self, before: dict[str, list[dict]], after: dict[str, list[dict]]) -> None:
+        super().__init__()
+        self._tables = before
+        self._after = after
+        self.reads: list[str] = []
+
+    def save(self) -> None:
+        self._tables = self._after
+        self.reads.append("saved")
+
+    async def execute(self, *args: Any, **kwargs: Any) -> Any:
+        sql = " ".join(str(args[0]).split())
+        for table, rows in self._tables.items():
+            if f"FROM {table} " in sql:
+                self.reads.append(table)
+                return MappingRows(copy.deepcopy(rows))
+        return await super().execute(*args, **kwargs)
+
+
+def _repeat_review_row(classification: str, tags: list[str]) -> dict:
+    """A repeat_expansion_reviews row as Postgres returns it."""
+    return {
+        "id": "r1",
+        "key": "HTT",
+        "classification": classification,
+        "tags": tags,
+        "tag_metadata": {},
+        "note": None,
+        "note_updated_by": None,
+        "note_updated_at": None,
+        "evidence_snapshot": None,
+        "updated_by": "analyst",
+        "updated_at": "2026-12-01T10:00:00+00:00",
+    }
+
+
+def test_the_drift_gate_checks_the_reviews_the_record_freezes(monkeypatch) -> None:
+    # The owner's decision of 2026-12-07: a sign-out reads every review it freezes once, before
+    # its drift gate is evaluated, and the gate and every section of the record use those rows.
+    # A save committed while the gate is evaluated (a reclassification, a variant tagged for the
+    # report, a repeat review reclassified) is in neither the gate nor the record.
+    before = {
+        "small_variant_reviews": [
+            {**_review_row("1-100-A-G", tags=["report"]), "classification": "VUS - class 3"},
+        ],
+        "structural_variant_reviews": [_sv_review_row("1-1000-5000-DEL---", classification="VUS", tags=["report"])],
+        "repeat_expansion_reviews": [_repeat_review_row("intermediate", ["report"])],
+        "paraphase_reviews": [],
+    }
+    after = {
+        "small_variant_reviews": [
+            {**_review_row("1-100-A-G", tags=["report"]), "classification": "Pathogenic - class 5"},
+            _review_row("1-200-A-G", tags=["report"]),
+        ],
+        "structural_variant_reviews": [
+            _sv_review_row("1-1000-5000-DEL---", classification="Pathogenic", tags=["report"]),
+            _sv_review_row("2-1000-5000-DUP---", tags=["report"]),
+        ],
+        "repeat_expansion_reviews": [_repeat_review_row("pathogenic_expansion", ["report"])],
+        "paraphase_reviews": [],
+    }
+    session = _ReviewsSavedDuringSignOut(before, after)
+    _patch_common(monkeypatch, drifted_count=0)
+    monkeypatch.setattr(rss, "reported_variants", _REPORTED_VARIANTS)
+    monkeypatch.setattr(rss, "reported_structural_variants", _REPORTED_STRUCTURAL_VARIANTS)
+    seen: dict = {}
+
+    async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
+        return types.SimpleNamespace(
+            family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", assembly_id="a1", sample_rows=[]
+        )
+
+    async def _kinds(session, context, scope):
+        return FINDING_KINDS
+
+    async def _drift(session_, context, *, small_reviews, structural_reviews):
+        seen["gate"] = ([row["variant_id"] for row in small_reviews], [row["variant_id"] for row in structural_reviews])
+        seen["gate_classification"] = small_reviews[0]["classification"]
+        # The analyst's save, committed while the gate is evaluated.
+        session.save()
+        return {"checked": 0, "drifted_count": 0, "drifted": [], "structural": _NO_STRUCTURAL_DRIFT}
+
+    async def _sections(session, **_kwargs):
+        return built(RecordSections, copy.deepcopy(_RECORD_SECTIONS))
+
+    monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(rss, "finding_kinds_held", _kinds)
+    monkeypatch.setattr(rss, "classification_drift", _drift)
+    monkeypatch.setattr(rss, "build_record_sections", _sections)
+
+    snapshot = json_of(asyncio.run(rss.build_report_snapshot(session, family_id="FAM1", user=_user())))
+
+    # Each review table read once, every one before the gate.
+    assert session.reads == [
+        "small_variant_reviews",
+        "structural_variant_reviews",
+        "repeat_expansion_reviews",
+        "paraphase_reviews",
+        "saved",
+    ]
+    # The record freezes the rows the gate checked: the reported variants and SVs, and the
+    # repeat review, as they stood before the save.
+    assert seen["gate"] == (["1-100-A-G"], ["1-1000-5000-DEL---"])
+    assert seen["gate_classification"] == "VUS - class 3"
+    assert [(entry["variant_id"], entry["classification"]) for entry in snapshot["reported_variants"]] == [
+        ("1-100-A-G", "VUS - class 3")
+    ]
+    assert [(entry["variant_id"], entry["classification"]) for entry in snapshot["reported_structural_variants"]] == [
+        ("1-1000-5000-DEL---", "VUS")
+    ]
+    assert [(entry["key"], entry["classification"]) for entry in snapshot["repeat_expansion_reviews"]] == [
+        ("HTT", "intermediate")
+    ]
+    # The reported variants whose classification froze no evidence are the drift gate's
+    # "no_snapshot" entries: the same variants.
+    assert [entry["variant_id"] for entry in snapshot["drift"]["drifted"]] == ["1-100-A-G"]
+    assert [entry["variant_id"] for entry in snapshot["structural_drift"]["drifted"]] == ["1-1000-5000-DEL---"]
