@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import api from '../../lib/api';
+import api, { resolveApiUrl } from '../../lib/api';
 import { formatStorageBytes } from './dataManagementTypes';
 import { apiPath } from '../../lib/apiPath';
 import type {
   FamilyRawFilesOut,
+  RawImportFileDownloadLinkOut,
   RawImportFileOut,
   RawImportFileVerifyOut,
 } from '../../lib/apiSchema.generated';
 import { getErrorMessage } from '../../lib/errorMessage';
-import { saveBlob } from '../../lib/saveBlob';
+import { saveUrl } from '../../lib/saveBlob';
 
 interface RawFileProvenanceTableProps {
   familyId: string;
@@ -69,10 +70,12 @@ const RawFileProvenanceTable: React.FC<RawFileProvenanceTableProps> = ({ familyI
     setActionError(null);
     setBusyFileId(`download:${file.id}`);
     try {
-      const response = await api.get(apiPath`/admin/data/files/${file.id}/download`, {
-        responseType: 'blob',
-      });
-      saveBlob(new Blob([response.data]), file.file_name);
+      // A single-use link, valid for a minute, that the browser downloads natively: a source
+      // file of many gigabytes streams to disk instead of being held in the page's memory.
+      const response = await api.post<RawImportFileDownloadLinkOut>(
+        apiPath`/admin/data/files/${file.id}/download-link`,
+      );
+      saveUrl(resolveApiUrl(response.data.url), file.file_name);
     } catch {
       setActionError(
         `Could not download ${file.file_name}. The source file may no longer be available.`,

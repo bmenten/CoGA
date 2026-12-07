@@ -32,7 +32,6 @@ and each one starts with a measurement under OPS-9.
 | Table sort | `SmallVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the 100 rows of the page; nothing says so | Say it on the header now; a server-side sort is a new parameter and query | Owner |
 | Endpoints no client calls | `routers/lookups.py`, `routers/families.py` (`PUT …/members/batch`), `routers/panels.py` (`GET …/versions/{version}`), `routers/admin.py` (`GET /admin/data`), the family-scoped tag write routes in `families_small_variants.py` | Routes kept alive only by tests; some are named in TF-09b | Decide per route; remove the route, its schema, its tests and its TF-09b reference together | Owner, QA |
 | `derived_data_status.hpo_annotations` | `hpo_service.py` | Written on every phenotype edit, read nowhere | Remove the marker or give it a reader | Owner |
-| Raw file download | `RawFileProvenanceTable.tsx`, `routers/admin.py` | The browser buffers a multi-GB source file in memory before saving | A native download through a short-lived, single-use URL | Owner, security |
 
 ## 2. Scale
 

@@ -219,6 +219,7 @@ from .imports import (
     ManualPedFamilyCreate,
     RawImportFileOut,
     FamilyRawFilesOut,
+    RawImportFileDownloadLinkOut,
     RawImportFileVerifyOut,
 )
 from .reviews import (
@@ -709,6 +710,7 @@ __all__ = [
     "ManualPedFamilyCreate",
     "RawImportFileOut",
     "FamilyRawFilesOut",
+    "RawImportFileDownloadLinkOut",
     "RawImportFileVerifyOut",
     "SmallVariantCompoundHetReviewOut",
     "SmallVariantCompoundHetReviewUpdate",

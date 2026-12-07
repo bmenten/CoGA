@@ -124,6 +124,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | `family_imports.py` | `/family-imports` | Package import: the deliveries (from an import watch folder or added by hand), their correction, approval or refusal, and the import jobs. Only for a superuser or administrator; overwriting an existing family only for an administrator (chapter 6) |
 | `product.py` | `/product` | The release catalogue |
 | `admin.py` | `/admin` | All administration functions, each behind `get_current_admin_user`; the variant tags, the overview of the preset filters and the limits for sequencing QC behind `get_current_superuser` (chapter 15) |
+| `raw_file_downloads.py` | `/admin/data/files` | An administrator's download of a source file: a single-use, short-lived link the browser downloads itself, without holding the file in the page's memory (chapter 2) |
 | `ui_events.py` | `/ui-events` | UI telemetry (chapter 15) |
 | `lookups.py` | `/family-statuses`, `/users` | The status list for the drop-down list on the family page, and the list of active accounts (administrators only) |
 
