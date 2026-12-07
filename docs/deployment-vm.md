@@ -637,6 +637,7 @@ set, a Prometheus on the VM scrapes `http://127.0.0.1:8000/metrics`
 | --- | --- |
 | `CLICKHOUSE_MAX_MEMORY_USAGE` | the per-query memory cap for the app's queries, over the memory guards' 4 GB |
 | `CLICKHOUSE_MAX_EXECUTION_TIME` | how long a query may run (110 s); large gene panels may need more |
+| `POSTGRES_POOL_SIZE`, `POSTGRES_MAX_OVERFLOW`, `POSTGRES_POOL_TIMEOUT`, `POSTGRES_POOL_RECYCLE` | each process's Postgres connection pool (5, 10, 30 s, never recycled); a request holds its connection for its whole life, so the pool bounds the concurrent requests. Keep (size + overflow) times the API and import-worker processes under Postgres's `max_connections`; dead connections are detected with a ping before use |
 | `IMPORT_WORKER_REPLICAS` | parallel imports: the import-worker processes, each on a core of its own and holding one import's memory; leave cores for the API and ClickHouse, and watch the memory as you raise it |
 | `FAMILY_IMPORT_WORKER_COUNT` | the imports each import-worker process runs at once (1 by default, up to 8); they share the process's one core, so raise the replicas instead |
 | [`clickhouse/users.d/memory-guards.xml`](../clickhouse/users.d/memory-guards.xml) | when GROUP BY and ORDER BY spill to disk; a change applies after `docker compose restart clickhouse` |

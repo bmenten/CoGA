@@ -302,6 +302,13 @@ class Settings(BaseSettings):
     # terraform/migrate.tf). When set, the migration lets ``coga_app`` log in with it, so
     # the switch to the restricted role needs no hand-run SQL. Never set it on the API.
     postgres_app_password: str = Field(default="", alias="POSTGRES_APP_PASSWORD")
+    # Connection pool of the API's Postgres engine (SQLAlchemy's own defaults). Size it
+    # against the server's max_connections across the API and import-worker processes.
+    postgres_pool_size: int = Field(default=5, ge=1, alias="POSTGRES_POOL_SIZE")
+    postgres_max_overflow: int = Field(default=10, ge=0, alias="POSTGRES_MAX_OVERFLOW")
+    postgres_pool_timeout: int = Field(default=30, ge=1, alias="POSTGRES_POOL_TIMEOUT")
+    # Seconds after which a connection is replaced; -1 never recycles.
+    postgres_pool_recycle: int = Field(default=-1, ge=-1, alias="POSTGRES_POOL_RECYCLE")
     clickhouse_host: str = Field(default="localhost", alias="CLICKHOUSE_HOST")
     clickhouse_http_port: int = Field(default=8123, alias="CLICKHOUSE_HTTP_PORT")
     clickhouse_database: str = Field(default="coga", alias="CLICKHOUSE_DATABASE")

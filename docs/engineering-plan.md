@@ -61,14 +61,9 @@ returns every family again.
 
 ### 2.2 Postgres connections
 
-`core/postgres.py` creates the engine with SQLAlchemy's defaults (5 connections, 10 overflow,
-30 s wait, no pre-ping) and no setting. Each request keeps its session, opened by the user
-lookup, for its whole life, ClickHouse time included, so one API process serves 15 concurrent
-authenticated requests and then queues.
+Each request keeps its session, opened by the user lookup, for its whole life, ClickHouse time
+included, so one API process serves 15 concurrent authenticated requests and then queues.
 
-- `POSTGRES_POOL_SIZE`, `POSTGRES_MAX_OVERFLOW`, `POSTGRES_POOL_TIMEOUT`, pre-ping and recycle as
-  settings, in `.env.example` and the VM tuning table, sized against `max_connections` across
-  API and import-worker processes.
 - Release the connection before a long ClickHouse read in the variant, SV, NIPT and Explorer
   routes. Review each route: advisory-lock and write paths keep their transaction.
 
