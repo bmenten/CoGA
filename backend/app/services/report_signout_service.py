@@ -348,7 +348,8 @@ def _warning_qc_checks(qc: SnapshotSampleQc, unverifiable: list[str]) -> list[st
 def _nipt_failed_checks(body: ReportSnapshotBody) -> list[str]:
     """The NIPT quality checks of a NIPT family's record that failed (no fetal-fraction
     estimate, too few expected fetal reads or a QC gate on the provisional bound, fetal-sex
-    signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel),
+    signals that disagree, male DNA given as the maternal plasma, no diagnostic gene panel, a
+    diagnostic candidate list that may be incomplete),
     each as the gate lists it. A NIPT family is signed out with its NIPT results, and a check that
     failed gates the sign-out like a failed Sample QC check; [] for any other family."""
     return [_named(subject, message) for subject, message in nipt_signout_concerns(body.nipt)]
