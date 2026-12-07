@@ -19,6 +19,11 @@ The other families sit in projects the searched family is not in: every project 
 A pregnancy's callset is the one it is kept for: the monogenic NIPT calls of every pregnancy
 (``nipt_p…``) are one callset, ``nipt``, and the searched family's other pregnancy counts nothing.
 
+The filter reads the other families' rows from the ``entries`` projection sorted by position and
+allele (``callset_recurrence``): with families of more than a granule of rows around the searched
+positions, the search's queries name the projection in ``system.query_log`` and read fewer rows
+than the same search with projections turned off, which reads a granule of every such family.
+
 Synthetic values only. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke``
 job sets it.
 """
@@ -32,10 +37,17 @@ from uuid import uuid4
 import pytest
 
 from backend.tests.integration._datastores import run_closing_stores
+from backend.tests.integration._query_log import measured, projections_read, read_rows
 
 pytestmark = pytest.mark.integration
 
 _RELEASE = date(2026, 11, 22)
+# ClickHouse's index_granularity, with which the tables are created: rows per granule.
+_GRANULE = 8192
+# Families written in SQL, each with two granules of Clair3 rows on chromosome 1 from position 7
+# on, every 100 bases: the searched positions (1,000 to 6,000) lie in each one's first granule.
+_FILL_FAMILIES = 4
+_FILL_ROWS = 2 * _GRANULE
 _PROBAND = "PROBAND"
 
 RECURRENT = "1-1000-A-G"
@@ -123,6 +135,25 @@ async def _drop_assembly_tables(assembly: str) -> None:
     )
     for (name,) in tables or []:
         await execute_clickhouse(f"DROP TABLE IF EXISTS {settings.clickhouse_database}.`{name}`")
+
+
+async def _fill_other_families(assembly: str) -> None:
+    """``_FILL_FAMILIES`` families of a project of their own, ``_FILL_ROWS`` rows each, written
+    in SQL; then every partition of ``entries`` merged to one part, its projection rebuilt."""
+    from backend.app.core.clickhouse import execute_clickhouse
+    from backend.app.services.clickhouse_variant_ids import _small_table_name
+
+    entries = _small_table_name(assembly, "entries")
+    await execute_clickhouse(
+        f"INSERT INTO {entries} (key, variantId, project_guid, family_guid, xpos, chrom, pos, ref, alt, "
+        "source, `calls.sampleId`, `calls.gt`, sign) "
+        "SELECT cityHash64(p), concat('1-', toString(p), '-A-G'), %(project)s, f, 1000000000 + p, '1', p, "
+        "'A', 'G', 'clair3', ['FILLSAMPLE'], ['0/1'], 1 "
+        f"FROM (SELECT concat('FILL', toString(intDiv(number, {_FILL_ROWS}))) AS f, "
+        f"toUInt32(7 + 100 * modulo(number, {_FILL_ROWS})) AS p FROM numbers({_FILL_FAMILIES * _FILL_ROWS}))",
+        {"project": str(uuid4())},
+    )
+    await execute_clickhouse(f"OPTIMIZE TABLE {entries} FINAL")
 
 
 def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> None:
@@ -251,3 +282,61 @@ def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:
         1: frozenset({in_one}),
         0: frozenset(),
     }
+
+
+def test_the_filter_reads_the_other_families_by_position_and_allele() -> None:
+    import backend.app.services.clickhouse_family_variants as family_variants
+    from backend.app.services.clickhouse_variant_ids import _small_table_name
+    from backend.app.services.clickhouse_variant_storage import (
+        _SMALL_VARIANT_RECURRENCE_PROJECTION,
+        ensure_clickhouse_variant_tables,
+        insert_small_variant_records,
+    )
+    from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+
+    assembly = f"recurrence-{uuid4().hex[:8]}"
+    family_uuid, project = str(uuid4()), str(uuid4())
+    context = _context(assembly, family_uuid, project)
+    filters = SmallVariantQueryFilters(page=1, page_size=100, max_callset_families=1)
+    run = uuid4().hex[:8]
+
+    async def search() -> tuple[frozenset[str], int]:
+        rows = await family_variants._fetch_small_variant_rows(context, filters)
+        count, _capped = await family_variants._count_small_variant_rows_bounded(context, filters)
+        return frozenset(record.variant_id for record in rows), count
+
+    async def _run() -> tuple[dict[str, Any], dict[str, tuple[int, frozenset[str]]], str]:
+        try:
+            await ensure_clickhouse_variant_tables(assembly)
+            await insert_small_variant_records(
+                assembly,
+                family_uuid,
+                [project],
+                [_record(variant, "clair3", _PROBAND, "0/1") for variant in (RECURRENT, PRIVATE)],
+            )
+            for sample in ("OTHER1", "OTHER2"):
+                await insert_small_variant_records(
+                    assembly, str(uuid4()), [str(uuid4())], [_record(RECURRENT, "clair3", sample, "0/1")]
+                )
+            await _fill_other_families(assembly)
+            kept = {
+                name: await measured(f"recurrence-{name}-{run}", search(), projections=name == "projection")
+                for name in ("projection", "table")
+            }
+            reads = {
+                name: (await read_rows(f"recurrence-{name}-{run}"), await projections_read(f"recurrence-{name}-{run}"))
+                for name in kept
+            }
+            return kept, reads, f"{_small_table_name(assembly, 'entries')}.{_SMALL_VARIANT_RECURRENCE_PROJECTION}"
+        finally:
+            await _drop_assembly_tables(assembly)
+
+    kept, reads, projection = run_closing_stores(_run)
+    # The same answer both ways: the two other families carry RECURRENT.
+    assert kept == {"projection": (frozenset({PRIVATE}), 1), "table": (frozenset({PRIVATE}), 1)}
+    (projection_rows, projections), (table_rows, table_projections) = reads["projection"], reads["table"]
+    assert projection in projections
+    assert not table_projections
+    # From the table, each of the search's queries reads a granule of every filling family, each
+    # of which holds the searched positions; from the projection, the one granule that holds them.
+    assert projection_rows * _FILL_FAMILIES <= table_rows

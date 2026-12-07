@@ -5,7 +5,8 @@ storage behaves as a synthetic cohort grows, where it fails, and what hardware 1
 The benchmark is
 [`scripts/benchmark_clickhouse_scale.py`](../scripts/benchmark_clickhouse_scale.py); every figure
 below comes from its results, measured on 2 and 3 November 2026, the Variant Explorer's on
-12 and 18 November 2026, the family search's and the variant statistics' on 18 November 2026.
+12 and 18 November 2026, the family search's and the variant statistics' on 18 November 2026, the
+callset recurrence filter's on 6 and 7 December 2026.
 The family search tests its
 per-transcript annotation filters on each `entries` row's own transcripts (`transcripts`), and
 narrows the subqueries that still read the shared annotation tables to the variants the family
@@ -27,6 +28,13 @@ carries (`_small_family_key_condition`); this page calls that *the family-key bo
   consequences on the rows' own transcripts: a trio's statistics read its 6.3 M rows, held
   385 MiB and took 2.4 s at 50 genomes, where through the cohort's `annotation_index` they read
   27.1 M rows (21.7 M at 10 genomes), held 1.12 GiB and took 4.6 s.
+- **The callset recurrence filter reads the other families' rows through a projection of
+  `entries` sorted by position and allele** (`callset_recurrence`). An allele searched costs a
+  granule of every part there, where in the table it costs a granule of every family: at 250
+  genomes a search that kept 147 alleles read 40 M of their rows in 2.3 s, where the table read
+  109 M in 4.6 s, and 16 M in 1.3 s once each project's rows were one part. A broad search (rare
+  over the whole genome) reads the whole table either way. The projection takes 6 % of `entries`
+  at 250 genomes; ClickHouse's own inserts, merges and a family's delete take 40 to 75 % longer.
 - **The family-key bound stays where a subquery reads the shared tables:** a panel's genes, the
   rsID, a transcript or HGVS text. Without it, a 5,300-gene panel's set grew with the cohort
   (745 MiB at 250 genomes, 437 MiB with it), and the rare-only search, when it read the shared
@@ -104,6 +112,7 @@ passes:
 | E | the annotation tables at full size and a carrier summary of their size written from the variant pools, no family's rows (`--entries probes --skip-details --summary synthetic`) | 1,000 genomes |
 | F | as B, each `entries` row with its own transcripts; on 18 November 2026, at a host load of about 5, the dev stack's containers idle beside it | 50, 100 and 250 genomes |
 | G | as F, for the variant statistics alone (`--operations statistics`); on 18 November 2026, at a host load of about 6 | 10 and 50 genomes |
+| H | every family, at a tenth of the variants per genome, without `variants/details` (`--variant-scale 0.1 --skip-details`), twice: with the `callset_recurrence` projection of `entries`, and with the table as the code at `365bb9a6` creates it, without; on 6 and 7 December 2026, at a host load of 3 to 8 | 50, 100 and 250 genomes |
 
 Pass B grows exactly what the family search's annotation filters read; passes A and C grow what the
 Variant Explorer, the overwrite and the integrity check read. The family-key bound changes the
@@ -123,6 +132,12 @@ family search only. The query code measured:
   transcripts, and again with the code at `f1805de9`, which ranks them through the cohort's
   `annotation_index`, for the family's keys; the 50-genome step a second time, five runs each,
   once the ranking was a `transform`.
+- pass H: the family searches with the callset recurrence filter, each with the projection and
+  again with projections turned off (`optimize_use_projections = 0`), and the overwrite, in the
+  run with the projection; the overwrite alone in the run without. The second run's container
+  was then given the projection (`ADD PROJECTION`, `MATERIALIZE PROJECTION`) and its 250-genome
+  step measured again with the family searches, before and after each project's parts were
+  merged into one (`OPTIMIZE TABLE … FINAL`).
 
 A 500-genome step of pass B was dropped: with every broad query passing the time limit on the
 overloaded machine, it would have measured the machine, not the code. Pass C was cut to one step
@@ -191,6 +206,76 @@ Every search kept the same variants and the same count both ways.
   shared table without it, the rare-only search gathered the cohort's matching variants into one
   set, 1.0, 1.6 and 3.0 GiB at 50, 100 and 250 genomes, and passed the 110 s limit (ClickHouse
   code 159, answered as HTTP 422) at 250.
+
+### Callset recurrence filter
+
+Pass H, at a tenth of the variants per genome: at 250 genomes, 100 families (75 trios, 25
+singletons) and 60 M `entries` rows in 4 projects. With the callset recurrence filter
+(`max_callset_families = 1`), the family search reads the other families' rows at the positions
+and alleles its other filters keep (`_small_callset_recurrence_clause`). The rows below are that
+read alone: the rows the search read less those of the same search without the filter, for the
+list and the count together, each of which reads them. Time is the median of three runs of the
+whole search. Every search kept the same variants and count through the projection and from the
+table (`optimize_use_projections = 0`).
+
+| Search, trio | Alleles searched | Parts of `entries` | Through the projection: rows, time | From the table: rows, time |
+| --- | ---: | --- | --- | --- |
+| Rare, HIGH/MODERATE | 564 | 23, as merges left them | 77 M, 3.2 s | 120 M, 5.3 s |
+| | | 4, one per project | 33 M, 1.2 s | 120 M, 5.6 s |
+| Panel (5,300 genes), rare, HIGH/MODERATE | 147 | 23 | 40 M, 2.3 s | 109 M, 4.6 s |
+| | | 4 | 16 M, 1.3 s | 107 M, 5.0 s |
+| One gene | 13 | 23 | 1.7 M, 0.12 s | 4.2 M, 0.26 s |
+| | | 4 | 1.4 M, 0.12 s | 4.2 M, 0.27 s |
+| Rare only | over 10,000 | 23 | the table: 120 M, 6.2 s | 120 M, 6.2 s |
+| Panel | over 10,000 | 23 | the table: 125 M, 6.9 s | 125 M, 6.9 s |
+
+The singleton's searches read the same way: 29 M rows through the projection for the panel, rare
+and HIGH/MODERATE (92 alleles), 83 M from the table, and 11 M against 80 M with one part per
+project.
+
+- **From the table an allele costs a granule of every family; through the projection, a granule
+  of every part.** The table is sorted by project and family, so each family holding rows around
+  an allele is read there: a search of a few hundred alleles read every row of the cohort, twice
+  60 M here, twice 2.4 billion at 1,000 genomes. The projection holds every family's rows of an
+  allele together, but ClickHouse keeps it per part, so the gain is the number of families per
+  part: 100 families in 23 parts read a third to a half of the table's rows, in 4 parts a
+  seventh to a quarter; at 50 genomes, 20 families in 20 parts read as many as the table. Merges
+  join a project's parts into larger ones (up to 150 GB each) as the cohort grows, so its
+  families per part, and the gain, grow with it.
+- **ClickHouse reads the projection only when it reads fewer granules (marks) there than in the
+  table.** A broad search (rare only, or the panel without other filters) keeps an allele in
+  nearly every granule, so it reads the table, as before, and in proportion to the cohort; once
+  each project was one part the panel took the projection, at the same rows.
+- **The callset comes last in the projection's sort key.** A pregnancy's callset is read from its
+  source (`nipt_p1a2b3c4d` is `nipt`). On 40 synthetic families of about 230,000 rows, each
+  pregnancy a source of its own, a projection sorted by the source first read 0.47 M rows for a
+  window of the genome, about as the table did (0.53 M); sorted by position first, 0.11 M.
+- **The projection keeps the table's 8,192 rows a granule.** One of 1,024 or 256 rows
+  (`WITH SETTINGS (index_granularity = …)`) read fewer rows for 25 alleles (0.6 and 0.4 M against
+  1.9 M), but from 250 alleles on ClickHouse read the table instead: it counts the marks, and a
+  finer projection has more of them.
+
+What the projection costs, on the same cohort with and without it:
+
+| At 250 genomes | Without the projection | With it |
+| --- | --- | --- |
+| `entries` on disk | 7,778 MiB | 8,272 MiB (+6 %): the projection 494 MiB, 8.6 B a row |
+| Writing the step's 60 families' rows (`INSERT … SELECT`) | 237 s | 340 s |
+| The storage writer (`insert_small_variant_records`) | 3,188 records a second | 3,522 records a second |
+| Merges of `entries` in the step | 21 merges, 98 s | 21 merges, 170 s |
+| A trio's delete (`ALTER TABLE … DELETE`) | 10.5 s, 42 parts and 15.0 GiB rewritten | 16.5 s, 42 parts and 16.0 GiB |
+| A trio's snapshot, restore | 1.9 s, 2.2 s | 3.1 s, 3.9 s |
+
+- The projection took 8.7 % of `entries` at 50 genomes, 7.9 % at 100 and 6.0 % at 250: the rows
+  of an allele lie together there, and their position and key compress across the families. Its
+  largest columns are `key`, `xpos`, `family_guid` and `calls.gt`.
+- ClickHouse sorts each part's projection as it writes the part, so its own inserts, merges and
+  mutations take 40 to 75 % longer. The storage writer is bound by its own work (see [Writing the
+  rows](#writing-the-rows)): its check wrote as fast with the projection as without.
+- Added to a table that lacks it (`ALTER TABLE … ADD PROJECTION`, then `MATERIALIZE PROJECTION`),
+  the projection of the 250-genome table (60 M rows, 7.6 GiB) took 9 s to build, and the disk
+  grew by its 0.5 GB, 0.8 GB at the most: the mutation links the table's columns into the new
+  parts and writes the projection alone.
 
 ### Variant Explorer
 
@@ -386,15 +471,11 @@ This benchmark generates each shared row once and does not measure that merge lo
 - **A Variant Explorer page's annotation display** reads its 50 variants by key through the
   annotation tables' bloom-filter index: 140 M of the 363 M transcript rows at 1,000 genomes.
   Their positions would narrow it to the granules that hold them.
-- **The family search's callset recurrence filter** (`max_callset_families`) reads the other
-  families' `entries` rows at the positions and alleles the family's other filters keep. The
-  sort key skips the granules of each family that hold none, so a narrow search reads little,
-  but a broad one (rare over the whole genome) hits nearly every granule of every family: on a
-  synthetic cohort of 40 families of 250,000 rows, a whole-genome search read all 10.3 M rows
-  (about 1 s), a window of 1/1,000 of it 0.44 M. The benchmark does not measure it. A projection
-  of `entries` sorted by callset, position and allele read 0.05 M rows for that window: a read
-  in proportion to the alleles searched rather than to the cohort, for 65 MiB beside the 284 MiB
-  of those rows, which are narrower than real ones.
+- **The callset recurrence filter's broad searches** (rare over the whole genome) keep an allele
+  in nearly every granule and read every family's rows, in proportion to the cohort ([Callset
+  recurrence filter](#callset-recurrence-filter)). A count of the families per allele and callset,
+  kept as the rows are written as the carrier summary keeps its carriers, would make their cost
+  that of the family's own rows.
 - **A family's delete** rewrites the parts it shares with the rest of its project; partitioning
   `entries` finer than by project would bound what one delete rewrites.
 - **The import** writes each variant's shared rows once per family; writing only the variants the
@@ -469,7 +550,9 @@ After each step's merges have settled, the script calls the app's own functions,
 | Overwrite of one trio | `snapshot_family_clickhouse_state`, `delete_family_small_variants`, `restore_family_clickhouse_state`, `discard_family_clickhouse_snapshot`, and the parts the mutations rewrote (`system.part_log`) |
 | Integrity check | `check_clickhouse_variant_integrity`, as the 6-hourly monitor runs it |
 | The variant summary's small-variant statistics, for a trio (with its Mendelian table) and a singleton | `get_family_small_variant_statistics`, as `GET /families/{id}/small-variant-statistics` runs it: the per-variant counts, the call histograms and the Mendelian table at once |
-| Storage | rows, parts and bytes on disk per table (`system.parts`) |
+| Family search with the callset recurrence filter | the same five searches with `max_callset_families = 1`, each again with projections turned off (`optimize_use_projections = 0`) |
+| Storage | rows, parts and bytes on disk per table and per projection (`system.parts`, `system.projection_parts`) |
+| Merges | per table, the merges of the step, with the rows, bytes and seconds they wrote (`system.part_log`) |
 
 The searches run three times; the tables give the median time and the largest memory of any of
 their queries. The query settings are the app's (110 s time limit, spill to disk past 2 GiB).
@@ -490,8 +573,9 @@ ends. Options:
 - `--entries probes` stores `entries` rows only for the three families it measures, and
   `--skip-details` leaves `variants/details` empty, to test the cohort-wide annotation tables alone.
 - The script stops before a step that would leave less than `--min-free-gb` free.
-- `--operations` runs some of the measurements alone: `family`, `explorer` (with the carrier
-  summary), `overwrite`, `integrity` and `statistics`.
+- `--operations` runs some of the measurements alone: `family`, `recurrence` (the family
+  searches with the callset recurrence filter), `explorer` (with the carrier summary),
+  `overwrite`, `integrity` and `statistics`.
 - `--summary synthetic` writes the carrier summary straight from the variant pools (each common
   variant in every project, each rare one in one, with made-up counts) instead of from the
   families' rows: a summary the size of the cohort's, with `--entries probes`.

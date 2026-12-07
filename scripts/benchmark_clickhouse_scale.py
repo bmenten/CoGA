@@ -32,6 +32,9 @@ What it does, step by step:
      ``_count_small_variant_rows_bounded``) for a trio and a singleton: rare and
      HIGH/MODERATE impact, rare only (gnomAD AF at most 1 %), a 5,300-gene panel with
      its gene loci (Mendeliome-like), one gene;
+   - the same searches with the callset recurrence filter (``max_callset_families = 1``),
+     each read through the ``entries`` projection and again without projections
+     (``optimize_use_projections = 0``);
    - the Variant Explorer search (``search_global_small_variants``, its Postgres parts
      stubbed: every project in scope, no review filter), unfiltered, narrow (rare and
      HIGH/MODERATE, one gene) and broad (rare only, sorted by carriers and by position; the
@@ -45,7 +48,9 @@ What it does, step by step:
    - the 6-hourly integrity check (``check_clickhouse_variant_integrity``);
    - the variant summary's small-variant statistics (``get_family_small_variant_statistics``)
      for a trio, its Mendelian table included, and a singleton;
-   - each table's rows, parts and bytes on disk.
+   - each table's rows, parts and bytes on disk, and each projection's apart;
+   - the merges of the step (``system.part_log``): per table, how many, and the rows, bytes
+     and seconds they wrote.
 
 The cohort model (``CohortModel``) gives each genome about 4.8 M small variants: common
 ones (gnomAD AF over 1 %) drawn by hash from a pool of 9.1 M, and rare ones, of which each
@@ -88,7 +93,7 @@ import sys
 import time
 import urllib.request
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -103,7 +108,7 @@ NAMESPACE = uuid.UUID("6f1c9a52-31f4-4b5e-9d0a-2f7c3e8b1a40")
 SERVER_DATABASES = {"system", "default", "INFORMATION_SCHEMA", "information_schema"}
 MARKER_TABLE = "coga_scale_benchmark_marker"
 # The measurements a step can run (``--operations``).
-OPERATIONS = ("family", "explorer", "overwrite", "integrity", "statistics")
+OPERATIONS = ("family", "recurrence", "explorer", "overwrite", "integrity", "statistics")
 
 # GRCh38 chr1–22 and X, the chromosomes the synthetic variants lie on.
 CHROMOSOMES = [str(n) for n in range(1, 23)] + ["X"]
@@ -959,12 +964,16 @@ class Recorder:
         *,
         family: str | None = None,
         run: int = 1,
+        projections: bool = True,
     ) -> Any:
+        """``action`` run and recorded under ``name``; with ``projections`` off, ClickHouse
+        reads every table without its projections (``optimize_use_projections``)."""
         from app.core.clickhouse import get_clickhouse_client
 
         label = f"bench:{self.run_id}:{step}:{name}:{family or '-'}:{run}"
         client = await get_clickhouse_client()
         client.set_client_setting("log_comment", label)
+        client.set_client_setting("optimize_use_projections", int(projections))
         started = time.perf_counter()
         error = None
         result = None
@@ -974,6 +983,7 @@ class Recorder:
             error = f"{type(exc).__name__}: {str(exc).splitlines()[0][:300] if str(exc) else ''}"
         finally:
             client.set_client_setting("log_comment", "")
+            client.set_client_setting("optimize_use_projections", 1)
         self.operations.append(
             Operation(name=name, family=family, run=run, label=label, wall_s=time.perf_counter() - started, error=error)
         )
@@ -984,7 +994,7 @@ class Recorder:
         rows = self.admin.rows(
             """
             SELECT log_comment, toString(type), query_kind, query_duration_ms, memory_usage, read_rows,
-                   read_bytes, written_rows, result_rows, exception_code,
+                   read_bytes, written_rows, result_rows, exception_code, projections,
                    substring(replaceRegexpAll(query, '\\s+', ' '), 1, 90)
             FROM system.query_log
             WHERE log_comment LIKE %(prefix)s AND type != 'QueryStart'
@@ -993,7 +1003,9 @@ class Recorder:
             {"prefix": f"bench:{self.run_id}:%"},
         )
         by_label: dict[str, list[dict[str, Any]]] = {}
-        for comment, kind, query_kind, duration, memory, read_rows, read_bytes, written, result, code, text in rows:
+        for (
+            comment, kind, query_kind, duration, memory, read_rows, read_bytes, written, result, code, projections, text
+        ) in rows:
             by_label.setdefault(str(comment), []).append(
                 {
                     "type": kind,
@@ -1005,6 +1017,7 @@ class Recorder:
                     "written_rows": int(written),
                     "result_rows": int(result),
                     "exception_code": int(code),
+                    "projections": [str(projection) for projection in projections],
                     "query": str(text),
                 }
             )
@@ -1226,9 +1239,22 @@ async def measure_step(
         ),
         "family.gene": (SmallVariantQueryFilters(page=1, page_size=50, gene=f"SG{SINGLE_GENE_BIN}"), None),
     }
-    for family in (trio, singleton) if "family" in operations else ():
-        context = family_context(family)
+    # (name, filters, panel, projections): the searches, and each again with the callset
+    # recurrence filter (at most one other family), read through the projections and without.
+    measured: list[tuple[str, Any, Any, bool]] = []
+    if "family" in operations:
+        measured += [(name, filters, constraints, True) for name, (filters, constraints) in searches.items()]
+    if "recurrence" in operations:
         for name, (filters, constraints) in searches.items():
+            recurrence = f"recurrence.{name.removeprefix('family.')}"
+            limited = replace(filters, max_callset_families=1)
+            measured += [
+                (recurrence, limited, constraints, True),
+                (f"{recurrence}.without_projection", limited, constraints, False),
+            ]
+    for family in (trio, singleton) if measured else ():
+        context = family_context(family)
+        for name, filters, constraints, projections in measured:
             for run in range(1, repeat + 1):
 
                 async def search(context: Any = context, filters: Any = filters, constraints: Any = constraints) -> Any:
@@ -1240,7 +1266,9 @@ async def measure_step(
                     )
                     return len(rows), total
 
-                result = await recorder.measure(step, name, search, family=family.kind, run=run)
+                result = await recorder.measure(
+                    step, name, search, family=family.kind, run=run, projections=projections
+                )
                 if result is not None:
                     recorder.operations[-1].detail = {"page_rows": result[0], "total": list(result[1])}
 
@@ -1394,6 +1422,27 @@ def storage(admin: Admin) -> list[dict[str, Any]]:
         """,
         {"db": admin.database, "prefix": f"{ASSEMBLY}/SNV_INDEL/%"},
     )
+    # Each projection as a table of its own; a table's own bytes on disk include its projections'.
+    rows += admin.rows(
+        """
+        SELECT concat(table, ' (projection ', name, ')'), count(), sum(rows), sum(bytes_on_disk),
+               sum(data_uncompressed_bytes), max(bytes_on_disk)
+        FROM system.projection_parts
+        WHERE database = %(db)s AND active AND table LIKE %(prefix)s
+        GROUP BY table, name
+        """,
+        {"db": admin.database, "prefix": f"{ASSEMBLY}/SNV_INDEL/%"},
+    )
+    columns += admin.rows(
+        """
+        SELECT concat(table, ' (projection ', name, ')'), column, sum(column_data_compressed_bytes)
+        FROM system.projection_parts_columns
+        WHERE database = %(db)s AND active AND table LIKE %(prefix)s
+        GROUP BY table, name, column
+        ORDER BY sum(column_data_compressed_bytes) DESC
+        """,
+        {"db": admin.database, "prefix": f"{ASSEMBLY}/SNV_INDEL/%"},
+    )
     largest: dict[str, list[tuple[str, int]]] = {}
     for table, name, size in columns:
         if len(largest.setdefault(str(table), [])) < 4:
@@ -1410,6 +1459,24 @@ def storage(admin: Admin) -> list[dict[str, Any]]:
             "largest_columns": largest.get(str(table), []),
         }
         for table, parts, total_rows, on_disk, uncompressed, largest_part in rows
+    ]
+
+
+def merges(admin: Admin, since: Any) -> list[dict[str, Any]]:
+    """The merges since ``since``, per table: how many, the rows and bytes of the parts they
+    wrote, and the seconds they took."""
+    rows = admin.rows(
+        """
+        SELECT table, count(), sum(rows), sum(size_in_bytes), round(sum(duration_ms) / 1000, 1)
+        FROM system.part_log
+        WHERE event_type = 'MergeParts' AND database = %(db)s AND event_time_microseconds >= %(since)s
+        GROUP BY table ORDER BY sum(duration_ms) DESC
+        """,
+        {"db": admin.database, "since": since},
+    )
+    return [
+        {"table": str(table), "merges": int(count), "rows": int(total), "bytes": int(size), "seconds": float(seconds)}
+        for table, count, total, size, seconds in rows
     ]
 
 
@@ -1732,6 +1799,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             "singletons": sum(1 for family in families if family.kind == "singleton"),
             "founders": after,
         }
+        step_started = admin.scalar("SELECT now64(6)")
         if not args.measure_only:
             new_common = int(
                 admin.scalar(
@@ -1770,6 +1838,8 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             print(f"step {genomes}: generated in {step['generation_s']} s", flush=True)
         families_done = families
         step["merge_wait_s"] = round(wait_for_merges(admin, args.merge_timeout), 1)
+        admin.command("SYSTEM FLUSH LOGS")
+        step["merges"] = merges(admin, step_started)
         step["distinct_variants"] = int(admin.scalar(f"SELECT count() FROM {admin.table('variants/annotation_index')}"))
         step["entries_rows"] = int(admin.scalar(f"SELECT count() FROM {admin.table('entries')}"))
         step["storage"] = storage(admin)
