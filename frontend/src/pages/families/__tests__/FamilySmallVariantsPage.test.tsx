@@ -271,9 +271,9 @@ describe('FamilySmallVariantsPage', () => {
           },
         });
       }
-      if (url === '/projects') {
+      if (url === '/projects/summaries') {
         return Promise.resolve({
-          data: [{ _id: 'p1', name: 'Demo project', assembly_id: 'asm1', assembly_name: 'GRCh38' }],
+          data: [{ id: 'p1', name: 'Demo project', assembly_id: 'asm1', assembly_name: 'GRCh38' }],
         });
       }
       if (url === '/panels') {
@@ -501,12 +501,12 @@ describe('FamilySmallVariantsPage', () => {
       if (url === '/families/F1') {
         return Promise.resolve({ data: { members: [], projects: ['p1'] } });
       }
-      if (url === '/projects') {
+      if (url === '/projects/summaries') {
         projectRequests += 1;
         return projectRequests === 1
           ? Promise.reject(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }))
           : Promise.resolve({
-              data: [{ _id: 'p1', name: 'Demo project', assembly_id: 'asm1', assembly_name: 'GRCh38' }],
+              data: [{ id: 'p1', name: 'Demo project', assembly_id: 'asm1', assembly_name: 'GRCh38' }],
             });
       }
       if (url.startsWith('/families/F1/small-variants?')) {

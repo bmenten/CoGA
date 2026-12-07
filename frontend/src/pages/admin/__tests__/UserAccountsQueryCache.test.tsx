@@ -48,7 +48,8 @@ const ACCOUNTS = [
   },
 ];
 
-// As /projects serves them: a project's id is `_id` (ProjectDashboardOut).
+// As /projects serves them: a project's id is `_id` (ProjectDashboardOut). The Users page reads
+// the same projects from /projects/summaries (ProjectSummaryOut).
 const PROJECTS = [
   {
     _id: 'p1',
@@ -97,6 +98,7 @@ describe('the account list the admin pages share', () => {
     mockedGet.mockImplementation((url: string) => {
       if (url === '/auth/users') return Promise.resolve({ data: ACCOUNTS });
       if (url === '/projects') return Promise.resolve({ data: PROJECTS });
+      if (url === '/projects/summaries') return Promise.resolve({ data: [{ id: 'p1', name: 'Rare disease' }] });
       if (url === '/admin/audit-logs') return Promise.resolve({ data: EMPTY_AUDIT_PAGE });
       if (url === '/species' || url === '/assemblies') return Promise.resolve({ data: [] });
       return Promise.reject(new Error(`unexpected GET ${url}`));

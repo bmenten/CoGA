@@ -230,7 +230,7 @@ describe('FamilyNiptCoveragePage', () => {
           },
         });
       }
-      if (url === '/projects') return Promise.resolve({ data: [offScopeProject('project-1')] });
+      if (url === '/projects/summaries') return Promise.resolve({ data: [offScopeProject('project-1')] });
       if (url === '/families/NIPT001/nipt/coverage') return Promise.resolve({ data: COVERAGE });
       return Promise.resolve({ data: [] });
     });

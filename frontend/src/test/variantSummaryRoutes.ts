@@ -148,7 +148,7 @@ export const serveVariantSummary = (
   const has = { structural: true, ...answers.has };
   const routes: Record<string, unknown> = {
     [`/families/${familyId}`]: answers.family ?? SUMMARY_FAMILY,
-    '/projects': answers.projects ?? [],
+    '/projects/summaries': answers.projects ?? [],
     [`/families/${familyId}/structural-variant-lengths`]: answers.lengths ?? [],
     [`/families/${familyId}/shared-structural-variant-counts`]:
       answers.shared ?? {},

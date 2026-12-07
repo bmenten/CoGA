@@ -25,19 +25,18 @@ const { apiGetMock } = vi.hoisted(() => ({
       });
     }
 
-    if (url === '/projects') {
+    if (url === '/projects/summaries') {
       return Promise.resolve({
         data: [
           {
-            _id: 'p1',
+            id: 'p1',
             name: 'Project one',
-            species_id: 'sp1',
             assembly_id: 'asm1',
             species_name: 'Homo sapiens',
             assembly_name: 'GRCh38',
             assembly_version: 'p14',
-            families: [],
-            samples: [],
+            assembly_validated: true,
+            read_only: false,
           },
         ],
       });
@@ -77,7 +76,7 @@ describe('FamilyIgvPage', () => {
 
     const urls = apiGetMock.mock.calls.map(([url]) => String(url));
     expect(urls).toContain('/families/F1');
-    expect(urls).toContain('/projects');
+    expect(urls).toContain('/projects/summaries');
     expect(urls.some((url) => url.startsWith('/species'))).toBe(false);
     expect(urls.some((url) => url.startsWith('/assemblies'))).toBe(false);
   });
@@ -96,30 +95,28 @@ describe('FamilyIgvPage', () => {
         });
       }
 
-      if (url === '/projects') {
+      if (url === '/projects/summaries') {
         return Promise.resolve({
           data: [
             {
-              _id: 'p1',
+              id: 'p1',
               name: 'Linked project',
-              species_id: 'sp1',
               assembly_id: 'asm1',
               species_name: 'Homo sapiens',
               assembly_name: 'GRCh38',
               assembly_version: 'p14',
-              families: [],
-              samples: [],
+              assembly_validated: true,
+              read_only: false,
             },
             {
-              _id: 'p2',
+              id: 'p2',
               name: 'Unlinked project',
-              species_id: 'sp2',
               assembly_id: 'asm2',
               species_name: 'Mus musculus',
               assembly_name: 'GRCm39',
               assembly_version: 'v1',
-              families: [],
-              samples: [],
+              assembly_validated: false,
+              read_only: false,
             },
           ],
         });
@@ -149,19 +146,18 @@ describe('FamilyIgvPage', () => {
           },
         });
       }
-      if (url === '/projects') {
+      if (url === '/projects/summaries') {
         return Promise.resolve({
           data: [
             {
-              _id: 'p1',
+              id: 'p1',
               name: 'Project one',
-              species_id: 'sp1',
               assembly_id: 'asm1',
               species_name: 'Homo sapiens',
               assembly_name: 'GRCh38',
               assembly_version: 'p14',
-              families: [],
-              samples: [],
+              assembly_validated: true,
+              read_only: false,
             },
           ],
         });
@@ -195,7 +191,7 @@ describe('FamilyIgvPage', () => {
           },
         });
       }
-      if (url === '/projects') return Promise.resolve({ data: [offScopeProject('p1')] });
+      if (url === '/projects/summaries') return Promise.resolve({ data: [offScopeProject('p1')] });
       throw new Error(`Unexpected GET ${url}`);
     });
 
@@ -218,7 +214,7 @@ describe('FamilyIgvPage', () => {
           },
         });
       }
-      if (url === '/projects') {
+      if (url === '/projects/summaries') {
         return Promise.resolve({
           data: [{ ...offScopeProject('p1'), assembly_name: assemblyName, assembly_version: 'v1' }],
         });

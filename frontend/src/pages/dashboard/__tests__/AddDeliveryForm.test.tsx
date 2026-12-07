@@ -58,7 +58,7 @@ packages.push({
   imported_families: [],
   changed_during_import: false,
 } as (typeof packages)[number]);
-const projects = [{ _id: 'p1', name: 'Rare disease' }];
+const projects = [{ id: 'p1', name: 'Rare disease' }];
 
 describe('AddDeliveryForm', () => {
   const onAdded = vi.fn();
@@ -75,7 +75,7 @@ describe('AddDeliveryForm', () => {
     vi.mocked(api.post).mockReset();
     onAdded.mockReset();
     vi.mocked(api.get).mockImplementation((url: string) =>
-      Promise.resolve({ data: url === '/projects' ? projects : packages })
+      Promise.resolve({ data: url === '/projects/summaries' ? projects : packages })
     );
   });
 
@@ -225,7 +225,7 @@ describe('AddDeliveryForm', () => {
   it('says when no folder can be added by hand, and why a delivered one is not listed', async () => {
     // Every folder holds its own coga-package.json: the watcher delivers them.
     vi.mocked(api.get).mockImplementation((url: string) =>
-      Promise.resolve({ data: url === '/projects' ? projects : [] })
+      Promise.resolve({ data: url === '/projects/summaries' ? projects : [] })
     );
     renderForm();
 

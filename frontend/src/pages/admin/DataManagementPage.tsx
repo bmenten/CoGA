@@ -14,7 +14,7 @@ import {
   type StatusTone,
 } from './dataManagementTypes';
 import { apiPath } from '../../lib/apiPath';
-import { projectCatalogQuery } from '../../lib/reference';
+import { projectSummariesQuery } from '../../lib/reference';
 import { saveBlob } from '../../lib/saveBlob';
 
 const DataManagementPage: React.FC = () => {
@@ -45,7 +45,7 @@ const DataManagementPage: React.FC = () => {
     data: projectsData,
     isLoading: projectsLoading,
     error: projectsError,
-  } = useQuery({ ...projectCatalogQuery, retry: false });
+  } = useQuery({ ...projectSummariesQuery, retry: false });
 
   const projects: ProjectOption[] = projectsData ?? EMPTY_PROJECTS;
 

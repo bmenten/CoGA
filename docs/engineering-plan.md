@@ -46,15 +46,11 @@ and each one starts with a measurement under OPS-9.
 ### 2.1 The project catalogue
 
 `GET /projects` (`metadata_service.list_project_dashboards`) returns every project with a full
-family record (members, relationships, pedigree, metadata) for every family, unpaginated.
-`useProjectCatalog` calls it from the breadcrumbs, the case header and `useFamilyReference` on
-every family page, only to read one family's project and assembly; the admin pickers read `id`
-and `name`. The dashboard (`ProjectCatalogWorkspace.tsx`) also calls `GET /families`, which
-returns every family again.
+family record (members, relationships, pedigree, metadata) for every family, unpaginated. The
+dashboard (`ProjectCatalogWorkspace.tsx`, also on the admin Data page) and the Projects page
+read it; the dashboard also calls `GET /families`, which returns every family again. The family
+pages, the breadcrumbs and the pickers read the light `GET /projects/summaries`.
 
-- A light project list (id, name, assembly, read-only flag, counts) for breadcrumbs, pickers and
-  reference lookups.
-- A family's project and assembly come from `GET /families/{id}`.
 - One paginated, server-searched family list with a slim row; a project's families load when its
   row is opened. The second `/families` call goes.
 - API contract and generated types change. Decision: paging and search of the catalogue.

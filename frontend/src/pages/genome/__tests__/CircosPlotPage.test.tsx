@@ -86,7 +86,7 @@ const serve = (
 ) => {
   const table: Record<string, Handler> = {
     '/families/F1': ok({ projects: ['p1'] }),
-    '/projects': ok([projectOn(assemblyName)]),
+    '/projects/summaries': ok([projectOn(assemblyName)]),
     [`/chromosomes/${encodeURIComponent(assemblyName)}/details`]: ok(GRCH38_ROWS),
     '/families/F1/structural-variants?project_id=p1&page_size=0': ok({ variants: [] }),
     ...routes,
@@ -267,7 +267,7 @@ describe('CircosPlotPage', () => {
     });
 
     it("when the family's project, and so its assembly, could not be loaded, and retries", async () => {
-      serve('GRCh38', { '/projects': failingOnce([projectOn('GRCh38')]) });
+      serve('GRCh38', { '/projects/summaries': failingOnce([projectOn('GRCh38')]) });
       renderPage();
 
       expect(await screen.findByText('Reference could not be loaded')).toBeInTheDocument();

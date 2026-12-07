@@ -7,7 +7,7 @@ import type {
   ImportDeliveryOut,
 } from '../../lib/apiSchema.generated';
 import { getErrorMessage } from '../../lib/errorMessage';
-import { useProjectCatalog } from '../../lib/reference';
+import { useProjectSummaries } from '../../lib/reference';
 import { ANALYSIS_TYPES } from './analysisTypes';
 
 /** A folder whose families all imported completely, and whose latest import was not undone: the
@@ -40,7 +40,7 @@ const AddDeliveryForm: React.FC<{
   const [showImported, setShowImported] = useState(false);
   const familyIdHint = useId();
   const { data: projects = [], isLoading: projectsLoading } =
-    useProjectCatalog();
+    useProjectSummaries();
   const packagesQuery = useQuery<FamilyPackageCandidateOut[]>({
     queryKey: ['family-import-packages'],
     queryFn: async () =>

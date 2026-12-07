@@ -122,7 +122,8 @@ const rawFiles = {
 
 const mockResponses = () => {
   (api.get as unknown as Mock).mockImplementation((url: string) => {
-    if (url === '/projects') {
+    // The catalogue the workspace lists, and the project list the access checkboxes read.
+    if (url === '/projects' || url === '/projects/summaries') {
       return Promise.resolve({
         data: [
           { id: 'P1', name: 'Proj1', families: [], samples: [] },

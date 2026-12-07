@@ -14,7 +14,7 @@ import FamilyBuilderPage from '../FamilyBuilderPage';
 vi.mock('../../../lib/api', () => ({
   default: {
     get: vi.fn((url: string) => {
-      if (url === '/projects') {
+      if (url === '/projects/summaries') {
         return Promise.resolve({
           data: [
             {
@@ -125,7 +125,7 @@ describe('FamilyBuilderPage', () => {
       samples: [],
     });
     get.mockImplementation((url, config) =>
-      url === '/projects'
+      url === '/projects/summaries'
         ? Promise.resolve({
             data: [
               project('22222222-2222-2222-2222-222222222222', 'Teaching cohort', true),
@@ -141,7 +141,7 @@ describe('FamilyBuilderPage', () => {
 
   it('tells a user who reads all their projects that they cannot add a family', async () => {
     get.mockImplementation((url, config) =>
-      url === '/projects'
+      url === '/projects/summaries'
         ? Promise.resolve({
             data: [{ id: '22222222-2222-2222-2222-222222222222', name: 'Teaching cohort', read_only: true, families: [], samples: [] }],
           })
@@ -166,7 +166,7 @@ describe('FamilyBuilderPage', () => {
       'No accessible projects',
     ],
   ])('says so, and creates no family, when the user %s', async (_case, projects, message, option) => {
-    get.mockImplementation((url, config) => (url === '/projects' ? projects() : factory(url, config)));
+    get.mockImplementation((url, config) => (url === '/projects/summaries' ? projects() : factory(url, config)));
     renderPage();
 
     expect(await screen.findByText(message)).toBeInTheDocument();

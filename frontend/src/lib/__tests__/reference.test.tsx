@@ -60,7 +60,7 @@ describe('useFamilyReference', () => {
     apiGetMock.mockResolvedValue({
       data: [
         {
-          _id: 'p1',
+          id: 'p1',
           name: 'T2T project',
           species_name: 'Homo sapiens',
           assembly_name: 'T2T-CHM13v2.0',
@@ -112,7 +112,7 @@ describe('useFamilyReference', () => {
     apiGetMock.mockResolvedValue({
       data: [
         {
-          _id: 'p1',
+          id: 'p1',
           name: 'Linked project',
           species_name: 'Homo sapiens',
           assembly_name: 'GRCh38',
@@ -121,7 +121,7 @@ describe('useFamilyReference', () => {
           samples: [],
         },
         {
-          _id: 'p2',
+          id: 'p2',
           name: 'Unlinked project',
           species_name: 'Mus musculus',
           assembly_name: 'GRCm39',
@@ -155,7 +155,7 @@ describe('useFamilyReference', () => {
     apiGetMock.mockResolvedValue({
       data: [
         {
-          _id: 'p1',
+          id: 'p1',
           name: 'T2T project',
           species_name: 'Homo sapiens',
           assembly_name: 'T2T-CHM13v2.0',
@@ -164,7 +164,7 @@ describe('useFamilyReference', () => {
           samples: [],
         },
         {
-          _id: 'p2',
+          id: 'p2',
           name: 'GRCh38 project',
           species_name: 'Homo sapiens',
           assembly_name: 'GRCh38',

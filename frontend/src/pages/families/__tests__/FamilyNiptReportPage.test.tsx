@@ -67,7 +67,7 @@ const referenceState = vi.hoisted(() => ({ validated: true }));
 
 vi.mock('../../../lib/reference', () => ({
   // The family header lists the family's projects by name.
-  useProjectCatalog: () => ({ data: [] }),
+  useProjectSummaries: () => ({ data: [] }),
   useFamilyReference: () => ({
     speciesName: 'Homo sapiens',
     assemblyName: 'GRCh38',

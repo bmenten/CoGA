@@ -361,6 +361,7 @@ from .projects import (
     ProjectUpdate,
     ProjectOut,
     ProjectDashboardOut,
+    ProjectSummaryOut,
     ProjectsUpdate,
 )
 from .reference import (
@@ -835,6 +836,7 @@ __all__ = [
     "ProjectUpdate",
     "ProjectOut",
     "ProjectDashboardOut",
+    "ProjectSummaryOut",
     "ProjectsUpdate",
     "SpeciesCreate",
     "SpeciesOut",

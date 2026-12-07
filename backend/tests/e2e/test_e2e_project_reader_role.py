@@ -375,6 +375,12 @@ async def _exercise(run: str) -> dict[str, Any]:
             out["pure_reader_projects"] = {
                 project["_id"]: project.get("read_only") for project in (await pure_reader.get("/api/projects/")).json()
             }
+            # The light list for pickers and family pages: the caller's own projects, each with
+            # their own access to it, and no families.
+            out["summaries"] = {
+                who: (await client.get("/api/projects/summaries")).json()
+                for who, client in (("r", reader), ("q", analyst), ("p", pure_reader))
+            }
             out["pure_reader_hpo"] = status_and_body(
                 await pure_reader.post(f"/api/families/{family_b}/members/{sample_b}/hpo", json={"hpo_id": SEIZURE})
             )
@@ -559,3 +565,25 @@ def test_a_reader_is_told_what_they_only_read_and_may_still_record_their_events(
     assert ran["pure_reader_projects"] == {projects["B"]: True}
     assert ran["pure_reader_hpo"] == READ_ONLY
     assert ran["pure_reader_events"] == 202
+
+
+def test_the_project_summaries_list_each_callers_own_projects_with_their_access(ran: dict[str, Any]) -> None:
+    projects = ran["projects"]
+    summaries = ran["summaries"]
+    assert {who: {row["id"]: row["read_only"] for row in rows} for who, rows in summaries.items()} == {
+        "r": {projects["A"]: False, projects["B"]: True},
+        "q": {projects["B"]: False},
+        "p": {projects["B"]: True},
+    }
+    row = summaries["p"][0]
+    assert set(row) == {
+        "id",
+        "name",
+        "species_name",
+        "assembly_id",
+        "assembly_name",
+        "assembly_version",
+        "assembly_validated",
+        "read_only",
+    }
+    assert row["name"] == ran["created_B"]["name"]

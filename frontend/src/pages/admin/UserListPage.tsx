@@ -14,7 +14,7 @@ import type {
 import { USER_ROLES, getStoredUsername } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
-import { projectCatalogQuery } from '../../lib/reference';
+import { projectSummariesQuery } from '../../lib/reference';
 import { userAccountsQuery } from '../../lib/users';
 import { memberAccessLevel } from '../../lib/familyAccess';
 import AccountChangeDialog from './AccountChangeDialog';
@@ -258,7 +258,7 @@ const UserListPage: React.FC = () => {
     data: projects = [],
     isLoading: projectsLoading,
     error: projectsError,
-  } = useQuery({ ...projectCatalogQuery, retry: false });
+  } = useQuery({ ...projectSummariesQuery, retry: false });
 
   // The administrator signed in here: nobody changes their own role, or deactivates, archives
   // or deletes their own account (the backend refuses each).
@@ -318,10 +318,11 @@ const UserListPage: React.FC = () => {
     onSuccess: async (_updated, { user }) => {
       setAccessUser(null);
       setActivationStatus({ tone: 'success', text: `Saved the project access of ${user.email}.` });
-      // The Projects page lists each project's members from caches of its own.
+      // The Projects page lists each project's members from caches of its own; ['projects']
+      // holds the catalogue and the project list.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: userAccountsQuery.queryKey }),
-        queryClient.invalidateQueries({ queryKey: projectCatalogQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
       ]);
     },
     onError: (error) => {

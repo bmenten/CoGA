@@ -48,7 +48,7 @@ const LIST = {
 
 const respond = (list: unknown) =>
   apiMock.get.mockImplementation(async (path: string) => {
-    if (path === '/projects') return { data: PROJECTS };
+    if (path === '/projects/summaries') return { data: PROJECTS };
     if (path === '/projects/p-1/clinvar-reanalysis') return { data: list };
     throw new Error(`unexpected ${path}`);
   });
@@ -111,7 +111,7 @@ describe('ClinvarReanalysisPage', () => {
 
   it('says a failed list could not be loaded, never that it is empty', async () => {
     apiMock.get.mockImplementation(async (path: string) => {
-      if (path === '/projects') return { data: PROJECTS };
+      if (path === '/projects/summaries') return { data: PROJECTS };
       throw { response: { status: 500, data: { detail: 'The server failed.' } } };
     });
     renderAt('/clinvar-reanalysis?project=p-1');

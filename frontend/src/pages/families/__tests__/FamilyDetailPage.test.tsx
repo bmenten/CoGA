@@ -186,9 +186,9 @@ vi.mock('../../../lib/api', () => ({
           },
         });
       }
-      if (url === '/projects') {
+      if (url === '/projects/summaries') {
         return Promise.resolve({
-          data: [{ _id: 'p1', name: 'Oncology pilot', species_id: 'sp1', assembly_id: 'asm1' }],
+          data: [{ id: 'p1', name: 'Oncology pilot', species_id: 'sp1', assembly_id: 'asm1' }],
         });
       }
       if (url === '/species') {
