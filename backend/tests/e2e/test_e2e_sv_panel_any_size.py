@@ -218,7 +218,7 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
             await _seed_genes(assembly_id)
             run = family_id.lower()
             for name, genes in (("two genes", sorted(_LOCI)), ("more than 1,000 regions", [*sorted(_LOCI), *_FILLERS])):
-                created = await ac.post("/api/panels/", json={"name": f"e2e-svpnl-{run}-{len(genes)}", "genes": genes})
+                created = await ac.post("/api/panels", json={"name": f"e2e-svpnl-{run}-{len(genes)}", "genes": genes})
                 out["panels"][name] = (created.status_code, created.text[:500])
                 if created.status_code == 201:
                     panels[name] = created.json()["panel"]["_id"]

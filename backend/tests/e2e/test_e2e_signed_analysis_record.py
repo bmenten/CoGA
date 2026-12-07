@@ -149,7 +149,7 @@ async def _collect(root: Path) -> dict:
         family = f"/api/families/{FAMILY}"
 
         # A panel applied, applied again, edited to version 2 and applied by another search.
-        created = await ac.post("/api/panels/", json={"name": f"e2e-signed-record-{run}", "genes": ["GENE_PATH"]})
+        created = await ac.post("/api/panels", json={"name": f"e2e-signed-record-{run}", "genes": ["GENE_PATH"]})
         r["panel_created"] = capture(created)
         panel_id = created.json()["panel"]["_id"]
         out["panel_id"] = panel_id

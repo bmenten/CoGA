@@ -37,7 +37,7 @@ from ..services.reference_source_service import (
 router = APIRouter(prefix="/assemblies", tags=["assemblies"])
 
 
-@router.get("/", response_model=List[AssemblyOut])
+@router.get("", response_model=List[AssemblyOut])
 async def list_all_assemblies(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
@@ -116,7 +116,7 @@ async def list_recent_reference_activity(
     return await list_recent_reference_imports(session, limit=limit)
 
 
-@router.post("/", response_model=AssemblyOut, status_code=201)
+@router.post("", response_model=AssemblyOut, status_code=201)
 async def create_assembly(
     assembly_in: AssemblyCreate,
     session: AsyncSession = Depends(get_postgres_session),

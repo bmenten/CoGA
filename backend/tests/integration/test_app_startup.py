@@ -28,7 +28,7 @@ def test_app_boots_against_real_datastores_and_serves() -> None:
         assert live.json() == {"status": "ok"}
 
         # Routing + auth are wired against the running app.
-        assert client.get("/api/projects/").status_code == 401
+        assert client.get("/api/projects").status_code == 401
 
         # Both datastores came up and their schemas applied.
         ready = client.get("/api/health/ready")

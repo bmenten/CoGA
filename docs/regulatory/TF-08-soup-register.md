@@ -42,7 +42,7 @@ release, not maintained by hand. **Reconciled with the lockfile on 2026-12-06.**
 | SOUP item | Version (pin) | Function in CoGA | Risk | Anomaly monitoring |
 | --- | --- | --- | --- | --- |
 | FastAPI | 0.165.0 | HTTP API framework | H | CVE/changelog watch; pinned |
-| Starlette | 1.10.0 | ASGI core, pinned on its own: the collection-root path normaliser in `app/main.py` (`normalize_api_collection_root_paths`) rests on Starlette's routing, and where an update stops it from applying, `/api/*` redirects to the internal backend host | H | Pinned; a new release is verified against that normaliser before the pin moves |
+| Starlette | 1.10.0 | ASGI core, pinned on its own: the middleware chain in `app/main.py` and the routing of the collection roots (declared as `""`, answered without a trailing slash and `404` with one) build on it | H | Pinned; a new release is verified against the middleware chain and `test_api_route_prefix.py` before the pin moves |
 | uvicorn[standard] | 0.55.0 | ASGI server | M | Changelog |
 | SQLAlchemy | 2.1.9 | Postgres ORM / async sessions | H | Changelog/CVE |
 | asyncpg | 0.32.0 | Postgres driver | H | CVE |

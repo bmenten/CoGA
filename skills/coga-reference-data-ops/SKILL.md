@@ -28,9 +28,9 @@ On startup, CoGA automatically fills missing reference tables (leaving populated
 ## 3. Admin API Endpoints by Dataset
 
 ### Assemblies & Per-Assembly Uploads
-- **List assemblies & status:** `GET /api/assemblies/`, `GET /api/assemblies/reference-status`, `GET /api/assemblies/reference-import/recent`
+- **List assemblies & status:** `GET /api/assemblies`, `GET /api/assemblies/reference-status`, `GET /api/assemblies/reference-import/recent`
 - **Auto-import assembly from UCSC:** `POST /api/assemblies/reference-import` (also queues missing Clinical CNV KB and DGV loads for GRCh37/GRCh38).
-- **Create assembly:** `POST /api/assemblies/`
+- **Create assembly:** `POST /api/assemblies`
 - **Upload a specific dataset for an assembly:**
   ```http
   POST /api/assemblies/{assembly_id}/reference-upload/{dataset_type}?overwrite=false

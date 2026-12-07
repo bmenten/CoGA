@@ -24,7 +24,7 @@ def test_health_liveness_and_routing_without_datastores() -> None:
 
             # Routing, auth and middleware are wired: an unauthenticated data route
             # is rejected with 401 — not a 404 (missing) or 500 (broken wiring).
-            assert client.get("/api/projects/").status_code == 401
+            assert client.get("/api/projects").status_code == 401
     finally:
         app.state.skip_startup_tasks = False
 
@@ -156,8 +156,7 @@ def test_openapi_route_available_in_development_env() -> None:
 
 
 def test_docs_kwargs_disabled_in_production(monkeypatch) -> None:
-    # In production the same gating turns /docs, /redoc and /openapi.json off (the
-    # in-process app.openapi() the trailing-slash normaliser uses still works).
+    # In production the same gating turns /docs, /redoc and /openapi.json off.
     monkeypatch.setattr(settings, "app_env", "production")
     assert _docs_kwargs() == {"docs_url": None, "redoc_url": None, "openapi_url": None}
     monkeypatch.setattr(settings, "app_env", "development")

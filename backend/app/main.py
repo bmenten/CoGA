@@ -201,8 +201,7 @@ def _docs_kwargs() -> _DocsKwargs:
 
     Returns the FastAPI kwargs that turn off /docs, /redoc and /openapi.json in
     production (schema-disclosure hardening). The in-process ``app.openapi()`` method
-    still works regardless — only the public HTTP routes are gated — so the
-    trailing-slash normaliser below (which reads ``app.openapi()``) is unaffected.
+    still works regardless — only the public HTTP routes are gated.
     """
     if settings.is_development:
         return {}
@@ -213,6 +212,10 @@ app = FastAPI(
     title="CoGA",
     version=settings.app_version,
     lifespan=lifespan,
+    # A collection root is declared as "" and answers at `/api/things` only. The slash form
+    # answers 404 like any unknown path: a 307 would carry a Location built from the
+    # backend's own host behind a proxy.
+    redirect_slashes=False,
     **_docs_kwargs(),
 )
 configure_json_logging()
@@ -285,46 +288,6 @@ async def _answer_server_error(request: Request, exc: Exception) -> Response:
 
 
 app.add_exception_handler(Exception, _answer_server_error)
-
-# The trailing-slash normaliser needs the set of `/api/...` collection-root paths
-# (e.g. `/api/families/`). We read them from the OpenAPI schema rather than
-# `app.routes`: Starlette 1.x does not flatten included-router routes into
-# `app.routes` (it wraps them in an opaque `_IncludedRouter`), so iterating
-# `app.routes` only sees the top-level docs routes. The OpenAPI `paths` map is a
-# stable public interface that exposes the full route paths on every version.
-# Computed lazily on first request and cached, so schema generation does not run
-# at import time.
-_api_collection_alias_paths: frozenset[str] | None = None
-
-
-def _collection_alias_paths() -> frozenset[str]:
-    global _api_collection_alias_paths
-    if _api_collection_alias_paths is None:
-        try:
-            openapi_paths = app.openapi().get("paths", {})
-        except Exception:  # noqa: BLE001 - never let schema generation break request handling
-            return frozenset()
-        _api_collection_alias_paths = frozenset(
-            path[:-1]
-            for path in openapi_paths
-            if path.startswith("/api/") and path.endswith("/") and "{" not in path
-        )
-    return _api_collection_alias_paths
-
-
-@app.middleware("http")
-async def normalize_api_collection_root_paths(request, call_next):
-    """Accept collection roots with or without FastAPI's trailing slash."""
-
-    path = request.scope.get("path")
-    if path in _collection_alias_paths():
-        request.scope["path"] = f"{path}/"
-        raw_path = request.scope.get("raw_path")
-        if isinstance(raw_path, bytes) and not raw_path.endswith(b"/"):
-            request.scope["raw_path"] = raw_path + b"/"
-
-    return await call_next(request)
-
 
 # Registered second to last, so only TrustedProxyClientMiddleware (below) wraps it: stamp
 # the hardening headers onto every response the routes and the other middleware return.

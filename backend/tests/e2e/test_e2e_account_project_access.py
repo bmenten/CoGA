@@ -103,7 +103,7 @@ async def _exercise(run: str) -> dict[str, Any]:
             ac.headers["Authorization"] = f"Bearer {await _harness.login_admin_token(ac)}"
             for name in ("a", "b"):
                 created = await ac.post(
-                    "/api/projects/",
+                    "/api/projects",
                     json={"name": f"e2e-access-{run}-{name}", "species_id": species_id, "assembly_id": assembly_id},
                 )
                 assert created.status_code == 201, created.text
@@ -116,7 +116,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                 """The account as the account list and the project list show it."""
                 users = (await ac.get("/api/auth/users")).json()
                 (account,) = [user for user in users if user["id"] == member]
-                listed = {project["_id"]: project for project in (await ac.get("/api/projects/")).json()}
+                listed = {project["_id"]: project for project in (await ac.get("/api/projects")).json()}
                 return {
                     "account": (sorted(account["projects"]), sorted(account["reader_projects"])),
                     "projects": {

@@ -175,7 +175,7 @@ async def _collect(root: Path, family_id: str, panel: str) -> dict:
         artifact_id = (r["artifact_added"]["json"] or {}).get("id")
         # The analysis's diagnostic gene panel (REQ-NIPT-019), a panel of the run's own.
         r["panel_created"] = capture(
-            await ac.post("/api/panels/", json={"name": f"e2e NIPT diagnostic {panel}", "genes": ["GENE_DENOVO", "BRCA1"]})
+            await ac.post("/api/panels", json={"name": f"e2e NIPT diagnostic {panel}", "genes": ["GENE_DENOVO", "BRCA1"]})
         )
         panel_id = ((r["panel_created"]["json"] or {}).get("panel") or {}).get("_id")
         reader_id = None

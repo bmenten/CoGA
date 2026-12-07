@@ -96,7 +96,7 @@ async def _exercise(run: str, directory) -> dict[str, Any]:
             emergency = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
             created_project = await client.post(
-                "/api/projects/",
+                "/api/projects",
                 json={"name": f"ms-sign-in-{run}", "species_id": shared["species_id"], "assembly_id": shared["assembly_id"]},
                 headers=emergency,
             )
@@ -123,14 +123,14 @@ async def _exercise(run: str, directory) -> dict[str, Any]:
             colleague_id = first.json()["id"]
 
             out["families_before"] = [
-                f["family_id"] for f in (await client.get("/api/families/", headers=colleague)).json()
+                f["family_id"] for f in (await client.get("/api/families", headers=colleague)).json()
             ]
             added = await client.put(
                 f"/api/projects/{project_id}", json={"user_ids": [colleague_id]}, headers=emergency
             )
             out["added"] = (added.status_code, added.json().get("user_ids"))
             out["families_after"] = [
-                f["family_id"] for f in (await client.get("/api/families/", headers=colleague)).json()
+                f["family_id"] for f in (await client.get("/api/families", headers=colleague)).json()
             ]
 
             promoted = await client.patch(
@@ -217,7 +217,7 @@ async def _exercise(run: str, directory) -> dict[str, Any]:
                                    (request_meta->>'emergency_sign_in')::boolean AS emergency_sign_in
                             FROM audit_log_events
                             WHERE (path LIKE '/api/auth/%' OR path LIKE '/api/projects/%' OR path = '/api/ped/manual'
-                                   OR path = '/api/families/')
+                                   OR path IN ('/api/projects', '/api/families'))
                               AND created_at > now() - interval '1 hour'
                               AND (user_email IN (:admin_email, :colleague, :renamed) OR user_email IS NULL)
                             ORDER BY created_at, id
@@ -353,7 +353,7 @@ def test_the_audit_rows_record_the_account_made_its_role_and_the_emergency_sign_
     # Every request of the emergency sign-in is flagged, its sign-in included; no other is.
     flagged = {(row["method"], row["path"]) for row in audit if row["emergency_sign_in"]}
     assert ("POST", "/api/auth/login") in flagged
-    assert ("POST", "/api/projects/") in flagged and ("PATCH", f"/api/auth/users/{colleague_id}") in flagged
+    assert ("POST", "/api/projects") in flagged and ("PATCH", f"/api/auth/users/{colleague_id}") in flagged
     assert all(
         row["user_email"] != signed_in["emails"]["colleague"] for row in audit if row["emergency_sign_in"]
     )

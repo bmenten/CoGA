@@ -13,9 +13,8 @@
 # (technical file TF-08 SOUP register, TF-13 cybersecurity).
 
 fastapi==0.165.0
-# Starlette is pinned explicitly: it is the ASGI core under the collection-root redirect
-# normalisation in app/main.py, which must keep /api/* from 307-redirecting to the internal
-# backend host. Re-verify that before moving the pin.
+# Starlette is pinned explicitly: it is the ASGI core the app's middleware and routing build
+# on directly. Re-verify the middleware chain in app/main.py before moving the pin.
 starlette==1.10.0
 uvicorn[standard]==0.55.0
 sqlalchemy>=2.1.9

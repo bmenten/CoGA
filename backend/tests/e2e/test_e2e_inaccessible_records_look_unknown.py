@@ -198,7 +198,7 @@ async def _exercise(run: str) -> dict:
                 families,
                 lambda f: viewer.post(f"/api/families/{f}/members/{sample_id}/hpo", json={"hpo_id": "HP:0001250"}),
             )
-            listed = await viewer.get("/api/families/")
+            listed = await viewer.get("/api/families")
             out["listed"] = (listed.status_code, [family["family_id"] for family in listed.json()])
 
             project_ids = {"theirs": projects["theirs"], "unknown": str(uuid4())}

@@ -45,7 +45,7 @@ from ..services.panelapp_service import (
 router = APIRouter(prefix="/panels", tags=["panels"])
 
 
-@router.get("/", response_model=List[GenePanelOut])
+@router.get("", response_model=List[GenePanelOut])
 async def list_panels(
     session: AsyncSession = Depends(get_postgres_session),
     current_user: CurrentUser = Depends(get_current_user),
@@ -134,7 +134,7 @@ async def get_panel(
     return await get_panel_or_404(session, panel_id)
 
 
-@router.post("/", response_model=GenePanelCreateResponse, status_code=201)
+@router.post("", response_model=GenePanelCreateResponse, status_code=201)
 async def create_panel(
     panel: GenePanelCreate,
     session: AsyncSession = Depends(get_postgres_session),

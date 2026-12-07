@@ -183,7 +183,7 @@ async def _exercise(family_id: str) -> dict[str, Any]:
             out["setup"] = await upload_family(ac, project_id, family_id, ped, _vcf(samples))
             await _seed_genes(assembly_id)
             for name, genes in _PANEL_GENES.items():
-                created = await ac.post("/api/panels/", json={"name": f"e2e-tavpnl-{run}-{len(genes)}", "genes": genes})
+                created = await ac.post("/api/panels", json={"name": f"e2e-tavpnl-{run}-{len(genes)}", "genes": genes})
                 out["panels"][name] = (created.status_code, created.text[:500])
                 if created.status_code == 201:
                     panels[name] = created.json()["panel"]["_id"]
