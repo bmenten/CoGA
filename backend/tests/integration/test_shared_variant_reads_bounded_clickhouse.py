@@ -34,19 +34,18 @@ Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job set
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Sequence
-from typing import Any, TypeVar
+from collections.abc import Sequence
+from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 
 from backend.tests.integration._datastores import run_closing_stores
+from backend.tests.integration._query_log import measured, queries_reading, read_rows
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
 
 pytestmark = pytest.mark.integration
-
-_T = TypeVar("_T")
 
 # ClickHouse's index_granularity, with which the tables are created: rows per granule.
 _GRANULE = 8192
@@ -288,45 +287,6 @@ async def _fill_with_other_families(assembly_name: str, round_: int) -> None:
         await execute_clickhouse(f"OPTIMIZE TABLE {table} FINAL")
 
 
-async def _measured(label: str, read: Awaitable[_T]) -> _T:
-    """``read``'s result, its queries tagged with ``label`` (``log_comment``)."""
-    from backend.app.core.clickhouse import get_clickhouse_client
-
-    client = await get_clickhouse_client()
-    client.set_client_setting("log_comment", label)
-    try:
-        return await read
-    finally:
-        client.set_client_setting("log_comment", "")
-
-
-async def _read_rows(label: str) -> int:
-    """The rows the queries tagged ``label`` read."""
-    from backend.app.core.clickhouse import execute_clickhouse
-
-    await execute_clickhouse("SYSTEM FLUSH LOGS")
-    rows = await execute_clickhouse(
-        "SELECT count(), sum(read_rows) FROM system.query_log"
-        " WHERE type = 'QueryFinish' AND log_comment = %(label)s",
-        {"label": label},
-    )
-    assert rows and int(rows[0][0]) > 0, f"no query logged for {label}"
-    return int(rows[0][1])
-
-
-async def _queries_reading(label: str, table: str) -> int:
-    """How many of the queries tagged ``label`` read ``table``."""
-    from backend.app.core.clickhouse import execute_clickhouse
-
-    await execute_clickhouse("SYSTEM FLUSH LOGS")
-    rows = await execute_clickhouse(
-        "SELECT count() FROM system.query_log"
-        " WHERE type = 'QueryFinish' AND log_comment = %(label)s AND has(tables, %(table)s)",
-        {"label": label, "table": table},
-    )
-    return int(rows[0][0])
-
-
 async def _row_count(table: str) -> int:
     from backend.app.core.clickhouse import execute_clickhouse
 
@@ -481,20 +441,20 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             (_IMPUTED_ONLY, "BNDONLYIMPUTED"),
         ):
             read = label(f"record-{variant_id}")
-            record = await _measured(
+            record = await measured(
                 read,
                 get_small_variant_family_record(
                     assembly_name=assembly_name, family_guid=trio_uuid, variant_id=variant_id
                 ),
             )
-            reference = await _measured(
+            reference = await measured(
                 f"{read}-whole", _reference_record(assembly_name, trio_uuid, variant_id)
             )
             assert record is not None and record == reference, (variant_id, record, reference)
             assert [annotation["gene_symbol"] for annotation in record.annotations] == [gene]
             assert record.sample_calls == {sample: "0/1" for sample in _TRIO}
-            assert await _read_rows(read) <= bound, (read, await _read_rows(read))
-            assert await _read_rows(f"{read}-whole") >= await _row_count(small_details)
+            assert await read_rows(read) <= bound, (read, await read_rows(read))
+            assert await read_rows(f"{read}-whole") >= await _row_count(small_details)
         absent = await get_small_variant_family_record(
             assembly_name=assembly_name, family_guid=trio_uuid, variant_id=_OTHER_FAMILYS_VARIANT
         )
@@ -503,21 +463,21 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         # The family's SV page, the page within a region (its details read for the page's
         # scope without the region), and an SV's classification evidence.
         in_region = [Region(chr="7", start=2_100_000, end=2_100_200)]
-        page = await _measured(label("sv-page"), _fetch_structural_variant_rows(context, sv_page))
-        region_page = await _measured(
+        page = await measured(label("sv-page"), _fetch_structural_variant_rows(context, sv_page))
+        region_page = await measured(
             label("sv-region-page"), _fetch_structural_variant_rows(context, sv_page, include_regions=in_region)
         )
-        evidence = await _measured(label("sv-evidence"), fetch_structural_variant_records(context, _SV_TWO_CALLERS))
+        evidence = await measured(label("sv-evidence"), fetch_structural_variant_records(context, _SV_TWO_CALLERS))
         with (
             patch.object(clickhouse_family_variants, "_structural_row_details", _whole_sv_details),
             patch.object(structural_variant_evidence, "_structural_row_details", _whole_sv_details),
         ):
-            page_reference = await _measured(label("sv-page-whole"), _fetch_structural_variant_rows(context, sv_page))
-            region_page_reference = await _measured(
+            page_reference = await measured(label("sv-page-whole"), _fetch_structural_variant_rows(context, sv_page))
+            region_page_reference = await measured(
                 label("sv-region-page-whole"),
                 _fetch_structural_variant_rows(context, sv_page, include_regions=in_region),
             )
-            evidence_reference = await _measured(
+            evidence_reference = await measured(
                 label("sv-evidence-whole"), fetch_structural_variant_records(context, _SV_TWO_CALLERS)
             )
         assert page == page_reference
@@ -533,26 +493,26 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         assert sorted(record.source for record in evidence) == ["sniffles", "spectre"]
         assert all(record.annotations for record in evidence)
         for read in ("sv-page", "sv-region-page", "sv-evidence"):
-            assert await _read_rows(label(read)) <= bound, (read, await _read_rows(label(read)))
-            assert await _read_rows(label(f"{read}-whole")) >= await _row_count(sv_details)
+            assert await read_rows(label(read)) <= bound, (read, await read_rows(label(read)))
+            assert await read_rows(label(f"{read}-whole")) >= await _row_count(sv_details)
 
         # The family with many SVs: its page, an SV's evidence and the write path's read of
         # its stored rows read the family's own details, not every family's.
-        many_page = await _measured(label("many-page"), _fetch_structural_variant_rows(many_context, sv_page))
-        many_evidence = await _measured(
+        many_page = await measured(label("many-page"), _fetch_structural_variant_rows(many_context, sv_page))
+        many_evidence = await measured(
             label("many-evidence"), fetch_structural_variant_records(many_context, many_evidence_id)
         )
-        many_stored = await _measured(
+        many_stored = await measured(
             label("many-stored"), fetch_family_structural_variant_rows(assembly_name, many_uuid)
         )
         with (
             patch.object(clickhouse_family_variants, "_structural_row_details", _whole_sv_details),
             patch.object(structural_variant_evidence, "_structural_row_details", _whole_sv_details),
         ):
-            many_page_reference = await _measured(
+            many_page_reference = await measured(
                 label("many-page-whole"), _fetch_structural_variant_rows(many_context, sv_page)
             )
-            many_evidence_reference = await _measured(
+            many_evidence_reference = await measured(
                 label("many-evidence-whole"), fetch_structural_variant_records(many_context, many_evidence_id)
             )
         assert many_page == many_page_reference
@@ -572,26 +532,26 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         # The bound is less than the details table holds: a read of the whole table exceeds it.
         assert many_bound < await _row_count(sv_details)
         for read in ("many-page", "many-evidence", "many-stored"):
-            assert await _read_rows(label(read)) <= many_bound, (read, await _read_rows(label(read)))
+            assert await read_rows(label(read)) <= many_bound, (read, await read_rows(label(read)))
         for read in ("many-page", "many-evidence"):
-            assert await _read_rows(label(f"{read}-whole")) >= await _row_count(sv_details)
+            assert await read_rows(label(f"{read}-whole")) >= await _row_count(sv_details)
 
         # The NIPT protections read every annotation of the variant on the assembly for its
         # population frequency: another family's annotation protects a variant the plasmas' own
         # rows do not. Its annotation calling a variant pathogenic protects nothing: ClinVar is
         # CoGA's release's (none here).
-        flags = await _measured(
+        flags = await measured(
             label("protection"),
             fetch_artifact_protection_flags(assembly_name, protection_ids, clinvar_coga=NO_CLINVAR_COGA),
         )
-        assert flags == await _measured(
+        assert flags == await measured(
             label("protection-whole"), _reference_protection_flags(assembly_name, protection_ids)
         )
         assert flags == {_COMMON_ELSEWHERE: "common"}
-        assert await _read_rows(label("protection")) <= bound
-        assert await _read_rows(label("protection-whole")) >= await _row_count(annotation_index)
+        assert await read_rows(label("protection")) <= bound
+        assert await read_rows(label("protection-whole")) >= await _row_count(annotation_index)
 
-        recurrent = await _measured(
+        recurrent = await measured(
             label("recurrent"),
             fetch_recurrent_artifact_candidates(
                 assembly_name,
@@ -601,10 +561,10 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
                 min_unexplained_samples=2,
             ),
         )
-        assert recurrent == await _measured(label("recurrent-whole"), _reference_recurrent(assembly_name, rules))
+        assert recurrent == await measured(label("recurrent-whole"), _reference_recurrent(assembly_name, rules))
         assert recurrent == [(_RECURRENT, 3), (_RECURRENT_PATHOGENIC_ELSEWHERE, 3)]
         # The auto-seed reads every plasma's calls in ``entries`` and no shared annotation table.
-        assert await _queries_reading(label("recurrent"), annotation_index) == 0
+        assert await queries_reading(label("recurrent"), annotation_index) == 0
 
     async def _run() -> None:
         await ensure_clickhouse_variant_tables(assembly_name)

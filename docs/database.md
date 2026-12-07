@@ -1183,7 +1183,7 @@ names start with the assembly, for example `GRCh38/SNV_INDEL/entries`.
 | `SNV_INDEL/variants/annotations` | per variant and transcript: gene, consequence, HGVS, population frequencies, scores. The Variant Explorer tests its per-transcript filters here, all on one row (one transcript), and each row against its own annotation (its key and annotation set, under any version), here and in the two indexes below. The family search tests the same filters, with the same text, on each `entries` row's own transcripts (`transcripts`, below); it reads this table only for a transcript or HGVS text, which those do not hold, and then only the rows of variants the family carries |
 | `SNV_INDEL/variants/annotation_index` | per variant and annotation set: its genes and the fields the filters use, pooled over its transcripts, for what holds for the variant as a whole (the rsID filter reads it). The Variant Explorer shows a row's annotation from it, and reads each variant's position here to apply a gene panel's regions to every family at once. The NIPT artifact list's protections pool every annotation of a variant on the assembly here, read by the sort key at the variant's chromosome and position (`clickhouse_variant_ids.small_variant_loci`) |
 | `SNV_INDEL/variants/gene_index` | per gene term (symbol or gene id) and variant, for gene searches and the gene panel filter of the family page and the Variant Explorer |
-| `SNV_INDEL/entries` | the calls: per family and variant, each sample's genotype and call fields (`calls.*`), and `transcripts`: the values of the row's own annotation (its annotation set) that the per-transcript filters test, as its `variants/annotations` rows hold them under the same names and types, each distinct tuple once, without the transcript and HGVS text (`ENTRY_TRANSCRIPT_FIELDS`). The writer builds them from the annotations it writes those rows from; a rewrite keeps them with the row's annotation set. `allele_keys` holds the allele key of each of the row's ALTs, its minimal form hashed with the assembly (`clickhouse_variant_ids.record_allele_keys`; a multi-allelic row one per ALT, an ALT that names no allele none): it joins the row to a ClinVar release (`SNV_INDEL/clinvar`), the one ClinVar a small variant has: the *ClinVar status* filter, the excluded statuses, the P/LP override and the salient variants read it there, and an import reads it for its concordance ([data-import.md](data-import.md#clinvar)). The family search tests its per-transcript filters and the salient variants' impact there (`arrayExists`), so it reads the family's own rows alone, whatever the cohort's size. The variant summary's small-variant statistics read each row's most severe consequence from its transcripts' `effects`, whose terms together are its annotation set's `annotation_index.effects`, so they too read the family's rows alone. The family page also reads a family's own rows here: by position, to apply a gene panel's regions (a join on 64-kb windows); and by key, so that a panel's genes, the rsID filter and a transcript or HGVS text gather the family's own variants into their set, not every family's (`_small_family_key_condition`) |
+| `SNV_INDEL/entries` | the calls: per family and variant, each sample's genotype and call fields (`calls.*`), and `transcripts`: the values of the row's own annotation (its annotation set) that the per-transcript filters test, as its `variants/annotations` rows hold them under the same names and types, each distinct tuple once, without the transcript and HGVS text (`ENTRY_TRANSCRIPT_FIELDS`). The writer builds them from the annotations it writes those rows from; a rewrite keeps them with the row's annotation set. `allele_keys` holds the allele key of each of the row's ALTs, its minimal form hashed with the assembly (`clickhouse_variant_ids.record_allele_keys`; a multi-allelic row one per ALT, an ALT that names no allele none): it joins the row to a ClinVar release (`SNV_INDEL/clinvar`), the one ClinVar a small variant has: the *ClinVar status* filter, the excluded statuses, the P/LP override and the salient variants read it there, and an import reads it for its concordance ([data-import.md](data-import.md#clinvar)). The family search tests its per-transcript filters and the salient variants' impact there (`arrayExists`), so it reads the family's own rows alone, whatever the cohort's size. The variant summary's small-variant statistics read each row's most severe consequence from its transcripts' `effects`, whose terms together are its annotation set's `annotation_index.effects`, so they too read the family's rows alone. The family page also reads a family's own rows here: by position, to apply a gene panel's regions (a join on 64-kb windows); and by key, so that a panel's genes, the rsID filter and a transcript or HGVS text gather the family's own variants into their set, not every family's (`_small_family_key_condition`). The callset recurrence filter reads every family's rows of an allele, by position and allele, from the table's projection (below, "The callset recurrence projection") |
 | `SNV_INDEL/family_variant_summary`, `SNV_INDEL/family_sample_variant_summary` | variant counts per family and per sample |
 | `SNV_INDEL/family_data_version` | one token per change to a family's small variants (below) |
 | `SNV_INDEL/carriers` | the Variant Explorer's carrier summary: per variant, the carriers each family adds, kept as the families' rows are written (below, "The variant carrier summary"). Each row also holds the variant's `allele_keys`, as its `entries` rows do, which the Explorer's ClinVar filters and P/LP override read |
@@ -1898,6 +1898,36 @@ projects, or to none (its rows then go to `unassigned`), or deleted first, which
 deletes its rows. `delete_project_record` locks the project's row before it counts the
 families: a link being written holds a share lock on that row (its foreign-key check), so it
 commits before the count, and one written after waits and then finds no project.
+
+### The callset recurrence projection
+
+`SNV_INDEL/entries` carries a projection, `callset_recurrence`
+([clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py),
+`_SMALL_VARIANT_RECURRENCE_PROJECTION`): in every part, a second copy of the six columns the
+family search's callset recurrence filter reads (`source`, `xpos`, `key`, `family_guid`, `sign`,
+`calls.gt`), sorted by position, allele and callset (`xpos, key, source`). ClickHouse writes it
+with each insert and builds it again from the part's rows at each merge and mutation.
+
+The filter (`max_callset_families`, `_small_callset_recurrence_clause`) reads the other families'
+rows at the positions and alleles the search's other filters keep. In the table, sorted by
+project and family, that costs a granule of every family for each allele; in the projection,
+where every family's rows of an allele lie together, a granule of every part. ClickHouse reads
+the projection when it reads fewer granules (marks) there than in the table, so a search that
+keeps few alleles reads in proportion to them and to the parts, not to the families; a broad
+one (rare over the whole genome) keeps an allele in nearly every granule and reads the table as
+before. The source comes last in its sort key: a pregnancy's callset is read from its source
+(`nipt_p1a2b3c4d` is `nipt`), so sorted by the source first, an allele's rows would lie apart per
+pregnancy. The projection takes 6 to 9 % of the table's disk; the costs and the reads are in
+[clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md#callset-recurrence-filter).
+
+- A `CollapsingMergeTree` takes a projection only with `deduplicate_merge_projection_mode` set.
+  The table sets `rebuild`: a merge builds the merged part's projection again from its rows.
+  CoGA stores no `sign = -1` row ("Deletes are synchronous"), so a merge drops none and the
+  projection holds the table's rows.
+- A family's delete rebuilds the projection of every part it rewrites.
+- The import's backup tables are made `AS` the table, so they carry the projection and build it
+  as the family's rows are copied in.
+- A read with `FINAL` (the carrier summary's) reads the table, not the projection.
 
 ## Identifier Rules
 

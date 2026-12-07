@@ -76,6 +76,17 @@ _STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY: tuple[str, ...] = ("family_guid", "vari
 # SVs would lie across the whole table, and a family's page would read about a granule per SV.
 # Every reader filters ``family_guid``, so the index narrows it to the family's own rows.
 _STRUCTURAL_VARIANT_DETAILS_SORT_KEY: tuple[str, ...] = ("family_guid", "key")
+# The projection of the small-variant ``entries`` the family search's callset recurrence filter
+# reads (``_small_callset_recurrence_clause``): every family's rows of an allele side by side, by
+# position and allele, with the columns the filter reads. The table's sort key puts each
+# family's rows apart, so without it the filter reads a granule of every family for each
+# position a search keeps; with it, the granules of each part that hold the searched alleles
+# (ClickHouse picks it only when it reads fewer of them than the table). A pregnancy's
+# callset is read from its source (``nipt_p1a2b3c4d`` is ``nipt``), so the source comes last:
+# first, it would part an allele's rows by pregnancy. A CollapsingMergeTree takes a projection
+# only with ``deduplicate_merge_projection_mode`` set: ``rebuild`` builds the projection of a
+# merged part again from its rows.
+_SMALL_VARIANT_RECURRENCE_PROJECTION = "callset_recurrence"
 
 
 async def _execute(query: str, params: dict[str, Any] | None = None, data: Sequence[tuple[Any, ...]] | None = None) -> Any:
@@ -295,11 +306,17 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
             INDEX idx_entry_source source TYPE set(64) GRANULARITY 4,
             INDEX idx_entry_rsid ifNull(rsid, '') TYPE bloom_filter(0.01) GRANULARITY 4,
             INDEX idx_entry_gene_symbols gene_symbols TYPE bloom_filter(0.01) GRANULARITY 4,
-            INDEX idx_entry_sample_ids `calls.sampleId` TYPE bloom_filter(0.01) GRANULARITY 4
+            INDEX idx_entry_sample_ids `calls.sampleId` TYPE bloom_filter(0.01) GRANULARITY 4,
+            PROJECTION {_SMALL_VARIANT_RECURRENCE_PROJECTION}
+            (
+                SELECT source, xpos, key, family_guid, sign, `calls.gt`
+                ORDER BY (xpos, key, source)
+            )
         )
         ENGINE = CollapsingMergeTree(sign)
         PARTITION BY project_guid
         ORDER BY ({', '.join(_SMALL_VARIANT_ENTRY_SORT_KEY)})
+        SETTINGS deduplicate_merge_projection_mode = 'rebuild'
         """,
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SNV_INDEL/family_variant_summary`

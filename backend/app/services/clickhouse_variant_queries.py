@@ -3972,9 +3972,10 @@ def _small_callset_recurrence_clause(
     nothing, its other pregnancies included.
 
     The other families' rows are read only at the positions and alleles of the family's rows
-    that ``family_rows`` (the search's other conditions, alias ``e``) keeps: the position
-    follows the project and the family in the entries sort key, so ClickHouse reads only the
-    granules of each family that hold one."""
+    that ``family_rows`` (the search's other conditions, alias ``e``) keeps, from the entries
+    projection sorted by position and allele (``_SMALL_VARIANT_RECURRENCE_PROJECTION``): every
+    family's rows of an allele lie together there, so ClickHouse reads the granules of each part
+    that hold the searched alleles, not a granule of every family for each."""
     if filters.max_callset_families is None or not context.assembly_name:
         return None
     entries_table = _small_table_name(context.assembly_name, "entries")
