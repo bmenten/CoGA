@@ -14,6 +14,7 @@ from backend.app.services.clickhouse_variant_ids import build_small_variant_id
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services import clickhouse_variant_storage, haplotype_block_builder, variant_upload_service
 from backend.tests._event_loop_probe import LoopProbe
+from backend.app.services import annotation_table_parser
 from backend.app.services.annotation_table_parser import _vep_location_allele_key
 from backend.app.services.vcf_fields import field_int
 from backend.app.services.haplotype_block_builder import (
@@ -938,6 +939,43 @@ def test_parse_vep_tsv_annotation_upload_indexes_by_variant_id_and_locus_allele(
         # A non-matching variant_id falls back to the (chrom, start, allele) index.
         by_locus = lookup.get("no-such-variant", "1", 101, "A", "G")
         assert by_locus is not None and by_locus[0]["effect"] == "missense_variant"
+    finally:
+        lookup.close()
+
+
+@pytest.mark.parametrize("batch_rows", [1, 2, 50_000])
+def test_vep_tsv_lookup_returns_every_transcript_row_of_a_key_in_file_order(
+    monkeypatch: pytest.MonkeyPatch, batch_rows: int
+) -> None:
+    monkeypatch.setattr(annotation_table_parser, "_LOAD_BATCH_ROWS", batch_rows)
+    header = "#Uploaded_variation\tLocation\tAllele\tGene\tFeature\tFeature_type\tConsequence\tIMPACT\tSYMBOL\n"
+    rows = [
+        ("chr1_101_A/G", "chr1:101", "G", "ENST1", "GENE1"),
+        ("chr1_500_T/C", "chr1:500", "C", "ENST9", "GENE9"),
+        ("chr1_101_A/G", "chr1:101", "G", "ENST2", "GENE2"),
+        ("chr1_10085_C/CT", "chr1:10084-10085", "T", "ENST3", "GENE3"),
+        ("chr1_101_A/G", "chr1:101", "G", "ENST4", "GENE4"),
+        ("chr1_10085_C/CT", "chr1:10084-10085", "T", "ENST5", "GENE5"),
+    ]
+    text = header + "".join(
+        f"{uploaded}\t{location}\t{allele}\tENSG\t{feature}\tTranscript\tmissense_variant\tMODERATE\t{symbol}\n"
+        for uploaded, location, allele, feature, symbol in rows
+    )
+    lookup = _parse_vep_tsv_annotation_upload(_vep_upload(text))
+    try:
+        assert lookup.row_count == 6
+        assert lookup.conn is not None
+        # Each annotation is stored once, however many keys reach it.
+        assert lookup.conn.execute("SELECT COUNT(*) FROM annotations").fetchone() == (6,)
+        # By variant_id: all rows of the key, in the order the file lists them.
+        by_id = lookup.get(build_small_variant_id("1", 101, "A", "G"), "1", 101, "A", "G")
+        assert by_id is not None and [entry["gene"] for entry in by_id] == ["GENE1", "GENE2", "GENE4"]
+        # By locus + allele: the id misses, the indel's trimmed form is reconstructed.
+        by_locus = lookup.get("no-such-id", "1", 10084, "C", "CT")
+        assert by_locus is not None and [entry["gene"] for entry in by_locus] == ["GENE3", "GENE5"]
+        by_locus_snv = lookup.get("no-such-id", "1", 101, "A", "G")
+        assert by_locus_snv is not None and [entry["gene"] for entry in by_locus_snv] == ["GENE1", "GENE2", "GENE4"]
+        assert lookup.get("no-such-id", "1", 777, "A", "G") is None
     finally:
         lookup.close()
 

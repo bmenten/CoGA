@@ -2214,7 +2214,7 @@ async def _record_mtdna_sample_metadata(
     if annotations is None or annotations.conn is None:
         return
     counts: dict[str, int] = {}
-    for (payload,) in annotations.conn.execute("SELECT annotation_json FROM annotations"):
+    for (payload,) in annotations.conn.execute("SELECT json FROM annotations"):
         try:
             entry = json.loads(payload)
         except json.JSONDecodeError:
