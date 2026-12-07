@@ -1367,49 +1367,6 @@ async def list_family_hpo_annotations(
     return [dict(row) for row in result.mappings().all()]
 
 
-async def mark_family_hpo_annotations_stale(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    sample_id: str | None,
-    reason: str,
-) -> None:
-    # `derived_data_status` is built whole rather than with a nested jsonb_set: that returns
-    # its input unchanged when the parent key is missing, as it is until the first marker.
-    await session.execute(
-        text(
-            """
-            UPDATE families
-            SET metadata = jsonb_set(
-                COALESCE(metadata, '{}'::jsonb),
-                '{derived_data_status}',
-                CASE
-                    WHEN jsonb_typeof(metadata -> 'derived_data_status') = 'object'
-                        THEN metadata -> 'derived_data_status'
-                    ELSE '{}'::jsonb
-                END
-                || jsonb_build_object(
-                    'hpo_annotations', jsonb_build_object(
-                        'state', 'stale',
-                        'reason', CAST(:reason AS text),
-                        'sample_id', CAST(:sample_id AS text),
-                        'updated_at', timezone('utc', now())
-                    ),
-                    'updated_at', timezone('utc', now())
-                ),
-                TRUE
-            )
-            WHERE id = CAST(:family_uuid AS uuid)
-            """
-        ),
-        {
-            "family_uuid": family_uuid,
-            "sample_id": sample_id,
-            "reason": reason,
-        },
-    )
-
-
 async def search_hpo_terms(
     session: AsyncSession,
     *,
@@ -2323,12 +2280,6 @@ async def create_individual_hpo_annotation(
         },
     )
     annotation_id = str(result.scalar_one())
-    await mark_family_hpo_annotations_stale(
-        session,
-        family_uuid=family_uuid,
-        sample_id=sample_id,
-        reason="hpo_annotation_created",
-    )
     annotation = await _annotation_by_id(session, family_uuid=family_uuid, annotation_id=annotation_id)
     assert annotation is not None
     await _record_phenotype_change(
@@ -2411,12 +2362,6 @@ async def update_individual_hpo_annotation(
                 detail="An annotation with this HPO term and status already exists for this sample",
             ) from exc
         raise
-    await mark_family_hpo_annotations_stale(
-        session,
-        family_uuid=family_uuid,
-        sample_id=str(existing["sample_id"]),
-        reason="hpo_annotation_updated",
-    )
     updated = await _annotation_by_id(session, family_uuid=family_uuid, annotation_id=annotation_id)
     assert updated is not None
     await _record_phenotype_change(
@@ -2459,12 +2404,6 @@ async def delete_individual_hpo_annotation(
     )
     if rows_matched(result) == 0:
         raise HTTPException(status_code=404, detail=_ANNOTATION_NOT_FOUND)
-    await mark_family_hpo_annotations_stale(
-        session,
-        family_uuid=family_uuid,
-        sample_id=None,
-        reason="hpo_annotation_deleted",
-    )
     await _record_phenotype_change(
         session,
         family_uuid=family_uuid,
