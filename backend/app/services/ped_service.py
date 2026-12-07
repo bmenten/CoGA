@@ -19,6 +19,7 @@ from .family_structure_audit import (
     record_family_deleted,
     record_structure_version,
 )
+from .family_project_variants import family_clickhouse_assemblies
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .family_analysis_types import (
     FAMILY_ANALYSES_KEY,
@@ -451,15 +452,8 @@ async def _existing_family_rows(
     result = await session.execute(
         text(
             """
-            SELECT
-                f.id::text AS family_uuid,
-                f.family_id,
-                fp.project_id::text AS project_id,
-                a.assembly_name
+            SELECT f.id::text AS family_uuid, f.family_id
             FROM families f
-            LEFT JOIN family_projects fp ON fp.family_id = f.id
-            LEFT JOIN projects p ON p.id = fp.project_id
-            LEFT JOIN assemblies a ON a.id = p.assembly_id
             WHERE f.family_id = ANY(CAST(:family_ids AS text[]))
             """
         ),
@@ -516,14 +510,7 @@ async def _replace_existing_families(
             detail=f"Family id already exists: {', '.join(map(visible, existing_family_ids))}",
         )
     _ensure_user_can_replace_existing_families(user)
-    assembly_rows_by_family: dict[str, set[str]] = {}
-    family_uuid_by_id: dict[str, str] = {}
-    for row in existing_rows:
-        family_id = str(row["family_id"])
-        family_uuid_by_id[family_id] = str(row["family_uuid"])
-        assembly_name = row.get("assembly_name")
-        if assembly_name:
-            assembly_rows_by_family.setdefault(family_id, set()).add(str(assembly_name))
+    family_uuid_by_id = {str(row["family_id"]): str(row["family_uuid"]) for row in existing_rows}
     # Each family's variant writes wait for this replacement to commit, and it for theirs.
     # Taken family by family in one order, so two replacements never wait for each other.
     for family_uuid in sorted(family_uuid_by_id.values()):
@@ -554,9 +541,10 @@ async def _replace_existing_families(
     replaced: list[tuple[str, str]] = []
     replaced_by = PhenotypeImport(user=user, via=via, source=source)
     for family_id, family_uuid in family_uuid_by_id.items():
+        # Under the family's variant-write locks, before its track records go with its row.
         replaced.extend(
             (assembly_name, family_uuid)
-            for assembly_name in sorted(assembly_rows_by_family.get(family_id, set()))
+            for assembly_name in await family_clickhouse_assemblies(session, family_uuid)
         )
         # The phenotypes the replaced family goes with, then its deletion, its last clinical
         # audit event, in this transaction, before its row goes; the new family's pedigree

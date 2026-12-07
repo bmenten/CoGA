@@ -28,10 +28,10 @@ from .clickhouse_variant_storage import (
     count_family_small_variants_by_sample,
     count_family_structural_variants_by_sample,
 )
+from .family_project_variants import family_clickhouse_assemblies
 from .family_structure_audit import lock_family_pedigree
 from .family_structure_service import (
     _clean_sample_id,
-    _family_assembly_groups,
     _sample_key,
     update_family_structure_for_admin,
 )
@@ -261,7 +261,7 @@ async def _sample_clickhouse_counts(
     sample_id: str,
 ) -> dict[str, int]:
     counts = {"small_variants": 0, "structural_variants": 0}
-    for assembly_name, project_ids in (await _family_assembly_groups(session, family_uuid=family_uuid)).items():
+    for assembly_name, project_ids in (await family_clickhouse_assemblies(session, family_uuid)).items():
         small_counts = await count_family_small_variants_by_sample(
             assembly_name,
             family_uuid,

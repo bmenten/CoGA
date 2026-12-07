@@ -56,6 +56,7 @@ from .clickhouse_variant_storage import (
 from .clickhouse_variant_records import StoredStructuralVariantRow
 from .access_control import CurrentUser
 from .family_metadata_context import FamilyMetadataContext
+from .family_project_variants import family_clickhouse_assemblies
 from .family_package_registration import (
     INTERVAL_TRACK_DATA,
     SMALL_VARIANT_DATA,
@@ -244,29 +245,6 @@ async def _sample_rows_by_family(
     return grouped
 
 
-async def _assembly_project_rows(
-    session: AsyncSession,
-    family_uuid: str,
-) -> list[dict[str, Any]]:
-    result = await session.execute(
-        text(
-            """
-            SELECT DISTINCT
-                p.id::text AS project_id,
-                a.id::text AS assembly_id,
-                a.assembly_name
-            FROM family_projects fp
-            JOIN projects p ON p.id = fp.project_id
-            JOIN assemblies a ON a.id = p.assembly_id
-            WHERE fp.family_id = CAST(:family_uuid AS uuid)
-            ORDER BY a.assembly_name, project_id
-            """
-        ),
-        {"family_uuid": family_uuid},
-    )
-    return [dict(row) for row in result.mappings().all()]
-
-
 async def _family_assembly_contexts(
     session: AsyncSession,
     *,
@@ -274,7 +252,9 @@ async def _family_assembly_contexts(
     family_id: str,
     sample_rows: list[dict[str, Any]],
 ) -> list[FamilyMetadataContext]:
-    project_rows = await _assembly_project_rows(session, family_uuid)
+    """One context per assembly holding the family's ClickHouse data
+    (``family_clickhouse_assemblies``), for the counts and deletes here, which read the
+    assembly by name. A delete reads them under the family's variant-write locks."""
     sample_uuid_to_name = {row["sample_uuid"]: row["sample_id"] for row in sample_rows}
     sample_name_to_uuid = {row["sample_id"]: row["sample_uuid"] for row in sample_rows}
     affected_sample_names = [
@@ -282,24 +262,6 @@ async def _family_assembly_contexts(
         for row in sample_rows
         if str(row.get("clinical_status") or "").lower() == "affected"
     ]
-    if not project_rows:
-        return [
-            FamilyMetadataContext(
-                family_uuid=family_uuid,
-                family_id=family_id,
-                project_ids=[],
-                sample_rows=sample_rows,
-                relationship_rows=[],
-                sample_uuid_to_name=sample_uuid_to_name,
-                sample_name_to_uuid=sample_name_to_uuid,
-                affected_sample_names=affected_sample_names,
-                assembly_id=None,
-                assembly_name=None,
-            )
-        ]
-    grouped: dict[tuple[str, str], list[str]] = {}
-    for row in project_rows:
-        grouped.setdefault((row["assembly_id"], row["assembly_name"]), []).append(row["project_id"])
     return [
         FamilyMetadataContext(
             family_uuid=family_uuid,
@@ -310,10 +272,10 @@ async def _family_assembly_contexts(
             sample_uuid_to_name=sample_uuid_to_name,
             sample_name_to_uuid=sample_name_to_uuid,
             affected_sample_names=affected_sample_names,
-            assembly_id=assembly_id,
+            assembly_id=None,
             assembly_name=assembly_name,
         )
-        for (assembly_id, assembly_name), project_ids in grouped.items()
+        for assembly_name, project_ids in (await family_clickhouse_assemblies(session, family_uuid)).items()
     ]
 
 
@@ -924,6 +886,9 @@ async def delete_sample_data_by_type(
         await session.commit()
         return {"deleted": len(result.fetchall())}
     if data_type == "structural_variants":
+        # Held from the read of the family's rows until the commit below, so no other
+        # write of the family's SVs runs between the read and the rewrite.
+        await lock_family_variant_writes(session, sample_row["family_uuid"], [STRUCTURAL_VARIANTS])
         sample_rows = (await _sample_rows_by_family(session, [sample_row["family_uuid"]]))[sample_row["family_uuid"]]
         contexts = await _family_assembly_contexts(
             session,
@@ -931,9 +896,6 @@ async def delete_sample_data_by_type(
             family_id=sample_row["family_id"],
             sample_rows=sample_rows,
         )
-        # Held from the read of the family's rows until the commit below, so no other
-        # write of the family's SVs runs between the read and the rewrite.
-        await lock_family_variant_writes(session, sample_row["family_uuid"], [STRUCTURAL_VARIANTS])
         replacements = await _structural_variant_rows_without_sample(contexts, sample_row)
         # The rewrite deletes every source's SVs and writes them back without the sample's
         # calls, putting them back when it fails. Before it, the family is marked for
@@ -989,6 +951,9 @@ async def delete_family_data_by_type(
     if not confirm:
         raise HTTPException(status_code=400, detail="Confirmation required")
     family_uuid = await _resolve_family_uuid(session, family_id)
+    # Until the commit below, so no write that read the family's rows before the delete
+    # writes them back after it.
+    await lock_family_variant_writes(session, family_uuid, [SMALL_VARIANTS])
     sample_rows = (await _sample_rows_by_family(session, [family_uuid]))[family_uuid]
     contexts = await _family_assembly_contexts(
         session,
@@ -996,9 +961,6 @@ async def delete_family_data_by_type(
         family_id=family_id,
         sample_rows=sample_rows,
     )
-    # Until the commit below, so no write that read the family's rows before the delete
-    # writes them back after it.
-    await lock_family_variant_writes(session, family_uuid, [SMALL_VARIANTS])
     deleted = 0
     for context in contexts:
         if not context.assembly_name:
@@ -1055,6 +1017,10 @@ async def _delete_sample_with_data(
     sample_row = await _sample_row_or_404(session, sample_id)
     if not confirm:
         raise HTTPException(status_code=400, detail="Confirmation required")
+    # Held from the reads of the family's rows until the commit below: no other write of
+    # the family's variants runs between them and the rewrites, nor after them, before the
+    # sample is gone.
+    await lock_family_variant_writes(session, sample_row["family_uuid"], VARIANT_TYPES)
     sample_rows = (await _sample_rows_by_family(session, [sample_row["family_uuid"]]))[sample_row["family_uuid"]]
     contexts = await _family_assembly_contexts(
         session,
@@ -1062,10 +1028,6 @@ async def _delete_sample_with_data(
         family_id=sample_row["family_id"],
         sample_rows=sample_rows,
     )
-    # Held from the reads of the family's rows until the commit below: no other write of
-    # the family's variants runs between them and the rewrites, nor after them, before the
-    # sample is gone.
-    await lock_family_variant_writes(session, sample_row["family_uuid"], VARIANT_TYPES)
     sample_name = str(sample_row["sample_id"])
     # Before the first ClickHouse write, committed on a connection of its own.
     deletion = await FamilyDeletion.begin(
@@ -1244,6 +1206,9 @@ async def _delete_family_with_data(
     if not stated_reason:
         raise HTTPException(status_code=400, detail="A reason is required to delete a family.")
     family_uuid = await _resolve_family_uuid(session, family_id)
+    # Until the family is gone (the commit below): a write that waits for it then finds no
+    # family and writes nothing.
+    await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES)
     sample_rows = (await _sample_rows_by_family(session, [family_uuid]))[family_uuid]
     contexts = await _family_assembly_contexts(
         session,
@@ -1251,9 +1216,6 @@ async def _delete_family_with_data(
         family_id=family_id,
         sample_rows=sample_rows,
     )
-    # Until the family is gone (the commit below): a write that waits for it then finds no
-    # family and writes nothing.
-    await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES)
     # Before the first ClickHouse delete, committed on a connection of its own.
     deletion = await FamilyDeletion.begin(
         session, family_uuid=family_uuid, family_id=family_id, reaches=_EVERY_CLICKHOUSE_STORE

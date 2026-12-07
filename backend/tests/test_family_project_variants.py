@@ -21,12 +21,16 @@ Over a fake ClickHouse (the storage module's ``_execute``) and a fake Postgres s
   change runs copy, commit, then prune, in its own transaction;
 * a family in no project, whose assembly no project names, is looked for on every assembly:
   a project on another one is refused, and the copy and prune run where its rows are.
+* the assemblies holding a family's ClickHouse data, which its counts and deletes read, are
+  its projects', or for a family in no project every one where it has variant rows, and with
+  them those its interval-track records name.
 
 The values are synthetic.
 """
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 from contextlib import asynccontextmanager
@@ -382,6 +386,51 @@ async def test_every_assembly_is_read_by_name_without_blank_ones() -> None:
     session = _AssemblySession(["GRCh38", "GRCh37", "", "  ", None])
     assert await family_project_variants._all_assembly_names(session) == {"GRCh38", "GRCh37"}
     assert session.statements == ["SELECT assembly_name FROM assemblies"]
+
+
+class _HoldingSession:
+    """Answers the family's (assembly, project) links and its track records' assemblies."""
+
+    def __init__(self, links: list[tuple[str, str]], tracks: list[str]) -> None:
+        self.links = links
+        self.tracks = tracks
+        self.params: list[Any] = []
+
+    async def execute(self, statement, params=None):
+        self.params.append(params)
+        sql = str(statement)
+        if "sample_interval_track_sources" in sql:
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: self.tracks))
+        assert "FROM family_projects" in sql
+        return SimpleNamespace(all=lambda: self.links)
+
+
+@pytest.mark.asyncio
+async def test_the_assemblies_holding_a_familys_data_are_its_projects_and_its_tracks(monkeypatch) -> None:
+    async def every_assembly(_session):
+        raise AssertionError("a family with a project is not looked for on every assembly")
+
+    monkeypatch.setattr(family_project_variants, "_all_assembly_names", every_assembly)
+    session = _HoldingSession([(ASSEMBLY, A), (ASSEMBLY, B)], ["T2T", ASSEMBLY])
+    assert await family_project_variants.family_clickhouse_assemblies(session, FAMILY) == {ASSEMBLY: [A, B], "T2T": []}
+    assert session.params == [{"family_uuid": FAMILY}] * 2
+
+
+@pytest.mark.asyncio
+async def test_a_family_in_no_project_holds_its_data_where_its_rows_and_tracks_are(monkeypatch) -> None:
+    # Its rows under "unassigned": every assembly where it has rows, each read unscoped by
+    # project, and the assemblies its track records name.
+    async def every_assembly(_session):
+        return {"GRCh37", ASSEMBLY, "T2T"}
+
+    async def stored(name, _family):
+        return name == ASSEMBLY
+
+    monkeypatch.setattr(family_project_variants, "_all_assembly_names", every_assembly)
+    monkeypatch.setattr(family_project_variants, "family_has_project_scoped_variants", stored)
+    holding = _HoldingSession([], ["GRCh37"])
+    assert await family_project_variants.family_clickhouse_assemblies(holding, FAMILY) == {"GRCh37": [], ASSEMBLY: []}
+    assert await family_project_variants.family_clickhouse_assemblies(_HoldingSession([], []), FAMILY) == {ASSEMBLY: []}
 
 
 class _Session:

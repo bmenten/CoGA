@@ -845,7 +845,10 @@ def replacement(monkeypatch, stores):
             return project_id
 
         async def stored(_session, family_ids):
-            return [{"family_uuid": "family-uuid", "family_id": "F1", "project_id": "project-1", "assembly_name": "GRCh38"}]
+            return [{"family_uuid": "family-uuid", "family_id": "F1"}]
+
+        async def assemblies(_session, _family_uuid):
+            return {"GRCh38": ["project-1"]}
 
         async def nothing(*_args, **_kwargs):
             return 0
@@ -861,6 +864,7 @@ def replacement(monkeypatch, stores):
         for name, value in {
             "_resolve_accessible_project_id": project,
             "_existing_family_rows": stored,
+            "family_clickhouse_assemblies": assemblies,
             "_ensure_user_can_replace_existing_families": lambda _user: None,
             "record_phenotypes_deleted_with_family": nothing,
             "record_family_deleted": nothing,

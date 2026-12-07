@@ -49,6 +49,7 @@ from .family_structure_audit import (
 )
 from .family_identifiers import visible
 from .family_metadata_context import fetch_family_relationship_rows
+from .family_project_variants import family_clickhouse_assemblies
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .metadata_service import get_accessible_family_mapping, get_family_record
 from .same_individual import SAME_INDIVIDUAL_LINK, person_of, person_value_conflict, same_individual_groups
@@ -144,35 +145,6 @@ async def _fetch_family_member_rows(
     }
 
 
-async def _family_assembly_groups(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-) -> dict[str, list[str]]:
-    result = await session.execute(
-        text(
-            """
-            SELECT
-                a.assembly_name,
-                fp.project_id::text AS project_id
-            FROM family_projects fp
-            JOIN projects p ON p.id = fp.project_id
-            JOIN assemblies a ON a.id = p.assembly_id
-            WHERE fp.family_id = CAST(:family_uuid AS uuid)
-            ORDER BY a.assembly_name, fp.project_id
-            """
-        ),
-        {"family_uuid": family_uuid},
-    )
-    groups: dict[str, list[str]] = defaultdict(list)
-    for row in result.mappings().all():
-        assembly_name = str(row["assembly_name"] or "").strip()
-        project_id = str(row["project_id"] or "").strip()
-        if assembly_name and project_id:
-            groups[assembly_name].append(project_id)
-    return groups
-
-
 async def _family_postgres_data_counts(
     session: AsyncSession,
     *,
@@ -227,7 +199,7 @@ async def _family_genomic_data_counts(
     family_uuid: str,
 ) -> dict[str, int]:
     counts = await _family_postgres_data_counts(session, family_uuid=family_uuid)
-    for assembly_name, project_ids in (await _family_assembly_groups(session, family_uuid=family_uuid)).items():
+    for assembly_name, project_ids in (await family_clickhouse_assemblies(session, family_uuid)).items():
         counts["small_variants"] += await count_family_small_variants(
             assembly_name,
             family_uuid,
@@ -258,7 +230,8 @@ async def _clear_family_genomic_data(
     # before the clear writes them back after it.
     await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES)
     counts = await _family_genomic_data_counts(session, family_uuid=family_uuid)
-    assembly_groups = await _family_assembly_groups(session, family_uuid=family_uuid)
+    # Before the track records go: they name the assemblies of the family's tracks.
+    assemblies = await family_clickhouse_assemblies(session, family_uuid)
     await delete_interval_track_sources(session, family_uuid=family_uuid)
     for table_name in (
         "repeat_expansions",
@@ -275,7 +248,7 @@ async def _clear_family_genomic_data(
             ),
             {"family_uuid": family_uuid},
         )
-    return counts, sorted(assembly_groups)
+    return counts, list(assemblies)
 
 
 async def _delete_family_clickhouse_data(

@@ -1873,6 +1873,15 @@ change. A family in no project (its projects saved as none) has no project that 
 assembly its rows are on, so for it every assembly in `assemblies` is searched: a project on
 another one is refused, and the copy and the prune run where the rows are.
 
+Every path that counts or deletes a family's ClickHouse data (a structure change that clears
+it, a PED upload or manual family that replaces the family, the administrator's deletes of the
+family, a sample or one kind of their data, and their counts) finds the assemblies that hold
+it with `family_clickhouse_assemblies`, under the family's variant-write locks: its projects'
+assemblies, each counted under those projects, or for a family in no project every assembly
+where it has variant rows, counted under any project; with them, the assemblies its
+interval-track records (`sample_interval_track_sources.assembly_id`) name, read before the
+records go.
+
 A package import into an existing family links it to the import's project too, when
 registering the family, and then writes only the datasets it imports, under each of the
 family's projects; an update leaves out those stored. So once the import holds the family's

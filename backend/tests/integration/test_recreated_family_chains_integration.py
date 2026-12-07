@@ -32,7 +32,6 @@ conftest.py); the CI ``smoke`` job sets it.
 
 from __future__ import annotations
 
-import asyncio
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
@@ -43,7 +42,7 @@ from sqlalchemy import text
 from backend.app.core.config import settings
 from backend.tests._signed_record_fixture import quiet_body
 from backend.tests._signout_dialogs import no_finding_reviews
-from backend.tests.integration._datastores import admin_account, anchor_signing_seed
+from backend.tests.integration._datastores import admin_account, anchor_signing_seed, run_closing_stores
 from backend.app.schemas.signed_record import ReportSnapshotBody
 
 pytestmark = pytest.mark.integration
@@ -57,7 +56,7 @@ def test_a_family_made_again_under_its_id_keeps_its_chains_verifiable(monkeypatc
     from fastapi import HTTPException
     from sqlalchemy.exc import IntegrityError
 
-    from backend.app.core.postgres import close_postgres_engine, get_postgres_sessionmaker, init_postgres_schema
+    from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.routers.admin import verify_integrity_chain
     from backend.app.schemas import ManualPedFamilyCreate, ManualPedMemberCreate
     from backend.app.services import report_signout_service as rss
@@ -98,217 +97,216 @@ def test_a_family_made_again_under_its_id_keeps_its_chains_verifiable(monkeypatc
     monkeypatch.setattr(rss, "build_report_snapshot", _snapshot_body)
 
     async def _run() -> None:
-        try:
-            await init_postgres_schema()
-            sm = get_postgres_sessionmaker()
+        await init_postgres_schema()
+        sm = get_postgres_sessionmaker()
+        async with sm() as s:
+            user = await admin_account(s, f"trace13-{run}")
+            await s.commit()
+
+        async def _make_family(life: str, *, overwrite: bool) -> None:
             async with sm() as s:
-                user = await admin_account(s, f"trace13-{run}")
-                await s.commit()
+                await create_manual_family_data(
+                    s,
+                    ManualPedFamilyCreate(
+                        family_id=label,
+                        members=[
+                            ManualPedMemberCreate(sample_id=f"{label}-{life}-P", sex="female", is_proband=True)
+                        ],
+                    ),
+                    overwrite=overwrite,
+                    user=user,
+                )
 
-            async def _make_family(life: str, *, overwrite: bool) -> None:
-                async with sm() as s:
-                    await create_manual_family_data(
-                        s,
-                        ManualPedFamilyCreate(
-                            family_id=label,
-                            members=[
-                                ManualPedMemberCreate(sample_id=f"{label}-{life}-P", sex="female", is_proband=True)
-                            ],
-                        ),
-                        overwrite=overwrite,
-                        user=user,
-                    )
-
-            async def _sign_out() -> dict[str, Any]:
-                async with sm() as s:
-                    return await rss.sign_out_report(s, family_id=label, user=user)
-
-            # Three families under one ID: made by hand, replaced with overwrite, deleted by
-            # an admin and made again; signed out twice, twice and once.
-            await _make_family("first", overwrite=False)
-            signed = [await _sign_out(), await _sign_out()]
-            await _make_family("second", overwrite=True)
-            signed += [await _sign_out(), await _sign_out()]
+        async def _sign_out() -> dict[str, Any]:
             async with sm() as s:
-                await delete_family_with_data(s, label, True, user=user, reason="integration test")
-            await _make_family("third", overwrite=False)
-            signed.append(await _sign_out())
+                return await rss.sign_out_report(s, family_id=label, user=user)
 
-            async with sm() as s:
-                current = (
-                    await s.execute(text("SELECT id::text FROM families WHERE family_id = :f"), {"f": label})
-                ).scalar_one()
-                rows = await _rows(
+        # Three families under one ID: made by hand, replaced with overwrite, deleted by
+        # an admin and made again; signed out twice, twice and once.
+        await _make_family("first", overwrite=False)
+        signed = [await _sign_out(), await _sign_out()]
+        await _make_family("second", overwrite=True)
+        signed += [await _sign_out(), await _sign_out()]
+        async with sm() as s:
+            await delete_family_with_data(s, label, True, user=user, reason="integration test")
+        await _make_family("third", overwrite=False)
+        signed.append(await _sign_out())
+
+        async with sm() as s:
+            current = (
+                await s.execute(text("SELECT id::text FROM families WHERE family_id = :f"), {"f": label})
+            ).scalar_one()
+            rows = await _rows(
+                s,
+                "SELECT version, family_id::text AS family_id, content_hash, row_hash, prev_hash "
+                "FROM report_signouts WHERE family_identifier = :f ORDER BY signed_out_at, version",
+                label,
+            )
+            chain = await rss.verify_report_signout_chain(s, label)
+            endpoint = await verify_integrity_chain(
+                table="report_signouts", family_id=label, session=s, user=user
+            )
+            audit_chain = await verify_clinical_audit_chain(s, label)
+            actions = [
+                row["action"]
+                for row in await _rows(
                     s,
-                    "SELECT version, family_id::text AS family_id, content_hash, row_hash, prev_hash "
-                    "FROM report_signouts WHERE family_identifier = :f ORDER BY signed_out_at, version",
-                    label,
-                )
-                chain = await rss.verify_report_signout_chain(s, label)
-                endpoint = await verify_integrity_chain(
-                    table="report_signouts", family_id=label, session=s, user=user
-                )
-                audit_chain = await verify_clinical_audit_chain(s, label)
-                actions = [
-                    row["action"]
-                    for row in await _rows(
-                        s,
-                        "SELECT action FROM clinical_audit_events WHERE family_identifier = :f "
-                        "ORDER BY created_at, id",
-                        label,
-                    )
-                ]
-                structure_chain = await verify_family_structure_chain(s, label)
-                structure = await _rows(
-                    s,
-                    "SELECT family_id::text AS family_id, version, row_hash, prev_hash FROM family_structure_versions "
-                    "WHERE family_identifier = :f ORDER BY created_at, id",
-                    label,
-                )
-                pedigree_trail = await _rows(
-                    s,
-                    "SELECT action, summary, before, metadata FROM clinical_audit_events "
-                    "WHERE family_identifier = :f AND action IN ('pedigree', 'family_deleted') "
+                    "SELECT action FROM clinical_audit_events WHERE family_identifier = :f "
                     "ORDER BY created_at, id",
                     label,
                 )
-
-            # Numbered per family ID, on from the deleted families' versions.
-            assert [entry["version"] for entry in signed] == [1, 2, 3, 4, 5]
-            assert [(row["version"], row["family_id"]) for row in rows] == [
-                (1, None),
-                (2, None),
-                (3, None),
-                (4, None),
-                (5, current),
             ]
-            # One chain, each record linked to the one before it, across both deletions.
-            assert rows[0]["prev_hash"] is None
-            assert [row["prev_hash"] for row in rows[1:]] == [row["row_hash"] for row in rows[:-1]]
-            assert (chain.verified, chain.rows_checked) == (True, 5), chain
-            assert (endpoint.verified, endpoint.rows_checked, endpoint.family_id) == (True, 5, label), endpoint
-
-            # The clinical audit chain and the structure-version chain run on across the three
-            # families too: each deletion is the last event of its family, the next family's
-            # pedigree follows it.
-            assert audit_chain.verified, audit_chain
-            assert [action for action in actions if action in {"pedigree", "sign_out", "family_deleted"}] == [
-                "pedigree",
-                "sign_out",
-                "sign_out",
-                "family_deleted",
-                "pedigree",
-                "sign_out",
-                "sign_out",
-                "family_deleted",
-                "pedigree",
-                "sign_out",
-            ]
-            assert (structure_chain.verified, structure_chain.rows_checked) == (True, 3), structure_chain
-            assert [row["family_id"] for row in structure] == [None, None, current]
-            assert structure[0]["prev_hash"] is None
-            assert [row["prev_hash"] for row in structure[1:]] == [row["row_hash"] for row in structure[:-1]]
-
-            # Structure versions are numbered per family row: each family's pedigree is its
-            # version 1. The trail names them apart: each family made again names how
-            # many versions the families deleted under the ID stored before it, its first event
-            # says so, and so does its deletion. The first family's are recorded as before.
-            assert [row["version"] for row in structure] == [1, 1, 1]
-            pedigree = [event for event in pedigree_trail if event["action"] == "pedigree"]
-            assert [
-                (event["metadata"].get("deleted_family_versions", 0), event["metadata"]["structure_version"])
-                for event in pedigree
-            ] == [(0, 1), (1, 1), (2, 1)]
-            assert set(pedigree[0]["metadata"]) == {"source", "structure_version", "structure_hash"}
-            assert "Made again" not in pedigree[0]["summary"]
-            assert pedigree[1]["summary"].endswith(
-                ". Made again under this family ID, after 1 structure version of a deleted family: "
-                "its own start again at 1."
+            structure_chain = await verify_family_structure_chain(s, label)
+            structure = await _rows(
+                s,
+                "SELECT family_id::text AS family_id, version, row_hash, prev_hash FROM family_structure_versions "
+                "WHERE family_identifier = :f ORDER BY created_at, id",
+                label,
             )
-            assert pedigree[2]["summary"].endswith(
-                ". Made again under this family ID, after 2 structure versions of 2 deleted families: "
-                "its own start again at 1."
+            pedigree_trail = await _rows(
+                s,
+                "SELECT action, summary, before, metadata FROM clinical_audit_events "
+                "WHERE family_identifier = :f AND action IN ('pedigree', 'family_deleted') "
+                "ORDER BY created_at, id",
+                label,
             )
-            deletions = [event["before"] for event in pedigree_trail if event["action"] == "family_deleted"]
-            assert [
-                (entry.get("deleted_family_versions", 0), entry["structure_version"]) for entry in deletions
-            ] == [(0, 1), (1, 1)]
 
-            # A version names one record of the family ID, and so does its report code.
-            codes = [entry["report_code"] for entry in signed]
-            assert codes == [report_code(label, row["version"], row["content_hash"]) for row in rows]
-            assert len(set(codes)) == 5
-            async with sm() as s:
-                found = await rss.find_report_signout_by_code(s, code=codes[-1], user=user)
-                assert (found["family_id"], found["version"]) == (label, 5)
-                for code in codes[:-1]:
-                    with pytest.raises(HTTPException) as unknown:
-                        await rss.find_report_signout_by_code(s, code=code, user=user)
-                    assert (unknown.value.status_code, unknown.value.detail) == (
-                        404,
-                        "No signed record has this report code.",
-                    )
-                # The family's pages hold its own record only.
-                listed = await rss.list_report_signouts(s, family_id=label, user=user)
-                assert [entry["version"] for entry in listed["signouts"]] == [5]
-                detail = await rss.get_report_signout(s, family_id=label, version=5, user=user)
-                assert detail["verified"] is True
-                with pytest.raises(HTTPException) as earlier:
-                    await rss.get_report_signout(s, family_id=label, version=1, user=user)
-                assert earlier.value.status_code == 404
+        # Numbered per family ID, on from the deleted families' versions.
+        assert [entry["version"] for entry in signed] == [1, 2, 3, 4, 5]
+        assert [(row["version"], row["family_id"]) for row in rows] == [
+            (1, None),
+            (2, None),
+            (3, None),
+            (4, None),
+            (5, current),
+        ]
+        # One chain, each record linked to the one before it, across both deletions.
+        assert rows[0]["prev_hash"] is None
+        assert [row["prev_hash"] for row in rows[1:]] == [row["row_hash"] for row in rows[:-1]]
+        assert (chain.verified, chain.rows_checked) == (True, 5), chain
+        assert (endpoint.verified, endpoint.rows_checked, endpoint.family_id) == (True, 5, label), endpoint
 
-            # A signed anchor records the chain's head, and finds it unchanged.
-            async with sm() as s:
-                anchor = await create_integrity_anchor(s)
-            heads = [
-                head
-                for head in anchor["signed_core"]["heads"]
-                if head["family_identifier"] == label and head["table"] == "report_signouts"
-            ]
-            assert heads == [
-                {
-                    "family_identifier": label,
-                    "table": "report_signouts",
-                    "height": 5,
-                    "head_row_hash": rows[-1]["row_hash"],
-                }
-            ]
-            async with sm() as s:
-                verdict = await verify_against_latest_anchor(s)
-            assert not [entry for entry in verdict.diverged if entry["family_identifier"] == label], verdict
+        # The clinical audit chain and the structure-version chain run on across the three
+        # families too: each deletion is the last event of its family, the next family's
+        # pedigree follows it.
+        assert audit_chain.verified, audit_chain
+        assert [action for action in actions if action in {"pedigree", "sign_out", "family_deleted"}] == [
+            "pedigree",
+            "sign_out",
+            "sign_out",
+            "family_deleted",
+            "pedigree",
+            "sign_out",
+            "sign_out",
+            "family_deleted",
+            "pedigree",
+            "sign_out",
+        ]
+        assert (structure_chain.verified, structure_chain.rows_checked) == (True, 3), structure_chain
+        assert [row["family_id"] for row in structure] == [None, None, current]
+        assert structure[0]["prev_hash"] is None
+        assert [row["prev_hash"] for row in structure[1:]] == [row["row_hash"] for row in structure[:-1]]
 
-            # The database refuses a version the family ID holds, one a deleted family signed too.
-            with pytest.raises(IntegrityError) as taken:
-                async with sm() as s:
-                    await s.execute(
-                        text(
-                            "INSERT INTO report_signouts (family_identifier, version, signed_out_by, "
-                            "content_hash, snapshot, row_hash) "
-                            "VALUES (:f, 3, 'test', 'not-a-record', '{}'::jsonb, 'not-on-a-chain')"
-                        ),
-                        {"f": label},
-                    )
-                    await s.commit()
-            assert "uq_report_signouts_family_identifier_version" in str(taken.value)
+        # Structure versions are numbered per family row: each family's pedigree is its
+        # version 1. The trail names them apart: each family made again names how
+        # many versions the families deleted under the ID stored before it, its first event
+        # says so, and so does its deletion. The first family's are recorded as before.
+        assert [row["version"] for row in structure] == [1, 1, 1]
+        pedigree = [event for event in pedigree_trail if event["action"] == "pedigree"]
+        assert [
+            (event["metadata"].get("deleted_family_versions", 0), event["metadata"]["structure_version"])
+            for event in pedigree
+        ] == [(0, 1), (1, 1), (2, 1)]
+        assert set(pedigree[0]["metadata"]) == {"source", "structure_version", "structure_hash"}
+        assert "Made again" not in pedigree[0]["summary"]
+        assert pedigree[1]["summary"].endswith(
+            ". Made again under this family ID, after 1 structure version of a deleted family: "
+            "its own start again at 1."
+        )
+        assert pedigree[2]["summary"].endswith(
+            ". Made again under this family ID, after 2 structure versions of 2 deleted families: "
+            "its own start again at 1."
+        )
+        deletions = [event["before"] for event in pedigree_trail if event["action"] == "family_deleted"]
+        assert [
+            (entry.get("deleted_family_versions", 0), entry["structure_version"]) for entry in deletions
+        ] == [(0, 1), (1, 1)]
 
-            # A deleted family's record changed behind the trigger's back (as the table's owner
-            # can) breaks the chain at that record.
+        # A version names one record of the family ID, and so does its report code.
+        codes = [entry["report_code"] for entry in signed]
+        assert codes == [report_code(label, row["version"], row["content_hash"]) for row in rows]
+        assert len(set(codes)) == 5
+        async with sm() as s:
+            found = await rss.find_report_signout_by_code(s, code=codes[-1], user=user)
+            assert (found["family_id"], found["version"]) == (label, 5)
+            for code in codes[:-1]:
+                with pytest.raises(HTTPException) as unknown:
+                    await rss.find_report_signout_by_code(s, code=code, user=user)
+                assert (unknown.value.status_code, unknown.value.detail) == (
+                    404,
+                    "No signed record has this report code.",
+                )
+            # The family's pages hold its own record only.
+            listed = await rss.list_report_signouts(s, family_id=label, user=user)
+            assert [entry["version"] for entry in listed["signouts"]] == [5]
+            detail = await rss.get_report_signout(s, family_id=label, version=5, user=user)
+            assert detail["verified"] is True
+            with pytest.raises(HTTPException) as earlier:
+                await rss.get_report_signout(s, family_id=label, version=1, user=user)
+            assert earlier.value.status_code == 404
+
+        # A signed anchor records the chain's head, and finds it unchanged.
+        async with sm() as s:
+            anchor = await create_integrity_anchor(s)
+        heads = [
+            head
+            for head in anchor["signed_core"]["heads"]
+            if head["family_identifier"] == label and head["table"] == "report_signouts"
+        ]
+        assert heads == [
+            {
+                "family_identifier": label,
+                "table": "report_signouts",
+                "height": 5,
+                "head_row_hash": rows[-1]["row_hash"],
+            }
+        ]
+        async with sm() as s:
+            verdict = await verify_against_latest_anchor(s)
+        assert not [entry for entry in verdict.diverged if entry["family_identifier"] == label], verdict
+
+        # The database refuses a version the family ID holds, one a deleted family signed too.
+        with pytest.raises(IntegrityError) as taken:
             async with sm() as s:
-                await s.execute(text("ALTER TABLE report_signouts DISABLE TRIGGER USER"))
                 await s.execute(
                     text(
-                        "UPDATE report_signouts SET signed_out_by = 'impostor' "
-                        "WHERE family_identifier = :f AND version = 2"
+                        "INSERT INTO report_signouts (family_identifier, version, signed_out_by, "
+                        "content_hash, snapshot, row_hash) "
+                        "VALUES (:f, 3, 'test', 'not-a-record', '{}'::jsonb, 'not-on-a-chain')"
                     ),
                     {"f": label},
                 )
-                await s.execute(text("ALTER TABLE report_signouts ENABLE TRIGGER USER"))
                 await s.commit()
-            async with sm() as s:
-                tampered = await rss.verify_report_signout_chain(s, label)
-            assert (tampered.verified, tampered.first_bad_row) == (False, "2"), tampered
-            assert tampered.reason == "row_hash mismatch (row content tampered)"
-        finally:
-            await close_postgres_engine()
+        assert "uq_report_signouts_family_identifier_version" in str(taken.value)
 
-    asyncio.run(_run())
+        # A deleted family's record changed behind the trigger's back (as the table's owner
+        # can) breaks the chain at that record.
+        async with sm() as s:
+            await s.execute(text("ALTER TABLE report_signouts DISABLE TRIGGER USER"))
+            await s.execute(
+                text(
+                    "UPDATE report_signouts SET signed_out_by = 'impostor' "
+                    "WHERE family_identifier = :f AND version = 2"
+                ),
+                {"f": label},
+            )
+            await s.execute(text("ALTER TABLE report_signouts ENABLE TRIGGER USER"))
+            await s.commit()
+        async with sm() as s:
+            tampered = await rss.verify_report_signout_chain(s, label)
+        assert (tampered.verified, tampered.first_bad_row) == (False, "2"), tampered
+        assert tampered.reason == "row_hash mismatch (row content tampered)"
+
+    # The replacement and the deletion read ClickHouse for a family in no project: both
+    # clients close after.
+    run_closing_stores(_run)

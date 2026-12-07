@@ -36,7 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from backend.app.core.config import settings
-from backend.tests.integration._datastores import admin_account, anchor_signing_seed
+from backend.tests.integration._datastores import admin_account, anchor_signing_seed, run_closing_stores
 
 pytestmark = pytest.mark.integration
 
@@ -85,7 +85,7 @@ async def _refused(sm: Any, sql: str, params: dict[str, Any]) -> str:
 
 
 def test_pedigree_changes_are_chained_versions_and_clinical_audit_events(monkeypatch) -> None:
-    from backend.app.core.postgres import close_postgres_engine, get_postgres_sessionmaker, init_postgres_schema
+    from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.routers.admin import verify_integrity_chain
     from backend.app.schemas import FamilyMemberUpdate, ManualPedFamilyCreate, ManualPedMemberCreate
     from backend.app.services import admin_service
@@ -108,186 +108,183 @@ def test_pedigree_changes_are_chained_versions_and_clinical_audit_events(monkeyp
     father, mother, child = (f"{label}-{name}" for name in ("F", "M", "P"))
 
     async def _run() -> None:
-        try:
-            await init_postgres_schema()
-            sm = get_postgres_sessionmaker()
-            async with sm() as s:
-                user = await admin_account(s, f"sec7-{run}")
-                await s.commit()
+        await init_postgres_schema()
+        sm = get_postgres_sessionmaker()
+        async with sm() as s:
+            user = await admin_account(s, f"sec7-{run}")
+            await s.commit()
 
-            # The family made by hand, then three changes of its pedigree.
-            async with sm() as s:
-                await create_manual_family_data(
-                    s,
-                    ManualPedFamilyCreate(
-                        family_id=label,
-                        members=[
-                            ManualPedMemberCreate(sample_id=father, sex="male", clinical_status="unaffected"),
-                            ManualPedMemberCreate(sample_id=mother, sex="female", clinical_status="unaffected"),
-                            ManualPedMemberCreate(
-                                sample_id=child, father_id=father, mother_id=mother, sex="female", is_proband=True
-                            ),
-                        ],
-                    ),
-                    overwrite=False,
-                    user=user,
-                )
-            async with sm() as s:
-                await update_family_member_for_admin(
-                    s,
+        # The family made by hand, then three changes of its pedigree.
+        async with sm() as s:
+            await create_manual_family_data(
+                s,
+                ManualPedFamilyCreate(
                     family_id=label,
-                    sample_id=child,
-                    update=FamilyMemberUpdate(sample_id=f"{child}2", clinical_status="affected"),
-                    user=user,
-                )
-            async with sm() as s:
-                await delete_family_member_for_admin(s, family_id=label, sample_id=mother, confirmed=True, user=user)
-            async with sm() as s:
-                await delete_sample_with_data(s, father, True, user=user)
+                    members=[
+                        ManualPedMemberCreate(sample_id=father, sex="male", clinical_status="unaffected"),
+                        ManualPedMemberCreate(sample_id=mother, sex="female", clinical_status="unaffected"),
+                        ManualPedMemberCreate(
+                            sample_id=child, father_id=father, mother_id=mother, sex="female", is_proband=True
+                        ),
+                    ],
+                ),
+                overwrite=False,
+                user=user,
+            )
+        async with sm() as s:
+            await update_family_member_for_admin(
+                s,
+                family_id=label,
+                sample_id=child,
+                update=FamilyMemberUpdate(sample_id=f"{child}2", clinical_status="affected"),
+                user=user,
+            )
+        async with sm() as s:
+            await delete_family_member_for_admin(s, family_id=label, sample_id=mother, confirmed=True, user=user)
+        async with sm() as s:
+            await delete_sample_with_data(s, father, True, user=user)
 
-            async with sm() as s:
-                events = await _pedigree_events(s, label)
-                versions = await _versions(s, label)
-                structure_chain = await verify_family_structure_chain(s, label)
-                audit_chain = await verify_clinical_audit_chain(s, label)
+        async with sm() as s:
+            events = await _pedigree_events(s, label)
+            versions = await _versions(s, label)
+            structure_chain = await verify_family_structure_chain(s, label)
+            audit_chain = await verify_clinical_audit_chain(s, label)
 
-            assert [event["summary"] for event in events] == [
-                f"Pedigree recorded with 3 members: {father} (father, male, unaffected); "
-                f"{mother} (mother, female, unaffected); {child} (proband, female, affected status unknown)",
-                f"Pedigree changed: {child} renamed {child}2: affected status unknown → affected",
-                f"Pedigree changed: {mother} made inactive; {child}2: mother {mother} → none; "
-                f"couple {father} + {mother} removed",
-                f"Pedigree changed by deleting a sample with its data: {child}2: father {father} → none; "
-                f"{father} deleted",
-            ]
-            assert {event["actor"] for event in events} == {user.username}
-            rename = events[1]
-            assert rename["before"]["members"][f"{child}2"]["sample_id"] == child
-            assert rename["before"]["members"][f"{child}2"]["clinical_status"] == "unknown"
-            assert rename["after"]["members"][f"{child}2"]["clinical_status"] == "affected"
-            assert [event["metadata"]["source"] for event in events] == [
-                "family_created",
-                "structure_edit",
-                "structure_edit",
-                "sample_deleted",
-            ]
-            assert [version["version"] for version in versions] == [1, 2, 3, 4]
-            assert [event["metadata"]["structure_version"] for event in events] == [1, 2, 3, 4]
-            assert versions[0]["prev_hash"] is None
-            assert [version["prev_hash"] for version in versions[1:]] == [version["row_hash"] for version in versions[:-1]]
-            assert (structure_chain.verified, structure_chain.rows_checked) == (True, 4), structure_chain
-            assert audit_chain.verified, audit_chain
+        assert [event["summary"] for event in events] == [
+            f"Pedigree recorded with 3 members: {father} (father, male, unaffected); "
+            f"{mother} (mother, female, unaffected); {child} (proband, female, affected status unknown)",
+            f"Pedigree changed: {child} renamed {child}2: affected status unknown → affected",
+            f"Pedigree changed: {mother} made inactive; {child}2: mother {mother} → none; "
+            f"couple {father} + {mother} removed",
+            f"Pedigree changed by deleting a sample with its data: {child}2: father {father} → none; "
+            f"{father} deleted",
+        ]
+        assert {event["actor"] for event in events} == {user.username}
+        rename = events[1]
+        assert rename["before"]["members"][f"{child}2"]["sample_id"] == child
+        assert rename["before"]["members"][f"{child}2"]["clinical_status"] == "unknown"
+        assert rename["after"]["members"][f"{child}2"]["clinical_status"] == "affected"
+        assert [event["metadata"]["source"] for event in events] == [
+            "family_created",
+            "structure_edit",
+            "structure_edit",
+            "sample_deleted",
+        ]
+        assert [version["version"] for version in versions] == [1, 2, 3, 4]
+        assert [event["metadata"]["structure_version"] for event in events] == [1, 2, 3, 4]
+        assert versions[0]["prev_hash"] is None
+        assert [version["prev_hash"] for version in versions[1:]] == [version["row_hash"] for version in versions[:-1]]
+        assert (structure_chain.verified, structure_chain.rows_checked) == (True, 4), structure_chain
+        assert audit_chain.verified, audit_chain
 
-            # A signed anchor records the structure chain's head, and finds it unchanged.
-            async with sm() as s:
-                anchor = await create_integrity_anchor(s)
-            heads = [
-                head
-                for head in anchor["signed_core"]["heads"]
-                if head["family_identifier"] == label and head["table"] == "family_structure_versions"
-            ]
-            assert heads == [
-                {
-                    "family_identifier": label,
-                    "table": "family_structure_versions",
-                    "height": 4,
-                    "head_row_hash": versions[-1]["row_hash"],
-                }
-            ]
-            async with sm() as s:
-                verdict = await verify_against_latest_anchor(s)
-            assert not [entry for entry in verdict.diverged if entry["family_identifier"] == label], verdict
+        # A signed anchor records the structure chain's head, and finds it unchanged.
+        async with sm() as s:
+            anchor = await create_integrity_anchor(s)
+        heads = [
+            head
+            for head in anchor["signed_core"]["heads"]
+            if head["family_identifier"] == label and head["table"] == "family_structure_versions"
+        ]
+        assert heads == [
+            {
+                "family_identifier": label,
+                "table": "family_structure_versions",
+                "height": 4,
+                "head_row_hash": versions[-1]["row_hash"],
+            }
+        ]
+        async with sm() as s:
+            verdict = await verify_against_latest_anchor(s)
+        assert not [entry for entry in verdict.diverged if entry["family_identifier"] == label], verdict
 
-            # A delete that fails part-way commits nothing: no event, the family as it was.
-            async def fails(*_args: Any, **_kwargs: Any) -> list[Any]:
-                raise RuntimeError("the read of the family's uploaded files failed")
+        # A delete that fails part-way commits nothing: no event, the family as it was.
+        async def fails(*_args: Any, **_kwargs: Any) -> list[Any]:
+            raise RuntimeError("the read of the family's uploaded files failed")
 
-            monkeypatch.setattr(admin_service, "family_managed_files", fails)
-            with pytest.raises(RuntimeError, match="the read of the family's uploaded files failed"):
-                async with sm() as s:
-                    await delete_family_with_data(s, label, True, user=user, reason="integration test")
-            monkeypatch.undo()
-            async with sm() as s:
-                still_there = (
-                    await s.execute(text("SELECT count(*) FROM families WHERE family_id = :f"), {"f": label})
-                ).scalar_one()
-                deletions = await _family_deleted_events(s, label)
-            assert (still_there, deletions) == (1, [])
-
-            # The family deleted: its deletion is the last event of its chain, and both chains
-            # stay, unlinked from it and still verifiable.
+        monkeypatch.setattr(admin_service, "family_managed_files", fails)
+        with pytest.raises(RuntimeError, match="the read of the family's uploaded files failed"):
             async with sm() as s:
                 await delete_family_with_data(s, label, True, user=user, reason="integration test")
-            async with sm() as s:
-                kept = await _versions(s, label)
-                events_kept = await _pedigree_events(s, label)
-                deletions = await _family_deleted_events(s, label)
-                last_action = (
-                    await s.execute(
-                        text(
-                            "SELECT action FROM clinical_audit_events WHERE family_identifier = :f "
-                            "ORDER BY created_at DESC, id DESC LIMIT 1"
-                        ),
-                        {"f": label},
-                    )
-                ).scalar_one()
-                endpoint = await verify_integrity_chain(
-                    table="family_structure_versions", family_id=label, session=s, user=user
-                )
-                audit_after = await verify_clinical_audit_chain(s, label)
-            assert [(row["id"], row["family_id"]) for row in kept] == [(row["id"], None) for row in versions]
-            assert len(events_kept) == 4 and {event["family_id"] for event in events_kept} == {None}
-            [deletion] = deletions
-            assert last_action == "family_deleted"
-            assert (deletion["actor"], deletion["family_id"], deletion["after"]) == (user.username, None, None)
-            assert deletion["summary"] == (
-                f"Family deleted with its data: 2 samples ({mother}, {child}2), 0 small variants, "
-                "0 structural variants, 0 variant reviews. Reason: integration test"
-            )
-            assert deletion["before"]["samples"] == [mother, f"{child}2"]
-            assert deletion["before"]["structure_version"] == 4
-            # The administrator's reason, which the deletion requires.
-            assert deletion["metadata"] == {"source": "admin_delete", "reason": "integration test"}
-            assert (endpoint.verified, endpoint.rows_checked, endpoint.family_id) == (True, 4, label), endpoint
-            assert audit_after.verified and audit_after.rows_checked == 5, audit_after
+        monkeypatch.undo()
+        async with sm() as s:
+            still_there = (
+                await s.execute(text("SELECT count(*) FROM families WHERE family_id = :f"), {"f": label})
+            ).scalar_one()
+            deletions = await _family_deleted_events(s, label)
+        assert (still_there, deletions) == (1, [])
 
-            # Append-only: no UPDATE and no DELETE of a version.
-            second = versions[1]["id"]
-            assert "family_structure_versions is append-only; UPDATE is not permitted" in await _refused(
-                sm,
-                "UPDATE family_structure_versions SET structure_hash = 'edited' WHERE id = CAST(:id AS uuid)",
-                {"id": second},
-            )
-            assert "family_structure_versions is append-only; DELETE is not permitted" in await _refused(
-                sm, "DELETE FROM family_structure_versions WHERE id = CAST(:id AS uuid)", {"id": second}
-            )
-
-            # Edited behind the trigger's back (as the table's owner can): the chain breaks there.
-            async with sm() as s:
-                await s.execute(text("ALTER TABLE family_structure_versions DISABLE TRIGGER USER"))
+        # The family deleted: its deletion is the last event of its chain, and both chains
+        # stay, unlinked from it and still verifiable.
+        async with sm() as s:
+            await delete_family_with_data(s, label, True, user=user, reason="integration test")
+        async with sm() as s:
+            kept = await _versions(s, label)
+            events_kept = await _pedigree_events(s, label)
+            deletions = await _family_deleted_events(s, label)
+            last_action = (
                 await s.execute(
                     text(
-                        "UPDATE family_structure_versions SET snapshot = jsonb_set(snapshot, '{members,0,sex}', "
-                        "to_jsonb(CAST('female' AS text))) WHERE id = CAST(:id AS uuid)"
+                        "SELECT action FROM clinical_audit_events WHERE family_identifier = :f "
+                        "ORDER BY created_at DESC, id DESC LIMIT 1"
                     ),
-                    {"id": second},
+                    {"f": label},
                 )
-                await s.execute(text("ALTER TABLE family_structure_versions ENABLE TRIGGER USER"))
-                await s.commit()
-            async with sm() as s:
-                tampered = await verify_family_structure_chain(s, label)
-            assert (tampered.verified, tampered.first_bad_row) == (False, second), tampered
-        finally:
-            await close_postgres_engine()
+            ).scalar_one()
+            endpoint = await verify_integrity_chain(
+                table="family_structure_versions", family_id=label, session=s, user=user
+            )
+            audit_after = await verify_clinical_audit_chain(s, label)
+        assert [(row["id"], row["family_id"]) for row in kept] == [(row["id"], None) for row in versions]
+        assert len(events_kept) == 4 and {event["family_id"] for event in events_kept} == {None}
+        [deletion] = deletions
+        assert last_action == "family_deleted"
+        assert (deletion["actor"], deletion["family_id"], deletion["after"]) == (user.username, None, None)
+        assert deletion["summary"] == (
+            f"Family deleted with its data: 2 samples ({mother}, {child}2), 0 small variants, "
+            "0 structural variants, 0 variant reviews. Reason: integration test"
+        )
+        assert deletion["before"]["samples"] == [mother, f"{child}2"]
+        assert deletion["before"]["structure_version"] == 4
+        # The administrator's reason, which the deletion requires.
+        assert deletion["metadata"] == {"source": "admin_delete", "reason": "integration test"}
+        assert (endpoint.verified, endpoint.rows_checked, endpoint.family_id) == (True, 4, label), endpoint
+        assert audit_after.verified and audit_after.rows_checked == 5, audit_after
 
-    asyncio.run(_run())
+        # Append-only: no UPDATE and no DELETE of a version.
+        second = versions[1]["id"]
+        assert "family_structure_versions is append-only; UPDATE is not permitted" in await _refused(
+            sm,
+            "UPDATE family_structure_versions SET structure_hash = 'edited' WHERE id = CAST(:id AS uuid)",
+            {"id": second},
+        )
+        assert "family_structure_versions is append-only; DELETE is not permitted" in await _refused(
+            sm, "DELETE FROM family_structure_versions WHERE id = CAST(:id AS uuid)", {"id": second}
+        )
+
+        # Edited behind the trigger's back (as the table's owner can): the chain breaks there.
+        async with sm() as s:
+            await s.execute(text("ALTER TABLE family_structure_versions DISABLE TRIGGER USER"))
+            await s.execute(
+                text(
+                    "UPDATE family_structure_versions SET snapshot = jsonb_set(snapshot, '{members,0,sex}', "
+                    "to_jsonb(CAST('female' AS text))) WHERE id = CAST(:id AS uuid)"
+                ),
+                {"id": second},
+            )
+            await s.execute(text("ALTER TABLE family_structure_versions ENABLE TRIGGER USER"))
+            await s.commit()
+        async with sm() as s:
+            tampered = await verify_family_structure_chain(s, label)
+        assert (tampered.verified, tampered.first_bad_row) == (False, second), tampered
+
+    run_closing_stores(_run)
 
 
 def test_the_members_editor_saves_a_rename_a_status_and_a_removal_as_one_change() -> None:
     """The family members editor's save (``PUT /families/{id}/structure``): a rename, a changed
     status, links named by the stored IDs and a removal, in one update, are one structure
     version and one ``pedigree`` event naming each change."""
-    from backend.app.core.postgres import close_postgres_engine, get_postgres_sessionmaker, init_postgres_schema
+    from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.schemas import (
         FamilyStructureCoupleUpdate,
         FamilyStructureMemberUpdate,
@@ -309,81 +306,78 @@ def test_the_members_editor_saves_a_rename_a_status_and_a_removal_as_one_change(
     father, mother, child, sibling = (f"{label}-{name}" for name in ("F", "M", "P", "S"))
 
     async def _run() -> None:
-        try:
-            await init_postgres_schema()
-            sm = get_postgres_sessionmaker()
-            async with sm() as s:
-                user = await admin_account(s, f"edit-{run}")
-                await s.commit()
-            async with sm() as s:
-                await create_manual_family_data(
-                    s,
-                    ManualPedFamilyCreate(
-                        family_id=label,
-                        members=[
-                            ManualPedMemberCreate(sample_id=father, sex="male", clinical_status="unaffected"),
-                            ManualPedMemberCreate(sample_id=mother, sex="female", clinical_status="unaffected"),
-                            ManualPedMemberCreate(
-                                sample_id=child, father_id=father, mother_id=mother, sex="female", is_proband=True
-                            ),
-                            ManualPedMemberCreate(sample_id=sibling, father_id=father, mother_id=mother, sex="male"),
-                        ],
-                    ),
-                    overwrite=False,
-                    user=user,
-                )
-
-            # As the editor sends it: every member and link by its stored ID.
-            async with sm() as s:
-                result = await update_family_structure_with_renames_for_admin(
-                    s,
+        await init_postgres_schema()
+        sm = get_postgres_sessionmaker()
+        async with sm() as s:
+            user = await admin_account(s, f"edit-{run}")
+            await s.commit()
+        async with sm() as s:
+            await create_manual_family_data(
+                s,
+                ManualPedFamilyCreate(
                     family_id=label,
-                    update=FamilyStructureUpdate(
-                        expected_structure_version=1,
-                        change_reason="family_members_edit",
-                        members=[
-                            FamilyStructureMemberUpdate(sample_id=father, sex="male", role="father"),
-                            FamilyStructureMemberUpdate(sample_id=mother, sex="female", role="mother"),
-                            FamilyStructureMemberUpdate(
-                                sample_id=child, new_sample_id=f"{child}2", clinical_status="affected"
-                            ),
-                        ],
-                        remove_members=[sibling],
-                        relationships=FamilyStructureRelationshipsUpdate(
-                            parent_child=[
-                                FamilyStructureParentChildUpdate(parent=father, child=child, parent_role="father"),
-                                FamilyStructureParentChildUpdate(parent=mother, child=child, parent_role="mother"),
-                            ],
-                            couples=[FamilyStructureCoupleUpdate(partners=[father, mother])],
-                            relatives=[],
+                    members=[
+                        ManualPedMemberCreate(sample_id=father, sex="male", clinical_status="unaffected"),
+                        ManualPedMemberCreate(sample_id=mother, sex="female", clinical_status="unaffected"),
+                        ManualPedMemberCreate(
+                            sample_id=child, father_id=father, mother_id=mother, sex="female", is_proband=True
                         ),
+                        ManualPedMemberCreate(sample_id=sibling, father_id=father, mother_id=mother, sex="male"),
+                    ],
+                ),
+                overwrite=False,
+                user=user,
+            )
+
+        # As the editor sends it: every member and link by its stored ID.
+        async with sm() as s:
+            result = await update_family_structure_with_renames_for_admin(
+                s,
+                family_id=label,
+                update=FamilyStructureUpdate(
+                    expected_structure_version=1,
+                    change_reason="family_members_edit",
+                    members=[
+                        FamilyStructureMemberUpdate(sample_id=father, sex="male", role="father"),
+                        FamilyStructureMemberUpdate(sample_id=mother, sex="female", role="mother"),
+                        FamilyStructureMemberUpdate(
+                            sample_id=child, new_sample_id=f"{child}2", clinical_status="affected"
+                        ),
+                    ],
+                    remove_members=[sibling],
+                    relationships=FamilyStructureRelationshipsUpdate(
+                        parent_child=[
+                            FamilyStructureParentChildUpdate(parent=father, child=child, parent_role="father"),
+                            FamilyStructureParentChildUpdate(parent=mother, child=child, parent_role="mother"),
+                        ],
+                        couples=[FamilyStructureCoupleUpdate(partners=[father, mother])],
+                        relatives=[],
                     ),
-                    user=user,
-                )
+                ),
+                user=user,
+            )
 
-            assert sorted(member.sample_id for member in result.family.members) == sorted([father, mother, f"{child}2"])
-            assert sorted(
-                (link.sample_id_a, link.role_a)
-                for link in result.family.relationships
-                if link.relationship_type == "parent_child" and link.sample_id_b == f"{child}2"
-            ) == sorted([(father, "father"), (mother, "mother")])
-            async with sm() as s:
-                events = await _pedigree_events(s, label)
-                versions = await _versions(s, label)
-                structure_chain = await verify_family_structure_chain(s, label)
-                audit_chain = await verify_clinical_audit_chain(s, label)
-            assert [version["version"] for version in versions] == [1, 2]
-            [_, change] = events
-            assert f"{child} renamed {child}2" in change["summary"]
-            assert "affected status unknown → affected" in change["summary"]
-            assert f"{sibling} made inactive" in change["summary"]
-            assert change["before"]["members"][f"{child}2"]["sample_id"] == child
-            assert change["metadata"]["reason"] == "family_members_edit"
-            assert structure_chain.verified and audit_chain.verified
-        finally:
-            await close_postgres_engine()
+        assert sorted(member.sample_id for member in result.family.members) == sorted([father, mother, f"{child}2"])
+        assert sorted(
+            (link.sample_id_a, link.role_a)
+            for link in result.family.relationships
+            if link.relationship_type == "parent_child" and link.sample_id_b == f"{child}2"
+        ) == sorted([(father, "father"), (mother, "mother")])
+        async with sm() as s:
+            events = await _pedigree_events(s, label)
+            versions = await _versions(s, label)
+            structure_chain = await verify_family_structure_chain(s, label)
+            audit_chain = await verify_clinical_audit_chain(s, label)
+        assert [version["version"] for version in versions] == [1, 2]
+        [_, change] = events
+        assert f"{child} renamed {child}2" in change["summary"]
+        assert "affected status unknown → affected" in change["summary"]
+        assert f"{sibling} made inactive" in change["summary"]
+        assert change["before"]["members"][f"{child}2"]["sample_id"] == child
+        assert change["metadata"]["reason"] == "family_members_edit"
+        assert structure_chain.verified and audit_chain.verified
 
-    asyncio.run(_run())
+    run_closing_stores(_run)
 
 
 def test_compound_het_pair_events_round_trip_on_an_intact_chain() -> None:

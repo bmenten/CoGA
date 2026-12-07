@@ -858,15 +858,19 @@ async def test_a_ped_overwrite_locks_each_replaced_family_in_one_order_before_de
 
     async def existing_rows(_session, _family_ids):
         return [
-            {"family_uuid": "uuid-b", "family_id": "FAM_B", "project_id": "p", "assembly_name": "GRCh38"},
-            {"family_uuid": "uuid-a", "family_id": "FAM_A", "project_id": "p", "assembly_name": "GRCh38"},
+            {"family_uuid": "uuid-b", "family_id": "FAM_B"},
+            {"family_uuid": "uuid-a", "family_id": "FAM_A"},
         ]
+
+    async def assemblies(_session, _family_uuid):
+        return {"GRCh38": ["p"]}
 
     async def no_event(*_args, **_kwargs):
         # Each replaced family's last clinical audit event is not what this test reads.
         return None
 
     monkeypatch.setattr(ped_service, "_existing_family_rows", existing_rows)
+    monkeypatch.setattr(ped_service, "family_clickhouse_assemblies", assemblies)
     # The structure clear's ClickHouse deletes, which the replacement runs.
     for name, step in {
         "delete_family_small_variants": "delete small variants",
@@ -919,7 +923,7 @@ async def test_clearing_a_familys_data_takes_both_locks_before_deleting(monkeypa
         return {"GRCh38": ["project-uuid"]}
 
     monkeypatch.setattr(family_structure_service, "_family_genomic_data_counts", counts)
-    monkeypatch.setattr(family_structure_service, "_family_assembly_groups", groups)
+    monkeypatch.setattr(family_structure_service, "family_clickhouse_assemblies", groups)
     for name in (
         "delete_family_small_variants",
         "delete_family_structural_variants",
