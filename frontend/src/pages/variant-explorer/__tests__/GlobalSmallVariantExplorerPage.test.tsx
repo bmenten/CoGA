@@ -42,7 +42,7 @@ const ASSEMBLIES: VariantExplorerAssembly[] = [
 
 const TAGS = [REVIEW_TAG];
 
-const PANELS = [{ _id: 'panel-1', name: 'Hereditary cancer' }];
+const PANELS = [{ id: 'panel-1', name: 'Hereditary cancer' }];
 
 // A variant carried by one heterozygous sample, without an HGVS.p, unless a test says otherwise.
 const makeVariant = (overrides: Partial<GlobalVariantRow>): GlobalVariantRow =>

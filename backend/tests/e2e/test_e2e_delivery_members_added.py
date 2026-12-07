@@ -123,7 +123,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             (["family", "pgt", "indexes"], [index]),
         )
         out["approved"] = capture(await client.post(f"{url}/approve", json=await acknowledged(delivery_id, revision=3)))
-        job_id = out["approved"]["json"]["job"]["_id"]
+        job_id = out["approved"]["json"]["job"]["id"]
         worker = f"e2e-added-{uuid4().hex[:8]}"
         await claim_import_job(job_id, worker)
         await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
@@ -144,7 +144,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             )
         )
         out["hand_added"] = added
-        hand_url = f"/api/family-imports/deliveries/{added['json']['_id']}"
+        hand_url = f"/api/family-imports/deliveries/{added['json']['id']}"
         package = capture(await client.get(f"{hand_url}/package"))
         out["hand_package"] = package
         edited = json.loads(json.dumps(package["json"]["package"]))

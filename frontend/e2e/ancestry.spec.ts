@@ -22,7 +22,7 @@ test('calculates the exploratory PCA by itself after an upload and plots no indi
     (item: { assembly_name?: string }) => item.assembly_name === 'GRCh38'
   );
   const projectId =
-    typeof project._id === 'object' ? project._id.$oid : project._id;
+    typeof project.id === 'object' ? project.id.$oid : project.id;
   const family = `ANCESTRY_BROWSER_${Date.now().toString(36)}`;
   const sample = `PROBAND_${family}`;
   expect(

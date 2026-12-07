@@ -60,7 +60,7 @@ const mayBeInGnomad = (variant: SmallVariant): boolean =>
 const shownVariants = (page: SmallVariantPage): SmallVariant[] => {
   const byId = new Map<string, SmallVariant>();
   for (const variant of [...page.variants, ...(page.variant_groups ?? []).flatMap((group) => group.variants)]) {
-    byId.set(variant._id, variant);
+    byId.set(variant.id, variant);
   }
   return [...byId.values()];
 };

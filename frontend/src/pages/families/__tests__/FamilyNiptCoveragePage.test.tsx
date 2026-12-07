@@ -83,7 +83,7 @@ const respond = (coverage: unknown) =>
     if (url === '/families/NIPT001') return Promise.resolve({ data: FAMILY });
     if (url === '/families/NIPT001/nipt/coverage') return Promise.resolve({ data: coverage });
     if (url === '/families/NIPT001/nipt/coverage/targets') return Promise.resolve({ data: GENEA_TARGETS });
-    if (url === '/panels') return Promise.resolve({ data: [{ _id: 'panel-1', name: 'Skeletal dysplasia', version: 3 }] });
+    if (url === '/panels') return Promise.resolve({ data: [{ id: 'panel-1', name: 'Skeletal dysplasia', version: 3 }] });
     return Promise.resolve({ data: [] });
   });
 

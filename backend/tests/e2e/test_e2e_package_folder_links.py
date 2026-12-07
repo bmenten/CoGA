@@ -71,11 +71,11 @@ async def _run_dry_run_job(ac: Any, delivery: dict[str, Any]) -> dict[str, Any]:
     from backend.app.services import family_package_import
 
     resp = await ac.post(
-        f"/api/family-imports/deliveries/{delivery['_id']}/approve",
-        json=await acknowledged(delivery["_id"], dry_run=True),
+        f"/api/family-imports/deliveries/{delivery['id']}/approve",
+        json=await acknowledged(delivery["id"], dry_run=True),
     )
     assert resp.status_code == 200, resp.text
-    job_id = str(resp.json()["job"]["_id"])
+    job_id = str(resp.json()["job"]["id"])
     await claim_import_job(job_id, _WORKER)
     await family_package_import.run_family_import_job(job_id=job_id, worker_id=_WORKER)
     async with get_postgres_sessionmaker()() as session:
@@ -135,7 +135,7 @@ async def _collect(base: Path) -> dict[str, Any]:
             )
         )
         delivery = out["added"]["json"]
-        out["package"] = capture(await ac.get(f"/api/family-imports/deliveries/{delivery['_id']}/package"))
+        out["package"] = capture(await ac.get(f"/api/family-imports/deliveries/{delivery['id']}/package"))
         out["job"] = await _run_dry_run_job(ac, delivery)
         out["added_ped"] = capture(
             await ac.post(

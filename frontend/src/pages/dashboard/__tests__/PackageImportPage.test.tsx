@@ -26,7 +26,7 @@ vi.mock('../../../lib/api', () => ({
       if (url === '/family-imports/job-1') {
         return Promise.resolve({
           data: {
-            _id: 'job-1',
+            id: 'job-1',
             submitted_path: '/data/FAM-100',
             family_id: 'FAM-100',
             status: 'completed',
@@ -107,7 +107,7 @@ describe('PackageImportPage', () => {
 
   it('shows a job’s report when asked: its log, datasets and the manifest CoGA kept', async () => {
     const job = {
-      _id: 'job-1',
+      id: 'job-1',
       submitted_path: '/data/FAM-100',
       family_id: 'FAM-100',
       status: 'completed',
@@ -156,7 +156,7 @@ describe('PackageImportPage', () => {
     // Jobs numbered 1 (latest) to n, as the history returns them, latest first.
     const jobs = (n: number) =>
       Array.from({ length: n }, (_, index) => ({
-        _id: `job-${index + 1}`,
+        id: `job-${index + 1}`,
         submitted_path: `/data/FAM-${index + 1}`,
         family_id: `FAM-${index + 1}`,
         status: 'completed',
@@ -203,7 +203,7 @@ describe('PackageImportPage', () => {
         const limit = Number((config as { params?: { limit?: number } } | undefined)?.params?.limit);
         return Promise.resolve({
           data: Array.from({ length: limit }, (_, index) => ({
-            _id: `job-${index + 1}`,
+            id: `job-${index + 1}`,
             submitted_path: `/data/FAM-${index + 1}`,
             family_id: `FAM-${index + 1}`,
             status: 'completed',
@@ -228,7 +228,7 @@ describe('PackageImportPage', () => {
   it('shows a running import’s progress and time left', async () => {
     const now = Date.now();
     const runningJob = {
-      _id: 'job-run',
+      id: 'job-run',
       submitted_path: '/data/FAM-200',
       family_id: 'FAM-200',
       status: 'running',

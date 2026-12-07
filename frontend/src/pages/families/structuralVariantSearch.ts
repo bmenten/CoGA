@@ -57,8 +57,8 @@ export type StructuralVariantPage = Omit<VariantPage, 'variants'> & {
  * upload's id is `chrom-start-end-type---`), so two callers' calls of one SV share an id and
  * come back as two rows, one per source. A review is kept per variant id, so both show it.
  */
-export const structuralVariantRowKey = (variant: Pick<StructuralVariant, '_id' | 'source'>): string =>
-  `${variant._id}|${variant.source ?? ''}`;
+export const structuralVariantRowKey = (variant: Pick<StructuralVariant, 'id' | 'source'>): string =>
+  `${variant.id}|${variant.source ?? ''}`;
 
 // The backend serves annotation_extra as an open object; this names the fields the SV callers
 // and annotation write in it.

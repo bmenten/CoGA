@@ -17,7 +17,7 @@ const CRITERIA: NiptDiagnosticCandidatesOut['criteria'] = {
 
 const candidate = (id: string, gene: string, extra: Partial<NiptDiagnosticCandidateOut> = {}) =>
   ({
-    variant: { _id: id, gene },
+    variant: { id: id, gene },
     confidence: 'standard',
     flags: [],
     ...extra,
@@ -70,7 +70,7 @@ const renderSection = (data: NiptDiagnosticCandidatesOut = DATA) =>
     <NiptDiagnosticCandidatesSection
       data={data}
       scope="the analysis's diagnostic panel, NIPT diagnostic (version 3), as the sign-out freezes it."
-      renderVariant={(item) => <p data-testid="variant">{`${item.variant.gene} ${item.variant._id}`}</p>}
+      renderVariant={(item) => <p data-testid="variant">{`${item.variant.gene} ${item.variant.id}`}</p>}
     />,
   );
 

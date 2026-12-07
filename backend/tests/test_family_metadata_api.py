@@ -57,7 +57,7 @@ def family_metadata_client(monkeypatch: pytest.MonkeyPatch):
 
 def _family_payload() -> dict:
     return {
-        "_id": "11111111-1111-1111-1111-111111111111",
+        "id": "11111111-1111-1111-1111-111111111111",
         "family_id": "FAM1",
         "created_at": datetime.now(timezone.utc),
         "members": [],

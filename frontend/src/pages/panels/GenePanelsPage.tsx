@@ -436,9 +436,9 @@ const GenePanelsPage: React.FC = () => {
             .map((p) => {
             const geneCount = p.gene_count ?? p.genes.length;
             return (
-              <tr key={p._id}>
+              <tr key={p.id}>
                 <td>
-                  <Link to={routePath`/panels/${p._id}`} className="table-link">
+                  <Link to={routePath`/panels/${p.id}`} className="table-link">
                     {p.name}
                   </Link>
                 </td>
@@ -476,7 +476,7 @@ const GenePanelsPage: React.FC = () => {
           confirmLabel="Delete panel"
           busy={deletingPanel}
           onCancel={() => setPanelToDelete(null)}
-          onConfirm={() => void handleDelete(panelToDelete._id)}
+          onConfirm={() => void handleDelete(panelToDelete.id)}
         >
           <p>
             This deletes the gene panel <strong>{panelLabel(panelToDelete)}</strong>

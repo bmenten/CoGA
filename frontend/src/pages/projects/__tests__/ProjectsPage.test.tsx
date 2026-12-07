@@ -33,16 +33,16 @@ vi.mock('../../../lib/api', () => ({
       if (url === '/species') {
         return Promise.resolve({
           data: [
-            { _id: 'sp1', name: 'Homo sapiens', common_name: 'human' },
-            { _id: 'sp2', name: 'Mus musculus', common_name: 'mouse' },
+            { id: 'sp1', name: 'Homo sapiens', common_name: 'human' },
+            { id: 'sp2', name: 'Mus musculus', common_name: 'mouse' },
           ],
         });
       }
       if (url === '/assemblies') {
         return Promise.resolve({
           data: [
-            { _id: 'asm1', assembly_name: 'GRCh38', version: 'p14', species_id: 'sp1' },
-            { _id: 'asm2', assembly_name: 'GRCm39', version: 'v1', species_id: 'sp2' },
+            { id: 'asm1', assembly_name: 'GRCh38', version: 'p14', species_id: 'sp1' },
+            { id: 'asm2', assembly_name: 'GRCm39', version: 'v1', species_id: 'sp2' },
           ],
         });
       }

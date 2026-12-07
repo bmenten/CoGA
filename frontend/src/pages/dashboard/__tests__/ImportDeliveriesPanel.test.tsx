@@ -24,7 +24,7 @@ vi.mock('../../../lib/api', () => ({
 }));
 
 const delivery = (name: string, overrides: Record<string, unknown> = {}) => ({
-  _id: `id-${name}`,
+  id: `id-${name}`,
   watch_root: '/data/share',
   folder_path: `/data/share/${name}`,
   folder_name: name,
@@ -149,7 +149,7 @@ describe('ImportDeliveriesPanel', () => {
     vi.mocked(api.get).mockResolvedValue({ data: deliveries });
     vi.mocked(api.post).mockImplementation((url: string) =>
       Promise.resolve({
-        data: { job: { _id: `job-for-${url.split('/')[3]}` }, delivery: {} },
+        data: { job: { id: `job-for-${url.split('/')[3]}` }, delivery: {} },
       })
     );
     storage.clear();
@@ -457,7 +457,7 @@ describe('ImportDeliveriesPanel', () => {
             archived: null,
           },
         }),
-        { ...existingFamily, _id: 'id-FAMX-new', folder_name: 'FAMX-new', package_fingerprint: 'f'.repeat(64) },
+        { ...existingFamily, id: 'id-FAMX-new', folder_name: 'FAMX-new', package_fingerprint: 'f'.repeat(64) },
       ],
     });
     renderPanel();
@@ -481,7 +481,7 @@ describe('ImportDeliveriesPanel', () => {
     vi.mocked(api.get).mockResolvedValue({
       data: [
         delivery('FAMX', {
-          _id: 'id-FAMX-imported',
+          id: 'id-FAMX-imported',
           state: 'changed_after_import',
           package_fingerprint: 'e'.repeat(64),
           issues: [familyExists],
@@ -504,7 +504,7 @@ describe('ImportDeliveriesPanel', () => {
           },
         }),
         delivery('FAMX', {
-          _id: 'id-FAMX-new',
+          id: 'id-FAMX-new',
           state: 'needs_attention',
           package_fingerprint: 'f'.repeat(64),
           issues: [familyExists],

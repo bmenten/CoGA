@@ -454,7 +454,7 @@ def test_a_variant_list_serves_the_review_with_its_acmg_criteria(snap):
     saved = _resp(snap, "review")
     resp = _resp(snap, "list_after_review")
     assert resp["status"] == 200, resp["text"]
-    [variant] = [v for v in resp["json"]["variants"] if v["_id"] == PLP_VARIANT_ID]
+    [variant] = [v for v in resp["json"]["variants"] if v["id"] == PLP_VARIANT_ID]
     review = variant["review"]
     assert review["acmg"] is not None, review
     assert [(c["code"], c["strength"], c["accepted"]) for c in review["acmg"]["criteria"]] == [
@@ -544,7 +544,7 @@ def test_a_save_that_drops_the_pair_stores_the_tags_and_note_it_gives(snap):
     assert kept["compound_het_group_id"] is None, kept
     assert not kept["compound_het_partner_variant_ids"], kept
     # Served so by the save and by the variant list.
-    [listed] = [v for v in _resp(snap, "list_after_drop")["json"]["variants"] if v["_id"] == first]
+    [listed] = [v for v in _resp(snap, "list_after_drop")["json"]["variants"] if v["id"] == first]
     for served in (_resp(snap, "pair_dropped_with_tags")["json"], listed["review"]):
         assert (served["tags"], served["note"], served["compound_het"]) == (["review"], "E2E: own note", None)
     # Cleared at the end, the variant's review goes too.

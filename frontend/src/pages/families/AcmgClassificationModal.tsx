@@ -68,7 +68,7 @@ import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
 export type AcmgModalVariant = AcmgVariantInput &
   Pick<
     SmallVariant,
-    | '_id'
+    | 'id'
     | 'chr'
     | 'start'
     | 'end'
@@ -392,9 +392,9 @@ export default function AcmgClassificationModal({
   // until the analyst edits this variant (see the refs above), so late-resolving
   // gene/HPO queries refine the suggestions without discarding in-progress work.
   useEffect(() => {
-    if (variant._id !== seededVariantKey.current) {
+    if (variant.id !== seededVariantKey.current) {
       // A different variant is being classified: reset the edit guard and (re)seed.
-      seededVariantKey.current = variant._id;
+      seededVariantKey.current = variant.id;
       analystEdited.current = false;
     } else if (analystEdited.current) {
       return;

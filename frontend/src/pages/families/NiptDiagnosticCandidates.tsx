@@ -39,7 +39,7 @@ const View: React.FC<ViewProps> = ({ title, description, candidates, renderVaria
     <p className="report-paragraph">{description}</p>
     {candidates.length ? (
       candidates.map((candidate) => (
-        <div key={candidate.variant._id}>
+        <div key={candidate.variant.id}>
           {candidate.confidence === 'low' || candidate.flags.length ? (
             <p className="report-paragraph">
               {candidate.confidence === 'low' ? <strong>Low confidence. </strong> : null}
@@ -141,7 +141,7 @@ const NiptDiagnosticCandidatesSection: React.FC<NiptDiagnosticCandidatesSectionP
         <>
           <p className="report-paragraph">The qualifying alleles of these genes:</p>
           {data.recessive_variants.map((candidate) => (
-            <div key={candidate.variant._id}>{renderVariant(candidate)}</div>
+            <div key={candidate.variant.id}>{renderVariant(candidate)}</div>
           ))}
         </>
       ) : null}

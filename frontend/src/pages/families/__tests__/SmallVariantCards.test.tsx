@@ -82,7 +82,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: '1-100-G-A',
+            id: '1-100-G-A',
             chr: '1',
             start: 100,
             end: 100,
@@ -142,7 +142,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: '1-100-G-A',
+            id: '1-100-G-A',
             chr: '1',
             start: 100,
             end: 100,
@@ -186,7 +186,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -263,7 +263,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -307,7 +307,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'brca2-var',
+            id: 'brca2-var',
             chr: '13',
             start: 32316461,
             end: 32316461,
@@ -366,7 +366,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'gt-var',
+            id: 'gt-var',
             type: 'SNV',
             chr: '13',
             start: 32316461,
@@ -460,7 +460,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={genes.map((gene, index) =>
           smallVariant({
-            _id: `var-${index}`,
+            id: `var-${index}`,
             chr: '13',
             start: 32316461 + index,
             end: 32316461 + index,
@@ -713,7 +713,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'pena-var',
+            id: 'pena-var',
             chr: '13',
             start: 32316461,
             end: 32316461,
@@ -730,7 +730,7 @@ describe('SmallVariantCards', () => {
             },
           }),
           smallVariant({
-            _id: 'other-var',
+            id: 'other-var',
             chr: '13',
             start: 32316462,
             end: 32316462,
@@ -773,7 +773,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'qualified-var',
+            id: 'qualified-var',
             chr: '13',
             start: 32316461,
             end: 32316461,
@@ -813,7 +813,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -892,7 +892,7 @@ describe('SmallVariantCards', () => {
   // with the transcript the filters held on named beside it.
   // The e2e ready case (variant 20-62900601 of test_e2e_in_silico_prediction_filters.py).
   const keptOnItsSecondTranscript: SmallVariant = smallVariant({
-    _id: '20-62900601-C-T',
+    id: '20-62900601-C-T',
     chr: '20',
     start: 62900601,
     end: 62900601,
@@ -987,7 +987,7 @@ describe('SmallVariantCards', () => {
   it('shows VEP’s HGVSg as HGVS.g where the annotation has it', () => {
     renderOne(
       smallVariant({
-        _id: 'hgvsg',
+        id: 'hgvsg',
         chr: '13',
         start: 32316461,
         end: 32316462,
@@ -1010,7 +1010,7 @@ describe('SmallVariantCards', () => {
   it('marks each prediction in seqr’s colours, and leaves the gene’s constraint unmarked', () => {
     renderOne(
       smallVariant({
-        _id: 'marks',
+        id: 'marks',
         chr: '1',
         start: 100,
         end: 100,
@@ -1053,7 +1053,7 @@ describe('SmallVariantCards', () => {
   it('lists the other annotations across the disclosure’s width, a list of values on one line', async () => {
     const { container } = renderOne(
       smallVariant({
-        _id: 'extra',
+        id: 'extra',
         chr: '1',
         start: 100,
         end: 100,
@@ -1094,7 +1094,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -1157,7 +1157,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -1220,7 +1220,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -1262,7 +1262,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -1296,7 +1296,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'brca2-var',
+              id: 'brca2-var',
               chr: '13',
               start: 32316461,
               end: 32316461,
@@ -1357,7 +1357,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'scn1a-var',
+            id: 'scn1a-var',
             chr: '2',
             start: 166848000,
             end: 166848000,
@@ -1400,7 +1400,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'multi-var',
+            id: 'multi-var',
             chr: '1',
             start: 101,
             end: 101,
@@ -1451,7 +1451,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'freq-var',
+            id: 'freq-var',
             chr: '2',
             start: 200,
             end: 200,
@@ -1490,7 +1490,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'fields-var',
+            id: 'fields-var',
             chr: '3',
             start: 300,
             end: 300,
@@ -1557,7 +1557,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'cache-var',
+            id: 'cache-var',
             chr: '1',
             start: 100,
             end: 145,
@@ -1604,7 +1604,7 @@ describe('SmallVariantCards', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: 'tint-var',
+            id: 'tint-var',
             chr: '1',
             start: 100,
             end: 100,
@@ -1645,7 +1645,7 @@ describe('SmallVariantCards', () => {
         <SmallVariantCards
           variants={[
             smallVariant({
-              _id: 'antxr2-var',
+              id: 'antxr2-var',
               chr: '4',
               start: 80097499,
               end: 80097499,
@@ -1757,7 +1757,7 @@ describe('SmallVariantCards excluded variant', () => {
   it('folds to its heading, unfolds and undoes the exclusion', async () => {
     const onToggleReviewTag = vi.fn(async () => undefined);
     const excluded = smallVariant({
-      _id: 'pkd1-var',
+      id: 'pkd1-var',
       chr: '16',
       start: 2100000,
       end: 2100000,
@@ -1798,7 +1798,7 @@ describe('SmallVariantCards excluded variant', () => {
 describe('SmallVariantCards collapse', () => {
   const brca2 = (id: string, hgvsc: string, hgvsp: string) =>
     smallVariant({
-      _id: id,
+      id: id,
       chr: '13',
       start: 32340000,
       end: 32340000,
@@ -1861,7 +1861,7 @@ describe('SmallVariantCards collapse', () => {
 
   it('opens and folds an excluded card from the same caret as its bar', async () => {
     const excluded = smallVariant({
-      _id: 'pkd1-var',
+      id: 'pkd1-var',
       chr: '16',
       start: 2100000,
       end: 2100000,
@@ -1912,7 +1912,7 @@ describe('SmallVariantCards review class', () => {
       <SmallVariantCards
         variants={[
           smallVariant({
-            _id: '1-100-A-G',
+            id: '1-100-A-G',
             chr: '1',
             start: 100,
             end: 100,

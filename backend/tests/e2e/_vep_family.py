@@ -58,7 +58,7 @@ async def upload_family(ac: Any, project_id: str, family_id: str, ped: str, vcf:
 
 def family_page_variant_ids(page: dict[str, Any]) -> set[str]:
     """The variants a family page holds: its single variants and those of its pairs."""
-    ids = {variant["_id"] for variant in page["variants"]}
+    ids = {variant["id"] for variant in page["variants"]}
     for group in page.get("variant_groups") or []:
-        ids.update(variant["_id"] for variant in group["variants"])
+        ids.update(variant["id"] for variant in group["variants"])
     return ids

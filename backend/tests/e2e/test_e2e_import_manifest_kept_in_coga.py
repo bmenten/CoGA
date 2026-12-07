@@ -80,12 +80,12 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             [delivery] = [item for item in listed.json() if item["family_id"] == family_id]
             out["delivery"] = delivery
             approved = await client.post(
-                f"/api/family-imports/deliveries/{delivery['_id']}/approve",
-                json=await acknowledged(delivery["_id"]),
+                f"/api/family-imports/deliveries/{delivery['id']}/approve",
+                json=await acknowledged(delivery["id"]),
                 headers=headers,
             )
             out["approved"] = capture(approved)
-            job_id = str(approved.json()["job"]["_id"])
+            job_id = str(approved.json()["job"]["id"])
             jobs.append(job_id)
             worker = f"e2e-kept-manifest-{uuid4().hex[:8]}"
             await claim_import_job(job_id, worker)

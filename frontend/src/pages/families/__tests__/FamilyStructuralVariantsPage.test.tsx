@@ -18,7 +18,7 @@ vi.mock('../../../lib/api', () => ({
           data: {
             variants: [
               {
-                _id: 'v1',
+                id: 'v1',
                 chr: 'chr1',
                 start: 1,
                 end: 2,
@@ -91,7 +91,7 @@ vi.mock('../../../lib/api', () => ({
       return Promise.resolve({ data: [] });
     }),
     post: vi.fn((_url: string, body: { name: string; scope: string }) =>
-      Promise.resolve({ data: { _id: 'new', ...body } }),
+      Promise.resolve({ data: { id: 'new', ...body } }),
     ),
     delete: vi.fn(() => Promise.resolve({ data: null })),
     put: vi.fn(() =>
@@ -583,7 +583,7 @@ describe('FamilyStructuralVariantsPage', () => {
     it('names the applied panel on its chip, not the one chosen in the form', async () => {
       get.mockImplementation((url: string) =>
         url === '/panels'
-          ? Promise.resolve({ data: [{ _id: 'PA', name: 'Panel A' }, { _id: 'PB', name: 'Panel B' }] })
+          ? Promise.resolve({ data: [{ id: 'PA', name: 'Panel A' }, { id: 'PB', name: 'Panel B' }] })
           : workingGet!(url),
       );
       renderPage('/families/F1/structural-variants?page=1&panel_id=PA');
@@ -714,7 +714,7 @@ describe('FamilyStructuralVariantsPage', () => {
   // A saved SV search is this family's or reusable, and can be deleted on the page.
   describe('saved searches', () => {
     const familyPreset = {
-      _id: 'p-family',
+      id: 'p-family',
       name: 'Large deletions',
       description: null,
       scope: 'family',
@@ -724,7 +724,7 @@ describe('FamilyStructuralVariantsPage', () => {
       sample_filters: {},
       sample_templates: {},
     };
-    const reusablePreset = { ...familyPreset, _id: 'p-global', name: 'Rare CNVs', scope: 'global', family_id: null };
+    const reusablePreset = { ...familyPreset, id: 'p-global', name: 'Rare CNVs', scope: 'global', family_id: null };
 
     beforeEach(() => {
       savedPresets.list = [familyPreset, reusablePreset];

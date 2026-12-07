@@ -46,7 +46,7 @@ const TAGS: SmallVariantTagDefinition[] = [
 
 const sv = (overrides: Partial<StructuralVariant> = {}): StructuralVariant =>
   structuralVariant({
-    _id: 'sv1',
+    id: 'sv1',
     chr: '13',
     start: 32_315_000,
     end: 32_400_000,
@@ -195,11 +195,11 @@ describe('StructuralVariantTable', () => {
     expect(report).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(exclude);
-    expect(handlers.onToggleReviewTag).toHaveBeenCalledWith(expect.objectContaining({ _id: 'sv1' }), 'excluded');
+    expect(handlers.onToggleReviewTag).toHaveBeenCalledWith(expect.objectContaining({ id: 'sv1' }), 'excluded');
     fireEvent.click(screen.getByRole('button', { name: 'ACMG (CNV)' }));
-    expect(handlers.onClassifyCnv).toHaveBeenCalledWith(expect.objectContaining({ _id: 'sv1' }));
+    expect(handlers.onClassifyCnv).toHaveBeenCalledWith(expect.objectContaining({ id: 'sv1' }));
     fireEvent.click(screen.getByRole('button', { name: 'More tags' }));
-    expect(handlers.onEditReview).toHaveBeenCalledWith(expect.objectContaining({ _id: 'sv1' }));
+    expect(handlers.onEditReview).toHaveBeenCalledWith(expect.objectContaining({ id: 'sv1' }));
 
     rerender(
       <MemoryRouter>
@@ -347,16 +347,16 @@ describe('StructuralVariantTable', () => {
     renderTable({
       variants: [
         sv({
-          _id: 'exonic',
+          id: 'exonic',
           gene_location: svGeneLocation('exonic', [
             svGeneOverlap('GENEA', { ...geneA, exons: [3, 4, 5, 9] }),
             svGeneOverlap('GENEB', { transcript_id: 'TXB', mane_select: false, exon_count: 4, introns: [2] }),
             svGeneOverlap('GENEC', { transcript_id: 'TXC', mane_select: false, exon_count: 6, exons: [1] }),
           ]),
         }),
-        sv({ _id: 'intronic', gene_location: svGeneLocation('intronic', [svGeneOverlap('GENEA', { ...geneA, introns: [12] })]) }),
-        sv({ _id: 'intergenic', gene_location: svGeneLocation('intergenic') }),
-        sv({ _id: 'unknown', gene_location: null }),
+        sv({ id: 'intronic', gene_location: svGeneLocation('intronic', [svGeneOverlap('GENEA', { ...geneA, introns: [12] })]) }),
+        sv({ id: 'intergenic', gene_location: svGeneLocation('intergenic') }),
+        sv({ id: 'unknown', gene_location: null }),
       ],
     });
     const [, exonic, intronic, intergenic, unknown] = screen.getAllByRole('row');
@@ -391,9 +391,9 @@ describe('StructuralVariantTable', () => {
     // coordinates share it and come back as two rows. Keyed by the id alone, React warned of a
     // duplicate key and could drop or reuse a row on update.
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const sniffles = sv({ _id: '13-32315000-32400000-DEL---', source: 'sniffles' });
+    const sniffles = sv({ id: '13-32315000-32400000-DEL---', source: 'sniffles' });
     const spectre = sv({
-      _id: '13-32315000-32400000-DEL---',
+      id: '13-32315000-32400000-DEL---',
       source: 'spectre',
       genotypes: [genotype({ sample: 'CHILD', gt: '1/1', filter: 'PASS' })],
     });

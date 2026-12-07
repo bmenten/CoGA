@@ -243,12 +243,12 @@ const FamilyNiptPage: React.FC = () => {
   });
   // The generated Mendeliome panel scopes the default NIPT search, as it does the small-variant one.
   const mendeliomePanelId = useMemo(
-    () => panels.find((panel) => panel.source === 'mendeliome')?._id,
+    () => panels.find((panel) => panel.source === 'mendeliome')?.id,
     [panels],
   );
   // The panel the Recessive preset reads, as the expanded carrier screen reads a couple.
   const carrierScreeningPanelId = useMemo(
-    () => panels.find((panel) => panel.name === CARRIER_SCREENING_PANEL_NAME)?._id,
+    () => panels.find((panel) => panel.name === CARRIER_SCREENING_PANEL_NAME)?.id,
     [panels],
   );
 
@@ -451,7 +451,7 @@ const FamilyNiptPage: React.FC = () => {
 
   const reviewMutation = useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
     queryKey: niptVariantsKey,
-    reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant._id, variantAnalysis) : null,
+    reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant.id, variantAnalysis) : null,
     projectId,
     updatePage: updateSmallVariantPageReview,
     // The analysis is run again only when the list's filters read reviews (a review tag or an

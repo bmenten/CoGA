@@ -336,7 +336,7 @@ export function SmallVariantCard({
   niptTrio = null,
   listPage,
 }: SmallVariantCardProps) {
-  const key = cardKey ?? variant._id;
+  const key = cardKey ?? variant.id;
   const { locus, igvHref, viewHref } = buildSmallVariantNavigation({
     variant,
     familyId,
@@ -386,7 +386,7 @@ export function SmallVariantCard({
   const changeLabel = formatVariantChange(variant);
   const fold: FindingFold = {
     ...list.foldOf(key, isExcluded),
-    subject: grouped?.subject || variant.gene || variant.gene_id || genomicChange || variant._id,
+    subject: grouped?.subject || variant.gene || variant.gene_id || genomicChange || variant.id,
     exclusion: isExcluded
       ? {
           tagMetadata: variant.review?.tag_metadata,
@@ -927,7 +927,7 @@ export default function SmallVariantCards({ variants, ...props }: SmallVariantCa
   return (
     <div className="variant-card-list">
       {variants.map((variant) => (
-        <SmallVariantCard key={variant._id} variant={variant} list={list} {...props} />
+        <SmallVariantCard key={variant.id} variant={variant} list={list} {...props} />
       ))}
       {list.transcriptPopup}
     </div>

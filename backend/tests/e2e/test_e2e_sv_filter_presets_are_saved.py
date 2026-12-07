@@ -181,9 +181,9 @@ async def _exercise(run: str) -> dict:
             login = await viewer.post("/api/auth/login", json={"email": viewer_email, "password": viewer_password})
             assert login.status_code == 200, login.text
             viewer.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
-            family_preset = (out["family_saved"].get("json") or {}).get("_id", str(uuid4()))
-            global_preset = (out["global_saved"].get("json") or {}).get("_id", str(uuid4()))
-            default_preset = (out["default_saved"].get("json") or {}).get("_id", str(uuid4()))
+            family_preset = (out["family_saved"].get("json") or {}).get("id", str(uuid4()))
+            global_preset = (out["global_saved"].get("json") or {}).get("id", str(uuid4()))
+            default_preset = (out["default_saved"].get("json") or {}).get("id", str(uuid4()))
             out["viewer"] = {
                 "listed": capture(await viewer.get(presets["a"])),
                 "delete": capture(await viewer.delete(f"{presets['a']}/{family_preset}")),
@@ -257,7 +257,7 @@ def test_the_body_the_sv_page_sends_saves_a_preset_for_the_family(presets) -> No
 def test_a_save_under_a_name_in_use_replaces_that_preset(presets) -> None:
     resaved = presets["family_resaved"]
     assert resaved["status"] == 200, resaved
-    assert resaved["json"]["_id"] == presets["family_saved"]["json"]["_id"]
+    assert resaved["json"]["id"] == presets["family_saved"]["json"]["id"]
     # The name is trimmed; what the save leaves out, the description, is cleared.
     assert _served(resaved["json"]) == {
         "family_id": presets["family_uuids"]["a"],
@@ -272,7 +272,7 @@ def test_a_save_under_a_name_in_use_replaces_that_preset(presets) -> None:
 def test_a_reusable_preset_under_the_same_name_is_a_preset_of_its_own(presets) -> None:
     saved = presets["global_saved"]
     assert saved["status"] == 200, saved
-    assert saved["json"]["_id"] != presets["family_saved"]["json"]["_id"]
+    assert saved["json"]["id"] != presets["family_saved"]["json"]["id"]
     assert _served(saved["json"]) == {
         "family_id": None,
         "scope": "global",
@@ -291,11 +291,11 @@ def test_a_preset_saved_without_a_scope_is_for_its_family(presets) -> None:
 
 
 def test_a_family_lists_its_own_presets_then_the_reusable_ones_with_their_scope(presets) -> None:
-    ids = {key: presets[f"{key}_saved"]["json"]["_id"] for key in ("family", "global", "default")}
+    ids = {key: presets[f"{key}_saved"]["json"]["id"] for key in ("family", "global", "default")}
     listed = {}
     for key, answer in presets["listed"].items():
         assert answer["status"] == 200, (key, answer)
-        listed[key] = [(preset["_id"], preset["scope"], preset["family_id"]) for preset in answer["json"]]
+        listed[key] = [(preset["id"], preset["scope"], preset["family_id"]) for preset in answer["json"]]
     assert listed == {
         "a": [(ids["family"], "family", presets["family_uuids"]["a"]), (ids["global"], "global", None)],
         "b": [(ids["default"], "family", presets["family_uuids"]["b"]), (ids["global"], "global", None)],
@@ -306,7 +306,7 @@ def test_postgres_holds_one_row_per_preset_as_saved(presets) -> None:
     owner, names, families = presets["owner"], presets["names"], presets["families"]
     assert presets["stored"] == [
         {
-            "id": presets["default_saved"]["json"]["_id"],
+            "id": presets["default_saved"]["json"]["id"],
             "family_id": families["b"],
             "scope": "family",
             "owner": owner,
@@ -315,7 +315,7 @@ def test_postgres_holds_one_row_per_preset_as_saved(presets) -> None:
             **_SEARCH,
         },
         {
-            "id": presets["family_saved"]["json"]["_id"],
+            "id": presets["family_saved"]["json"]["id"],
             "family_id": families["a"],
             "scope": "family",
             "owner": owner,
@@ -324,7 +324,7 @@ def test_postgres_holds_one_row_per_preset_as_saved(presets) -> None:
             **_CHANGED_SEARCH,
         },
         {
-            "id": presets["global_saved"]["json"]["_id"],
+            "id": presets["global_saved"]["json"]["id"],
             "family_id": None,
             "scope": "global",
             "owner": owner,

@@ -81,7 +81,7 @@ describe('AddDeliveryForm', () => {
 
   it('adds a folder for a project and an analysis, with the family ID when given', async () => {
     vi.mocked(api.post).mockResolvedValue({
-      data: { _id: 'd1', folder_name: 'FAM001', state: 'ready' },
+      data: { id: 'd1', folder_name: 'FAM001', state: 'ready' },
     });
     renderForm();
     const add = screen.getByRole('button', { name: 'Add to Deliveries' });
@@ -148,7 +148,7 @@ describe('AddDeliveryForm', () => {
     );
     await waitFor(() =>
       expect(onAdded).toHaveBeenCalledWith({
-        _id: 'd1',
+        id: 'd1',
         folder_name: 'FAM001',
         state: 'ready',
       })
@@ -156,7 +156,7 @@ describe('AddDeliveryForm', () => {
   });
 
   it('hides an imported folder until asked, marks it, and takes a typed path', async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { _id: 'd2' } });
+    vi.mocked(api.post).mockResolvedValue({ data: { id: 'd2' } });
     renderForm();
 
     expect(
