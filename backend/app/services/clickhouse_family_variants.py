@@ -58,7 +58,7 @@ from .small_variant_review_pg import (
 from .small_variant_rows_query import STORED_COLUMNS, small_variant_rows_query
 from .monarch_phenotype_score import score_genes_for_hpo
 from .structural_variant_inheritance import structural_segregation_modes
-from .sv_cohort_recurrence import structural_recurrence_counts
+from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts
 from .sv_copy_change import copy_change
 from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations, kept_over_exons
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
@@ -237,6 +237,22 @@ async def _fetch_structural_cytoband_map(
         assembly_id=assembly_id,
         loci=[(record.variant_id, record.chr, record.start, record.end) for record in records],
     )
+
+
+async def _recurrent_structural_variant_keys(
+    context: FamilyMetadataContext, filters: StructuralVariantQueryFilters
+) -> frozenset[int]:
+    """The SVs of the family's scope (``_structural_variant_scope_clauses``) that more other
+    families in CoGA carry than the search's ``max_other_families`` allows, by key
+    (``sv_cohort_recurrence``): what that filter leaves out, read once per search and left out
+    of each of its queries. None without the filter."""
+    if filters.max_other_families is None or not context.assembly_name:
+        return frozenset()
+    scope_clauses, params = _structural_variant_scope_clauses(context, filters)
+    keys = recurrent_structural_variant_keys(
+        context.assembly_name, scope_clauses, filters.max_other_families, params=params
+    )
+    return frozenset(int(key) for (key,) in await _execute_clickhouse(keys, params))
 
 
 async def _fetch_structural_recurrence_map(
@@ -1638,11 +1654,12 @@ async def _family_has_structural_variants(context: FamilyMetadataContext) -> boo
 async def _fetch_structural_variant_summary(
     context: FamilyMetadataContext,
     filters: StructuralVariantQueryFilters,
+    recurrent_keys: Collection[int] = (),
 ) -> tuple[int, dict[str, dict[str, int]]]:
     if not context.assembly_name:
         return 0, {}
     entries_table = _structural_table_name(context.assembly_name, "entries")
-    where_clauses, params = _structural_variant_where_clauses(context, filters)
+    where_clauses, params = _structural_variant_where_clauses(context, filters, recurrent_keys=recurrent_keys)
     rows = await _execute_clickhouse(
         f"""
         SELECT sv_type, source_value, count()
@@ -2444,12 +2461,14 @@ async def _fetch_structural_variant_rows(
     include_variant_ids: Collection[str] | None = None,
     exclude_variant_ids: Collection[str] = (),
     panel: PanelFilterConstraints | None = None,
+    recurrent_keys: Collection[int] = (),
 ) -> list[StructuralVariantRecord]:
     """The family view of its SVs: the visible projects and samples, grouped per SV.
 
     ``gene`` (the gene filter, ``_fetch_structural_gene_filter``) and ``panel`` (a gene
     panel) are each applied by the panel rule (``_structural_panel_filter_condition``): the
-    SVs whose annotation names one of its genes or that overlap one of its regions.
+    SVs whose annotation names one of its genes or that overlap one of its regions. The SVs
+    ``recurrent_keys`` names (``_recurrent_structural_variant_keys``) are left out.
 
     For display only. A write path that rewrites stored rows reads them with
     ``clickhouse_variant_storage.fetch_family_structural_variant_rows`` instead: this read
@@ -2474,7 +2493,7 @@ async def _fetch_structural_variant_rows(
     where_clauses = [
         *scope_clauses,
         *_structural_variant_filter_clauses(
-            context, filters, gene, panel, scope_clauses=scope_clauses, params=params
+            context, filters, gene, panel, recurrent_keys=recurrent_keys, params=params
         ),
     ]
     # The genome track never uses the (multi-KB-per-variant) annotation JSON, and its
@@ -4615,6 +4634,7 @@ async def _structural_candidates(
     selected_samples: Sequence[str],
     pedigree: FamilyPedigree,
     track_mode: bool = False,
+    recurrent_keys: Collection[int] = (),
 ) -> _StructuralCandidates | None:
     """The family's SVs ``filters`` keeps, for the ranked and the unranked search alike; None
     when none can: an empty gene panel, a gene filter the reference knows no gene of, a review
@@ -4671,6 +4691,7 @@ async def _structural_candidates(
         # A track draws one sample: the cap should count that sample's SVs.
         call_sample_names=selected_samples if track_mode and filters.selected_samples else (),
         panel=panel,
+        recurrent_keys=recurrent_keys,
     )
     gene_match = _StructuralPanelMatch(gene) if gene is not None else None
     panel_match = _StructuralPanelMatch(panel) if panel is not None else None
@@ -4700,6 +4721,7 @@ async def _prioritized_structural_variants_page(
     page_size: int,
     selected_samples: Sequence[str],
     rank_by: RankBy = RANK_BY_COMBINED_SCORE,
+    recurrent_keys: Collection[int] = (),
 ) -> VariantPage:
     """Phenotype-aware ranking of structural variants (Exomiser-style).
 
@@ -4714,7 +4736,12 @@ async def _prioritized_structural_variants_page(
     pedigree = _family_pedigree(context)
     # A candidate window the size the unranked page reads, as it reads it.
     candidates = await _structural_candidates(
-        session, context=context, filters=filters, selected_samples=selected_samples, pedigree=pedigree
+        session,
+        context=context,
+        filters=filters,
+        selected_samples=selected_samples,
+        pedigree=pedigree,
+        recurrent_keys=recurrent_keys,
     )
     if candidates is None:
         return VariantPage(total=0, variants=[], summary={})
@@ -4895,6 +4922,7 @@ async def get_family_structural_variants_page(
         # structural-variants workspace.
         exists = await _family_has_structural_variants(context)
         return VariantPage(total=1 if exists else 0, variants=[], summary={})
+    recurrent_keys = await _recurrent_structural_variant_keys(context, filters)
     if prioritize and not track_mode:
         ranked = await _prioritized_structural_variants_page(
             session,
@@ -4904,6 +4932,7 @@ async def get_family_structural_variants_page(
             page_size=page_size,
             selected_samples=selected_samples,
             rank_by=rank_by,
+            recurrent_keys=recurrent_keys,
         )
         ranked.ranked_by = rank_by
         return ranked
@@ -4912,7 +4941,7 @@ async def get_family_structural_variants_page(
     # and the inheritance filter.
     pedigree = _family_pedigree(context)
     if _can_use_structural_native_page(filters, track_mode=track_mode):
-        total, summary = await _fetch_structural_variant_summary(context, filters)
+        total, summary = await _fetch_structural_variant_summary(context, filters, recurrent_keys)
         if total == 0:
             return VariantPage(total=0, variants=[], summary={})
         page_records = await _fetch_structural_variant_rows(
@@ -4920,6 +4949,7 @@ async def get_family_structural_variants_page(
             filters,
             limit=page_size,
             offset=_page_offset(page, page_size),
+            recurrent_keys=recurrent_keys,
         )
         variants = await _structural_page_variants(
             session,
@@ -4937,6 +4967,7 @@ async def get_family_structural_variants_page(
         selected_samples=selected_samples,
         pedigree=pedigree,
         track_mode=track_mode,
+        recurrent_keys=recurrent_keys,
     )
     if candidates is None:
         return VariantPage(total=0, variants=[], summary={})

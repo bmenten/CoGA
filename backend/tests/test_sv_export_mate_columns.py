@@ -218,7 +218,7 @@ def export(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[list[str]]]:
         rows = records[offset:]
         return rows if limit is None else rows[:limit]
 
-    async def summary(_context, _filters) -> tuple[int, dict]:
+    async def summary(_context, _filters, _recurrent_keys=()) -> tuple[int, dict]:
         return len(records), {}
 
     async def family_context(_session, *, family_identifier, user, project_id=None, analysis=None, variant_kind=None):
