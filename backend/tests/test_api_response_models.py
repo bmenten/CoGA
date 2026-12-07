@@ -155,7 +155,23 @@ def client(monkeypatch: pytest.MonkeyPatch):
     async def downsampled(_assembly: str, **_kwargs: Any) -> list[dict[str, Any]]:
         return [dict(row) for row in DOWNSAMPLED]
 
-    with bed_route_client(monkeypatch, rows=rows, downsampled=downsampled) as test_client:
+    async def windows(
+        _assembly: str, *, chromosomes: list[str], window: int, **_kwargs: Any
+    ) -> list[dict[str, Any]]:
+        """The windows ClickHouse serves: the mean of the stored rows starting in each window."""
+        found: list[dict[str, Any]] = []
+        for chrom in chromosomes:
+            binned: dict[int, list[float]] = {}
+            for row in STORE["coverage"]:
+                if row["chr"] == chrom:
+                    binned.setdefault(row["start"] // window * window, []).append(row["value"])
+            found += [
+                {"chr": chrom, "start": start, "end": start + window, "value": sum(values) / len(values)}
+                for start, values in sorted(binned.items())
+            ]
+        return found
+
+    with bed_route_client(monkeypatch, rows=rows, downsampled=downsampled, windows=windows) as test_client:
         yield test_client
 
 

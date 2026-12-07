@@ -49,6 +49,7 @@ class _Store:
     def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(bed_service, "get_interval_track_sources_by_sample", self.sources)
         monkeypatch.setattr(bed_service, "fetch_interval_track_rows", self.rows)
+        monkeypatch.setattr(bed_service, "fetch_coverage_windows", self.windows)
 
     async def sources(self, _assembly, *, family_uuid, sample_uuid_to_name, track_type, chromosomes, start=None, end=None):
         found = sorted(
@@ -69,6 +70,16 @@ class _Store:
             for chrom, start, end, value in rows
             if chrom in chromosomes
         ]
+
+
+    async def windows(self, _assembly, *, chromosomes, window, source=None, limit, **kwargs):
+        """One window per row of the fake store's rows (each a window of its own)."""
+        self.asked.append({"track_type": "coverage", "source": source})
+        rows = await self.rows(_assembly, track_type="coverage", chromosomes=chromosomes, source=source)
+        return [
+            {"chr": row["chr"], "start": row["start"], "end": row["start"] + window, "value": row["value"]}
+            for row in rows
+        ][:limit]
 
 
 def _json(response) -> dict[str, Any]:
