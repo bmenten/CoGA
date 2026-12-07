@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import bisect
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ import itertools
 import json
 import logging
 import math
-from typing import Any, Awaitable, Callable, Collection, Final, Generator, Iterable, Literal, Sequence, TypeVar, cast
+from typing import Any, Awaitable, Callable, Collection, Final, Generator, Iterable, Iterator, Literal, Sequence, TypeVar, cast
 import zlib
 
 from fastapi import HTTPException, UploadFile
@@ -369,6 +370,13 @@ class UnnamedCallerHTTPError(HTTPException):
         super().__init__(status_code=400, detail=detail)
 
 
+def _text_lines(text: str) -> Iterator[str]:
+    """The lines of ``text`` one at a time, without their line ends, as ``str.splitlines``
+    gives them for ``\\n``, ``\\r\\n`` and ``\\r``, but without building the whole list."""
+    for line in io.StringIO(text, newline=None):
+        yield line.rstrip("\n")
+
+
 def _detect_structural_variant_format(
     text: str,
     filename: str | None,
@@ -387,13 +395,13 @@ def _detect_structural_variant_format(
     if file_name.endswith(".tsv") or file_name.endswith(".txt"):
         return "manual"
 
-    header_preview = "\n".join(line.lower() for line in text.splitlines()[:20])
+    header_preview = "\n".join(line.lower() for line in itertools.islice(_text_lines(text), 20))
     if "spectre" in file_name or "##source=spectre" in header_preview:
         return "spectre"
     if "sniffles" in file_name or "##source=sniffles" in header_preview:
         return "sniffles"
 
-    for line in text.splitlines():
+    for line in _text_lines(text):
         if not line or line.startswith("#"):
             continue
         parts = line.split("\t")
@@ -1450,6 +1458,29 @@ async def _fetch_genes_for_chroms(
     return genes_by_chrom
 
 
+class _GeneIndex:
+    """One chromosome's genes sorted by start, for the overlap lookup of a window without a
+    scan of every gene. A gene overlaps ``[start, end)`` when it starts before ``end`` and
+    ends after ``start``: bisect bounds the first by the sorted starts, and the longest gene
+    bounds how far back one can start and still reach ``start``."""
+
+    def __init__(self, genes: Iterable[tuple[int, int, str]]) -> None:
+        self._genes = sorted(genes)
+        self._starts = [gene[0] for gene in self._genes]
+        self._longest = max((gene_end - gene_start for gene_start, gene_end, _ in self._genes), default=0)
+
+    def symbols_overlapping(self, start: int, end: int) -> list[str]:
+        low = bisect.bisect_right(self._starts, start - self._longest)
+        high = bisect.bisect_left(self._starts, end)
+        return sorted(
+            {
+                symbol
+                for gene_start, gene_end, symbol in self._genes[low:high]
+                if gene_start < end and gene_end > start
+            }
+        )
+
+
 def _gene_symbols_for_window(
     genes_by_chrom: dict[str, list[tuple[int, int, str]]],
     *,
@@ -1459,6 +1490,7 @@ def _gene_symbols_for_window(
 ) -> list[str]:
     """Distinct, sorted gene symbols overlapping [start, end) on ``chrom`` —
     the in-memory equivalent of the range query ``start < window_end AND end > window_start``.
+    A scan of every gene: the reference ``_GeneIndex.symbols_overlapping`` must agree with.
     """
     return sorted(
         {
@@ -1574,7 +1606,7 @@ def _structural_variant_vcf_columns(text_value: str, *, label: str) -> list[str]
     refused (400): whose calls the file holds cannot be checked."""
     columns: list[str] | None = None
     record_before_header = False
-    for line in text_value.splitlines():
+    for line in _text_lines(text_value):
         if line.startswith("#CHROM"):
             if columns is not None:
                 raise HTTPException(status_code=400, detail=f"{label} has more than one #CHROM line")
@@ -1702,17 +1734,27 @@ async def upload_structural_variant_file(
     # and counted: stored on its POS it would read as 0 bp, and a gene or panel search would
     # miss the genes it spans (the owner's decision, 2026-10-27).
     skipped = SkippedRecords()
-    parsed_records = list(
-        iter_structural_variant_records(text_value, resolved_format, sample_column=sample_column, skipped=skipped)
+    # In a worker thread: parsing a file of tens of thousands of records would hold the event
+    # loop, and with it every other request.
+    parsed_records = await asyncio.to_thread(
+        lambda: list(
+            iter_structural_variant_records(text_value, resolved_format, sample_column=sample_column, skipped=skipped)
+        )
     )
     # Resolve overlapping gene symbols up front: one query for the genes on the
     # chromosomes this file touches, then in-memory interval overlap, instead of a
     # per-record range query against `genes`.
-    genes_by_chrom = await _fetch_genes_for_chroms(
-        session,
-        assembly_id=sample_context.assembly_id,
-        chroms=sorted({normalize_chromosome(record.chrom) for record in parsed_records}),
-    )
+    genes_by_chrom = {
+        chrom: _GeneIndex(genes)
+        for chrom, genes in (
+            await _fetch_genes_for_chroms(
+                session,
+                assembly_id=sample_context.assembly_id,
+                chroms=sorted({normalize_chromosome(record.chrom) for record in parsed_records}),
+            )
+        ).items()
+    }
+    no_genes = _GeneIndex(())
     gene_symbol_cache: dict[tuple[str, int, int], list[str]] = {}
 
     processed = 0
@@ -1760,11 +1802,8 @@ async def upload_structural_variant_file(
         window_key = (normalize_chromosome(parsed.chrom), int(parsed.start), int(parsed.end))
         gene_symbols = gene_symbol_cache.get(window_key)
         if gene_symbols is None:
-            gene_symbols = _gene_symbols_for_window(
-                genes_by_chrom,
-                chrom=window_key[0],
-                start=window_key[1],
-                end=window_key[2],
+            gene_symbols = genes_by_chrom.get(window_key[0], no_genes).symbols_overlapping(
+                window_key[1], window_key[2]
             )
             gene_symbol_cache[window_key] = gene_symbols
         record = uploaded.get(variant_id)

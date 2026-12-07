@@ -1,3 +1,5 @@
+import random
+
 import pytest
 
 from backend.app.services import variant_upload_service as vus
@@ -56,3 +58,29 @@ async def test_fetch_genes_for_chroms_skips_query_for_empty_inputs() -> None:
     assert await vus._fetch_genes_for_chroms(session, assembly_id=None, chroms=["1"]) == {}
     assert await vus._fetch_genes_for_chroms(session, assembly_id="a", chroms=[]) == {}
     assert session.calls == []
+
+
+def test_gene_index_matches_the_linear_scan_on_random_genes_and_windows() -> None:
+    rng = random.Random(20261207)
+    for _ in range(50):
+        # A few very long genes among short ones: a gene that starts far before a window
+        # and ends inside it must not be missed.
+        genes = [
+            (start, start + rng.choice([1, 50, 400, 5_000, 60_000]), f"G{rng.randrange(40)}")
+            for start in (rng.randrange(0, 100_000) for _ in range(rng.randrange(0, 120)))
+        ]
+        index = vus._GeneIndex(genes)
+        for _ in range(100):
+            start = rng.randrange(0, 110_000)
+            end = start + rng.choice([0, 1, 10, 1_000, 50_000])
+            expected = vus._gene_symbols_for_window({"1": genes}, chrom="1", start=start, end=end)
+            assert index.symbols_overlapping(start, end) == expected
+
+
+def test_gene_index_without_genes_finds_nothing() -> None:
+    assert vus._GeneIndex(()).symbols_overlapping(0, 100) == []
+
+
+def test_text_lines_match_splitlines() -> None:
+    for text in ["", "a", "a\n", "a\nb", "a\r\nb\r\n", "a\rb\n\nc"]:
+        assert list(vus._text_lines(text)) == text.splitlines()
