@@ -290,7 +290,7 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
             out["lists"][analysis] = {
                 "status": listed.status_code,
                 "rows": {
-                    str(row["_id"]): {call["sample"]: call["gt"] for call in row["genotypes"]}
+                    str(row["id"]): {call["sample"]: call["gt"] for call in row["genotypes"]}
                     for row in listed.json().get("variants", [])
                 },
             }

@@ -317,7 +317,7 @@ def _by_key(resp: dict) -> dict[str, dict]:
 
 
 def _ids(resp: dict) -> list[str]:
-    return sorted(variant["_id"] for variant in (resp.get("json") or {}).get("variants", []))
+    return sorted(variant["id"] for variant in (resp.get("json") or {}).get("variants", []))
 
 
 async def _stored_tags(family_uuid: str, sv_ids: list[str]) -> dict:

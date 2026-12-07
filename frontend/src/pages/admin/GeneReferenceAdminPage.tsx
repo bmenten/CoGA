@@ -53,7 +53,7 @@ const GeneReferenceAdminPage: React.FC = () => {
       return response.data as GeneInfoRefreshJobOut;
     },
     onSuccess: async (job) => {
-      setStatus({ tone: 'success', message: `Started bulk refresh job ${job._id}.` });
+      setStatus({ tone: 'success', message: `Started bulk refresh job ${job.id}.` });
       await refreshData();
     },
     onError: (mutationError) => {
@@ -318,7 +318,7 @@ const GeneReferenceAdminPage: React.FC = () => {
             </thead>
             <tbody>
               {(historyExpanded ? data.recent_jobs : data.recent_jobs.slice(0, 6)).map((job) => (
-                <tr key={job._id}>
+                <tr key={job.id}>
                   <td>{formatTimestamp(job.requested_at)}</td>
                   <td>{job.scope}</td>
                   <td>{job.symbol || 'All human genes'}</td>

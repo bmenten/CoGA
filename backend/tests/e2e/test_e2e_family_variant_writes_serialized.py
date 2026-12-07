@@ -452,7 +452,7 @@ def test_the_family_page_shows_each_call_once(run) -> None:
     page = run["page"]
     assert page["status"] == 200, page["text"]
     sniffles = {
-        variant["_id"]: {g["sample"]: g["gt"] for g in variant["genotypes"]}
+        variant["id"]: {g["sample"]: g["gt"] for g in variant["genotypes"]}
         for variant in page["json"]["variants"]
         if variant["source"] == "sniffles"
     }

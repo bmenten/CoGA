@@ -145,7 +145,7 @@ describe('the presets read people', () => {
 
   it("resolves a saved preset's templates through each person", () => {
     const preset: SmallVariantFilterPreset = {
-      _id: 'preset-1',
+      id: 'preset-1',
       owner: 'reviewer',
       name: 'Dominant',
       description: null,

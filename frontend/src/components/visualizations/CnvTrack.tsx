@@ -132,7 +132,7 @@ const CnvTrack: React.FC<Props> = ({
               setTooltip({ x: event.clientX, y: event.clientY, label: r.label })
             }
             onMouseLeave={() => setTooltip(null)}
-            onClick={() => navigate(routePath`/cnv-details/${r._id}`)}
+            onClick={() => navigate(routePath`/cnv-details/${r.id}`)}
           />
         );
       })}

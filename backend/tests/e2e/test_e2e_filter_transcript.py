@@ -140,7 +140,7 @@ def _shown(page: dict[str, Any]) -> dict[str, Any]:
     for group in page.get("variant_groups") or []:
         variants.extend(group["variants"])
     return {
-        variant["_id"]: {
+        variant["id"]: {
             "own": (variant["transcript_id"], variant["sift"], variant["polyphen"]),
             "named": (
                 (

@@ -38,7 +38,7 @@ export default function SmallVariantFilterPresetTable({
         </thead>
         <tbody>
           {presets.map((preset) => (
-            <tr key={preset._id}>
+            <tr key={preset.id}>
               <td className="preset-catalog-name-cell">
                 <div className="preset-catalog-name">
                   <span>{preset.name}</span>
@@ -55,12 +55,12 @@ export default function SmallVariantFilterPresetTable({
                   <button
                     type="button"
                     className="button-secondary"
-                    disabled={deletingPresetId === preset._id}
+                    disabled={deletingPresetId === preset.id}
                     onClick={() => {
                       void onDeletePreset(preset);
                     }}
                   >
-                    {deletingPresetId === preset._id ? 'Removing…' : 'Delete'}
+                    {deletingPresetId === preset.id ? 'Removing…' : 'Delete'}
                   </button>
                 </td>
               ) : null}

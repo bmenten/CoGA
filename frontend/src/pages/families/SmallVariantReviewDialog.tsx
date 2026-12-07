@@ -24,7 +24,7 @@ const isClassTag = (tagKey: string) => CLASS_TAG_KEYS.includes(tagKey);
 // The fields of a small or structural variant the dialog reads.
 type ReviewableVariant = Pick<
   SmallVariant,
-  | '_id'
+  | 'id'
   | 'chr'
   | 'start'
   | 'end'

@@ -117,7 +117,7 @@ describe('FamilyNiptPage', () => {
       }
       if (url === '/panels') {
         return Promise.resolve({
-          data: [{ _id: 'panel-1', name: 'Intellectual disability' }],
+          data: [{ id: 'panel-1', name: 'Intellectual disability' }],
         });
       }
       if (url === '/families/NIPT001/small-variant-tags') {
@@ -136,7 +136,7 @@ describe('FamilyNiptPage', () => {
             fetal_fraction: FETAL_FRACTION,
             variants: [
               {
-                _id: '1-100-A-G',
+                id: '1-100-A-G',
                 chr: '1',
                 start: 100,
                 end: 100,
@@ -283,8 +283,8 @@ describe('FamilyNiptPage', () => {
       if (url === '/panels') {
         return Promise.resolve({
           data: [
-            { _id: 'panel-cardio', name: 'Cardiomyopathy', source: 'panelapp' },
-            { _id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' },
+            { id: 'panel-cardio', name: 'Cardiomyopathy', source: 'panelapp' },
+            { id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' },
           ],
         });
       }
@@ -340,7 +340,7 @@ describe('FamilyNiptPage', () => {
             fetal_fraction: FETAL_FRACTION,
             variants: [
               {
-                _id: '1-100-A-G',
+                id: '1-100-A-G',
                 chr: '1',
                 start: 100,
                 end: 100,
@@ -410,7 +410,7 @@ describe('FamilyNiptPage', () => {
             fetal_fraction: FETAL_FRACTION,
             variants: [
               {
-                _id: '1-100-A-G',
+                id: '1-100-A-G',
                 chr: '1',
                 start: 100,
                 end: 100,
@@ -448,7 +448,7 @@ describe('FamilyNiptPage', () => {
         });
       }
       if (url === '/panels') {
-        return Promise.resolve({ data: [{ _id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' }] });
+        return Promise.resolve({ data: [{ id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' }] });
       }
       return Promise.resolve({ data: [] });
     });
@@ -512,7 +512,7 @@ describe('FamilyNiptPage', () => {
             fetal_fraction: FETAL_FRACTION,
             variants: [
               {
-                _id: '1-100-TG-CA',
+                id: '1-100-TG-CA',
                 chr: '1',
                 start: 100,
                 end: 101,
@@ -547,7 +547,7 @@ describe('FamilyNiptPage', () => {
         });
       }
       if (url === '/panels') {
-        return Promise.resolve({ data: [{ _id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' }] });
+        return Promise.resolve({ data: [{ id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' }] });
       }
       if (url.endsWith('/small-variant-tags') || url.endsWith('-presets')) {
         return Promise.resolve({ data: [] });
@@ -595,7 +595,7 @@ describe('FamilyNiptPage', () => {
             clinvar_coga_release: '2026-11-22',
             variants: [
               {
-                _id: '1-100-A-G',
+                id: '1-100-A-G',
                 chr: '1',
                 start: 100,
                 end: 100,
@@ -637,7 +637,7 @@ describe('FamilyNiptPage', () => {
         });
       }
       if (url === '/panels') {
-        return Promise.resolve({ data: [{ _id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' }] });
+        return Promise.resolve({ data: [{ id: 'panel-mendeliome', name: 'Mendeliome', source: 'mendeliome' }] });
       }
       if (url.endsWith('/small-variant-tags') || url.endsWith('-presets') || url.endsWith('/hpo')) {
         return Promise.resolve({ data: [] });
@@ -807,7 +807,7 @@ describe('FamilyNiptPage', () => {
             fetal_fraction: FETAL_FRACTION,
             variants: [
               {
-                _id: '1-100-A-G',
+                id: '1-100-A-G',
                 chr: '1',
                 start: 100,
                 end: 100,
@@ -917,7 +917,7 @@ describe('FamilyNiptPage', () => {
       { key: 'report', label: 'Report', group: 'collaboration', color: '#16a34a', sort_order: 30, scope: 'system', is_custom: false },
     ];
     const REPORTED = {
-      _id: '1-1001-A-G',
+      id: '1-1001-A-G',
       chr: '1',
       start: 1001,
       end: 1001,
@@ -1096,7 +1096,7 @@ describe('FamilyNiptPage', () => {
       serve({
         presets: [
           {
-            _id: 'preset-1',
+            id: 'preset-1',
             name: 'Reported, classified',
             filters: {
               review_tags: ['report'],
@@ -1159,7 +1159,7 @@ describe('FamilyNiptPage', () => {
       serve({
         presets: [
           {
-            _id: 'preset-dominant',
+            id: 'preset-dominant',
             name: 'Reported, dominant',
             filters: { review_tags: ['report'], inheritance: 'de_novo_dominant' },
             sample_filters: {},
@@ -1203,7 +1203,7 @@ describe('FamilyNiptPage', () => {
       serve({
         presets: [
           {
-            _id: 'preset-paternal',
+            id: 'preset-paternal',
             name: 'Reported, paternal',
             filters: { review_tags: ['report'], inheritance: 'paternal_dominant' },
             sample_filters: {},

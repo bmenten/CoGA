@@ -41,7 +41,7 @@ const link = (type: string, a: string, b: string, roleA = 'partner') => ({
 /** A trio and an index related through the mother, at structure version 3. */
 const family = (): ApiFamilyRecord =>
   ({
-    _id: 'fam1',
+    id: 'fam1',
     family_id: 'F1',
     members: [
       { sample_id: 'EMB1', role: 'embryo', affected: false, sex: 'und', clinical_status: 'unknown', carrier_status: 'unknown' },

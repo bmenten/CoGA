@@ -21,7 +21,7 @@ const apiMock = vi.hoisted(() => ({ put: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const KEY = ['family', 'FAM1', 'small-variants'];
-const variant = smallVariant({ _id: 'v1', chr: '1', start: 100, end: 100, type: 'SNV' });
+const variant = smallVariant({ id: 'v1', chr: '1', start: 100, end: 100, type: 'SNV' });
 const page = (v: SmallVariant): SmallVariantPage => ({ variants: [v], total: 1 }) as SmallVariantPage;
 const payload: SmallVariantReviewSavePayload = { classification: 'VUS', tags: ['report'] };
 const cachedReview = (client: QueryClient) => client.getQueryData<SmallVariantPage>(KEY)?.variants[0].review;
@@ -38,7 +38,7 @@ const setup = (readsReviews: boolean) => {
     () =>
       useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
         queryKey: KEY,
-        reviewPath: (v) => `/families/FAM1/small-variants/${v._id}/review`,
+        reviewPath: (v) => `/families/FAM1/small-variants/${v.id}/review`,
         projectId: 'p1',
         updatePage: updateSmallVariantPageReview,
         readsReviews: () => readsReviews,

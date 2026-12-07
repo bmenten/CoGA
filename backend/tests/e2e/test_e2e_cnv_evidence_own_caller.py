@@ -256,7 +256,7 @@ def run(tmp_path_factory) -> dict:
 
 def _rows(listing: dict) -> dict[tuple[str, str], dict]:
     assert listing["status"] == 200, listing["text"]
-    return {(variant["_id"], variant["source"]): variant for variant in listing["json"]["variants"]}
+    return {(variant["id"], variant["source"]): variant for variant in listing["json"]["variants"]}
 
 
 def _served_evidence(variant: dict) -> tuple:

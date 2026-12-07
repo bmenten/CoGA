@@ -11,7 +11,7 @@ import type {
 } from '../../lib/apiSchema.generated';
 import { callsetLabel } from '../../lib/callsets';
 
-type Panel = Pick<GenePanel, '_id' | 'name'>;
+type Panel = Pick<GenePanel, 'id' | 'name'>;
 
 const describe = (choice: AncestrySampleChoiceOut | undefined, labels: Map<string, string>) => {
   if (!choice || choice.mode === 'auto') return 'Automatic';
@@ -102,7 +102,7 @@ const ChoiceRow: React.FC<{
             <option value="bed-kept">{choice.regions.name}</option>
           ) : null}
           {panels.map((panel) => (
-            <option key={panel._id} value={`panel:${panel._id}`}>
+            <option key={panel.id} value={`panel:${panel.id}`}>
               Gene panel: {panel.name}
             </option>
           ))}

@@ -82,7 +82,7 @@ test('admin data intermediate breadcrumb points to admin dashboard', () => {
 test('shows the clinical CNV name in the breadcrumb instead of its id', () => {
   const queryClient = createTestQueryClient();
   queryClient.setQueryData(['clinical-cnv', 'cnv-1'], {
-    _id: 'cnv-1',
+    id: 'cnv-1',
     chr: '5',
     start: 1,
     end: 2,
@@ -109,7 +109,7 @@ test('shows the clinical CNV name in the breadcrumb instead of its id', () => {
 test('shows the gene panel name in the breadcrumb instead of its id', () => {
   const panelId = '6f1c2a40-1111-4222-8333-944455556666';
   const queryClient = createTestQueryClient();
-  queryClient.setQueryData(['panel', panelId], { _id: panelId, name: 'Cardiomyopathy', genes: [], regions: [] });
+  queryClient.setQueryData(['panel', panelId], { id: panelId, name: 'Cardiomyopathy', genes: [], regions: [] });
 
   render(
     <QueryClientProvider client={queryClient}>

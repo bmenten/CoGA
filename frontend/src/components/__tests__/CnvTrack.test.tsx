@@ -96,8 +96,8 @@ const renderRegion = (chrom: string, regionStart: number, regionEnd: number) =>
 test('names the clinical CNVs it draws for a screen reader, and keeps each one\'s name', () => {
   useQueryMock.mockReturnValue({
     data: [
-      { _id: 'a', start: 18_900_000, end: 19_000_000, type: 'DEL', label: '22q11.2 proximal (A-B)' },
-      { _id: 'b', start: 20_300_000, end: 20_700_000, type: 'DEL', label: '22q11.2 distal' },
+      { id: 'a', start: 18_900_000, end: 19_000_000, type: 'DEL', label: '22q11.2 proximal (A-B)' },
+      { id: 'b', start: 20_300_000, end: 20_700_000, type: 'DEL', label: '22q11.2 distal' },
     ],
   });
 
@@ -115,10 +115,10 @@ test('names at most three, as many as fit in about 150 characters, then "…"', 
   // Overlapping 1q21.1 entries, named as in the ClinGen reference file.
   useQueryMock.mockReturnValue({
     data: [
-      { _id: 'a', start: 145_000_000, end: 146_000_000, label: '1q21.1 recurrent (TAR syndrome) region (proximal, BP2-BP3) (includes RBM8A)' },
-      { _id: 'b', start: 146_000_000, end: 147_000_000, label: '1q21.1 recurrent region (distal, BP3-BP4) (includes GJA5)' },
-      { _id: 'c', start: 145_000_000, end: 147_000_000, label: '1q21.1 recurrent (TAR syndrome) region (proximal and distal, BP1-BP4) (includes RBM8A and GJA5)' },
-      { _id: 'd', start: 148_000_000, end: 149_000_000, label: '1q21.2' },
+      { id: 'a', start: 145_000_000, end: 146_000_000, label: '1q21.1 recurrent (TAR syndrome) region (proximal, BP2-BP3) (includes RBM8A)' },
+      { id: 'b', start: 146_000_000, end: 147_000_000, label: '1q21.1 recurrent region (distal, BP3-BP4) (includes GJA5)' },
+      { id: 'c', start: 145_000_000, end: 147_000_000, label: '1q21.1 recurrent (TAR syndrome) region (proximal and distal, BP1-BP4) (includes RBM8A and GJA5)' },
+      { id: 'd', start: 148_000_000, end: 149_000_000, label: '1q21.2' },
     ],
   });
   const { unmount } = renderRegion('1', 144_000_000, 150_000_000);
@@ -130,7 +130,7 @@ test('names at most three, as many as fit in about 150 characters, then "…"', 
   unmount();
 
   // A single name too long to fit is cut short.
-  useQueryMock.mockReturnValue({ data: [{ _id: 'e', start: 145_000_000, end: 146_000_000, label: 'x'.repeat(200) }] });
+  useQueryMock.mockReturnValue({ data: [{ id: 'e', start: 145_000_000, end: 146_000_000, label: 'x'.repeat(200) }] });
   renderRegion('1', 144_000_000, 150_000_000);
   const name = screen.getByRole('img').getAttribute('aria-label') ?? '';
   expect(name.length).toBeLessThanOrEqual(150);

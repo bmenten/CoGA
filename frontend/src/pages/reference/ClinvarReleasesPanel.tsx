@@ -101,7 +101,7 @@ const ClinvarReleasesPanel: React.FC = () => {
       ) : null}
       {failed.map((job) => (
         <p
-          key={job._id}
+          key={job.id}
           className="section-copy"
           style={{ color: 'var(--color-signature-red-dark)' }}
           aria-label={`Failed ClinVar load for ${job.assembly_name}`}

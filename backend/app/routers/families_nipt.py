@@ -337,7 +337,7 @@ def _nipt_variant_out(item: NiptClassifiedVariant) -> NiptVariantOut:
     if item.variant_out is None:
         # get_family_nipt_variants always hydrates the page slice.
         raise RuntimeError("NIPT variant was serialized before hydration")
-    return NiptVariantOut(**item.variant_out.model_dump(by_alias=True), nipt=nipt)
+    return NiptVariantOut(**item.variant_out.model_dump(), nipt=nipt)
 
 
 @router.get("/{family_id}/nipt/summary", response_model=NiptSummaryOut)

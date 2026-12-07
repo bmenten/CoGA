@@ -17,7 +17,7 @@ describe('SmallVariantTable', () => {
         <SmallVariantTable
           variants={[
             smallVariant({
-              _id: 'long-indel',
+              id: 'long-indel',
               chr: '1',
               start: 123,
               end: 123,
@@ -57,7 +57,7 @@ describe('SmallVariantTable', () => {
         <SmallVariantTable
           variants={[
             smallVariant({
-              _id: 'classified',
+              id: 'classified',
               chr: '1',
               start: 123,
               end: 123,
@@ -91,7 +91,7 @@ describe('SmallVariantTable', () => {
     // The row's impact and effect are its MANE transcript's, a synonymous change;
     // HIGH or MODERATE impact kept it as a missense change on a second transcript.
     const row = smallVariant({
-      _id: '20-63000301-C-T',
+      id: '20-63000301-C-T',
       chr: '20',
       start: 63000301,
       end: 63000301,
@@ -123,7 +123,7 @@ describe('SmallVariantTable', () => {
         <SmallVariantTable
           variants={[
             { ...row, filter_transcript: matched },
-            { ...row, _id: '20-63000401-C-T', start: 63000401, end: 63000401, filter_transcript: null },
+            { ...row, id: '20-63000401-C-T', start: 63000401, end: 63000401, filter_transcript: null },
           ]}
           members={[]}
           familyId="F1"
@@ -149,7 +149,7 @@ describe('SmallVariantTable', () => {
 
   const rankedVariant = (id: string, gene: string, combined: number, variant: number, rank: number) =>
     smallVariant({
-      _id: id,
+      id: id,
       chr: '1',
       start: 100,
       end: 100,
@@ -238,7 +238,7 @@ describe('SmallVariantTable', () => {
         <SmallVariantTable
           variants={[
             smallVariant({
-              _id: 'top',
+              id: 'top',
               chr: '1',
               start: 100,
               end: 100,
@@ -292,7 +292,7 @@ describe('SmallVariantTable', () => {
         <SmallVariantTable
           variants={[
             smallVariant({
-              _id: 'nav',
+              id: 'nav',
               chr: '1',
               start: 100,
               end: 100,
@@ -332,7 +332,7 @@ describe('SmallVariantTable', () => {
 
   it('writes the NIPT VAFs as the NIPT pages do: a percentage, a dash when missing', () => {
     const niptVariant = (id: string, observedVaf: number | null) => smallVariant({
-      _id: id,
+      id: id,
       chr: '1',
       start: 100,
       end: 100,
@@ -384,7 +384,7 @@ describe('SmallVariantTable SV second hit', () => {
         <SmallVariantTable
           variants={[
             smallVariant({
-              _id: 'trnt1-var',
+              id: 'trnt1-var',
               chr: '3',
               start: 3129108,
               end: 3129108,
@@ -441,7 +441,7 @@ describe('SmallVariantTable review class', () => {
         <SmallVariantTable
           variants={[
             smallVariant({
-              _id: '1-100-A-G',
+              id: '1-100-A-G',
               chr: '1',
               start: 100,
               end: 100,

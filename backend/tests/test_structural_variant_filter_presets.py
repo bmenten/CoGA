@@ -154,8 +154,8 @@ def test_the_body_the_sv_page_sends_saves_a_preset_for_the_family(client_for) ->
     assert json.loads(params["sample_templates_json"]) == SAVED_SEARCH["sample_templates"]
     assert session.commits == 1
     body = response.json()
-    assert {key: body[key] for key in ("_id", "family_id", "scope", "owner", "name", "description")} == {
-        "_id": PRESET_ID,
+    assert {key: body[key] for key in ("id", "family_id", "scope", "owner", "name", "description")} == {
+        "id": PRESET_ID,
         "family_id": FAMILY_UUID,
         "scope": "family",
         "owner": "reviewer",
@@ -241,7 +241,7 @@ def test_the_list_serves_each_presets_scope_and_family(client_for) -> None:
     with client_for(session) as client:
         response = client.get(PRESETS)
     assert response.status_code == 200, response.text
-    assert [(preset["_id"], preset["scope"], preset["family_id"]) for preset in response.json()] == [
+    assert [(preset["id"], preset["scope"], preset["family_id"]) for preset in response.json()] == [
         (PRESET_ID, "family", FAMILY_UUID),
         ("00000000-0000-0000-0000-0000000000a2", "global", None),
     ]

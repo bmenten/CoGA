@@ -131,7 +131,7 @@ const SourceChange: React.FC<{ delivery: Delivery }> = ({ delivery }) => {
 export const changedImportsOf = (delivery: Delivery, deliveries: Delivery[]) =>
   deliveries.filter(
     (other) =>
-      other._id !== delivery._id &&
+      other.id !== delivery.id &&
       other.state === 'changed_after_import' &&
       other.source_change?.kind === 'changed' &&
       Boolean(other.source_change.fingerprint) &&
@@ -151,7 +151,7 @@ const ChangedAfterImport: React.FC<{ delivery: Delivery; imported: Delivery[] }>
       if (!change) return null;
       return (
         <div
-          key={reference._id}
+          key={reference.id}
           className="text-xs text-(--color-variant-del)"
         >
           <div>
@@ -325,7 +325,7 @@ const ApproveDialog: React.FC<ApproveDialogProps> = ({
         aria-label="Deliveries to approve"
       >
         {deliveries.map((delivery) => (
-          <li key={delivery._id}>
+          <li key={delivery.id}>
             <strong>{delivery.family_id || delivery.folder_name}</strong> into{' '}
             {delivery.project || 'no project'}
             {delivery.run_id ? ` · run ${delivery.run_id}` : ''}
@@ -571,18 +571,18 @@ const ImportDeliveriesPanel: React.FC = () => {
   // A folder that changed after its import is one row, its new delivery's, which tells of the
   // change: the imported delivery whose change it is is not listed apart.
   const changedImports = new Map(
-    listed.map((delivery) => [delivery._id, changedImportsOf(delivery, deliveries)])
+    listed.map((delivery) => [delivery.id, changedImportsOf(delivery, deliveries)])
   );
   const folded = new Set(
-    [...changedImports.values()].flat().map((delivery) => delivery._id)
+    [...changedImports.values()].flat().map((delivery) => delivery.id)
   );
-  const shown = listed.filter((delivery) => !folded.has(delivery._id));
+  const shown = listed.filter((delivery) => !folded.has(delivery.id));
   const waiting = deliveries.filter(
     (delivery) =>
       delivery.state === 'ready' || delivery.state === 'needs_attention'
   ).length;
   const selectable = shown.filter((delivery) => delivery.state === 'ready');
-  const chosen = selectable.filter((delivery) => selected.has(delivery._id));
+  const chosen = selectable.filter((delivery) => selected.has(delivery.id));
   // The folder states an imported delivery's change was found in: a delivery of that state is
   // the new state of a folder that changed after its import.
   const changedFolderStates = useMemo(
@@ -615,7 +615,7 @@ const ImportDeliveriesPanel: React.FC = () => {
       for (const delivery of input.deliveries) {
         try {
           const response = await api.post(
-            apiPath`/family-imports/deliveries/${delivery._id}/approve`,
+            apiPath`/family-imports/deliveries/${delivery.id}/approve`,
             {
               // The revision of the package shown: one corrected since is refused.
               revision: delivery.revision ?? 0,
@@ -628,7 +628,7 @@ const ImportDeliveriesPanel: React.FC = () => {
           );
           results.push({
             delivery,
-            jobId: (response.data as { job: { _id: string } }).job._id,
+            jobId: (response.data as { job: { id: string } }).job.id,
           });
         } catch (error) {
           results.push({
@@ -663,7 +663,7 @@ const ImportDeliveriesPanel: React.FC = () => {
   const refuseMutation = useMutation({
     mutationFn: async (input: { delivery: Delivery; reason: string }) => {
       await api.post(
-        apiPath`/family-imports/deliveries/${input.delivery._id}/refuse`,
+        apiPath`/family-imports/deliveries/${input.delivery.id}/refuse`,
         { reason: input.reason }
       );
       return input.delivery;
@@ -686,7 +686,7 @@ const ImportDeliveriesPanel: React.FC = () => {
   const archiveMutation = useMutation({
     mutationFn: async (input: { delivery: Delivery; reason: string }) => {
       await api.post(
-        apiPath`/family-imports/deliveries/${input.delivery._id}/archive`,
+        apiPath`/family-imports/deliveries/${input.delivery.id}/archive`,
         { reason: input.reason }
       );
       return input.delivery;
@@ -808,14 +808,14 @@ const ImportDeliveriesPanel: React.FC = () => {
             </thead>
             <tbody>
               {shown.map((delivery) => (
-                <tr key={delivery._id}>
+                <tr key={delivery.id}>
                   <td>
                     {delivery.state === 'ready' ? (
                       <input
                         type="checkbox"
                         aria-label={`Select ${delivery.folder_name}`}
-                        checked={selected.has(delivery._id)}
-                        onChange={() => toggle(delivery._id)}
+                        checked={selected.has(delivery.id)}
+                        onChange={() => toggle(delivery.id)}
                       />
                     ) : null}
                   </td>
@@ -853,7 +853,7 @@ const ImportDeliveriesPanel: React.FC = () => {
                     <span className={stateClass(delivery.state)}>
                       {STATE_LABELS[delivery.state] ?? delivery.state}
                     </span>
-                    {changedImports.get(delivery._id)?.length ? (
+                    {changedImports.get(delivery.id)?.length ? (
                       <span className="badge-chip badge-chip--danger ml-1">
                         {STATE_LABELS.changed_after_import}
                       </span>
@@ -871,7 +871,7 @@ const ImportDeliveriesPanel: React.FC = () => {
                     ) : null}
                     <ChangedAfterImport
                       delivery={delivery}
-                      imported={changedImports.get(delivery._id) ?? []}
+                      imported={changedImports.get(delivery.id) ?? []}
                     />
                     <SourceChange delivery={delivery} />
                     {delivery.warnings.length > 0 ? (

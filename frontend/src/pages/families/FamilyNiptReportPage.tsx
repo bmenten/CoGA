@@ -1021,7 +1021,7 @@ const FamilyNiptReportPage: React.FC = () => {
                 <p className="report-paragraph">{group.description}</p>
                 {group.variants.length ? (
                   group.variants.map((variant) => (
-                    <ReportVariant key={variant._id} variant={variant} />
+                    <ReportVariant key={variant.id} variant={variant} />
                   ))
                 ) : (
                   <p className="report-paragraph report-empty">
@@ -1050,7 +1050,7 @@ const FamilyNiptReportPage: React.FC = () => {
                   ).
                 </p>
                 {other.map((variant) => (
-                  <ReportVariant key={variant._id} variant={variant} />
+                  <ReportVariant key={variant.id} variant={variant} />
                 ))}
               </div>
             ) : null}

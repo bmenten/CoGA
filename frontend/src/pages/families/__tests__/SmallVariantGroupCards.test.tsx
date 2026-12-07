@@ -62,7 +62,7 @@ const mockApi = () => {
 
 const variant = (id: string, gt: string, start: number, fields: Partial<SmallVariant> = {}): SmallVariant =>
   smallVariant({
-    _id: id,
+    id: id,
     chr: '3',
     start,
     end: start,
@@ -326,7 +326,7 @@ const COUPLE = [
 
 const coupleVariant = (id: string, gene: string, start: number, woman: string, man: string, hgvsc: string) =>
   smallVariant({
-    _id: id,
+    id: id,
     chr: '7',
     start,
     end: start,

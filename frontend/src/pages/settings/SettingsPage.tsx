@@ -42,8 +42,8 @@ const SettingsPage: React.FC = () => {
 
   const deletePresetMutation = useMutation({
     mutationFn: async (preset: SmallVariantFilterPreset) => {
-      await api.delete(apiPath`/auth/small-variant-filter-presets/${preset._id}`);
-      return preset._id;
+      await api.delete(apiPath`/auth/small-variant-filter-presets/${preset.id}`);
+      return preset.id;
     },
     onSuccess: async () => {
       setPresetStatus({ tone: 'success', message: 'Saved filter removed.' });
@@ -165,7 +165,7 @@ const SettingsPage: React.FC = () => {
           presets={presets}
           emptyMessage="No saved filters yet."
           // Only while the delete runs, so a failed one does not leave its preset at "Removing…".
-          deletingPresetId={deletePresetMutation.isPending ? (deletePresetMutation.variables?._id ?? null) : null}
+          deletingPresetId={deletePresetMutation.isPending ? (deletePresetMutation.variables?.id ?? null) : null}
           // `mutate`, not `mutateAsync`: the mutation's onError says why a delete failed, and
           // the rejection `mutateAsync` returns would go unhandled.
           onDeletePreset={(preset) => deletePresetMutation.mutate(preset)}

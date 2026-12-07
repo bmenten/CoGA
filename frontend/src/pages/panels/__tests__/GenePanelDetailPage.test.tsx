@@ -9,7 +9,7 @@ import { hasSuperuserRights } from '../../../lib/auth';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 
 const panelData = {
-  _id: '1',
+  id: '1',
   name: 'PanelA',
   version: 2,
   genes: ['BRCA1', 'BRCA2'],

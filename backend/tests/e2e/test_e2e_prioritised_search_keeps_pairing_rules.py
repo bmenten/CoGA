@@ -57,8 +57,7 @@ def _page(resp) -> dict:
     if resp.status_code >= 400:
         return out
     body = resp.json()
-    # VariantOut serialises its id under the `_id` alias.
-    out["variants"] = sorted(str(variant["_id"]) for variant in body.get("variants") or [])
+    out["variants"] = sorted(str(variant["id"]) for variant in body.get("variants") or [])
     out["pairs"] = sorted(
         (list(pair["variant_ids"]), pair["phase"], pair.get("phase_evidence"))
         for group in body.get("variant_groups") or []
@@ -69,7 +68,7 @@ def _page(resp) -> dict:
     out["carrier_genes"] = sorted(
         (
             group.get("gene"),
-            sorted(str(variant["_id"]) for variant in group.get("variants") or []),
+            sorted(str(variant["id"]) for variant in group.get("variants") or []),
             group["both_partners_carry"],
         )
         for group in body.get("variant_groups") or []
@@ -82,7 +81,7 @@ def _page(resp) -> dict:
     }
     out["ranking_cached"] = body.get("ranking_cached")
     out["ranks"] = {
-        str(variant["_id"]): (variant.get("priority") or {}).get("rank")
+        str(variant["id"]): (variant.get("priority") or {}).get("rank")
         for variant in [
             *(variant for group in body.get("variant_groups") or [] for variant in group.get("variants") or []),
             *(body.get("variants") or []),

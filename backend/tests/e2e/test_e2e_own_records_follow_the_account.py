@@ -166,7 +166,7 @@ async def _exercise(run: str, directory, patch: pytest.MonkeyPatch) -> dict[str,
                 "small": capture(await client.get(small, headers=successor)),
                 "sv": capture(await client.get(sv, headers=successor)),
             }
-            preset_ids = {key: (saved.get("json") or {}).get("_id", str(uuid4())) for key, saved in out["saved"].items()}
+            preset_ids = {key: (saved.get("json") or {}).get("id", str(uuid4())) for key, saved in out["saved"].items()}
             out["successor_deletes"] = {
                 "small": capture(await client.delete(f"{small}/{preset_ids['small']}", headers=successor)),
                 "sv_family": capture(await client.delete(f"{sv}/{preset_ids['sv_family']}", headers=successor)),
@@ -298,6 +298,6 @@ def test_the_import_runs_as_the_account_that_requested_it(ran) -> None:
 def test_the_job_stays_in_the_colleagues_list_and_the_other_account_reads_none(ran) -> None:
     listed = ran["colleague_job_list"]
     assert listed["status"] == 200
-    assert ran["job_id"] in [job["_id"] for job in listed["json"]]
+    assert ran["job_id"] in [job["id"] for job in listed["json"]]
     # A viewer reaches no import route, the address the job was requested under or not.
     assert {key: seen["status"] for key, seen in ran["successor_jobs"].items()} == {"job": 403, "list": 403}

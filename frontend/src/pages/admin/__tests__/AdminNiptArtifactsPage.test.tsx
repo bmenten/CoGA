@@ -32,8 +32,8 @@ const GRCH38 = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const GRCH37 = '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b';
 
 const ASSEMBLIES: AssemblyOut[] = [
-  { _id: GRCH38, species_id: 's1', assembly_name: 'GRCh38', version: '38', release_date: '2013-12-17' },
-  { _id: GRCH37, species_id: 's1', assembly_name: 'GRCh37', version: '37', release_date: '2009-02-27' },
+  { id: GRCH38, species_id: 's1', assembly_name: 'GRCh38', version: '38', release_date: '2013-12-17' },
+  { id: GRCH37, species_id: 's1', assembly_name: 'GRCh37', version: '37', release_date: '2009-02-27' },
 ];
 
 const SCOPES: NiptArtifactScopeOut[] = [

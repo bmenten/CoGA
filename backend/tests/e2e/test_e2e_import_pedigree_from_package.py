@@ -131,7 +131,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             )
 
         async def run_job(approved: dict[str, Any]) -> dict[str, Any]:
-            job_id = approved["json"]["job"]["_id"]
+            job_id = approved["json"]["job"]["id"]
             worker = f"e2e-pedigree-{uuid4().hex[:8]}"
             await claim_import_job(job_id, worker)
             await package_import.run_family_import_job(job_id=job_id, worker_id=worker)

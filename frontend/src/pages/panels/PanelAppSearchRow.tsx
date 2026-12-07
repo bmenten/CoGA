@@ -149,9 +149,9 @@ const PanelAppSearchRow: React.FC<PanelAppSearchRowProps> = ({
           <div className="table-subtle">
             In catalogue:{' '}
             {inCatalogue.map((entry, index) => (
-              <React.Fragment key={entry._id}>
+              <React.Fragment key={entry.id}>
                 {index > 0 ? ' · ' : ''}
-                <Link to={routePath`/panels/${entry._id}`} className="table-link">
+                <Link to={routePath`/panels/${entry.id}`} className="table-link">
                   {panelAppSelectionLabel(entry.external_selection)} v{entry.version ?? 1}
                 </Link>
               </React.Fragment>

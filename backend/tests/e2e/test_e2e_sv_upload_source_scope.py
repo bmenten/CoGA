@@ -242,7 +242,7 @@ def test_second_sample_merges_into_the_same_source(run) -> None:
 def test_family_page_shows_each_source_with_its_own_calls(run) -> None:
     page = run["family_page"]
     assert page["status"] == 200, page["text"]
-    by_id = {variant["_id"]: variant for variant in page["json"]["variants"]}
+    by_id = {variant["id"]: variant for variant in page["json"]["variants"]}
     assert {by_id[vid]["source"] for vid in (_NEEDLR_DEL, _NEEDLR_BND)} == {"needlr"}
     assert {g["sample"]: g["gt"] for g in by_id[_NEEDLR_DEL]["genotypes"]} == {
         "FATHER": "0/1",

@@ -13,7 +13,7 @@ import { smallVariant } from '../../../test/variants';
 // gnomAD frequency, or a callset not annotated with gnomAD) and passed each filter unchecked.
 const variant = (id: string, fields: Partial<SmallVariant> = {}): SmallVariant =>
   smallVariant({
-    _id: id,
+    id: id,
     chr: '1',
     start: 1000,
     end: 1000,

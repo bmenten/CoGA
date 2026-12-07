@@ -77,7 +77,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         unknown = found[names["unknown"]]
         out["corrected"] = capture(
             await client.post(
-                f"/api/family-imports/deliveries/{unknown['_id']}/revisions",
+                f"/api/family-imports/deliveries/{unknown['id']}/revisions",
                 json={
                     "revision": 0,
                     "reason": "The package names the project its folder is for.",

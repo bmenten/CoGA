@@ -2027,7 +2027,7 @@ const CLASS_SHOWN_E2E = {
   live: {
     small: [
       {
-        _id: "1-2000-C-T",
+        id: "1-2000-C-T",
         chr: "1",
         start: 2000,
         end: 2000,
@@ -2217,7 +2217,7 @@ const CLASS_SHOWN_E2E = {
         ]
       },
       {
-        _id: "1-3000-G-A",
+        id: "1-3000-G-A",
         chr: "1",
         start: 3000,
         end: 3000,
@@ -2394,7 +2394,7 @@ const CLASS_SHOWN_E2E = {
         ]
       },
       {
-        _id: "1-4000-T-C",
+        id: "1-4000-T-C",
         chr: "1",
         start: 4000,
         end: 4000,
@@ -2571,7 +2571,7 @@ const CLASS_SHOWN_E2E = {
         ]
       },
       {
-        _id: "1-5000-A-T",
+        id: "1-5000-A-T",
         chr: "1",
         start: 5000,
         end: 5000,
@@ -2745,7 +2745,7 @@ const CLASS_SHOWN_E2E = {
     ],
     structural: [
       {
-        _id: "1-7000-12000-DEL---",
+        id: "1-7000-12000-DEL---",
         chr: "1",
         start: 7000,
         end: 12000,
@@ -2897,7 +2897,7 @@ const CLASS_SHOWN_E2E = {
         sv_second_hit: null
       },
       {
-        _id: "1-20000-20000-BND-5-3000000-3000000",
+        id: "1-20000-20000-BND-5-3000000-3000000",
         chr: "1",
         start: 20000,
         end: 20000,
@@ -3041,7 +3041,7 @@ const CLASS_SHOWN_E2E = {
     ],
     structural_text_cleared: [
       {
-        _id: "1-7000-12000-DEL---",
+        id: "1-7000-12000-DEL---",
         chr: "1",
         start: 7000,
         end: 12000,
@@ -3193,7 +3193,7 @@ const CLASS_SHOWN_E2E = {
         sv_second_hit: null
       },
       {
-        _id: "1-20000-20000-BND-5-3000000-3000000",
+        id: "1-20000-20000-BND-5-3000000-3000000",
         chr: "1",
         start: 20000,
         end: 20000,

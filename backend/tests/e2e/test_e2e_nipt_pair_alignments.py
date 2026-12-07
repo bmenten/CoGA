@@ -97,11 +97,11 @@ async def _collect(base: Path) -> dict[str, Any]:
             )
         )
         assert added["status"] == 200, added
-        delivery = f"/api/family-imports/deliveries/{added['json']['_id']}"
+        delivery = f"/api/family-imports/deliveries/{added['json']['id']}"
         out["package"] = capture(await ac.get(f"{delivery}/package"))
-        approved = capture(await ac.post(f"{delivery}/approve", json=await acknowledged(added["json"]["_id"])))
+        approved = capture(await ac.post(f"{delivery}/approve", json=await acknowledged(added["json"]["id"])))
         assert approved["status"] == 200, approved
-        job_id = str(approved["json"]["job"]["_id"])
+        job_id = str(approved["json"]["job"]["id"])
         await claim_import_job(job_id, _WORKER)
         await family_package_import.run_family_import_job(job_id=job_id, worker_id=_WORKER)
         out["job"] = await job_outcome(job_id)

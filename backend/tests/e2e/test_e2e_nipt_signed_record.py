@@ -177,7 +177,7 @@ async def _collect(root: Path, family_id: str, panel: str) -> dict:
         r["panel_created"] = capture(
             await ac.post("/api/panels", json={"name": f"e2e NIPT diagnostic {panel}", "genes": ["GENE_DENOVO", "BRCA1"]})
         )
-        panel_id = ((r["panel_created"]["json"] or {}).get("panel") or {}).get("_id")
+        panel_id = ((r["panel_created"]["json"] or {}).get("panel") or {}).get("id")
         reader_id = None
         try:
             r["artifacts"] = capture(await ac.get("/api/admin/nipt/artifacts", params=scope))
@@ -311,7 +311,7 @@ def test_the_nipt_page_serves_the_verdicts_the_record_freezes(signed) -> None:
     assert (qc["fetal_sex"]["call"], qc["fetal_sex"]["status"]) == ("indeterminate", "warn")
     assert qc["plasma_profile_status"] == "unknown"
     [candidate] = ok_json(signed, "de_novo_view")["variants"]
-    assert candidate["_id"] == DE_NOVO and candidate["nipt"]["de_novo"]["label"] == "high"
+    assert candidate["id"] == DE_NOVO and candidate["nipt"]["de_novo"]["label"] == "high"
 
 
 def test_the_variant_summary_reads_the_analysis_the_nipt_page_shows(signed) -> None:
@@ -446,7 +446,7 @@ def test_the_run_leaves_no_artifact_behind(signed) -> None:
 def test_each_reported_variant_is_frozen_as_the_nipt_variant_list_classifies_it(signed) -> None:
     frozen = {entry["variant_id"]: entry for entry in _nipt(signed)["variants"]}
     assert set(frozen) == {DE_NOVO, PATERNAL}
-    listed = {variant["_id"]: variant["nipt"] for variant in ok_json(signed, "variants")["variants"]}
+    listed = {variant["id"]: variant["nipt"] for variant in ok_json(signed, "variants")["variants"]}
     for variant_id, entry in frozen.items():
         for field in (
             "category", "maternal_state", "fetal_inheritance", "confidence", "observed_vaf", "expected_vaf",
@@ -472,7 +472,7 @@ def test_the_nipt_page_listed_what_the_sign_out_froze(signed) -> None:
     # "Show reported": the review tag report and no other filter, read before the sign-out.
     reported = ok_json(signed, "reported_view")
     nipt = _nipt(signed)
-    listed = {variant["_id"]: variant for variant in reported["variants"]}
+    listed = {variant["id"]: variant for variant in reported["variants"]}
     frozen = {entry["variant_id"]: entry for entry in nipt["variants"]}
     assert set(listed) == set(frozen) == {DE_NOVO, PATERNAL}
     assert reported["total"] == len(frozen)
@@ -487,11 +487,11 @@ def test_the_nipt_page_listed_what_the_sign_out_froze(signed) -> None:
 def test_the_review_tag_filter_keeps_and_leaves_out_exactly_the_tagged_variants(signed) -> None:
     # Within a view: the reported de novo candidate alone.
     [candidate] = ok_json(signed, "reported_de_novo_view")["variants"]
-    assert candidate["_id"] == DE_NOVO
+    assert candidate["id"] == DE_NOVO
     # Without the reported variants: every other variant the list held before they were tagged.
-    every = {variant["_id"] for variant in ok_json(signed, "variants")["variants"]}
+    every = {variant["id"] for variant in ok_json(signed, "variants")["variants"]}
     without = ok_json(signed, "without_reported")
-    assert {variant["_id"] for variant in without["variants"]} == every - {DE_NOVO, PATERNAL}
+    assert {variant["id"] for variant in without["variants"]} == every - {DE_NOVO, PATERNAL}
     assert without["total"] == len(every) - 2
     assert without["not_classified"] == []
     # A tag no review holds selects nothing.
@@ -506,15 +506,15 @@ def test_the_record_freezes_the_diagnostic_panel_set_through_the_api(signed) -> 
     assert signed["responses"]["panel_created"]["status"] == 201
     created = signed["responses"]["panel_created"]["json"]["panel"]
     state = ok_json(signed, "diagnostic_panel_set")
-    assert state["panel"]["panel_id"] == created["_id"]
+    assert state["panel"]["panel_id"] == created["id"]
     assert (state["panel"]["version"], state["panel"]["gene_count"]) == (1, 2)
     frozen = _nipt(signed)["diagnostic_panel"]
-    assert (frozen["panel_id"], frozen["version"], frozen["gene_count"]) == (created["_id"], 1, 2)
+    assert (frozen["panel_id"], frozen["version"], frozen["gene_count"]) == (created["id"], 1, 2)
     assert frozen["genes_digest"]
     events = [event for event in ok_json(signed, "audit")["events"] if event["action"] == "diagnostic_panel_set"]
     assert [((event["before"] or {}).get("panel_id"), (event["after"] or {}).get("panel_id")) for event in events][
         -1
-    ] == (None, created["_id"])
+    ] == (None, created["id"])
     assert signed["responses"]["panel_deleted_in_use"]["status"] == 409
     assert ok_json(signed, "diagnostic_panel_cleared")["panel"] is None
     assert signed["responses"]["panel_deleted"]["status"] in (200, 204)
@@ -555,7 +555,7 @@ def test_the_record_freezes_the_coverage_notes_the_nipt_page_showed(signed) -> N
     frozen = _nipt(signed)["coverage_notes"]
     assert frozen == {
         "gene": None,
-        "panel": signed["responses"]["panel_created"]["json"]["panel"]["_id"],
+        "panel": signed["responses"]["panel_created"]["json"]["panel"]["id"],
         "regions": [
             {"label": region["label"], "chrom": region["chr"], "start": region["start"], "end": region["end"]}
             for region in with_panel["per_region"]
@@ -658,7 +658,7 @@ def test_a_nipt_record_holds_no_pgt_section_for_its_fetus(pair_signed) -> None:
 def test_a_pair_tagged_for_the_report_is_frozen_as_the_nipt_page_listed_it(pair_signed) -> None:
     ok_json(pair_signed, "pair_review")
     reported = ok_json(pair_signed, "reported_view")
-    listed = {variant["_id"]: variant for variant in reported["variants"]}
+    listed = {variant["id"]: variant for variant in reported["variants"]}
     assert set(listed) == {PATERNAL, MATERNAL}
     # The report tag is the pair's: neither variant's own review holds one.
     for variant in listed.values():
@@ -707,7 +707,7 @@ def test_the_recessive_risk_frozen_is_the_one_the_reported_view_computes(pair_si
 
 
 def test_the_live_report_and_the_reported_count_name_what_was_frozen(pair_signed) -> None:
-    live = {variant["_id"] for variant in ok_json(pair_signed, "live_report")["variants"]}
+    live = {variant["id"] for variant in ok_json(pair_signed, "live_report")["variants"]}
     frozen = {entry["variant_id"] for entry in _pair_snapshot(pair_signed)["reported_variants"]}
     assert live == frozen == {PATERNAL, MATERNAL}
     assert ok_json(pair_signed, "review_summary")["tag_counts"]["report"] == 2

@@ -20,7 +20,7 @@ import type { StructuralVariant } from '../pages/families/structuralVariantSearc
 // empty list or map, false.
 const ABSENT_VARIANT_FIELDS: Omit<
   VariantOut,
-  '_id' | 'chr' | 'start' | 'end' | 'type' | 'review' | 'annotation_extra'
+  'id' | 'chr' | 'start' | 'end' | 'type' | 'review' | 'annotation_extra'
 > = {
   length: null,
   source: null,
@@ -98,7 +98,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   sv_recurrence: null,
 };
 
-type Locus = Pick<VariantOut, '_id' | 'chr' | 'start' | 'end' | 'type'>;
+type Locus = Pick<VariantOut, 'id' | 'chr' | 'start' | 'end' | 'type'>;
 
 /** A small variant as the family's list serves it, the fields a test leaves out absent. */
 export const smallVariant = (fields: Locus & Partial<SmallVariant>): SmallVariant => ({

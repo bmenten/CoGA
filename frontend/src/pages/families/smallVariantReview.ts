@@ -93,7 +93,7 @@ export const searchReadsReviews = (queryString: string): boolean => {
 };
 
 /** A variant as the review save reads it: its id and the review the list loaded. */
-export type ReviewedVariant = { _id: string; review?: SmallVariantReview | null };
+export type ReviewedVariant = { id: string; review?: SmallVariantReview | null };
 
 // The review the card shows while its save is in flight. `compoundHet: false` is the
 // structural-variant rule (see hasReviewContent): the pair is neither kept nor counted.
@@ -103,7 +103,7 @@ export const buildOptimisticReview = (
   compoundHet = true,
 ): SmallVariantReview | null => {
   const nextReview: SmallVariantReview = {
-    variant_id: variant.review?.variant_id || variant._id,
+    variant_id: variant.review?.variant_id || variant.id,
     classification: payload.classification ?? null,
     tags: payload.tags,
     tag_metadata: variant.review?.tag_metadata || {},
@@ -129,7 +129,7 @@ export const withUpdatedVariantReview = (
   variantId: string,
   review: SmallVariantReview | null,
 ): SmallVariant => {
-  if (variant._id !== variantId) {
+  if (variant.id !== variantId) {
     return variant;
   }
   return { ...variant, review };
@@ -209,14 +209,14 @@ export const useVariantReviewMutation = <V extends ReviewedVariant, Page, Payloa
       const res = projectId
         ? await api.put(path, body, { params: { project_id: projectId } })
         : await api.put(path, body);
-      return { review: res.data as SmallVariantReview, variantId: variant._id };
+      return { review: res.data as SmallVariantReview, variantId: variant.id };
     },
     onMutate: async ({ variant, payload }) => {
       await queryClient.cancelQueries({ queryKey });
       const snapshots = queryClient.getQueriesData<Page>({ queryKey });
       const optimisticReview = buildOptimisticReview(variant, payload, compoundHet);
       snapshots.forEach(([key]) => {
-        queryClient.setQueryData<Page>(key, (current) => updatePage(current, variant._id, optimisticReview));
+        queryClient.setQueryData<Page>(key, (current) => updatePage(current, variant.id, optimisticReview));
       });
       return { snapshots };
     },

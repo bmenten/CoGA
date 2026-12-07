@@ -315,7 +315,7 @@ const FamilyNiptCoveragePage: React.FC = () => {
   });
 
   const header = (body?: React.ReactNode) => {
-    const panel = panelId ? panels?.find((item) => item._id === panelId) : undefined;
+    const panel = panelId ? panels?.find((item) => item.id === panelId) : undefined;
     const panelName = panelId
       ? panelsFailed || !panels
         ? panelId

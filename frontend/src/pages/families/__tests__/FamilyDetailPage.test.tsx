@@ -45,7 +45,7 @@ vi.mock('../../../lib/api', () => ({
       if (url === '/families/F1') {
         return Promise.resolve({
           data: {
-            _id: 'fam1',
+            id: 'fam1',
             family_id: 'F1',
             members: mockApiState.members,
             relationships: mockApiState.relationships,
@@ -193,12 +193,12 @@ vi.mock('../../../lib/api', () => ({
       }
       if (url === '/species') {
         return Promise.resolve({
-          data: [{ _id: 'sp1', name: 'Homo sapiens', common_name: 'human' }],
+          data: [{ id: 'sp1', name: 'Homo sapiens', common_name: 'human' }],
         });
       }
       if (url === '/assemblies/sp1') {
         return Promise.resolve({
-          data: [{ _id: 'asm1', assembly_name: 'GRCh38', version: 'p14' }],
+          data: [{ id: 'asm1', assembly_name: 'GRCh38', version: 'p14' }],
         });
       }
       if (url === '/family-statuses') {
@@ -286,7 +286,7 @@ describe('FamilyDetailPage', () => {
     localStorage.setItem('role', 'viewer');
     vi.mocked(api.put).mockResolvedValue({
       data: {
-        _id: 'fam1',
+        id: 'fam1',
         family_id: 'F1',
         members: [{ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' }],
         projects: ['p1'],
@@ -336,7 +336,7 @@ describe('FamilyDetailPage', () => {
   it('keeps an assignee who is no longer eligible, marked, until it is changed', async () => {
     // Ann was assigned before she became a reader: the family's list no longer holds her.
     mockApiState.assignableUsers = [BOB];
-    vi.mocked(api.put).mockResolvedValue({ data: { _id: 'fam1', family_id: 'F1', members: [], projects: ['p1'] } });
+    vi.mocked(api.put).mockResolvedValue({ data: { id: 'fam1', family_id: 'F1', members: [], projects: ['p1'] } });
     renderFamily();
 
     const assigned = await screen.findByRole('combobox', { name: 'Assigned to' });
@@ -1276,7 +1276,7 @@ describe('FamilyDetailPage', () => {
   const savedFamily = (members: unknown[], relationships: unknown[] = []) => ({
     data: {
       family: {
-        _id: 'fam1',
+        id: 'fam1',
         family_id: 'F1',
         members,
         relationships,
@@ -1670,7 +1670,7 @@ describe('FamilyDetailPage', () => {
     vi.mocked(api.put).mockResolvedValueOnce({
       data: {
         family: {
-          _id: 'fam1',
+          id: 'fam1',
           family_id: 'F1',
           members: [
             {
@@ -1784,7 +1784,7 @@ describe('FamilyDetailPage', () => {
       },
     ];
     vi.mocked(api.put).mockResolvedValueOnce({
-      data: { family: { _id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], metadata: {} } },
+      data: { family: { id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], metadata: {} } },
     });
     await renderMembersEditor();
 
@@ -1826,7 +1826,7 @@ describe('FamilyDetailPage', () => {
       },
     ];
     vi.mocked(api.put).mockResolvedValueOnce({
-      data: { family: { _id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], metadata: {} } },
+      data: { family: { id: 'fam1', family_id: 'F1', members: mockApiState.members, projects: ['p1'], metadata: {} } },
     });
     renderPage();
 

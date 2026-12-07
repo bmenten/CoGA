@@ -27,7 +27,7 @@ export const listInWords = (items: string[]) =>
 export const namedVariants = (variants: SmallVariant[], ids: string[], memberView: MemberView) => {
   const named = variants
     .map((variant, index) => ({ variant, place: index + 1 }))
-    .filter(({ variant }) => ids.includes(variant._id));
+    .filter(({ variant }) => ids.includes(variant.id));
   if (!named.length) return null;
   if (memberView === 'table') return listInWords(named.map(({ variant }) => formatVariantChange(variant)));
   return `${named.length === 1 ? 'variant' : 'variants'} ${listInWords(named.map(({ place }) => String(place)))}`;

@@ -121,7 +121,7 @@ def _vcf(sample: str) -> bytes:
 def _served_counts(page: dict[str, Any]) -> dict[str, tuple[Any, Any, Any]]:
     """Each variant's gnomAD allele, homozygote and hemizygote counts, as the page serves them."""
     return {
-        variant["_id"]: (
+        variant["id"]: (
             (variant.get("annotation_extra") or {}).get("gnomad_ac"),
             variant.get("gnomad_hom_count"),
             (variant.get("annotation_extra") or {}).get("gnomad_hemi_count"),
@@ -167,7 +167,7 @@ async def _exercise(family_id: str) -> dict[str, Any]:
             else (response.status_code, response.text)
         )
         out["gnomad_annotated"] = (
-            {variant["_id"]: variant.get("gnomad_annotated") for variant in response.json()["variants"]}
+            {variant["id"]: variant.get("gnomad_annotated") for variant in response.json()["variants"]}
             if response.status_code == 200
             else (response.status_code, response.text)
         )

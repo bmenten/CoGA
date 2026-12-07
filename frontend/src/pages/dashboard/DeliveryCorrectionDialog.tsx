@@ -453,7 +453,7 @@ export const PackageFileDialog: React.FC<{
   onClose: () => void;
 }> = ({ delivery, onClose }) => {
   const headingId = useId();
-  const packageQuery = usePackage(delivery._id);
+  const packageQuery = usePackage(delivery.id);
   const pkg = (packageQuery.data?.package ?? null) as PackageDocument | null;
   return (
     <ModalDialog
@@ -539,7 +539,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
   onSaved,
 }) => {
   const headingId = useId();
-  const packageQuery = usePackage(delivery._id);
+  const packageQuery = usePackage(delivery.id);
   const pkg = (packageQuery.data?.package ?? null) as PackageDocument | null;
   // Known from the delivery while its package loads.
   const byHand = (packageQuery.data?.origin ?? delivery.origin) === 'manual';
@@ -568,7 +568,7 @@ const DeliveryCorrectionDialog: React.FC<DeliveryCorrectionDialogProps> = ({
     mutationFn: async () =>
       (
         await api.post(
-          apiPath`/family-imports/deliveries/${delivery._id}/revisions`,
+          apiPath`/family-imports/deliveries/${delivery.id}/revisions`,
           {
             revision: packageQuery.data?.revision ?? 0,
             reason: reason.trim(),

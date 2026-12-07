@@ -51,7 +51,7 @@ const job = (
   status: GenePenetranceLoadJobOut['status'],
   extra: Partial<GenePenetranceLoadJobOut> = {},
 ): GenePenetranceLoadJobOut => ({
-  _id: id,
+  id: id,
   status,
   requested_by: 'lab.admin@example.org',
   requested_at: '2026-11-30T10:00:00Z',

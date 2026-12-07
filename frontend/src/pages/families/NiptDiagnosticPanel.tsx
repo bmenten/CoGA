@@ -65,7 +65,7 @@ const NiptDiagnosticPanel: React.FC<NiptDiagnosticPanelProps> = ({
       void queryClient.invalidateQueries({ queryKey: ['family', familyId] });
     },
   });
-  const selectable = panels.filter((panel) => panel._id !== current?.panel_id);
+  const selectable = panels.filter((panel) => panel.id !== current?.panel_id);
 
   return (
     <section className="surface-card space-y-2" aria-label="Diagnostic gene panel">
@@ -105,7 +105,7 @@ const NiptDiagnosticPanel: React.FC<NiptDiagnosticPanelProps> = ({
           >
             <option value="">Choose a gene panel…</option>
             {selectable.map((panel) => (
-              <option key={panel._id} value={panel._id}>
+              <option key={panel.id} value={panel.id}>
                 {panel.name}
               </option>
             ))}

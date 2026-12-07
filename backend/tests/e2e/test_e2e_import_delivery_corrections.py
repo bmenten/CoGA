@@ -100,7 +100,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         out["package3"] = capture(await client.get(f"{url}/package"))
         out["approve_stale"] = capture(await client.post(f"{url}/approve", json=await acknowledged(delivery_id, revision=2)))
         out["approved"] = capture(await client.post(f"{url}/approve", json=await acknowledged(delivery_id, revision=3)))
-        job_id = out["approved"]["json"]["job"]["_id"]
+        job_id = out["approved"]["json"]["job"]["id"]
         worker = f"e2e-correct-{uuid4().hex[:8]}"
         await claim_import_job(job_id, worker)
         await package_import.run_family_import_job(job_id=job_id, worker_id=worker)

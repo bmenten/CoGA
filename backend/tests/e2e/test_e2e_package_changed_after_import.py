@@ -156,7 +156,7 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
                 )
             )
             assert approved["status"] == 200, approved
-            job_id = approved["json"]["job"]["_id"]
+            job_id = approved["json"]["job"]["id"]
             worker = f"e2e-changed-{uuid4().hex[:8]}"
             await claim_import_job(job_id, worker)
             await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
@@ -223,7 +223,7 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
         # The update-imported delivery may be approved again, to overwrite only (a dry run here:
         # step 5 imports with overwrite).
         listed = capture(await client.get("/api/family-imports/deliveries", params={"limit": 200}))
-        out["approvable_again"] = {row["_id"]: row["overwrite_approvable"] for row in listed["json"]}
+        out["approvable_again"] = {row["id"]: row["overwrite_approvable"] for row in listed["json"]}
         again_url = f"/api/family-imports/deliveries/{second['id']}/approve"
         out["again_with_update"] = capture(
             await client.post(again_url, json=await acknowledged(second["id"], conflict_mode="update"))
@@ -310,7 +310,7 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
             )
         )
         assert added["status"] == 200, added
-        out["hand_job"] = await import_delivery(added["json"]["_id"])
+        out["hand_job"] = await import_delivery(added["json"]["id"])
         (hand_folder / "snv" / "family.vcf").write_text(
             (hand_folder / "snv" / "family.vcf").read_text(encoding="utf-8") + "\n", encoding="utf-8"
         )
@@ -366,7 +366,7 @@ def test_a_folder_changed_after_its_import_is_raised_with_the_files_that_changed
     assert served["imported_fingerprint"] == first["package_fingerprint"]
     assert served["added"] == ["notes/added.txt"] and served["changed"] == ["family.ped"]
     assert (served["found_at_sign_out"], served["archived"]) == (False, None)
-    listed = {item["_id"]: item for item in ran["listed"]["json"]}
+    listed = {item["id"]: item for item in ran["listed"]["json"]}
     assert listed[first["id"]]["state"] == "changed_after_import"
     assert listed[first["id"]]["source_change"]["added_count"] == 1
 

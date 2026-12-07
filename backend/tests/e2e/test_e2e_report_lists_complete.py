@@ -57,10 +57,10 @@ async def _collect(root: Path) -> dict:
         listed = (r["capped_control"]["json"] or {}).get("variants", [])
         # The whole callset, in the order the capped read takes it.
         r["all"] = capture(await ac.get(svs, params={"page_size": 50}))
-        ordered = [variant["_id"] for variant in (r["all"]["json"] or {}).get("variants", [])]
+        ordered = [variant["id"] for variant in (r["all"]["json"] or {}).get("variants", [])]
         reported = ordered[-1] if ordered else None
         out["reported"] = reported
-        out["in_window"] = [variant["_id"] for variant in listed]
+        out["in_window"] = [variant["id"] for variant in listed]
         if reported is None:
             return out
 
@@ -125,7 +125,7 @@ def test_the_reported_sv_is_tagged(snap):
 @pytest.mark.parametrize("key", ["report_svs", "report_svs_ranked"])
 def test_the_report_lists_the_reported_sv_beyond_the_cap(snap, key):
     page = _json(snap, key)
-    assert [variant["_id"] for variant in page["variants"]] == [snap["reported"]]
+    assert [variant["id"] for variant in page["variants"]] == [snap["reported"]]
     assert page["total"] == 1
     assert not page.get("candidates_capped")
     assert not page.get("ranking_truncated")
