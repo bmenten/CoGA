@@ -48,9 +48,11 @@ def bed_route_client(
     *,
     rows: Callable[..., Any],
     downsampled: Callable[..., Any] | None = None,
+    windows: Callable[..., Any] | None = None,
 ) -> Iterator[TestClient]:
     """The client, with ``rows`` as the interval store's row read (``fetch_interval_track_rows``)
-    and, when given, ``downsampled`` as its windowed APCAD read."""
+    and, when given, ``downsampled`` as its windowed APCAD read and ``windows`` as its windowed
+    coverage read (``fetch_coverage_windows``)."""
     original_overrides = dict(app.dependency_overrides)
     app.state.skip_startup_tasks = True
     admin = CurrentUser(
@@ -81,6 +83,8 @@ def bed_route_client(
     monkeypatch.setattr(bed_service, "fetch_interval_track_rows", rows)
     if downsampled is not None:
         monkeypatch.setattr(bed_service, "fetch_apcad_downsampled", downsampled)
+    if windows is not None:
+        monkeypatch.setattr(bed_service, "fetch_coverage_windows", windows)
     monkeypatch.setattr(request_logging, "write_audit_log_event", keep_audit_row)
     app.dependency_overrides[get_postgres_session] = override_get_postgres_session
     app.dependency_overrides[get_current_user] = override_get_current_user

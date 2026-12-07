@@ -30,7 +30,8 @@ from .clickhouse_interval_tracks import (
     interval_track_rows_digest,
     upsert_interval_track_source,
 )
-from .data_scope import chromosome_aliases, normalize_chromosome
+from .clickhouse_coverage_windows import fetch_coverage_windows, requested_chromosome_by_alias
+from .data_scope import normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .family_package_registration import (
     end_family_write_mark,
@@ -538,24 +539,6 @@ async def _fetch_raw_track_rows(
     )
 
 
-def _windowed_coverage_rows(rows: list[dict[str, Any]], window: int, limit: int) -> list[dict[str, Any]]:
-    grouped: dict[tuple[str, int], list[float]] = {}
-    for row in rows:
-        chrom = str(row["chr"])
-        bin_start = (int(row["start"]) // window) * window
-        grouped.setdefault((chrom, bin_start), []).append(float(row["value"]))
-    records = [
-        {
-            "chr": chrom,
-            "start": bin_start,
-            "end": bin_start + window,
-            "value": sum(values) / len(values),
-        }
-        for (chrom, bin_start), values in sorted(grouped.items())
-    ]
-    return records[:limit]
-
-
 async def _fetch_bed_records_for_chrom(
     session: AsyncSession,
     *,
@@ -573,18 +556,19 @@ async def _fetch_bed_records_for_chrom(
         sample_context, bed_type=bed_type, source=source, chroms=[chrom_clean], start=start, end=end
     )
     if bed_type == "coverage" and window:
-        rows = await _fetch_raw_track_rows(
-            session,
-            assembly_name=sample_context.assembly_name,
+        if not sample_context.assembly_name or not chrom_clean:
+            return []
+        return await fetch_coverage_windows(
+            sample_context.assembly_name,
             sample_uuid=sample_context.sample_uuid,
             family_uuid=sample_context.family_uuid,
-            track_type=bed_type,
-            chrom=chrom_clean,
+            chromosomes=[chrom_clean],
+            window=window,
             source=source,
             start=start,
             end=end,
+            limit=limit,
         )
-        return _windowed_coverage_rows(rows, window, limit)
     if bed_type == "apcad" and window:
         if not sample_context.assembly_name:
             return []
@@ -629,10 +613,10 @@ async def _fetch_bed_records_for_chroms(
     """Fetch and process BED records for many chromosomes with a single
     ClickHouse query (``chrom IN (...)``) instead of one query per chromosome.
 
-    Rows are regrouped back into per-chromosome buckets, so coverage windowing and
-    plain serialization run per chromosome, as one query per chromosome would give
-    them. (Windowed APCAD never reaches here — it is
-    selected and downsampled entirely in ClickHouse by ``fetch_apcad_downsampled``.)
+    Rows are regrouped back into per-chromosome buckets, so the per-chromosome limit
+    applies as one query per chromosome would give it. (Windowed APCAD and windowed
+    coverage never reach the regrouping: ClickHouse downsamples the one with
+    ``fetch_apcad_downsampled`` and bins the other with ``fetch_coverage_windows``.)
     """
     _ = session
     # Deduplicate while preserving request order.
@@ -649,13 +633,23 @@ async def _fetch_bed_records_for_chroms(
         sample_context, bed_type=bed_type, source=source, chroms=ordered, start=start, end=end
     )
 
+    # A windowed coverage read is binned in ClickHouse; only its windows come back.
+    if bed_type == "coverage" and window:
+        return await fetch_coverage_windows(
+            sample_context.assembly_name,
+            sample_uuid=sample_context.sample_uuid,
+            family_uuid=sample_context.family_uuid,
+            chromosomes=ordered,
+            window=window,
+            source=source,
+            start=start,
+            end=end,
+            limit=limit,
+        )
+
     # Map every chromosome alias (e.g. "chr1"/"1", "M"/"MT") back to the
-    # requested chromosome, mirroring fetch_interval_track_rows' own alias
-    # expansion, so rows can be regrouped by whichever form ClickHouse stores.
-    alias_to_chrom: dict[str, str] = {}
-    for chrom in ordered:
-        for alias in chromosome_aliases(chrom):
-            alias_to_chrom[normalize_chromosome(alias)] = chrom
+    # requested chromosome, so rows can be regrouped by whichever form ClickHouse stores.
+    alias_to_chrom = requested_chromosome_by_alias(ordered)
 
     # APCAD is selected and downsampled entirely in ClickHouse (informative +
     # quality-gated + het-preserving) so Python never materializes the full
@@ -673,8 +667,7 @@ async def _fetch_bed_records_for_chroms(
         )
 
     origins = ["paternal", "maternal"] if bed_type in {"apcad", "apcad_pcf"} else None
-    # Windowed paths bin in Python and need every row; the non-windowed
-    # per-chromosome `limit` is re-applied after grouping, so no DB-side limit is
+    # The per-chromosome `limit` is applied after grouping, so no DB-side limit is
     # used here (the query already orders by chrom, start).
     rows = await fetch_interval_track_rows(
         sample_context.assembly_name,
@@ -700,10 +693,7 @@ async def _fetch_bed_records_for_chroms(
         chrom_rows = grouped[chrom]
         if not chrom_rows:
             continue
-        if bed_type == "coverage" and window:
-            records.extend(_windowed_coverage_rows(chrom_rows, window, limit))
-        else:
-            records.extend(_serialize_bed_record(bed_type, row) for row in chrom_rows[:limit])
+        records.extend(_serialize_bed_record(bed_type, row) for row in chrom_rows[:limit])
     return records
 
 
