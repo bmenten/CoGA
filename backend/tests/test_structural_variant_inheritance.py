@@ -312,7 +312,7 @@ def test_the_list_shows_and_filters_the_inheritance_of_the_calls_it_lists() -> N
 
     def kept(inheritance: str) -> bool:
         filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance=inheritance)
-        return _structural_record_matches(record, filters, [], [], pedigree=pedigree)
+        return _structural_record_matches(record, filters, [], pedigree=pedigree)
 
     assert [value for value in ("de_novo", "maternal", "paternal", "inherited") if kept(value)] == ["inherited"]
 
@@ -326,7 +326,7 @@ def test_the_list_shows_a_de_novo_sv_neither_parent_carries() -> None:
 
     assert _structural_variant_out(record, [], pedigree=pedigree).annotation_extra["inheritance"] == "de_novo"
     filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance="de_novo")
-    assert _structural_record_matches(record, filters, [], [], pedigree=pedigree) is True
+    assert _structural_record_matches(record, filters, [], pedigree=pedigree) is True
 
 
 def test_the_list_never_shows_needlrs_own_label() -> None:
@@ -336,7 +336,7 @@ def test_the_list_never_shows_needlrs_own_label() -> None:
 
     assert "inheritance" not in _structural_variant_out(record, [], pedigree=pedigree).annotation_extra
     filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance="de_novo")
-    assert _structural_record_matches(record, filters, [], [], pedigree=pedigree) is False
+    assert _structural_record_matches(record, filters, [], pedigree=pedigree) is False
 
 
 # --- people, not samples ----------------------------------------------------------------------
@@ -398,7 +398,7 @@ def test_an_sv_in_the_probands_second_tissue_alone_is_the_probands() -> None:
     # The list shows it, and its filter keeps it.
     assert _structural_variant_out(record, [], pedigree=pedigree).annotation_extra["inheritance"] == "de_novo"
     filters = StructuralVariantQueryFilters(page=1, page_size=100, inheritance="de_novo")
-    assert _structural_record_matches(record, filters, [], [], pedigree=pedigree) is True
+    assert _structural_record_matches(record, filters, [], pedigree=pedigree) is True
 
 
 @pytest.mark.parametrize(

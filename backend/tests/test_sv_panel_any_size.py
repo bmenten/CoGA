@@ -152,12 +152,15 @@ def _serve(
         assert panel_id == _PANEL_ID and assembly_id == "assembly-uuid"
         return panel
 
-    async def gene_loci(_session: Any, *, gene_query: str, assembly_id: str | None) -> list[Region]:
-        return {"OTHERGENE": [Region(chr="3", start=6_900_000, end=7_200_000)], "SVPANB": [_SVPANB_LOCUS]}[gene_query]
+    async def gene_filter(_session: Any, *, gene_query: str, assembly_id: str | None) -> PanelFilterConstraints:
+        return {
+            "OTHERGENE": PanelFilterConstraints(genes=("OTHERGENE",), regions=(Region(chr="3", start=6_900_000, end=7_200_000),)),
+            "SVPANB": PanelFilterConstraints(genes=("SVPANB",), regions=(_SVPANB_LOCUS,)),
+        }[gene_query]
 
     monkeypatch.setattr(clickhouse_family_variants, "_fetch_panel_constraints", resolve)
     monkeypatch.setattr(family_service, "_fetch_panel_constraints", resolve, raising=False)
-    monkeypatch.setattr(_M + "_fetch_gene_regions", gene_loci)
+    monkeypatch.setattr(_M + "_fetch_structural_gene_filter", gene_filter)
     return sent
 
 
@@ -280,8 +283,8 @@ async def test_a_panel_and_a_gene_filter_both_apply(monkeypatch: pytest.MonkeyPa
     _serve(monkeypatch, _PANELS[panel], [*_CALLSET, other])
 
     assert await _kept_by("list", gene="OTHERGENE") == set()
-    # A gene of the panel: its SVs in its locus that name it.
-    assert await _kept_by("list", gene="SVPANB") == {"sv-both"}
+    # A gene of the panel: the SVs the panel keeps that are in its locus or name it.
+    assert await _kept_by("list", gene="SVPANB") == {"sv-name-only", "sv-both", "sv-on-last-base"}
 
 
 @pytest.mark.asyncio
@@ -353,7 +356,7 @@ def _kept(panel: PanelFilterConstraints, records: list[StructuralVariantRecord])
 
     query = StructuralVariantQueryFilters(page=1, page_size=100)
     match = _StructuralPanelMatch(panel)
-    return {record.variant_id for record in records if _structural_record_matches(record, query, [], [], pedigree=FamilyPedigree(), panel=match)}
+    return {record.variant_id for record in records if _structural_record_matches(record, query, [], pedigree=FamilyPedigree(), panel=match)}
 
 
 @pytest.mark.parametrize("panel", list(_PANELS))
@@ -397,14 +400,14 @@ def test_panel_genes_match_by_gene_symbol() -> None:
     # A gene panel keeps an SV whose annotation names one of its genes, in any capitals.
     record = _sv("DEL-1", "chr1", 100, 200, ["BRCA1", "NBR2"])
     filters = StructuralVariantQueryFilters(page=1, page_size=100)
-    assert _structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree(), panel=_gene_panel("brca1")) is True
-    assert _structural_record_matches(record, filters, [], [], pedigree=FamilyPedigree(), panel=_gene_panel("TP53")) is False
+    assert _structural_record_matches(record, filters, [], pedigree=FamilyPedigree(), panel=_gene_panel("brca1")) is True
+    assert _structural_record_matches(record, filters, [], pedigree=FamilyPedigree(), panel=_gene_panel("TP53")) is False
 
 
 def test_no_panel_is_unconstrained_by_gene() -> None:
     record = _sv("DEL-1", "chr1", 100, 200, ["BRCA1"])
     assert _structural_record_matches(
-        record, StructuralVariantQueryFilters(page=1, page_size=100), [], [], pedigree=FamilyPedigree()
+        record, StructuralVariantQueryFilters(page=1, page_size=100), [], pedigree=FamilyPedigree()
     ) is True
 
 

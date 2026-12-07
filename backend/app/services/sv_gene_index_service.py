@@ -508,12 +508,9 @@ def summarize_second_hit(
 
 
 def _bounding_locus(svs: list[dict[str, Any]]) -> tuple[str | None, int | None, int | None]:
-    """Span covering these SVs, so a link can go to them rather than to their gene.
-
-    Gene symbol and gene coordinates disagree often enough that filtering by gene sends
-    the analyst to an empty page: SV annotation includes flanking genes, while the SV
-    search requires a real overlap with a stored transcript. A locus is not open to that
-    disagreement.
+    """Span covering these SVs, so a link can go to them rather than to their gene: the gene
+    filter also keeps the gene's SVs these do not hold (an SV in its locus whose annotation
+    names no gene, ``_fetch_structural_gene_filter``).
 
     SVs on one gene share a chromosome; if a symbol somehow spans several, bound only the
     most-represented one rather than inventing a span across chromosomes.
