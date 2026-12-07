@@ -698,6 +698,15 @@ of their own; see [clinical-traceability.md](clinical-traceability.md).
   relays, in place of the services' own, so Cloud Run's own error pages carry it as well. Whether it reaches the answers the load balancer and Cloud Armor give themselves (a
   refusal, a rate limit) is to be checked on the deployed load balancer. Docker Compose serves
   plain HTTP and leaves it off.
+- ✅ **Compression and BREACH.** The API gzips a whole JSON answer of 1 KiB or more for a client
+  that accepts gzip (`middleware/compression.py`); the frontend server gzips its build files and
+  the app shell. Streamed and file-served answers (CSV exports, CRAM and signal-track ranges, QC
+  reports, the admin download) are never compressed. BREACH needs a secret and attacker-chosen
+  text in the same compressed body. Session tokens travel in the `Authorization` header and, for
+  the Microsoft sign-in, in the browser's storage, never in a response body that reflects a
+  request value; the one body that holds a token (the sign-in answer) is under the 1 KiB floor
+  and echoes no input. A new endpoint that returns a secret beside request input must be listed
+  as uncompressed in that middleware.
 
 ## 4. Object storage / deployment path & PHI scoping
 
