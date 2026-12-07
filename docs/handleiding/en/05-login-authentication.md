@@ -197,7 +197,7 @@ A refused ticket answers `401` and counts towards the source IP (`auth_login_att
 
 - **Every request is logged,** including every login attempt, with status code, time, source IP and user agent (chapter 7). A failed login can be recognised by `400`, `403` or `429`.
 - **Passwords and tokens do not go into the logs.** The audit log masks sensitive fields, also in the form of `/auth/token`.
-- **The table `auth_login_attempts`** shows the failures and blocks per e-mail address and IP: useful for recognising an attack.
+- **The table `auth_login_attempts`** shows the failures and blocks per e-mail address and IP: useful for recognising an attack. A row whose window and block have both passed disappears at the next recorded failure.
 - **The emergency sign-in always leaves a trace** in the log and in the audit entry of every request (`request_meta.emergency_sign_in`).
 - **An account created by a first Microsoft or CAS sign-in, and every change of role, activation or project access,** are in the audit entry of the request, each field from and to (`request_meta.account_change`).
 - **Short tokens and logging out on `401`** limit the consequences of a leaked token.

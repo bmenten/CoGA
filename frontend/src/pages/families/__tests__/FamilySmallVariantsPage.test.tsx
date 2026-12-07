@@ -1742,7 +1742,8 @@ describe('FamilySmallVariantsPage', () => {
         .map(([url]) => url as string)
         .filter((url) => url.startsWith(prefix))
         .map((url) => new URLSearchParams(url.split('?')[1]));
-    const listRequests = () => requests('/families/F1/small-variants?');
+    // The searches of the list, not the count that says whether the family has small variants.
+    const listRequests = () => requests('/families/F1/small-variants?page=');
 
     it('sends none of a NIPT saved search’s own filters, shows no chip or count for them, and names them once', async () => {
       serve();
@@ -1912,6 +1913,12 @@ describe('FamilySmallVariantsPage', () => {
       expect(within(activeFilter()).queryByText('modified')).not.toBeInTheDocument();
       expect(screen.getByLabelText('Preset or saved search')).toHaveValue('built-in:phenotype_priority');
       expect(screen.getByLabelText('Preset or saved search')).toHaveClass('variant-preset-select--active');
+      // No unfiltered search of the whole family goes out before the preset applies.
+      const searches = apiMock.get.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.startsWith('/families/F1/small-variants?page='));
+      expect(searches.length).toBeGreaterThan(0);
+      expect(searches.every((url) => url.includes('impact=HIGH') && url.includes('panel_id='))).toBe(true);
 
       // Collapsed, the toggle still says how many categories there are and how many are set.
       const toggle = advancedToggle();
@@ -1925,6 +1932,21 @@ describe('FamilySmallVariantsPage', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
       expect(panel).toBeVisible();
       expect(screen.getByRole('combobox', { name: 'Quick gene panel' })).toHaveValue('MENDEL');
+    });
+
+    // A link to one analysis of a family with several carries no search of its own: the page
+    // opens on the default preset and names it.
+    it('names the default filter when the URL names only the analysis', async () => {
+      serveTrio();
+      renderPage('/families/F1/small-variants?analysis=long_read_wgs');
+
+      await waitFor(() =>
+        expect(activeFilter()).toHaveTextContent(
+          'Active filter: Phenotype priority (Exomiser-style), Mendeliome panel',
+        ),
+      );
+      expect(within(activeFilter()).getByText('default')).toBeInTheDocument();
+      expect(screen.getByLabelText('Preset or saved search')).toHaveValue('built-in:phenotype_priority');
     });
 
     it('marks the filter modified, keeps values while collapsed, and resets to the preset', async () => {

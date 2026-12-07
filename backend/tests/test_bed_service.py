@@ -101,3 +101,23 @@ def test_a_segregation_site_is_served_with_its_group_and_an_apcad_site_without()
     }
     assert _serialize_bed_record("apcad_segregation", {**row, "record_id": "9:1000:1A"})["group"] is None
     assert "group" not in _serialize_bed_record("apcad", {**row, "record_id": "rs1"})
+
+
+@pytest.mark.asyncio
+async def test_fetch_bed_records_for_chrom_reads_by_the_family_too(monkeypatch) -> None:
+    """The interval table is ordered by family first: a read without the family cannot use
+    the primary key."""
+    calls = _patch_fetch(monkeypatch, [])
+
+    await bed_service._fetch_bed_records_for_chrom(
+        None,
+        sample_context=_ctx(),
+        bed_type="segments",
+        chrom="1",
+        window=None,
+        start=None,
+        end=None,
+        limit=100,
+    )
+
+    assert [(call["sample_uuid"], call["family_uuid"]) for call in calls] == [("s-uuid", "f-uuid")]

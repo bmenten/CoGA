@@ -330,7 +330,7 @@ async def test_list_data_inventory_page_batches_counts_per_assembly(monkeypatch)
         sv_calls.append((assembly_name, tuple(family_project_pairs), tuple(families_without_project)))
         return dict(sv_by_assembly.get(assembly_name, {}))
 
-    async def fake_interval(session, uuids):
+    async def fake_interval(session, uuids, track_types):
         return {}
 
     async def fake_repeat(session, uuids):
@@ -339,7 +339,7 @@ async def test_list_data_inventory_page_batches_counts_per_assembly(monkeypatch)
     monkeypatch.setattr(admin_service, "_family_rows", fake_family_rows)
     monkeypatch.setattr(admin_service, "count_family_small_variants_by_family", fake_small)
     monkeypatch.setattr(admin_service, "count_family_structural_variants_by_family", fake_sv)
-    monkeypatch.setattr(admin_service, "_interval_counts_by_family", fake_interval)
+    monkeypatch.setattr(admin_service, "interval_counts_by_family", fake_interval)
     monkeypatch.setattr(admin_service, "_repeat_counts_by_family", fake_repeat)
 
     page = await admin_service.list_data_inventory_page(None, page=1, page_size=50)

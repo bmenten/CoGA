@@ -79,7 +79,7 @@ def api(monkeypatch: pytest.MonkeyPatch):
 
     lookups: list[str] = []
 
-    async def fake_get_family_for_user(session: Any, family_id: str, user: CurrentUser) -> Any:
+    async def fake_get_family_record(session: Any, family_id: str, user: CurrentUser) -> Any:
         lookups.append(family_id)
         raise HTTPException(status_code=404, detail="Family not found")
 
@@ -100,7 +100,7 @@ def api(monkeypatch: pytest.MonkeyPatch):
         yield _FakeSession()
 
     monkeypatch.setattr(dependencies, "get_current_user_by_email", fake_user_by_email)
-    monkeypatch.setattr(families_router, "get_family_for_user", fake_get_family_for_user)
+    monkeypatch.setattr(families_router, "get_family_record", fake_get_family_record)
     monkeypatch.setattr(families_router, "build_family_metadata_context", fake_build_family_metadata_context)
     monkeypatch.setattr(small_variants_router, "build_family_metadata_context", fake_build_family_metadata_context)
     monkeypatch.setattr(admin_router, "delete_family_with_data", fake_delete_family_with_data)

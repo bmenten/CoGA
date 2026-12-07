@@ -61,6 +61,7 @@ from .pgt_embryo_calls import (
 )
 from .pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict, marker_discordance, mixed_homolog_sides
 from .phased_marker_service import get_family_phased_markers_response
+from .stored_values import text_or_none
 
 RULES = PgtRulesOut(
     window_flank=ROI_WINDOW_FLANK,
@@ -81,9 +82,9 @@ _FAMILY_SQL = text(
     """
 )
 
-def is_pgt_family(context: FamilyMetadataContext | Any) -> bool:
+def is_pgt_family(context: FamilyMetadataContext) -> bool:
     """A family with an embryo among its members: the family page calls its embryos."""
-    return any(is_embryo(row) for row in getattr(context, "sample_rows", None) or [])
+    return any(is_embryo(row) for row in context.sample_rows)
 
 
 async def embryo_has_haplotype_blocks(session: AsyncSession, context: FamilyMetadataContext) -> bool:
@@ -96,11 +97,6 @@ async def embryo_has_haplotype_blocks(session: AsyncSession, context: FamilyMeta
     holds (``signed_record_sections.build_record_sections``)."""
     embryos = {str(row.get("sample_id")) for row in context.sample_rows if is_embryo(row)}
     return any(str(row["sample"]) in embryos for row in await haplotype_source_rows(session, context))
-
-
-def _text(value: Any) -> str | None:
-    text_value = str(value).strip() if value is not None else ""
-    return text_value or None
 
 
 def _canonical(value: Any) -> str:
@@ -116,20 +112,20 @@ def _recorded_inheritance_model(pgt: Any) -> str | None:
             return None
     if not isinstance(pgt, Mapping):
         return None
-    return _text(pgt.get("inheritance_model"))
+    return text_or_none(pgt.get("inheritance_model"))
 
 
 def _region_of_interest(row: Mapping[str, Any] | None) -> PgtRegionOfInterestOut | None:
     """The ROI as the family page has it: set when it has a query and a locus."""
-    if not row or not _text(row.get("roi_query")):
+    if not row or not text_or_none(row.get("roi_query")):
         return None
     if row.get("roi_chr") is None or row.get("roi_start") is None or row.get("roi_end") is None:
         return None
     query = str(row["roi_query"])
     return PgtRegionOfInterestOut(
         query=query,
-        label=_text(row.get("roi_label")) or query,
-        source=_text(row.get("roi_source")),
+        label=text_or_none(row.get("roi_label")) or query,
+        source=text_or_none(row.get("roi_source")),
         chrom=str(row["roi_chr"]),
         start=int(row["roi_start"]),
         end=int(row["roi_end"]),
@@ -139,16 +135,16 @@ def _region_of_interest(row: Mapping[str, Any] | None) -> PgtRegionOfInterestOut
 def _member(row: Mapping[str, Any]) -> PgtMemberOut:
     return PgtMemberOut(
         sample=str(row.get("sample_id")),
-        role=_text(row.get("role")),
-        sex=_text(row.get("sex")),
+        role=text_or_none(row.get("role")),
+        sex=text_or_none(row.get("sex")),
         affected=bool(row.get("affected")),
-        clinical_status=_text(row.get("clinical_status")),
-        carrier_status=_text(row.get("carrier_status")),
-        carrier_type=_text(row.get("carrier_type")),
+        clinical_status=text_or_none(row.get("clinical_status")),
+        carrier_status=text_or_none(row.get("carrier_status")),
+        carrier_type=text_or_none(row.get("carrier_type")),
     )
 
 
-def _haplotype_sources(context: FamilyMetadataContext, rows: Sequence[Mapping[str, Any]]) -> list[PgtHaplotypeSourceOut]:
+def _haplotype_sources(rows: Sequence[Mapping[str, Any]]) -> list[PgtHaplotypeSourceOut]:
     """The files each member's stored haplotype blocks were built from."""
     sources = [
         PgtHaplotypeSourceOut(
@@ -159,7 +155,7 @@ def _haplotype_sources(context: FamilyMetadataContext, rows: Sequence[Mapping[st
             loaded_at=(
                 row["uploaded_at"].isoformat()
                 if isinstance(row.get("uploaded_at"), datetime)
-                else _text(row.get("uploaded_at"))
+                else text_or_none(row.get("uploaded_at"))
             ),
         )
         for row in rows
@@ -197,7 +193,7 @@ def _blocks_digest(samples: Sequence[Mapping[str, Any]]) -> str | None:
 
 
 def _not_assessed(row: Mapping[str, Any]) -> PgtEmbryoOut:
-    return PgtEmbryoOut(sample=str(row.get("sample_id")), sex=_text(row.get("sex")))
+    return PgtEmbryoOut(sample=str(row.get("sample_id")), sex=text_or_none(row.get("sex")))
 
 
 def _embryo(
@@ -209,7 +205,7 @@ def _embryo(
     mixed = mixed_homolog_sides(qc, call.sides, RULES.qc_thresholds)
     return PgtEmbryoOut(
         sample=call.sample,
-        sex=_text(row.get("sex")),
+        sex=text_or_none(row.get("sex")),
         call="uninformative" if mixed else assessment.state,
         roi_not_covered=assessment.roi_not_covered,
         sex_dependent=(
@@ -295,7 +291,7 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         members=sorted((_member(row) for row in rows), key=lambda member: member.sample),
         embryos=[_not_assessed(row) for row in embryo_rows],
         inputs=PgtInputsOut(
-            haplotype_sources=_haplotype_sources(context, source_rows),
+            haplotype_sources=_haplotype_sources(source_rows),
             blocks_outdated=blocks_outdated(context, source_rows),
         ),
         rules=RULES,
@@ -317,7 +313,7 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         # Built for another pedigree or other sexes: every embryo is uninformative
         # until the phased genotypes are imported again, which the page and the record say.
         analysis.embryos = [
-            PgtEmbryoOut(sample=str(row.get("sample_id")), sex=_text(row.get("sex")), call="uninformative")
+            PgtEmbryoOut(sample=str(row.get("sample_id")), sex=text_or_none(row.get("sex")), call="uninformative")
             for row in embryo_rows
         ]
         return analysis

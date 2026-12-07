@@ -69,7 +69,7 @@ def test_api_collection_roots_accept_missing_trailing_slash_without_redirect(
     app.dependency_overrides[families_router.get_current_user] = override_get_current_user
     monkeypatch.setattr(projects_router, "list_project_dashboards", fake_empty_list)
     monkeypatch.setattr(panels_router, "list_panels_data", fake_empty_list)
-    monkeypatch.setattr(families_router, "list_families_for_user", fake_empty_list)
+    monkeypatch.setattr(families_router, "list_family_records", fake_empty_list)
 
     try:
         with TestClient(app) as client:

@@ -282,7 +282,7 @@ _FLANKING_GENES_SQL = text(
 )
 
 
-async def _longest_transcript(session: AsyncSession, assembly_id: str) -> int | None:
+async def longest_transcript(session: AsyncSession, assembly_id: str) -> int | None:
     """The length of the assembly's longest transcript, which bounds every read of its genes by
     locus; None when it holds none."""
     longest = (await session.execute(_LONGEST_TRANSCRIPT_SQL, {"assembly_id": assembly_id})).scalar()
@@ -305,12 +305,15 @@ async def fetch_sv_gene_locations(
     *,
     assembly_id: str | None,
     records: Sequence[StructuralVariantRecord],
+    longest: int | None = None,
 ) -> dict[str, SvGeneLocation]:
     """Each record's location, keyed by its variant id; empty when the assembly holds no
-    transcripts."""
+    transcripts. ``longest`` is the assembly's ``longest_transcript`` where the caller has
+    read it; it is read here otherwise."""
     if not assembly_id or not records:
         return {}
-    longest = await _longest_transcript(session, assembly_id)
+    if longest is None:
+        longest = await longest_transcript(session, assembly_id)
     if longest is None:
         return {}
     loci_by_variant = {record.variant_id: sv_loci(record) for record in records}
@@ -344,14 +347,17 @@ async def fetch_flanking_genes(
     *,
     assembly_id: str | None,
     records: Sequence[StructuralVariantRecord],
+    longest: int | None = None,
 ) -> dict[str, list[str]]:
     """The genes beside each record: at each of its loci, the nearest gene the module reads on
     each side, within ``FLANKING_REACH``. Keyed by variant id, each gene once, a locus's left
     gene before its right one; a record with none beside it is left out, and so is every
-    record where the assembly holds no transcripts."""
+    record where the assembly holds no transcripts. ``longest`` as in
+    ``fetch_sv_gene_locations``."""
     if not assembly_id or not records:
         return {}
-    longest = await _longest_transcript(session, assembly_id)
+    if longest is None:
+        longest = await longest_transcript(session, assembly_id)
     if longest is None:
         return {}
     loci_by_variant = {record.variant_id: sv_loci(record) for record in records}

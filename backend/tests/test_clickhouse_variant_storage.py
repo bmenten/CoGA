@@ -630,7 +630,7 @@ async def test_an_insert_without_a_record_looks_nothing_up(clickhouse: _ClickHou
 async def test_an_insert_of_no_rows_sends_no_statement(monkeypatch: pytest.MonkeyPatch) -> None:
     sent: list[tuple[str, Any]] = []
 
-    async def execute_clickhouse(query: str, payload: Any) -> list[Any]:
+    async def execute_clickhouse(query: str, payload: Any, **_kwargs: Any) -> list[Any]:
         sent.append((query, payload))
         return []
 
@@ -1033,10 +1033,13 @@ async def test_restoring_a_family_snapshot_moves_the_sv_data_version(monkeypatch
     from backend.app.services import clickhouse_family_snapshot as snapshot_module
 
     executed: list[str] = []
+    sent_once: list[str] = []
     bumped: list[tuple[str, str]] = []
 
-    async def fake_execute(query, params=None):
+    async def fake_execute(query, params=None, *, retry=True):
         executed.append(" ".join(query.split()))
+        if not retry:
+            sent_once.append(executed[-1])
         if "FROM system.tables" in query:  # the restore's check: every backup table is there
             return [(name,) for name in params["names"]]
         return []
@@ -1058,3 +1061,8 @@ async def test_restoring_a_family_snapshot_moves_the_sv_data_version(monkeypatch
     )
     await snapshot_module.restore_family_clickhouse_state(snapshot)
     assert bumped == [("GRCh38", "fam-1")]
+    # A re-insert whose answer was lost may have taken effect, and a second run would store
+    # the family's rows twice: the re-inserts alone are sent without a retry.
+    reinserts = [sql for sql in executed if sql.startswith("INSERT INTO")]
+    assert len(reinserts) == 5
+    assert sent_once == reinserts

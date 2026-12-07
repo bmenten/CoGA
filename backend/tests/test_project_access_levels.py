@@ -639,6 +639,48 @@ def test_the_project_list_says_which_projects_the_caller_only_reads(monkeypatch:
     ]
 
 
+def test_the_families_of_the_projects_are_read_once_with_each_familys_projects(monkeypatch: pytest.MonkeyPatch) -> None:
+    created = datetime(2026, 10, 14, tzinfo=timezone.utc)
+    rows = [
+        {"project_id": project_id, "family_uuid": f"uuid-{family}", "family_id": family, "created_at": created}
+        for family, project_id in (("FAM_A", PROJECT_A), ("FAM_AB", PROJECT_A), ("FAM_AB", PROJECT_B))
+    ]
+
+    class _Result:
+        def mappings(self) -> "_Result":
+            return self
+
+        def all(self) -> list[dict[str, Any]]:
+            return rows
+
+    class _Session:
+        statements = 0
+
+        async def execute(self, statement: Any, params: dict[str, Any]) -> _Result:
+            self.statements += 1
+            assert "FROM family_projects fp" in str(statement)
+            return _Result()
+
+    async def nothing(session: Any, family_ids: list[str]) -> dict:
+        return {}
+
+    for fetch in ("_fetch_family_sample_rows", "_fetch_family_relationship_rows", "_fetch_family_structure_version_rows"):
+        monkeypatch.setattr(metadata_service, fetch, nothing)
+    session = _Session()
+    families, by_project = asyncio.run(
+        metadata_service._fetch_project_family_rows(session, [PROJECT_A, PROJECT_B], _users()[MIXED])  # type: ignore[arg-type]
+    )
+
+    assert session.statements == 1
+    assert {family.family_id: family.projects for family in families.values()} == {
+        "FAM_A": [PROJECT_A],
+        "FAM_AB": [PROJECT_A, PROJECT_B],
+    }
+    # An analyst in A who reads B changes a family that is in A.
+    assert {family.family_id: family.read_only for family in families.values()} == {"FAM_A": False, "FAM_AB": False}
+    assert by_project == {PROJECT_A: ["uuid-FAM_A", "uuid-FAM_AB"], PROJECT_B: ["uuid-FAM_AB"]}
+
+
 def test_the_signed_in_user_and_the_user_list_carry_the_reader_projects(monkeypatch: pytest.MonkeyPatch) -> None:
     mapping = {
         "id": "u1",

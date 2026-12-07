@@ -392,11 +392,11 @@ async def claim_next_family_import_job(
                 END,
                 logs = CASE candidate.claimed_from
                     WHEN 'running'
-                        THEN COALESCE(job.logs, '[]'::jsonb) || jsonb_build_array(
+                        THEN job.logs || jsonb_build_array(
                             format(CAST(:interrupted_log AS text), {_DATABASE_TIME})
                         )
                     WHEN 'validating'
-                        THEN COALESCE(job.logs, '[]'::jsonb) || jsonb_build_array(
+                        THEN job.logs || jsonb_build_array(
                             format(CAST(:reclaimed_log AS text), {_DATABASE_TIME})
                         )
                     ELSE job.logs

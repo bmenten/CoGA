@@ -230,7 +230,7 @@ async def _mito_response(
     *,
     count_only: bool = False,
 ):
-    async def fake_records(_context):
+    async def fake_records(_context, **_kwargs):
         return records
 
     async def no_structural_variants(_context):

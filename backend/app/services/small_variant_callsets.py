@@ -52,10 +52,6 @@ _CALLER_LINES: dict[str, tuple[str, ...]] = {
 }
 
 
-class UnnamedCallerError(ValueError):
-    """A small-variant VCF whose caller neither its package nor its header names."""
-
-
 UNNAMED_CALLER_MESSAGE = (
     "CoGA cannot tell which caller made this small-variant VCF: its header names none of "
     + ", ".join(DIRECT_CALLER_LABELS.values())

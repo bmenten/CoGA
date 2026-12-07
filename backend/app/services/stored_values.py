@@ -25,6 +25,12 @@ def json_object(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def dict_or_empty(value: Any) -> dict[str, Any]:
+    """``value`` when it is a dict (a JSON object already read), else an empty one. Text is not
+    parsed: :func:`json_object` does that."""
+    return value if isinstance(value, dict) else {}
+
+
 def int_or_none(value: Any) -> int | None:
     """A whole number: an int, or text or a float read as one (``"3"``, ``"3.7"`` and ``3.7``
     are 3). None for None, ``""`` and anything that reads as no number, an infinity

@@ -30,9 +30,20 @@ class _FakeResult:
 class _FakeSession:
     def __init__(self) -> None:
         self.rows: dict[tuple[str, str], dict[str, object]] = {}
+        self.statements: list[str] = []
 
     async def execute(self, query, params):
         sql = str(query)
+        self.statements.append(sql)
+        if "DELETE FROM auth_login_attempts" in sql and "last_failure_at < :window_start" in sql:
+            assert "FOR UPDATE SKIP LOCKED" in sql
+            for key, row in list(self.rows.items()):
+                failed, locked = row["last_failure_at"], row["locked_until"]
+                if failed is not None and failed < params["window_start"] and (
+                    locked is None or locked <= params["now"]
+                ):
+                    del self.rows[key]
+            return _FakeResult()
         key = (params["scope_type"], params["scope_value"])
         if "SELECT locked_until" in sql:
             row = self.rows.get(key)
@@ -218,3 +229,35 @@ async def test_the_longer_of_the_address_and_the_ip_lock_decides() -> None:
 
     assert by_ip is not None and by_ip.retry_after_seconds == 90
     assert other_ip is not None and other_ip.retry_after_seconds == 30
+
+
+@pytest.mark.asyncio
+async def test_a_failure_removes_the_rows_that_count_for_nothing_any_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    _backoff(monkeypatch)
+    session = _FakeSession()
+    now = datetime(2026, 5, 12, 8, 0, tzinfo=timezone.utc)
+    old = now - timedelta(seconds=901)
+    session.rows = {
+        # Older than the window and not locked: gone, whatever its scope.
+        ("email", "gone@example.com"): {"failure_count": 2, "last_failure_at": old, "locked_until": None},
+        ("signup_ip", "198.51.100.7"): {"failure_count": 4, "last_failure_at": old, "locked_until": now},
+        # Still locked, at the edge of the window or inside it: kept.
+        ("cas_ip", "198.51.100.8"): {"failure_count": 9, "last_failure_at": old, "locked_until": now + timedelta(seconds=1)},
+        ("email", "edge@example.com"): {"failure_count": 1, "last_failure_at": now - timedelta(seconds=900), "locked_until": None},
+        ("remote_ip", "198.51.100.9"): {"failure_count": 2, "last_failure_at": now, "locked_until": None},
+    }
+
+    await record_failed_login(session, email="user@example.com", remote_ip=None, now=now)
+
+    assert set(session.rows) == {
+        ("cas_ip", "198.51.100.8"),
+        ("email", "edge@example.com"),
+        ("remote_ip", "198.51.100.9"),
+        ("email", "user@example.com"),
+    }
+    # The removal is the last statement: after it the transaction waits on no other row.
+    assert "last_failure_at < :window_start" in session.statements[-1]
+    assert sum("last_failure_at < :window_start" in sql for sql in session.statements) == 1
+    # The rows kept are as they were.
+    assert session.rows[("cas_ip", "198.51.100.8")]["failure_count"] == 9
+    assert session.rows[("email", "edge@example.com")]["failure_count"] == 1

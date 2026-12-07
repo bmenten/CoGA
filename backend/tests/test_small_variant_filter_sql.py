@@ -52,7 +52,7 @@ def _where(**filters: Any) -> tuple[list[str], dict[str, Any]]:
 def _parts(**filters: Any) -> tuple[list[str], dict[str, Any]]:
     """The family search's whole WHERE (``_small_query_filter_parts``) for ``filters``."""
     scope = {key: filters.pop(key) for key in ("exclude_gene_terms",) if key in filters}
-    clauses, params, _detail = _small_query_filter_parts(_context(), _filters(**filters), **scope)
+    clauses, params = _small_query_filter_parts(_context(), _filters(**filters), **scope)
     return clauses, params
 
 
@@ -86,6 +86,34 @@ def test_a_region_is_read_from_its_lower_coordinate_to_its_higher_as_the_sql_rea
     assert _variant_overlaps_regions("1", 100, 100, [Region("1", 150, 50)])
     assert _variant_overlaps_regions("1", 40, 60, [Region("1", 150, 50)])
     assert not _variant_overlaps_regions("1", 151, 160, [Region("1", 150, 50)])
+
+
+def test_the_intervals_bind_the_sort_key_to_their_chromosomes() -> None:
+    # Beside the overlap rule, one xpos range per chromosome of the intervals, from its first
+    # position to the last end of its intervals: the sort key leaves out the other chromosomes.
+    clauses, params = _small_query_filter_parts(
+        _context(),
+        _filters(),
+        include_regions=[Region("chr11", 500, 900), Region("11", 100, 200), Region("x", 72_000_000, 72_000_105)],
+    )
+    bounds = (
+        "(e.xpos BETWEEN %(include_region_xpos_start_0)s AND %(include_region_xpos_end_0)s"
+        " OR e.xpos BETWEEN %(include_region_xpos_start_1)s AND %(include_region_xpos_end_1)s)"
+    )
+    assert bounds in clauses
+    assert any(clause.startswith("arrayExists((region_chrom, region_start, region_end) -> ") for clause in clauses)
+    assert (params["include_region_xpos_start_0"], params["include_region_xpos_end_0"]) == (_xpos("11", 0), _xpos("11", 900))
+    assert (params["include_region_xpos_start_1"], params["include_region_xpos_end_1"]) == (
+        _xpos("X", 0),
+        _xpos("X", 72_000_105),
+    )
+
+
+def test_excluded_intervals_and_a_search_without_intervals_bind_no_sort_key_range() -> None:
+    for scope in ({}, {"exclude_regions": [Region("11", 100, 200)]}):
+        clauses, params = _small_query_filter_parts(_context(), _filters(), **scope)
+        assert not any("e.xpos" in clause for clause in clauses)
+        assert not any("xpos" in name for name in params)
 
 
 # --- the location -----------------------------------------------------------------------
@@ -317,6 +345,27 @@ def test_the_sql_compares_each_stored_float_with_its_threshold_at_32_bits() -> N
     )
 
 
+def test_a_sample_filter_reads_only_the_call_columns_it_asks_of() -> None:
+    # ClickHouse reads every array the lambda is given: a genotype alone reads the sample IDs
+    # and the genotypes, and each minimum adds the columns it tests.
+    def call_columns(sample_filter: str) -> tuple[str, str]:
+        [clause] = [c for c in _where(sample_filters=[sample_filter])[0] if "sample_filter_0_samples" in c]
+        return clause.removeprefix("arrayExists(").partition(" -> ")[0], clause[clause.index("e.calls.") :]
+
+    assert call_columns("PROBAND:het") == ("(sample_id, gt)", "e.calls.sampleId, e.calls.gt)")
+    assert call_columns("PROBAND::20") == ("(sample_id, gq)", "e.calls.sampleId, e.calls.gq)")
+    assert call_columns("PROBAND:::25") == ("(sample_id, dp)", "e.calls.sampleId, e.calls.dp)")
+    assert call_columns("PROBAND::::0.45") == (
+        "(sample_id, ab, af)",
+        "e.calls.sampleId, e.calls.ab, e.calls.af)",
+    )
+    assert call_columns("PROBAND:::::10") == ("(sample_id, ad)", "e.calls.sampleId, e.calls.ad)")
+    assert call_columns("PROBAND:het:20:10:0.2:4") == (
+        "(sample_id, gt, gq, dp, ab, af, ad)",
+        "e.calls.sampleId, e.calls.gt, e.calls.gq, e.calls.dp, e.calls.ab, e.calls.af, e.calls.ad)",
+    )
+
+
 # --- the inheritance modes as the SQL's flags (One filter definition) -----------------------
 
 
@@ -360,6 +409,21 @@ def test_each_flag_is_the_inheritance_filters_own_sql() -> None:
         assert {name.replace("inheritance_", f"segregation_{mode}_", 1): value for name, value in where_params.items()} == {
             name: value for name, value in params.items() if name.startswith(f"segregation_{mode}_")
         }
+
+
+def test_x_linked_binds_the_sort_key_to_chromosome_x() -> None:
+    from backend.app.services.clickhouse_variant_queries import _small_native_inheritance_clauses
+
+    clauses, params = _small_native_inheritance_clauses(
+        _trio_context(), SmallVariantQueryFilters(page=1, page_size=100, inheritance="x_linked")
+    )
+    assert "e.chrom IN %(inheritance_x_chromosomes)s" in clauses
+    assert "e.xpos BETWEEN %(inheritance_x_xpos_start)s AND %(inheritance_x_xpos_end)s" in clauses
+    # Every name the mode reads chromosome X by lies in the range, and no other chromosome.
+    start, end = params["inheritance_x_xpos_start"], params["inheritance_x_xpos_end"]
+    for name in params["inheritance_x_chromosomes"]:
+        assert start <= _xpos(name, 1) <= _xpos(name, 156_040_895) <= end
+    assert _xpos("22", 999_999_999) < start and end < _xpos("Y", 0)
 
 
 def test_incomplete_penetrance_asks_of_the_affected_what_dominant_asks_and_nothing_of_the_unaffected() -> None:
@@ -427,7 +491,7 @@ def test_the_flags_bind_no_parameter_the_search_binds() -> None:
             exclude_clinvar=["Benign"], sample_filters=["SON:het:20:10:0.2:4", "MOTHER:ref"],
             require_sv_second_hit=True, sv_hit_genes=["SYNA"],
         )
-        where_clauses, params, _ = _small_query_filter_parts(context, filters)
+        where_clauses, params = _small_query_filter_parts(context, filters)
         _columns, flag_params = _small_segregation_flag_columns(context)
         assert not set(params) & set(flag_params), sorted(set(params) & set(flag_params))
         _merge_params(params, flag_params)

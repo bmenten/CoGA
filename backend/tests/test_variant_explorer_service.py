@@ -25,7 +25,7 @@ from fastapi import HTTPException
 
 from backend.app.services.clickhouse_variant_queries import (
     _small_annotation_scope_clauses,
-    _small_detail_filter_clauses,
+    _small_annotation_filter_condition,
     _small_native_sample_filter_clauses,
     _small_panel_filter_condition,
     _small_query_filter_parts,
@@ -401,11 +401,12 @@ def _family_search_condition(**explorer_filters: Any) -> tuple[str, dict[str, An
     its parameters. The explorer names the impact and consequence lists in the plural."""
     renamed = {"impacts": "impact", "effects": "effect"}
     family_filters = {renamed.get(name, name): value for name, value in explorer_filters.items()}
-    clauses, params = _small_detail_filter_clauses(
-        SmallVariantQueryFilters(page=1, page_size=100, **family_filters)
+    params: dict[str, Any] = {}
+    condition = _small_annotation_filter_condition(
+        SmallVariantQueryFilters(page=1, page_size=100, **family_filters), params=params
     )
-    assert len(clauses) == 1
-    return clauses[0], params
+    assert condition is not None
+    return condition, params
 
 
 def test_clinvar_rescue_keeps_pathogenic_variants_past_the_frequency_ceilings() -> None:
@@ -705,7 +706,7 @@ def _assert_the_family_search_clauses(
     # (the summary's own column for the family search's callset clause).
     assert clauses[:3] == ["e.key != 0", "hasAny(e.projects, %(scope_projects)s)", "NOT e.imputed"]
     family_search_filters = SmallVariantQueryFilters(page=1, page_size=100, **family_filters)
-    family_clauses, family_params, _ = _small_query_filter_parts(
+    family_clauses, family_params = _small_query_filter_parts(
         _FAMILY, family_search_filters, exclude_imputed=True
     )
     assert "lowerUTF8(e.source) NOT IN %(imputed_sources)s" in family_clauses

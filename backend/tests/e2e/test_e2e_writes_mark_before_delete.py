@@ -273,10 +273,6 @@ def run(tmp_path_factory) -> dict[str, Any]:
         mp.undo()
 
 
-def _ids(step: dict[str, Any]) -> list[str]:
-    return sorted(step["sniffles"])
-
-
 def test_the_family_and_its_sv_calls_are_uploaded(run) -> None:
     for name in ("ped", "sv_child", "sv_father"):
         assert run["steps"][name]["status"] == 200, run["steps"][name]["text"]

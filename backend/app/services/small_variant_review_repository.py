@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import rows_matched
 from .analysis_reviews import ScopedReview, effective_reviews, keeps_own_review, scope_review_clause, scoped_review
 from .analysis_scope import AnalysisScope
-from .review_pg_utils import _json_payload, _normalize_tags
-from .small_variant_review_acmg import _acmg_json_or_none, _json_or_none
+from .review_pg_utils import _json_payload, _json_payload_or_none, _normalize_tags
+from .small_variant_review_acmg import _json_or_none
 
 
 POSTGRES_BIGINT_MIN = -(2**63)
@@ -220,7 +220,7 @@ def _review_row_params(fields: dict[str, Any]) -> dict[str, Any]:
         "compound_het_tag_metadata_json": _json_payload(
             fields.get("compound_het_tag_metadata", {})
         ),
-        "acmg_json": _acmg_json_or_none(fields.get("acmg")),
+        "acmg_json": _json_payload_or_none(fields.get("acmg")),
         "acmg_point_total": fields.get("acmg_point_total"),
         "acmg_class": fields.get("acmg_class"),
         "acmg_evidence_snapshot_json": _json_or_none(fields.get("acmg_evidence_snapshot")),

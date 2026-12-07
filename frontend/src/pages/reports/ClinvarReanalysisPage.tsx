@@ -9,7 +9,7 @@ import { clinvarReleaseLabel, clinvarValueText } from '../../lib/clinvar';
 import { useProjectCatalog } from '../../lib/reference';
 import { routePath } from '../../lib/routePath';
 import QueryFailure from '../../components/QueryFailure';
-import { formatReportTime } from '../families/signedReportRecord';
+import { formatUtcMinute } from '../../lib/format';
 
 /** Each ALT's ClinVar value, with the release it is of: "Likely pathogenic ★☆☆☆ (2026-11-22)". */
 const describeValues = (values: ClinvarCogaOut[]): string =>
@@ -115,7 +115,7 @@ const ClinvarReanalysisPage: React.FC = () => {
                         <Link to={routePath`/families/${item.family_id}/report?version=${item.version}`}>
                           Version {item.version}
                         </Link>
-                        , {formatReportTime(item.signed_out_at)} · {item.report_code}
+                        , {formatUtcMinute(item.signed_out_at)} · {item.report_code}
                       </td>
                       <td>{item.variant_id}</td>
                       <td>{item.reported ? 'Reported' : 'Classified, not reported'}</td>

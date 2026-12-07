@@ -158,6 +158,13 @@ def _json_payload(value: Any) -> str:
     return json.dumps(jsonable_encoder(value if value is not None else {}))
 
 
+def _json_payload_or_none(value: Any) -> str | None:
+    """A JSONB column's value serialized, or None (SQL NULL) for an empty or absent one."""
+    if not value:
+        return None
+    return _json_payload(value)
+
+
 async def _lock_review(session: Any, *, scope: str, family_uuid: str, variant_id: str) -> None:
     """Serialize concurrent saves of one variant's review until this transaction ends."""
     await session.execute(

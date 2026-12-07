@@ -77,7 +77,7 @@ def test_the_region_lookup_answers_what_testing_every_region_answers() -> None:
 
 
 def _panel_clause(filters: SmallVariantQueryFilters, panel: PanelFilterConstraints) -> tuple[str, dict[str, Any]]:
-    clauses, params, _detail = _small_query_filter_parts(_CONTEXT, filters, panel_constraints=panel)
+    clauses, params = _small_query_filter_parts(_CONTEXT, filters, panel_constraints=panel)
     (clause,) = [clause for clause in clauses if "panel_" in clause]
     return clause, params
 
@@ -156,7 +156,7 @@ def test_the_join_reads_every_row_the_search_reads_within_its_locus(locus: dict[
 
 def test_a_family_without_projects_reads_its_rows_in_every_project() -> None:
     context = replace(_CONTEXT, project_ids=[])
-    clauses, params, _detail = _small_query_filter_parts(context, _FILTERS, panel_constraints=_PANEL)
+    clauses, params = _small_query_filter_parts(context, _FILTERS, panel_constraints=_PANEL)
     (clause,) = [clause for clause in clauses if "panel_" in clause]
     assert _join_rows_where(clause) == "fe.family_guid = %(panel_region_family_guid)s AND fe.sign = 1"
     assert "panel_region_project_ids" not in params
@@ -291,7 +291,7 @@ def test_regions_that_share_a_base_are_merged_and_keep_what_each_kept() -> None:
 def test_the_intervals_and_excluded_regions_are_still_tested_per_row() -> None:
     # Only the panel's regions, which can be a thousand, are joined; an interval list and the
     # excluded genes' and intervals' regions are short and keep their per-row test.
-    clauses, _params, _detail = _small_query_filter_parts(
+    clauses, _params = _small_query_filter_parts(
         _CONTEXT,
         _FILTERS,
         include_regions=[Region(chr="1", start=1, end=100)],

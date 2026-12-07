@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.services.clickhouse_variant_queries import _small_detail_filter_clauses
+from backend.app.services.clickhouse_variant_queries import _small_annotation_filter_condition
 from backend.app.services.clickhouse_variant_records import (
     SmallVariantRecord,
 )
@@ -143,10 +143,10 @@ def _sql_keeps(filters: SmallVariantQueryFilters, annotation: dict[str, Any]) ->
     """Whether the family search's SQL keeps a transcript row with this annotation.
 
     Built for the in-silico predictions alone: one clause, the predictors OR-ed in it."""
-    clauses, params = _small_detail_filter_clauses(filters)
-    if not clauses:
+    params: dict[str, Any] = {}
+    clause = _small_annotation_filter_condition(filters, params=params)
+    if clause is None:
         return True
-    (clause,) = clauses
     stored = _stored(annotation)
     decisions = []
     for part in _strip_parentheses(clause).split(" OR "):
@@ -207,7 +207,9 @@ def test_spaces_and_underscores_name_the_same_prediction(filter_value: str) -> N
 def test_a_filter_value_that_names_no_prediction_asks_nothing(filter_value: str) -> None:
     # Blank, or a score alone: no SQL condition.
     filters = SmallVariantQueryFilters(page=1, page_size=100, sift=filter_value)
-    assert _small_detail_filter_clauses(filters) == ([], {})
+    params: dict[str, Any] = {}
+    assert _small_annotation_filter_condition(filters, params=params) is None
+    assert params == {}
 
 
 def test_one_predictor_is_enough() -> None:

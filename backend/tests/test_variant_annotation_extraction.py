@@ -286,12 +286,6 @@ _UNPREFIXED_KEYS = {
     "hemi": "gnomad_hemi_count",
     "HEMI": "gnomad_hemi_count",
 }
-# The filter of each gnomAD count.
-_MAXIMUM_OF = {
-    "gnomad_ac": "max_gnomad_ac",
-    "gnomad_hom_count": "max_gnomad_hom_count",
-    "gnomad_hemi_count": "max_gnomad_hemi_count",
-}
 
 
 def _csq_state() -> AnnotationHeaderState:

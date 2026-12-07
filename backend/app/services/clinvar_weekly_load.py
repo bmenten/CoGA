@@ -31,7 +31,6 @@ without each release being a major change, is QA's question V1 of the design.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -48,6 +47,7 @@ from .account_notifications import administrator_addresses
 from .clinvar_load_jobs import WEEKLY_REQUESTER, newest_clinvar_release, run_clinvar_load
 from .clinvar_releases import CLINVAR_ASSEMBLY_FOLDERS, current_clinvar_release
 from .outgoing_mail import MailNotSent, app_url, mail_enabled, new_message, send_mail
+from .worker_tasks import stop_worker
 
 logger = logging.getLogger(__name__)
 
@@ -232,8 +232,4 @@ async def stop_clinvar_weekly_load() -> None:
     again."""
     global _worker_task
     task, _worker_task = _worker_task, None
-    if task is None:
-        return
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
+    await stop_worker(task, None)

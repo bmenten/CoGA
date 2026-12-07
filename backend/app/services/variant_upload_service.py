@@ -497,7 +497,7 @@ async def record_haplotype_phase_corrections(
             """
             UPDATE families
             SET metadata = jsonb_set(
-                COALESCE(metadata, '{}'::jsonb),
+                metadata,
                 CAST(:path AS text[]),
                 CAST(:corrections AS jsonb),
                 true
@@ -1078,8 +1078,8 @@ async def upload_family_small_variant_file(
                 # and carry nothing to review. A record is excluded only when every one
                 # of its FILTER values is excluded, so a genuine variant that also picked
                 # up an excluded flag is kept.
-                if excluded_filters and filt not in {"", "."}:
-                    record_filters = [value for value in filt.split(";") if value]
+                if excluded_filters:
+                    record_filters = record_filter_values(filt)
                     if record_filters and all(value in excluded_filters for value in record_filters):
                         read.skipped_filtered += 1
                         continue

@@ -63,7 +63,7 @@ async def mtdna_response(
     """The workspace over the chrM ``records`` and ``structural_variants`` ClickHouse holds,
     Postgres holding nothing (``stub_mtdna_postgres_lookups``)."""
 
-    async def fetch_records(_context: Any) -> list[SmallVariantRecord]:
+    async def fetch_records(_context: Any, **_kwargs: Any) -> list[SmallVariantRecord]:
         return list(records)
 
     async def fetch_structural_variants(_context: Any) -> list[StructuralVariantRecord]:

@@ -102,6 +102,33 @@ async def _throttle_state_for_scopes(
     )
 
 
+# The rows that count for nothing any more: the last failure is older than the window (the
+# next one starts the count again, _next_failure_count) and no lock is running (it throttles
+# nothing, _throttle_state_for_scopes). A row another transaction holds is left for a later
+# failure, so this never waits on a sign-in under way. It is the last statement of a recorded
+# failure: the rows it removes stay locked until the transaction ends, and a transaction that
+# went on to write its own scopes while holding them could wait on one that waits on it.
+_DELETE_EXPIRED_SQL = text(
+    """
+    DELETE FROM auth_login_attempts
+    WHERE (scope_type, scope_value) IN (
+        SELECT scope_type, scope_value
+        FROM auth_login_attempts
+        WHERE last_failure_at < :window_start
+          AND (locked_until IS NULL OR locked_until <= :now)
+        FOR UPDATE SKIP LOCKED
+    )
+    """
+)
+
+
+def _expired_params(now: datetime) -> dict[str, datetime]:
+    return {
+        "window_start": now - timedelta(seconds=settings.login_rate_limit_window_seconds),
+        "now": now,
+    }
+
+
 async def _record_attempt_for_scopes(
     session: AsyncSession,
     *,
@@ -176,6 +203,8 @@ async def _record_attempt_for_scopes(
         ):
             blocked_until = scope_blocked_until
 
+    if scopes:
+        await session.execute(_DELETE_EXPIRED_SQL, _expired_params(current_time))
     if blocked_until is None:
         return None
     retry_after_seconds = max(int((blocked_until - current_time).total_seconds()), 1)

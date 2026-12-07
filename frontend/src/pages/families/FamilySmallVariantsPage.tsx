@@ -27,6 +27,8 @@ import {
   describeUnappliedFilters,
   hasLocationProblems,
   inheritanceLeavesVariantsOut,
+  isFreshOpenSearch,
+  SMALL_VARIANT_PAGE_SIZE,
   SMALL_VARIANT_UNSUPPORTED_FILTERS,
   smallVariantAppliesFilterChip,
   smallVariantLocationProblems,
@@ -39,12 +41,11 @@ import {
   type SmallVariantPage,
   type SmallVariantReview,
   type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
 } from './smallVariantSearch';
 import {
   buildOptimisticReview,
   buildSmallVariantReviewPath,
-  fetchFamilyReviewTags,
+  useFamilyReviewTags,
   findLoadedVariantReview,
   hasReviewContent,
   quickTagTogglePayload,
@@ -188,11 +189,7 @@ const FamilySmallVariantsPage: React.FC = () => {
   // Opened without a search in the URL, the page loads the Phenotype-priority preset scoped
   // to the Mendeliome panel (useSmallVariantSearchState): the form names it as the active
   // filter once that draft is in place.
-  const [openedOnDefault] = useState(() =>
-    Array.from(new URLSearchParams(location.search).keys()).every(
-      (key) => key === 'project_id' || key === 'page',
-    ),
-  );
+  const [openedOnDefault] = useState(() => isFreshOpenSearch(location.search));
   const defaultPresetLabel =
     BUILT_IN_SMALL_PRESETS.find((preset) => preset.value === 'phenotype_priority')?.label ??
     'Phenotype priority';
@@ -219,15 +216,13 @@ const FamilySmallVariantsPage: React.FC = () => {
     },
   });
 
-  const { data: tags = [] } = useQuery<SmallVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'small-variant-tags', projectId || null],
-    enabled: variantQueryReady,
-    queryFn: () => fetchFamilyReviewTags(familyId, projectId),
-  });
+  const { data: tags = [] } = useFamilyReviewTags(familyId, projectId, variantQueryReady);
 
   const { data, isLoading, isFetching, isPlaceholderData, isError, error } = useQuery<SmallVariantPage>({
     queryKey: ['family', familyId, 'small-variants', requestQueryString],
-    enabled: variantQueryReady,
+    // The search waits for the filters of the URL, or of the default preset, to be in place,
+    // so no unfiltered search of the whole family goes out.
+    enabled: variantQueryReady && searchReady,
     queryFn: async () => {
       // A location from the URL that cannot be read fails the search with its reason:
       // sent on, a malformed locus would be searched as a gene name.
@@ -377,7 +372,7 @@ const FamilySmallVariantsPage: React.FC = () => {
     },
   });
 
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / 100));
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / SMALL_VARIANT_PAGE_SIZE));
 
   // The family failed: the search waits for it, and would otherwise wait for good. Without
   // it, whether its import is complete is not known either.
@@ -410,7 +405,7 @@ const FamilySmallVariantsPage: React.FC = () => {
     );
   }
 
-  if (!variantQueryReady || (isLoading && !data)) {
+  if (!variantQueryReady || !searchReady || (isLoading && !data)) {
     return (
       <PageState
         loading

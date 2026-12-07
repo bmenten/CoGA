@@ -85,7 +85,7 @@ class CcnvQc:
     payload: dict[str, Any]
 
 
-def _number(value: Any) -> float | None:
+def json_number(value: Any) -> float | None:
     """A JSON number (not a boolean) as a float, or None."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
@@ -95,7 +95,7 @@ def _number(value: Any) -> float | None:
 
 def _fraction(block: Mapping[str, Any], key: str, *, file: str) -> float:
     """A fetal fraction the QC file must give: a number from 0 to 1."""
-    value = _number(block.get(key))
+    value = json_number(block.get(key))
     if value is None or not 0.0 <= value <= 1.0:
         raise CcnvOutputError(f"The ccnv QC file {file} gives no fetal fraction prenatal.{key} from 0 to 1")
     return value
@@ -393,10 +393,10 @@ def ccnv_track_summary(stored: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "fetal_fraction": qc.effective_ff,
         "active_ff": qc.active_ff,
-        **{key: _number(prenatal.get(key)) for key in _FF_ESTIMATES},
+        **{key: json_number(prenatal.get(key)) for key in _FF_ESTIMATES},
         "active_ff_source": source if isinstance(source, str) and source.strip() else None,
         "fetal_sex": qc.fetal_sex,
         "sca_call": qc.sca_call,
-        "sca_confidence": _number(sca.get("confidence")),
+        "sca_confidence": json_number(sca.get("confidence")),
         "low_ff_warning": low_ff_warning if isinstance(low_ff_warning, bool) else None,
     }

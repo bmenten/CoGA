@@ -60,6 +60,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Collection, Iterable
 
+from .data_scope import is_autosome
 from .pgt_embryo_calls import normalize_sex
 from .same_individual import person_of, same_individual_pairs
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
@@ -110,20 +111,14 @@ LINEAGE_SWITCH_MIN_MARKERS = 50
 LINEAGE_SWITCH_MIN_SPAN = 500_000
 
 
-# Autosomes after stripping any "chr" prefix. The diploid IBD logic here assumes two
-# homologs at every site, as on the autosomes, in the PARs and between two members with two
-# X's; chrX is read one stretch at a time (``_lineage_stretches``), and chrY and chrM not at
-# all, so relatives on them are left grey rather than mis-coloured.
-_AUTOSOMES = frozenset(str(number) for number in range(1, 23))
+# The diploid IBD logic here assumes two homologs at every site, as on the autosomes
+# (``is_autosome``), in the PARs and between two members with two X's; chrX is read one
+# stretch at a time (``_lineage_stretches``), and chrY and chrM not at all, so relatives on
+# them are left grey rather than mis-coloured.
 
 
 def _normalize_role(role: str | None) -> str:
     return str(role or "").strip().lower()
-
-
-def _is_autosome(chrom: Any) -> bool:
-    """True only for chromosomes 1..22 (after stripping any ``chr`` prefix)."""
-    return str(chrom or "").strip().lower().removeprefix("chr") in _AUTOSOMES
 
 
 def _allele_int(allele: str) -> int | None:
@@ -955,7 +950,7 @@ def relative_link_matches(
     """Per link, whether the member shares one of the linked member's haplotypes along
     this chromosome (the parent-child share test). A link the chromosome cannot test --
     not an autosome, or either member without phased genotypes here -- is left out."""
-    if not _is_autosome(chrom):
+    if not is_autosome(chrom):
         return {}
     alleles = _alleles_by_member(genotype_rows)
     results: dict[tuple[str, str], bool] = {}
@@ -1351,7 +1346,7 @@ def _lineage_stretches(chrom: str, assembly_name: str | None) -> list[tuple[int,
     inclusive, ``one_copy`` where a man has one X: an autosome whole, chrX of an assembly
     whose PARs are known by its stretches (``sex_chromosomes.x_stretches``). None where
     nothing is coloured: chrY, chrM, and chrX of an assembly whose PARs are not known."""
-    if _is_autosome(chrom):
+    if is_autosome(chrom):
         return [(0, X_STRETCH_LAST_POSITION, False)]
     stretches = x_stretches(assembly_name, chrom)
     if stretches is None:

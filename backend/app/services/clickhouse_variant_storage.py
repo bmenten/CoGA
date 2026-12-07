@@ -78,12 +78,20 @@ _STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY: tuple[str, ...] = ("family_guid", "vari
 _STRUCTURAL_VARIANT_DETAILS_SORT_KEY: tuple[str, ...] = ("family_guid", "key")
 
 
-async def _execute(query: str, params: dict[str, Any] | None = None, data: Sequence[tuple[Any, ...]] | None = None) -> Any:
+async def _execute(
+    query: str,
+    params: dict[str, Any] | None = None,
+    data: Sequence[tuple[Any, ...]] | None = None,
+    *,
+    retry: bool = True,
+) -> Any:
+    """Run ``query`` with ``params``, or insert ``data``. ``retry`` False is for an
+    ``INSERT … SELECT``, whose second run could store its rows twice."""
     if data is not None:
         if not data:
             return None
         return await execute_clickhouse(query, list(data))
-    return await execute_clickhouse(query, params or {})
+    return await execute_clickhouse(query, params or {}, retry=retry)
 
 
 def _row_chunks(rows: Sequence[tuple[Any, ...]], size: int) -> Iterable[Sequence[tuple[Any, ...]]]:
@@ -1523,7 +1531,9 @@ async def _copy_callset(table: str, columns: Sequence[str], params: dict[str, An
     of the callset, and the project held none of it before: a part no reader can tell from
     the whole, which a later copy would leave as it is in a project the family is linked to.
     So what the project holds of the callset goes again, and the insert's error is raised. A
-    delete that fails as well is logged by its kind."""
+    delete that fails as well is logged by its kind. The insert is not retried on a transient
+    error: it may have taken effect before its answer was lost, and a second run would store
+    the callset twice."""
     delete = (
         f"ALTER TABLE {table} DELETE WHERE family_guid = %(family_guid)s "
         "AND project_guid = %(project)s AND source = %(source)s "
@@ -1539,6 +1549,7 @@ async def _copy_callset(table: str, columns: Sequence[str], params: dict[str, An
             "WHERE family_guid = %(family_guid)s AND project_guid = %(origin)s "
             "AND source = %(source)s AND sign = 1",
             params,
+            retry=False,
         )
     except Exception:
         try:

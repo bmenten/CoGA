@@ -4,15 +4,15 @@ import api from '../../lib/api';
 import type { ApiProjectRecord } from '../../lib/apiTypes';
 import type {
   AssemblyOut,
-  ProjectDashboardOut,
   SpeciesOut,
   UserRead,
 } from '../../lib/apiSchema.generated';
 import { withEntityId } from '../../lib/entity';
+import { plural } from '../../lib/countOf';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatShortDate } from '../../lib/format';
 import { apiPath } from '../../lib/apiPath';
-import { assemblyChoiceLabel, assemblyDisplayName } from '../../lib/reference';
+import { assemblyChoiceLabel, assemblyDisplayName, projectCatalogQuery } from '../../lib/reference';
 import { userAccountsQuery } from '../../lib/users';
 import type { ProjectAccessLevel } from '../../lib/familyAccess';
 import AccessLevelPicker, { type AccessLevelPickerText } from '../../components/AccessLevelPicker';
@@ -52,9 +52,6 @@ const EMPTY_FORM: ProjectFormState = {
   readerIds: [],
 };
 
-const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
-  `${count} ${count === 1 ? singular : plural}`;
-
 const truncateText = (value?: string | null, maxLength = 110) => {
   const text = (value || '').trim();
   if (!text) return '—';
@@ -86,7 +83,7 @@ const getUserLabel = (user: User) => {
 const memberCountLabel = (project: Project) => {
   const members = project.user_ids?.length ?? 0;
   const readers = project.reader_user_ids?.length ?? 0;
-  return readers ? `${members} (${pluralize(readers, 'reader')})` : `${members}`;
+  return readers ? `${members} (${plural(readers, 'reader')})` : `${members}`;
 };
 
 // What the project body says of a member's level.
@@ -153,7 +150,7 @@ const projectDeletionEffects = (project: Project): string[] => {
   const members = project.user_ids?.length ?? 0;
   return [
     ...(members > 0
-      ? [`${pluralize(members, 'member')} ${members === 1 ? 'loses' : 'lose'} the access the project gave them.`]
+      ? [`${plural(members, 'member')} ${members === 1 ? 'loses' : 'lose'} the access the project gave them.`]
       : []),
     'Review tags defined for this project are deleted with it: each stays on the reviews that hold it, marked deleted, and can no longer be added.',
   ];
@@ -188,13 +185,7 @@ const ProjectsPage: React.FC = () => {
     isError: projectsFailed,
     error: projectsError,
     refetch: retryProjects,
-  } = useQuery<Project[]>({
-    queryKey: ['projects'],
-    queryFn: async () => {
-      const res = await api.get('/projects');
-      return (res.data as ProjectDashboardOut[]).map((project) => withEntityId(project));
-    },
-  });
+  } = useQuery(projectCatalogQuery);
 
   const { data: species = [] } = useQuery<Species[]>({
     queryKey: ['species'],
@@ -328,14 +319,12 @@ const ProjectsPage: React.FC = () => {
     };
   }, [projects, projectsFailed]);
 
-  // The Users page lists each account's projects, and their names, from caches of its own:
-  // these refresh them, so a saved change of access shows there at once, not only once they
-  // go stale.
+  // The Users page lists each account's projects from a cache of its own: this refreshes it
+  // too, so a saved change of access shows there at once, not only once it goes stale.
   const refetchProjects = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['projects'] }),
+      queryClient.invalidateQueries({ queryKey: projectCatalogQuery.queryKey }),
       queryClient.invalidateQueries({ queryKey: userAccountsQuery.queryKey }),
-      queryClient.invalidateQueries({ queryKey: ['admin', 'projects'] }),
     ]);
   };
 
@@ -702,8 +691,8 @@ const ProjectsPage: React.FC = () => {
               </div>
               <div className="project-header-actions">
                 <span className="badge-chip">
-                  {pluralize(selectedProject.families.length, 'family', 'families')} ·{' '}
-                  {pluralize(getProjectSampleCount(selectedProject), 'sample')}
+                  {plural(selectedProject.families.length, 'family', 'families')} ·{' '}
+                  {plural(getProjectSampleCount(selectedProject), 'sample')}
                 </span>
                 <div className="inline-actions">
                   <button

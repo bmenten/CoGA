@@ -41,6 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .clinical_audit_service import audit_actor, record_clinical_event
 from .hash_chain import ChainVerification, chain_row_hash, verify_chain
+from .stored_values import text_or_none
 
 PEDIGREE_ACTION = "pedigree"
 FAMILY_DELETED_ACTION = "family_deleted"
@@ -356,7 +357,7 @@ async def verify_family_structure_chain(
                 "SELECT id::text AS id, created_at, family_identifier, version, structure_hash, "
                 "snapshot, metadata, row_hash, prev_hash "
                 "FROM family_structure_versions "
-                "WHERE family_identifier IS NOT DISTINCT FROM :family_identifier "
+                "WHERE family_identifier = :family_identifier "
                 "ORDER BY created_at ASC, id ASC"
             ),
             {"family_identifier": family_identifier},
@@ -378,11 +379,6 @@ def _json_object(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
-def _optional_text(value: Any) -> str | None:
-    text_value = str(value).strip() if value is not None else ""
-    return text_value or None
-
-
 def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, default=str)
 
@@ -402,12 +398,12 @@ def pedigree_state(
         sample_id = str(row["sample_id"])
         state_members[sample_id] = {
             "sample_id": sample_id,
-            "sex": _optional_text(row.get("sex")),
-            "tissue": _optional_text(row.get("tissue")),
-            "role": _optional_text(row.get("role")),
-            "clinical_status": _optional_text(row.get("clinical_status")),
-            "carrier_status": _optional_text(row.get("carrier_status")),
-            "carrier_type": _optional_text(row.get("carrier_type")),
+            "sex": text_or_none(row.get("sex")),
+            "tissue": text_or_none(row.get("tissue")),
+            "role": text_or_none(row.get("role")),
+            "clinical_status": text_or_none(row.get("clinical_status")),
+            "carrier_status": text_or_none(row.get("carrier_status")),
+            "carrier_type": text_or_none(row.get("carrier_type")),
             "carrier_evidence": _json_object(row.get("carrier_evidence")),
             "active": bool(row.get("active", True)),
             "father": None,
@@ -762,7 +758,7 @@ def pedigree_change_by(
         actor_id=str(actor_id) if actor_id is not None else None,
         before=before,
         renamed=dict(renamed or {}),
-        reason=_optional_text(reason),
+        reason=text_or_none(reason),
     )
 
 
@@ -983,7 +979,7 @@ async def record_family_deleted(
     data.update(held)
     data["reviews"] = held.get("small_variant_reviews", 0) + held.get("structural_variant_reviews", 0)
     metadata: dict[str, Any] = {"source": source}
-    stated_reason = _optional_text(reason)
+    stated_reason = text_or_none(reason)
     if stated_reason:
         metadata["reason"] = stated_reason
     before: dict[str, Any] = {

@@ -609,8 +609,3 @@ async def structural_variant_record_ids(family_uuid: str, source: str = "needlr"
         ]
         for variant_id, payload in rows
     }
-
-
-def import_golden_trio_sync(root: Path) -> dict[str, Any]:
-    """Synchronous wrapper for tests: runs the import under a managed loop."""
-    return run_async(lambda: import_golden_trio(root))

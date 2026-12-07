@@ -366,7 +366,7 @@ def _structure_family(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(structure, "get_accessible_family_mapping", mapping)
     monkeypatch.setattr(structure, "_fetch_current_structure_version", version)
     monkeypatch.setattr(structure, "_fetch_family_member_rows", member_rows)
-    monkeypatch.setattr(structure, "_fetch_current_relationship_rows", relationship_rows)
+    monkeypatch.setattr(structure, "fetch_family_relationship_rows", relationship_rows)
 
 
 @pytest.mark.asyncio

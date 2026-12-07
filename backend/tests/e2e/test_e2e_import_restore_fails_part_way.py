@@ -195,7 +195,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
 
     real_execute = snapshots.execute_clickhouse
 
-    async def execute(query: str, parameters: Any = None) -> Any:
+    async def execute(query: str, parameters: Any = None, **kwargs: Any) -> Any:
         sql = " ".join(query.split())
         table = failing["restore"]
         if (
@@ -207,7 +207,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
             failing["restore"] = None  # once: the restore stops here
             reinserts_failed.append(sql.split()[2])
             raise RuntimeError("e2e: ClickHouse failed the restore's re-insert")
-        return await real_execute(query, parameters)
+        return await real_execute(query, parameters, **kwargs)
 
     mp.setattr(package_import, "_import_dataset", import_dataset)
     mp.setattr(snapshots, "execute_clickhouse", execute)

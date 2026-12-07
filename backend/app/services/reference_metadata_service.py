@@ -163,9 +163,8 @@ def _gene_transcript_priority(row: dict[str, Any]) -> tuple[int, int, int, str]:
     the gene (``hgnc_identifiers.mane_select`` in ``gene_info``), an Ensembl transcript and a
     RefSeq one, so that a RefSeq row of an uploaded reference is recognised too."""
     extra = _json_dict(row.get("extra"))
-    identifiers = _json_dict(_json_dict(row.get("gene_info_extra")).get("hgnc_identifiers"))
     transcript_id = _transcript_id_from_gene_row(row)
-    mane_accessions = identifiers.get("mane_select")
+    mane_accessions = row.get("gene_mane_select")
     is_mane = _field_marks_transcript(extra.get("mane_select"), transcript_id) or any(
         _transcript_matches_reference(accession, transcript_id)
         for accession in (mane_accessions if isinstance(mane_accessions, list) else [mane_accessions])
@@ -1384,14 +1383,15 @@ async def get_gene_region_records(
             g.exons,
             g.strand,
             g.extra,
-            gi.extra AS gene_info_extra
+            gi.extra #> '{hgnc_identifiers,mane_select}' AS gene_mane_select
         FROM genes g
         LEFT JOIN gene_info gi
           ON gi.assembly_id = g.assembly_id
          AND upper(gi.hgnc_symbol) = upper(g.hgnc_symbol)
         WHERE g.assembly_id = CAST(:assembly_id AS uuid)
           AND g.chr IN :chromosomes
-          AND (:apply_window = false OR (g.start < :end AND g."end" > :start))
+          AND g.start < :end
+          AND g."end" > :start
         ORDER BY g.start, g."end", g.hgnc_symbol
         """
     ).bindparams(bindparam("chromosomes", expanding=True))
@@ -1400,7 +1400,6 @@ async def get_gene_region_records(
         {
             "assembly_id": assembly_row["id"],
             "chromosomes": chromosome_aliases(chrom),
-            "apply_window": end > start,
             "start": start,
             "end": end,
         },
@@ -1438,7 +1437,8 @@ async def get_blacklist_regions_data(
         FROM blacklist
         WHERE assembly_id = CAST(:assembly_id AS uuid)
           AND chr IN :chromosomes
-          AND (:apply_window = false OR (start < :end AND "end" > :start))
+          AND start < :end
+          AND "end" > :start
         ORDER BY start, "end", label
         """
     ).bindparams(bindparam("chromosomes", expanding=True))
@@ -1447,7 +1447,6 @@ async def get_blacklist_regions_data(
         {
             "assembly_id": assembly_row["id"],
             "chromosomes": chromosome_aliases(chrom),
-            "apply_window": end > start,
             "start": start,
             "end": end,
         },
@@ -1480,7 +1479,8 @@ async def get_segmental_duplications_data(
         FROM segmental_duplications
         WHERE assembly_id = CAST(:assembly_id AS uuid)
           AND chr IN :chromosomes
-          AND (:apply_window = false OR (start < :end AND "end" > :start))
+          AND start < :end
+          AND "end" > :start
         ORDER BY start, "end", label
         """
     ).bindparams(bindparam("chromosomes", expanding=True))
@@ -1489,7 +1489,6 @@ async def get_segmental_duplications_data(
         {
             "assembly_id": assembly_row["id"],
             "chromosomes": chromosome_aliases(chrom),
-            "apply_window": end > start,
             "start": start,
             "end": end,
         },
@@ -1509,8 +1508,7 @@ async def get_segmental_duplications_data(
 
 _DGV_LINE_CAP = 1500
 # Target bin count in density mode. bin_size = span // bin_count, so a higher
-# target means smaller (finer) bins at every resolution. 400 halves the bin size
-# relative to the previous 200, showing roughly twice as many bins per view.
+# target means smaller (finer) bins at every resolution.
 _DGV_DENSITY_BINS = 400
 _DGV_CLASSES = ("gain", "loss", "mixed", "other")
 

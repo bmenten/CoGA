@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import api from './api';
 import type { ProjectDashboardOut } from './apiSchema.generated';
 import type { ApiProjectRecord } from './apiTypes';
@@ -26,16 +26,17 @@ export interface FamilyReferenceContext {
   hasLinkedProject: boolean;
 }
 
+/** The projects the user can see, with their families: one cache entry for every reader. */
+export const projectCatalogQuery = queryOptions({
+  queryKey: ['projects'],
+  queryFn: async (): Promise<ProjectReference[]> => {
+    const response = await api.get('/projects');
+    return (response.data as ProjectDashboardOut[]).map((entry) => withEntityId(entry));
+  },
+});
+
 export function useProjectCatalog(enabled = true) {
-  return useQuery<ProjectReference[]>({
-    queryKey: ['projects'],
-    enabled,
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      const response = await api.get('/projects');
-      return (response.data as ProjectDashboardOut[]).map((entry) => withEntityId(entry));
-    },
-  });
+  return useQuery({ ...projectCatalogQuery, enabled, staleTime: 5 * 60 * 1000 });
 }
 
 // T2T-CHM13v2.0 under the names it carries: NCBI's T2T-CHM13v2.0, the `T2T CHM13v2.0` the UCSC

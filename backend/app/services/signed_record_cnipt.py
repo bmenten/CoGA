@@ -32,8 +32,6 @@ rule's own order, numbers that JSONB cannot hold (NaN, infinity) frozen as null,
 from __future__ import annotations
 
 import dataclasses
-import math
-from datetime import datetime
 from typing import Any, Mapping, Sequence
 
 from sqlalchemy import text
@@ -43,6 +41,7 @@ from .cnipt_service import ccnv_plasma_rows, cnipt_pregnancy, family_cnipt_resul
 from .family_metadata_context import FamilyMetadataContext
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE, multiple_pregnancy_note, nipt_analysis_in_scope
 from .hash_chain import canonical_hash
+from .signed_record_nipt import _iso, _number
 from ..schemas.cnipt import CniptBoundOut
 from ..schemas.signed_record import Unavailable
 from ..schemas.signed_record_nipt import (
@@ -76,18 +75,12 @@ def _json_safe(value: Any) -> Any:
     """``value`` as JSONB keeps it: None for NaN and infinity, 0.0 for -0.0 (JSONB has no
     negative zero, so the content hash would not survive the round trip)."""
     if isinstance(value, float):
-        return value + 0.0 if math.isfinite(value) else None
+        return _number(value)
     if isinstance(value, Mapping):
         return {str(key): _json_safe(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_json_safe(item) for item in value]
     return value
-
-
-def _iso(value: Any) -> str | None:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return str(value) if value is not None else None
 
 
 async def cnipt_results(session: AsyncSession, context: FamilyMetadataContext) -> SnapshotCnipt:

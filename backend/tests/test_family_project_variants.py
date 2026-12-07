@@ -58,6 +58,7 @@ class _FakeClickHouse:
     def __init__(self, small: dict[str, dict[str, int]], structural: dict[str, dict[str, int]]) -> None:
         self.stored = {"SNV_INDEL": small, "SV": structural}
         self.statements: list[tuple[str, dict[str, Any]]] = []
+        self.sent_once: list[str] = []
         self.refreshed = 0
         self.bumped = 0
 
@@ -65,9 +66,13 @@ class _FakeClickHouse:
     def _kind(query: str) -> str:
         return "SNV_INDEL" if "/SNV_INDEL/" in query else "SV"
 
-    async def execute(self, query: str, params: dict[str, Any] | None = None, data: Any = None) -> Any:
+    async def execute(
+        self, query: str, params: dict[str, Any] | None = None, data: Any = None, *, retry: bool = True
+    ) -> Any:
         params = params or {}
         self.statements.append((query, params))
+        if not retry:
+            self.sent_once.append(query.split()[0])
         stored = self.stored[self._kind(query)]
         if query.startswith("SELECT source, project_guid, count()"):
             return [(source, project, count) for source, projects in stored.items() for project, count in projects.items()]
@@ -597,6 +602,18 @@ async def test_a_failed_prune_is_logged_not_raised(monkeypatch, caplog) -> None:
     assert "synthetic ClickHouse failure" not in caplog.text
 
 
+@pytest.mark.asyncio
+async def test_the_copys_insert_is_never_sent_a_second_time(clickhouse) -> None:
+    # An INSERT … SELECT whose answer was lost may have taken effect, and a second run would
+    # store the callset twice: the copy's inserts, and they alone, are sent without a retry.
+    fake = clickhouse({"clair3": {A: 10, C: 4}}, {"needlr": {A: 3}})
+
+    assert await _copy([A, C], [A]) is True
+
+    assert [verb for _kind, verb, _params in fake.writes()] == ["DELETE", "INSERT", "INSERT"]
+    assert fake.sent_once == ["INSERT", "INSERT"]
+
+
 # --- a copy that fails part-way -------------------------------------------------------------
 
 
@@ -608,7 +625,9 @@ async def test_a_failed_copy_removes_what_it_may_have_written_and_raises(clickho
     fake = clickhouse({"clair3": {A: 10}}, {"needlr": {A: 3}})
     execute = fake.execute
 
-    async def insert_fails_for_svs(query: str, params: dict[str, Any] | None = None, data: Any = None) -> Any:
+    async def insert_fails_for_svs(
+        query: str, params: dict[str, Any] | None = None, data: Any = None, **_kwargs: Any
+    ) -> Any:
         result = await execute(query, params, data)
         if query.startswith("INSERT INTO") and "/SV/" in query:
             raise RuntimeError("synthetic ClickHouse failure")
@@ -633,7 +652,9 @@ async def test_a_removal_that_fails_after_a_failed_copy_is_logged_by_its_kind(cl
     fake = clickhouse({"clair3": {A: 10}})
     execute = fake.execute
 
-    async def every_write_fails(query: str, params: dict[str, Any] | None = None, data: Any = None) -> Any:
+    async def every_write_fails(
+        query: str, params: dict[str, Any] | None = None, data: Any = None, **_kwargs: Any
+    ) -> Any:
         result = await execute(query, params, data)
         if query.startswith("INSERT INTO"):
             raise RuntimeError("synthetic insert failure")
@@ -659,7 +680,9 @@ async def test_a_copy_that_replaces_rows_removes_them_again_when_its_insert_fail
     fake = clickhouse({"clair3": {A: 10, C: 4}})
     execute = fake.execute
 
-    async def insert_fails(query: str, params: dict[str, Any] | None = None, data: Any = None) -> Any:
+    async def insert_fails(
+        query: str, params: dict[str, Any] | None = None, data: Any = None, **_kwargs: Any
+    ) -> Any:
         result = await execute(query, params, data)
         if query.startswith("INSERT INTO"):
             raise RuntimeError("synthetic ClickHouse failure")

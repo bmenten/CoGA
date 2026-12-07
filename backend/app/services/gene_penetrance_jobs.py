@@ -25,7 +25,6 @@ stores, so an administrator's load runs as the check's does.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -60,6 +59,7 @@ from .gene_penetrance_sources import (
 )
 from .hpo_release_download import HpoReleaseUnavailable, fetch_latest_hpo_release
 from .reference_load_jobs import JobClosed, JobTable
+from .worker_tasks import stop_worker
 
 logger = logging.getLogger(__name__)
 
@@ -398,9 +398,5 @@ async def stop_gene_penetrance_weekly_load() -> None:
     stale by a later status read, and the next check loads the list again."""
     global _worker_task
     task, _worker_task = _worker_task, None
-    if task is None:
-        return
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
+    await stop_worker(task, None)
 

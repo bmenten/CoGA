@@ -2,6 +2,7 @@ import React from 'react';
 
 import { analysisDataWords } from '../lib/familyAnalyses';
 import { formatTimestamp } from '../lib/format';
+import { isRecord } from '../lib/isRecord';
 
 interface IntakeChange {
   path: string;
@@ -18,8 +19,6 @@ interface IntakeCorrection {
   changes: IntakeChange[];
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value ? value : null;
 
@@ -40,7 +39,7 @@ export interface CorrectedDelivery {
 export const intakeCorrectionsFromMetadata = (
   metadata: unknown
 ): CorrectedDelivery[] => {
-  if (!isObject(metadata) || !isObject(metadata.package_imports)) return [];
+  if (!isRecord(metadata) || !isRecord(metadata.package_imports)) return [];
   const records = metadata.package_imports;
   return Object.keys(records)
     .sort()
@@ -48,22 +47,22 @@ export const intakeCorrectionsFromMetadata = (
       const record = records[analysisType];
       return {
         analysisType,
-        corrections: correctionsOf(isObject(record) ? record.delivery : null),
+        corrections: correctionsOf(isRecord(record) ? record.delivery : null),
       };
     })
     .filter((delivery) => delivery.corrections.length > 0);
 };
 
 const correctionsOf = (delivery: unknown): IntakeCorrection[] => {
-  if (!isObject(delivery) || !Array.isArray(delivery.corrections)) return [];
-  return delivery.corrections.filter(isObject).map((correction) => ({
+  if (!isRecord(delivery) || !Array.isArray(delivery.corrections)) return [];
+  return delivery.corrections.filter(isRecord).map((correction) => ({
     revision:
       typeof correction.revision === 'number' ? correction.revision : null,
     reason: text(correction.reason),
     by: text(correction.by),
     at: text(correction.at),
     changes: (Array.isArray(correction.changes) ? correction.changes : [])
-      .filter(isObject)
+      .filter(isRecord)
       .map((change) => ({
         path: Array.isArray(change.path)
           ? change.path.map(String).join('.')
@@ -84,7 +83,7 @@ export const memberAddedOrRemoved = (change: {
   after: unknown;
 }): 'added' | 'removed' | null => {
   const isMember = (value: unknown) =>
-    isObject(value) && typeof value.sample_id === 'string';
+    isRecord(value) && typeof value.sample_id === 'string';
   if (isMember(change.after) && !change.before) return 'added';
   if (isMember(change.before) && !change.after) return 'removed';
   return null;

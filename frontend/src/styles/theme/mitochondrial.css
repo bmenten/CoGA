@@ -126,7 +126,7 @@
   white-space: nowrap;
 }
 
-.family-mtdna-filter-toggle input {
+.family-mtdna-filter-toggle input[type='checkbox'] {
   width: 0.95rem;
   height: 0.95rem;
 }

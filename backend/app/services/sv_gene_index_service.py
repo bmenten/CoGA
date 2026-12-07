@@ -1,4 +1,4 @@
-"""Per-family SV→gene index (SNV + SV compound het, Phase 0).
+"""Per-family SV→gene index (SNV + SV compound het).
 
 Stores which genes a family's structural variants hit, so the small-variant workspace can
 flag genes that also carry an SV (the cross-type "second hit"). This module owns only the

@@ -31,7 +31,8 @@ from .variant_annotation_parser import (
 )
 
 from .structural_variant_ingest import SkippedRecords, breakend_mate, extent_not_stated, record_end, record_sv_len, sv_event, sv_type_from_alt
-from .family_package_common import MITO_SV_SOURCE, ParsedPed, _coerce_finite_float, _first_info_value, _jsonb_safe, _metadata_dict, _missing_scalar, _split_gene_symbols, resolve_vcf_sample_id
+from .family_package_common import MITO_SV_SOURCE, ParsedPed, _coerce_finite_float, _first_info_value, _jsonb_safe, _missing_scalar, _split_gene_symbols, resolve_vcf_sample_id
+from .stored_values import dict_or_empty
 from .vcf_fields import field_int, parse_format, parse_info
 
 
@@ -565,7 +566,7 @@ async def _update_sv_file_metadata(
             text("SELECT metadata FROM samples WHERE id = CAST(:sample_id AS uuid)"),
             {"sample_id": sample_context.sample_uuid},
         )
-        metadata = _metadata_dict(result.scalar_one_or_none())
+        metadata = dict_or_empty(result.scalar_one_or_none())
         sv_files = dict(metadata.get("sv_files") or {})
         sv_files[source] = sample_filename
         metadata["sv_files"] = sv_files

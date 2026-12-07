@@ -48,6 +48,7 @@ from .family_structure_audit import (
     pedigree_state,
 )
 from .family_identifiers import visible
+from .family_metadata_context import fetch_family_relationship_rows
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .metadata_service import get_accessible_family_mapping, get_family_record
 from .same_individual import SAME_INDIVIDUAL_LINK, person_of, person_value_conflict, same_individual_groups
@@ -141,35 +142,6 @@ async def _fetch_family_member_rows(
         _sample_key(row["sample_id"]): dict(row)
         for row in result.mappings().all()
     }
-
-
-async def _fetch_current_relationship_rows(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-) -> list[dict[str, Any]]:
-    result = await session.execute(
-        text(
-            """
-            SELECT
-                fr.relationship_type,
-                sa.sample_id AS sample_id_a,
-                sb.sample_id AS sample_id_b,
-                fr.role_a,
-                fr.role_b,
-                fr.source,
-                fr.metadata
-            FROM family_relationships fr
-            JOIN samples sa ON sa.id = fr.sample_id_a
-            JOIN samples sb ON sb.id = fr.sample_id_b
-            WHERE fr.family_id = CAST(:family_uuid AS uuid)
-              AND fr.active
-            ORDER BY fr.relationship_type, lower(sa.sample_id), lower(sb.sample_id)
-            """
-        ),
-        {"family_uuid": family_uuid},
-    )
-    return [dict(row) for row in result.mappings().all()]
 
 
 async def _family_assembly_groups(
@@ -1309,7 +1281,7 @@ async def _update_family_structure(
     )
 
     current_members = await _fetch_family_member_rows(session, family_uuid=family_uuid)
-    current_relationships = await _fetch_current_relationship_rows(session, family_uuid=family_uuid)
+    current_relationships = await fetch_family_relationship_rows(session, family_uuid=family_uuid)
     # The pedigree as it was, for the change's clinical audit event: a member the caller
     # renamed earlier in this change is read under its new ID, and put back under its old one.
     pedigree_before = pedigree_before_renames(
@@ -1710,7 +1682,7 @@ async def take_package_pedigree(
         removed = [str(row["sample_id"]) for key, row in held.items() if key in active and key not in package]
         links = list(relationships)
     else:
-        current = await _fetch_current_relationship_rows(session, family_uuid=family_uuid)
+        current = await fetch_family_relationship_rows(session, family_uuid=family_uuid)
         links = [
             *(link for link in current if link.get("relationship_type") != "relative"),
             *(
@@ -1792,7 +1764,7 @@ async def _merge_package_pedigree(
         return {_sample_key(str(link["sample_id_a"])), _sample_key(str(link["sample_id_b"]))}
 
     current = [
-        link for link in await _fetch_current_relationship_rows(session, family_uuid=family_uuid) if not ends(link) & removed_keys
+        link for link in await fetch_family_relationship_rows(session, family_uuid=family_uuid) if not ends(link) & removed_keys
     ]
     known = {_link_identity(link) for link in current}
     parents = {

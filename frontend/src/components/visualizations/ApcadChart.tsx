@@ -99,7 +99,7 @@ const ApcadChart: React.FC<Props> = ({
   const stableChroms = useMemo(() => splitKey(chromKey), [chromKey]);
 
   // React Query caches/dedupes by URL across re-renders and navigation. The data is static
-  // per family, so it is held indefinitely.
+  // per family, so a cached answer is never fetched again while it is kept.
   const {
     data: trackData = null,
     isLoading,
@@ -109,7 +109,6 @@ const ApcadChart: React.FC<Props> = ({
     queryKey: ['genome-apcad', apcadUrlKey, pcfUrlKey, chromKey],
     enabled: stableApcadUrls.length > 0 || stablePcfUrls.length > 0,
     staleTime: Infinity,
-    gcTime: Infinity,
     queryFn: async ({ signal }) => {
       const allowedChroms = new Set(stableChroms.map(normalizeChrom));
       // A 404 is the BED endpoints' "no data" answer; any other failure fails the chart

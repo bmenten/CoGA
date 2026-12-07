@@ -1054,10 +1054,6 @@ def _model_list_json(models: Iterable[BaseModel]) -> str:
     return json.dumps([model.model_dump(mode="json") for model in models])
 
 
-def _metadata_dict(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
 _HEADER_NORMALIZER = re.compile(r"[^a-z0-9]+")
 
 

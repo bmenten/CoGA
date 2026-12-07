@@ -9,6 +9,7 @@ import type {
   RawImportFileVerifyOut,
 } from '../../lib/apiSchema.generated';
 import { getErrorMessage } from '../../lib/errorMessage';
+import { saveBlob } from '../../lib/saveBlob';
 
 interface RawFileProvenanceTableProps {
   familyId: string;
@@ -71,14 +72,7 @@ const RawFileProvenanceTable: React.FC<RawFileProvenanceTableProps> = ({ familyI
       const response = await api.get(apiPath`/admin/data/files/${file.id}/download`, {
         responseType: 'blob',
       });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = file.file_name;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.URL.revokeObjectURL(url);
+      saveBlob(new Blob([response.data]), file.file_name);
     } catch {
       setActionError(
         `Could not download ${file.file_name}. The source file may no longer be available.`,

@@ -102,11 +102,6 @@ def test_the_header_names_the_columns_and_comments_are_skipped() -> None:
     assert (row["variant_class"], row["sample_size"], row["source"]) == ("gain", 3202, "Study_0")
 
 
-class _InsertSession:
-    def __init__(self) -> None:
-        self.inserted: list[dict[str, Any]] = []
-
-
 @pytest.fixture()
 def inserts(monkeypatch: pytest.MonkeyPatch) -> list[list[dict[str, Any]]]:
     batches: list[list[dict[str, Any]]] = []

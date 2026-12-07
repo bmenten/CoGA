@@ -451,6 +451,24 @@ def audit_actor(user: Any) -> str:
     return getattr(user, "username", None) or getattr(user, "email", "") or "unknown"
 
 
+async def lock_clinical_audit_chain(session: AsyncSession, family_identifier: str | None) -> None:
+    """Hold the lock of a family's clinical audit chain (the orphan chain for no family) until
+    the transaction ends. :func:`record_clinical_event` takes it for every event; a writer that
+    reads what its event records as before takes it ahead of that read."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"cae:{family_identifier or 'orphan'}"},
+    )
+
+
+def _chain_rows(family_identifier: str | None) -> tuple[str, dict[str, Any]]:
+    """The WHERE clause and its parameters for the events of one chain: a family ID's, or the
+    orphan chain's (no family ID). Either clause is one the chain index serves."""
+    if family_identifier is None:
+        return "family_identifier IS NULL", {}
+    return "family_identifier = :family_identifier", {"family_identifier": family_identifier}
+
+
 async def record_clinical_event(
     session: AsyncSession,
     *,
@@ -474,18 +492,16 @@ async def record_clinical_event(
     # Partition the chain on the IMMUTABLE family_identifier, not the mutable family_id
     # (an ON DELETE SET NULL cascade nulls family_id, which would otherwise fold a
     # deleted family's chain into the orphan partition and break verification).
-    family_key = family_identifier or "orphan"
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"cae:{family_key}"}
-    )
+    await lock_clinical_audit_chain(session, family_identifier)
+    chain_filter, chain_params = _chain_rows(family_identifier)
     head = (
         await session.execute(
             text(
                 "SELECT created_at, row_hash FROM clinical_audit_events "
-                "WHERE family_identifier IS NOT DISTINCT FROM :family_identifier "
+                f"WHERE {chain_filter} "
                 "ORDER BY created_at DESC, id DESC LIMIT 1"
             ),
-            {"family_identifier": family_identifier},
+            chain_params,
         )
     ).mappings().first()
 
@@ -560,16 +576,17 @@ async def verify_clinical_audit_chain(
     and intact after the family row itself is deleted. Every event of the family ID is on
     it: one without a ``row_hash`` does not verify.
     """
+    chain_filter, chain_params = _chain_rows(family_identifier)
     rows = (
         await session.execute(
             text(
                 "SELECT id::text AS id, created_at, family_identifier, variant_id, "
                 "actor, action, summary, before, after, metadata, row_hash, prev_hash "
                 "FROM clinical_audit_events "
-                "WHERE family_identifier IS NOT DISTINCT FROM :family_identifier "
+                f"WHERE {chain_filter} "
                 "ORDER BY created_at ASC, id ASC"
             ),
-            {"family_identifier": family_identifier},
+            chain_params,
         )
     ).mappings().all()
     return verify_chain([dict(row) for row in rows], _clinical_chain_payload)

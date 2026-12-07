@@ -16,7 +16,7 @@ import pytest
 
 from backend.app.services.family_metadata_context import SampleMetadataContext
 from backend.app.services import repeat_expansion_pg
-from backend.tests._repeat_fakes import Result, RowsSession, family_context, trgt_insert_params
+from backend.tests._repeat_fakes import Result, RowsSession, family_context, named_loci, trgt_insert_params
 
 
 class _RecordingSession:
@@ -544,7 +544,7 @@ _FMR1_LOCUS = {
 
 def _fmr1_insert_params(*, sex: str, sample_field: str, chrom: str = "chrX", pos: str = "147912051") -> dict:
     return trgt_insert_params(
-        {"fxs_fmr1": _FMR1_LOCUS},
+        named_loci(fxs_fmr1=_FMR1_LOCUS),
         info_field="TRID=FXS_FMR1;END=147912110;MOTIFS=CGG",
         sample_field=sample_field,
         chrom=chrom,

@@ -386,6 +386,24 @@ describe('DataManagementPage', () => {
     }
   });
 
+  it('says so when the PED file could not be downloaded', async () => {
+    mockResponses();
+    const served = (api.get as unknown as Mock).getMockImplementation()!;
+    (api.get as unknown as Mock).mockImplementation((url: string, config?: unknown) =>
+      url === '/admin/families/F1/ped'
+        ? Promise.reject({ response: { status: 500 } })
+        : served(url, config),
+    );
+    renderPage();
+    await selectFamily();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Download PED' }));
+
+    expect(
+      await screen.findByText('The PED file of family F1 could not be downloaded.'),
+    ).toHaveClass('status-note--error');
+  });
+
   it("says the family's detail could not be loaded, not that it has no data", async () => {
     mockResponses();
     const served = (api.get as unknown as Mock).getMockImplementation()!;

@@ -194,6 +194,8 @@ _DE_NOVO_MIN_PARENT_DP = CONFIDENT_REFERENCE_MIN_DP
 # Chromosome X as the entries table may name it, which the X-linked and homozygous recessive
 # modes read (``_small_inheritance_mode_clauses``).
 _X_CHROMOSOME_NAMES: Final[tuple[str, ...]] = ("X", "chrX", "23", "chr23")
+# The last position of a chromosome in xpos (its rank × 10⁹ + the position).
+_XPOS_LAST_POSITION: Final = 999_999_999
 
 
 _COMPOUND_HET_INHERITANCE = "compound_het"
@@ -278,10 +280,6 @@ def _small_annotation_index_table_name(assembly_name: str) -> str:
 
 def _small_annotation_gene_index_table_name(assembly_name: str) -> str:
     return _small_table_name(assembly_name, "variants/gene_index")
-
-
-def _small_summary_table_name(assembly_name: str, suffix: str) -> str:
-    return _small_table_name(assembly_name, suffix)
 
 
 def _append_unique(values: list[str], value: Any) -> None:
@@ -714,6 +712,68 @@ def _structural_calls(
     return calls
 
 
+def _structural_record_columns(annotations: str = "any(d.annotationsJson)") -> str:
+    """The SELECT columns of an SV row (``e`` the entries table, ``d`` its details), in the
+    order ``_structural_record`` reads them back. ``annotations`` is the expression of the
+    annotation JSON: a reader that does not look at it selects ``''``, so the column is not
+    read off disk."""
+    return f"""any(e.key) AS key,
+            any(e.variantId) AS variant_id,
+            any(e.chrom) AS chrom,
+            any(e.start) AS start,
+            any(e.end) AS "end",
+            any(e.svType) AS sv_type,
+            any(e.source) AS source,
+            any(d.remoteChrom) AS remote_chr,
+            any(d.remoteStart) AS remote_start,
+            any(d.svLen) AS sv_len,
+            any(d.filters) AS filters,
+            {annotations} AS annotations_json,
+            any(e.gene_symbols) AS gene_symbols,
+            {_STRUCTURAL_CALL_COLUMNS}"""
+
+
+def _structural_record(
+    context: FamilyMetadataContext, row: Sequence[Any], *, with_annotations: bool = True
+) -> StructuralVariantRecord:
+    """The SV record of a row of ``_structural_record_columns``, with the calls of the family's
+    shown samples. Without ``with_annotations`` the annotation JSON is not decoded and the
+    record holds none."""
+    (
+        variant_key,
+        variant_id,
+        chrom,
+        start,
+        end,
+        sv_type,
+        source,
+        remote_chr,
+        remote_start,
+        sv_len,
+        filters_raw,
+        annotations_json,
+        gene_symbols,
+        *call_columns,
+    ) = row
+    return StructuralVariantRecord(
+        variant_key=field_int(variant_key),
+        variant_id=str(variant_id),
+        chr=normalize_chromosome(str(chrom)),
+        start=int(start),
+        end=int(end),
+        sv_type=str(sv_type or ""),
+        source=str(source) if source is not None else None,
+        remote_chr=normalize_chromosome(str(remote_chr)) if remote_chr not in (None, "") else None,
+        remote_start=field_int(remote_start),
+        remote_end=None,
+        sv_len=field_int(sv_len),
+        filters=_string_list(filters_raw),
+        gene_symbols=_string_list(gene_symbols),
+        annotations=_collect_annotations(_decode_json_payload(annotations_json)) if with_annotations else [],
+        calls=_structural_calls(context, call_columns),
+    )
+
+
 def _structural_info_payloads(record: StructuralVariantRecord) -> list[dict[str, Any]]:
     payloads: list[dict[str, Any]] = []
     for annotation in record.annotations:
@@ -1027,8 +1087,10 @@ def _structural_record_matches(
         return False
     if filters.gene and not _variant_hits_gene_symbols(record.gene_symbols, filters.gene):
         return False
-    if selected_samples and not any(call.sample in set(selected_samples) for call in record.calls):
-        return False
+    if selected_samples:
+        selected = set(selected_samples)
+        if not any(call.sample in selected for call in record.calls):
+            return False
     if filters.inheritance and filters.inheritance not in structural_inheritance_by_child(
         record, pedigree
     ).values():
@@ -1056,24 +1118,31 @@ def _gene_match_keys(record: SmallVariantRecord) -> GeneMatchKeys:
     return tuple((kind, value) for kind, value in (("gene_id", gene_id), ("gene", gene)) if value)
 
 
+def _gene_root(joined: dict[tuple[str, str], tuple[str, str]], key: tuple[str, str]) -> tuple[str, str]:
+    """The key that names the gene ``key`` belongs to in ``joined``, which maps a key to
+    another key of its gene (itself for the one that names the gene)."""
+    while joined.setdefault(key, key) != key:
+        key = joined[key]
+    return key
+
+
+def _join_gene_keys(joined: dict[tuple[str, str], tuple[str, str]], keys: Sequence[tuple[str, str]]) -> None:
+    """Make ``keys`` (not empty) one gene in ``joined``, with every gene they already belong to."""
+    first = _gene_root(joined, keys[0])
+    for key in keys[1:]:
+        other = _gene_root(joined, key)
+        if other != first:
+            joined[other] = first
+
+
 def _joined_genes(key_sets: Sequence[GeneMatchKeys]) -> list[tuple[str, str]]:
     """The gene of each of ``key_sets`` (none empty), named by one of its keys: the sets that
     share a gene id or a symbol, directly or through another set, are one gene. A renamed
     gene whose annotations carry the old and the new symbol under one id is one gene."""
     joined: dict[tuple[str, str], tuple[str, str]] = {}
-
-    def gene_of(key: tuple[str, str]) -> tuple[str, str]:
-        while joined.setdefault(key, key) != key:
-            key = joined[key]
-        return key
-
     for keys in key_sets:
-        first = gene_of(keys[0])
-        for key in keys[1:]:
-            other = gene_of(key)
-            if other != first:
-                joined[other] = first
-    return [gene_of(keys[0]) for keys in key_sets]
+        _join_gene_keys(joined, keys)
+    return [_gene_root(joined, keys[0]) for keys in key_sets]
 
 
 def _gene_count(key_sets: Iterable[GeneMatchKeys]) -> int:
@@ -1471,25 +1540,15 @@ def _compound_het_genes(
     and its six pairs, not six results. A pair is formed under a gene id or a symbol its two
     variants share (``_compound_het_gene_keys``), so pairs that share either are one gene."""
     joined: dict[tuple[str, str], tuple[str, str]] = {}
-
-    def gene_of(key: tuple[str, str]) -> tuple[str, str]:
-        while joined.setdefault(key, key) != key:
-            key = joined[key]
-        return key
-
     pair_keys: list[list[tuple[str, str]]] = []
     for pair in pairs:
         keys = [*_compound_het_gene_keys(pair.left), *_compound_het_gene_keys(pair.right)]
-        first = gene_of(keys[0])
-        for key in keys[1:]:
-            other = gene_of(key)
-            if other != first:
-                joined[other] = first
+        _join_gene_keys(joined, keys)
         pair_keys.append(keys)
     by_gene: dict[tuple[str, str], list[SmallVariantCompoundHetPair]] = {}
     first_key: dict[tuple[str, str], tuple[str, str]] = {}
     for pair, keys in zip(pairs, pair_keys, strict=True):
-        root = gene_of(keys[0])
+        root = _gene_root(joined, keys[0])
         by_gene.setdefault(root, []).append(pair)
         first_key.setdefault(root, keys[0])
 
@@ -2272,6 +2331,10 @@ def _small_inheritance_mode_clauses(
     elif mode == _X_LINKED_INHERITANCE:
         params[x_chromosomes] = _X_CHROMOSOME_NAMES
         clauses.append(f"e.chrom IN %({x_chromosomes})s")
+        # The same rows by the sort key: every name of chromosome X ranks alike in xpos.
+        params[f"{prefix}_x_xpos_start"] = _xpos("X", 0)
+        params[f"{prefix}_x_xpos_end"] = _xpos("X", _XPOS_LAST_POSITION)
+        clauses.append(f"e.xpos BETWEEN %({prefix}_x_xpos_start)s AND %({prefix}_x_xpos_end)s")
         clauses.extend(
             _small_people_gt_conditions(
                 people.affected, classes=ALT_CLASSES, prefix=f"{prefix}_affected_alt", params=params
@@ -2548,7 +2611,7 @@ def _small_locus_clauses(
         params["end"] = filters.end
     if filters.chromosome:
         xpos_start = 0 if filters.overlap else (filters.start or 0)
-        xpos_end = filters.end if filters.end is not None else 999_999_999
+        xpos_end = filters.end if filters.end is not None else _XPOS_LAST_POSITION
         clauses.append(f"{alias}.xpos BETWEEN %(xpos_start)s AND %(xpos_end)s")
         params["xpos_start"] = _xpos(filters.chromosome, xpos_start)
         params["xpos_end"] = _xpos(filters.chromosome, xpos_end)
@@ -2689,6 +2752,27 @@ def _small_region_filter_condition(
         "AND (e.pos + length(e.ref) - 1) >= region_start, "
         f"%({chroms_param})s, %({starts_param})s, %({ends_param})s)"
     )
+
+
+def _small_region_xpos_bounds(regions: Sequence[Region], *, prefix: str, params: dict[str, Any]) -> str:
+    """The ``xpos`` ranges every entry row (alias ``e``) that overlaps one of ``regions`` lies
+    in, one per chromosome of the regions: from the chromosome's first position to the last
+    end of its regions. It keeps every row ``_small_region_filter_condition`` keeps, which
+    starts at or before a region's end on a chromosome of the region's rank, and lets the sort
+    key leave out the other chromosomes; the condition itself decides the rows. ``regions``
+    name a chromosome."""
+    last_end: dict[str, int] = {}
+    region_chromosomes, _region_starts, region_ends = _small_region_bounds(regions)
+    for chrom, end in zip(region_chromosomes, region_ends, strict=True):
+        last_end[chrom] = max(last_end.get(chrom, 0), end)
+    ranges: list[str] = []
+    for index, (chrom, end) in enumerate(last_end.items()):
+        start_param = f"{prefix}_xpos_start_{index}"
+        end_param = f"{prefix}_xpos_end_{index}"
+        params[start_param] = _xpos(chrom, 0)
+        params[end_param] = _xpos(chrom, end)
+        ranges.append(f"e.xpos BETWEEN %({start_param})s AND %({end_param})s")
+    return f"({' OR '.join(ranges)})"
 
 
 # The window of the region joins (_small_region_window_rows), in bases.
@@ -3008,17 +3092,6 @@ def _small_annotation_filter_condition(
         conditions.append(f"({' OR '.join(in_silico_conditions)})")
 
     return f"({' AND '.join(conditions)})" if conditions else None
-
-
-def _small_detail_filter_clauses(filters: SmallVariantQueryFilters) -> tuple[list[str], dict[str, Any]]:
-    clauses: list[str] = []
-    params: dict[str, Any] = {}
-
-    annotation_condition = _small_annotation_filter_condition(filters, params=params)
-    if annotation_condition:
-        clauses.append(annotation_condition)
-
-    return clauses, params
 
 
 # The impacts the small-variant track marks as salient (``smallVariantMarkKind`` in
@@ -3347,21 +3420,29 @@ def _small_sample_call_condition(
     sample_param = f"{prefix}_samples"
     params[sample_param] = tuple(sample_ids)
     conditions = [f"sample_id IN %({sample_param})s"]
+    # The lambda's arguments, each with the calls column it reads: only those a condition
+    # tests, as ClickHouse reads every column the lambda is given.
+    arguments = {"sample_id": "sampleId"}
     if sample_filter.genotype_classes:
+        arguments["gt"] = "gt"
         conditions.append(
             clickhouse_genotype_condition(
                 "gt", sample_filter.genotype_classes, param=f"{prefix}_gts", params=params
             )
         )
     if sample_filter.minimum_genotype_quality is not None:
+        arguments["gq"] = "gq"
         gq_param = f"{prefix}_min_gq"
         conditions.append(f"gq >= %({gq_param})s")
         params[gq_param] = sample_filter.minimum_genotype_quality
     if sample_filter.minimum_depth is not None:
+        arguments["dp"] = "dp"
         dp_param = f"{prefix}_min_dp"
         conditions.append(f"dp >= %({dp_param})s")
         params[dp_param] = sample_filter.minimum_depth
     if sample_filter.minimum_allele_frequency is not None:
+        arguments["ab"] = "ab"
+        arguments["af"] = "af"
         # At the precision the fraction is stored at (Float32), as in Python: 0.45 is
         # stored a little below 0.45, and at 64 bits would fail a minimum of 0.45.
         af_param = f"{prefix}_min_af"
@@ -3373,14 +3454,13 @@ def _small_sample_call_condition(
         )
         params[af_param] = sample_filter.minimum_allele_frequency
     if sample_filter.minimum_alt_depth is not None:
+        arguments["ad"] = "ad"
         ad_param = f"{prefix}_min_ad_alt"
         conditions.append(f"(length(ad) > 1 AND ad[2] >= %({ad_param})s)")
         params[ad_param] = sample_filter.minimum_alt_depth
-    calls = ", ".join(
-        f"{alias}.calls.{column}" for column in ("sampleId", "gt", "gq", "dp", "ab", "af", "ad")
-    )
     present_clause = (
-        f"arrayExists((sample_id, gt, gq, dp, ab, af, ad) -> {' AND '.join(conditions)}, {calls})"
+        f"arrayExists(({', '.join(arguments)}) -> {' AND '.join(conditions)}, "
+        f"{', '.join(f'{alias}.calls.{column}' for column in arguments.values())})"
     )
     if not sample_filter.include_absent:
         return present_clause
@@ -3773,7 +3853,7 @@ def _small_query_filter_parts(
     exclude_gene_regions: Sequence[Region] = (),
     exclude_gene_terms: Sequence[str] = (),
     exclude_imputed: bool = False,
-) -> tuple[list[str], dict[str, Any], bool]:
+) -> tuple[list[str], dict[str, Any]]:
     where_clauses, params = _small_variant_where_clauses(
         context,
         filters,
@@ -3811,6 +3891,7 @@ def _small_query_filter_parts(
         params=params,
     )
     if include_region_condition:
+        where_clauses.append(_small_region_xpos_bounds(include_regions, prefix="include_region", params=params))
         where_clauses.append(include_region_condition)
 
     excluded_regions = [*exclude_regions, *exclude_gene_regions]
@@ -3838,7 +3919,7 @@ def _small_query_filter_parts(
     if recurrence_clause:
         where_clauses.append(recurrence_clause)
 
-    return where_clauses, params, False
+    return where_clauses, params
 
 
 def _small_gene_condition(

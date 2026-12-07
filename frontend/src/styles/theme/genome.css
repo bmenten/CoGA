@@ -543,21 +543,21 @@
   font-variant-numeric: tabular-nums;
 }
 .roi-markers-range {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 .roi-markers-range-span {
   opacity: 0.8;
 }
 .roi-markers-updating {
-  color: var(--color-accent, var(--color-accent));
+  color: var(--color-accent);
   font-style: italic;
 }
 .roi-markers-table-wrap {
   overflow: auto;
   max-height: 70vh;
-  border: 1px solid var(--color-border, #e2e8f0);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
 }
 .roi-markers-table {
@@ -567,8 +567,8 @@
 }
 .roi-markers-table th,
 .roi-markers-table td {
-  border-right: 1px solid var(--color-border, #eef2f7);
-  border-bottom: 1px solid var(--color-border, #eef2f7);
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
 }
 .roi-markers-corner,
@@ -576,7 +576,7 @@
   position: sticky;
   left: 0;
   z-index: 2;
-  background: var(--color-surface, var(--color-surface));
+  background: var(--color-surface);
   text-align: left;
   padding: 2px 8px;
 }
@@ -584,7 +584,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--color-surface, var(--color-surface));
+  background: var(--color-surface);
   font-weight: 500;
   padding: 2px 4px;
   transform: rotate(0);
@@ -594,7 +594,7 @@
 }
 .roi-markers-poscol {
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
   writing-mode: vertical-rl;
   text-orientation: mixed;
   height: 5.5rem;
@@ -603,11 +603,11 @@
   font-size: var(--fs-2xs);
 }
 .roi-markers-name {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
 }
 .roi-markers-role {
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 .roi-markers-namecol {
   vertical-align: middle;
@@ -629,12 +629,12 @@
   height: 1.6rem;
   padding: 0;
   text-align: center;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
   font-size: var(--fs-xs);
   letter-spacing: 0.3px;
-  background: var(--color-surface, var(--color-surface));
-  border-right: 1px solid var(--color-border, #eef2f7);
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
   border-bottom: none;
 }
 /* The lineage colour (blue/green/grey) as a continuous band line under the
@@ -660,7 +660,7 @@
 /* The ROI stands at full strength; flanking context (only shown when zoomed out) is
    lightly muted but kept readable, and in-ROI position headers get a soft tint. */
 .roi-markers-table thead th.roi-markers-poscol--roi {
-  background: var(--color-accent-soft, var(--color-accent-soft));
+  background: var(--color-accent-soft);
 }
 .roi-markers-band--flank {
   opacity: 0.85;
@@ -701,12 +701,12 @@
   margin-bottom: 3px;
 }
 .roi-markers-tip-change {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
 }
 .roi-markers-tip-region,
 .roi-markers-tip-role {
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 .roi-markers-tip-mendel {
   margin-top: 4px;
@@ -851,7 +851,7 @@
   padding: 0 4px;
   border-radius: 3px;
   background: var(--color-surface);
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
   font-size: 10px;
   line-height: 14px;
   pointer-events: auto;

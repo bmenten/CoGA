@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
 import { NUCLEAR_CHROMOSOMES, formatChromosomeLabel } from '../../lib/chromosomes';
 import { useMeasuredWidth } from '../../lib/useMeasuredWidth';
+import { quantiseTrackLimitWidth } from '../../components/visualizations/trackLimitWidth';
 
 /** The chromosome view's list: the nuclear chromosomes and the mitochondrion (MT, named chrM). */
 export const CHROMS = [...NUCLEAR_CHROMOSOMES, 'MT'];
@@ -17,8 +18,9 @@ export const DEFAULT_TRACK_WIDTH = 1200;
 export const TRACK_WIDTH_PADDING = 32;
 
 /**
- * The track area's ref, and the width to draw its tracks at: the measured area less its
- * padding, never under DEFAULT_TRACK_WIDTH (which also stands in until it is measured).
+ * The track area's ref, the width to draw its tracks at (the measured area less its padding,
+ * never under DEFAULT_TRACK_WIDTH, which also stands in until it is measured), and that width
+ * in steps of 100 px for the row limits and bin window of the track requests.
  */
 export const useTrackWidth = () => {
   const [trackAreaRef, trackAreaWidth] = useMeasuredWidth<HTMLElement>();
@@ -26,7 +28,29 @@ export const useTrackWidth = () => {
     if (trackAreaWidth <= 0) return DEFAULT_TRACK_WIDTH;
     return Math.max(Math.round(trackAreaWidth - TRACK_WIDTH_PADDING), DEFAULT_TRACK_WIDTH);
   }, [trackAreaWidth]);
-  return [trackAreaRef, trackWidth] as const;
+  return [trackAreaRef, trackWidth, quantiseTrackLimitWidth(trackWidth)] as const;
+};
+
+/** A window of the same span moved inside [0, chromSize]; the whole chromosome when it is wider. */
+export const clampRegionWindow = (start: number, end: number, chromSize: number): { start: number; end: number } => {
+  const targetSpan = Math.max(Math.round(end - start), 1);
+  if (targetSpan >= chromSize) {
+    return { start: 0, end: chromSize };
+  }
+
+  let nextStart = Math.round(start);
+  let nextEnd = nextStart + targetSpan;
+
+  if (nextStart < 0) {
+    nextStart = 0;
+    nextEnd = targetSpan;
+  }
+  if (nextEnd > chromSize) {
+    nextEnd = chromSize;
+    nextStart = chromSize - targetSpan;
+  }
+
+  return { start: nextStart, end: Math.max(nextEnd, nextStart + 1) };
 };
 
 /** The family's ROI when it lies on the assembly shown (or names none); null otherwise. */

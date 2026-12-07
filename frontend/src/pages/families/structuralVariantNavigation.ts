@@ -18,6 +18,21 @@ export const SV_IGV_FLANK_BP = 1_000;
 export const SV_CHROMOSOME_FLANK_BP = 50_000;
 
 /**
+ * The family's IGV page opened at `locus`, with the page to go back to. For the pages whose
+ * query string is URLSearchParams-encoded (repeat expansions, Paraphase, mtDNA).
+ */
+export const familyIgvHref = (
+  familyId: string,
+  locus: string,
+  { projectId, backPath }: { projectId?: string | null; backPath: string },
+): string => {
+  const params = new URLSearchParams({ locus });
+  if (projectId) params.set('project_id', projectId);
+  params.set('back_path', backPath);
+  return routePath`/families/${familyId}/igv${raw(`?${params.toString()}`)}`;
+};
+
+/**
  * Primary-locus IGV + Chromosome-view links for a structural variant. Shared by
  * StructuralVariantCards and StructuralVariantTable so the locus/window/query-param
  * format stays in one place. The Table additionally renders a remote-locus (BND

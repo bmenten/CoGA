@@ -47,24 +47,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.clickhouse import execute_clickhouse
 from .annotation_manifest_service import call_annotation_manifest
 from .clickhouse_variant_queries import (
-    _STRUCTURAL_CALL_COLUMNS,
-    _collect_annotations,
-    _decode_json_payload,
-    _string_list,
-    _structural_calls,
     _structural_pli,
+    _structural_record,
+    _structural_record_columns,
     _structural_row_details,
     _structural_variant_where_clauses,
 )
 from .clickhouse_variant_ids import _structural_table_name
 from .clickhouse_variant_records import StructuralVariantRecord
 from .compound_het_phase import FamilyPedigree
-from .data_scope import normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .hash_chain import canonical_hash, canonical_json, jsonb_float
 from .structural_variant_inheritance import structural_inheritance_text
-from .vcf_fields import field_int
 
 # The evidence fields grouped under the name a drift reports when they change, in the
 # order a reviewer reads them.
@@ -182,20 +177,7 @@ async def fetch_structural_variant_records(
     )
     query = f"""
         SELECT
-            any(e.key) AS key,
-            any(e.variantId) AS variant_id,
-            any(e.chrom) AS chrom,
-            any(e.start) AS start,
-            any(e.end) AS "end",
-            any(e.svType) AS sv_type,
-            any(e.source) AS source,
-            any(d.remoteChrom) AS remote_chr,
-            any(d.remoteStart) AS remote_start,
-            any(d.svLen) AS sv_len,
-            any(d.filters) AS filters,
-            any(d.annotationsJson) AS annotations_json,
-            any(e.gene_symbols) AS gene_symbols,
-            {_STRUCTURAL_CALL_COLUMNS}
+            {_structural_record_columns()}
         FROM {_structural_table_name(assembly_name, "entries")} AS e
         LEFT JOIN {details} AS d
           ON d.key = e.key
@@ -211,42 +193,6 @@ async def fetch_structural_variant_records(
             return []  # no SV storage for this assembly yet: the SV is not in the data
         raise
     return [_structural_record(context, row) for row in rows]
-
-
-def _structural_record(context: FamilyMetadataContext, row: Sequence[Any]) -> StructuralVariantRecord:
-    (
-        variant_key,
-        stored_variant_id,
-        chrom,
-        start,
-        end,
-        sv_type,
-        source,
-        remote_chr,
-        remote_start,
-        sv_len,
-        filters_raw,
-        annotations_json,
-        gene_symbols,
-        *call_columns,
-    ) = row
-    return StructuralVariantRecord(
-        variant_key=field_int(variant_key),
-        variant_id=str(stored_variant_id),
-        chr=normalize_chromosome(str(chrom)),
-        start=int(start),
-        end=int(end),
-        sv_type=str(sv_type or ""),
-        source=str(source) if source is not None else None,
-        remote_chr=normalize_chromosome(str(remote_chr)) if remote_chr not in (None, "") else None,
-        remote_start=field_int(remote_start),
-        remote_end=None,
-        sv_len=field_int(sv_len),
-        filters=_string_list(filters_raw),
-        gene_symbols=_string_list(gene_symbols),
-        annotations=_collect_annotations(_decode_json_payload(annotations_json)),
-        calls=_structural_calls(context, call_columns),
-    )
 
 
 async def read_structural_evidence_versions(

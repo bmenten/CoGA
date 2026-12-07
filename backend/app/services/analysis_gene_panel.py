@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import canonical_uuid
 from .access_control import CurrentUser
-from .clinical_audit_service import audit_actor, record_clinical_event
+from .clinical_audit_service import audit_actor, lock_clinical_audit_chain, record_clinical_event
 from .hash_chain import canonical_hash
 from .panel_use_audit import PANEL_SQL, describe_panel, panel_identity
 
@@ -145,9 +145,7 @@ async def set_analysis_gene_panel(
             raise HTTPException(status_code=404, detail=_PANEL_NOT_FOUND)
     # The family's audit-chain lock (record_clinical_event takes it too) before the read, so two
     # changes at once are recorded one after the other, each with the panel it replaced.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"cae:{family_identifier}"}
-    )
+    await lock_clinical_audit_chain(session, family_identifier)
     before = await load_analysis_gene_panel(session, family_uuid=family_uuid, analysis=analysis)
     if (before.panel_id if before else None) == panel_uuid:
         await session.commit()

@@ -35,6 +35,7 @@ import {
   repeatStatusLabel,
 } from '../../lib/repeatStatus';
 import { raw, routePath } from '../../lib/routePath';
+import { SV_IGV_FLANK_BP, familyIgvHref } from './structuralVariantNavigation';
 import type { FindingReview } from './findingReview';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
 
@@ -167,26 +168,21 @@ const buildRepeatChromosomeHref = (
 // window is the repeat plus enough flank to see them anchor — the same reasoning (and
 // flank) as a structural variant. The 1 MB chromosome-view padding is for a different
 // question: where the repeat sits on the chromosome.
-const IGV_PADDING_BP = 1_000;
-
 const getRepeatIgvLocus = (row: ApiRepeatExpansionRow) => {
   const chrom = row.chr.startsWith('chr') ? row.chr : `chr${row.chr}`;
   const end = Math.max(row.start, row.end);
-  return `${chrom}:${Math.max(1, row.start - IGV_PADDING_BP)}-${end + IGV_PADDING_BP}`;
+  return `${chrom}:${Math.max(1, row.start - SV_IGV_FLANK_BP)}-${end + SV_IGV_FLANK_BP}`;
 };
 
 const buildRepeatIgvHref = (
   familyId: string,
   row: ApiRepeatExpansionRow,
   projectId?: string,
-): string => {
-  const params = new URLSearchParams({ locus: getRepeatIgvLocus(row) });
-  if (projectId) {
-    params.set('project_id', projectId);
-  }
-  params.set('back_path', routePath`/families/${familyId}/repeat-expansions`);
-  return routePath`/families/${familyId}/igv${raw(`?${params.toString()}`)}`;
-};
+): string =>
+  familyIgvHref(familyId, getRepeatIgvLocus(row), {
+    projectId,
+    backPath: routePath`/families/${familyId}/repeat-expansions`,
+  });
 
 // How to read the calls: explanation, not this family's result, so it sits behind the info icon
 // beside the list's title. Each call says its own status in words.

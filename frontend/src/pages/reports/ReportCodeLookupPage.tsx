@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import type { ReportCodeLookupOut } from '../../lib/apiSchema.generated';
-import { formatReportTime } from '../families/signedReportRecord';
 import { routePath } from '../../lib/routePath';
+import { formatUtcMinute } from '../../lib/format';
 
 type LookupError = { response?: { status?: number; data?: { detail?: unknown } } };
 
@@ -103,7 +103,7 @@ const ReportCodeLookupPage: React.FC = () => {
           </p>
           <p className="report-signout-status">
             Signed out by <strong>{found.signed_out_by}</strong> on{' '}
-            {formatReportTime(found.signed_out_at)}.
+            {formatUtcMinute(found.signed_out_at)}.
           </p>
           <p className="report-signout-hash">
             <span className="report-footer-label">Content hash</span> {found.content_hash}

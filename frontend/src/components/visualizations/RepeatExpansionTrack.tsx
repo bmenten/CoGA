@@ -70,7 +70,6 @@ const RepeatExpansionTrack: React.FC<Props> = ({
     },
     enabled: regionInView,
     staleTime: Infinity,
-    gcTime: Infinity,
   });
   const data = useSameSpanFallbackData(
     rawData,

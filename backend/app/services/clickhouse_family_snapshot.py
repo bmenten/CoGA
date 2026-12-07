@@ -137,7 +137,8 @@ async def snapshot_family_clickhouse_state(
     Each backup table is created with the source's exact structure + engine
     (``CREATE TABLE … AS …``, so CollapsingMergeTree ``sign`` and ORDER BY are
     preserved) then filled with just this family's rows. On partial failure the
-    already-created backups are dropped before re-raising, so nothing leaks.
+    already-created backups are dropped before re-raising, so nothing leaks. The fill is
+    not retried on a transient error: a second run could store the rows twice.
 
     ``owner`` is the import's key, which names the backup tables: a backup the import
     could not drop (its process stopped) is then found by it. Without one the tables
@@ -159,6 +160,7 @@ async def snapshot_family_clickhouse_state(
                 f"INSERT INTO {backup} SELECT * FROM {source} "
                 "WHERE family_guid = %(family_guid)s",
                 {"family_guid": snapshot.family_uuid},
+                retry=False,
             )
     except Exception:
         await discard_family_clickhouse_snapshot(snapshot)
@@ -214,7 +216,7 @@ async def restore_family_clickhouse_state(snapshot: FamilyClickHouseSnapshot) ->
             "SETTINGS mutations_sync = 1",
             {"family_guid": family_guid},
         )
-        await execute_clickhouse(f"INSERT INTO {source} SELECT * FROM {backup}")
+        await execute_clickhouse(f"INSERT INTO {source} SELECT * FROM {backup}", retry=False)
     # Summaries are not snapshotted (they are derived); rebuild them from the
     # now-restored SNV entries so counts match the restored data exactly.
     await refresh_family_small_variant_summaries(snapshot.assembly_name, family_guid)

@@ -261,7 +261,8 @@ export const reportedStructuralVariantClass = (variant: StructuralVariant): Repo
 
 // --- Structural-variant narrative -----------------------------------------
 
-const formatStructuralLengthText = (length?: number | null): string | null => {
+/** An SV's length without its sign: in bp up to 1 kb, then kb and Mb with one decimal. */
+export const formatStructuralLengthText = (length?: number | null): string | null => {
   if (typeof length !== 'number' || !Number.isFinite(length)) return null;
   const value = Math.abs(length);
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} Mb`;

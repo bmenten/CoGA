@@ -57,7 +57,8 @@ import type {
   Unavailable,
 } from '../../lib/apiSchema.generated';
 import { coverageSourceLabel } from '../../lib/coverageSources';
-import { formatCount, joinWithAnd } from '../../lib/format';
+import { formatCount, formatUtcMinute, joinWithAnd } from '../../lib/format';
+import { isRecord } from '../../lib/isRecord';
 import { formatCorrectedCounts } from '../../lib/repeatStatus';
 import { scoreBesideClass } from './reportNarrative';
 import {
@@ -597,7 +598,6 @@ export const isNiptRecord = (record: SignedReport): boolean => record.nipt.state
 // --- Wording shared by the live and the signed report ----------------------
 
 /** `2026-06-25 10:00 UTC` from an ISO timestamp, as the report writes times. */
-export const formatReportTime = (iso: string): string => `${iso.replace('T', ' ').slice(0, 16)} UTC`;
 
 /**
  * One module and its version, as the report footer lists it. A database cited at
@@ -678,12 +678,12 @@ export const describeGenePanel = (panel: SnapshotAppliedGenePanel): string => {
   if (panel.source === 'panelapp') {
     source = `; PanelApp panel ${panel.external_id ?? '?'}, version ${panel.external_version ?? 'not stated'}${
       panel.confidence_levels?.length ? ` (confidence levels ${panel.confidence_levels.join(', ')})` : ''
-    }${panel.source_updated_at ? `, imported ${formatReportTime(panel.source_updated_at)}` : ''}`;
+    }${panel.source_updated_at ? `, imported ${formatUtcMinute(panel.source_updated_at)}` : ''}`;
   } else if (panel.external_version) {
     source = `; ${panel.source ?? 'source'} release ${panel.external_version}`;
   }
   const first = panel.first_applied_at
-    ? `; first applied ${formatReportTime(panel.first_applied_at)}${panel.first_applied_by ? ` by ${panel.first_applied_by}` : ''}`
+    ? `; first applied ${formatUtcMinute(panel.first_applied_at)}${panel.first_applied_by ? ` by ${panel.first_applied_by}` : ''}`
     : '';
   return `${head}${source}${first}`;
 };
@@ -713,9 +713,6 @@ export const paraphaseStatusWords = (status: string | null): string =>
 
 // A Paraphase region's status rule, allele rule and allele readings are frozen as the
 // catalogue defines them, open JSON in the contract: their words read them by key.
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const stringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
@@ -799,7 +796,7 @@ export const describeGeneReferenceReleases = (reference: SnapshotGeneReference):
 export const describeCnvKnowledgebase = (knowledgebase: SnapshotClinicalCnvRelease | null): string =>
   knowledgebase
     ? `${knowledgebase.source ?? 'source not named'}${
-        knowledgebase.loaded_at ? `, loaded ${formatReportTime(knowledgebase.loaded_at)}` : ''
+        knowledgebase.loaded_at ? `, loaded ${formatUtcMinute(knowledgebase.loaded_at)}` : ''
       } (release ${knowledgebase.release ?? 'not stated'}${
         knowledgebase.release_date ? `, ${knowledgebase.release_date}` : ''
       })`
@@ -809,7 +806,7 @@ export const describeCnvKnowledgebase = (knowledgebase: SnapshotClinicalCnvRelea
 export const describeClinvarRelease = (release: SnapshotClinvarRelease | null): string =>
   release
     ? `${release.source_version ?? release.release}${
-        release.loaded_at ? `, loaded ${formatReportTime(release.loaded_at)}` : ''
+        release.loaded_at ? `, loaded ${formatUtcMinute(release.loaded_at)}` : ''
       }${release.records !== null ? `, ${release.records.toLocaleString()} alleles` : ''}`
     : 'none loaded for this assembly';
 
@@ -862,7 +859,7 @@ export const describeCoverageFiles = (track: SnapshotCoverageTrack): string =>
         file.file ?? 'file not named',
         file.loaded_from ? `from ${FILE_ORIGIN_WORDS[file.loaded_from] ?? file.loaded_from}` : 'origin not recorded',
         file.rows !== null ? `${formatCount(file.rows)} row${file.rows === 1 ? '' : 's'}` : null,
-        file.loaded_at ? `loaded ${formatReportTime(file.loaded_at)}` : null,
+        file.loaded_at ? `loaded ${formatUtcMinute(file.loaded_at)}` : null,
       ]
         .filter((part): part is string => Boolean(part))
         .join(', '),

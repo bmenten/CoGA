@@ -454,34 +454,40 @@ def _rows_to_dicts(rows: Iterable[Any]) -> list[dict[str, Any]]:
     return listed
 
 
+# A raw file with its sample and its family's package folders; each reader adds its WHERE.
+_RAW_FILE_SELECT = """
+SELECT
+    rif.id::text AS id,
+    rif.scope,
+    rif.dataset,
+    rif.file_name,
+    rif.file_type,
+    rif.storage_path,
+    rif.managed,
+    rif.file_size,
+    rif.sha256,
+    rif.source,
+    rif.metadata,
+    rif.created_at,
+    s.sample_id AS sample_identifier,
+    ARRAY(
+        SELECT r.record ->> 'folder_path'
+        FROM families fr
+        CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(fr.metadata -> 'package_imports') = 'object' THEN fr.metadata -> 'package_imports' ELSE '{}'::jsonb END) AS r(analysis, record)
+        WHERE fr.id = f.id AND r.record ->> 'folder_path' IS NOT NULL
+        ORDER BY 1
+    ) AS package_folders
+FROM raw_import_files rif
+JOIN families f ON f.id = rif.family_id
+LEFT JOIN samples s ON s.id = rif.sample_id
+"""
+
+
 async def list_raw_import_files(session: AsyncSession, family_uuid: str) -> list[dict[str, Any]]:
     result = await session.execute(
         text(
-            """
-            SELECT
-                rif.id::text AS id,
-                rif.scope,
-                rif.dataset,
-                rif.file_name,
-                rif.file_type,
-                rif.storage_path,
-                rif.managed,
-                rif.file_size,
-                rif.sha256,
-                rif.source,
-                rif.metadata,
-                rif.created_at,
-                s.sample_id AS sample_identifier,
-                ARRAY(
-                    SELECT r.record ->> 'folder_path'
-                    FROM families fr
-                    CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(fr.metadata -> 'package_imports') = 'object' THEN fr.metadata -> 'package_imports' ELSE '{}'::jsonb END) AS r(analysis, record)
-                    WHERE fr.id = f.id AND r.record ->> 'folder_path' IS NOT NULL
-                    ORDER BY 1
-                ) AS package_folders
-            FROM raw_import_files rif
-            JOIN families f ON f.id = rif.family_id
-            LEFT JOIN samples s ON s.id = rif.sample_id
+            _RAW_FILE_SELECT
+            + """
             WHERE rif.family_id = CAST(:family_uuid AS uuid)
             ORDER BY
                 CASE WHEN rif.scope = 'family' THEN 0 ELSE 1 END,
@@ -502,35 +508,7 @@ async def get_raw_import_file(session: AsyncSession, file_id: str) -> dict[str, 
     if file_uuid is None:
         return None
     result = await session.execute(
-        text(
-            """
-            SELECT
-                rif.id::text AS id,
-                rif.scope,
-                rif.dataset,
-                rif.file_name,
-                rif.file_type,
-                rif.storage_path,
-                rif.managed,
-                rif.file_size,
-                rif.sha256,
-                rif.source,
-                rif.metadata,
-                rif.created_at,
-                s.sample_id AS sample_identifier,
-                ARRAY(
-                    SELECT r.record ->> 'folder_path'
-                    FROM families fr
-                    CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(fr.metadata -> 'package_imports') = 'object' THEN fr.metadata -> 'package_imports' ELSE '{}'::jsonb END) AS r(analysis, record)
-                    WHERE fr.id = f.id AND r.record ->> 'folder_path' IS NOT NULL
-                    ORDER BY 1
-                ) AS package_folders
-            FROM raw_import_files rif
-            JOIN families f ON f.id = rif.family_id
-            LEFT JOIN samples s ON s.id = rif.sample_id
-            WHERE rif.id = CAST(:file_id AS uuid)
-            """
-        ),
+        text(_RAW_FILE_SELECT + "WHERE rif.id = CAST(:file_id AS uuid)"),
         {"file_id": file_uuid},
     )
     row = result.mappings().first()

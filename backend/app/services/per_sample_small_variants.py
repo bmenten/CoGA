@@ -264,7 +264,7 @@ class _PerSampleVcfReader:
                     f"{self.label}, line {self.line_number}: the genotype (GT) "
                     f"{genotype_notation_refusal(genotype)}"
                 )
-            record_filters = [value for value in filt.split(";") if value] if filt not in {"", "."} else []
+            record_filters = record_filter_values(filt)
             self._next = _SiteRecord(
                 reader=self.index,
                 chrom=chrom,
@@ -551,7 +551,7 @@ async def upload_family_per_sample_small_variant_files(
         await merge_vcf_header_provenance(
             session,
             family_uuid=context.family_uuid,
-            assembly_id=getattr(context, "assembly_id", None),
+            assembly_id=context.assembly_id,
             modules=annotation_provenance,
             analysis=analysis,
             modality="snv",

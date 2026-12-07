@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
+import { saveBlob } from '../../lib/saveBlob';
 import type { ReportSignoutCheckOut, ReportSignoutListOut, ReportSignoutSummary } from '../../lib/apiSchema.generated';
 
 /** A failed request in words a reviewer reads: the server's detail, else what failed and why. */
@@ -76,14 +77,7 @@ export const useSignedVersionDownload = (familyId: string) => {
     try {
       const res = await api.get(apiPath`/families/${familyId}/report/sign-outs/${version}`);
       const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${familyId}-signed-report-v${version}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      saveBlob(blob, `${familyId}-signed-report-v${version}.json`);
     } catch (caught) {
       setError({
         version,

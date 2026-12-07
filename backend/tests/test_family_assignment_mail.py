@@ -35,6 +35,7 @@ from backend.app.routers import families as families_router
 from backend.app.services import family_assignment_mail, outgoing_mail
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.family_assignment_mail import FamilyAssignment
+from backend.tests._smtp_fakes import FakeSmtp
 
 ASSIGNMENT = FamilyAssignment(
     family_id="FAM_1/2#B",
@@ -45,39 +46,15 @@ ASSIGNMENT = FamilyAssignment(
 )
 
 
-class _FakeSmtp:
-    sent: list[Any] = []
-    calls: list[tuple[str, Any]] = []
-
-    def __init__(self, host: str, port: int = 0, timeout: float | None = None) -> None:
-        _FakeSmtp.calls.append(("connect", (host, port, timeout)))
-
-    def __enter__(self) -> "_FakeSmtp":
-        return self
-
-    def __exit__(self, *exc: Any) -> None:
-        return None
-
-    def starttls(self, context: Any = None) -> None:
-        _FakeSmtp.calls.append(("starttls", context is not None))
-
-    def login(self, user: str, password: str) -> None:
-        _FakeSmtp.calls.append(("login", user))
-
-    def send_message(self, message: Any) -> None:
-        _FakeSmtp.calls.append(("send", message["To"]))
-        _FakeSmtp.sent.append(message)
-
-
-class _RefusingSmtp(_FakeSmtp):
+class _RefusingSmtp(FakeSmtp):
     def send_message(self, message: Any) -> None:
         # The server's answer quotes the address, as a refused recipient's does.
         raise smtplib.SMTPRecipientsRefused({"ana.lyst@example.org": (550, b"no mailbox for ana.lyst@example.org")})
 
 
-def _configure(monkeypatch: pytest.MonkeyPatch, smtp: type = _FakeSmtp, **env: Any) -> None:
-    _FakeSmtp.sent = []
-    _FakeSmtp.calls = []
+def _configure(monkeypatch: pytest.MonkeyPatch, smtp: type = FakeSmtp, **env: Any) -> None:
+    FakeSmtp.sent = []
+    FakeSmtp.calls = []
     monkeypatch.setattr(outgoing_mail, "settings", Settings(_env_file=None, APP_ENV="test", **env))
     monkeypatch.setattr(outgoing_mail.smtplib, "SMTP", smtp)
 
@@ -100,9 +77,9 @@ def test_the_mail_names_the_family_and_links_its_page(monkeypatch: pytest.Monkey
 
     assert family_assignment_mail.notify_family_assignment(ASSIGNMENT) is True
 
-    (message,) = _FakeSmtp.sent
-    assert [call for call, _ in _FakeSmtp.calls] == ["connect", "starttls", "send"]
-    assert _FakeSmtp.calls[0] == ("connect", ("smtprelay.example.org", 25, 10))
+    (message,) = FakeSmtp.sent
+    assert [call for call, _ in FakeSmtp.calls] == ["connect", "starttls", "send"]
+    assert FakeSmtp.calls[0] == ("connect", ("smtprelay.example.org", 25, 10))
     assert (message["From"], message["To"]) == ("coga@example.org", "ana.lyst@example.org")
     assert message["Subject"] == "CoGA: a family is assigned to you"
     body = message.get_content()
@@ -121,7 +98,7 @@ def test_without_its_own_address_the_mail_says_where_to_find_the_family(monkeypa
         _assignment(family_id="FAM1", assigned_at=datetime(2026, 11, 11, 9, 30))
     )
 
-    (message,) = _FakeSmtp.sent
+    (message,) = FakeSmtp.sent
     assert message["From"] == "emergency@example.org"
     body = message.get_content()
     assert "Open it in CoGA: Families, then FAM1.\n" in body
@@ -136,7 +113,7 @@ def test_a_value_cannot_add_a_line_or_a_header_to_the_mail(monkeypatch: pytest.M
         _assignment(assignee_name="Ana\r\nBcc: someone@example.org", assigned_by="Ada\nAdmin" + "x" * 300)
     )
 
-    (message,) = _FakeSmtp.sent
+    (message,) = FakeSmtp.sent
     assert message["Bcc"] is None
     lines = message.get_content().splitlines()
     assert lines[0] == "Dear Ana  Bcc: someone@example.org,"
@@ -177,7 +154,7 @@ def test_no_mail_goes_out_without_a_mail_server_or_a_plain_address(
     with caplog.at_level(logging.INFO, logger=family_assignment_mail.__name__):
         assert family_assignment_mail.notify_family_assignment(_assignment(assignee_email=address)) is False
 
-    assert _FakeSmtp.calls == []
+    assert FakeSmtp.calls == []
     (record,) = [r for r in caplog.records if r.name == family_assignment_mail.__name__]
     assert (record.getMessage(), record.levelno) == (logged, level)
 

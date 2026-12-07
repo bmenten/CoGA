@@ -38,7 +38,7 @@ import base64
 import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Mapping
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -122,6 +122,41 @@ def _signed_core(
         "algo": algo,
         "heads": heads,
     }
+
+
+def _core_of(anchor: Mapping[Any, Any], heads: list[dict[str, Any]]) -> dict[str, Any]:
+    """The signed core of a stored anchor row, over its heads as a list."""
+    return _signed_core(
+        anchor_seq=anchor["anchor_seq"],
+        created_at=anchor["created_at"],
+        prev_anchor_hash=anchor["prev_anchor_hash"],
+        anchor_root=anchor["anchor_root"],
+        chain_count=anchor["chain_count"],
+        key_id=anchor["key_id"],
+        algo=anchor["algo"],
+        heads=heads,
+    )
+
+
+_SIGNATURE_INVALID_REASON = "Ed25519 signature verification failed"
+
+
+def _signature_failure(
+    key: _SigningKey | None, anchor: Mapping[Any, Any], core: dict[str, Any]
+) -> str | None:
+    """Why an Ed25519-signed anchor's signature does not verify with the CONFIGURED key:
+    ``unknown_key`` when that key is not the anchor's, ``signature_invalid`` when the
+    signature is not the key's over ``core``, None when it verifies."""
+    if key is None or key.key_id != anchor["key_id"]:
+        return "unknown_key"
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(key.public_b64)).verify(
+            base64.b64decode(anchor["signature"] or ""),
+            hash_chain.canonical_json(core).encode("utf-8"),
+        )
+    except (InvalidSignature, ValueError, TypeError):
+        return "signature_invalid"
+    return None
 
 
 def _sort_heads(heads: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -302,16 +337,7 @@ async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerificat
             reason="heads is not a JSON array",
         )
     heads = list(anchor["heads"])
-    core = _signed_core(
-        anchor_seq=anchor["anchor_seq"],
-        created_at=anchor["created_at"],
-        prev_anchor_hash=anchor["prev_anchor_hash"],
-        anchor_root=anchor["anchor_root"],
-        chain_count=anchor["chain_count"],
-        key_id=anchor["key_id"],
-        algo=anchor["algo"],
-        heads=heads,
-    )
+    core = _core_of(anchor, heads)
     # Internal consistency: the stored root + anchor_hash must match the stored heads.
     if hash_chain.canonical_hash(heads) != anchor["anchor_root"]:
         return AnchorVerification(
@@ -326,20 +352,15 @@ async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerificat
 
     # Signature: verify with the CONFIGURED key (not any stored public_key column).
     if anchor["algo"] == "ed25519":
-        key = _load_signing_key()
-        if key is None or key.key_id != anchor["key_id"]:
+        failure = _signature_failure(_load_signing_key(), anchor, core)
+        if failure is not None:
             return AnchorVerification(
-                status="unknown_key", anchor_seq=anchor["anchor_seq"],
-                reason="no configured key matches the anchor's key_id; cannot verify signature",
-            )
-        try:
-            Ed25519PublicKey.from_public_bytes(
-                base64.b64decode(key.public_b64)
-            ).verify(base64.b64decode(anchor["signature"] or ""), hash_chain.canonical_json(core).encode("utf-8"))
-        except (InvalidSignature, ValueError, TypeError):
-            return AnchorVerification(
-                status="signature_invalid", anchor_seq=anchor["anchor_seq"],
-                reason="Ed25519 signature verification failed",
+                status=failure, anchor_seq=anchor["anchor_seq"],
+                reason=(
+                    "no configured key matches the anchor's key_id; cannot verify signature"
+                    if failure == "unknown_key"
+                    else _SIGNATURE_INVALID_REASON
+                ),
             )
 
     # Prefix check: each anchored head must still be the row_hash at that height.
@@ -416,17 +437,7 @@ def _check_anchor_chain(anchors: list[dict[str, Any]]) -> AnchorVerification:
                 status="chain_broken", anchor_seq=seq,
                 reason="anchor_root does not match stored heads",
             )
-        core = _signed_core(
-            anchor_seq=seq,
-            created_at=anchor["created_at"],
-            prev_anchor_hash=anchor["prev_anchor_hash"],
-            anchor_root=anchor["anchor_root"],
-            chain_count=anchor["chain_count"],
-            key_id=anchor["key_id"],
-            algo=anchor["algo"],
-            heads=heads,
-        )
-        if hash_chain.chain_row_hash(prev_hash, core) != anchor["anchor_hash"]:
+        if hash_chain.chain_row_hash(prev_hash, _core_of(anchor, heads)) != anchor["anchor_hash"]:
             return AnchorVerification(
                 status="chain_broken", anchor_seq=seq,
                 reason="anchor_hash does not match anchor content",
@@ -463,30 +474,15 @@ async def verify_anchor_chain(session: AsyncSession) -> AnchorVerification:
         if anchor["algo"] != "ed25519":
             unsigned += 1
             continue
-        if key is None or key.key_id != anchor["key_id"]:
+        failure = _signature_failure(key, anchor, _core_of(anchor, list(anchor["heads"])))
+        if failure is not None:
             return AnchorVerification(
-                status="unknown_key", anchor_seq=anchor["anchor_seq"],
-                reason="no configured key matches an anchor's key_id; cannot verify its signature",
-            )
-        core = _signed_core(
-            anchor_seq=anchor["anchor_seq"],
-            created_at=anchor["created_at"],
-            prev_anchor_hash=anchor["prev_anchor_hash"],
-            anchor_root=anchor["anchor_root"],
-            chain_count=anchor["chain_count"],
-            key_id=anchor["key_id"],
-            algo=anchor["algo"],
-            heads=list(anchor["heads"]),
-        )
-        try:
-            Ed25519PublicKey.from_public_bytes(base64.b64decode(key.public_b64)).verify(
-                base64.b64decode(anchor["signature"] or ""),
-                hash_chain.canonical_json(core).encode("utf-8"),
-            )
-        except (InvalidSignature, ValueError, TypeError):
-            return AnchorVerification(
-                status="signature_invalid", anchor_seq=anchor["anchor_seq"],
-                reason="Ed25519 signature verification failed",
+                status=failure, anchor_seq=anchor["anchor_seq"],
+                reason=(
+                    "no configured key matches an anchor's key_id; cannot verify its signature"
+                    if failure == "unknown_key"
+                    else _SIGNATURE_INVALID_REASON
+                ),
             )
     if unsigned:
         return AnchorVerification(

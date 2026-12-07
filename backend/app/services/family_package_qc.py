@@ -23,7 +23,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .family_metadata_context import SampleMetadataContext
-from .family_package_common import _coerce_finite_float, _jsonb_safe, _metadata_dict
+from .family_package_common import _coerce_finite_float, _jsonb_safe
+from .stored_values import dict_or_empty
 from .vcf_fields import field_int
 
 
@@ -483,7 +484,7 @@ async def _merge_sample_metadata(
         text("SELECT metadata FROM samples WHERE id = CAST(:sample_id AS uuid) FOR UPDATE"),
         {"sample_id": sample_uuid},
     )
-    metadata = _metadata_dict(result.scalar_one_or_none())
+    metadata = dict_or_empty(result.scalar_one_or_none())
     metadata.update(_jsonb_safe(patch))
     await session.execute(
         text(
@@ -515,7 +516,7 @@ async def record_sample_qc_metadata(
         text("SELECT metadata -> 'sequencing_qc' FROM samples WHERE id = CAST(:sample_id AS uuid) FOR UPDATE"),
         {"sample_id": sample_context.sample_uuid},
     )
-    sequencing_qc = _metadata_dict(result.scalar_one_or_none())
+    sequencing_qc = dict_or_empty(result.scalar_one_or_none())
     sequencing_qc[analysis] = metrics
     await _merge_sample_metadata(
         session,
@@ -558,7 +559,7 @@ async def record_sample_alignment_metadata(
         text("SELECT metadata -> 'alignments' FROM samples WHERE id = CAST(:sample_id AS uuid) FOR UPDATE"),
         {"sample_id": sample_context.sample_uuid},
     )
-    alignments = _metadata_dict(result.scalar_one_or_none())
+    alignments = dict_or_empty(result.scalar_one_or_none())
     alignments[analysis] = alignment
     await _merge_sample_metadata(
         session,

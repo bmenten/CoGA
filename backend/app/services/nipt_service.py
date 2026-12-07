@@ -961,6 +961,7 @@ async def _load_target_rows(
     rows = await fetch_interval_track_rows(
         context.assembly_name,
         sample_uuid=sample_uuid,
+        family_uuid=context.family_uuid,
         track_type=TARGET_COVERAGE_TRACK_TYPE,
         chromosomes=[],
         source=nipt_coverage_source(trio),
@@ -1974,8 +1975,6 @@ def _page_of[T](items: list[T], page: int, page_size: int | None) -> list[T]:
 # The locked diagnostic candidates (REQ-NIPT-020)
 # --------------------------------------------------------------------------- #
 
-# The views of the diagnostic candidates, in the report's order.
-DIAGNOSTIC_VIEWS = ("de_novo", "paternal", "maternal", "recessive")
 REPEAT_CONTEXT_FLAG = "repeat_context"
 CLINVAR_PATHOGENIC_FLAG = "clinvar_pathogenic"
 
@@ -2063,7 +2062,7 @@ async def diagnostic_candidates(
     await _attach_recurrence(classified, scope)
     annotations = {item.record.variant_id: diagnostic_annotation(item) for item in classified}
 
-    def flags_of(item: NiptClassifiedVariant, annotation: DiagnosticAnnotation) -> list[str]:
+    def flags_of(annotation: DiagnosticAnnotation) -> list[str]:
         return [CLINVAR_PATHOGENIC_FLAG] if clinvar_override(annotation, criteria) else []
 
     de_novo: list[NiptDiagnosticCandidate] = []
@@ -2078,7 +2077,7 @@ async def diagnostic_candidates(
             continue
         if dominant_failures(annotation, criteria):
             continue
-        flags = flags_of(item, annotation)
+        flags = flags_of(annotation)
         if is_repeat_context_indel(item.record.ref, item.record.alt, repeat_units(site), criteria):
             flags.insert(0, REPEAT_CONTEXT_FLAG)
         if PATERNAL_X_IN_SON_FLAG in item.classification.flags:
@@ -2100,7 +2099,7 @@ async def diagnostic_candidates(
         for item in items:
             annotation = annotations[item.record.variant_id]
             if not dominant_failures(annotation, criteria):
-                kept.append(NiptDiagnosticCandidate(item=item, annotation=annotation, flags=flags_of(item, annotation)))
+                kept.append(NiptDiagnosticCandidate(item=item, annotation=annotation, flags=flags_of(annotation)))
         return kept
 
     retained = [item for item in classified if _technically_retained(item)]
@@ -2123,7 +2122,7 @@ async def diagnostic_candidates(
         NiptDiagnosticCandidate(
             item=item,
             annotation=annotations[item.record.variant_id],
-            flags=flags_of(item, annotations[item.record.variant_id]),
+            flags=flags_of(annotations[item.record.variant_id]),
         )
         for item in carriers
     ]
@@ -2318,20 +2317,11 @@ async def get_family_nipt_record(
     # one count that the de novo triage then reads.
     scope = await _recurrence_scope(session, context, assay_key, qc)
     await _attach_recurrence(classified, scope)
-    candidates = [
-        item
-        for item in classified
-        if item.site is not None and is_de_novo_candidate(item.site, item.classification)
-    ]
-    if candidates:
-        triaged = await _triage_de_novo_candidates(
-            candidates, summary.analysis.fetal_fraction, scope=scope
-        )
-        for item in triaged:
-            # A de novo candidate is one in the fetal window (nipt_triage): a maternal
-            # allele above it, or a call below it, is none, and the page triages neither.
-            if item.de_novo is not None and item.de_novo.window not in _FETAL_WINDOWS:
-                item.de_novo = None
+    for item in await _triage_de_novo_candidates(classified, summary.analysis.fetal_fraction, scope=scope):
+        # A de novo candidate is one in the fetal window (nipt_triage): a maternal
+        # allele above it, or a call below it, is none, and the page triages neither.
+        if item.de_novo is not None and item.de_novo.window not in _FETAL_WINDOWS:
+            item.de_novo = None
     recessive_genes = [gene.risk for gene in _recessive_view(classified, qc)]
     diagnostic, _filters = await _scoped_diagnostic_candidates(
         session,

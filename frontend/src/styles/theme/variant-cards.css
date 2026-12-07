@@ -81,7 +81,7 @@ button.sv-second-hit-badge--del:hover {
 
 /* Read-based phase (direct, from a shared phase set) — stronger than inferred segregation. */
 .sv-second-hit-phase--read {
-  background: var(--color-accent, #2563eb);
+  background: var(--color-accent);
   color: var(--color-white);
 }
 
@@ -94,7 +94,7 @@ button.sv-second-hit-badge--del:hover {
   max-width: calc(100vw - 1rem);
   padding: 0.25rem 0.375rem;
   border-radius: var(--radius-card);
-  background: var(--color-text, #141517);
+  background: var(--color-text);
   color: var(--color-white);
   font-size: var(--fs-xs);
   font-weight: 500;

@@ -1901,7 +1901,7 @@ async def sign_out_report(
         await session.execute(
             text(
                 "SELECT row_hash FROM report_signouts "
-                "WHERE family_identifier IS NOT DISTINCT FROM :fident "
+                "WHERE family_identifier = :fident "
                 "ORDER BY version DESC LIMIT 1"
             ),
             {"fident": context.family_id},
@@ -2130,6 +2130,32 @@ async def sign_out_report(
     }
 
 
+# The columns of a sign-out that both the list and one version's detail serve
+# (_serialize_signout reads them by these names).
+_SIGNOUT_SUMMARY_COLUMNS = """
+    version, signed_out_by, signed_out_at, content_hash, family_identifier,
+    snapshot->>'analysis_type' AS analysis_type,
+    snapshot->'software'->>'version' AS software_version,
+    snapshot->'software'->>'git_sha'  AS git_sha,
+    snapshot->'sample_qc'->>'overall_status' AS qc_status,
+    (snapshot->>'acknowledged_qc')::boolean   AS qc_acknowledged,
+    snapshot->>'qc_acknowledgement_reason'    AS qc_acknowledgement_reason,
+    (snapshot->>'acknowledged_drift')::boolean AS drift_acknowledged,
+    snapshot->>'drift_acknowledgement_reason' AS drift_acknowledgement_reason,
+    snapshot->'import_incomplete'->'failed_datasets'
+        AS import_incomplete_failed_datasets,
+    snapshot->'import_incomplete'->>'job_id' AS import_incomplete_job_id,
+    (snapshot->>'acknowledged_import_incomplete')::boolean
+        AS import_incomplete_acknowledged,
+    snapshot->>'import_incomplete_acknowledgement_reason'
+        AS import_incomplete_acknowledgement_reason,
+    (snapshot->>'acknowledged_unreviewed_findings')::boolean
+        AS unreviewed_findings_acknowledged,
+    snapshot->>'unreviewed_findings_acknowledgement_reason'
+        AS unreviewed_findings_acknowledgement_reason
+"""
+
+
 async def list_report_signouts(
     session: AsyncSession,
     *,
@@ -2143,27 +2169,8 @@ async def list_report_signouts(
     rows = (
         await session.execute(
             text(
-                """
-                SELECT version, signed_out_by, signed_out_at, content_hash, family_identifier,
-                       snapshot->>'analysis_type' AS analysis_type,
-                       snapshot->'software'->>'version' AS software_version,
-                       snapshot->'software'->>'git_sha'  AS git_sha,
-                       snapshot->'sample_qc'->>'overall_status' AS qc_status,
-                       (snapshot->>'acknowledged_qc')::boolean   AS qc_acknowledged,
-                       snapshot->>'qc_acknowledgement_reason'    AS qc_acknowledgement_reason,
-                       (snapshot->>'acknowledged_drift')::boolean AS drift_acknowledged,
-                       snapshot->>'drift_acknowledgement_reason' AS drift_acknowledgement_reason,
-                       snapshot->'import_incomplete'->'failed_datasets'
-                           AS import_incomplete_failed_datasets,
-                       snapshot->'import_incomplete'->>'job_id' AS import_incomplete_job_id,
-                       (snapshot->>'acknowledged_import_incomplete')::boolean
-                           AS import_incomplete_acknowledged,
-                       snapshot->>'import_incomplete_acknowledgement_reason'
-                           AS import_incomplete_acknowledgement_reason,
-                       (snapshot->>'acknowledged_unreviewed_findings')::boolean
-                           AS unreviewed_findings_acknowledged,
-                       snapshot->>'unreviewed_findings_acknowledgement_reason'
-                           AS unreviewed_findings_acknowledgement_reason
+                f"""
+                SELECT {_SIGNOUT_SUMMARY_COLUMNS}
                 FROM report_signouts
                 WHERE family_id = CAST(:family_uuid AS uuid)
                 ORDER BY version DESC
@@ -2202,28 +2209,8 @@ async def get_report_signout(
     row = (
         await session.execute(
             text(
-                """
-                SELECT version, signed_out_by, signed_out_at, content_hash, snapshot,
-                       snapshot->>'analysis_type' AS analysis_type,
-                       family_identifier,
-                       snapshot->'software'->>'version' AS software_version,
-                       snapshot->'software'->>'git_sha'  AS git_sha,
-                       snapshot->'sample_qc'->>'overall_status' AS qc_status,
-                       (snapshot->>'acknowledged_qc')::boolean   AS qc_acknowledged,
-                       snapshot->>'qc_acknowledgement_reason'    AS qc_acknowledgement_reason,
-                       (snapshot->>'acknowledged_drift')::boolean AS drift_acknowledged,
-                       snapshot->>'drift_acknowledgement_reason' AS drift_acknowledgement_reason,
-                       snapshot->'import_incomplete'->'failed_datasets'
-                           AS import_incomplete_failed_datasets,
-                       snapshot->'import_incomplete'->>'job_id' AS import_incomplete_job_id,
-                       (snapshot->>'acknowledged_import_incomplete')::boolean
-                           AS import_incomplete_acknowledged,
-                       snapshot->>'import_incomplete_acknowledgement_reason'
-                           AS import_incomplete_acknowledgement_reason,
-                       (snapshot->>'acknowledged_unreviewed_findings')::boolean
-                           AS unreviewed_findings_acknowledged,
-                       snapshot->>'unreviewed_findings_acknowledgement_reason'
-                           AS unreviewed_findings_acknowledgement_reason
+                f"""
+                SELECT snapshot, {_SIGNOUT_SUMMARY_COLUMNS}
                 FROM report_signouts
                 WHERE family_id = CAST(:family_uuid AS uuid) AND version = :version
                 """
@@ -2497,7 +2484,7 @@ async def verify_report_signout_chain(
                     "SELECT version, version::text AS id, content_hash, signed_out_at, "
                     "signed_out_by, family_identifier, snapshot, row_hash, prev_hash "
                     "FROM report_signouts "
-                    "WHERE family_identifier IS NOT DISTINCT FROM :fident "
+                    "WHERE family_identifier = :fident "
                     "ORDER BY version ASC"
                 ),
                 {"fident": family_identifier},

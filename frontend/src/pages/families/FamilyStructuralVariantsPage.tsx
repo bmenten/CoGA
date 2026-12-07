@@ -18,6 +18,7 @@ import StructuralVariantFilterForm from './StructuralVariantFilterForm';
 import StructuralVariantResults from './StructuralVariantResults';
 import VariantResultsLoading from './VariantResultsLoading';
 import {
+  STRUCTURAL_VARIANT_PAGE_SIZE,
   buildStructuralPresetPayload,
   structuralLocationProblem,
   useStructuralVariantSearchState,
@@ -29,11 +30,10 @@ import {
   type StructuralVariantPage,
   type StructuralVariantReview,
   type StructuralVariantReviewSavePayload,
-  type StructuralVariantTagDefinition,
 } from './structuralVariantSearch';
 import { addableTagDefinitions } from './smallVariantSearch';
 import { pendingNoteAuthorship } from './smallVariantResultUtils';
-import { fetchFamilyReviewTags, quickTagTogglePayload, searchReadsReviews } from './smallVariantReview';
+import { useFamilyReviewTags, quickTagTogglePayload, searchReadsReviews } from './smallVariantReview';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';
 
@@ -196,11 +196,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     },
   });
 
-  const { data: tags = [] } = useQuery<StructuralVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'structural-variant-tags', projectId || null],
-    enabled: Boolean(familyId),
-    queryFn: () => fetchFamilyReviewTags(familyId, projectId),
-  });
+  const { data: tags = [] } = useFamilyReviewTags(familyId, projectId, Boolean(familyId));
 
   // The list and its total are read in the page's project, as the export is: the project
   // picks the assembly, so a family of projects on two assemblies answered the list 400
@@ -244,7 +240,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
   const filteredTotalLabel = `${filteredTotal.toLocaleString()}${data?.total_is_estimated ? '+' : ''}`;
   // A failed total is unknown, not the filtered count.
   const overallTotal = allDataFailed ? null : (allData?.total ?? filteredTotal);
-  const totalPages = Math.max(1, Math.ceil(filteredTotal / 100));
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / STRUCTURAL_VARIANT_PAGE_SIZE));
 
   const savePresetMutation = useMutation({
     mutationFn: async (payload: { name: string; description?: string; scope: 'family' | 'global' }) => {

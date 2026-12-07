@@ -122,7 +122,6 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
     },
     enabled: !!layout && urls.length > 0,
     staleTime: Infinity,
-    gcTime: Infinity,
   });
 
   const segmentMap = haplotypes.segments;

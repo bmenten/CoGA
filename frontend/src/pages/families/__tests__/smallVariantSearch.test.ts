@@ -17,6 +17,7 @@ import {
   hasLocationProblems,
   heldTagOptions,
   inheritanceLeavesVariantsOut,
+  isFreshOpenSearch,
   niptAppliesFilterChip,
   normalizeReviewClassification,
   resolveCarrierScreeningCoupleMembers,
@@ -428,6 +429,14 @@ describe('useSmallVariantSearchState default (fresh open)', () => {
     expect(result.current.filters.panel_id).toBe('');
     rerender({ loaded: true, id: 'mendel-1' });
     await waitFor(() => expect(result.current.filters.panel_id).toBe('mendel-1'));
+  });
+});
+
+describe('isFreshOpenSearch', () => {
+  it('reads the project, the page and the analysis as no search of their own', () => {
+    expect(isFreshOpenSearch('')).toBe(true);
+    expect(isFreshOpenSearch('?project_id=p1&page=2&analysis=long_read_wgs')).toBe(true);
+    expect(isFreshOpenSearch('?analysis=long_read_wgs&impact=HIGH')).toBe(false);
   });
 });
 

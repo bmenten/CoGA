@@ -30,11 +30,7 @@ from ..schemas import (
 )
 from ..services.family_assignment_mail import notify_family_assignment
 from ..services.family_metadata_context import build_family_metadata_context
-from ..services.family_service import (
-    get_family_for_user,
-    list_families_for_user,
-    update_family_roi_for_admin,
-)
+from ..services.family_service import update_family_roi_for_admin
 from ..services.family_member_management_service import (
     delete_family_member_for_admin,
     get_family_member_detail_for_user,
@@ -52,6 +48,7 @@ from ..services.hpo_service import (
     list_family_hpo_annotations,
     update_individual_hpo_annotation,
 )
+from ..services.metadata_service import get_family_record, list_family_records
 from ..services.monarch_ingest import gene_phenotype_breakdown, phenotype_closure
 from ..services.monarch_semsim import (
     DEFAULT_GROUP,
@@ -76,7 +73,7 @@ async def list_families(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> List[FamilyOut]:
-    return await list_families_for_user(session, user)
+    return await list_family_records(session, user)
 
 
 @router.get("/{family_id}", response_model=FamilyOut)
@@ -85,7 +82,7 @@ async def get_family(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> FamilyOut:
-    return await get_family_for_user(session, family_id, user)
+    return await get_family_record(session, family_id, user)
 
 
 @router.put("/{family_id}/metadata", response_model=FamilyOut)

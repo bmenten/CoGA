@@ -33,6 +33,7 @@ from backend.tests._repeat_fakes import (
     allele_statuses,
     family_context,
     import_lookup,
+    named_loci,
     shipped_strchive_loci,
     trgt_insert_params,
 )
@@ -97,7 +98,7 @@ def _insert_status(*, sex: str, sample_field: str) -> str:
         "metadata": {"benign_min": 5, "benign_max": 44, "pathogenic_max": 2000, "premutation_min": 55},
     }
     params = trgt_insert_params(
-        {"fxs_fmr1": locus},
+        named_loci(fxs_fmr1=locus),
         info_field="TRID=FXS_FMR1;END=147912111;MOTIFS=CGG",
         sample_field=sample_field,
         chrom="chrX",

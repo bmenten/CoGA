@@ -5,7 +5,8 @@ import { useQueries } from '@tanstack/react-query';
 import type { ReportSignoutCheckOut, ReportSignoutListOut } from '../../lib/apiSchema.generated';
 import { analysisLabel } from '../../lib/familyAnalyses';
 import { latestSignoutOf, reportSignoutCheckQuery } from './reportSignoutQueries';
-import { describeReportSections, formatReportTime } from './signedReportRecord';
+import { describeReportSections } from './signedReportRecord';
+import { formatUtcMinute } from '../../lib/format';
 
 /** An analysis's name at the start of a line: "Monogenic NIPT". */
 const capitalised = (analysisType: string): string => {
@@ -69,7 +70,7 @@ const AnalysisSignouts: React.FC<{
                 <>
                   <Link to={versionLink(signed.version)}>signed version {signed.version}</Link>
                   {signed.report_code ? ` (report code ${signed.report_code})` : ''}, signed out by{' '}
-                  {signed.signed_out_by} on {formatReportTime(signed.signed_out_at)}.{' '}
+                  {signed.signed_out_by} on {formatUtcMinute(signed.signed_out_at)}.{' '}
                   {checkWords(signed.version, checks[index])}
                 </>
               ) : (

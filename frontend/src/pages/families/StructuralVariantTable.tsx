@@ -28,6 +28,7 @@ import VariantScoreCell from './VariantScoreCell';
 import { SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
 import { raw, routePath } from '../../lib/routePath';
+import { formatStructuralLengthText } from './reportNarrative';
 
 interface StructuralVariantTableProps {
   familyId?: string;
@@ -82,15 +83,12 @@ const phenotypeSummary = (variant: StructuralVariant) =>
 const compactText = (value: string, maxLength = 96) =>
   value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 
-// Up to 1 kb in bp, like the report narrative. In kb with one decimal from 100 bp on, a
-// 150 bp SV read "0.1 kb" here while its report sentence said "150 bp".
+// The length as the report narrative words it, so the list and the report sentence agree; with
+// the sign of a negative length, and a dash where there is none.
 export const formatStructuralLength = (length?: number | null) => {
-  if (typeof length !== 'number' || !Number.isFinite(length)) return '—';
-  const sign = length < 0 ? '-' : '';
-  const value = Math.abs(length);
-  if (value >= 1_000_000) return `${sign}${(value / 1_000_000).toFixed(1)} Mb`;
-  if (value > 1_000) return `${sign}${(value / 1_000).toFixed(1)} kb`;
-  return `${length} bp`;
+  const text = formatStructuralLengthText(length);
+  if (text === null) return '—';
+  return (length ?? 0) < 0 ? `-${text}` : text;
 };
 
 export default function StructuralVariantTable({

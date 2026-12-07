@@ -18,7 +18,7 @@
 .report-header-meta {
   margin: 0;
   font-size: var(--fs-xs);
-  color: var(--color-text-muted, #475569);
+  color: var(--color-text-muted);
 }
 
 .report-header-actions {
@@ -110,7 +110,7 @@
   padding: 0;
   list-style: none;
   font-size: var(--fs-xs);
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 
 .qc-ring-legend li {
@@ -202,7 +202,7 @@
 
 .qc-mendel-sub {
   font-weight: 400;
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
   font-size: 0.82em;
 }
 
@@ -246,7 +246,7 @@
 
 .qc-matrix-diag {
   background: rgba(100, 116, 139, 0.12);
-  color: var(--color-text-muted, #94a3b8);
+  color: var(--color-text-muted);
 }
 
 .qc-matrix-empty {
@@ -286,7 +286,7 @@
 
 .qc-matrix-metric {
   font-size: var(--fs-xs);
-  color: var(--color-text, #1f2937);
+  color: var(--color-text);
 }
 
 .qc-matrix-legend {
@@ -297,7 +297,7 @@
   padding: 0;
   list-style: none;
   font-size: var(--fs-xs);
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 
 .qc-matrix-legend li {
@@ -316,14 +316,14 @@
   margin: 0;
   font-size: var(--fs-sm);
   line-height: 1.6;
-  color: var(--color-text, #1f2937);
+  color: var(--color-text);
 }
 
 .report-disclaimer {
   margin: 0;
   font-size: var(--fs-xs);
   font-style: italic;
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 
 /* Evidence-drift callout: classifications whose backing annotation changed. */
@@ -350,7 +350,7 @@
   color: #78350f;
 }
 .report-drift-meta {
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 
 /* A family on an assembly outside the validated scope (TF-06 H12), or whose
@@ -396,9 +396,9 @@
 .report-signout-hash {
   margin: 0;
   font-size: var(--fs-xs);
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
   word-break: break-all;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
 }
 .report-signout-status {
   margin: 0;
@@ -408,7 +408,7 @@
 .report-signout-code {
   margin: 0;
   font-size: var(--fs-md);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   letter-spacing: 0.04em;
 }
 /* Straight after a sign-out: the version just signed and its code. */
@@ -551,7 +551,7 @@
   margin: 0;
   font-size: var(--fs-xs);
   font-style: italic;
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 
 /* Printed at the top of any report page that is not the verified signed record. */
@@ -594,14 +594,14 @@
   align-items: baseline;
   font-size: var(--fs-xs);
   padding: 0.25rem 0;
-  border-top: 1px solid var(--color-border, #e2e8f0);
+  border-top: 1px solid var(--color-border);
 }
 .report-audit-time {
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 .report-audit-actor {
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
@@ -610,7 +610,7 @@
   display: grid;
   gap: 0.25rem;
   font-size: var(--fs-xs);
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 .report-footer-timestamp {
   margin: 0;
@@ -633,7 +633,7 @@
   justify-content: space-between;
   gap: 0.4375rem;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--color-border, #e2e8f0);
+  border-bottom: 1px solid var(--color-border);
   padding-bottom: 0.375rem;
 }
 
@@ -660,7 +660,7 @@
   margin: 0;
   font-size: var(--fs-xs);
   font-weight: 600;
-  color: var(--color-text-muted, #475569);
+  color: var(--color-text-muted);
 }
 
 .report-criteria-list {
@@ -701,20 +701,20 @@
 .report-criterion-strength {
   font-size: var(--fs-xs);
   font-weight: 600;
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
 .report-evidence-summary {
   font-size: var(--fs-sm);
-  color: var(--color-text-muted, #475569);
+  color: var(--color-text-muted);
 }
 
 .report-variant-locus {
   margin: 0;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  color: var(--color-text-muted, #64748b);
+  color: var(--color-text-muted);
 }
 
 .report-note {

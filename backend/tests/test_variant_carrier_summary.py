@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
+from uuid import UUID
 
 import pytest
 from clickhouse_connect.driver.binding import bind_query
@@ -381,12 +382,23 @@ def test_a_familys_state_is_its_projects_on_the_assembly_its_shown_members_and_t
     }
     projects, members, links, shared = session.statements
     assert "p.assembly_id = CAST(:assembly_id AS uuid)" in projects[0]
-    assert "WHERE fm.active" in members[0]
+    # The families as one array parameter, however many the assembly holds.
+    assert "WHERE fm.active AND fm.family_id = ANY(CAST(:family_uuids AS uuid[]))" in members[0]
+    assert members[1] == {"family_uuids": [UUID(f1), UUID(f2)]}
     # The same-individual links of every family on the assembly.
     assert "fr.relationship_type = :same_individual" in links[0] and links[1]["same_individual"] == "same_individual"
     # Shown twice: in two families linked to the assembly; the IDs as one array parameter.
     assert "s.sample_id = ANY(CAST(:sample_ids AS text[]))" in shared[0]
     assert shared[1]["sample_ids"] == ["MOTHER", "PROBAND"]
+
+
+def test_the_families_asked_for_are_bound_as_one_array_parameter() -> None:
+    f1, f2 = "00000000-0000-0000-0000-0000000000f1", "00000000-0000-0000-0000-0000000000f2"
+    session = _Session([])
+    assert asyncio.run(summary._desired_states(session, "a1", [f1, f2])) == {}
+    ((projects, params),) = session.statements
+    assert "fp.family_id = ANY(CAST(:family_uuids AS uuid[]))" in projects
+    assert params == {"assembly_id": "a1", "family_uuids": [UUID(f1), UUID(f2)]}
 
 
 def test_a_person_sampled_twice_is_one_carrier_in_and_across_families() -> None:
@@ -632,7 +644,7 @@ def writes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     async def detach(assembly_name: str, family_uuid: str) -> None:
         log.append(f"detach {family_uuid}")
 
-    async def execute(query: str, params: Any = None, data: Any = None) -> Any:
+    async def execute(query: str, params: Any = None, data: Any = None, **_kwargs: Any) -> Any:
         log.append(" ".join(query.split()))
         if "SELECT 1 FROM" in query or "GROUP BY source, project_guid" in query:
             return [("x",)] if "SELECT 1 FROM" in query else [("clair3", "p1", 1)]

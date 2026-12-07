@@ -15,7 +15,7 @@ import {
   describeCountUnitWarning,
   repeatStatusLabel,
 } from '../../lib/repeatStatus';
-import { formatReportTime } from './signedReportRecord';
+import { formatUtcMinute } from '../../lib/format';
 
 /** A locus's thresholds as the record froze them: "grey zone from 27, pathogenic from 36". */
 export const describeRepeatThresholds = (locus: SnapshotRepeatLocus): string => {
@@ -58,7 +58,7 @@ export const describeRepeatCall = (call: SnapshotRepeatCall): string => {
 export const describeCountUnits = (units: SnapshotCountUnits): string => {
   const state = describeCountOffset(units.count_offset) ?? 'none';
   if (!units.reason) return `${state} (no QA record)`;
-  const recorded = [units.updated_by, units.updated_at ? formatReportTime(units.updated_at) : null]
+  const recorded = [units.updated_by, units.updated_at ? formatUtcMinute(units.updated_at) : null]
     .filter((part): part is string => Boolean(part))
     .join(', ');
   return `${state} — ${units.reason}${recorded ? ` (${recorded})` : ''}`;

@@ -47,7 +47,7 @@ from .family_variant_filters import (
     structural_variant_length,
 )
 from .genotypes import genotype_has_alt
-from .metadata_service import get_family_record, list_family_records, update_family_roi_record
+from .metadata_service import get_family_record, update_family_roi_record
 from .access_control import CurrentUser
 from .roi_gene_lookup import resolve_roi
 
@@ -58,54 +58,6 @@ def _sample_specific_filters(sample_name: str, filters: list[str] | None) -> lis
         for entry in (filters or [])
         if entry == sample_name or entry.startswith(prefix)
     ]
-
-
-async def _resolve_family_assembly(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    project_id: str | None,
-) -> str:
-    if project_id:
-        result = await session.execute(
-            text(
-                """
-                SELECT a.id::text AS assembly_id
-                FROM family_projects fp
-                JOIN projects p ON p.id = fp.project_id
-                JOIN assemblies a ON a.id = p.assembly_id
-                WHERE fp.family_id = CAST(:family_id AS uuid)
-                  AND fp.project_id = CAST(:project_id AS uuid)
-                """
-            ),
-            {"family_id": family_uuid, "project_id": project_id},
-        )
-        assembly_id = result.scalar_one_or_none()
-        if assembly_id is None:
-            raise HTTPException(status_code=400, detail="Project is not linked to this family")
-        return str(assembly_id)
-
-    result = await session.execute(
-        text(
-            """
-            SELECT DISTINCT a.id::text AS assembly_id
-            FROM family_projects fp
-            JOIN projects p ON p.id = fp.project_id
-            JOIN assemblies a ON a.id = p.assembly_id
-            WHERE fp.family_id = CAST(:family_id AS uuid)
-            """
-        ),
-        {"family_id": family_uuid},
-    )
-    assembly_ids = [str(row[0]) for row in result.all() if row[0]]
-    if not assembly_ids:
-        raise HTTPException(status_code=400, detail="Family does not define an assembly")
-    if len(assembly_ids) > 1:
-        raise HTTPException(
-            status_code=400,
-            detail="Could not resolve a single assembly for this family",
-        )
-    return assembly_ids[0]
 
 
 async def _build_family_roi_payload(
@@ -176,21 +128,6 @@ async def _repeat_expansion_presence_by_sample(
     }
 
 
-async def list_families_for_user(
-    session: AsyncSession,
-    user: CurrentUser,
-) -> list[FamilyOut]:
-    return await list_family_records(session, user)
-
-
-async def get_family_for_user(
-    session: AsyncSession,
-    family_id: str,
-    user: CurrentUser,
-) -> FamilyOut:
-    return await get_family_record(session, family_id, user)
-
-
 async def update_family_roi_for_admin(
     session: AsyncSession,
     family_id: str,
@@ -207,14 +144,12 @@ async def update_family_roi_for_admin(
     if not query:
         await update_family_roi_record(session, family_identifier=family_id, roi=None)
         return await get_family_record(session, family_id, user)
-    assembly_id = await _resolve_family_assembly(
-        session,
-        family_uuid=context.family_uuid,
-        project_id=update.project_id,
-    )
+    # The requested project's assembly, or the family's one assembly, as the context read it.
+    if context.assembly_id is None:
+        raise HTTPException(status_code=400, detail="Family does not define an assembly")
     roi_payload = await _build_family_roi_payload(
         session,
-        assembly_id=assembly_id,
+        assembly_id=context.assembly_id,
         query=query,
     )
     await update_family_roi_record(
@@ -490,7 +425,7 @@ async def get_family_track_availability_for_user(
         or bool(structural_filters.remote_chr)
         or structural_filters.remote_start is not None
         or bool(structural_filters.sample_filters)
-        or bool(getattr(structural_filters, "gene", None))
+        or bool(structural_filters.gene)
         or sv_panel is not None
     )
     sv_present: set[str] | None = None
@@ -588,10 +523,12 @@ async def get_family_structural_variant_lengths_for_user(
         family_identifier=family_id,
         user=user,
     )
+    # The summaries read position, type, source and calls: no annotation is fetched.
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=limit),
         limit=limit,
+        track_mode=True,
     )
     return [
         VariantLengthOut(
@@ -623,6 +560,7 @@ async def get_family_structural_variant_sample_counts_for_user(
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=1),
+        track_mode=True,
     )
     for record in records:
         carriers = {call.sample for call in record.calls if call.sample in by_type and genotype_has_alt(call.gt)}
@@ -658,6 +596,7 @@ async def get_shared_family_structural_variant_counts_for_user(
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=1),
+        track_mode=True,
     )
     for record in records:
         present_names = [

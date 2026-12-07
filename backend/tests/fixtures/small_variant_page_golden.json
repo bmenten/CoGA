@@ -2389,7 +2389,7 @@
      "exclude_variant_ids": [],
      "include_regions": [],
      "include_variant_ids": null,
-     "limit": null,
+     "limit": 10001,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
      },
@@ -3842,7 +3842,7 @@
      "exclude_variant_ids": [],
      "include_regions": [],
      "include_variant_ids": null,
-     "limit": null,
+     "limit": 10001,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
      },

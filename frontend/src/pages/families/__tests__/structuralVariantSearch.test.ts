@@ -231,7 +231,7 @@ describe('buildStructuralVariantQueryParams', () => {
   it('sends the ranking order of a prioritised search only', () => {
     expect(query({ rank_by: 'variant_score' })).toBe('page=1&page_size=100&prioritize=true&rank_by=variant_score');
     expect(query({ rank_by: '' })).toBe('page=1&page_size=100&prioritize=true');
-    expect(query({ prioritize: '', rank_by: 'variant_score' })).toBe('page=1&page_size=100');
+    expect(query({ prioritize: '', rank_by: 'variant_score' })).toBe('page=1&page_size=100&prioritize=false');
   });
 });
 
@@ -250,6 +250,29 @@ it.each([
   );
   await waitFor(() => expect(result.current.filters.prioritize).toBe('true'));
   expect(result.current.filters.rank_by).toBe(rankBy);
+});
+
+// Prioritization is on by default, so the link of a search without it says so and is read back.
+it('keeps phenotype prioritization off after a search applied without it', async () => {
+  let search = '?gene=BRCA1';
+  const navigate = vi.fn((to: { search: string }) => {
+    search = `?${to.search}`;
+  });
+  const { result, rerender } = renderHook(() =>
+    useStructuralVariantSearchState({ family, locationSearch: search, navigate: navigate as never, panelsLoaded: true }),
+  );
+  await waitFor(() => expect(result.current.filters.gene).toBe('BRCA1'));
+  expect(result.current.filters.prioritize).toBe('true');
+
+  act(() => result.current.setDraftFilterValue('prioritize', ''));
+  act(() => result.current.handleSearch({ preventDefault: () => {} } as never));
+  expect(navigate).toHaveBeenCalledTimes(1);
+  rerender();
+
+  await waitFor(() => expect(new URLSearchParams(result.current.requestQueryString).get('gene')).toBe('BRCA1'));
+  expect(result.current.filters.prioritize).toBe('');
+  expect(result.current.draftFilters.prioritize).toBe('');
+  expect(new URLSearchParams(result.current.requestQueryString).get('prioritize')).toBe('false');
 });
 
 // The In CoGA column sorts by the other families that carry the SV.

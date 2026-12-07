@@ -1287,6 +1287,17 @@ export const smallVariantLocationProblems = (
 export const hasLocationProblems = (problems: LocationProblems | null): problems is LocationProblems =>
   Boolean(problems && problems.include.length + problems.exclude.length > 0);
 
+// The variants one page of the small-variant list holds: what the request asks for and what
+// the page count divides by.
+export const SMALL_VARIANT_PAGE_SIZE = 100;
+
+// A URL without a search of its own (the project, the page and the analysis read are not
+// one): the page then opens on its default preset.
+export const isFreshOpenSearch = (search: string): boolean =>
+  Array.from(new URLSearchParams(search).keys()).every(
+    (key) => key === 'project_id' || key === 'page' || key === ANALYSIS_PARAM,
+  );
+
 export const buildSmallVariantQueryParams = (
   currentFilters: SmallFilterState,
   currentSampleFilters: Record<string, SmallVariantSampleFilter>,
@@ -1297,7 +1308,7 @@ export const buildSmallVariantQueryParams = (
 ) => {
   const params = new URLSearchParams({
     page: String(nextPage),
-    page_size: '100',
+    page_size: String(SMALL_VARIANT_PAGE_SIZE),
   });
 
   if (projectId) {
@@ -1716,14 +1727,10 @@ export const useSmallVariantSearchState = ({
     if (!family) return;
 
     const params = new URLSearchParams(locationSearch);
-    const hasExplicitSearch = Array.from(params.keys()).some(
-      (key) => key !== 'project_id' && key !== 'page' && key !== ANALYSIS_PARAM,
-    );
-
     // No deep-linked search: default the page to the Phenotype-priority preset scoped
     // to the Mendeliome panel. Wait for the panels query to settle so the panel is
     // included, and apply only once per family (so a later Clear stays cleared).
-    if (!hasExplicitSearch) {
+    if (isFreshOpenSearch(locationSearch)) {
       if (!panelsLoaded || defaultInitKeyRef.current === familyKey) return;
       defaultInitKeyRef.current = familyKey;
       const presetState =

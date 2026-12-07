@@ -192,7 +192,7 @@ def test_the_mtdna_page_reads_each_variants_value_in_the_release(monkeypatch: py
     from backend.app.services import mitochondrial_analysis as mito
     from backend.app.services.clinvar_coga import ClinvarCogaRead
 
-    async def records(_context: Any) -> list[SmallVariantRecord]:
+    async def records(_context: Any, **_kwargs: Any) -> list[SmallVariantRecord]:
         return [_mt_record("Pathogenic", "")]
 
     async def release(_session: Any, assembly: Any) -> ClinvarCogaRead:

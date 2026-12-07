@@ -35,10 +35,13 @@ class _ClickHouse:
         self.tables = tables or []
         self.failing = failing or set()
         self.statements: list[tuple[str, Any]] = []
+        self.sent_once: list[str] = []
 
-    async def execute(self, query: str, parameters: Any = None) -> Any:
+    async def execute(self, query: str, parameters: Any = None, *, retry: bool = True) -> Any:
         sql = " ".join(query.split())
         self.statements.append((sql, parameters))
+        if not retry:
+            self.sent_once.append(sql)
         if sql.startswith("SELECT name, metadata_modification_time FROM system.tables"):
             return list(self.tables)
         if sql.startswith("DROP TABLE") and any(name in sql for name in self.failing):
@@ -82,6 +85,17 @@ async def test_a_backup_is_named_after_the_import_that_owns_it(clickhouse) -> No
     assert len(created) == 5
     db = settings.clickhouse_database
     assert created[0] == f"CREATE TABLE {db}.`GRCh38/SNAPSHOT/{JOB}/SNV_INDEL/entries` AS {db}.`GRCh38/SNV_INDEL/entries`"
+
+
+@pytest.mark.asyncio
+async def test_a_backups_fill_is_never_sent_a_second_time(clickhouse) -> None:
+    # An INSERT … SELECT whose answer was lost may have taken effect, and a second run would
+    # store the family's rows twice in the backup: the fills alone are sent without a retry.
+    await snapshots.snapshot_family_clickhouse_state("GRCh38", "family-uuid", owner=JOB)
+
+    fills = [sql for sql, _ in clickhouse.statements if sql.startswith("INSERT INTO")]
+    assert len(fills) == 5
+    assert clickhouse.sent_once == fills
 
 
 @pytest.mark.asyncio

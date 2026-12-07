@@ -753,7 +753,7 @@ def sv_length(svtype: str, rng: random.Random, *, large: bool = False) -> int:
     return rng.randint(6_000, 120_000)
 
 
-def bnd_alt(chrom: str, pos: int, remote_chrom: str, remote_pos: int) -> str:
+def bnd_alt(chrom: str, remote_chrom: str, remote_pos: int) -> str:
     if chrom_sort_key(chrom) <= chrom_sort_key(remote_chrom):
         return f"N[{remote_chrom}:{remote_pos}["
     return f"]{remote_chrom}:{remote_pos}]N"
@@ -827,7 +827,7 @@ def build_structural_events(rng: random.Random) -> List[StructuralEvent]:
                 end=start + 1,
                 svtype="BND",
                 ref="N",
-                alt=bnd_alt(chrom, start, remote_chrom, remote_start),
+                alt=bnd_alt(chrom, remote_chrom, remote_start),
                 members=members,
                 qual=71.0,
                 source_label="interchromosomal translocation",
@@ -941,7 +941,7 @@ def manual_structural_tsv_for(sample_id: str, events: Sequence[StructuralEvent])
     for event in sample_events:
         alt = event.alt
         if event.svtype == "BND" and event.remote_chr and event.remote_start:
-            alt = bnd_alt(event.chrom, event.start, event.remote_chr, event.remote_start)
+            alt = bnd_alt(event.chrom, event.remote_chr, event.remote_start)
         lines.append(
             "\t".join(
                 [

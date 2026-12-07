@@ -73,7 +73,7 @@
 
 .admin-raw-file-path {
   max-width: 18rem;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   color: var(--color-text-muted);
   overflow: hidden;
@@ -82,7 +82,7 @@
 }
 
 .admin-raw-file-hash {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   white-space: nowrap;
 }

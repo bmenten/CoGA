@@ -1337,7 +1337,7 @@ python docs/handleiding/build_site.py
 <ul>
 <li><strong>Elk verzoek wordt gelogd,</strong> ook elke loginpoging, met statuscode, tijdstip, bron-IP en user-agent (hoofdstuk 7). Een mislukte login is herkenbaar aan <code>400</code>, <code>403</code> of <code>429</code>.</li>
 <li><strong>Wachtwoorden en tokens komen niet in de logs.</strong> De auditlog maskeert gevoelige velden, ook in het formulier van <code>/auth/token</code>.</li>
-<li><strong>De tabel <code>auth_login_attempts</code></strong> toont per e-mailadres en IP de mislukkingen en blokkeringen: bruikbaar om een aanval te herkennen.</li>
+<li><strong>De tabel <code>auth_login_attempts</code></strong> toont per e-mailadres en IP de mislukkingen en blokkeringen: bruikbaar om een aanval te herkennen. Een rij waarvan het venster en de blokkering verstreken zijn, verdwijnt bij de volgende geregistreerde mislukking.</li>
 <li><strong>De noodaanmelding laat altijd een spoor na</strong> in de log en in de auditregel van elk verzoek (<code>request_meta.emergency_sign_in</code>).</li>
 <li><strong>Een account dat de eerste Microsoft- of CAS-aanmelding maakte, en elke wijziging van rol, activatie of projecttoegang,</strong> staan in de auditregel van het verzoek, elk veld van en naar (<code>request_meta.account_change</code>).</li>
 <li><strong>Korte tokens en uitloggen bij <code>401</code></strong> beperken de gevolgen van een gelekt token.</li>
@@ -6420,7 +6420,7 @@ python docs/handleiding/build_site.py
 <ul>
 <li><strong>Every request is logged,</strong> including every login attempt, with status code, time, source IP and user agent (chapter 7). A failed login can be recognised by <code>400</code>, <code>403</code> or <code>429</code>.</li>
 <li><strong>Passwords and tokens do not go into the logs.</strong> The audit log masks sensitive fields, also in the form of <code>/auth/token</code>.</li>
-<li><strong>The table <code>auth_login_attempts</code></strong> shows the failures and blocks per e-mail address and IP: useful for recognising an attack.</li>
+<li><strong>The table <code>auth_login_attempts</code></strong> shows the failures and blocks per e-mail address and IP: useful for recognising an attack. A row whose window and block have both passed disappears at the next recorded failure.</li>
 <li><strong>The emergency sign-in always leaves a trace</strong> in the log and in the audit entry of every request (<code>request_meta.emergency_sign_in</code>).</li>
 <li><strong>An account created by a first Microsoft or CAS sign-in, and every change of role, activation or project access,</strong> are in the audit entry of the request, each field from and to (<code>request_meta.account_change</code>).</li>
 <li><strong>Short tokens and logging out on <code>401</code></strong> limit the consequences of a leaked token.</li>

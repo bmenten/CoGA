@@ -41,9 +41,9 @@ from ..core.url_path import url_path
 from ..dependencies import get_current_user
 from ..schemas import FamilyQcReportLinkOut
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
-from ..services.family_package_common import _metadata_dict
 from ..services.family_package_source import local_family_package_folder
 from ..services.metadata_service import get_family_record
+from ..services.stored_values import dict_or_empty
 from ..services.access_control import CurrentUser
 
 
@@ -120,7 +120,7 @@ async def _recorded_report(
         {"family_id": family_id, "sample_id": sample_id, "analysis": analysis},
     )
     row = result.one_or_none()
-    sequencing_qc = _metadata_dict(row[0] if row is not None else None)
+    sequencing_qc = dict_or_empty(row[0] if row is not None else None)
     package_folder = row[1] if row is not None and isinstance(row[1], str) else None
     report = sequencing_qc.get("report")
     if not isinstance(report, str) or not report.strip():

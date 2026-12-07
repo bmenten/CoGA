@@ -78,7 +78,7 @@ from .clinical_audit_service import audit_actor, record_clinical_event
 from .family_package_fingerprint import PackageFolderTooLarge, PackageListing, package_listing
 from .family_package_records import PACKAGE_RECORDS_OF_A_FAMILY, package_record_key
 from .family_package_source import local_family_package_folder
-from .import_watcher import GONE_AFTER_ROUNDS, IMPORT_INBOX_CHAIN, WATCHER_ACTOR, _names_in, get_import_delivery
+from .import_watcher import GONE_AFTER_ROUNDS, IMPORT_INBOX_CHAIN, WATCHER_ACTOR, _json_object, _names_in, get_import_delivery
 
 logger = logging.getLogger(__name__)
 
@@ -282,15 +282,6 @@ async def _record(
     )
 
 
-def _json_object(value: Any) -> dict[str, Any] | None:
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except json.JSONDecodeError:
-            return None
-    return value if isinstance(value, dict) else None
-
-
 def _now() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -482,7 +473,15 @@ async def follow_imported_deliveries(
         if row["state"] == "imported" and seen.get(folder) == row["package_fingerprint"]:
             continue
         try:
-            done = await _follow_one(session_factory, dict(row), await asyncio.to_thread(_folder_now, folder))
+            now = await asyncio.to_thread(_folder_now, folder)
+            # As it was imported and nothing counted against it: ``decide`` would keep it as it is.
+            if (
+                row["state"] == "imported"
+                and now.fingerprint == row["package_fingerprint"]
+                and not row["missing_rounds"]
+            ):
+                continue
+            done = await _follow_one(session_factory, dict(row), now)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - one folder's failure never stops the round
@@ -528,10 +527,12 @@ async def _follow_one(
         if locked is None or locked["state"] != row["state"]:
             return None
         change = _json_object(locked["source_change"])
-        refused_id = await _refused_delivery(session, folder, now.fingerprint)
+        # A refusal and what changed are read only for a folder that is not as it was imported.
+        differs = not now.gone and now.fingerprint != row["package_fingerprint"]
+        refused_id = await _refused_delivery(session, folder, now.fingerprint) if differs else None
         difference = (
             listing_difference(_json_object(locked["file_listing"]), now.listing.entries)
-            if now.listing is not None
+            if differs and now.listing is not None
             else None
         )
         step = decide(

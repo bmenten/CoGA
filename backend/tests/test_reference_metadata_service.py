@@ -24,7 +24,7 @@ def _gene_row(
     end: int = 200,
     exons: list[dict[str, int | str]] | None = None,
     extra: dict[str, object] | None = None,
-    gene_info_extra: dict[str, object] | None = None,
+    gene_mane_select: list[str] | None = None,
 ) -> dict[str, object]:
     return {
         "id": transcript_id,
@@ -36,18 +36,18 @@ def _gene_row(
         "exons": exons or [{"start": start, "end": end, "name": "exon1"}],
         "strand": 1,
         "extra": {"transcript_id": transcript_id, **(extra or {})},
-        "gene_info_extra": gene_info_extra or {},
+        "gene_mane_select": gene_mane_select,
     }
 
 
 def test_gene_region_prefers_mane_select_over_canonical_and_other_transcripts() -> None:
     # HGNC names the gene's MANE Select transcripts, an Ensembl and a RefSeq one, which
     # recognises an uploaded RefSeq row too.
-    hgnc = {"hgnc_identifiers": {"mane_select": ["ENST_MANE.4", "NM_MANE.2"]}}
+    hgnc = ["ENST_MANE.4", "NM_MANE.2"]
     rows = [
-        _gene_row("ENST_OTHER", end=500, gene_info_extra=hgnc),
-        _gene_row("ENST_CANON.2", extra={"tags": ["basic", "Ensembl_canonical"]}, gene_info_extra=hgnc),
-        _gene_row("NM_MANE.1", gene_info_extra=hgnc),
+        _gene_row("ENST_OTHER", end=500, gene_mane_select=hgnc),
+        _gene_row("ENST_CANON.2", extra={"tags": ["basic", "Ensembl_canonical"]}, gene_mane_select=hgnc),
+        _gene_row("NM_MANE.1", gene_mane_select=hgnc),
     ]
 
     selected = reference_metadata_service._select_preferred_gene_rows(rows)
@@ -89,14 +89,14 @@ def test_gene_region_reads_mane_select_as_gencode_writes_it_and_no_key_no_import
     # GENCODE's import marks the MANE Select transcript's row (`mane_select`); keys no import
     # writes name nothing.
     rows = [
-        _gene_row("ENST_LONG", end=1000, gene_info_extra={"ensembl_canonical_transcript": "ENST_LONG"}),
+        _gene_row("ENST_LONG", end=1000, extra={"ensembl_canonical_transcript": "ENST_LONG"}),
         _gene_row("ENST_MANE", end=250, extra={"mane_select": True}),
     ]
     assert [row["gene_id"] for row in reference_metadata_service._select_preferred_gene_rows(rows)] == ["ENST_MANE"]
 
     rows = [
         _gene_row("ENST_LONG", end=1000),
-        _gene_row("ENST_NAMED", end=250, gene_info_extra={"ensembl_canonical_transcript": "ENST_NAMED"}),
+        _gene_row("ENST_NAMED", end=250, extra={"ensembl_canonical_transcript": "ENST_NAMED"}),
     ]
     assert [row["gene_id"] for row in reference_metadata_service._select_preferred_gene_rows(rows)] == ["ENST_LONG"]
 

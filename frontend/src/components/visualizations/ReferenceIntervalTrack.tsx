@@ -58,7 +58,6 @@ const ReferenceIntervalTrack: React.FC<ReferenceIntervalTrackProps & { kind: Ref
     },
     enabled: regionEnd > regionStart,
     staleTime: Infinity,
-    gcTime: Infinity,
   });
   const data = useSameSpanFallbackData(
     rawData,

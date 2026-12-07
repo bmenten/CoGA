@@ -160,7 +160,7 @@ const Breadcrumbs: React.FC = () => {
     }
 
     if (isAdminPath) {
-      if (path === '/admin/access' || path === '/admin/reference' || path === '/admin/operations' || path === '/admin/variants' || path === '/admin/monitoring') {
+      if (path === '/admin/access' || path === '/admin/data' || path === '/admin/reference' || path === '/admin/operations' || path === '/admin/variants' || path === '/admin/monitoring') {
         to = '/admin';
       }
     }

@@ -24,7 +24,7 @@ import ChromosomeViewSidebar, {
 } from './ChromosomeViewSidebar';
 import ChromosomeViewWorkspace from './ChromosomeViewWorkspace';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
-import { roiOnAssembly, searchWithResolvedProject, useTrackWidth } from './viewerShared';
+import { clampRegionWindow, roiOnAssembly, searchWithResolvedProject, useTrackWidth } from './viewerShared';
 import { apiPath, raw } from '../../lib/apiPath';
 import { isSmallVariantListPage } from '../families/smallVariantResultUtils';
 import { routePath } from '../../lib/routePath';
@@ -38,32 +38,6 @@ const getRoiViewWindow = (roi: ApiFamilyRegionOfInterest, chromSize?: number): {
   const unclampedEnd = Math.max(roi.end + padding, start + 1);
   const end = chromSize ? Math.min(chromSize, unclampedEnd) : unclampedEnd;
   return { start, end: Math.max(end, start + 1) };
-};
-
-const clampRegionWindow = (start: number, end: number, chromSize: number): { start: number; end: number } => {
-  if (chromSize <= 1) {
-    return { start: 0, end: chromSize };
-  }
-
-  const targetSpan = Math.max(Math.round(end - start), 1);
-  if (targetSpan >= chromSize) {
-    return { start: 0, end: chromSize };
-  }
-
-  let nextStart = Math.round(start);
-  let nextEnd = nextStart + targetSpan;
-
-  if (nextStart < 0) {
-    nextStart = 0;
-    nextEnd = targetSpan;
-  }
-
-  if (nextEnd > chromSize) {
-    nextEnd = chromSize;
-    nextStart = chromSize - targetSpan;
-  }
-
-  return { start: nextStart, end: Math.max(nextEnd, nextStart + 1) };
 };
 
 const TRACK_LABELS: Record<ChromosomeTrackKey, string> = {
@@ -116,17 +90,17 @@ const ChromosomeViewPage: React.FC = () => {
     start: 0,
     end: 0,
   });
-  const [trackAreaRef, trackWidth] = useTrackWidth();
+  const [trackAreaRef, trackWidth, limitWidth] = useTrackWidth();
 
   const win = useMemo(() => getChromosomeWindow(), []);
   const regionSpan = Math.max(region.end - region.start, 1);
   const detailWindow = useMemo(
-    () => getAdaptiveTrackWindow(regionSpan, trackWidth, win),
-    [regionSpan, trackWidth, win],
+    () => getAdaptiveTrackWindow(regionSpan, limitWidth, win),
+    [regionSpan, limitWidth, win],
   );
-  const binLimit = useMemo(() => getTrackBinLimit(trackWidth), [trackWidth]);
-  const apcadPointLimit = useMemo(() => getApcadPointLimit(trackWidth), [trackWidth]);
-  const segmentLimit = useMemo(() => getTrackSegmentLimit(trackWidth), [trackWidth]);
+  const binLimit = useMemo(() => getTrackBinLimit(limitWidth), [limitWidth]);
+  const apcadPointLimit = useMemo(() => getApcadPointLimit(limitWidth), [limitWidth]);
+  const segmentLimit = useMemo(() => getTrackSegmentLimit(limitWidth), [limitWidth]);
 
   const sampleFilterMap = useMemo(() => {
     const params = new URLSearchParams(location.search);
@@ -154,6 +128,12 @@ const ChromosomeViewPage: React.FC = () => {
     params.delete('project_id');
     params.delete('sample');
     params.delete('sample_filter');
+    // The list's own page and ranking are not filters: a track reads its window from the first row.
+    params.delete('page');
+    params.delete('page_size');
+    params.delete('origin');
+    params.delete('prioritize');
+    params.delete('rank_by');
     const filters: Record<string, string> = Object.create(null);
     params.forEach((value, key) => {
       filters[key] = value;

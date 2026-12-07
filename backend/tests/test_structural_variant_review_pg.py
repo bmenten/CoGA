@@ -28,6 +28,7 @@ from backend.app.services import structural_variant_review_pg as svr
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.hash_chain import verify_chain
+from backend.tests._query_results import SingleRow
 
 FAMILY = "00000000-0000-0000-0000-00000000f001"
 # A family that holds no analysis: its reviews are stored, and read, under none.
@@ -338,20 +339,6 @@ def test_no_listed_sv_reads_no_review() -> None:
 # --- the save path ----------------------------------------------------------------------------
 
 
-class _Result:
-    def __init__(self, row=None):
-        self._row = row
-
-    def mappings(self):
-        return self
-
-    def first(self):
-        return self._row
-
-    def all(self):
-        return [self._row] if self._row is not None else []
-
-
 class _ReviewTable:
     """An in-memory structural_variant_reviews table behind the queries the service runs,
     with the clinical_audit_events rows the save appends (and their chain head)."""
@@ -366,9 +353,9 @@ class _ReviewTable:
         params = params or {}
         self.statements.append(sql.split(" ")[0] + (" LOCK" if "pg_advisory_xact_lock" in sql else ""))
         if sql.startswith("SELECT id::text AS id"):
-            return _Result(self.rows.get(params["variant_id"]))
+            return SingleRow(self.rows.get(params["variant_id"]))
         if sql.startswith("SELECT created_at, row_hash FROM clinical_audit_events"):
-            return _Result(self.audit[-1] if self.audit else None)
+            return SingleRow(self.audit[-1] if self.audit else None)
         if sql.startswith("INSERT INTO clinical_audit_events"):
             self.audit.append(dict(params))
         elif sql.startswith("INSERT INTO structural_variant_reviews"):
@@ -378,7 +365,7 @@ class _ReviewTable:
             self.rows[existing["variant_id"]] = self._row(params, review_id=existing["id"])
         elif sql.startswith("DELETE FROM structural_variant_reviews"):
             self.rows = {k: r for k, r in self.rows.items() if r["id"] != params["review_id"]}
-        return _Result()
+        return SingleRow()
 
     @staticmethod
     def _row(params: dict, *, review_id: str) -> dict:

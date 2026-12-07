@@ -949,19 +949,7 @@ async def family_observed_phenotype_closure(
     if not present:
         return set()
 
-    closure_result = await session.execute(
-        text(
-            """
-            SELECT DISTINCT ancestor_id
-            FROM hpo_closure
-            WHERE hpo_id = ANY(:present)
-            """
-        ),
-        {"present": list(present)},
-    )
-    observed = {row["ancestor_id"] for row in closure_result.mappings().all()}
-    observed.update(present)  # ensure exact terms count even without self-closure rows
-    return observed
+    return await phenotype_closure(session, present)
 
 
 async def phenotype_closure(

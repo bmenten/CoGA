@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from ..ancestry_schemas import AncestryReferenceOut, AncestryReferencePoint
+from .data_scope import AUTOSOMES
 
 CALCULATION_VERSION = "coga-ancestry-pca-v2"
 MIN_MARKERS = 1000
@@ -133,7 +134,7 @@ def load_reference(path: Path = DEFAULT_REFERENCE) -> AncestryReference:
         for locus in loci:
             chrom, position, ref, alt = str(locus).split(":")
             key = (chrom, int(position))
-            if (chrom not in {str(i) for i in range(1, 23)} or key[1] < 1 or key in seen
+            if (chrom not in AUTOSOMES or key[1] < 1 or key in seen
                     or ref not in "ACGT" or alt not in "ACGT" or len(ref) != 1 or len(alt) != 1 or ref == alt):
                 raise ValueError("reference locus")
             seen.add(key)

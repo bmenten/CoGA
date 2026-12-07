@@ -602,6 +602,7 @@ async def _fetch_bed_records_for_chrom(
         session,
         assembly_name=sample_context.assembly_name,
         sample_uuid=sample_context.sample_uuid,
+        family_uuid=sample_context.family_uuid,
         track_type=bed_type,
         chrom=chrom_clean,
         origins=["paternal", "maternal"] if bed_type in {"apcad", "apcad_pcf"} else None,

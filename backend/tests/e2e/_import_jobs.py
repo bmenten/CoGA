@@ -239,8 +239,3 @@ async def row_counts() -> dict[str, int]:
             )
         ).mappings().one()
     return dict(row)
-
-
-def issue_codes(response: dict[str, Any]) -> list[str]:
-    """The codes of the errors a captured Discover or Validate answer reports."""
-    return [issue["code"] for issue in response["json"]["errors"]]

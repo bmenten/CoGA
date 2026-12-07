@@ -27,7 +27,6 @@ from backend.app.services.family_package_records import (
     SOURCE_KINDS,
     PackageRecordShapeError,
     analysis_data_words,
-    family_package_folders,
     family_package_records,
     merged_sources,
     package_folder_of,
@@ -76,12 +75,11 @@ def test_a_record_lists_the_sources_its_import_writes_per_kind() -> None:
     assert package_sources(["snv"], None) == {kind: [] for kind in SOURCE_KINDS}
 
 
-def test_a_family_reads_each_of_its_records_and_their_folders() -> None:
+def test_a_family_reads_each_of_its_records() -> None:
     metadata = {"package_imports": _RECORDS}
     assert sorted(family_package_records(metadata)) == ["conventional_nipt", "monogenic_nipt"]
-    assert family_package_folders(metadata) == ["/imports/CNIPT/F1", "/imports/MNIPT/F1"]
     for none in (None, {}, {"package_imports": "x"}):
-        assert family_package_records(none) == {} and family_package_folders(none) == []
+        assert family_package_records(none) == {}
 
 
 def test_a_samples_file_is_read_in_the_folder_of_the_analysis_that_recorded_it() -> None:
@@ -356,7 +354,7 @@ class _PedigreeFamily:
         monkeypatch.setattr(structure, "get_accessible_family_mapping", family)
         monkeypatch.setattr(structure, "_fetch_current_structure_version", version)
         monkeypatch.setattr(structure, "_fetch_family_member_rows", members)
-        monkeypatch.setattr(structure, "_fetch_current_relationship_rows", links)
+        monkeypatch.setattr(structure, "fetch_family_relationship_rows", links)
         monkeypatch.setattr(structure, "update_family_structure_for_admin", update)
 
     def take(self, *, replace: bool, members: list[dict[str, Any]], relationships: list[dict[str, Any]]) -> Any:

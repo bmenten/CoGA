@@ -1154,11 +1154,6 @@ def cnipt_section(**overrides: Any) -> dict[str, Any]:
     return {**copy.deepcopy(SNAPSHOT_BODY["cnipt"]), **overrides}
 
 
-def pgt_section(**overrides: Any) -> dict[str, Any]:
-    """A PGT family's ``pgt_analysis`` section (``PgtAnalysisOut``)."""
-    return {**copy.deepcopy(_PGT), **overrides}
-
-
 def import_incomplete(failed: list[str], **overrides: Any) -> dict[str, Any]:
     """An ``import_incomplete`` flag as a sign-out freezes it (``frozen_import_flag``)."""
     return {

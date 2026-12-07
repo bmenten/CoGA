@@ -40,7 +40,6 @@ export const usePhasedMarkers = ({
     },
     enabled,
     staleTime: Infinity,
-    gcTime: Infinity,
   });
   const held = useSameSpanFallbackData(
     data,

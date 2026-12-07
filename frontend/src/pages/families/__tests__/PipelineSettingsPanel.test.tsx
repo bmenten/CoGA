@@ -1,5 +1,6 @@
 import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { describe, expect, it, vi } from 'vitest';
 import PipelineSettingsPanel, { PipelineRunsPanels, pipelineRunsFromMetadata } from '../PipelineSettingsPanel';
 
@@ -10,7 +11,7 @@ vi.mock('../../../lib/api', () => ({
 /** The panel fetches the annotation manifest for tool versions, so it needs a client. */
 const render = (ui: React.ReactElement) =>
   rtlRender(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createTestQueryClient()}>
       {ui}
     </QueryClientProvider>,
   );

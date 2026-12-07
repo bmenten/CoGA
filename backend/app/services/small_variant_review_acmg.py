@@ -168,13 +168,6 @@ def _normalize_acmg_payload(
     return blob, point_total, class_key
 
 
-def _acmg_json_or_none(value: Any) -> str | None:
-    """Serialize the ACMG blob for a JSONB column, or None for SQL NULL."""
-    if not value:
-        return None
-    return _json_payload(value)
-
-
 def _json_or_none(value: Any) -> str | None:
     """Serialize a JSONB column value, or None for SQL NULL."""
     return None if value is None else _json_payload(value)
