@@ -313,7 +313,7 @@ def _check_snv_columns_one_sample_each(
             columns, ped_sample_ids, declared=extra.get("vcf_sample") or extra.get("sample_name")
         )
     except VcfSampleColumnError as refused:
-        errors.append(_issue("dataset_vcf_sample_shared", f"The SNV family VCF: {refused}", dataset="snv"))
+        errors.append(_issue("dataset_vcf_sample_shared", f"The SNV family VCF: {error_text(refused)}", dataset="snv"))
 
 
 def _check_snv_callset_named(

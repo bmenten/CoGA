@@ -560,7 +560,7 @@ async def _import_snv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
             declared=extra.get("vcf_sample") or extra.get("sample_name"),
         )
     except VcfSampleColumnError as refused:
-        raise ImportRefused(f"The SNV family VCF: {refused}") from refused
+        raise ImportRefused(f"The SNV family VCF: {error_text(refused)}") from refused
     if unresolved_samples:
         raise ImportRefused(
             f"SNV VCF sample column(s) {unresolved_samples} match no sample in the family"
