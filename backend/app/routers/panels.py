@@ -9,7 +9,10 @@ from ..dependencies import (
     get_current_user,
 )
 from ..schemas import (
+    GenePanelsByGeneOut,
+    GenePanelsByGeneRequest,
     GenePanelOut,
+    GenePanelSummaryOut,
     GenePanelCreate,
     GenePanelCreateResponse,
     GenePanelUpdate,
@@ -23,7 +26,7 @@ from ..schemas import (
     PanelAppPanelCountsOut,
     PanelAppPanelSearchResponse,
 )
-from ..services.access_control import CurrentUser
+from ..services.access_control import CurrentUser, changes_only_own_data
 from ..services.panel_metadata_service import (
     check_gene_symbols,
     create_panel_data,
@@ -33,6 +36,7 @@ from ..services.panel_metadata_service import (
     import_panelapp_panel_data,
     list_panel_versions,
     list_panels_data,
+    panels_by_gene,
     regenerate_mendeliome,
     update_panel_data,
 )
@@ -45,12 +49,25 @@ from ..services.panelapp_service import (
 router = APIRouter(prefix="/panels", tags=["panels"])
 
 
-@router.get("", response_model=List[GenePanelOut])
+@router.get("", response_model=List[GenePanelSummaryOut])
 async def list_panels(
     session: AsyncSession = Depends(get_postgres_session),
     current_user: CurrentUser = Depends(get_current_user),
-) -> List[GenePanelOut]:
+) -> List[GenePanelSummaryOut]:
+    """Every panel with its counts, not its genes and regions: ``GET /panels/{panel_id}``."""
     return await list_panels_data(session)
+
+
+@router.post("/by-gene", response_model=GenePanelsByGeneOut)
+@changes_only_own_data
+async def panels_of_genes(
+    payload: GenePanelsByGeneRequest,
+    session: AsyncSession = Depends(get_postgres_session),
+    current_user: CurrentUser = Depends(get_current_user),
+) -> GenePanelsByGeneOut:
+    """The panels each of the genes is in. It only reads, so a reader may call it, but it is a
+    POST (the genes can be many)."""
+    return await panels_by_gene(session, payload.genes)
 
 
 @router.get("/panelapp/search", response_model=PanelAppPanelSearchResponse)

@@ -104,7 +104,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| `GET /panels` returns every panel with all genes and regions; seven pages fetch it for a picker | `panel_metadata_service.py` | A summary list; genes and regions on `GET /panels/{id}`; one `usePanels` hook |
 | Sample QC re-reads about 110,000 genotype sites per request | `sample_integrity_service.py` | Measure; then keep the report per data version, structure version and thresholds |
 | Gene lookup by symbol or ID scans `genes`; the predicate exists twice | `gene_metadata_service.py`, ROI resolution | One shared fragment and an index that serves it |
 | The gene reference refresh asks NCBI one gene at a time | `gene_info_external.py` | Batch `esummary` |

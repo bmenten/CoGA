@@ -4,6 +4,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { usePanels } from '../../lib/panels';
 import { getErrorMessage } from '../../lib/errorMessage';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
 import FilterCollapseToggle from './FilterCollapseToggle';
@@ -22,7 +23,6 @@ import {
   structuralLocationProblem,
   useStructuralVariantSearchState,
   withProjectId,
-  type StructuralGenePanel,
   type StructuralVariant,
   type StructuralVariantFamily,
   type StructuralVariantFilterPreset,
@@ -85,13 +85,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     isError: panelsFailed,
     error: panelsError,
     refetch: refetchPanels,
-  } = useQuery<StructuralGenePanel[]>({
-    queryKey: ['panels'],
-    queryFn: async () => {
-      const res = await api.get('/panels');
-      return res.data as StructuralGenePanel[];
-    },
-  });
+  } = usePanels();
   // The generated Mendeliome panel scopes the standard default SV search.
   const mendeliomePanelId = useMemo(
     () => panels.find((panel) => panel.source === 'mendeliome')?.id,

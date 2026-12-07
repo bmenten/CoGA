@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
+import { usePanel } from '../../lib/panels';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
 import PageState from '../../components/PageState';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
@@ -389,14 +390,7 @@ const FamilyNiptReportPage: React.FC = () => {
     isLoading: panelLoading,
     isError: panelFailed,
     refetch: refetchPanel,
-  } = useQuery<GenePanel>({
-    queryKey: ['panel', panelId],
-    enabled: Boolean(scopeReady && panelId),
-    queryFn: async () => {
-      const res = await api.get(apiPath`/panels/${panelId}`);
-      return res.data as GenePanel;
-    },
-  });
+  } = usePanel(panelId, Boolean(scopeReady));
 
   // The NIPT analysis is signed out from this report into the family's signed record. This
   // page is live, never that record: it says so on screen and at the top of every printout,

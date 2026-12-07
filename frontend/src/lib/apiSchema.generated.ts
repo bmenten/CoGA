@@ -1854,10 +1854,7 @@ export interface GenePanelOut {
   id: string;
   name: string;
   version: number;
-  genes: string[];
-  gene_symbols: Record<string, string>;
   gene_count: number;
-  regions: GeneLocation[];
   created_by: string;
   created_by_email: string | null;
   created_at: string;
@@ -1869,6 +1866,36 @@ export interface GenePanelOut {
   external_url: string | null;
   source_updated_at: string | null;
   source_metadata: Record<string, unknown>;
+  genes: string[];
+  gene_symbols: Record<string, string>;
+  regions: GeneLocation[];
+}
+
+/** The bases a panel's regions cover in one assembly (regions are stored per assembly). */
+export interface GenePanelRegionSpan {
+  assembly: string;
+  bases: number;
+}
+
+/** A panel as a list shows it: counts and spans, no genes or regions (``GET /panels/{id}``). */
+export interface GenePanelSummaryOut {
+  id: string;
+  name: string;
+  version: number;
+  gene_count: number;
+  created_by: string;
+  created_by_email: string | null;
+  created_at: string;
+  description: string | null;
+  source: string;
+  external_id: string | null;
+  external_selection: string | null;
+  external_version: string | null;
+  external_url: string | null;
+  source_updated_at: string | null;
+  source_metadata: Record<string, unknown>;
+  region_count: number;
+  region_spans: GenePanelRegionSpan[];
 }
 
 /** Edit a manually-curated panel's genes (the full desired set) → a new version. */
@@ -1907,6 +1934,14 @@ export interface GenePanelVersionSummary {
   gene_count: number;
   created_by_email: string | null;
   created_at: string;
+}
+
+export interface GenePanelsByGeneOut {
+  panels_by_gene: Record<string, string[]>;
+}
+
+export interface GenePanelsByGeneRequest {
+  genes?: string[];
 }
 
 export interface GenePenetranceGeneOut {

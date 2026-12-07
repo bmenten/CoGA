@@ -10,6 +10,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { usePanels } from '../../lib/panels';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import type {
@@ -38,7 +39,6 @@ import {
   niptAppliesFilterChip,
   REPORT_TAG_KEY,
   useSmallVariantSearchState,
-  type GenePanel,
   type NiptSmallVariantPage,
   type SmallFilterState,
   type SmallVariant,
@@ -233,14 +233,7 @@ const FamilyNiptPage: React.FC = () => {
     isError: panelsFailed,
     error: panelsError,
     refetch: refetchPanels,
-  } = useQuery<GenePanel[]>({
-    queryKey: ['panels'],
-    enabled: Boolean(familyId && isMonogenicNipt),
-    queryFn: async () => {
-      const res = await api.get('/panels');
-      return res.data as GenePanel[];
-    },
-  });
+  } = usePanels(Boolean(familyId && isMonogenicNipt));
   // The generated Mendeliome panel scopes the default NIPT search, as it does the small-variant one.
   const mendeliomePanelId = useMemo(
     () => panels.find((panel) => panel.source === 'mendeliome')?.id,

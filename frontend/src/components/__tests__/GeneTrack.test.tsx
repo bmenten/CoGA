@@ -10,7 +10,8 @@ const { useQueryMock, refetchMock } = vi.hoisted(() => ({
   refetchMock: vi.fn(),
 }));
 
-vi.mock('@tanstack/react-query', () => ({
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQuery: useQueryMock,
   keepPreviousData: (previous: unknown) => previous,
 }));
@@ -40,16 +41,17 @@ const gene = (overrides: Partial<TestGene>): TestGene => ({
 
 const answer = ({
   genes,
-  panels = [],
+  panelsByGene = {},
   isError = false,
 }: {
   genes: TestGene[] | undefined;
-  panels?: { name: string; genes: string[]; gene_symbols?: Record<string, string> }[];
+  // The panels each gene is in, as the membership read answers.
+  panelsByGene?: Record<string, string[]>;
   isError?: boolean;
 }) => {
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'gene-panels'
-      ? { data: panels }
+    queryKey[0] === 'panels'
+      ? { data: panelsByGene }
       : { data: isError ? undefined : genes, isError, refetch: refetchMock },
   );
 };
@@ -267,10 +269,7 @@ test('keeps a gene narrower than 6 px visible as a 6 px block', async () => {
 test('names the gene and its panels on hover, with the symbol escaped', async () => {
   answer({
     genes: [gene({ hgnc_symbol: 'BRCA2<img src=x onerror=alert(1)>', start: 100, end: 400 })],
-    panels: [
-      { name: 'Hereditary cancer', genes: ['BRCA2<img src=x onerror=alert(1)>'] },
-      { name: 'Unrelated', genes: ['TP53'] },
-    ],
+    panelsByGene: { 'BRCA2<img src=x onerror=alert(1)>': ['Hereditary cancer'], TP53: ['Unrelated'] },
   });
   const { container } = renderTrack();
   await waitFor(() => expect(geneGroups(container)).toHaveLength(1));
@@ -285,15 +284,20 @@ test('names the gene and its panels on hover, with the symbol escaped', async ()
   expect(tooltip?.style.display).toBe('none');
 });
 
-test('names a panel that holds the gene by its Ensembl gene ID', async () => {
+test('asks for the panels of the displayed genes only, each symbol once', async () => {
   answer({
-    genes: [gene({ hgnc_symbol: 'BRCA2', start: 100, end: 400 })],
-    panels: [{ name: 'Cancer by ID', genes: ['ENSG00000139618'], gene_symbols: { ENSG00000139618: 'BRCA2' } }],
+    genes: [
+      gene({ hgnc_symbol: 'TP53', start: 100, end: 400 }),
+      gene({ gene_id: 'ENST1', hgnc_symbol: 'BRCA2', start: 500, end: 700 }),
+      gene({ gene_id: 'ENST2', hgnc_symbol: 'TP53', start: 800, end: 900 }),
+    ],
   });
   const { container } = renderTrack();
-  await waitFor(() => expect(geneGroups(container)).toHaveLength(1));
-  fireEvent.mouseMove(geneGroups(container)[0].group, { clientX: 50, clientY: 20 });
-  expect(document.body.querySelector<HTMLElement>('.viz-tooltip')?.textContent).toContain('Panels: Cancer by ID');
+  await waitFor(() => expect(geneGroups(container)).toHaveLength(3));
+  const membershipKeys = useQueryMock.mock.calls
+    .map(([options]: [{ queryKey: unknown[] }]) => options.queryKey)
+    .filter((key) => key[0] === 'panels');
+  expect(membershipKeys.at(-1)).toEqual(['panels', 'by-gene', ['BRCA2', 'TP53']]);
 });
 
 test('says so when the region has no genes', () => {

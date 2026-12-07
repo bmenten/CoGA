@@ -18,9 +18,9 @@ vi.mock('../../../lib/api', () => ({
 const PANEL_A = {
   id: '1',
   name: 'PanelA',
-  genes: ['BRCA1'],
   gene_count: 1,
-  regions: [{ chr: 'chr1', start: 0, end: 10000 }],
+  region_count: 1,
+  region_spans: [{ assembly: 'GRCh38', bases: 10000 }],
   created_by: 'admin-id',
   created_by_email: 'admin@example.com',
   created_at: '2026-04-28T08:00:00Z',
@@ -31,13 +31,13 @@ const PANEL_A = {
 /** A case of the panel-size test: its name, the panel's regions, and the size listed. */
 type PanelSizeCase = [string, Array<{ end: number; assembly: string }>, string];
 
-/** A local panel of BRCA1 whose regions are `regions`, as /panels serves it. */
+/** A local panel of one gene whose regions are `regions`, as /panels serves it: their spans. */
 const panelWithRegions = (id: string, name: string, regions: Array<{ end: number; assembly: string }>) => ({
   id: id,
   name,
-  genes: ['BRCA1'],
   gene_count: 1,
-  regions: regions.map(({ end, assembly }) => ({ gene: 'BRCA1', chr: '17', start: 0, end, assembly })),
+  region_count: regions.length,
+  region_spans: regions.map(({ end, assembly }) => ({ assembly, bases: end })),
   created_by: 'admin-id',
   created_at: '2026-04-28T08:00:00Z',
   source: 'local',
