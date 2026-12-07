@@ -72,7 +72,6 @@ server does not notice that the client is gone.
 
 | Item | Where | Approach |
 |---|---|---|
-| A family in two projects recounts its summary live on every request | `_fetch_small_variant_summary` | Read the kept summary rows of all visible projects and combine them. Decision: confirm the per-project copies are always identical |
 | The list groups every matching row's 23-column tuple before taking one page | `_fetch_small_variant_rows` | A two-stage read when a limit is given: keys first, wide columns for the page |
 | Variant summary: one full scan per trio, all at once (OPS-9) | `family_variant_statistics.py` | Count every trio in one pass; keep the result per data version |
 | The position bound on the filter-transcript lookup, the `xpos` bounds of the X-linked mode and the intervals filter, and the narrowed call arrays of a sample filter are row-identical in the parity tests; their gain is unmeasured | `clickhouse_variant_queries.py`, `clickhouse_family_variants.py` | `EXPLAIN indexes = 1` and timings on a loaded instance (OPS-9) |

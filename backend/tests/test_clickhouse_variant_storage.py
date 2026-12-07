@@ -851,20 +851,22 @@ def _synchronous_delete(query: str) -> bool:
 async def test_delete_family_small_variants_scopes_entries_to_source(clickhouse: _ClickHouse) -> None:
     await cvs.delete_family_small_variants("GRCh38", "family-1", source="glimpse2")
 
-    # Source-scoped: exactly one DELETE, against entries only, filtered by source, so
-    # re-importing glimpse2 cannot touch the clair3 rows. The summary tables are left
-    # for the caller's refresh to rebuild from the surviving entries. The delete is
-    # followed by the data-version stamp, the family's one.
+    # Source-scoped: one DELETE of entries, filtered by source, so re-importing glimpse2
+    # cannot touch the clair3 rows. The summaries are then rebuilt from the surviving
+    # entries (a cleanup after a failed import leaves no count of the rows it removed), and
+    # the refresh ends with the data-version stamp, the family's one.
     *executed, bump = clickhouse.sent
     assert bump.query.startswith("INSERT INTO") and "SNV_INDEL/family_data_version" in bump.query
     assert bump.data[0][0] == "family-1"
-    assert len(executed) == 1
     query, params, _data = executed[0]
     assert _synchronous_delete(query)
     assert "entries" in query
     assert "AND source = %(source)s" in query
     assert "family_variant_summary" not in query
     assert params == {"family_guid": "family-1", "source": "glimpse2"}
+    refreshed = [sent.query for sent in executed[1:]]
+    assert any("INSERT INTO" in sql and "family_variant_summary" in sql for sql in refreshed)
+    assert any("INSERT INTO" in sql and "family_sample_variant_summary" in sql for sql in refreshed)
     _only_grch38(clickhouse)
 
 

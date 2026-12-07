@@ -1648,111 +1648,121 @@ async def _fetch_structural_variant_summary(
     return total, summary
 
 
+async def _kept_small_variant_summary_rows(
+    context: FamilyMetadataContext, assembly_name: str, table: str, columns: str, tail: str
+) -> list[tuple[Any, ...]]:
+    """``columns`` of the family's kept summary ``table`` over the projects it is read in; none
+    for a family read in no project."""
+    if not context.project_ids:
+        return []
+    return await _execute_clickhouse(
+        f"""
+        SELECT {columns}
+        FROM {_small_table_name(assembly_name, table)}
+        WHERE family_guid = %(family_guid)s
+          AND project_guid IN %(project_ids)s
+        {tail}
+        """,
+        {"family_guid": context.family_uuid, "project_ids": tuple(context.project_ids)},
+    )
+
+
+async def _live_small_variant_summary_rows(
+    context: FamilyMetadataContext,
+    assembly_name: str,
+    columns: str,
+    *,
+    array_join: str = "",
+    group_by: str = "",
+    params: dict[str, Any] | None = None,
+) -> list[tuple[Any, ...]]:
+    """``columns`` counted from the family's entries as the kept summaries count them: every
+    callset but the imputed ones (``refresh_family_small_variant_summaries``)."""
+    where_clauses = ["family_guid = %(family_guid)s", "sign = 1", "lowerUTF8(source) NOT IN %(imputed_sources)s"]
+    params = {
+        **(params or {}),
+        "family_guid": context.family_uuid,
+        "imputed_sources": tuple(IMPUTED_SMALL_VARIANT_SOURCES),
+    }
+    if context.project_ids:
+        where_clauses.append("project_guid IN %(project_ids)s")
+        params["project_ids"] = tuple(context.project_ids)
+    return await _execute_clickhouse(
+        f"""
+        SELECT {columns}
+        FROM {_small_table_name(assembly_name, 'entries')}
+        {array_join}
+        WHERE {' AND '.join(where_clauses)}
+        {group_by}
+        """,
+        params,
+    )
+
+
 async def _fetch_small_variant_summary(
     context: FamilyMetadataContext,
 ) -> SmallVariantSummaryOut | None:
-    """The family's kept counts of its small variants (``family_variant_summary``,
-    ``family_sample_variant_summary``). They count every callset of the family: a reading of one
-    of several analyses (``context.scope`` leaving another's callsets out) gets none, as they
-    are not its own counts."""
-    if not context.assembly_name or context.scope.left_out_sources("small_variants"):
+    """The family's counts of its small variants. They count every callset of the family: a
+    reading of one of several analyses (``context.scope`` leaving another's callsets out) gets
+    none, as they are not its own counts.
+
+    They are read from the kept summaries (``family_variant_summary``,
+    ``family_sample_variant_summary``), which every write of the family's entries rebuilds for
+    each of its projects (``refresh_family_small_variant_summaries``). The family's rows are
+    the same in each project it is linked to (every write and every project link stores the
+    same rows under each), so the projects' summaries hold the same counts: the largest of
+    each count is taken, never their sum. Only a family with no summary row in its projects is
+    counted live from its entries."""
+    assembly_name = context.assembly_name
+    if not assembly_name or context.scope.left_out_sources("small_variants"):
         return None
 
-    family_variant_summary: SmallVariantSummaryOut | None = None
-    family_params: dict[str, Any] = {"family_guid": context.family_uuid}
+    family_rows = await _kept_small_variant_summary_rows(
+        context,
+        assembly_name,
+        "family_variant_summary",
+        "max(total_variants), max(snv_count), max(indel_count)",
+        "HAVING count() > 0",
+    ) or await _live_small_variant_summary_rows(
+        context,
+        assembly_name,
+        """
+        countDistinct(key) AS total_variants,
+        countDistinctIf(key, length(ref) = 1 AND length(alt) = 1) AS snv_count,
+        countDistinctIf(key, NOT (length(ref) = 1 AND length(alt) = 1)) AS indel_count
+        """,
+    )
+    total_variants, snv_count, indel_count = family_rows[0] if family_rows else (0, 0, 0)
+    family_variant_summary = SmallVariantSummaryOut(
+        total_variants=int(total_variants or 0),
+        snv_count=int(snv_count or 0),
+        indel_count=int(indel_count or 0),
+    )
 
-    if len(context.project_ids) == 1:
-        family_params["project_guid"] = context.project_ids[0]
-        family_rows = await _execute_clickhouse(
-            f"""
-            SELECT total_variants, snv_count, indel_count
-            FROM {_small_table_name(context.assembly_name, 'family_variant_summary')}
-            WHERE family_guid = %(family_guid)s
-              AND project_guid = %(project_guid)s
-            ORDER BY updated_at DESC
-            LIMIT 1
-            """,
-            family_params,
-        )
-        if family_rows:
-            total_variants, snv_count, indel_count = family_rows[0]
-            family_variant_summary = SmallVariantSummaryOut(
-                total_variants=int(total_variants or 0),
-                snv_count=int(snv_count or 0),
-                indel_count=int(indel_count or 0),
-            )
-
-    if family_variant_summary is None:
-        entries_table = _small_table_name(context.assembly_name, "entries")
-        where_clauses = ["family_guid = %(family_guid)s", "sign = 1"]
-        params: dict[str, Any] = {"family_guid": context.family_uuid}
-        if context.project_ids:
-            where_clauses.append("project_guid IN %(project_ids)s")
-            params["project_ids"] = tuple(context.project_ids)
-        # Exclude imputed callsets so the live-fallback count matches the cached
-        # summary (refresh_family_small_variant_summaries also excludes them).
-        where_clauses.append("lowerUTF8(source) NOT IN %(imputed_sources)s")
-        params["imputed_sources"] = tuple(IMPUTED_SMALL_VARIANT_SOURCES)
-        rows = await _execute_clickhouse(
-            f"""
-            SELECT
-                countDistinct(key) AS total_variants,
-                countDistinctIf(key, length(ref) = 1 AND length(alt) = 1) AS snv_count,
-                countDistinctIf(key, NOT (length(ref) = 1 AND length(alt) = 1)) AS indel_count
-            FROM {entries_table}
-            WHERE {' AND '.join(where_clauses)}
-            """,
-            params,
-        )
-        total_variants, snv_count, indel_count = rows[0] if rows else (0, 0, 0)
-        family_variant_summary = SmallVariantSummaryOut(
-            total_variants=int(total_variants or 0),
-            snv_count=int(snv_count or 0),
-            indel_count=int(indel_count or 0),
-        )
-
-    sample_rows: list[tuple[Any, ...]] = []
-    if len(context.project_ids) == 1:
-        sample_rows = await _execute_clickhouse(
-            f"""
-            SELECT sample_id, non_ref_count, het_count, hom_alt_count
-            FROM {_small_table_name(context.assembly_name, 'family_sample_variant_summary')}
-            WHERE family_guid = %(family_guid)s
-              AND project_guid = %(project_guid)s
-            ORDER BY sample_id
-            """,
-            {
-                "family_guid": context.family_uuid,
-                "project_guid": context.project_ids[0],
-            },
-        )
-
+    sample_rows = await _kept_small_variant_summary_rows(
+        context,
+        assembly_name,
+        "family_sample_variant_summary",
+        "sample_id, max(non_ref_count), max(het_count), max(hom_alt_count)",
+        "GROUP BY sample_id ORDER BY sample_id",
+    )
     if not sample_rows:
-        entries_table = _small_table_name(context.assembly_name, "entries")
-        sample_where_clauses = ["family_guid = %(family_guid)s", "sign = 1"]
-        sample_params: dict[str, Any] = {"family_guid": context.family_uuid}
-        if context.project_ids:
-            sample_where_clauses.append("project_guid IN %(project_ids)s")
-            sample_params["project_ids"] = tuple(context.project_ids)
-        sample_where_clauses.append("lowerUTF8(source) NOT IN %(imputed_sources)s")
-        sample_params["imputed_sources"] = tuple(IMPUTED_SMALL_VARIANT_SOURCES)
-        is_alt = clickhouse_genotype_condition("gt", ALT_CLASSES, param="gt_alt", params=sample_params)
-        is_het = clickhouse_genotype_condition("gt", {HET}, param="gt_het", params=sample_params)
-        is_hom = clickhouse_genotype_condition("gt", {HOM_ALT}, param="gt_hom", params=sample_params)
-        sample_rows = await _execute_clickhouse(
+        params: dict[str, Any] = {}
+        is_alt = clickhouse_genotype_condition("gt", ALT_CLASSES, param="gt_alt", params=params)
+        is_het = clickhouse_genotype_condition("gt", {HET}, param="gt_het", params=params)
+        is_hom = clickhouse_genotype_condition("gt", {HOM_ALT}, param="gt_hom", params=params)
+        sample_rows = await _live_small_variant_summary_rows(
+            context,
+            assembly_name,
             f"""
-            SELECT
-                sample_id,
-                countDistinctIf(key, {is_alt}) AS non_ref_count,
-                countDistinctIf(key, {is_het}) AS het_count,
-                countDistinctIf(key, {is_hom}) AS hom_alt_count
-            FROM {entries_table}
-            ARRAY JOIN `calls.sampleId` AS sample_id, `calls.gt` AS gt
-            WHERE {' AND '.join(sample_where_clauses)}
-            GROUP BY sample_id
-            ORDER BY sample_id
+            sample_id,
+            countDistinctIf(key, {is_alt}) AS non_ref_count,
+            countDistinctIf(key, {is_het}) AS het_count,
+            countDistinctIf(key, {is_hom}) AS hom_alt_count
             """,
-            sample_params,
+            array_join="ARRAY JOIN `calls.sampleId` AS sample_id, `calls.gt` AS gt",
+            group_by="GROUP BY sample_id ORDER BY sample_id",
+            params=params,
         )
 
     sample_counts_by_name: dict[str, SmallVariantSampleSummaryOut] = {}
