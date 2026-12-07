@@ -39,6 +39,10 @@ _MAX_REQUEST_BODY_BYTES = 25_000
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # Bodies never read into the audit row: uploads and binary payloads, recorded by size only.
 _UNCAPTURED_CONTENT_TYPES = ("multipart/form-data", "application/octet-stream", "application/pdf")
+# Routes whose body is stored by the route itself, so the audit row records its size and the
+# count of the list it carries (the key named here) and not the body. The UI-event log
+# (``ui_events``, paths masked, detail sanitised) is the record of the events.
+_COUNTED_BODY_LISTS = {f"{API_PATH_PREFIX}/ui-events": "events"}
 
 
 def _sanitize_for_logging(value: Any) -> Any:
@@ -105,6 +109,16 @@ def _parse_request_body(request: Request, body_bytes: bytes) -> Any | None:
     content_type = request.headers.get("content-type", "")
     if any(marker in content_type for marker in _UNCAPTURED_CONTENT_TYPES):
         return {"_content_type": content_type, "_bytes": len(body_bytes)}
+
+    counted_list = _COUNTED_BODY_LISTS.get(request.url.path)
+    if counted_list is not None:
+        try:
+            parsed_body = json.loads(body_bytes.decode("utf-8"))
+            items = parsed_body[counted_list] if isinstance(parsed_body, dict) else None
+        except Exception:  # noqa: BLE001 - an unreadable body falls through to the fail-closed paths below
+            items = None
+        if isinstance(items, list):
+            return {"_stored_by_route": True, counted_list: len(items), "_bytes": len(body_bytes)}
 
     if len(body_bytes) > _MAX_REQUEST_BODY_BYTES:
         return {"_truncated": True, "_bytes": len(body_bytes)}
