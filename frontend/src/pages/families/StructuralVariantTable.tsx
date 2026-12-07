@@ -5,6 +5,7 @@ import GenomeWorkspaceLink from './GenomeWorkspaceLink';
 import ReviewTagChip from './ReviewTagChip';
 import {
   formatFrequency,
+  PAGE_SORT_NOTE,
   reviewClassChips,
   sortReviewTagKeys,
   visibleReviewTagKeys,
@@ -127,47 +128,47 @@ export default function StructuralVariantTable({
               <th
                 className="table-sortable"
                 onClick={() => onSort('priority')}
-                title={
+                title={`${
                   rankedBy === 'variant_score'
                     ? 'Variant score, which the ranking follows: event class + gene constraint + rarity + segregation, without the gene–phenotype match'
                     : 'Exomiser-style priority: event class + gene constraint + rarity + segregation + gene–phenotype match'
-                }
+                } ${PAGE_SORT_NOTE}`}
               >
                 Score {sortKey === 'priority' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.chr && (
-              <th className="table-sortable" onClick={() => onSort('chr')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('chr')}>
                 Chr {sortKey === 'chr' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.start && (
-              <th className="table-sortable" onClick={() => onSort('start')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('start')}>
                 Start {sortKey === 'start' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.end && (
-              <th className="table-sortable" onClick={() => onSort('end')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('end')}>
                 End {sortKey === 'end' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.length && (
-              <th className="table-sortable" onClick={() => onSort('length')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('length')}>
                 Length {sortKey === 'length' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.type && (
-              <th className="table-sortable" onClick={() => onSort('type')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('type')}>
                 Type {sortKey === 'type' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.source && (
-              <th className="table-sortable" onClick={() => onSort('source')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('source')}>
                 Source {sortKey === 'source' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.gene && (
-              <th className="table-sortable" onClick={() => onSort('gene')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('gene')}>
                 Gene {sortKey === 'gene' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
@@ -181,57 +182,57 @@ export default function StructuralVariantTable({
               </th>
             )}
             {visible.cytoband && (
-              <th className="table-sortable" onClick={() => onSort('cytoband')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('cytoband')}>
                 Band {sortKey === 'cytoband' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.inheritance && (
-              <th className="table-sortable" onClick={() => onSort('inheritance')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('inheritance')}>
                 Inheritance {sortKey === 'inheritance' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.control_af && (
-              <th className="table-sortable" onClick={() => onSort('control_af')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('control_af')}>
                 Control AF {sortKey === 'control_af' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.recurrence && (
-              <th className="table-sortable" onClick={() => onSort('recurrence')} title={SV_RECURRENCE_HINT}>
+              <th className="table-sortable" onClick={() => onSort('recurrence')} title={`${SV_RECURRENCE_HINT} ${PAGE_SORT_NOTE}`}>
                 In CoGA {sortKey === 'recurrence' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.phenotype && (
-              <th className="table-sortable" onClick={() => onSort('phenotype')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('phenotype')}>
                 Phenotype {sortKey === 'phenotype' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.region_flags && (
-              <th className="table-sortable" onClick={() => onSort('region_flags')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('region_flags')}>
                 Regions {sortKey === 'region_flags' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.qual && (
-              <th className="table-sortable" onClick={() => onSort('qual')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('qual')}>
                 QUAL {sortKey === 'qual' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.read_support && (
-              <th className="table-sortable" onClick={() => onSort('read_support')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('read_support')}>
                 Read support {sortKey === 'read_support' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.filter && (
-              <th className="table-sortable" onClick={() => onSort('filter')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('filter')}>
                 Filter {sortKey === 'filter' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.remote_chr && (
-              <th className="table-sortable" onClick={() => onSort('remote_chr')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('remote_chr')}>
                 Remote chr {sortKey === 'remote_chr' && (sortAsc ? '▲' : '▼')}
               </th>
             )}
             {visible.remote_start && (
-              <th className="table-sortable" onClick={() => onSort('remote_start')}>
+              <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => onSort('remote_start')}>
                 Remote start {sortKey === 'remote_start' && (sortAsc ? '▲' : '▼')}
               </th>
             )}

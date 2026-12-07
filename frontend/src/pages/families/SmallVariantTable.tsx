@@ -18,6 +18,7 @@ import {
   getClinvarHighlightTone,
   reviewClassChips,
   sortReviewTagKeys,
+  PAGE_SORT_NOTE,
   sortSmallVariants,
   visibleReviewTagKeys,
   type TableSortKey,
@@ -134,29 +135,29 @@ export default function SmallVariantTable({
               <th
                 className="table-sortable"
                 onClick={() => handleTableSort('priority')}
-                title={
+                title={`${
                   rankedBy === 'variant_score'
                     ? 'Variant score, which the ranking follows: variant impact + rarity + segregation, without the gene–phenotype match'
                     : 'Exomiser-style priority: variant impact + rarity + segregation + gene–phenotype match'
-                }
+                } ${PAGE_SORT_NOTE}`}
               >
                 Score {getSortIndicator('priority')}
               </th>
             )}
             {hasNipt && <th>NIPT</th>}
-            <th className="table-sortable" onClick={() => handleTableSort('position')}>
+            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('position')}>
               Chr {getSortIndicator('position')}
             </th>
-            <th className="table-sortable" onClick={() => handleTableSort('position')}>
+            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('position')}>
               Start {getSortIndicator('position')}
             </th>
             <th>End</th>
-            <th className="table-sortable" onClick={() => handleTableSort('gene')}>
+            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('gene')}>
               Gene {getSortIndicator('gene')}
             </th>
             <th>Ref</th>
             <th>Alt</th>
-            <th className="table-sortable" onClick={() => handleTableSort('impact')}>
+            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('impact')}>
               Impact {getSortIndicator('impact')}
             </th>
             <th>Effect</th>
