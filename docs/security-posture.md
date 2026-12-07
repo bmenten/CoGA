@@ -533,7 +533,9 @@ roster (owner's decision, 2026-10-28).
   flags both in its *Flags* column (*Account …: role viewer → admin*, *… project access
   changed*, *Emergency sign-in*).
 - ✅ **Minimal personal data.** Query strings are reduced to their keys by default
-  (`AUDIT_LOG_QUERY_STRING_MODE=keys`), and secret-like body fields are masked.
+  (`AUDIT_LOG_QUERY_STRING_MODE=keys`), and secret-like body fields are masked. The body of `POST /api/ui-events` is not copied: its
+  audit row records the event count and the byte size, and the masked events are kept once, in
+  `ui_events`.
 - ✅ **Append-only.** Triggers in `04_traceability.sql` block DELETE and UPDATE on
   `audit_log_events` and on the UI-event log `ui_events`, and `05_grants.sql` revokes
   UPDATE, DELETE and TRUNCATE on both from the runtime role `coga_app`. The one exception is the
