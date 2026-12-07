@@ -38,6 +38,7 @@ from backend.app.services.small_variant_review_repository import _fetch_review_r
 from backend.app.services.structural_variant_review_pg import get_structural_variant_review_map
 from backend.app.services.sv_gene_index_service import get_sv_second_hits
 from backend.app.services.sv_gene_location import fetch_sv_gene_locations
+from backend.tests._gene_total_fakes import gene_total_from
 
 
 @pytest.fixture(autouse=True)
@@ -335,6 +336,7 @@ def test_a_small_variant_export_past_its_cap_is_cut_at_the_cap_and_says_so(monke
 
     monkeypatch.setattr(cfv, "_fetch_small_variant_summary", _nothing)
     monkeypatch.setattr(cfv, "_fetch_small_variant_rows", _rows)
+    monkeypatch.setattr(cfv, "_fetch_small_variant_gene_total", gene_total_from(_rows))
     monkeypatch.setattr(cfv, "_count_small_variant_rows_bounded", _count)
     # Left out: the SV index build (a ClickHouse scan) and the internal cohort (ClickHouse).
     # Every Postgres lookup of the rows runs against the session.

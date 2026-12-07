@@ -90,7 +90,9 @@ from .structural_variant_review_pg import (
 )
 
 from .clickhouse_variant_records import (
+    AnnotationSetIdentity as _AnnotationSetIdentity,
     PanelFilterConstraints,
+    annotation_set_identity,
     Region,
     SmallSegregationFlags,
     SmallVariantCall,
@@ -125,8 +127,6 @@ from .clickhouse_variant_queries import (
     _carrier_screening_genes,
     _clamp_small_variant_page,
     _clickhouse_sample_ids,
-    _collect_annotations,
-    _decode_json_payload,
     _dedupe_regions,
     _family_pedigree,
     _filter_expanded_carrier_screening,
@@ -155,6 +155,7 @@ from .clickhouse_variant_queries import (
     _small_variant_out,
     _split_gene_terms,
     _stored_sample_id,
+    _stored_set_annotations,
     _string_list,
     _structural_annotation_extra,
     _structural_record,
@@ -172,6 +173,14 @@ from .clickhouse_variant_queries import (
 )
 from .clickhouse_variant_ids import _small_table_name, _structural_table_name, small_variant_loci
 from .compound_het_phase import FamilyPedigree
+from .small_variant_called_samples import (
+    MEMBERS_WITHOUT_CALLS_SITES,
+    CalledSamples,
+    called_samples_of,
+    called_samples_query,
+    kept_called_samples,
+)
+from .small_variant_gene_total import gene_key_rows, gene_key_rows_query, gene_total
 from .clickhouse_variant_storage import (
     ensure_clickhouse_variant_tables,
     get_assembly_small_variant_data_version,
@@ -1467,8 +1476,6 @@ async def _count_small_variant_rows_bounded(
     return count, count >= params["count_limit"]
 
 
-# A stored annotation set: the variant's key, the annotation version and the set's hash.
-_AnnotationSetIdentity = tuple[int, str, int]
 # How many annotation sets one query of their stored rows (their details, their transcripts)
 # asks after. Their keys and hashes are written into the query, and ClickHouse refuses a query
 # longer than its max_query_size (CLICKHOUSE_MAX_QUERY_SIZE, 16 MiB): a few hundred thousand
@@ -1477,9 +1484,7 @@ _ANNOTATION_SET_CHUNK = 2_000
 
 
 def _annotation_set_identity(record: SmallVariantRecord) -> _AnnotationSetIdentity | None:
-    if record.variant_key is None or record.annotation_set_hash is None:
-        return None
-    return (int(record.variant_key), str(record.annotation_version or "current"), int(record.annotation_set_hash))
+    return annotation_set_identity(record.variant_key, record.annotation_version, record.annotation_set_hash)
 
 
 def _annotation_set_params(chunk: Sequence[_AnnotationSetIdentity]) -> dict[str, Any]:
@@ -1553,7 +1558,7 @@ async def annotate_small_variant_records(
             replace(
                 record,
                 rsid=record.rsid or _stored_rsid(detail.get("rsid")),
-                annotations=_collect_annotations(_decode_json_payload(detail.get("annotations_json"))),
+                annotations=_stored_set_annotations(detail),
             )
         )
     return annotated
@@ -2233,13 +2238,6 @@ def _below_genotype_quality(gq: float | None) -> bool:
     return gq is not None and gq < MIN_GENOTYPE_QUALITY
 
 
-# How many of the read callsets' sites ``family_members_without_calls`` reads. A member whose
-# sample a callset holds has a called genotype at nearly every site of a joint callset, and at
-# its own variant sites (a third of the family's sites or more) in a callset of one file per
-# sample: at this many sites, not one of them is a call of its only when it holds none.
-MEMBERS_WITHOUT_CALLS_SITES = 2_000
-
-
 async def family_members_without_calls(
     context: FamilyMetadataContext, *, source: str | None
 ) -> list[MemberWithoutCallsOut]:
@@ -2259,7 +2257,8 @@ async def family_members_without_calls(
     no ALT allele too. Empty when the read callsets hold no row of the family, as the list then
     holds no variant. Each member says how an inheritance filter reads it
     (``MemberWithoutCallsOut.inheritance_reading``): the filter reads people (``FamilyPeople``),
-    so a sample of a person another of whose samples holds calls is read through that one."""
+    so a sample of a person another of whose samples holds calls is read through that one. The
+    samples with calls are kept per family data version (``small_variant_called_samples``)."""
     left_out = context.scope.left_out_members
     members = [
         row
@@ -2270,41 +2269,23 @@ async def family_members_without_calls(
         return []
     filters = SmallVariantQueryFilters(page=1, page_size=1, source=source)
     where_clauses, params = _small_query_filter_parts(context, filters, exclude_imputed=True)
-    entries_table = _small_table_name(context.assembly_name, "entries")
-    where = " AND ".join(where_clauses)
     called = clickhouse_genotype_condition(
         "gt", frozenset({HOM_ALT, HET, HOM_REF}), param="members_called_gts", params=params
     )
-    query = f"""
-        SELECT count() AS sites,
-               groupUniqArrayArray(
-                   arrayFilter((sample_id, gt) -> {called}, sampled.sample_ids, sampled.sample_gts)
-               ) AS called_samples
-        FROM (
-            SELECT e.calls.sampleId AS sample_ids, e.calls.gt AS sample_gts
-            FROM {entries_table} AS e
-            WHERE {where}
-              -- The sample's largest key, found from the keys alone: only the sample's rows are
-              -- read with their calls, not every site of the family.
-              AND e.key <= (
-                  SELECT max(sample_key) FROM (
-                      SELECT e.key AS sample_key
-                      FROM {entries_table} AS e
-                      WHERE {where}
-                      ORDER BY e.key
-                      LIMIT %(members_sample_limit)s
-                  )
-              )
-            ORDER BY e.key, e.source, e.project_guid
-            LIMIT %(members_sample_limit)s
-        ) AS sampled
-    """
     params["members_sample_limit"] = MEMBERS_WITHOUT_CALLS_SITES
-    rows = await _execute_clickhouse(query, params)
-    sites, called_samples = rows[0] if rows else (0, [])
-    if not int(sites or 0):
+    query = called_samples_query(
+        _small_table_name(context.assembly_name, "entries"), " AND ".join(where_clauses), called
+    )
+
+    async def read() -> CalledSamples:
+        return called_samples_of(await _execute_clickhouse(query, params))
+
+    answer = await kept_called_samples(
+        query, params, data_version=partial(_family_small_variant_data_version, context), read=read
+    )
+    if not answer.sites:
         return []
-    with_calls = {_stored_sample_id(sample_id) for sample_id in called_samples or []}
+    with_calls = {_stored_sample_id(sample_id) for sample_id in answer.samples}
     people = context.people
     # A person another of whose samples holds calls is read through that sample.
     readings: dict[str, Literal["affected", "unaffected"]] = {
@@ -3997,6 +3978,28 @@ async def _small_variants_track_page(
     )
 
 
+async def _fetch_small_variant_gene_total(
+    context: FamilyMetadataContext, filters: SmallVariantQueryFilters, scope: _SmallVariantScope
+) -> int:
+    """In how many genes the variants the bounded count counts are, read from the same rows
+    as far as it counts (``small_variant_gene_total``): the first ``_SMALL_COUNT_LIMIT`` the
+    list keeps, in its order."""
+    if not context.assembly_name:
+        return 0
+    where_clauses, params = _small_query_filter_parts(context, filters, **scope.row_filters(), exclude_imputed=True)
+    query = _append_limit_offset(
+        gene_key_rows_query(_small_table_name(context.assembly_name, "entries"), where_clauses),
+        params,
+        limit=_SMALL_COUNT_LIMIT,
+        offset=0,
+    )
+    rows = gene_key_rows(await _execute_clickhouse(query, params), context.sample_name_to_uuid)
+    details = await _fetch_small_variant_detail_map(
+        context.assembly_name, (row.annotation_set for row in rows if row.annotation_set is not None)
+    )
+    return gene_total(rows, details)
+
+
 async def _small_variants_native_page(
     session: AsyncSession,
     context: FamilyMetadataContext,
@@ -4007,26 +4010,19 @@ async def _small_variants_native_page(
     page_size: int,
     small_variant_summary: SmallVariantSummaryOut | None,
 ) -> VariantPage:
-    """A page ClickHouse filters and pages itself, with the bounded count of all matches.
-    Not used in track mode (see ``_can_use_small_native_page``)."""
-    fetched_records = await _fetch_small_variant_rows(
-        context,
-        filters,
-        limit=page_size + 1,
-        offset=_page_offset(page, page_size),
-        **scope.row_filters(),
-    )
-    total, total_is_estimated = await _count_small_variant_rows_bounded(
-        context,
-        filters,
-        **scope.row_filters(),
-    )
-    # The genes of the variants the count counts, read from the same rows, as far as it counts.
-    counted_records = await _fetch_small_variant_rows(
-        context,
-        filters,
-        limit=_SMALL_COUNT_LIMIT,
-        **scope.row_filters(),
+    """A page ClickHouse filters and pages itself, with the bounded count of all matches and
+    the genes of the counted rows, the three read at once. Not used in track mode (see
+    ``_can_use_small_native_page``)."""
+    fetched_records, (total, total_is_estimated), gene_total = await asyncio.gather(
+        _fetch_small_variant_rows(
+            context,
+            filters,
+            limit=page_size + 1,
+            offset=_page_offset(page, page_size),
+            **scope.row_filters(),
+        ),
+        _count_small_variant_rows_bounded(context, filters, **scope.row_filters()),
+        _fetch_small_variant_gene_total(context, filters, scope),
     )
     unfiltered_total = small_variant_summary.total_variants if small_variant_summary else None
     page_records = fetched_records[:page_size]
@@ -4041,7 +4037,7 @@ async def _small_variants_native_page(
         total=total,
         total_is_estimated=total_is_estimated,
         variant_total=total,
-        gene_total=_gene_count(map(_gene_match_keys, counted_records)),
+        gene_total=gene_total,
         unfiltered_total=unfiltered_total,
         unfiltered_total_is_estimated=False,
         count_limit=_SMALL_COUNT_LIMIT - 1,

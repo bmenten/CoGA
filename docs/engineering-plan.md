@@ -76,8 +76,6 @@ server does not notice that the client is gone.
 
 | Item | Where | Approach |
 |---|---|---|
-| Each native page reads up to 10,001 full records with annotation JSON to count genes | `clickhouse_family_variants.py` (`_small_variants_native_page`) | A narrow read (key, annotation set, gene symbols), or keep the gene total per (filters, data version); run page, count and gene count concurrently |
-| `family_members_without_calls` scans the family twice per list request | same module, `routers/families_small_variants.py` | Keep the answer per (family, analysis, source, data version) |
 | A family in two projects recounts its summary live on every request | `_fetch_small_variant_summary` | Read the kept summary rows of all visible projects and combine them. Decision: confirm the per-project copies are always identical |
 | The list groups every matching row's 23-column tuple before taking one page | `_fetch_small_variant_rows` | A two-stage read when a limit is given: keys first, wide columns for the page |
 | Variant summary: one full scan per trio, all at once (OPS-9) | `family_variant_statistics.py` | Count every trio in one pass; keep the result per data version |

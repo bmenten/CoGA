@@ -117,6 +117,19 @@ class SmallSegregationFlags:
     x_linked: bool
 
 
+# A stored annotation set: the variant's key, the annotation version and the set's hash.
+AnnotationSetIdentity = tuple[int, str, int]
+
+
+def annotation_set_identity(
+    variant_key: int | None, annotation_version: str | None, annotation_set_hash: int | None
+) -> AnnotationSetIdentity | None:
+    """The stored annotation set a row names; none for a row stored without one."""
+    if variant_key is None or annotation_set_hash is None:
+        return None
+    return (int(variant_key), str(annotation_version or "current"), int(annotation_set_hash))
+
+
 @dataclass(slots=True)
 class SmallVariantRecord:
     variant_key: int | None

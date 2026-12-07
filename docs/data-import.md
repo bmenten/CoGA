@@ -2248,7 +2248,10 @@ owner's decisions of 2026-11-20 and 2026-11-21):
   holds calls when it has a called genotype (`0/0`, `0/1`, `1/1`, a haploid call) at one of them;
   a no-call (`./.`) is none. A member whose sample the callset holds has a called genotype at
   nearly every site of a joint callset and at its own variant sites in a callset of one file per
-  sample, so the sample finds it.
+  sample, so the sample finds it. Each API process keeps the samples with calls per query and the
+  family's small-variant data version (`small_variant_called_samples`), so the sample is read once
+  per write of the family's variants, not on every page; the members named are taken from it on
+  every request, so a member shown or hidden is named or left out at once.
 - **A review is the analysis's** it was made in; a sign-out freezes and checks its own analysis's
   data, reviews and evidence ([clinical-traceability.md](clinical-traceability.md)).
 - **The family's region of interest is kept**: a package of another analysis gives one only to a

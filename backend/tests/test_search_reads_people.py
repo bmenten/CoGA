@@ -212,7 +212,11 @@ def test_a_second_sample_without_calls_is_read_through_its_person(monkeypatch: p
         # The blood and the father hold calls; the liver, the muscle and the mother's samples none.
         return [(100, [_BLOOD, _FATHER])]
 
+    async def version(_context: object) -> str:
+        return "1:1"
+
     monkeypatch.setattr(cfv, "_execute_clickhouse", execute)
+    monkeypatch.setattr(cfv, "_family_small_variant_data_version", version)
     members = asyncio.run(cfv.family_members_without_calls(_context(), source=None))
     readings = {member.sample_id: member.inheritance_reading for member in members}
     # The proband is read through the blood: the liver and the muscle are not read on their own.
