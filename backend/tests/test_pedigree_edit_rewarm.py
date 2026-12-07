@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from backend.app.core.postgres import get_postgres_session
 from backend.app.main import app
 from backend.app.routers import families as families_router
-from backend.app.schemas import FamilyMemberBatchUpdateOut, FamilyOut, FamilyStructureUpdateOut
+from backend.app.schemas import FamilyOut, FamilyStructureUpdateOut
 from backend.app.services.access_control import CurrentUser
 
 
@@ -110,20 +110,6 @@ def test_a_structure_save_that_fails_schedules_nothing(admin_client) -> None:
 
     assert response.status_code == 409
     assert scheduled == []
-
-
-def test_a_member_batch_edit_schedules_the_same_two_tasks(admin_client) -> None:
-    client, monkeypatch, scheduled = admin_client
-
-    async def fake_batch(session, *, family_id, update, user):
-        return FamilyMemberBatchUpdateOut(family=_family())
-
-    monkeypatch.setattr(families_router, "update_family_members_batch_for_admin", fake_batch)
-
-    response = client.put("/api/families/FAM1/members/batch", json={"updates": []})
-
-    assert response.status_code == 200
-    assert scheduled == [("lineage", "FAM1", "admin-1"), ("ranking", "FAM1", "admin-1")]
 
 
 def test_an_roi_change_refreshes_the_lineage(admin_client) -> None:

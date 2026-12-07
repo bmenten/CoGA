@@ -1,8 +1,8 @@
 """A member or structure edit refuses a sample ID CoGA cannot store before anything is written.
 
 A family or sample ID is printable text without spaces (``family_identifiers.py``). The member
-edits (``PUT /families/{family}/members/{sample}``, ``PUT /families/{family}/members/batch``)
-take a member's new sample ID and its father and mother from the request; the structure edit
+edit (``PUT /families/{family}/members/{sample}``)
+takes a member's new sample ID and its father and mother from the request; the structure edit
 (``PUT /families/{family}/structure``) takes the IDs of the members it adds and the new IDs of
 the members it renames. One that holds a
 control character (C0 or DEL: a line break, a tab, an escape, a NUL) or whitespace is refused
@@ -22,8 +22,6 @@ from fastapi import HTTPException
 import pytest
 
 from backend.app.schemas import (
-    FamilyMemberBatchUpdate,
-    FamilyMemberBatchUpdateItem,
     FamilyMemberImpactOut,
     FamilyMemberOut,
     FamilyMemberUpdate,
@@ -210,117 +208,16 @@ async def test_a_member_edit_strips_the_whitespace_around_the_ids_it_is_given(mo
 
 
 def test_an_id_that_is_empty_once_stripped_is_left_to_the_route() -> None:
-    # No rename for the batch, no parent link: the routes read these as they did. The check
-    # refuses nothing and changes nothing of the request.
-    item = FamilyMemberBatchUpdateItem(sample_id=CHILD, new_sample_id="  ", father_id="", mother_id=" ")
-    update = FamilyMemberUpdate(sample_id=None, father_id=None)
-    before = (item.model_dump(), update.model_dump())
+    # No rename, no parent link: the route reads these as it did. The check refuses nothing and
+    # changes nothing of the request.
+    update = FamilyMemberUpdate(sample_id="  ", father_id="", mother_id=" ")
+    before = update.model_dump()
 
-    assert members._require_storable_member_ids(item, new_sample_id_field="new_sample_id") is None
-    assert members._require_storable_member_ids(update, new_sample_id_field="sample_id") is None
-    assert (item.model_dump(), update.model_dump()) == before
+    assert members._require_storable_member_ids(update) is None
+    assert update.model_dump() == before
     # The same fields holding an ID no sample can have are refused: the check reads them.
     with pytest.raises(HTTPException):
-        members._require_storable_member_ids(
-            FamilyMemberBatchUpdateItem(sample_id=CHILD, new_sample_id=" A B ", father_id="", mother_id=" "),
-            new_sample_id_field="new_sample_id",
-        )
-
-
-# --------------------------------------------------------------------------- #
-# A batch edit: PUT /families/{family}/members/batch
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("item", "detail"),
-    [
-        ({"sample_id": MOTHER, "new_sample_id": f"MOTHER{LF}2"}, "Sample ID 'MOTHER\\n2' contains a control character (\\n)."),
-        ({"sample_id": MOTHER, "new_sample_id": f"MOTHER{NUL}2"}, "Sample ID 'MOTHER\\x002' contains a control character (\\x00)."),
-        ({"sample_id": MOTHER, "new_sample_id": "MOTHER 2"}, "Sample ID 'MOTHER 2' contains a space."),
-        ({"sample_id": CHILD, "father_id": f"FATHER{ESC}1"}, "Father ID 'FATHER\\x1b1' contains a control character (\\x1b)."),
-        ({"sample_id": CHILD, "mother_id": f"MOTHER{TAB}1"}, "Mother ID 'MOTHER\\t1' contains a control character (\\t)."),
-        ({"sample_id": MOTHER, "new_sample_id": "MOTHER\\2"}, "Sample ID 'MOTHER\\2' contains a backslash (\\)."),
-        (
-            {"sample_id": MOTHER, "new_sample_id": f"MOTHER{ZWSP}2"},
-            "Sample ID 'MOTHER\\u200b2' contains a zero-width character (\\u200b).",
-        ),
-    ],
-)
-async def test_a_batch_edit_refuses_such_an_id_before_its_first_member_is_renamed(
-    monkeypatch: pytest.MonkeyPatch, item: dict[str, str], detail: str
-) -> None:
-    monkeypatch.setattr(members, "get_accessible_family_mapping", _nothing_read)
-    monkeypatch.setattr(members, "get_family_record", _nothing_read)
-    # The first item would rename FATHER1: the batch loop writes it before it reads the second.
-    batch = FamilyMemberBatchUpdate(
-        updates=[
-            FamilyMemberBatchUpdateItem(sample_id=FATHER, new_sample_id="FATHER2"),
-            FamilyMemberBatchUpdateItem(**item),
-        ]
-    )
-
-    with pytest.raises(HTTPException) as refused:
-        await members.update_family_members_batch_for_admin(
-            _ExplodingSession(),  # type: ignore[arg-type]
-            family_id=FAMILY,
-            update=batch,
-            user=admin_user(),
-        )
-
-    assert refused.value.status_code == 400
-    assert refused.value.detail == _refusal(detail)
-
-
-@pytest.mark.asyncio
-async def test_a_batch_edit_strips_the_whitespace_around_the_ids_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    session = _RecordingSession()
-    structure_updates: list[Any] = []
-
-    async def mapping(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        return {"id": "fam-uuid", "family_id": FAMILY}
-
-    async def family_record(*_args: Any, **_kwargs: Any) -> FamilyOut:
-        return _family(parents=("mother",))
-
-    async def sample_uuid(*_args: Any, **_kwargs: Any) -> tuple[str, str]:
-        return "uuid-child", CHILD
-
-    async def available(*_args: Any, **_kwargs: Any) -> None:
-        return None
-
-    async def impact(_session: Any, *, sample_id: str, **_kwargs: Any) -> FamilyMemberImpactOut:
-        return FamilyMemberImpactOut(sample_id=sample_id)
-
-    async def structure_update(_session: Any, *, update: Any, **_kwargs: Any) -> FamilyStructureUpdateOut:
-        structure_updates.append(update)
-        return FamilyStructureUpdateOut(family=_family("CHILD2", parents=("father",)))
-
-    monkeypatch.setattr(members, "get_accessible_family_mapping", mapping)
-    monkeypatch.setattr(members, "get_family_record", family_record)
-    monkeypatch.setattr(members, "_sample_uuid_for_member", sample_uuid)
-    monkeypatch.setattr(members, "_ensure_sample_id_available", available)
-    monkeypatch.setattr(members, "get_family_member_impact_for_user", impact)
-    monkeypatch.setattr(members, "update_family_structure_for_admin", structure_update)
-
-    await members.update_family_members_batch_for_admin(
-        session,  # type: ignore[arg-type]
-        family_id=FAMILY,
-        update=FamilyMemberBatchUpdate(
-            updates=[
-                FamilyMemberBatchUpdateItem(
-                    sample_id=CHILD, new_sample_id=" CHILD2 ", father_id=f" {FATHER} ", mother_id=""
-                )
-            ]
-        ),
-        user=admin_user(),
-    )
-
-    assert session.params == [{"sample_uuid": "uuid-child", "sample_id": "CHILD2"}]
-    links = [(link.parent, link.child, link.parent_role) for link in structure_updates[0].relationships.parent_child]
-    assert links == [(FATHER, "CHILD2", "father")]
-    assert [update.sample_id for update in structure_updates[0].members] == ["CHILD2"]
+        members._require_storable_member_ids(FamilyMemberUpdate(sample_id=" A B ", father_id="", mother_id=" "))
 
 
 # --------------------------------------------------------------------------- #

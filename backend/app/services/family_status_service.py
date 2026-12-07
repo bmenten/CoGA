@@ -222,22 +222,6 @@ def _user_ref(row: RowMapping) -> UserRefOut:
     )
 
 
-async def list_assignable_users(session: AsyncSession) -> list[UserRefOut]:
-    """Every active user (``GET /api/users``, administrators only). The case pickers read the
-    family's own list, ``list_family_assignable_users``."""
-    result = await session.execute(
-        text(
-            """
-            SELECT id::text AS id, username, email, first_name, last_name
-            FROM users
-            WHERE is_active
-            ORDER BY lower(first_name), lower(last_name), lower(username)
-            """
-        )
-    )
-    return [_user_ref(row) for row in result.mappings().all()]
-
-
 # The users a family's case may be assigned to, or recorded as reviewed by: every active
 # superuser and administrator, and every active analyst of one of the family's projects whose
 # role lets them change records. A viewer, and a reader of the projects, is not one of them: they

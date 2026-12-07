@@ -533,12 +533,10 @@ async def _list_scoped_tag_definitions(
 async def create_small_variant_tag_definition(
     session: AsyncSession,
     *,
-    family_uuid: str,
     payload: SmallVariantTagDefinitionCreate,
     user: CurrentUser,
     default_project_id: str | None = None,
 ) -> SmallVariantTagDefinitionOut:
-    del family_uuid
     if not has_superuser_rights(user):
         raise HTTPException(status_code=403, detail="Only superusers and admins can create variant tags")
     slug = _slugify_tag(payload.label)
@@ -642,13 +640,11 @@ async def create_small_variant_tag_definition(
 async def update_small_variant_tag_definition(
     session: AsyncSession,
     *,
-    family_uuid: str,
     tag_key: str,
     payload: SmallVariantTagDefinitionUpdate,
     user: CurrentUser,
     default_project_id: str | None = None,
 ) -> SmallVariantTagDefinitionOut:
-    del family_uuid
     if not has_superuser_rights(user):
         raise HTTPException(status_code=403, detail="Only superusers and admins can edit variant tags")
 
@@ -814,11 +810,9 @@ async def update_small_variant_tag_definition(
 async def delete_small_variant_tag_definition(
     session: AsyncSession,
     *,
-    family_uuid: str,
     tag_key: str,
     user: CurrentUser,
 ) -> None:
-    del family_uuid
     if not has_superuser_rights(user):
         raise HTTPException(status_code=403, detail="Only superusers and admins can delete variant tags")
 

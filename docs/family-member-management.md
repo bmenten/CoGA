@@ -124,7 +124,6 @@ shows the member's other fields greyed out and says why.
 | --- | --- |
 | `PUT /families/{family_id}/structure` | adds, updates, renames and removes members and replaces relationships in one request: the editor's save |
 | `PUT /families/{family_id}/members/{sample_id}` | edits one member (states, sex, tissue, role, parents, rename) |
-| `PUT /families/{family_id}/members/batch` | edits several members in one transaction |
 | `DELETE /families/{family_id}/members/{sample_id}?confirm=true` | removes a member; without `confirm` it returns 409 with the impact |
 
 The member endpoints go through the structure update, so the rules below apply to all of
@@ -182,7 +181,7 @@ old ID of one it renames (400).
   whitespace is stripped. An ID is refused (400), before anything is read or written under it,
   when it holds a control character (line break, tab, escape, NUL, C1 control), whitespace, a
   text-direction, zero-width or other non-printable character, a `/` or a `\`, or when it is
-  `.` or `..`. So a batch or a structure update holding one renames no member. The message
+  `.` or `..`. So a member edit or a structure update holding one renames no member. The message
   writes each invisible character as its escape (`\t`, `\x1b`, `\u200b`).
 
 ## What an edit changes

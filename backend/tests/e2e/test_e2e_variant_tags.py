@@ -1,19 +1,18 @@
 """Variant tags: an edit is saved, and a renamed or deleted tag stays on the reviews that hold it
 (E2E, real Postgres; the renames over the golden trio, with ClickHouse).
 
-**An edit is saved, through the admin route and the family route.**
-``PUT /api/admin/variant-tags/{tag_key}`` and ``PUT /api/families/{family_id}/small-variant-tags/{tag_key}``
-look up the tag to edit in the tag definitions joined to their project links, and the links have a
-``project_id`` too: Postgres refuses a statement that selects ``project_id`` without naming the
-table as ambiguous. The unit tests answer every statement from a fake session, so none runs it.
+**An edit is saved.**
+``PUT /api/admin/variant-tags/{tag_key}`` looks up the tag to edit in the tag definitions joined to
+their project links, and the links have a ``project_id`` too: Postgres refuses a statement that
+selects ``project_id`` without naming the table as ambiguous. The unit tests answer every statement
+from a fake session, so none runs it.
 
 Each request runs over HTTP through an in-process ``httpx.ASGITransport`` client, as the seeded admin,
 on one event loop (see test_e2e_api_contract.py for why). The test creates a project-scoped tag shared
-with a second project, edits it through the admin route with the body the admin page sends on Save,
-then through the family route with only the fields that change, and reads each edit back through
-both list routes and from Postgres. An unknown tag is not found, and an edit with no field refused, on
-both routes. The projects, the family and the tag are the test's own, with synthetic values, and are
-dropped at the end.
+with a second project, edits it with the body the admin page sends on Save, then with only the fields
+that change, and reads each edit back through the admin list, the family's list and Postgres. An
+unknown tag is not found, and an edit with no field refused. The projects, the family and the tag are
+the test's own, with synthetic values, and are dropped at the end.
 
 **A renamed or deleted tag stays on the reviews that hold it.**
 The quick tag toggle and the review dialog send the stored tags back, so a review save that
@@ -69,7 +68,7 @@ _PAIR = ("1-4000-T-C", "1-5000-A-T")
 _UNTAGGED = "1-8000-AC-GT"
 
 
-# --- An edit is saved (the admin route and the family route) ---------------------------------
+# --- An edit is saved ---------------------------------
 
 
 def _listed(resp, key: str) -> dict | None:
@@ -158,7 +157,6 @@ async def _edit_a_shared_tag(run: str) -> dict:
     label = f"E2E tag {run}"
     admin_path = f"{_ADMIN_TAGS}/{key}"
     family_tags = f"/api/families/{family_id}/small-variant-tags"
-    family_path = f"{family_tags}/{key}"
     out: dict = {"run": run, "key": key, "home": home, "shared": shared}
     try:
         transport = ASGITransport(app=app, raise_app_exceptions=False)
@@ -201,26 +199,16 @@ async def _edit_a_shared_tag(run: str) -> dict:
 
             # Only the fields that change: a label whose key stays the same, and the colour.
             # What the edit leaves out, the shared project included, comes from the lookup.
-            out["family_edit"] = capture(
-                await ac.put(
-                    family_path,
-                    params={"project_id": home},
-                    json={"label": f"e2e Tag {run}", "color": "#445566"},
-                )
+            out["partial_edit"] = capture(
+                await ac.put(admin_path, json={"label": f"e2e Tag {run}", "color": "#445566"})
             )
             out["family_listed"] = _listed(await ac.get(family_tags, params={"project_id": home}), key)
             async with sessionmaker() as session:
-                out["stored_after_family_edit"] = await _stored(session, key)
+                out["stored_after_partial_edit"] = await _stored(session, key)
 
             unknown = f"e2e_unknown_{run}"
-            out["unknown"] = {
-                "admin": capture(await ac.put(f"{_ADMIN_TAGS}/{unknown}", json={"color": "#000000"})),
-                "family": capture(await ac.put(f"{family_tags}/{unknown}", json={"color": "#000000"})),
-            }
-            out["no_field"] = {
-                "admin": capture(await ac.put(admin_path, json={})),
-                "family": capture(await ac.put(family_path, json={})),
-            }
+            out["unknown"] = capture(await ac.put(f"{_ADMIN_TAGS}/{unknown}", json={"color": "#000000"}))
+            out["no_field"] = capture(await ac.put(admin_path, json={}))
     finally:
         async with sessionmaker() as session:
             await session.execute(
@@ -251,7 +239,7 @@ def _fields(tag: dict | None, expected: dict) -> dict | None:
     return {name: tag.get(name) for name in expected}
 
 
-def test_an_edit_through_the_admin_route_is_saved(edited) -> None:
+def test_an_edit_is_saved(edited) -> None:
     assert edited["created"]["status"] == 200, edited["created"]
     assert edited["created"]["json"]["key"] == edited["key"]
     edit = edited["admin_edit"]
@@ -281,8 +269,8 @@ def test_an_edit_through_the_admin_route_is_saved(edited) -> None:
     }
 
 
-def test_an_edit_through_the_family_route_keeps_what_it_leaves_out(edited) -> None:
-    edit = edited["family_edit"]
+def test_an_edit_keeps_what_it_leaves_out(edited) -> None:
+    edit = edited["partial_edit"]
     assert edit["status"] == 200, edit
     expected = {
         "key": edited["key"],
@@ -297,7 +285,7 @@ def test_an_edit_through_the_family_route_keeps_what_it_leaves_out(edited) -> No
     }
     assert _fields(edit["json"], expected) == expected
     assert _fields(edited["family_listed"], expected) == expected, edited["family_listed"]
-    assert edited["stored_after_family_edit"] == {
+    assert edited["stored_after_partial_edit"] == {
         "label": f"e2e Tag {edited['run']}",
         "description": "Edited through the admin route.",
         "scope": "project",
@@ -309,16 +297,16 @@ def test_an_edit_through_the_family_route_keeps_what_it_leaves_out(edited) -> No
     }
 
 
-def test_an_unknown_tag_is_not_found_on_either_route(edited) -> None:
-    for route, resp in edited["unknown"].items():
-        assert resp["status"] == 404, (route, resp)
-        assert "Variant tag not found" in resp["text"], (route, resp)
+def test_an_unknown_tag_is_not_found(edited) -> None:
+    resp = edited["unknown"]
+    assert resp["status"] == 404, resp
+    assert "Variant tag not found" in resp["text"], resp
 
 
-def test_an_edit_with_no_field_is_refused_on_either_route(edited) -> None:
-    for route, resp in edited["no_field"].items():
-        assert resp["status"] == 400, (route, resp)
-        assert "No tag fields were provided" in resp["text"], (route, resp)
+def test_an_edit_with_no_field_is_refused(edited) -> None:
+    resp = edited["no_field"]
+    assert resp["status"] == 400, resp
+    assert "No tag fields were provided" in resp["text"], resp
 
 
 # --- A renamed or deleted tag stays on the reviews that hold it ---------------------------------

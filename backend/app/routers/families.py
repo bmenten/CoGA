@@ -12,8 +12,6 @@ from ..schemas import (
     FamilyCatalogPageOut,
     FamilyCatalogSort,
     FamilyOut,
-    FamilyMemberBatchUpdate,
-    FamilyMemberBatchUpdateOut,
     FamilyMemberDeleteOut,
     FamilyMemberDetailOut,
     FamilyMemberUpdate,
@@ -37,7 +35,6 @@ from ..services.family_service import update_family_roi_for_admin
 from ..services.family_member_management_service import (
     delete_family_member_for_admin,
     get_family_member_detail_for_user,
-    update_family_members_batch_for_admin,
     update_family_member_for_admin,
     update_family_structure_with_renames_for_admin,
 )
@@ -178,28 +175,6 @@ async def update_family_structure(
     # carrier status and relationships: the same pedigree edit as the member routes below, so it
     # refreshes the genome-overview lineage (grey until then, by the hash guard) and
     # warms the prioritised ranking whose key it changed.
-    background_tasks.add_task(precompute_family_lineage_safe, family_id, user)
-    background_tasks.add_task(precompute_family_ranking_safe, family_id, user)
-    return result
-
-
-@router.put("/{family_id}/members/batch", response_model=FamilyMemberBatchUpdateOut)
-async def update_family_members_batch(
-    family_id: str,
-    update: FamilyMemberBatchUpdate,
-    background_tasks: BackgroundTasks,
-    session: AsyncSession = Depends(get_postgres_session),
-    user: CurrentUser = Depends(get_current_admin_user),
-) -> FamilyMemberBatchUpdateOut:
-    result = await update_family_members_batch_for_admin(
-        session,
-        family_id=family_id,
-        update=update,
-        user=user,
-    )
-    # Roles / affected status drive the haplotype lineage colours; refresh the
-    # precomputed genome-overview lineage in the background (the hash guard keeps
-    # the overview safe-but-grey until the new precompute lands).
     background_tasks.add_task(precompute_family_lineage_safe, family_id, user)
     background_tasks.add_task(precompute_family_ranking_safe, family_id, user)
     return result

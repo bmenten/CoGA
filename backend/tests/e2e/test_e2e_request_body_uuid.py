@@ -170,8 +170,6 @@ def _sweep_bodies(run: str, records: dict[str, str]) -> dict[tuple[str, str], di
         },
         ("PUT", "/api/families/{family_id}/roi"): {},
         ("PUT", "/api/families/{family_id}/ancestry/choices/{sample_id}"): {"mode": "callset", "callset": "clair3"},
-        ("POST", "/api/families/{family_id}/small-variant-tags"): tag,
-        ("PUT", "/api/families/{family_id}/small-variant-tags/{tag_key}"): tag,
         ("POST", "/api/projects"): {
             "name": f"e2e-body-uuid-{run}-probe",
             "species_id": records["species"],

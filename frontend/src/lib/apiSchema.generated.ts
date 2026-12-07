@@ -1198,49 +1198,6 @@ export interface FamilyInventoryDetailOut {
   small_variants_state: "counted" | "import_running" | "import_incomplete";
 }
 
-export interface FamilyInventoryPageOut {
-  total: number;
-  page: number;
-  page_size: number;
-  items: FamilyInventorySummaryOut[];
-}
-
-export interface FamilyInventorySummaryOut {
-  family_id: string;
-  metadata: Record<string, unknown>;
-  projects: string[];
-  sample_count: number;
-  track_counts: Record<string, number>;
-  total_records: number;
-}
-
-export interface FamilyMemberBatchUpdate {
-  expected_structure_version?: number | null;
-  change_reason?: string | null;
-  updates?: FamilyMemberBatchUpdateItem[];
-}
-
-export interface FamilyMemberBatchUpdateItem {
-  sample_id: string;
-  new_sample_id?: string | null;
-  sex?: "male" | "female" | "und" | null;
-  tissue?: "blood" | "cord_blood" | "saliva" | "buccal_swab" | "hair_follicles" | "urine" | "skin_fibroblasts" | "muscle" | "liver" | "heart" | "kidney" | "brain" | "amniotic_fluid" | "chorionic_villi" | "placenta" | "fetal_tissue" | "trophectoderm" | null;
-  role?: "proband" | "father" | "mother" | "sibling" | "embryo" | "fetus" | "relative" | null;
-  clinical_status?: "unknown" | "unaffected" | "affected" | null;
-  carrier_status?: "unknown" | "not_carrier" | "carrier" | null;
-  carrier_type?: "obligate" | "proven" | "reported" | "inferred" | null;
-  father_id?: string | null;
-  mother_id?: string | null;
-}
-
-export interface FamilyMemberBatchUpdateOut {
-  family: FamilyOut;
-  warnings: string[];
-  stale_analysis_scopes: string[];
-  data_counts: Record<string, number>;
-  cleared_data_counts: Record<string, number>;
-}
-
 export interface FamilyMemberDeleteOut {
   family: FamilyOut;
   warnings: string[];

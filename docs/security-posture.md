@@ -530,14 +530,14 @@ includes anyone holding `SECRET_KEY` or the emergency password, without MFA: swi
 for an emergency, and off afterwards. The sign-in page does not link to it, so nobody is led
 to type a Microsoft password into CoGA.
 
-**The account list is for administrators.** `GET /api/users` returns the names and
-e-mail addresses of every active account, to administrators only (`get_current_admin_user`;
-a superuser is refused too). Anyone else gets the 403 of the other admin routes; an inactive
-administrator gets the 401 of every inactive account. No screen reads it: the family page's
-assignee and reviewer pickers read the family's own list, its projects' analysts, the
-superusers and the admins (§1), and the *Users* page reads `GET /api/auth/users`. So a member of the directory who can sign in with Microsoft
-without being assigned to the lab's group (deployment-gcp.md §12.11) does not see the staff
-roster (owner's decision, 2026-10-28).
+**The account list is for administrators.** `GET /api/auth/users` returns the names and
+e-mail addresses of the accounts, to administrators only (`get_current_admin_user`; a
+superuser is refused too). Anyone else gets the 403 of the other admin routes; an inactive
+administrator gets the 401 of every inactive account. The family page's assignee and reviewer
+pickers read the family's own list, its projects' analysts, the superusers and the admins (§1),
+not this one. So a member of the directory who can sign in with Microsoft without being
+assigned to the lab's group (deployment-gcp.md §12.11) does not see the staff roster (owner's
+decision, 2026-10-28).
 
 ## 2. Access / audit logging
 

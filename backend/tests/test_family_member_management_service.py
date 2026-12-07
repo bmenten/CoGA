@@ -14,13 +14,10 @@ from datetime import datetime, timezone
 import pytest
 
 from backend.app.schemas import (
-    FamilyMemberBatchUpdate,
-    FamilyMemberBatchUpdateItem,
     FamilyMemberImpactOut,
     FamilyMemberOut,
     FamilyOut,
     FamilyRelationshipOut,
-    FamilyStructureUpdateOut,
 )
 from backend.app.services import family_member_management_service as service
 from backend.app.services.access_control import CurrentUser
@@ -97,52 +94,6 @@ def _family_record() -> FamilyOut:
 # --------------------------------------------------------------------------- #
 # A batch member update
 # --------------------------------------------------------------------------- #
-
-
-@pytest.mark.asyncio
-async def test_batch_metadata_update_ignores_unchanged_parent_fields(monkeypatch: pytest.MonkeyPatch) -> None:
-    captured = {}
-    family = _family_record()
-
-    async def fake_accessible_family_mapping(*args, **kwargs):
-        return {"id": "fam-1", "family_id": "FAM1"}
-
-    async def fake_family_record(*args, **kwargs):
-        return family
-
-    async def fake_structure_update(*args, **kwargs):
-        captured["update"] = kwargs["update"]
-        return FamilyStructureUpdateOut(family=family, warnings=[])
-
-    async def no_pedigree_lock(*args, **kwargs):
-        # The family's pedigree lock is a statement on the session; there is none here.
-        return None
-
-    monkeypatch.setattr(service, "get_accessible_family_mapping", fake_accessible_family_mapping)
-    monkeypatch.setattr(service, "get_family_record", fake_family_record)
-    monkeypatch.setattr(service, "update_family_structure_for_admin", fake_structure_update)
-    monkeypatch.setattr(service, "lock_family_pedigree", no_pedigree_lock)
-
-    response = await service.update_family_members_batch_for_admin(
-        object(),
-        family_id="FAM1",
-        update=FamilyMemberBatchUpdate(
-            updates=[
-                FamilyMemberBatchUpdateItem(
-                    sample_id="CHILD",
-                    carrier_status="carrier",
-                    father_id="FATHER",
-                    mother_id="MOTHER",
-                )
-            ],
-        ),
-        user=_user(),
-    )
-
-    assert response.family.family_id == "FAM1"
-    assert captured["update"].relationships is None
-    assert captured["update"].members[0].sample_id == "CHILD"
-    assert captured["update"].members[0].carrier_status == "carrier"
 
 
 # --------------------------------------------------------------------------- #

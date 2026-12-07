@@ -31,7 +31,6 @@ from ..schemas import (
     DataDeletionOut,
     FamilyDeletionOut,
     FamilyInventoryDetailOut,
-    FamilyInventoryPageOut,
     FamilyProjectsUpdateOut,
     FamilyRawFilesOut,
     FamilyStatusCreate,
@@ -107,7 +106,6 @@ from ..services.admin_service import (
     ensure_clickhouse_variant_status,
     get_family_data_inventory_detail,
     get_family_raw_files,
-    list_data_inventory_page,
     list_clickhouse_variant_status,
     check_clickhouse_variant_integrity_status,
     get_clickhouse_integrity_monitor_status,
@@ -404,22 +402,6 @@ async def update_family_projects(
     return await update_family_project_assignments(session, family_id, update.project_ids)
 
 
-@router.get("/data", response_model=FamilyInventoryPageOut)
-async def list_data(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(25, ge=1, le=100),
-    search: str | None = None,
-    session: AsyncSession = Depends(get_postgres_session),
-    user: CurrentUser = Depends(get_current_admin_user),
-) -> FamilyInventoryPageOut:
-    return await list_data_inventory_page(
-        session,
-        page=page,
-        page_size=page_size,
-        search=search,
-    )
-
-
 @router.get("/clickhouse/variants", response_model=ClickHouseVariantAssemblyListOut)
 async def list_clickhouse_variants(
     session: AsyncSession = Depends(get_postgres_session),
@@ -579,7 +561,6 @@ async def create_variant_tag(
 ) -> SmallVariantTagDefinitionOut:
     return await create_small_variant_tag_definition(
         session,
-        family_uuid="",
         payload=payload,
         user=user,
         default_project_id=project_id,
@@ -599,7 +580,6 @@ async def update_variant_tag(
 ) -> SmallVariantTagDefinitionOut:
     return await update_small_variant_tag_definition(
         session,
-        family_uuid="",
         tag_key=tag_key,
         payload=payload,
         user=user,
@@ -615,7 +595,6 @@ async def delete_variant_tag(
 ) -> None:
     await delete_small_variant_tag_definition(
         session,
-        family_uuid="",
         tag_key=tag_key,
         user=user,
     )

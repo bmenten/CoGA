@@ -131,18 +131,6 @@ export interface ApiFamilyMemberDetail {
   impact: ApiFamilyMemberImpact;
 }
 
-export interface ApiFamilyMemberBatchUpdateItem {
-  sample_id: string;
-  new_sample_id?: string | null;
-  sex?: 'male' | 'female' | 'und' | null;
-  role?: 'proband' | 'father' | 'mother' | 'sibling' | 'embryo' | 'fetus' | 'relative' | null;
-  clinical_status?: 'unknown' | 'unaffected' | 'affected' | null;
-  carrier_status?: 'unknown' | 'not_carrier' | 'carrier' | null;
-  carrier_type?: 'obligate' | 'proven' | 'reported' | 'inferred' | null;
-  father_id?: string | null;
-  mother_id?: string | null;
-}
-
 export interface ApiFamilyRelationship {
   id: string;
   /**
