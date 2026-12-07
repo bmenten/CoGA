@@ -915,6 +915,30 @@ async def test_small_variant_summary_refresh_bumps_the_family_data_version(click
 
 
 @pytest.mark.asyncio
+async def test_only_the_bump_that_ends_a_write_step_is_settled(
+    clickhouse: _ClickHouse, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An insert batch is part-way through a write; the refresh that ends it, and a
+    # whole-family delete, are settled: the cohort's token reads only those.
+    monkeypatch.setattr(cvs, "small_variant_rows", lambda *a, **k: SmallVariantRows([], [("row",)], [], [], []))
+    await cvs.insert_small_variant_records("GRCh38", "fam-1", ["p1"], [])
+    await cvs.refresh_family_small_variant_summaries("GRCh38", "fam-1")
+    await cvs.delete_family_small_variants("GRCh38", "fam-1")
+
+    assert [payload[0][2] for payload in _version_bumps(clickhouse, _SMALL_VERSION)] == [0, 1, 1]
+
+
+@pytest.mark.asyncio
+async def test_the_settled_version_reads_only_settled_bumps(clickhouse: _ClickHouse) -> None:
+    clickhouse.answer = lambda _query: [(3, 42)]
+
+    assert await cvs.get_assembly_small_variant_settled_version("GRCh38") == "3:42"
+    (statement,) = clickhouse.statements()
+    assert statement.endswith("SNV_INDEL/family_data_version` WHERE settled = 1")
+    assert "family_guid" not in statement
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("insert", "row_builder", "no_entry", "an_entry", "version_table"),
     [

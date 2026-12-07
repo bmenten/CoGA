@@ -74,6 +74,7 @@ from .variant_ranking_cache import (
     compute_ranking_hashes,
     find_superset_candidates,
     get_cached_ranking,
+    one_ranking_warm_at_a_time,
     panel_members_digest,
     store_ranking,
 )
@@ -183,7 +184,7 @@ from .small_variant_called_samples import (
 from .small_variant_gene_total import gene_key_rows, gene_key_rows_query, gene_total
 from .clickhouse_variant_storage import (
     ensure_clickhouse_variant_tables,
-    get_assembly_small_variant_data_version,
+    get_assembly_small_variant_settled_version,
     get_family_small_variant_data_version,
     get_family_structural_variant_data_version,
 )
@@ -2993,11 +2994,16 @@ async def _family_small_variant_data_version(context: FamilyMetadataContext) -> 
 async def _ranked_small_variant_data_version(
     context: FamilyMetadataContext, filters: SmallVariantQueryFilters
 ) -> str | None:
-    """The small-variant data a ranking reads, as its cache key holds it: the family's, or,
-    with the callset recurrence filter, which reads every family's rows, the assembly's."""
+    """The small-variant data a ranking reads, as its cache key holds it: the family's version,
+    which every write of its rows moves, insert batches included. With the callset recurrence
+    filter, which reads every family's rows, also the assembly's settled version, which a write
+    of another family moves once a step of it ends, not per insert batch: the recurrence a
+    cached ranking applies may lag another family's running import, never the family's own
+    rows."""
+    family = await _family_small_variant_data_version(context)
     if filters.max_callset_families is None or not context.assembly_name:
-        return await _family_small_variant_data_version(context)
-    return await get_assembly_small_variant_data_version(context.assembly_name)
+        return family
+    return f"{family}|{await get_assembly_small_variant_settled_version(context.assembly_name)}"
 
 
 async def _rank_small_variants(
@@ -3243,8 +3249,8 @@ async def _prioritized_small_variants_page(
 
     # The phenotype-prioritised ranking is expensive (~10s); serve a cached ranking
     # when its inputs are unchanged — filters, HPO, pedigree, panel, reference releases and
-    # the variant data it reads (the storage-level data version: the family's, or every
-    # family's with the callset recurrence filter) — and the genes
+    # the variant data it reads (the storage-level data version: the family's, and with the
+    # callset recurrence filter the cohort's settled one) — and the genes
     # and regions this query applies, read here from the panel and the gene reference. The
     # filters include the inheritance mode and expanded carrier screening, and the pedigree
     # the couple and each member's sex: every input of what the search keeps.
@@ -3455,7 +3461,9 @@ async def precompute_family_ranking_safe(
     the next open of that view is served from cache instead of recomputing (~10s). Opens
     its own session (the triggering request is long gone); logs and swallows every error.
     Does nothing until a family has opened the prioritised view at least once (there is no
-    query to replay yet), so it never guesses filters.
+    query to replay yet), so it never guesses filters. One warm of a family runs at a time,
+    with one more waiting to run (``one_ranking_warm_at_a_time``): ten quick edits compute at
+    most two rankings, each on the inputs as they are when it starts.
     """
     from ..core.postgres import get_postgres_engine, get_postgres_sessionmaker
     from .family_metadata_context import build_family_metadata_context
@@ -3466,89 +3474,106 @@ async def precompute_family_ranking_safe(
     try:
         get_postgres_engine()
         async with get_postgres_sessionmaker()() as session:
-            context = await build_family_metadata_context(
-                session, family_identifier=family_identifier, user=user, project_id=project_id
-            )
-            family_uuid = context.family_uuid
-            row = (
-                await session.execute(
-                    text(
-                        """
-                        SELECT provenance
-                        FROM family_variant_ranking_cache
-                        WHERE family_id = CAST(:family_uuid AS uuid)
-                        ORDER BY computed_at DESC
-                        LIMIT 1
-                        """
-                    ),
-                    {"family_uuid": context.family_uuid},
+            family_uuid = (
+                await build_family_metadata_context(
+                    session, family_identifier=family_identifier, user=user, project_id=project_id
                 )
-            ).mappings().first()
-            provenance = dict(row)["provenance"] if row else None
-            stored_filters = provenance.get("filters") if isinstance(provenance, dict) else None
-            if not stored_filters:
-                return  # nothing to replay yet — leave the first open as a (lazy) miss
-            # Replayed for the analysis it ranked (of a family with several analyses with small
-            # variants, analysis_scope.py).
-            ranked_analysis = provenance.get("analysis") if isinstance(provenance, dict) else None
-            if ranked_analysis is not None:
-                context = await build_family_metadata_context(
-                    session,
-                    family_identifier=family_identifier,
-                    user=user,
-                    project_id=project_id,
-                    analysis=str(ranked_analysis),
-                )
-
-            filters = SmallVariantQueryFilters(**{**stored_filters, "page": 1, "page_size": 100})
-            # Prepared as a live request prepares it, so the ranking goes under the key the
-            # next live request of that view reads. The SV hit genes are resolved
-            # again from the family's index, not replayed from the stored filters: a live
-            # request resolves them, and its key reads them. The scope comes from the
-            # filters' intervals, excluded intervals and excluded genes: without them the
-            # warm would compute a ranking no live request matches, in one of the family's
-            # few cache rows.
-            filters.sv_hit_genes = []
-            if filters.require_sv_second_hit:
-                await _ensure_family_sv_gene_index(session, context)
-                filters.sv_hit_genes = await get_sv_hit_genes(session, family_uuid=context.family_uuid)
-            # So is CoGA's ClinVar release, which the override and the ClinVar (CoGA) filter
-            # read: the current one, as a live request reads it.
-            filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
-            # The no-review default view: the high-value cached case.
-            scope = await _resolve_small_variant_scope(
-                session,
-                context,
-                filters,
-                review_classifications=None,
-                review_tags=None,
-                exclude_review_tags=None,
-                has_notes=False,
-            )
-            if scope is None:
-                return  # a query that matches nothing ranks nothing
-            # Computing it stores the ranking under the now-current inputs hash.
-            await _prioritized_small_variants_page(
-                session,
-                context=context,
-                filters=filters,
-                page=1,
-                page_size=100,
-                panel_constraints=scope.panel_constraints,
-                review_variant_ids=scope.review_variant_ids,
-                excluded_review_variant_ids=scope.excluded_review_variant_ids,
-                include_review_filter_active=scope.include_review_filter_active,
-                include_regions=scope.include_regions,
-                exclude_regions=scope.exclude_regions,
-                exclude_gene_regions=scope.exclude_gene_regions,
-                exclude_gene_terms=scope.exclude_gene_terms,
-                small_variant_summary=None,
-            )
-            logger.info("Warmed prioritised-ranking cache for family %s", family_uuid)
+            ).family_uuid
+        await one_ranking_warm_at_a_time(
+            family_uuid, partial(_warm_family_ranking, family_identifier, user, project_id=project_id)
+        )
     except Exception:  # pragma: no cover - background best-effort
         logger.exception(
             "Background ranking-cache warm failed for family %s", family_uuid or "(not found)"
         )
+
+
+async def _warm_family_ranking(family_identifier: str, user: Any, *, project_id: str | None) -> None:
+    """Replay the family's most recent prioritised query on its inputs as they are now: the
+    warm of :func:`precompute_family_ranking_safe`, in its turn."""
+    from ..core.postgres import get_postgres_sessionmaker
+    from .family_metadata_context import build_family_metadata_context
+
+    async with get_postgres_sessionmaker()() as session:
+        context = await build_family_metadata_context(
+            session, family_identifier=family_identifier, user=user, project_id=project_id
+        )
+        family_uuid = context.family_uuid
+        row = (
+            await session.execute(
+                text(
+                    """
+                    SELECT provenance
+                    FROM family_variant_ranking_cache
+                    WHERE family_id = CAST(:family_uuid AS uuid)
+                    ORDER BY computed_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"family_uuid": context.family_uuid},
+            )
+        ).mappings().first()
+        provenance = dict(row)["provenance"] if row else None
+        stored_filters = provenance.get("filters") if isinstance(provenance, dict) else None
+        if not stored_filters:
+            return  # nothing to replay yet — leave the first open as a (lazy) miss
+        # Replayed for the analysis it ranked (of a family with several analyses with small
+        # variants, analysis_scope.py).
+        ranked_analysis = provenance.get("analysis") if isinstance(provenance, dict) else None
+        if ranked_analysis is not None:
+            context = await build_family_metadata_context(
+                session,
+                family_identifier=family_identifier,
+                user=user,
+                project_id=project_id,
+                analysis=str(ranked_analysis),
+            )
+
+        filters = SmallVariantQueryFilters(**{**stored_filters, "page": 1, "page_size": 100})
+        # Prepared as a live request prepares it, so the ranking goes under the key the
+        # next live request of that view reads. The SV hit genes are resolved
+        # again from the family's index, not replayed from the stored filters: a live
+        # request resolves them, and its key reads them. The scope comes from the
+        # filters' intervals, excluded intervals and excluded genes: without them the
+        # warm would compute a ranking no live request matches, in one of the family's
+        # few cache rows.
+        filters.sv_hit_genes = []
+        if filters.require_sv_second_hit:
+            await _ensure_family_sv_gene_index(session, context)
+            filters.sv_hit_genes = await get_sv_hit_genes(session, family_uuid=context.family_uuid)
+        # So is CoGA's ClinVar release, which the override and the ClinVar (CoGA) filter
+        # read: the current one, as a live request reads it.
+        filters.clinvar_coga_release = (await clinvar_coga_read(session, context.assembly_name)).release
+        # The no-review default view: the high-value cached case.
+        scope = await _resolve_small_variant_scope(
+            session,
+            context,
+            filters,
+            review_classifications=None,
+            review_tags=None,
+            exclude_review_tags=None,
+            has_notes=False,
+        )
+        if scope is None:
+            return  # a query that matches nothing ranks nothing
+        # Computing it stores the ranking under the now-current inputs hash.
+        await _prioritized_small_variants_page(
+            session,
+            context=context,
+            filters=filters,
+            page=1,
+            page_size=100,
+            panel_constraints=scope.panel_constraints,
+            review_variant_ids=scope.review_variant_ids,
+            excluded_review_variant_ids=scope.excluded_review_variant_ids,
+            include_review_filter_active=scope.include_review_filter_active,
+            include_regions=scope.include_regions,
+            exclude_regions=scope.exclude_regions,
+            exclude_gene_regions=scope.exclude_gene_regions,
+            exclude_gene_terms=scope.exclude_gene_terms,
+            small_variant_summary=None,
+        )
+        logger.info("Warmed prioritised-ranking cache for family %s", family_uuid)
 
 
 @dataclass(slots=True)

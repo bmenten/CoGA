@@ -99,6 +99,13 @@ def warm(monkeypatch: pytest.MonkeyPatch):
         return ClinvarCogaRead(str(assembly_name), date(2026, 11, 22), True)
 
     monkeypatch.setattr(M + "clinvar_coga_read", clinvar_now)
+
+    async def in_turn(_family_uuid: str, run_warm: Any) -> bool:
+        # The turn-taking is Postgres's (test_ranking_warm_one_at_a_time_integration.py).
+        await run_warm()
+        return True
+
+    monkeypatch.setattr(M + "one_ranking_warm_at_a_time", in_turn)
     monkeypatch.setattr(postgres, "get_postgres_engine", lambda: None)
     monkeypatch.setattr(family_metadata_context, "build_family_metadata_context", context)
 

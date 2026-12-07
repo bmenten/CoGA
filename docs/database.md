@@ -1313,6 +1313,7 @@ erDiagram
         String family_guid PK
         DateTime64 bumped_at PK
         UInt64 token
+        UInt8 settled
     }
 ```
 
@@ -1603,8 +1604,15 @@ completes. The count and sum of the family's tokens are its small-variant data v
 the ranking cache puts in its key, a kept monogenic NIPT analysis among its inputs
 (`nipt_analysis_cache`), and each API process the members without calls the family list names
 (`small_variant_called_samples`) beside. Rows are never collapsed, so the version never returns to an earlier
-value. The family page's search reads it before and after it runs, and runs once more
-when it moved. Reason: its subqueries (a panel's window join, the annotation and sample
+value. `settled` is 0 for the row an insert batch appends, part-way through a write, and 1 for
+the row that ends a step of one: the summary refresh (which ends every write of `entries`: an
+insert, a rewrite, a source-scoped delete, a project link or unlink, a snapshot restore) and the
+whole-family delete. The count and sum of every family's settled tokens on the assembly
+(`get_assembly_small_variant_settled_version`) are the cohort's version, which a ranking with
+the callset recurrence filter puts in its key beside the family's own: another family's
+running import does not move it per batch
+([variant-ranking-cache.md](variant-ranking-cache.md#the-cache-key)). The family page's search
+reads the family's version before and after it runs, and runs once more when it moved. Reason: its subqueries (a panel's window join, the annotation and sample
 subqueries) read the family's rows apart from its main read, so a write landing between two of
 them could make the answer miss a row.
 

@@ -8,8 +8,9 @@ inputs that change the ranking:
 - the family's small-variant data, as the storage-level data version the caller reads
   from ClickHouse (``get_family_small_variant_data_version``) — every insert, delete or
   re-import of the family's variants changes it, whatever code path made the change. A
-  search with the callset recurrence filter reads every family's rows, and so the
-  assembly's version (``get_assembly_small_variant_data_version``);
+  search with the callset recurrence filter reads every family's rows, and so also the
+  assembly's settled version (``get_assembly_small_variant_settled_version``), which
+  another family's write moves when a step of it ends, not per insert batch;
 - affected HPO terms, pedigree/affected status and the gene panel's version: its own
   version, which every change of the genes or regions it holds raises (an edit, a
   Mendeliome rebuild, a PanelApp import), and its source's release (``external_version``);
@@ -31,7 +32,10 @@ panel holds exactly that, and only when it holds every variant the other panel
 reaches and ranks them as that panel's own computation would (the
 caller checks both).
 
-This module owns only the hash + Postgres cache rows; the (de)serialisation of variant
+A background warm recomputes a family's ranking after an edit; one runs per family at a time,
+with one more waiting (``one_ranking_warm_at_a_time``).
+
+This module owns only the hash + Postgres cache rows and the warm's turn; the (de)serialisation of variant
 records is done by the caller (clickhouse_family_variants) which holds those helpers.
 """
 
@@ -39,7 +43,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import asdict, is_dataclass
 from datetime import date
 from typing import Any
@@ -47,6 +51,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.postgres import get_postgres_sessionmaker
 from ..core.sql import canonical_uuid
 from .gene_penetrance import current_gene_penetrance_list
 from .hpo_service import get_loaded_hpo_release
@@ -58,6 +63,9 @@ from .hpo_service import get_loaded_hpo_release
 _ALGORITHM_VERSION = "18"
 # Keep only the few most-recent distinct query signatures per family.
 _MAX_CACHE_ROWS_PER_FAMILY = 6
+
+_TRY_LOCK = text("SELECT pg_try_advisory_xact_lock(hashtext(:k))")
+_LOCK = text("SELECT pg_advisory_xact_lock(hashtext(:k))")
 
 
 def canonical_filters(filters: Any) -> dict[str, Any]:
@@ -394,3 +402,27 @@ async def clear_family_ranking_cache(session: AsyncSession, family_uuid: str) ->
         {"family_uuid": family_uuid},
     )
     await session.commit()
+
+
+async def one_ranking_warm_at_a_time(family_uuid: str, warm: Callable[[], Awaitable[None]]) -> bool:
+    """Run ``warm``, a background warm of the family's ranking, unless another warm already
+    waits to run; return whether it ran.
+
+    Each HPO term, member or pedigree edit asks for a warm. One runs per family at a time,
+    whichever API process asked, and one more waits for it. The waiting one reads the inputs
+    when its turn comes, after every edit that asked while it waited, so a request that finds a
+    warm waiting adds nothing: ten quick edits compute at most two rankings.
+
+    Two transaction-scoped advisory locks, each on a connection of its own: the waiting slot,
+    taken without waiting (a request that cannot take it leaves), and the running slot, waited
+    for. The waiting slot is freed once the running one is held, so the next edit's warm can
+    wait behind this one; the running slot when the warm ends, however it ends.
+    """
+    sessions = get_postgres_sessionmaker()
+    async with sessions() as running:
+        async with sessions() as waiting:
+            if not (await waiting.execute(_TRY_LOCK, {"k": f"family-ranking-warm:waiting:{family_uuid}"})).scalar_one():
+                return False
+            await running.execute(_LOCK, {"k": f"family-ranking-warm:running:{family_uuid}"})
+        await warm()
+    return True

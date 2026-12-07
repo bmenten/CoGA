@@ -65,18 +65,12 @@ server does not notice that the client is gone.
 
 ### 2.5 The ranking cache
 
-The prioritised ranking is keyed on the assembly-wide data version whenever
-`max_callset_families` is set, which every family preset but ClinVar review does. The version
-moves with every insert batch of any family, so one running import empties the cache for all
-families (`clickhouse_family_variants.py`, `_ranked_small_variant_data_version`). Each HPO or
-member edit also starts its own background recompute (`routers/families.py`), so entering ten
-terms starts ten.
-
-- Key on the family's own version plus a token that moves once per finished import.
-  Decision: how stale the recurrence filter may be.
-- One recompute per family at a time, with one rerun pending (a Postgres try-lock holds across
-  API processes).
-- Bump the data version at the start and end of a write, not per batch (see 2.9).
+- Bump the data version at the start and end of a write, not per batch (see 2.9). The
+  family's own ranking key reads every bump of its rows, insert batches included, so a
+  ranking computed part-way through the family's own import never outlives the next batch;
+  with start-and-end bumps alone it would be served until the import ends. The cohort's key
+  for the recurrence filter already reads only the bumps that end a write step
+  (`get_assembly_small_variant_settled_version`).
 
 ### 2.6 Structural variants
 
