@@ -29,7 +29,7 @@ from backend.app.schemas import ManualPedFamilyCreate, ManualPedMemberCreate
 from backend.app.services import family_package_registration, family_structure_service, ped_service
 from backend.tests._deletion_mark_fakes import UnmarkedDeletion
 
-_STORED = {"family_uuid": "uuid-old", "family_id": "FAM1", "project_id": "project-1", "assembly_name": "GRCh38"}
+_STORED = {"family_uuid": "uuid-old", "family_id": "FAM1"}
 
 
 class _Transaction:
@@ -69,6 +69,9 @@ def events(monkeypatch) -> list[tuple[Any, ...]]:
     async def lock(_session, family_uuid, variant_types, **_kwargs) -> None:
         recorded.append(("lock", family_uuid))
 
+    async def assemblies(_session, _family_uuid):
+        return {"GRCh38": ["project-1"]}
+
     async def create(_session, **kwargs):
         recorded.append(("create family", kwargs["family_id"]))
         return {"family_id": kwargs["family_id"], "samples": []}
@@ -85,6 +88,7 @@ def events(monkeypatch) -> list[tuple[Any, ...]]:
 
     monkeypatch.setattr(ped_service, "_resolve_accessible_project_id", project)
     monkeypatch.setattr(ped_service, "_existing_family_rows", stored)
+    monkeypatch.setattr(ped_service, "family_clickhouse_assemblies", assemblies)
     monkeypatch.setattr(ped_service, "lock_family_variant_writes", lock)
     monkeypatch.setattr(ped_service, "_create_family", create)
     # The structure clear's ClickHouse deletes, which the replacement runs.

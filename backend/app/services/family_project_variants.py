@@ -97,6 +97,52 @@ async def _all_assembly_names(session: AsyncSession) -> set[str]:
     return {str(name) for name in result.scalars().all() if str(name or "").strip()}
 
 
+async def family_clickhouse_assemblies(session: AsyncSession, family_uuid: str) -> dict[str, list[str]]:
+    """The assemblies holding the family's ClickHouse data, each with the projects whose
+    variant rows a count of the family reads there (none: every project's rows).
+
+    These are its projects' assemblies; a family in no project keeps its variant rows under
+    ``unassigned``, on an assembly none of its projects names, so for it every assembly where
+    it has variant rows. Its interval tracks are on the assemblies their records
+    (``sample_interval_track_sources``) name. Read by every path that counts or deletes the
+    family's ClickHouse data, under its variant-write locks and before the track records
+    go."""
+    result = await session.execute(
+        text(
+            """
+            SELECT a.assembly_name, fp.project_id::text AS project_id
+            FROM family_projects fp
+            JOIN projects p ON p.id = fp.project_id
+            JOIN assemblies a ON a.id = p.assembly_id
+            WHERE fp.family_id = CAST(:family_uuid AS uuid)
+            ORDER BY a.assembly_name, fp.project_id
+            """
+        ),
+        {"family_uuid": family_uuid},
+    )
+    assemblies: dict[str, list[str]] = {}
+    for assembly_name, project_id in result.all():
+        assemblies.setdefault(str(assembly_name), []).append(str(project_id))
+    if not assemblies:
+        for assembly_name in sorted(await _all_assembly_names(session)):
+            if await family_has_project_scoped_variants(assembly_name, family_uuid):
+                assemblies[assembly_name] = []
+    tracks = await session.execute(
+        text(
+            """
+            SELECT DISTINCT a.assembly_name
+            FROM sample_interval_track_sources s
+            JOIN assemblies a ON a.id = s.assembly_id
+            WHERE s.family_id = CAST(:family_uuid AS uuid)
+            """
+        ),
+        {"family_uuid": family_uuid},
+    )
+    for assembly_name in tracks.scalars().all():
+        assemblies.setdefault(str(assembly_name), [])
+    return dict(sorted(assemblies.items()))
+
+
 async def family_variant_assemblies(
     session: AsyncSession,
     family_uuid: str,

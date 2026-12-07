@@ -95,7 +95,7 @@ def fake_structure_reads(
         "_fetch_family_member_rows": current_members,
         "fetch_family_relationship_rows": no_relationships,
         "_family_genomic_data_counts": counts,
-        "_family_assembly_groups": assemblies,
+        "family_clickhouse_assemblies": assemblies,
         "_pedigree_text_from_target": lambda **_kwargs: "",
         "get_family_record": family_record,
     }.items():

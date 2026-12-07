@@ -15,12 +15,13 @@ conftest.py); the CI ``smoke`` job sets it.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
+
+from backend.tests.integration._datastores import run_closing_stores
 
 pytestmark = pytest.mark.integration
 
@@ -91,7 +92,7 @@ async def _events(session, label: str) -> list[dict]:
 def test_an_administrators_deletions_record_the_phenotypes_they_remove() -> None:
     from fastapi import HTTPException
 
-    from backend.app.core.postgres import close_postgres_engine, get_postgres_sessionmaker, init_postgres_schema
+    from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.services import admin_service
     from backend.app.services.access_control import CurrentUser
     from backend.app.services.clinical_audit_service import verify_clinical_audit_chain
@@ -169,6 +170,6 @@ def test_an_administrators_deletions_record_the_phenotypes_they_remove() -> None
         assert deleted["metadata"]["reason"] == "Duplicate of another family"
         assert deleted["summary"].endswith(". Reason: Duplicate of another family")
         assert chain.verified, chain
-        await close_postgres_engine()
 
-    asyncio.run(scenario())
+    # The deletions read ClickHouse for a family in no project: both clients close after.
+    run_closing_stores(scenario)

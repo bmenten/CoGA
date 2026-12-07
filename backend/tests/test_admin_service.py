@@ -52,33 +52,6 @@ class _RecordingSession:
 
 
 @pytest.mark.asyncio
-async def test_assembly_project_rows_orders_by_selected_alias() -> None:
-    session = _RecordingSession(
-        [
-            {
-                "project_id": "project-1",
-                "assembly_id": "assembly-1",
-                "assembly_name": "GRCh38",
-            }
-        ]
-    )
-
-    rows = await admin_service._assembly_project_rows(session, "family-uuid")
-
-    assert rows == [
-        {
-            "project_id": "project-1",
-            "assembly_id": "assembly-1",
-            "assembly_name": "GRCh38",
-        }
-    ]
-    assert session.sql is not None
-    assert "SELECT DISTINCT" in session.sql
-    assert "ORDER BY a.assembly_name, project_id" in session.sql
-    assert session.params == {"family_uuid": "family-uuid"}
-
-
-@pytest.mark.asyncio
 async def test_sample_rows_by_family_uses_uuid_family_filter() -> None:
     family_uuid = "11111111-1111-4111-8111-111111111111"
     session = _RecordingSession(
