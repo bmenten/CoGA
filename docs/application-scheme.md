@@ -384,7 +384,10 @@ Backend, under `backend/app/`:
 - `services/access_control.py`, `services/family_metadata_context.py` — the project-scoped
   access check every family and sample request passes, with each member's level (an analyst
   reads and changes the project's records, a reader only reads them).
-- `services/metadata_service.py` — families, samples and projects.
+- `services/metadata_service.py` — families, samples and projects;
+  `services/family_catalog.py` — the catalogue the dashboard and the Projects page read: the
+  projects with their family and sample counts, and the families a page at a time, searched,
+  scoped to the user's projects and ordered in SQL.
 - `services/clickhouse_family_variants.py`, `services/clickhouse_variant_queries.py` —
   family-scoped variant queries and filters; `services/variant_explorer_service.py` — the
   cross-project explorer, and `services/variant_carrier_summary.py` its carrier summary;

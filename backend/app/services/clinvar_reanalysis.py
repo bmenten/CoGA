@@ -100,16 +100,21 @@ async def _latest_signed(session: AsyncSession, project: str) -> list[_Signed]:
         await session.execute(
             text(
                 """
-                SELECT DISTINCT ON (r.family_id, r.snapshot->>'analysis_type')
-                       r.family_id::text AS family_uuid, r.family_identifier, r.version,
-                       r.signed_out_at, r.content_hash, r.snapshot->>'analysis_type' AS analysis,
+                WITH latest AS (
+                    SELECT DISTINCT ON (r.family_id, r.snapshot->>'analysis_type')
+                           r.id, r.snapshot->>'analysis_type' AS analysis
+                    FROM report_signouts r
+                    JOIN family_projects fp ON fp.family_id = r.family_id
+                    WHERE fp.project_id = CAST(:project AS uuid)
+                    ORDER BY r.family_id, r.snapshot->>'analysis_type', r.version DESC
+                )
+                SELECT r.family_id::text AS family_uuid, r.family_identifier, r.version,
+                       r.signed_out_at, r.content_hash, latest.analysis,
                        r.snapshot->>'assembly' AS assembly,
                        r.snapshot->'reported_variants' AS reported_variants,
                        r.snapshot->'drift'->'drifted' AS drifted
-                FROM report_signouts r
-                JOIN family_projects fp ON fp.family_id = r.family_id
-                WHERE fp.project_id = CAST(:project AS uuid)
-                ORDER BY r.family_id, r.snapshot->>'analysis_type', r.version DESC
+                FROM latest
+                JOIN report_signouts r ON r.id = latest.id
                 """
             ),
             {"project": project},
@@ -172,15 +177,22 @@ async def _classified(session: AsyncSession, signed: Sequence[_Signed]) -> list[
             text(
                 """
                 SELECT r.family_id::text AS family_uuid, r.analysis, r.variant_id, r.classification,
-                       r.tags, r.acmg_evidence_snapshot, r.updated_by, r.updated_at, f.metadata
+                       r.tags, r.acmg_evidence_snapshot, r.updated_at
                 FROM small_variant_reviews r
-                JOIN families f ON f.id = r.family_id
                 WHERE r.family_id = ANY(CAST(:families AS uuid[]))
                 """
             ),
             {"families": families},
         )
     ).mappings().all()
+    metadata: dict[str, Any] = dict(
+        (
+            await session.execute(
+                text("SELECT id::text, metadata FROM families WHERE id = ANY(CAST(:families AS uuid[]))"),
+                {"families": families},
+            )
+        ).all()
+    )
     by_family: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         by_family[str(row["family_uuid"])].append(dict(row))
@@ -190,7 +202,7 @@ async def _classified(session: AsyncSession, signed: Sequence[_Signed]) -> list[
         if not reviews:
             continue
         reported = {entry.variant_id for entry in item.reported_variants}
-        scope = AnalysisScope(analysis=item.analysis, held=family_analyses(reviews[0]["metadata"]))
+        scope = AnalysisScope(analysis=item.analysis, held=family_analyses(metadata[item.family_uuid]))
         for variant_id, review in sorted(effective_reviews(reviews, scope).items()):
             if variant_id in reported or review["acmg_evidence_snapshot"] is None:
                 continue

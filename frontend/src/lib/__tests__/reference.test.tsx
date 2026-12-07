@@ -65,8 +65,6 @@ describe('useFamilyReference', () => {
           species_name: 'Homo sapiens',
           assembly_name: 'T2T-CHM13v2.0',
           assembly_validated: false,
-          families: [],
-          samples: [],
         },
       ],
     });
@@ -117,8 +115,6 @@ describe('useFamilyReference', () => {
           species_name: 'Homo sapiens',
           assembly_name: 'GRCh38',
           assembly_version: 'p14',
-          families: [],
-          samples: [],
         },
         {
           id: 'p2',
@@ -126,8 +122,6 @@ describe('useFamilyReference', () => {
           species_name: 'Mus musculus',
           assembly_name: 'GRCm39',
           assembly_version: 'v1',
-          families: [],
-          samples: [],
         },
       ],
     });
@@ -160,8 +154,6 @@ describe('useFamilyReference', () => {
           species_name: 'Homo sapiens',
           assembly_name: 'T2T-CHM13v2.0',
           assembly_validated: false,
-          families: [],
-          samples: [],
         },
         {
           id: 'p2',
@@ -169,8 +161,6 @@ describe('useFamilyReference', () => {
           species_name: 'Homo sapiens',
           assembly_name: 'GRCh38',
           assembly_validated: true,
-          families: [],
-          samples: [],
         },
       ],
     });

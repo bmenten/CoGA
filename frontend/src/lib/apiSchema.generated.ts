@@ -1073,6 +1073,32 @@ export interface FamilyAncestryOut {
 }
 
 /**
+ * One page of the families the caller can see that match the catalogue's search and scope,
+ * with the totals of every match.
+ */
+export interface FamilyCatalogPageOut {
+  total: number;
+  sample_total: number;
+  page: number;
+  page_size: number;
+  items: FamilyCatalogRowOut[];
+}
+
+/**
+ * A family as the dashboard's catalogue lists it: only what a row shows. Its full record is
+ * ``GET /families/{family_id}``.
+ */
+export interface FamilyCatalogRowOut {
+  family_id: string;
+  created_at: string;
+  status: FamilyStatusRef | null;
+  assigned_to: UserRefOut | null;
+  reviewed_by: UserRefOut | null;
+  sample_ids: string[];
+  project_ids: string[];
+}
+
+/**
  * The result of a family's conventional NIPT of one pregnancy (``analysis``, its key:
  * ``conventional_nipt:ZW1``): one per maternal plasma its package lists with ccnv output, the
  * pregnancy's fetuses, and what a result of a multiple pregnancy says of them
@@ -3991,16 +4017,11 @@ export interface PhenotypeTermRefOut {
   label: string | null;
 }
 
-export interface ProjectCreate {
-  name: string;
-  description?: string | null;
-  species_id: string;
-  assembly_id: string;
-  user_ids?: string[];
-  reader_user_ids?: string[];
-}
-
-export interface ProjectDashboardOut {
+/**
+ * A project as the catalogue lists it (the dashboard, the Projects page): its families are
+ * counted, not listed; ``GET /families?project_id=`` pages through them.
+ */
+export interface ProjectCatalogOut {
   _id: string;
   name: string;
   description: string | null;
@@ -4010,12 +4031,21 @@ export interface ProjectDashboardOut {
   reader_user_ids: string[];
   read_only: boolean;
   metadata: Record<string, unknown>;
-  species_name: string | null;
-  assembly_name: string | null;
-  assembly_version: string | null;
+  species_name: string;
+  assembly_name: string;
+  assembly_version: string;
   assembly_validated: boolean;
-  families: FamilyOut[];
-  samples: string[];
+  family_count: number;
+  sample_count: number;
+}
+
+export interface ProjectCreate {
+  name: string;
+  description?: string | null;
+  species_id: string;
+  assembly_id: string;
+  user_ids?: string[];
+  reader_user_ids?: string[];
 }
 
 export interface ProjectOut {
@@ -4032,7 +4062,7 @@ export interface ProjectOut {
 
 /**
  * A project as its pickers, the breadcrumbs and a family page's reference read it: no
- * members, metadata or families (``ProjectDashboardOut`` carries those).
+ * members, metadata or family counts (``ProjectCatalogOut`` carries those).
  */
 export interface ProjectSummaryOut {
   id: string;
@@ -4158,6 +4188,15 @@ export interface QcThresholdUpdate {
   metric_key: string;
   warn_value?: number | null;
   error_value?: number | null;
+}
+
+/**
+ * A single-use URL that downloads one raw import file, for a browser navigation
+ * (``services/raw_file_download_tickets.py``).
+ */
+export interface RawImportFileDownloadLinkOut {
+  url: string;
+  expires_at: string;
 }
 
 export interface RawImportFileOut {

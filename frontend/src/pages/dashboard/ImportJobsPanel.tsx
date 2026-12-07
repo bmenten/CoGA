@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
+import { pollInterval, VISIBLE_TAB_POLLING } from '../../lib/polling';
 import { apiPath } from '../../lib/apiPath';
 import type {
   FamilyImportValidationIssue,
@@ -195,10 +196,12 @@ const ImportJobsPanel: React.FC = () => {
       (await api.get('/family-imports', { params: { limit } })).data as ImportJob[],
     // The list stays while "Show all" loads the longer one.
     placeholderData: keepPreviousData,
-    refetchInterval: (query) => {
-      const jobs = query.state.data as ImportJob[] | undefined;
-      return jobs?.some((job) => activeStatuses.has(job.status)) ? 5000 : 15000;
-    },
+    refetchInterval: (query) =>
+      pollInterval(
+        Boolean(query.state.data?.some((job) => activeStatuses.has(job.status))),
+        5000
+      ),
+    ...VISIBLE_TAB_POLLING,
   });
   const jobQuery = useQuery<ImportJob>({
     queryKey: ['family-import-job', jobId],
@@ -227,6 +230,14 @@ const ImportJobsPanel: React.FC = () => {
           <h2 className="section-title">Recent family imports</h2>
         </div>
         <span className="badge-chip">{recentJobs.length}</span>
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={recentJobsQuery.isFetching}
+          onClick={() => void recentJobsQuery.refetch()}
+        >
+          Refresh
+        </button>
       </div>
       {recentJobsQuery.error ? (
         <p className="status-note status-note--error">

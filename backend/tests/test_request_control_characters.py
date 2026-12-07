@@ -41,10 +41,14 @@ from backend.app.services.family_identifiers import (
 
 NUL, TAB, LF, ESC, DEL = "\x00", "\t", "\n", "\x1b", "\x7f"
 VIEWER, ADMIN = "viewer@example.com", "admin@example.com"
-# The one route with a path or query value that does not sign its caller in: the QC-report
-# download, opened by a browser navigation, checks its own signed link first (403), so the
-# values reach no lookup unless the link was issued for that family and sample.
-_SIGNS_IN_ITSELF = {("get", "/api/families/{family_id}/qc-report/{sample_id}")}
+# The routes with a path or query value that do not sign their caller in, each opened by a
+# browser navigation: the QC-report download checks its own signed link first (403), and the
+# raw-file download redeems its own single-use ticket first (404), so the values reach no
+# lookup unless the link was issued for that family and sample, or that file.
+_SIGNS_IN_ITSELF = {
+    ("get", "/api/families/{family_id}/qc-report/{sample_id}"),
+    ("get", "/api/admin/data/files/{file_id}/download"),
+}
 
 
 def _user(email: str, role: str) -> CurrentUser:

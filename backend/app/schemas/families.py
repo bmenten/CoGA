@@ -178,6 +178,38 @@ class FamilyOut(ApiDocumentModel):
     package_source_changes: List[FamilyPackageSourceChangeOut] = Field(default_factory=list)
 
 
+# The orders the family catalogue lists families in (``GET /families``): by family ID, by the
+# date the family was added, or by its number of samples; family ID breaks every tie.
+FamilyCatalogSort = Literal["family_id", "created_at", "samples"]
+
+
+class FamilyCatalogRowOut(BaseModel):
+    """A family as the dashboard's catalogue lists it: only what a row shows. Its full record is
+    ``GET /families/{family_id}``."""
+
+    family_id: str
+    created_at: datetime
+    status: Optional[FamilyStatusRef] = None
+    assigned_to: Optional[UserRefOut] = None
+    reviewed_by: Optional[UserRefOut] = None
+    # The sample IDs of the family's active members, in sample ID order.
+    sample_ids: List[str]
+    # The family's projects the caller can see.
+    project_ids: List[ApiId]
+
+
+class FamilyCatalogPageOut(BaseModel):
+    """One page of the families the caller can see that match the catalogue's search and scope,
+    with the totals of every match."""
+
+    total: int
+    # The distinct samples of the active members of every matching family.
+    sample_total: int
+    page: int
+    page_size: int
+    items: List[FamilyCatalogRowOut]
+
+
 class FamilyMetadataUpdate(BaseModel):
     """Partial update of a family's workflow metadata.
 

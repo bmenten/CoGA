@@ -199,7 +199,12 @@ async def _exercise(run: str) -> dict:
                 lambda f: viewer.post(f"/api/families/{f}/members/{sample_id}/hpo", json={"hpo_id": "HP:0001250"}),
             )
             listed = await viewer.get("/api/families")
-            out["listed"] = (listed.status_code, [family["family_id"] for family in listed.json()])
+            out["listed"] = (listed.status_code, [family["family_id"] for family in listed.json()["items"]])
+            # Searched by the family's ID or its sample's, it is neither listed nor counted.
+            out["searched"] = [
+                (answer.status_code, answer.json()["total"], answer.json()["sample_total"])
+                for answer in [await viewer.get("/api/families", params={"search": term}) for term in (family_id, sample_id)]
+            ]
 
             project_ids = {"theirs": projects["theirs"], "unknown": str(uuid4())}
             builder_members = [{"sample_id": f"{builder_family}_S1"}]
@@ -211,6 +216,9 @@ async def _exercise(run: str) -> dict:
             )
             out["gene_profile"] = await _each(
                 project_ids, lambda p: viewer.get("/api/genes/profile", params={"symbol": "BRCA1", "project_id": p})
+            )
+            out["catalogue_project"] = await _each(
+                project_ids, lambda p: viewer.get("/api/families", params={"project_id": p})
             )
 
             out["sweep"] = await _sweep(viewer, app.openapi(), families=families, samples=samples)
@@ -309,12 +317,14 @@ def test_the_family_list_leaves_out_a_family_in_another_project(looked) -> None:
     status, family_ids = looked["listed"]
     assert status == 200
     assert not [family_id for family_id in family_ids if family_id.startswith("LOOK_UNKNOWN_")]
+    assert looked["searched"] == [(200, 0, 0), (200, 0, 0)]
 
 
 def test_a_project_of_another_team_answers_like_an_unknown_one(looked) -> None:
     assert looked["builder"] == {"theirs": _NOT_FOUND["project"], "unknown": _NOT_FOUND["project"]}
     assert looked["builder_family_rows"] == 0
     assert looked["gene_profile"] == {"theirs": _NOT_FOUND["project"], "unknown": _NOT_FOUND["project"]}
+    assert looked["catalogue_project"] == {"theirs": _NOT_FOUND["project"], "unknown": _NOT_FOUND["project"]}
 
 
 def test_only_the_audit_row_says_that_the_record_exists(looked) -> None:

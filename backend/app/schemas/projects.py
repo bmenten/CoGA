@@ -1,4 +1,4 @@
-"""Projects and project dashboards."""
+"""Projects and the project catalogue."""
 
 from typing import Any, Dict, List, Optional
 
@@ -7,9 +7,6 @@ from pydantic import BaseModel, Field
 from .common import (
     ApiDocumentModel,
     ApiId,
-)
-from .families import (
-    FamilyOut,
 )
 
 
@@ -49,20 +46,24 @@ class ProjectOut(ApiDocumentModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
-class ProjectDashboardOut(ProjectOut):
-    species_name: Optional[str] = None
-    assembly_name: Optional[str] = None
-    assembly_version: Optional[str] = None
+class ProjectCatalogOut(ProjectOut):
+    """A project as the catalogue lists it (the dashboard, the Projects page): its families are
+    counted, not listed; ``GET /families?project_id=`` pages through them."""
+
+    species_name: str
+    assembly_name: str
+    assembly_version: str
     # Inside the validated scope (VALIDATED_ASSEMBLIES)? Drives the "not validated for
     # clinical use" label on family and report pages (TF-06 H12).
-    assembly_validated: bool = False
-    families: List[FamilyOut] = Field(default_factory=list)
-    samples: List[str] = Field(default_factory=list)
+    assembly_validated: bool
+    family_count: int
+    # The distinct samples of the active members of the project's families.
+    sample_count: int
 
 
 class ProjectSummaryOut(BaseModel):
     """A project as its pickers, the breadcrumbs and a family page's reference read it: no
-    members, metadata or families (``ProjectDashboardOut`` carries those)."""
+    members, metadata or family counts (``ProjectCatalogOut`` carries those)."""
 
     id: ApiId
     name: str
@@ -70,7 +71,7 @@ class ProjectSummaryOut(BaseModel):
     assembly_id: ApiId
     assembly_name: str
     assembly_version: str
-    # Inside the validated scope (VALIDATED_ASSEMBLIES), as on ProjectDashboardOut.
+    # Inside the validated scope (VALIDATED_ASSEMBLIES), as on ProjectCatalogOut.
     assembly_validated: bool
     # The caller's own access, as on ProjectOut.
     read_only: bool

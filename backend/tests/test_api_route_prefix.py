@@ -8,6 +8,7 @@ from backend.app.main import app
 from backend.app.routers import families as families_router
 from backend.app.routers import panels as panels_router
 from backend.app.routers import projects as projects_router
+from backend.app.schemas import FamilyCatalogPageOut
 from backend.app.services.access_control import CurrentUser
 
 
@@ -67,17 +68,22 @@ def test_api_collection_roots_answer_without_slash_and_404_with_it(
     app.dependency_overrides[projects_router.get_current_user] = override_get_current_user
     app.dependency_overrides[panels_router.get_current_user] = override_get_current_user
     app.dependency_overrides[families_router.get_current_user] = override_get_current_user
-    monkeypatch.setattr(projects_router, "list_project_dashboards", fake_empty_list)
+    empty_page = {"total": 0, "sample_total": 0, "page": 1, "page_size": 50, "items": []}
+
+    async def fake_empty_page(*args, **kwargs):
+        return FamilyCatalogPageOut.model_validate(empty_page)
+
+    monkeypatch.setattr(projects_router, "list_project_catalog", fake_empty_list)
     monkeypatch.setattr(panels_router, "list_panels_data", fake_empty_list)
-    monkeypatch.setattr(families_router, "list_family_records", fake_empty_list)
+    monkeypatch.setattr(families_router, "list_family_catalog_page", fake_empty_page)
 
     try:
         with TestClient(app) as client:
-            for path in ("/api/projects", "/api/panels", "/api/families"):
+            for path, empty in (("/api/projects", []), ("/api/panels", []), ("/api/families", empty_page)):
                 response = client.get(path, follow_redirects=False)
 
                 assert response.status_code == 200
-                assert response.json() == []
+                assert response.json() == empty
                 assert "location" not in response.headers
 
                 with_slash = client.get(f"{path}/", follow_redirects=False)

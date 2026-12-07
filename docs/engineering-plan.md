@@ -17,7 +17,7 @@ and each one starts with a measurement under OPS-9.
 | Wave | What | Why first |
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
-| 2 | 2.1 project catalogue, 2.2 connection pool, 2.3 cancelled searches, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
+| 2 | 2.2 connection pool, 2.3 cancelled searches, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.4 family search, 2.5 ranking cache, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
@@ -28,24 +28,11 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|---|---|
 | `snv.vcf_sample` on a multi-sample VCF | `family_package_common.py` (`resolve_vcf_sample_id`, `vcf_sample_alias_map`), `family_package_datasets.py` | A declared sample that is a family member is returned for every column, so a trio VCF with `vcf_sample` set maps mother and father onto the declared sample | Honour the declared sample only for a single-column file (as `per_sample_vcf_column` does); refuse in validation and in the loader when two columns resolve to one sample; test with a trio VCF | Owner: refuse or ignore |
 | Locked NIPT diagnostic candidates | `nipt_service.py` (`_scoped_diagnostic_candidates`), `nipt_diagnostic_filters.py`, `clickhouse_variant_queries.py` | The first 5,000 rows of the scope are read in genomic order before the locked criteria apply; a capped list is a sign-out concern, but a large panel still reaches the cap | Pre-filter in SQL on the criteria's outer bounds. Each row is classified on its own (family-level inputs only), so a dropped row changes no kept row's class. Blocked until the SQL bound is shown to be a superset: the SQL ClinVar override matches the stored terms `pathogenic` / `likely pathogenic`, the criteria any classification with the token `pathogenic` and no benign or conflict; the criteria's frequency also reads VEP MAX_AF and the `population_frequencies` payload, which the SQL frequency columns do not | Owner, lab director |
-| Table sort | `SmallVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the 100 rows of the page; nothing says so | Say it on the header now; a server-side sort is a new parameter and query | Owner |
+| Server-side table sort | `SmallVariantTable.tsx`, `StructuralVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the rows of the current page (the headers say so); pagination still walks the server's order | A sort parameter and query on the small-variant and SV list endpoints, as a feature of its own | Owner |
 | Endpoints no client calls | `routers/lookups.py`, `routers/families.py` (`PUT …/members/batch`), `routers/panels.py` (`GET …/versions/{version}`), `routers/admin.py` (`GET /admin/data`), the family-scoped tag write routes in `families_small_variants.py` | Routes kept alive only by tests; some are named in TF-09b | Decide per route; remove the route, its schema, its tests and its TF-09b reference together | Owner, QA |
 | `derived_data_status.hpo_annotations` | `hpo_service.py` | Written on every phenotype edit, read nowhere | Remove the marker or give it a reader | Owner |
-| Raw file download | `RawFileProvenanceTable.tsx`, `routers/admin.py` | The browser buffers a multi-GB source file in memory before saving | A native download through a short-lived, single-use URL | Owner, security |
 
 ## 2. Scale
-
-### 2.1 The project catalogue
-
-`GET /projects` (`metadata_service.list_project_dashboards`) returns every project with a full
-family record (members, relationships, pedigree, metadata) for every family, unpaginated. The
-dashboard (`ProjectCatalogWorkspace.tsx`, also on the admin Data page) and the Projects page
-read it; the dashboard also calls `GET /families`, which returns every family again. The family
-pages, the breadcrumbs and the pickers read the light `GET /projects/summaries`.
-
-- One paginated, server-searched family list with a slim row; a project's families load when its
-  row is opened. The second `/families` call goes.
-- API contract and generated types change. Decision: paging and search of the catalogue.
 
 ### 2.2 Postgres connections
 
@@ -77,18 +64,12 @@ server does not notice that the client is gone.
 
 ### 2.5 The ranking cache
 
-The prioritised ranking is keyed on the assembly-wide data version whenever
-`max_callset_families` is set, which every family preset but ClinVar review does. The version
-moves with every insert batch of any family, so one running import empties the cache for all
-families (`clickhouse_family_variants.py`, `_ranked_small_variant_data_version`). Each HPO or
-member edit also starts its own background recompute (`routers/families.py`), so entering ten
-terms starts ten.
-
-- Key on the family's own version plus a token that moves once per finished import.
-  Decision: how stale the recurrence filter may be.
-- One recompute per family at a time, with one rerun pending (a Postgres try-lock holds across
-  API processes).
-- Bump the data version at the start and end of a write, not per batch (see 2.9).
+- Bump the data version at the start and end of a write, not per batch (see 2.9). The
+  family's own ranking key reads every bump of its rows, insert batches included, so a
+  ranking computed part-way through the family's own import never outlives the next batch;
+  with start-and-end bumps alone it would be served until the import ends. The cohort's key
+  for the recurrence filter already reads only the bumps that end a write step
+  (`get_assembly_small_variant_settled_version`).
 
 ### 2.6 Structural variants
 
@@ -136,9 +117,8 @@ terms starts ten.
 | Item | Where | Approach |
 |---|---|---|
 | Admin audit-log and UI-event lists: `COUNT(*)` per page, `OFFSET`, `ILIKE '%x%'`, no tiebreaker in the order (SEC-6) | `audit_log_pg.py`, `ui_event_pg.py`, `04_traceability.sql` | Keyset paging on (created_at, id), a default date window, exact or prefix filters; retention and monthly partitions follow SEC-6 |
-| Idle polling writes an audit row every 15 to 30 s per open tab | `ImportJobsPanel.tsx`, `ImportDeliveriesPanel.tsx`, `GeneReferenceAdminPage.tsx` | A longer idle interval. Decision: whether polls are audited |
 | `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Only with a cache keyed on every input of the snapshot |
-| The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Select fewer columns now; an `analysis_type` column on `report_signouts` is a traceability baseline change. Decision |
+| The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Remaining: an `analysis_type` column on `report_signouts` (a traceability baseline change, owner decision: not now) if the list proves slow; the list now reads only the paths it uses of the latest versions' snapshots, and no unused review columns |
 | The integrity sweep and storage status skip the interval and data-version tables | `clickhouse_variant_ids.py` | Add them |
 
 ### 2.11 Other reads
