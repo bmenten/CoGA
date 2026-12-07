@@ -41,8 +41,9 @@ from ..core.url_path import url_path
 from ..dependencies import get_current_user
 from ..schemas import FamilyQcReportLinkOut
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
+from ..services.family_package_records import analysis_folder
 from ..services.family_package_source import local_family_package_folder
-from ..services.metadata_service import get_family_record
+from ..services.member_file_access import accessible_member_files
 from ..services.stored_values import dict_or_empty
 from ..services.access_control import CurrentUser
 
@@ -99,6 +100,15 @@ class _RecordedReport(NamedTuple):
     package_folder: str | None = None
 
 
+def _report_in(analysis_qc: object, package_folder: object) -> _RecordedReport:
+    """The report path in the sample's sequencing QC of one analysis (``analysis_qc``), as
+    stored (unstripped), with that analysis's package folder; 404 when no path is recorded."""
+    report = dict_or_empty(analysis_qc).get("report")
+    if not isinstance(report, str) or not report.strip():
+        raise HTTPException(status_code=404, detail="No QC report is recorded for this sample")
+    return _RecordedReport(report, package_folder if isinstance(package_folder, str) else None)
+
+
 async def _recorded_report(
     session: AsyncSession, *, family_id: str, sample_id: str, analysis: str
 ) -> _RecordedReport:
@@ -119,13 +129,8 @@ async def _recorded_report(
         ),
         {"family_id": family_id, "sample_id": sample_id, "analysis": analysis},
     )
-    row = result.one_or_none()
-    sequencing_qc = dict_or_empty(row[0] if row is not None else None)
-    package_folder = row[1] if row is not None and isinstance(row[1], str) else None
-    report = sequencing_qc.get("report")
-    if not isinstance(report, str) or not report.strip():
-        raise HTTPException(status_code=404, detail="No QC report is recorded for this sample")
-    return _RecordedReport(report, package_folder)
+    analysis_qc, package_folder = result.one_or_none() or (None, None)
+    return _report_in(analysis_qc, package_folder)
 
 
 async def _recorded_report_path(
@@ -139,13 +144,12 @@ async def _recorded_report_path(
     """The package-relative report path the import of ``analysis`` recorded on the sample,
     stripped, with that analysis's package folder.
 
-    Reading the family through ``get_family_record`` applies the project-scoped RBAC
-    and confirms the sample belongs to this family.
+    Read with the family's project-scoped RBAC and the check that the sample is an active
+    member of it, in one statement (``accessible_member_files``).
     """
-    family = await get_family_record(session, family_id, user)
-    if sample_id not in {member.sample_id for member in family.members}:
-        raise HTTPException(status_code=404, detail="Sample not found in family")
-    report = await _recorded_report(session, family_id=family_id, sample_id=sample_id, analysis=analysis)
+    files = await accessible_member_files(session, family_id, user, "sequencing_qc", [sample_id])
+    sequencing_qc = dict_or_empty(files.require_member(sample_id))
+    report = _report_in(sequencing_qc.get(analysis), analysis_folder(files.package_records, analysis))
     return _RecordedReport(report.path.strip(), report.package_folder)
 
 

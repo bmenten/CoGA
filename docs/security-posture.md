@@ -233,7 +233,8 @@ Legend: ✅ enforced in code · 🟡 partial, or depends on configuration or a f
   `e2e/test_e2e_request_body_uuid.py`, which also sweeps every UUID a request body carries).
 - ✅ **Scoped downloads.** The CRAM/BAM, signal-track and QC-report endpoints
   (`routers/cram.py`, `routers/signal_tracks.py`, `routers/family_qc_reports.py`) check family
-  and sample access before they serve a byte, and the backend serves every file itself: no
+  and sample access before they serve a byte, in one read per request
+  (`services/member_file_access.py`: the family checkpoint's decision, active members only), and the backend serves every file itself: no
   browser gets a bucket's or a share's address. They look a file up first at the path the
   import recorded on the sample, in the package folder of the analysis whose import recorded it
   (a family holds one package record per analysis it was imported for; a sample's alignments and

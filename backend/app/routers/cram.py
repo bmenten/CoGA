@@ -3,12 +3,11 @@ from dataclasses import dataclass
 from urllib.parse import urlencode
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 import pysam
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.family_folders import PACKAGES_FOLDER, family_folders, path_in_family_folder
@@ -17,8 +16,9 @@ from ..core.url_path import url_path
 from ..dependencies import get_current_user
 from ..schemas import AlignmentManifestEntryOut
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
+from ..services.family_package_records import analysis_folder
 from ..services.family_package_source import local_family_package_folder
-from ..services.metadata_service import get_family_record
+from ..services.member_file_access import MemberFiles, accessible_member_files
 from ..services.access_control import CurrentUser
 
 router = APIRouter(prefix="/cram", tags=["cram"])
@@ -110,8 +110,8 @@ def _recorded_local_path(relative: object, extension: str, folder: str) -> str |
     and, joined to the folder and normalised as a string, stays inside it, and its real path,
     symlinks resolved, lies inside it too (``core/family_folders.py``). A tampered row can
     therefore point at most at another file of that kind in the family's own package, never
-    at another family's package in the import area. The endpoints check family membership
-    before they read the row. Blocking: symlinks are resolved on disk.
+    at another family's package in the import area. The endpoints use the row only for an
+    active member of a family the user may see. Blocking: symlinks are resolved on disk.
     """
     if not isinstance(relative, str) or not relative.lower().endswith(extension):
         return None
@@ -142,53 +142,22 @@ def _recorded_local_alignment(value: object, package_folder: object) -> _Recorde
     )
 
 
-def _recorded_local_alignments(
-    rows: list[tuple[Any, ...]],
-) -> dict[tuple[str, str], _RecordedAlignment | None]:
-    """``_recorded_local_alignment`` of each ``(sample_id, analysis, alignment, package
-    folder)`` row, by sample and analysis: None for one that is not usable. Blocking."""
-    return {
-        (str(sample_id), str(analysis)): _recorded_local_alignment(value, package_folder)
-        for sample_id, analysis, value, package_folder in rows
-    }
-
-
-async def _recorded_alignments(
-    session: AsyncSession, sample_ids: list[str]
-) -> dict[tuple[str, str], _RecordedAlignment | None]:
-    """Where each analysis's import recorded each sample's alignment, by sample and analysis
+def _recorded_local_alignments(files: MemberFiles) -> dict[tuple[str, str], _RecordedAlignment | None]:
+    """Where each analysis's import recorded each member's alignment, by sample and analysis
     (``samples.metadata.alignments``, keyed as the family's package records are): a file in
     that analysis's package folder, such as a package on a mounted share or bucket; None for a
     record that is not usable (``_recorded_local_alignment``). A sample sequenced short-read and
     then long-read has one of each. A sample with any record is served from its records alone,
-    never from the family's folders. Callers check first that the samples belong to the family
-    and the user may read it.
-    """
-    if not sample_ids:
-        return {}
-    # The package folder of the analysis whose import recorded each alignment
-    # (family_package_records): a recorded location is served only from there.
-    result = await session.execute(
-        text(
-            """
-            SELECT s.sample_id,
-                   a.analysis,
-                   a.alignment,
-                   f.metadata -> 'package_imports' -> a.analysis ->> 'folder_path' AS package_folder
-            FROM samples s
-            JOIN families f ON f.id = s.family_id
-            CROSS JOIN LATERAL jsonb_each(
-                CASE WHEN jsonb_typeof(s.metadata -> 'alignments') = 'object'
-                     THEN s.metadata -> 'alignments' ELSE '{}'::jsonb END
-            ) AS a(analysis, alignment)
-            WHERE s.sample_id = ANY(:sample_ids)
-            """
-        ),
-        {"sample_ids": list(sample_ids)},
-    )
-    rows = [tuple(row) for row in result.all()]
-    # Resolving the folder's symlinks reads the disk, a network share's or a mounted bucket's too.
-    return await asyncio.to_thread(_recorded_local_alignments, rows)
+    never from the family's folders. Blocking: resolving a folder's symlinks reads the disk, a
+    network share's or a mounted bucket's too."""
+    return {
+        (sample_id, str(analysis)): _recorded_local_alignment(
+            value, analysis_folder(files.package_records, analysis)
+        )
+        for sample_id, alignments in files.recorded.items()
+        if isinstance(alignments, dict)
+        for analysis, value in alignments.items()
+    }
 
 
 def _recorded_local_index(recorded: _RecordedAlignment) -> Path | None:
@@ -275,26 +244,6 @@ def _resolve_alignment_manifest_entry(
     return None
 
 
-async def _get_accessible_family_sample_ids(
-    session: AsyncSession,
-    family_id: str,
-    user: CurrentUser,
-) -> set[str]:
-    family = await get_family_record(session, family_id, user)
-    return {member.sample_id for member in family.members}
-
-
-async def _ensure_accessible_alignment_sample(
-    session: AsyncSession,
-    family_id: str,
-    sample_id: str,
-    user: CurrentUser,
-) -> None:
-    sample_ids = await _get_accessible_family_sample_ids(session, family_id, user)
-    if sample_id not in sample_ids:
-        raise HTTPException(status_code=404, detail="Sample not found in family")
-
-
 async def _accessible_recorded_alignment(
     session: AsyncSession,
     family_id: str,
@@ -302,17 +251,18 @@ async def _accessible_recorded_alignment(
     user: CurrentUser,
     analysis: str | None,
 ) -> _RecordedAlignment | None:
-    """Check the user may read the sample's reads, then look up where the import of
-    ``analysis`` recorded them; None without an analysis, for an alignment found in the
-    family's folders. The check runs first, so nothing about a sample the user may not see
-    is read, and a failure answers before any file is looked up. An analysis that recorded
-    no usable alignment of the sample answers 404: its reads are never looked for elsewhere.
-    Without an analysis, a sample whose alignment an import recorded answers 404 too: the
-    family's folders serve only a sample no import recorded one of, as the manifest lists it."""
-    await _ensure_accessible_alignment_sample(session, family_id, sample_id, user)
-    records = await _recorded_alignments(session, [sample_id])
+    """Check the user may read the sample's reads, and where the import of ``analysis``
+    recorded them, in one read (``accessible_member_files``); None without an analysis, for an
+    alignment found in the family's folders. A failure answers before any file is looked up.
+    An analysis that recorded no usable alignment of the sample answers 404: its reads are
+    never looked for elsewhere. Without an analysis, a sample whose alignment an import
+    recorded answers 404 too: the family's folders serve only a sample no import recorded one
+    of, as the manifest lists it."""
+    files = await accessible_member_files(session, family_id, user, "alignments", [sample_id])
+    files.require_member(sample_id)
+    records = await asyncio.to_thread(_recorded_local_alignments, files)
     if analysis is None:
-        if any(sample == sample_id for sample, _recorded_analysis in records):
+        if records:
             raise HTTPException(
                 status_code=404, detail="The sample's alignments are recorded per analysis: name the analysis"
             )
@@ -335,16 +285,12 @@ async def get_alignment_manifest(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ):
-    family_sample_ids = await _get_accessible_family_sample_ids(session, family_id, user)
-    seen: set[str] = set()
-    ordered_samples: list[str] = []
-    for sample_id in sample_ids:
-        if sample_id in seen or sample_id not in family_sample_ids:
-            continue
-        seen.add(sample_id)
-        ordered_samples.append(sample_id)
-    # One query for where each analysis's import recorded every requested sample's reads.
-    recorded = await _recorded_alignments(session, ordered_samples)
+    # One read for the access check and where each analysis's import recorded every requested
+    # member's reads.
+    files = await accessible_member_files(session, family_id, user, "alignments", sample_ids)
+    # The requested members in the request's order, each once.
+    ordered_samples = [sample_id for sample_id in dict.fromkeys(sample_ids) if sample_id in files.recorded]
+    recorded = await asyncio.to_thread(_recorded_local_alignments, files)
     # Each sample's alignment of each analysis that recorded a usable one, in the analyses'
     # order; only a sample no analysis recorded one of, the one found in the family's folders.
     wanted: list[tuple[str, str | None]] = []
