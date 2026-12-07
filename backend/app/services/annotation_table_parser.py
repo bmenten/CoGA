@@ -13,7 +13,7 @@ import os
 import re
 import sqlite3
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from fastapi import HTTPException
@@ -56,9 +56,25 @@ class VepAnnotationLookup:
     row_count: int
     conn: sqlite3.Connection | None = None
     temp_path: str | None = None
+    # Rows not yet written: the load is batched, and the key index is built after it.
+    pending_annotations: list[tuple[int, str]] = field(default_factory=list)
+    pending_keys: list[tuple[str, str, int]] = field(default_factory=list)
+    annotation_count: int = 0
     # Annotation/DB versions parsed from the VEP TSV's ``## … version …`` header
     # (where VEP/gnomAD/ClinVar/… releases live for TSV-annotated families).
     provenance_modules: dict[str, Any] | None = None
+
+    def _annotations_for_key(self, key_type: str, key_value: str) -> list[str]:
+        """The stored annotation JSON of a key, one per row, in the order the rows were read."""
+        assert self.conn is not None
+        return [
+            row[0]
+            for row in self.conn.execute(
+                "SELECT a.json FROM keys k JOIN annotations a ON a.id = k.annotation_id"
+                " WHERE k.key_type = ? AND k.key_value = ? ORDER BY k.annotation_id",
+                (key_type, key_value),
+            )
+        ]
 
     def get(
         self, variant_id: str, chrom: str, start: int, ref: str, alt: str
@@ -67,12 +83,9 @@ class VepAnnotationLookup:
             return None
         if "," in alt:
             return self._multi_allelic(chrom, start, ref, alt.split(","))
-        rows = self.conn.execute(
-            "SELECT annotation_json FROM annotations WHERE key_type = ? AND key_value = ?",
-            ("variant_id", variant_id),
-        ).fetchall()
+        rows = self._annotations_for_key("variant_id", variant_id)
         if rows:
-            return [json.loads(row[0]) for row in rows]
+            return [json.loads(row) for row in rows]
         # VEP left-aligns/trims indels, so its reported coordinate (and the
         # Uploaded_variation behind ``variant_id``) is shifted relative to the VCF
         # POS. Fall back to VEP's normalized Location + Allele representation, which
@@ -80,24 +93,17 @@ class VepAnnotationLookup:
         locus_key = _vep_location_allele_key(chrom, start, ref, alt)
         if locus_key is None:
             return None
-        rows = self.conn.execute(
-            "SELECT annotation_json FROM annotations WHERE key_type = ? AND key_value = ?",
-            ("locus_allele", locus_key),
-        ).fetchall()
-        return [json.loads(row[0]) for row in rows] or None
+        rows = self._annotations_for_key("locus_allele", locus_key)
+        return [json.loads(row) for row in rows] or None
 
     def _multi_allelic(
         self, chrom: str, start: int, ref: str, alts: list[str]
     ) -> list[dict[str, Any]] | None:
         """A multi-allelic record's rows, each naming the ALT it is of (``alt_allele``)."""
-        assert self.conn is not None
-        rows = self.conn.execute(
-            "SELECT annotation_json FROM annotations WHERE key_type = ? AND key_value = ?",
-            ("record_name", _vep_record_name(chrom, start, ref, alts)),
-        ).fetchall()
+        rows = self._annotations_for_key("record_name", _vep_record_name(chrom, start, ref, alts))
         annotations: list[dict[str, Any]] = []
         for row in rows:
-            annotation = json.loads(row[0])
+            annotation = json.loads(row)
             entry = {"Allele": annotation.pop(_ROW_ALLELE, None), "ALLELE_NUM": annotation.pop(_ROW_ALLELE_NUM, None)}
             allele = entry_alt_allele(entry, ref, alts)
             if allele is not None:
@@ -182,10 +188,11 @@ def _sqlite_annotation_lookup() -> VepAnnotationLookup:
     temp_file = tempfile.NamedTemporaryFile(prefix="coga-vep-", suffix=".sqlite3", delete=False)
     temp_file.close()
     conn = sqlite3.connect(temp_file.name, check_same_thread=False)
-    conn.execute(
-        "CREATE TABLE annotations (key_type TEXT NOT NULL, key_value TEXT NOT NULL, annotation_json TEXT NOT NULL)"
-    )
-    conn.execute("CREATE INDEX idx_annotations_key ON annotations (key_type, key_value)")
+    # A throwaway file, removed with the lookup: no journal, no sync.
+    conn.execute("PRAGMA journal_mode = OFF")
+    conn.execute("PRAGMA synchronous = OFF")
+    conn.execute("CREATE TABLE annotations (id INTEGER PRIMARY KEY, json TEXT NOT NULL)")
+    conn.execute("CREATE TABLE keys (key_type TEXT NOT NULL, key_value TEXT NOT NULL, annotation_id INTEGER NOT NULL)")
     return VepAnnotationLookup(
         row_count=0,
         conn=conn,
@@ -207,19 +214,44 @@ def _indexed_lookup(
     return lookup
 
 
+_LOAD_BATCH_ROWS = 50_000
+
+
+def _flush_vep_batches(lookup: VepAnnotationLookup) -> None:
+    if lookup.conn is None:
+        return
+    lookup.conn.executemany("INSERT INTO annotations (id, json) VALUES (?, ?)", lookup.pending_annotations)
+    lookup.conn.executemany(
+        "INSERT INTO keys (key_type, key_value, annotation_id) VALUES (?, ?, ?)", lookup.pending_keys
+    )
+    lookup.pending_annotations.clear()
+    lookup.pending_keys.clear()
+
+
 def _store_vep_annotation(
     lookup: VepAnnotationLookup,
     *,
-    key_type: str,
-    key_value: str,
+    keys: list[tuple[str, str]],
     annotation: dict[str, Any],
 ) -> None:
+    """Store ``annotation`` once, reachable under every ``(key_type, key_value)`` of ``keys``."""
+    if lookup.conn is None or not keys:
+        return
+    lookup.annotation_count += 1
+    annotation_id = lookup.annotation_count
+    lookup.pending_annotations.append((annotation_id, json.dumps(annotation)))
+    lookup.pending_keys.extend((key_type, key_value, annotation_id) for key_type, key_value in keys)
+    if len(lookup.pending_annotations) >= _LOAD_BATCH_ROWS:
+        _flush_vep_batches(lookup)
+
+
+def _finish_vep_load(lookup: VepAnnotationLookup) -> None:
+    """Write the last rows, then index the keys (after the load, not row by row)."""
     if lookup.conn is None:
         return
-    lookup.conn.execute(
-        "INSERT INTO annotations (key_type, key_value, annotation_json) VALUES (?, ?, ?)",
-        (key_type, key_value, json.dumps(annotation)),
-    )
+    _flush_vep_batches(lookup)
+    lookup.conn.execute("CREATE INDEX idx_keys ON keys (key_type, key_value, annotation_id)")
+    lookup.conn.commit()
 
 
 def _vep_extra_fields(value: str) -> dict[str, str]:
@@ -306,6 +338,7 @@ def _index_vep_tsv_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
         allele = row.get("Allele") or None
         location = _parse_vep_location(row.get("Location", ""))
 
+        keys: list[tuple[str, str]] = []
         if uploaded is not None:
             chrom, start, ref, alt = uploaded
             if ref and alt and "/" in alt:
@@ -313,8 +346,7 @@ def _index_vep_tsv_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
                 # row's allele (``VepAnnotationLookup._multi_allelic``).
                 _store_vep_annotation(
                     lookup,
-                    key_type="record_name",
-                    key_value=f"{chrom}:{start}:{ref}/{alt}",
+                    keys=[("record_name", f"{chrom}:{start}:{ref}/{alt}")],
                     annotation={
                         **annotation,
                         _ROW_ALLELE: row.get("Allele"),
@@ -322,12 +354,7 @@ def _index_vep_tsv_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
                     },
                 )
             elif ref and alt:
-                _store_vep_annotation(
-                    lookup,
-                    key_type="variant_id",
-                    key_value=build_small_variant_id(chrom, start, ref, alt),
-                    annotation=annotation,
-                )
+                keys.append(("variant_id", build_small_variant_id(chrom, start, ref, alt)))
 
         # Index by VEP's normalized Location + Allele. VEP shifts/trims indels, so
         # the Uploaded_variation position differs from the VCF POS; keying on the
@@ -335,24 +362,15 @@ def _index_vep_tsv_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
         # join recover indels — see _vep_location_allele_key for the lookup side.
         if location is not None and allele:
             loc_chrom, loc_start = location
-            _store_vep_annotation(
-                lookup,
-                key_type="locus_allele",
-                key_value=f"{loc_chrom}:{loc_start}:{allele}",
-                annotation=annotation,
-            )
+            keys.append(("locus_allele", f"{loc_chrom}:{loc_start}:{allele}"))
         elif uploaded is not None:
             # No usable Location column: fall back to the Uploaded_variation
             # position (correct for SNVs, the best available for indels).
             chrom, start, ref, alt = uploaded
             fallback_allele = allele or alt
             if fallback_allele:
-                _store_vep_annotation(
-                    lookup,
-                    key_type="locus_allele",
-                    key_value=f"{chrom}:{start}:{fallback_allele}",
-                    annotation=annotation,
-                )
+                keys.append(("locus_allele", f"{chrom}:{start}:{fallback_allele}"))
+        _store_vep_annotation(lookup, keys=keys, annotation=annotation)
 
     if header is None:
         raise HTTPException(status_code=400, detail="VEP TSV annotation file is missing a header row")
@@ -365,8 +383,7 @@ def _index_vep_tsv_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
         )
         or None
     )
-    if lookup.conn is not None:
-        lookup.conn.commit()
+    _finish_vep_load(lookup)
 
 
 # mutserve's mtDNA annotation columns, mapped onto the annotation keys the mtDNA
@@ -466,13 +483,11 @@ def _index_mutserve_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
         row_count += 1
         _store_vep_annotation(
             lookup,
-            key_type="variant_id",
-            key_value=build_small_variant_id("M", position, ref, alt),
+            keys=[("variant_id", build_small_variant_id("M", position, ref, alt))],
             annotation=annotation,
         )
     lookup.row_count = row_count
-    if lookup.conn is not None:
-        lookup.conn.commit()
+    _finish_vep_load(lookup)
 
 
 def parse_mutserve_annotation_path(path) -> VepAnnotationLookup | None:

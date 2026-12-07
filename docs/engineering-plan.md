@@ -138,7 +138,6 @@ terms starts ten.
 |---|---|---|
 | Sample delete and per-sample upload load every entries row of the family into Python (6.3 M rows for a WGS trio) | `clickhouse_variant_storage.py` (`fetch_family_small_variant_entries`), `admin_service.py`, `variant_upload_service.py` | Rewrite inside ClickHouse: `INSERT … SELECT` with `arrayFilter` into a staging table that is also the restore source |
 | About nine round trips and up to seven small parts per 1,000 records | `variant_upload_service.py`, `clickhouse_variant_storage.py` | Larger batches (10,000 to 50,000), the carrier marker once per write, the data version at start and end |
-| The VEP TSV lookup stores every annotation twice and builds its index before loading | `annotation_table_parser.py` | One annotation table plus a narrow key table; index after the load; no journal for the throwaway file |
 | Family deletes rewrite cohort-wide parts of the interval and SV tables (OPS-9) | `clickhouse_interval_tracks.py`, `clickhouse_variant_storage.py` | Measure first; then a finer partition. A lightweight delete leaves patient rows on disk until a merge |
 | A single-file SV upload parses on the event loop and compares every record with every gene | `variant_upload_service.py` | Parse in a thread; sort genes per chromosome once and bisect |
 | Track batches are built on the event loop | `family_package_tracks.py` | Build them in a worker thread, as the small-variant loader does |
