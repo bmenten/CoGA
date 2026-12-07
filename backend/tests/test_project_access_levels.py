@@ -36,7 +36,7 @@ from backend.app.routers import auth as auth_router
 from backend.app.routers import families as families_router
 from backend.app.routers import families_small_variants as small_variants_router
 from backend.app.routers import families_structural_variants as structural_variants_router
-from backend.app.services import metadata_service
+from backend.app.services import family_catalog, metadata_service
 from backend.app.services.access_control import (
     AUDIT_TRAIL_DETAIL,
     READ_ONLY_DETAIL,
@@ -619,66 +619,45 @@ def test_the_family_and_the_project_say_whether_the_caller_only_reads_them() -> 
 
 def test_the_project_list_says_which_projects_the_caller_only_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [
-        {"id": project_id, "name": name, "species_id": "s", "assembly_id": "a", "user_ids": ["u1"], "reader_user_ids": readers}
+        {
+            "id": project_id,
+            "name": name,
+            "species_id": "s",
+            "assembly_id": "a",
+            "species_name": "Homo sapiens",
+            "assembly_name": "GRCh38",
+            "assembly_version": "p14",
+            "user_ids": ["u1"],
+            "reader_user_ids": readers,
+        }
         for project_id, name, readers in ((PROJECT_A, "A", []), (PROJECT_B, "B", ["u1"]))
     ]
 
     async def projects(session: Any, *, project_ids: list[str] | None = None) -> list[dict[str, Any]]:
         return rows
 
-    async def no_families(session: Any, project_ids: list[str], user: CurrentUser) -> tuple[dict, dict]:
-        return {}, {}
-
-    monkeypatch.setattr(metadata_service, "_fetch_project_mappings", projects)
-    monkeypatch.setattr(metadata_service, "_fetch_project_family_rows", no_families)
-    dashboards = asyncio.run(metadata_service.list_project_dashboards(None, _users()[MIXED]))
-
-    assert [(project.name, project.read_only, project.reader_user_ids) for project in dashboards] == [
-        ("A", False, []),
-        ("B", True, ["u1"]),
-    ]
-
-
-def test_the_families_of_the_projects_are_read_once_with_each_familys_projects(monkeypatch: pytest.MonkeyPatch) -> None:
-    created = datetime(2026, 10, 14, tzinfo=timezone.utc)
-    rows = [
-        {"project_id": project_id, "family_uuid": f"uuid-{family}", "family_id": family, "created_at": created}
-        for family, project_id in (("FAM_A", PROJECT_A), ("FAM_AB", PROJECT_A), ("FAM_AB", PROJECT_B))
-    ]
-
-    class _Result:
-        def mappings(self) -> "_Result":
+    class _Counts:
+        def mappings(self) -> "_Counts":
             return self
 
         def all(self) -> list[dict[str, Any]]:
-            return rows
+            return [{"project_id": PROJECT_A, "family_count": 2, "sample_count": 5}]
 
     class _Session:
-        statements = 0
+        async def execute(self, statement: Any, params: dict[str, Any]) -> _Counts:
+            return _Counts()
 
-        async def execute(self, statement: Any, params: dict[str, Any]) -> _Result:
-            self.statements += 1
-            assert "FROM family_projects fp" in str(statement)
-            return _Result()
+    monkeypatch.setattr(family_catalog, "fetch_project_mappings", projects)
+    listed = asyncio.run(family_catalog.list_project_catalog(_Session(), _users()[MIXED]))  # type: ignore[arg-type]
 
-    async def nothing(session: Any, family_ids: list[str]) -> dict:
-        return {}
-
-    for fetch in ("_fetch_family_sample_rows", "_fetch_family_relationship_rows", "_fetch_family_structure_version_rows"):
-        monkeypatch.setattr(metadata_service, fetch, nothing)
-    session = _Session()
-    families, by_project = asyncio.run(
-        metadata_service._fetch_project_family_rows(session, [PROJECT_A, PROJECT_B], _users()[MIXED])  # type: ignore[arg-type]
-    )
-
-    assert session.statements == 1
-    assert {family.family_id: family.projects for family in families.values()} == {
-        "FAM_A": [PROJECT_A],
-        "FAM_AB": [PROJECT_A, PROJECT_B],
-    }
-    # An analyst in A who reads B changes a family that is in A.
-    assert {family.family_id: family.read_only for family in families.values()} == {"FAM_A": False, "FAM_AB": False}
-    assert by_project == {PROJECT_A: ["uuid-FAM_A", "uuid-FAM_AB"], PROJECT_B: ["uuid-FAM_AB"]}
+    assert [
+        (project.name, project.read_only, project.reader_user_ids, project.family_count, project.sample_count)
+        for project in listed
+    ] == [
+        ("A", False, [], 2, 5),
+        # A project no family is linked to has no counts row: none of either.
+        ("B", True, ["u1"], 0, 0),
+    ]
 
 
 def test_the_signed_in_user_and_the_user_list_carry_the_reader_projects(monkeypatch: pytest.MonkeyPatch) -> None:

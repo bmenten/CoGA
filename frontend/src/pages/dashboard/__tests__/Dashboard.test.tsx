@@ -1,69 +1,38 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Dashboard from '../Dashboard';
+import { answerFamilyCatalog, catalogFamily, catalogProject } from '../../../test/familyCatalog';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 
-vi.mock('../../../lib/api', () => ({
-  default: {
-    get: vi.fn((url: string) => {
-      if (url === '/projects') {
-        return Promise.resolve({
-          data: [
-            {
-              id: 'p1',
-              name: 'Project One',
-              species_name: 'Human',
-              assembly_name: 'GRCh38',
-              assembly_version: 'v1',
-              families: [
-                {
-                  family_id: 'F1',
-                  members: [
-                    { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' },
-                    { sample_id: 'S2', role: 'mother', affected: false, sex: 'female' },
-                  ],
-                  status: { key: 'solved', label: 'Solved', color: '#1f9d57' },
-                  assigned_to: {
-                    id: 'u1',
-                    username: 'ann',
-                    email: 'ann@example.com',
-                    first_name: 'Ann',
-                    last_name: 'Lee',
-                  },
-                },
-              ],
-              samples: ['S1'],
-            },
-          ],
-        });
-      }
-      if (url === '/families') {
-        return Promise.resolve({
-          data: [
-            {
-              family_id: 'F1',
-              members: [
-                { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' },
-                { sample_id: 'S2', role: 'mother', affected: false, sex: 'female' },
-              ],
-            },
-            {
-              family_id: 'F2',
-              members: [
-                { sample_id: 'S3', role: 'proband', affected: false, sex: 'female' },
-                { sample_id: 'S4', role: 'sibling', affected: false, sex: 'male' },
-              ],
-            },
-          ],
-        });
-      }
-      return Promise.resolve({ data: [] });
-    }),
-  },
-}));
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../../lib/api', () => ({ default: { get } }));
+
+const ANN = { id: 'u1', username: 'ann', email: 'ann@example.com', first_name: 'Ann', last_name: 'Lee' };
+// F1 in Project One, F2 in no project.
+const FAMILIES = [
+  catalogFamily('F1', ['S1', 'S2'], ['p1'], {
+    status: { key: 'solved', label: 'Solved', color: '#1f9d57' },
+    assigned_to: ANN,
+  }),
+  catalogFamily('F2', ['S3', 'S4'], []),
+];
+
+function serve(families = FAMILIES, projects = [catalogProject('p1', 'Project One', { family_count: 1, sample_count: 2 })]) {
+  get.mockImplementation((url: string) => {
+    if (url === '/projects') return Promise.resolve({ data: projects });
+    const page = answerFamilyCatalog(url, families, { p1: 'Project One' });
+    return Promise.resolve({ data: page ?? [] });
+  });
+}
+
+/** The searches the dashboard sent, in order. */
+const searchesSent = () =>
+  get.mock.calls
+    .map(([url]) => new URLSearchParams(String(url).split('?')[1] ?? '').get('search'))
+    .filter((term): term is string => term !== null);
 
 const renderDashboard = (entry = '/dashboard') => {
   const queryClient = createTestQueryClient();
@@ -79,6 +48,8 @@ const renderDashboard = (entry = '/dashboard') => {
 describe('Dashboard', () => {
   beforeEach(() => {
     localStorage.clear();
+    get.mockReset();
+    serve();
   });
 
   it('shows admin shortcuts for admin users', () => {
@@ -176,42 +147,94 @@ describe('Dashboard', () => {
     expect(projectButton.closest('section')).toBe(catalogHeading.closest('section'));
   });
 
-  it('searches the dashboard catalog by sample id', async () => {
+  it('searches the families on the server, once the typing stops, and lists the matches with their projects', async () => {
     localStorage.setItem('role', 'viewer');
     renderDashboard();
+    await screen.findByRole('button', { name: /project one/i });
 
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /project one/i })).toBeInTheDocument(),
-    );
+    const search = screen.getByRole('textbox', { name: /search projects, families, or samples/i });
+    fireEvent.change(search, { target: { value: 'S' } });
+    fireEvent.change(search, { target: { value: ' S3 ' } });
 
-    fireEvent.change(screen.getByRole('textbox', { name: /search projects, families, or samples/i }), {
-      target: { value: 'S3' },
-    });
-
-    await waitFor(() => expect(screen.getByText(/projects 0/i)).toBeInTheDocument());
+    const matches = await screen.findByRole('region', { name: 'Matching families' });
+    await waitFor(() => expect(within(matches).getByRole('link', { name: 'F2' })).toBeInTheDocument());
+    // One search, of the last term, trimmed.
+    expect(searchesSent()).toEqual(['S3']);
     expect(screen.getByText(/families 1/i)).toBeInTheDocument();
     expect(screen.getByText(/samples 2/i)).toBeInTheDocument();
+    // The matches replace the project tree and the unassigned families; a family in no project
+    // says so.
     expect(screen.queryByRole('button', { name: /project one/i })).not.toBeInTheDocument();
-    expect(screen.getByTestId('unassigned-families')).toHaveTextContent('F2');
+    expect(screen.queryByTestId('unassigned-families')).not.toBeInTheDocument();
+    expect(within(matches).getByRole('link', { name: 'F2' }).closest('tr')).toHaveTextContent('No project');
   });
 
   it.each([
-    ['a project sample id', 'S1'],
-    ['family id', 'F1'],
-  ])('shows the linked family when searching by %s', async (_by, search) => {
+    ['a sample id', 's1'],
+    ['a family id', 'F1'],
+    ['a project name', 'one'],
+  ])('finds the linked family by %s, naming its project', async (_by, term) => {
+    localStorage.setItem('role', 'viewer');
+    renderDashboard();
+    await screen.findByRole('button', { name: /project one/i });
+
+    fireEvent.change(screen.getByRole('textbox', { name: /search projects, families, or samples/i }), {
+      target: { value: term },
+    });
+
+    const matches = await screen.findByRole('region', { name: 'Matching families' });
+    const link = await within(matches).findByRole('link', { name: 'F1' });
+    expect(link.closest('tr')).toHaveTextContent('Project One');
+    expect(screen.queryByRole('link', { name: 'F2' })).not.toBeInTheDocument();
+  });
+
+  it('says so when no family matches, and shows the projects again once the search is cleared', async () => {
+    localStorage.setItem('role', 'viewer');
+    renderDashboard();
+    await screen.findByRole('button', { name: /project one/i });
+    const search = screen.getByRole('textbox', { name: /search projects, families, or samples/i });
+
+    fireEvent.change(search, { target: { value: 'NOTHING' } });
+    expect(await screen.findByText('No families match the current search.')).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: '' } });
+    expect(await screen.findByRole('button', { name: /project one/i })).toBeInTheDocument();
+  });
+
+  it('reads a project’s families only once it is opened, and pages through them', async () => {
+    localStorage.setItem('role', 'viewer');
+    const many = Array.from({ length: 60 }, (_, index) =>
+      catalogFamily(`F${String(index + 1).padStart(3, '0')}`, ['S'], ['p1']),
+    );
+    serve(many, [catalogProject('p1', 'Project One', { family_count: 60, sample_count: 60 })]);
+    renderDashboard();
+
+    const projectButton = await screen.findByRole('button', { name: /project one/i });
+    expect(projectButton).toHaveTextContent('60 families, 60 samples');
+    const projectReads = () => get.mock.calls.filter(([url]) => String(url).includes('project_id=p1')).length;
+    expect(projectReads()).toBe(0);
+
+    fireEvent.click(projectButton);
+    expect(await screen.findByRole('link', { name: 'F001' })).toBeInTheDocument();
+    expect(screen.getByText('1–50 of 60')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('link', { name: 'F051' })).toBeInTheDocument();
+    expect(screen.getByText('51–60 of 60')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    expect(get).toHaveBeenCalledWith('/families?page=2&page_size=50&project_id=p1');
+  });
+
+  it('lists the families in no project apart, and never asks for every family at once', async () => {
     localStorage.setItem('role', 'viewer');
     renderDashboard();
 
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /project one/i })).toBeInTheDocument(),
-    );
-
-    fireEvent.change(screen.getByRole('textbox', { name: /search projects, families, or samples/i }), {
-      target: { value: search },
-    });
-
-    await waitFor(() => expect(screen.getByRole('link', { name: 'F1' })).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /project one/i })).toBeInTheDocument();
+    expect(await screen.findByTestId('unassigned-families')).toHaveTextContent('F2');
+    expect(get).not.toHaveBeenCalledWith('/families');
+    for (const [url] of get.mock.calls.filter(([url]) => String(url).startsWith('/families'))) {
+      expect(Number(new URLSearchParams(String(url).split('?')[1]).get('page_size'))).toBeLessThanOrEqual(50);
+    }
   });
 
   // A family workspace's project crumb leads here with ?project_id=: that project is open.
@@ -224,7 +247,7 @@ describe('Dashboard', () => {
 
       const projectButton = await screen.findByRole('button', { name: /project one/i });
       expect(projectButton).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByRole('link', { name: 'F1' })).toHaveAttribute('href', '/families/F1');
+      expect(await screen.findByRole('link', { name: 'F1' })).toHaveAttribute('href', '/families/F1');
       // Its families are brought into view, once.
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });

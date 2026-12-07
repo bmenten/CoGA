@@ -1,6 +1,6 @@
 """The projects a user can see, without their families: what the pickers, the breadcrumbs and
-a family page's reference read (``GET /projects/summaries``). The dashboard's catalogue, with
-every family, is ``metadata_service.list_project_dashboards``."""
+a family page's reference read (``GET /projects/summaries``). The catalogue's project list, with
+members and counts, is ``family_catalog.list_project_catalog``."""
 
 from __future__ import annotations
 

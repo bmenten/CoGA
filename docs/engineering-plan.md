@@ -17,7 +17,7 @@ and each one starts with a measurement under OPS-9.
 | Wave | What | Why first |
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
-| 2 | 2.1 project catalogue, 2.2 connection pool, 2.3 cancelled searches, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
+| 2 | 2.2 connection pool, 2.3 cancelled searches, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.4 family search, 2.5 ranking cache, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
@@ -35,18 +35,6 @@ and each one starts with a measurement under OPS-9.
 | Raw file download | `RawFileProvenanceTable.tsx`, `routers/admin.py` | The browser buffers a multi-GB source file in memory before saving | A native download through a short-lived, single-use URL | Owner, security |
 
 ## 2. Scale
-
-### 2.1 The project catalogue
-
-`GET /projects` (`metadata_service.list_project_dashboards`) returns every project with a full
-family record (members, relationships, pedigree, metadata) for every family, unpaginated. The
-dashboard (`ProjectCatalogWorkspace.tsx`, also on the admin Data page) and the Projects page
-read it; the dashboard also calls `GET /families`, which returns every family again. The family
-pages, the breadcrumbs and the pickers read the light `GET /projects/summaries`.
-
-- One paginated, server-searched family list with a slim row; a project's families load when its
-  row is opened. The second `/families` call goes.
-- API contract and generated types change. Decision: paging and search of the catalogue.
 
 ### 2.2 Postgres connections
 

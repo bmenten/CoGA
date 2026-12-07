@@ -97,7 +97,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `health.py` | `/health`, `/health/ready`, `/version` | Beschikbaarheid en versie; zonder login |
 | `auth.py` | `/auth` | Login, token, registratie, profiel, gebruikersbeheer (hoofdstuk 5) |
 | `ped.py` | `/ped` | Stamboom uploaden of met de hand invoeren |
-| `families.py` | `/families` | Familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (`/families/{id}/assignable-users`) |
+| `families.py` | `/families` | De familiecatalogus (`GET /families`: een pagina families, gezocht en gesorteerd in SQL), familie, leden, structuur, HPO, fenotype-matching, regio van interesse, wie een familie toegewezen kan krijgen of nakijken (`/families/{id}/assignable-users`) |
 | `families_small_variants.py` | `/families` (deel) | Small variants: pagina's, export, compound-het, presets, tags, review en ACMG, en de statistieken van de variantsamenvatting (hoofdstuk 8) |
 | `families_structural_variants.py` | `/families` (deel) | Structurele varianten van een familie |
 | `families_nipt.py` | `/families` (deel) | Monogene NIPT: samenvatting met de kwaliteitscontroles, varianten met de overervingsweergaven, dekking (ook per capture-target), van één zwangerschap tegelijk (`analysis`) (hoofdstuk 8) |
@@ -117,7 +117,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 | `chromosomes.py` | `/chromosomes` | Chromosoomgroottes en cytobanden |
 | `blacklist.py` · `segmental_duplications.py` · `dgv.py` | `/blacklist` · `/segmental-duplications` · `/dgv` | Referentietracks |
 | `repeat_expansions.py` | `/repeat-expansions` | De TRGT-repeats van één sample uploaden (alleen beheerders); de repeatcatalogus laadt de backend zelf bij het opstarten |
-| `projects.py` | `/projects` | Projecten, de eenheid van toegang; de ClinVar-herclassificaties na de sign-out (hoofdstuk 11) |
+| `projects.py` | `/projects` | Projecten, de eenheid van toegang, met hun aantal families en samples; de ClinVar-herclassificaties na de sign-out (hoofdstuk 11) |
 | `species.py` · `assemblies.py` | `/species` · `/assemblies` | Soorten en assemblies, met hun referentiestatus |
 | `cram.py` | `/cram` | CRAM/BAM voor de genoombrowser, met toegangscontrole |
 | `signal_tracks.py` | `/signal-tracks` | De signaalbestanden van de CNV-caller (bigWig, bedGraph) voor IGV |

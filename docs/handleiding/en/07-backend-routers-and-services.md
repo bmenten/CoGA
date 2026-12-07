@@ -97,7 +97,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | `health.py` | `/health`, `/health/ready`, `/version` | Availability and version; without login |
 | `auth.py` | `/auth` | Login, token, registration, profile, user management (chapter 5) |
 | `ped.py` | `/ped` | Upload a pedigree or enter it by hand |
-| `families.py` | `/families` | Family, members, structure, HPO, phenotype matching, region of interest, who can be assigned a family or review it (`/families/{id}/assignable-users`) |
+| `families.py` | `/families` | The family catalogue (`GET /families`: a page of families, searched and sorted in SQL), family, members, structure, HPO, phenotype matching, region of interest, who can be assigned a family or review it (`/families/{id}/assignable-users`) |
 | `families_small_variants.py` | `/families` (part) | Small variants: pages, export, compound het, presets, tags, review and ACMG, and the statistics of the variant summary (chapter 8) |
 | `families_structural_variants.py` | `/families` (part) | Structural variants of a family |
 | `families_nipt.py` | `/families` (part) | Monogenic NIPT: summary with the quality checks, variants with the inheritance views, coverage (also per capture target), one pregnancy at a time (`analysis`) (chapter 8) |
@@ -117,7 +117,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 | `chromosomes.py` | `/chromosomes` | Chromosome sizes and cytobands |
 | `blacklist.py` · `segmental_duplications.py` · `dgv.py` | `/blacklist` · `/segmental-duplications` · `/dgv` | Reference tracks |
 | `repeat_expansions.py` | `/repeat-expansions` | Upload the TRGT repeats of one sample (administrators only); the backend loads the repeat catalogue itself at start-up |
-| `projects.py` | `/projects` | Projects, the unit of access; the ClinVar reclassifications after sign-out (chapter 11) |
+| `projects.py` | `/projects` | Projects, the unit of access, with their numbers of families and samples; the ClinVar reclassifications after sign-out (chapter 11) |
 | `species.py` · `assemblies.py` | `/species` · `/assemblies` | Species and assemblies, with their reference status |
 | `cram.py` | `/cram` | CRAM/BAM for the genome browser, with access control |
 | `signal_tracks.py` | `/signal-tracks` | The signal files of the CNV caller (bigWig, bedGraph) for IGV |

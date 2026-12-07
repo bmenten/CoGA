@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import DataManagementPage from '../DataManagementPage';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
+import { answerFamilyCatalog, catalogFamily, catalogProject } from '../../../test/familyCatalog';
 
 // The embedded Family Workspace is exercised by its own test suite; stub it here
 // so this page test does not depend on the full family-detail query graph.
@@ -122,28 +123,21 @@ const rawFiles = {
 
 const mockResponses = () => {
   (api.get as unknown as Mock).mockImplementation((url: string) => {
-    // The catalogue the workspace lists, and the project list the access checkboxes read.
-    if (url === '/projects' || url === '/projects/summaries') {
+    // The catalogue the workspace lists (F1 in Proj1), and the project list the access
+    // checkboxes read.
+    if (url === '/projects') {
       return Promise.resolve({
         data: [
-          { id: 'P1', name: 'Proj1', families: [], samples: [] },
-          { id: 'P2', name: 'Proj2', families: [], samples: [] },
+          catalogProject('P1', 'Proj1', { family_count: 1, sample_count: 2 }),
+          catalogProject('P2', 'Proj2'),
         ],
       });
     }
-    if (url === '/families') {
-      return Promise.resolve({
-        data: [
-          {
-            family_id: 'F1',
-            members: [
-              { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' },
-              { sample_id: 'S2', role: 'mother', affected: false, sex: 'female' },
-            ],
-          },
-        ],
-      });
+    if (url === '/projects/summaries') {
+      return Promise.resolve({ data: [{ id: 'P1', name: 'Proj1' }, { id: 'P2', name: 'Proj2' }] });
     }
+    const catalogPage = answerFamilyCatalog(url, [catalogFamily('F1', ['S1', 'S2'], ['P1'])]);
+    if (catalogPage) return Promise.resolve({ data: catalogPage });
     if (url === '/admin/data/families/F1') {
       return Promise.resolve({ data: familyDetail });
     }
@@ -167,6 +161,7 @@ const renderPage = () => {
 };
 
 const selectFamily = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /proj1/i }));
   const familyButton = await screen.findByRole('button', { name: 'F1' });
   fireEvent.click(familyButton);
 };

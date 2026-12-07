@@ -23,7 +23,6 @@ from ..schemas import (
     FamilyRelationshipOut,
     FamilyStatusRef,
     FamilyStructureVersionOut,
-    ProjectDashboardOut,
     ProjectOut,
     SampleSequencingQcEvaluationOut,
     SpeciesOut,
@@ -35,16 +34,13 @@ from .access_control import (
     READER,
     CurrentUser,
     RecordNotVisible,
-    has_superuser_rights,
     require_change_access,
     unique_strings,
     user_can_access_metadata_projects,
     user_can_change_metadata_projects,
     user_can_sign_out_metadata_projects,
-    user_metadata_project_ids,
     visible_metadata_project_ids,
 )
-from .assembly_scope import is_validated_assembly
 from .family_package_records import family_package_records
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .pedigree_text import PedMember, pedigree_text
@@ -186,7 +182,7 @@ def _project_out_from_mapping(mapping: dict[str, Any]) -> ProjectOut:
     )
 
 
-def _user_ref_from_mapping(family_mapping: dict[str, Any], prefix: str) -> UserRefOut | None:
+def user_ref_from_mapping(family_mapping: dict[str, Any], prefix: str) -> UserRefOut | None:
     user_id = family_mapping.get(f"{prefix}id")
     if not user_id:
         return None
@@ -199,7 +195,7 @@ def _user_ref_from_mapping(family_mapping: dict[str, Any], prefix: str) -> UserR
     )
 
 
-def _family_status_ref_from_mapping(family_mapping: dict[str, Any]) -> FamilyStatusRef | None:
+def family_status_ref_from_mapping(family_mapping: dict[str, Any]) -> FamilyStatusRef | None:
     if not family_mapping.get("status_key"):
         return None
     return FamilyStatusRef(
@@ -247,9 +243,9 @@ def _family_out_from_mapping(
         ),
         roi=roi,
         projects=[ApiId(project_id) for project_id in project_ids],
-        status=_family_status_ref_from_mapping(family_mapping),
-        assigned_to=_user_ref_from_mapping(family_mapping, "assigned_to_"),
-        reviewed_by=_user_ref_from_mapping(family_mapping, "reviewed_by_"),
+        status=family_status_ref_from_mapping(family_mapping),
+        assigned_to=user_ref_from_mapping(family_mapping, "assigned_to_"),
+        reviewed_by=user_ref_from_mapping(family_mapping, "reviewed_by_"),
         metadata=dict_or_empty(family_mapping.get("metadata")),
         read_only=read_only,
         can_sign_out=can_sign_out,
@@ -1010,7 +1006,7 @@ async def _set_project_user_links(
         )
 
 
-async def _fetch_project_mappings(
+async def fetch_project_mappings(
     session: AsyncSession,
     *,
     project_ids: list[str] | None = None,
@@ -1087,106 +1083,10 @@ async def _fetch_project_mappings(
 
 
 async def _fetch_project_mapping(session: AsyncSession, project_id: str) -> dict[str, Any]:
-    rows = await _fetch_project_mappings(session, project_ids=[project_id])
+    rows = await fetch_project_mappings(session, project_ids=[project_id])
     if not rows:
         raise HTTPException(status_code=404, detail="Project not found")
     return rows[0]
-
-
-async def _fetch_project_family_rows(
-    session: AsyncSession,
-    project_ids: list[str],
-    user: CurrentUser,
-) -> tuple[dict[str, FamilyOut], dict[str, list[str]]]:
-    if not project_ids:
-        return {}, {}
-
-    project_family_stmt = text(
-        """
-        SELECT
-            fp.project_id::text AS project_id,
-            f.id::text AS family_uuid,
-            f.family_id,
-            f.pedigree,
-            f.metadata,
-            f.roi_query,
-            f.roi_label,
-            f.roi_source,
-            f.roi_assembly_id::text AS roi_assembly_id,
-            f.roi_chr,
-            f.roi_start,
-            f.roi_end,
-            f.created_at,
-            fs.key AS status_key,
-            fs.label AS status_label,
-            fs.color AS status_color,
-            au.id::text AS assigned_to_id,
-            au.username AS assigned_to_username,
-            au.email AS assigned_to_email,
-            au.first_name AS assigned_to_first_name,
-            au.last_name AS assigned_to_last_name,
-            ru.id::text AS reviewed_by_id,
-            ru.username AS reviewed_by_username,
-            ru.email AS reviewed_by_email,
-            ru.first_name AS reviewed_by_first_name,
-            ru.last_name AS reviewed_by_last_name
-        FROM family_projects fp
-        JOIN families f ON f.id = fp.family_id
-        LEFT JOIN family_statuses fs ON fs.id = f.status_id
-        LEFT JOIN users au ON au.id = f.assigned_to_id
-        LEFT JOIN users ru ON ru.id = f.reviewed_by_id
-        WHERE fp.project_id IN :project_ids
-        ORDER BY lower(f.family_id)
-        """
-    ).bindparams(uuid_list_bindparam("project_ids"))
-    project_family_result = await session.execute(
-        project_family_stmt,
-        {"project_ids": uuid_values(project_ids)},
-    )
-    project_family_rows = [dict(row) for row in project_family_result.mappings().all()]
-
-    family_ids = list(dict.fromkeys(row["family_uuid"] for row in project_family_rows))
-    if not family_ids:
-        return {}, {}
-
-    family_project_ids: dict[str, list[str]] = defaultdict(list)
-    for row in project_family_rows:
-        family_project_ids[row["family_uuid"]].append(row["project_id"])
-
-    # Same active-member-with-sample query as _fetch_family_sample_rows (which
-    # also selects the harmless sample_uuid); reuse it instead of duplicating.
-    member_rows_by_family = await _fetch_family_sample_rows(session, family_ids)
-    members_by_family: dict[str, list[FamilyMemberOut]] = defaultdict(list)
-    for family_uuid, member_rows in member_rows_by_family.items():
-        members_by_family[family_uuid] = [
-            _family_member_out_from_row(row) for row in member_rows
-        ]
-
-    relationships_by_family = await _fetch_family_relationship_rows(session, family_ids)
-    structure_versions_by_family = await _fetch_family_structure_version_rows(session, family_ids)
-
-    family_out_by_id: dict[str, FamilyOut] = {}
-    for row in project_family_rows:
-        family_uuid = row["family_uuid"]
-        if family_uuid in family_out_by_id:
-            continue
-        family_mapping = dict(row)
-        family_mapping["id"] = family_uuid
-        family_out_by_id[family_uuid] = _family_out_from_mapping(
-            family_mapping,
-            members_by_family.get(family_uuid, []),
-            unique_strings(family_project_ids.get(family_uuid)),
-            relationships_by_family.get(family_uuid, []),
-            structure_versions_by_family.get(family_uuid),
-            read_only=not user_can_change_metadata_projects(family_project_ids.get(family_uuid), user),
-            can_sign_out=user_can_sign_out_metadata_projects(family_project_ids.get(family_uuid), user),
-        )
-
-    families_by_project: dict[str, list[str]] = defaultdict(list)
-    for row in project_family_rows:
-        families_by_project[row["project_id"]].append(row["family_uuid"])
-
-    return family_out_by_id, families_by_project
 
 
 async def create_project_record(
@@ -1304,91 +1204,17 @@ async def update_project_record(
     return _project_out_from_mapping(await _fetch_project_mapping(session, project_id))
 
 
-async def list_project_dashboards(
-    session: AsyncSession,
-    user: CurrentUser,
-) -> list[ProjectDashboardOut]:
-    project_ids = None if has_superuser_rights(user) else unique_strings(user.metadata_project_ids)
-    project_rows = await _fetch_project_mappings(session, project_ids=project_ids)
-    if not project_rows:
-        return []
-
-    family_out_by_id, families_by_project = await _fetch_project_family_rows(
-        session,
-        [row["id"] for row in project_rows],
-        user,
-    )
-
-    dashboards: list[ProjectDashboardOut] = []
-    for row in project_rows:
-        linked_family_ids = families_by_project.get(row["id"], [])
-        linked_families = [family_out_by_id[family_id] for family_id in linked_family_ids]
-        linked_samples = list(
-            dict.fromkeys(
-                member.sample_id
-                for family in linked_families
-                for member in family.members
-            )
-        )
-        dashboards.append(
-            ProjectDashboardOut(
-                id=row["id"],
-                name=row["name"],
-                description=row.get("description"),
-                species_id=row["species_id"],
-                assembly_id=row["assembly_id"],
-                user_ids=_api_id_list(row.get("user_ids")),
-                reader_user_ids=_api_id_list(row.get("reader_user_ids")),
-                read_only=not user_can_change_metadata_projects([row["id"]], user),
-                metadata=dict_or_empty(row.get("metadata")),
-                species_name=row.get("species_name"),
-                assembly_name=row.get("assembly_name"),
-                assembly_version=row.get("assembly_version"),
-                assembly_validated=is_validated_assembly(row.get("assembly_name")),
-                families=linked_families,
-                samples=linked_samples,
-            )
-        )
-    return dashboards
-
-
 async def _fetch_family_rows(
     session: AsyncSession,
     *,
-    family_identifiers: list[str] | None = None,
-    metadata_project_ids: list[str] | None = None,
+    family_identifiers: list[str],
 ) -> list[dict[str, Any]]:
-    clauses: list[str] = []
-    bind_params = []
-    params: dict[str, Any] = {}
-
-    if family_identifiers is not None:
-        if not family_identifiers:
-            return []
-        # One text[] parameter, not one per family (an expanding IN): asyncpg takes at most 32,767
-        # per statement, and a caller may name every family.
-        clauses.append("f.family_id = ANY(CAST(:family_identifiers AS text[]))")
-        params["family_identifiers"] = family_identifiers
-
-    if metadata_project_ids is not None:
-        if not metadata_project_ids:
-            return []
-        clauses.append(
-            """
-            EXISTS (
-                SELECT 1
-                FROM family_projects afp
-                WHERE afp.family_id = f.id
-                  AND afp.project_id IN :metadata_project_ids
-            )
-            """.strip()
-        )
-        bind_params.append(uuid_list_bindparam("metadata_project_ids"))
-        params["metadata_project_ids"] = uuid_values(metadata_project_ids)
-
-    where_clause = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    if not family_identifiers:
+        return []
+    # One text[] parameter, not one per family (an expanding IN): asyncpg takes at most 32,767
+    # per statement, and a caller may name every family.
     stmt = text(
-        f"""
+        """
         SELECT
             f.id::text AS id,
             f.family_id,
@@ -1418,21 +1244,19 @@ async def _fetch_family_rows(
             COALESCE(
                 ARRAY_AGG(DISTINCT fp.project_id::text)
                 FILTER (WHERE fp.project_id IS NOT NULL),
-                '{{}}'::text[]
+                '{}'::text[]
             ) AS project_ids
         FROM families f
         LEFT JOIN family_projects fp ON fp.family_id = f.id
         LEFT JOIN family_statuses fs ON fs.id = f.status_id
         LEFT JOIN users au ON au.id = f.assigned_to_id
         LEFT JOIN users ru ON ru.id = f.reviewed_by_id
-        {where_clause}
+        WHERE f.family_id = ANY(CAST(:family_identifiers AS text[]))
         GROUP BY f.id, fs.id, au.id, ru.id
         ORDER BY lower(f.family_id)
         """
     )
-    if bind_params:
-        stmt = stmt.bindparams(*bind_params)
-    result = await session.execute(stmt, params)
+    result = await session.execute(stmt, {"family_identifiers": family_identifiers})
     return [dict(row) for row in result.mappings().all()]
 
 
@@ -1444,7 +1268,7 @@ async def _fetch_family_sample_rows(
         return {}
 
     # One uuid[] parameter, not one per family (an expanding IN): asyncpg takes at most 32,767
-    # per statement, and the family list reads every family the caller may see.
+    # per statement, and a caller may name every family.
     stmt = text(
         """
         SELECT
@@ -1483,7 +1307,7 @@ async def _fetch_family_relationship_rows(
     if not family_uuids:
         return {}
     # One uuid[] parameter, not one per family (an expanding IN): asyncpg takes at most 32,767
-    # per statement, and the family list reads every family the caller may see.
+    # per statement, and a caller may name every family.
     stmt = text(
         """
         SELECT
@@ -1530,7 +1354,7 @@ async def _fetch_family_structure_version_rows(
     if not family_uuids:
         return {}
     # One uuid[] parameter, not one per family (an expanding IN): asyncpg takes at most 32,767
-    # per statement, and the family list reads every family the caller may see.
+    # per statement, and a caller may name every family.
     stmt = text(
         """
         SELECT DISTINCT ON (family_id)
@@ -1572,33 +1396,6 @@ def _family_out_from_rows(
         read_only=not user_can_change_metadata_projects(project_ids, user),
         can_sign_out=user_can_sign_out_metadata_projects(project_ids, user),
     )
-
-
-async def list_family_records(
-    session: AsyncSession,
-    user: CurrentUser,
-) -> list[FamilyOut]:
-    family_rows = await _fetch_family_rows(
-        session,
-        metadata_project_ids=None if has_superuser_rights(user) else user_metadata_project_ids(user),
-    )
-    family_uuids = [row["id"] for row in family_rows]
-    sample_rows_by_family = await _fetch_family_sample_rows(session, family_uuids)
-    relationships_by_family = await _fetch_family_relationship_rows(session, family_uuids)
-    structure_versions_by_family = await _fetch_family_structure_version_rows(session, family_uuids)
-    return [
-        _family_out_from_rows(
-            {
-                **row,
-                "relationships": relationships_by_family.get(row["id"], []),
-                "structure_version": structure_versions_by_family.get(row["id"]),
-            },
-            sample_rows_by_family.get(row["id"], []),
-            visible_metadata_project_ids(row.get("project_ids"), user),
-            user,
-        )
-        for row in family_rows
-    ]
 
 
 async def get_accessible_family_mapping(
@@ -1705,7 +1502,7 @@ async def _validate_project_ids(session: AsyncSession, project_ids: list[str]) -
     )
     if not deduped:
         return []
-    existing = await _fetch_project_mappings(session, project_ids=deduped)
+    existing = await fetch_project_mappings(session, project_ids=deduped)
     if len(existing) != len(deduped):
         raise HTTPException(status_code=404, detail="One or more projects were not found")
     return deduped
