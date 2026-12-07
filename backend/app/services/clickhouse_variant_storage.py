@@ -579,9 +579,10 @@ async def delete_family_small_variants(
     if source is not None:
         # Source-scoped delete: only clear this callset's entries (e.g. re-importing
         # the glimpse2 dataset must not wipe the clair3 annotated SNVs, and vice
-        # versa). The summary tables have no source column and are rebuilt from the
-        # surviving entries by refresh_family_small_variant_summaries, so the caller
-        # refreshes them after re-inserting rather than blanket-clearing them here.
+        # versa). The summary tables have no source column, so they are rebuilt from the
+        # surviving entries: every project's summary rows count its entries as they are
+        # after every write, which is what lets the family's reads take them for its
+        # counts. The refresh also moves the data version.
         params["source"] = source
         await _execute(
             f"ALTER TABLE {_small_table_name(assembly_name, 'entries')} DELETE "
@@ -589,7 +590,7 @@ async def delete_family_small_variants(
             "SETTINGS mutations_sync = 1",
             params,
         )
-        await bump_family_small_variant_data_version(assembly_name, family_uuid)
+        await refresh_family_small_variant_summaries(assembly_name, family_uuid)
         return
     for suffix in (
         "entries",
@@ -1011,9 +1012,7 @@ async def rewrite_family_small_variant_entries(
             [tuple(entry[column] for column in SMALL_VARIANT_ENTRY_COLUMNS) for entry in entries],
             chunk_size=_SMALL_VARIANT_ENTRY_INSERT_ROWS,
         )
-    # A family-wide delete cleared the summaries; a source-scoped one leaves them to be
-    # rebuilt from the rows that remain. The refresh also moves the family's data version.
-    if entries or source is not None:
+        # The delete counted the rows that remained; the refresh also moves the data version.
         await refresh_family_small_variant_summaries(assembly_name, family_uuid)
 
 
