@@ -16,8 +16,8 @@ vi.mock('../../../lib/api', () => ({
 const mockedPut = api.put as unknown as ReturnType<typeof vi.fn>;
 
 const PANELS: GenePanel[] = [
-  { _id: 'panel-skeletal', name: 'Skeletal dysplasia', source: 'local' },
-  { _id: 'panel-exome', name: 'Clinical exome', source: 'local' },
+  { id: 'panel-skeletal', name: 'Skeletal dysplasia', source: 'local' },
+  { id: 'panel-exome', name: 'Clinical exome', source: 'local' },
 ];
 
 const withPanel: NiptDiagnosticPanelStateOut = {

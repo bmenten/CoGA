@@ -249,7 +249,7 @@ def _answer(response: Any, endpoint: str) -> Any:
     body = response.json()
 
     def variant(row: dict[str, Any]) -> tuple[str, Any]:
-        return (str(row["_id"]), row.get("priority"))
+        return (str(row["id"]), row.get("priority"))
 
     return {
         "variants": [variant(row) for row in body.get("variants") or []],
@@ -347,20 +347,20 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
             )
             out["panels"]["PanelApp regions"] = (imported.status_code, imported.text[:500])
             if imported.status_code == 201:
-                panels["PanelApp regions"] = imported.json()["panel"]["_id"]
+                panels["PanelApp regions"] = imported.json()["panel"]["id"]
             created = await ac.post(
                 "/api/panels", json={"name": f"e2e-eng15-{run}-genes", "genes": sorted(_SEEDED_LOCI)}
             )
             out["panels"]["genes and their loci"] = (created.status_code, created.text[:500])
             if created.status_code == 201:
-                panels["genes and their loci"] = created.json()["panel"]["_id"]
+                panels["genes and their loci"] = created.json()["panel"]["id"]
             created = await ac.post(
                 "/api/panels",
                 json={"name": f"e2e-eng15-{run}-large", "genes": [*sorted(_SEEDED_LOCI), *_FILLER_LOCI]},
             )
             out["panels"]["more than 1,000 regions"] = (created.status_code, created.text[:500])
             if created.status_code == 201:
-                panels["more than 1,000 regions"] = created.json()["panel"]["_id"]
+                panels["more than 1,000 regions"] = created.json()["panel"]["id"]
                 out["large panel regions"] = len(created.json()["panel"]["regions"])
 
             async def clear_rankings() -> None:

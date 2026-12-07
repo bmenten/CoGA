@@ -283,7 +283,7 @@ const SmallVariantFilterForm = ({
 
   const getActiveChipLabel = (chip: ActiveSmallFilterChip) => {
     if (chip.kind === 'top' && chip.key === 'panel_id' && chip.value) {
-      const panel = panels.find((entry) => entry._id === chip.value);
+      const panel = panels.find((entry) => entry.id === chip.value);
       return `Gene panel: ${panel?.name || chip.value}`;
     }
     // A deleted tag reads "(deleted)", as on the other chips (`reviewTagLabel`).
@@ -358,7 +358,7 @@ const SmallVariantFilterForm = ({
     if (value.startsWith('built-in:')) {
       applyPreset(value.replace('built-in:', '') as SmallPreset);
     } else {
-      const preset = presets.find((entry) => `saved:${entry._id}` === value);
+      const preset = presets.find((entry) => `saved:${entry.id}` === value);
       if (!preset) return false;
       applySavedPreset(preset);
     }
@@ -373,7 +373,7 @@ const SmallVariantFilterForm = ({
       const id = value.replace('built-in:', '');
       return builtInPresets.find((preset) => preset.value === id)?.label ?? id;
     }
-    return presets.find((entry) => `saved:${entry._id}` === value)?.name ?? value;
+    return presets.find((entry) => `saved:${entry.id}` === value)?.name ?? value;
   };
 
   const populateFromQuickPreset = (value: string) => {
@@ -404,7 +404,7 @@ const SmallVariantFilterForm = ({
   const canResetToPreset =
     loadedPreset !== null &&
     (loadedPreset.value.startsWith('built-in:') ||
-      presets.some((entry) => `saved:${entry._id}` === loadedPreset.value));
+      presets.some((entry) => `saved:${entry.id}` === loadedPreset.value));
 
   const clearAllFilters = () => {
     setSelectedQuickPreset('');
@@ -518,7 +518,7 @@ const SmallVariantFilterForm = ({
                   {presets.length ? (
                     <optgroup label="Saved searches">
                       {presets.map((preset) => (
-                        <option key={preset._id} value={`saved:${preset._id}`}>
+                        <option key={preset.id} value={`saved:${preset.id}`}>
                           {preset.name}
                         </option>
                       ))}

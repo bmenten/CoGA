@@ -148,9 +148,8 @@ def test_first_open_computes_and_second_is_served_from_cache(data_change) -> Non
     assert first["json"]["ranking_cached"] is False
     assert first["json"]["variants"], "the golden trio should yield prioritised variants"
     assert second["json"]["ranking_cached"] is True
-    # VariantOut serialises its id under the `_id` alias.
-    assert [v["_id"] for v in second["json"]["variants"]] == [
-        v["_id"] for v in first["json"]["variants"]
+    assert [v["id"] for v in second["json"]["variants"]] == [
+        v["id"] for v in first["json"]["variants"]
     ]
 
 
@@ -163,9 +162,9 @@ def test_a_ranking_by_the_variant_score_is_served_from_the_same_cached_row(data_
     assert (combined["ranked_by"], page["ranked_by"]) == ("combined_score", "variant_score")
     # The same variants with the same scores, ranked 1..n by the variant score, the combined
     # score breaking ties.
-    scores = {v["_id"]: (v["priority"]["combined_score"], v["priority"]["variant_score"]) for v in page["variants"]}
+    scores = {v["id"]: (v["priority"]["combined_score"], v["priority"]["variant_score"]) for v in page["variants"]}
     assert scores == {
-        v["_id"]: (v["priority"]["combined_score"], v["priority"]["variant_score"]) for v in combined["variants"]
+        v["id"]: (v["priority"]["combined_score"], v["priority"]["variant_score"]) for v in combined["variants"]
     }
     keys = [(v["priority"]["variant_score"], v["priority"]["combined_score"]) for v in page["variants"]]
     assert keys == sorted(keys, reverse=True)
@@ -242,7 +241,7 @@ def _ranking(resp) -> dict:
         out["total"] = body.get("total")
         # The page as ranked: each variant in order, with its rank, scores and segregation.
         out["ranked"] = [
-            (str(variant.get("_id")), variant.get("gene"), variant.get("priority"))
+            (str(variant.get("id")), variant.get("gene"), variant.get("priority"))
             for variant in variants
         ]
     return out
@@ -327,7 +326,7 @@ async def _exercise_sub_panel(root: Path, panelapp_id: int) -> dict:
                 "/api/panels", json={"name": f"e2e-sub-panel-{run}-{key}", "genes": list(genes)}
             )
             assert created.status_code == 201, created.text
-            panels[key] = created.json()["panel"]["_id"]
+            panels[key] = created.json()["panel"]["id"]
 
         async def prioritised(key: str | None) -> dict:
             params: dict = {"prioritize": "true", "page": 1, "page_size": 100}
@@ -430,7 +429,7 @@ async def _exercise_sub_panel(root: Path, panelapp_id: int) -> dict:
             )
             out["panelapp_import"] = {"status": imported.status_code, "text": imported.text[:500]}
             if imported.status_code == 201:
-                panels["panelapp"] = imported.json()["panel"]["_id"]
+                panels["panelapp"] = imported.json()["panel"]["id"]
                 await clear_cache()
                 out["mendeliome_again"] = await prioritised("mendeliome")
                 out["panelapp_served"] = await prioritised("panelapp")

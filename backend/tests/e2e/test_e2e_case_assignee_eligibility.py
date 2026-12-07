@@ -122,7 +122,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                     },
                 )
                 assert created.status_code == 201, created.text
-                projects[name] = created.json()["_id"]
+                projects[name] = created.json()["id"]
             made = await admin_client.post(
                 "/api/ped/manual",
                 json={

@@ -698,7 +698,7 @@ describe('ClinVar tones', () => {
 describe('the mitochondrion in a small variant locus', () => {
   it('names chrM, however the data spells it', () => {
     for (const chr of ['MT', 'M', 'chrM', 'chrMT']) {
-      const variant = smallVariant({ _id: `${chr}-3243`, chr, start: 3243, end: 3243, type: 'SNV' });
+      const variant = smallVariant({ id: `${chr}-3243`, chr, start: 3243, end: 3243, type: 'SNV' });
       expect(formatLocus(variant)).toBe('chrM:3,243-3,243');
       const { locus, igvHref } = buildSmallVariantNavigation({ variant, familyId: 'F1', locationSearch: '' });
       expect(locus).toBe('chrM:3243-3243');
@@ -708,7 +708,7 @@ describe('the mitochondrion in a small variant locus', () => {
 });
 
 describe('the way back from IGV and the chromosome view', () => {
-  const variant = smallVariant({ _id: 'v', chr: '7', start: 100, end: 100, type: 'SNV' });
+  const variant = smallVariant({ id: 'v', chr: '7', start: 100, end: 100, type: 'SNV' });
 
   it('leads to the family small-variant page unless the list is the NIPT page’s', () => {
     const family = buildSmallVariantNavigation({ variant, familyId: 'F1', locationSearch: '?gene=BRCA1', projectId: 'p1' });
@@ -721,8 +721,8 @@ describe('the way back from IGV and the chromosome view', () => {
   });
 
   it('keeps every other name as written', () => {
-    expect(formatLocus(smallVariant({ _id: '7-100', chr: '7', start: 100, end: 101, type: 'SNV' }))).toBe('chr7:100-101');
-    expect(formatLocus(smallVariant({ _id: 'un-5', chr: 'chrUn_KI270742v1', start: 5, end: 5, type: 'SNV' }))).toBe('chrUn_KI270742v1:5-5');
+    expect(formatLocus(smallVariant({ id: '7-100', chr: '7', start: 100, end: 101, type: 'SNV' }))).toBe('chr7:100-101');
+    expect(formatLocus(smallVariant({ id: 'un-5', chr: 'chrUn_KI270742v1', start: 5, end: 5, type: 'SNV' }))).toBe('chrUn_KI270742v1:5-5');
   });
 });
 
@@ -765,7 +765,7 @@ describe('buildLiteraturePubmedHref', () => {
 // the gene — never by an Ensembl transcript's c. change.
 describe('clinvarSearchTerm', () => {
   const brca1 = smallVariant({
-    _id: 'brca1-var',
+    id: 'brca1-var',
     type: 'INDEL',
     chr: 'chr17',
     start: 43124027,
@@ -863,7 +863,7 @@ describe('the change a literature search names', () => {
   it("searches the card's PubMed link on the gene and the change, else the rsID", () => {
     const pubmedTerm = (fields: Partial<SmallVariant>) => {
       const href = buildSmallVariantExternalLinks({
-        variant: smallVariant({ _id: 'v', type: 'SNV', chr: '17', start: 1, end: 1, gene: 'BRCA1', ...fields }),
+        variant: smallVariant({ id: 'v', type: 'SNV', chr: '17', start: 1, end: 1, gene: 'BRCA1', ...fields }),
       }).find((link) => link.label === 'PubMed')?.href;
       return href ? new URL(href).searchParams.get('term') : null;
     };

@@ -429,7 +429,7 @@ def test_the_recessive_view_lists_its_genes_each_with_its_variants(client) -> No
         "nipt_recessive_gene", "nipt-recessive-gene:ENSG0A:autosomal", "GENEA", "ENSG0A",
     )
     assert (group["status"], group["mode"], group["maternal_variant_id"]) == ("carrier_or_unaffected", "autosomal", "1-100-A-G")
-    assert [variant["_id"] for variant in group["variants"]] == ["1-100-A-G", "1-300-C-T"]
+    assert [variant["id"] for variant in group["variants"]] == ["1-100-A-G", "1-300-C-T"]
     assert group["variants"][0]["nipt"]["category"] == 4
     exported = test_client.get(_EXPORT, params={"inheritance": "recessive_at_risk"})
     assert [(row["Chromosome"], row["Start"]) for row in _rows(exported)] == [("1", "100"), ("1", "300")]

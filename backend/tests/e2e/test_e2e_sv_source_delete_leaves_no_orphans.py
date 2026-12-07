@@ -312,7 +312,7 @@ def test_the_other_callers_deletion_keeps_its_details_on_the_page(run) -> None:
     page = run["page_after_delete"]
     assert page["status"] == 200, page["text"]
     by_source = {
-        (variant["_id"], variant["source"]): variant for variant in page["json"]["variants"]
+        (variant["id"], variant["source"]): variant for variant in page["json"]["variants"]
     }
     assert {source for _id, source in by_source} == {"needlr", "spectre"}
     spectre = by_source[(_DEL, "spectre")]

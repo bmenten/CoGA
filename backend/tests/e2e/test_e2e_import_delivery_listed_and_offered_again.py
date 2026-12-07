@@ -151,7 +151,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         out["later_package"] = capture(await client.get(f"/api/family-imports/deliveries/{out['later']['id']}/package"))
         approved = await approve(names["LATER"])
         out["later_approved"] = approved
-        job_id = approved["json"]["job"]["_id"]
+        job_id = approved["json"]["job"]["id"]
         worker = f"e2e-listed-{uuid4().hex[:8]}"
         await claim_import_job(job_id, worker)
         await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
@@ -175,7 +175,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         for key in ("FAILED", "MOVED", "GONE"):
             approved = await approve(names[key])
             out[f"{key.lower()}_approved"] = approved
-            failed_jobs[key] = approved["json"]["job"]["_id"]
+            failed_jobs[key] = approved["json"]["job"]["id"]
             await _fail_job(failed_jobs[key])
         out["failed_jobs"] = failed_jobs
         (folders["MOVED"] / "notes.txt").write_text("written after the failed import\n", encoding="utf-8")
@@ -314,12 +314,12 @@ def test_a_failed_import_is_offered_again_in_the_round_that_finds_it_failed(ran)
     # Checked again: a new family still, nothing of it written, so ready; its failed job named.
     assert offered["state"] == "ready", offered["issues"]
     assert offered["job_id"] == ran["failed_jobs"]["FAILED"]
-    listed = {item["_id"]: item for item in ran["list"]["json"]}
+    listed = {item["id"]: item for item in ran["list"]["json"]}
     assert listed[offered["id"]]["job_status"] == "failed"
     approved_again = ran["approved_again"]
     assert approved_again["status"] == 200, approved_again
     assert approved_again["json"]["delivery"]["state"] == "queued"
-    assert approved_again["json"]["job"]["_id"] != ran["failed_jobs"]["FAILED"]
+    assert approved_again["json"]["job"]["id"] != ran["failed_jobs"]["FAILED"]
 
 
 def test_a_failed_delivery_whose_folder_changed_is_superseded_by_the_folders_new_delivery(ran) -> None:

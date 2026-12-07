@@ -87,7 +87,7 @@ const niptVariant = (
   categoryLabel: string,
   { chr = '1', start = 100 }: { chr?: string; start?: number } = {},
 ) => ({
-  _id: id,
+  id: id,
   chr,
   start,
   end: start,
@@ -183,7 +183,7 @@ describe('FamilyNiptReportPage', () => {
         });
       }
       if (url === '/panels/panel-1') {
-        return Promise.resolve({ data: { _id: 'panel-1', name: 'Neurodevelopmental', version: 2 } });
+        return Promise.resolve({ data: { id: 'panel-1', name: 'Neurodevelopmental', version: 2 } });
       }
       return Promise.resolve({ data: {} });
     });
@@ -396,7 +396,7 @@ describe('FamilyNiptReportPage', () => {
         return Promise.resolve({ data: { family_id: 'NIPT001', total: 0, variants: [] } });
       }
       if (url === '/panels/panel-1') {
-        return Promise.resolve({ data: { _id: 'panel-1', name: 'Neurodevelopmental', version: 2 } });
+        return Promise.resolve({ data: { id: 'panel-1', name: 'Neurodevelopmental', version: 2 } });
       }
       return Promise.resolve({ data: {} });
     });
@@ -591,7 +591,7 @@ describe('FamilyNiptReportPage', () => {
   // `panel`; the URLs in `failing` answer with a server error.
   const serveReport = ({
     variants = {},
-    panel = { _id: 'panel-1', name: 'Cardiomyopathy', version: 3 },
+    panel = { id: 'panel-1', name: 'Cardiomyopathy', version: 3 },
     failing = [],
   }: {
     variants?: Record<string, unknown>;

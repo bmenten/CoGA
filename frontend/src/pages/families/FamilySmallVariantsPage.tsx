@@ -110,12 +110,12 @@ const FamilySmallVariantsPage: React.FC = () => {
   });
   // The generated Mendeliome panel scopes the default small-variant search.
   const mendeliomePanelId = useMemo(
-    () => panels.find((panel) => panel.source === 'mendeliome')?._id,
+    () => panels.find((panel) => panel.source === 'mendeliome')?.id,
     [panels],
   );
   // The panel the Expanded carrier screening preset scopes its screen to.
   const carrierScreeningPanelId = useMemo(
-    () => panels.find((panel) => panel.name === CARRIER_SCREENING_PANEL_NAME)?._id,
+    () => panels.find((panel) => panel.name === CARRIER_SCREENING_PANEL_NAME)?.id,
     [panels],
   );
 
@@ -286,7 +286,7 @@ const FamilySmallVariantsPage: React.FC = () => {
 
   const reviewMutation = useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
     queryKey: ['family', familyId, 'small-variants'],
-    reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant._id, analysis) : null,
+    reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant.id, analysis) : null,
     projectId,
     updatePage: updateSmallVariantPageReview,
     // The list is searched again when its filters read reviews: a tag or note can add or drop

@@ -97,7 +97,7 @@ async def _run_job(ac: Any, delivery_id: str, *, revision: int, dry_run: bool) -
         json=await acknowledged(delivery_id, revision=revision, dry_run=dry_run),
     )
     assert resp.status_code == 200, resp.text
-    job_id = str(resp.json()["job"]["_id"])
+    job_id = str(resp.json()["job"]["id"])
     await claim_import_job(job_id, _WORKER)
     try:
         await family_package_import.run_family_import_job(job_id=job_id, worker_id=_WORKER)
@@ -149,17 +149,17 @@ async def _collect(base: Path) -> dict[str, Any]:
             )
 
         out["added"] = added = await add(warned)
-        out["package"] = capture(await ac.get(f"/api/family-imports/deliveries/{added['json']['_id']}/package"))
-        out["dry_run"] = await _run_job(ac, added["json"]["_id"], revision=0, dry_run=True)
-        out["import"] = await _run_job(ac, added["json"]["_id"], revision=0, dry_run=False)
+        out["package"] = capture(await ac.get(f"/api/family-imports/deliveries/{added['json']['id']}/package"))
+        out["dry_run"] = await _run_job(ac, added["json"]["id"], revision=0, dry_run=True)
+        out["import"] = await _run_job(ac, added["json"]["id"], revision=0, dry_run=False)
 
         named = await add(quiet)
-        package = (await ac.get(f"/api/family-imports/deliveries/{named['json']['_id']}/package")).json()
+        package = (await ac.get(f"/api/family-imports/deliveries/{named['json']['id']}/package")).json()
         snv = package["package"]["datasets"]["snv"]
         snv["per_sample"][f"FATHER_{quiet_id}"]["vcf_sample"] = _COLUMN
         out["named_revised"] = capture(
             await ac.post(
-                f"/api/family-imports/deliveries/{named['json']['_id']}/revisions",
+                f"/api/family-imports/deliveries/{named['json']['id']}/revisions",
                 json={
                     "revision": 0,
                     "reason": "The laboratory verified the father's tube.",
@@ -167,7 +167,7 @@ async def _collect(base: Path) -> dict[str, Any]:
                 },
             )
         )
-        out["named_dry_run"] = await _run_job(ac, named["json"]["_id"], revision=1, dry_run=True)
+        out["named_dry_run"] = await _run_job(ac, named["json"]["id"], revision=1, dry_run=True)
 
     async with get_postgres_sessionmaker()() as session:
         family_uuid = (

@@ -144,10 +144,8 @@ def test_the_track_is_served_without_its_null_fields_and_the_table_with_them(ser
     [drawn] = track.json()["variants"]
     [listed] = table.json()["variants"]
     assert _nulls(track.json()) == 0
-    # Fewer fields than the table's row: the null ones left out. (The id's key is not compared:
-    # the track's page is dumped without the response model's alias, ``_id``.)
-    ids = {"id", "_id"}
-    assert _nulls(listed) > 0 and set(drawn) - ids < set(listed) - ids
+    # Fewer fields than the table's row: the null ones left out.
+    assert _nulls(listed) > 0 and set(drawn) < set(listed)
     # What the track draws is all there.
     assert (drawn["chr"], drawn["start"], drawn["end"], drawn["type"], drawn["source"]) == ("1", 1000, 2000, "DEL", "needlr")
     assert [genotype["gt"] for genotype in drawn["genotypes"]] == ["0/1"]

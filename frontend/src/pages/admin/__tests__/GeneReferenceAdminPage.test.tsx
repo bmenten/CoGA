@@ -29,7 +29,7 @@ const renderPage = () => {
 
 /** A refresh job: by default the completed bulk refresh of all human genes. */
 const job = (overrides: Record<string, unknown> = {}) => ({
-  _id: 'job-1',
+  id: 'job-1',
   scope: 'all_human',
   symbol: null,
   status: 'completed',
@@ -102,7 +102,7 @@ describe('GeneReferenceAdminPage', () => {
   it('renders status and starts a single-gene refresh job', async () => {
     vi.mocked(api.post).mockResolvedValue({
       data: {
-        _id: 'job-2',
+        id: 'job-2',
         scope: 'symbol',
         symbol: 'BRCA1',
         status: 'queued',
@@ -141,7 +141,7 @@ describe('GeneReferenceAdminPage', () => {
   });
 
   it('starts a bulk refresh of every human gene', async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: job({ _id: 'job-3', status: 'queued' }) });
+    vi.mocked(api.post).mockResolvedValue({ data: job({ id: 'job-3', status: 'queued' }) });
     renderPage();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Refresh all human genes' }));
@@ -240,7 +240,7 @@ describe('GeneReferenceAdminPage', () => {
 
   it('lists the six latest jobs, and all of them on request', async () => {
     const jobs = Array.from({ length: 8 }, (_, index) =>
-      job({ _id: `job-${index}`, scope: 'symbol', symbol: `GENE${index}` }),
+      job({ id: `job-${index}`, scope: 'symbol', symbol: `GENE${index}` }),
     );
     vi.mocked(api.get).mockResolvedValue(servedStatus({ recent_jobs: jobs }));
     renderPage();

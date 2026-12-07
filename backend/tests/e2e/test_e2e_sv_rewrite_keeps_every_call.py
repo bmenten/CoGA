@@ -285,7 +285,7 @@ def test_admin_delete_removes_only_that_sample_and_keeps_every_other_call(run) -
 def test_reactivated_member_sees_his_calls_again(run) -> None:
     page = run["family_page"]
     assert page["status"] == 200, page["text"]
-    by_id = {variant["_id"]: variant for variant in page["json"]["variants"]}
+    by_id = {variant["id"]: variant for variant in page["json"]["variants"]}
     assert {g["sample"]: g["gt"] for g in by_id[_DEL_30000]["genotypes"]} == {
         "FATHER": "1|0",
         "PROBAND": "0|1",

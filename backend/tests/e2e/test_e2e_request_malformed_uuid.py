@@ -57,12 +57,12 @@ def _record(answer: dict[str, Any]) -> tuple[int, Any]:
         if "url" in body:
             return answer["status"], body["url"].split("?")[0]
         body = body.get("panel", body)
-        for key in ("id", "_id", "panel_id", "file_id", "detail"):
+        for key in ("id", "panel_id", "file_id", "detail"):
             if key in body:
                 return answer["status"], body[key]
         return answer["status"], None
     if isinstance(body, list):
-        return answer["status"], sorted(str(row.get("id") or row.get("_id")) for row in body)
+        return answer["status"], sorted(str(row.get("id") or row.get("id")) for row in body)
     return answer["status"], answer.get("text")
 
 
@@ -174,7 +174,7 @@ async def _sweep(ac: Any, run: str) -> list[dict[str, Any]]:
                 body = _example(json_body.get("schema", {}), components)
             for parameter in parameters:
                 name, where = parameter["name"], parameter["in"]
-                if where not in ("path", "query") or not name.endswith("_id"):
+                if where not in ("path", "query") or not name.endswith("id"):
                     continue
                 forms = {
                     "unknown": str(uuid4()),
@@ -303,7 +303,7 @@ async def _collect(run: str) -> dict[str, Any]:
                 },
             )
             assert created.status_code == 201, created.text
-            ids["project_b"] = created.json()["_id"]
+            ids["project_b"] = created.json()["id"]
             for family, sample, project in ((family_a, sample_a, project_id), (family_b, sample_b, ids["project_b"])):
                 made = await ac.post(
                     "/api/ped/manual",
@@ -319,19 +319,19 @@ async def _collect(run: str) -> dict[str, Any]:
             ids["annotation"] = annotation.json()["id"]
             panel = await ac.post("/api/panels", json={"name": f"E2E UUID panel {run}", "genes": ["E2EGENE1"]})
             assert panel.status_code == 201, panel.text
-            ids["panel"] = panel.json()["panel"]["_id"]
+            ids["panel"] = panel.json()["panel"]["id"]
             for key in ("preset_owner", "preset_family"):
                 preset = await ac.post(
                     f"/api/families/{family_a}/small-variant-filter-presets", json={"name": f"e2e-uuid-{run}-{key}"}
                 )
                 assert preset.status_code == 200, preset.text
-                ids[key] = preset.json()["_id"]
+                ids[key] = preset.json()["id"]
             sv_preset = await ac.post(
                 f"/api/families/{family_a}/structural-variant-filter-presets",
                 json={"name": f"e2e-uuid-{run}", "scope": "family"},
             )
             assert sv_preset.status_code == 200, sv_preset.text
-            ids["sv_preset"] = sv_preset.json()["_id"]
+            ids["sv_preset"] = sv_preset.json()["id"]
             artifact = await ac.post(
                 "/api/admin/nipt/artifacts", json={"assembly_id": assembly_id, "variant_id": f"chr1-{run}-A-T"}
             )
@@ -585,7 +585,7 @@ def test_a_panel_named_by_any_spelling_keeps_its_genes(snap: dict[str, Any], spe
 
 
 def test_a_project_updated_in_braces_keeps_its_members(snap: dict[str, Any]) -> None:
-    projects = {row["_id"]: row for row in snap["responses"]["project_b_after"]["json"]}
+    projects = {row["id"]: row for row in snap["responses"]["project_b_after"]["json"]}
     assert snap["ids"]["viewer"] in projects[snap["ids"]["project_b"]]["user_ids"]
 
 

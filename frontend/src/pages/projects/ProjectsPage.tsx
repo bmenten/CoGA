@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import type { ApiProjectRecord } from '../../lib/apiTypes';
 import type {
   AssemblyOut,
+  ProjectCatalogOut,
   SpeciesOut,
   UserRead,
 } from '../../lib/apiSchema.generated';
-import { withEntityId } from '../../lib/entity';
 import { plural } from '../../lib/countOf';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatShortDate } from '../../lib/format';
@@ -22,10 +21,6 @@ import { FamilyCatalogPager } from '../../components/FamilyCatalogTable';
 import PageHeader from '../../components/PageHeader';
 import QueryFailure from '../../components/QueryFailure';
 
-// Each served under its `_id`, which withEntityId copies to `id`.
-type Project = ApiProjectRecord;
-type Species = SpeciesOut & { id: string };
-type Assembly = AssemblyOut & { id: string };
 type User = UserRead;
 
 interface ProjectFormState {
@@ -59,10 +54,10 @@ const truncateText = (value?: string | null, maxLength = 110) => {
   return `${text.slice(0, maxLength - 1).trimEnd()}…`;
 };
 
-const getSpeciesLabel = (project: Project, speciesNameById: Map<string, string>) =>
+const getSpeciesLabel = (project: ProjectCatalogOut, speciesNameById: Map<string, string>) =>
   project.species_name || speciesNameById.get(project.species_id ?? '') || 'Not set';
 
-const getAssemblyLabel = (project: Project, assemblyById: Map<string, Assembly>) => {
+const getAssemblyLabel = (project: ProjectCatalogOut, assemblyById: Map<string, AssemblyOut>) => {
   const assemblyName = project.assembly_name || assemblyById.get(project.assembly_id ?? '')?.assembly_name;
   return assemblyName ? assemblyDisplayName(assemblyName) : 'Reference not set';
 };
@@ -73,7 +68,7 @@ const getUserLabel = (user: User) => {
 };
 
 // "3", or "3 (1 reader)" when some members only read the project's records.
-const memberCountLabel = (project: Project) => {
+const memberCountLabel = (project: ProjectCatalogOut) => {
   const members = project.user_ids?.length ?? 0;
   const readers = project.reader_user_ids?.length ?? 0;
   return readers ? `${members} (${plural(readers, 'reader')})` : `${members}`;
@@ -124,7 +119,7 @@ const ProjectMemberPicker: React.FC<{
  * is moved, or deleted, first (the owner's decision, 2026-11-10). `project.family_count` counts
  * every family: the page is an administrator's.
  */
-const projectDeletionBlocker = (project: Project): string | null => {
+const projectDeletionBlocker = (project: ProjectCatalogOut): string | null => {
   const families = project.family_count;
   if (families === 0) return null;
   const one = families === 1;
@@ -139,7 +134,7 @@ const projectDeletionBlocker = (project: Project): string | null => {
  * delete does it: each stays on the reviews that hold it, marked deleted, and can no longer be
  * added.
  */
-const projectDeletionEffects = (project: Project): string[] => {
+const projectDeletionEffects = (project: ProjectCatalogOut): string[] => {
   const members = project.user_ids?.length ?? 0;
   return [
     ...(members > 0
@@ -172,19 +167,19 @@ const ProjectsPage: React.FC = () => {
     refetch: retryProjects,
   } = useQuery(projectCatalogQuery);
 
-  const { data: species = [] } = useQuery<Species[]>({
+  const { data: species = [] } = useQuery<SpeciesOut[]>({
     queryKey: ['species'],
     queryFn: async () => {
       const res = await api.get('/species');
-      return (res.data as SpeciesOut[]).map((entry) => withEntityId(entry));
+      return res.data as SpeciesOut[];
     },
   });
 
-  const { data: assemblies = [] } = useQuery<Assembly[]>({
+  const { data: assemblies = [] } = useQuery<AssemblyOut[]>({
     queryKey: ['assemblies', 'all'],
     queryFn: async () => {
       const res = await api.get('/assemblies');
-      return (res.data as AssemblyOut[]).map((entry) => withEntityId(entry));
+      return res.data as AssemblyOut[];
     },
   });
 

@@ -103,7 +103,7 @@ const toSmallVariantForAcmg = (
     samples.find((s) => s.affected);
   const frequencies = mtPopulationFrequencies(variant.annotation);
   return {
-    _id: variant.variant_id,
+    id: variant.variant_id,
     chr: 'MT',
     start: variant.position,
     end: variant.position,

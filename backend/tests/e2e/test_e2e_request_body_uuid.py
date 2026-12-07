@@ -131,7 +131,7 @@ def _id_fields(schema: dict[str, Any], components: dict[str, Any], prefix: str =
         for option in schema.get(key, []):
             found += _id_fields(option, components, prefix, depth + 1)
     for name, field in (schema.get("properties") or {}).items():
-        if name.endswith(("_id", "_ids")):
+        if name.endswith(("id", "_ids")):
             found.append(prefix + name)
         field = _resolve(field, components)
         if field.get("type") == "array":
@@ -354,7 +354,7 @@ async def _collect(run: str, base: Path) -> dict[str, Any]:
                 },
             )
             assert created.status_code == 201, created.text
-            records["project"] = created.json()["_id"]
+            records["project"] = created.json()["id"]
             made = await ac.post(
                 "/api/ped/manual",
                 json={

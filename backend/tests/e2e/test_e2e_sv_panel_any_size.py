@@ -221,7 +221,7 @@ async def _exercise(base: Path, family_id: str) -> dict[str, Any]:
                 created = await ac.post("/api/panels", json={"name": f"e2e-svpnl-{run}-{len(genes)}", "genes": genes})
                 out["panels"][name] = (created.status_code, created.text[:500])
                 if created.status_code == 201:
-                    panels[name] = created.json()["panel"]["_id"]
+                    panels[name] = created.json()["panel"]["id"]
                     out["panels"][name] = (201, len(created.json()["panel"]["regions"]))
             out["unfiltered"] = capture(await ac.get(svs, params={"page_size": 100}))
             for name, panel_id in panels.items():

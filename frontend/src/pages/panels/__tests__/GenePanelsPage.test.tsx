@@ -16,7 +16,7 @@ vi.mock('../../../lib/api', () => ({
 }));
 
 const PANEL_A = {
-  _id: '1',
+  id: '1',
   name: 'PanelA',
   genes: ['BRCA1'],
   gene_count: 1,
@@ -33,7 +33,7 @@ type PanelSizeCase = [string, Array<{ end: number; assembly: string }>, string];
 
 /** A local panel of BRCA1 whose regions are `regions`, as /panels serves it. */
 const panelWithRegions = (id: string, name: string, regions: Array<{ end: number; assembly: string }>) => ({
-  _id: id,
+  id: id,
   name,
   genes: ['BRCA1'],
   gene_count: 1,
@@ -180,7 +180,7 @@ describe('GenePanelsPage', () => {
 
   it('filters the catalogue by name, source, version or description', async () => {
     (api.get as unknown as Mock).mockResolvedValue({
-      data: [PANEL_A, { ...PANEL_A, _id: '3', name: 'Hereditary ataxia', source: 'panelapp', external_version: '1.345', description: null }],
+      data: [PANEL_A, { ...PANEL_A, id: '3', name: 'Hereditary ataxia', source: 'panelapp', external_version: '1.345', description: null }],
     });
     renderPage('viewer');
     await screen.findByRole('link', { name: 'Hereditary ataxia' });
@@ -367,7 +367,7 @@ describe('GenePanelsPage', () => {
   it('lists the choices already in the catalogue, and imports another as a panel of its own', async () => {
     const imported = (id: string, selection: string, version: number) => ({
       ...PANEL_A,
-      _id: id,
+      id: id,
       name: `PanelApp 20: Hereditary ataxia (${selection})`,
       source: 'panelapp',
       external_id: '20',

@@ -64,7 +64,7 @@ describe('FamilySmallVariantsPage', () => {
         return Promise.resolve({
           data: [
             {
-              _id: 'preset-1',
+              id: 'preset-1',
               owner: 'reviewer',
               name: 'Dominant shortlist',
               description: 'Saved family search',
@@ -115,7 +115,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             variants: [
               {
-                _id: 'v1',
+                id: 'v1',
                 chr: '2',
                 start: 120,
                 end: 120,
@@ -147,7 +147,7 @@ describe('FamilySmallVariantsPage', () => {
                 },
               },
               {
-                _id: 'v2',
+                id: 'v2',
                 chr: '1',
                 start: 10,
                 end: 10,
@@ -161,7 +161,7 @@ describe('FamilySmallVariantsPage', () => {
                 genotypes: [],
               },
               {
-                _id: 'v3',
+                id: 'v3',
                 chr: '1',
                 start: 80,
                 end: 80,
@@ -189,7 +189,7 @@ describe('FamilySmallVariantsPage', () => {
         data:
           url === '/families/F1/small-variant-filter-presets'
             ? {
-                _id: 'preset-created',
+                id: 'preset-created',
                 owner: 'reviewer',
                 name: 'Saved',
                 description: null,
@@ -358,7 +358,7 @@ describe('FamilySmallVariantsPage', () => {
       registered_at: registeredAt,
     });
     const variant = {
-      _id: 'v1',
+      id: 'v1',
       chr: '2',
       start: 120,
       end: 120,
@@ -826,7 +826,7 @@ describe('FamilySmallVariantsPage', () => {
   });
 
   it('applies CoGA quick filters without opening each section', async () => {
-    serveEmptySearch(TRIO, [{ _id: 'panel-1', name: 'Cardio panel' }]);
+    serveEmptySearch(TRIO, [{ id: 'panel-1', name: 'Cardio panel' }]);
 
     renderPage();
 
@@ -1159,7 +1159,7 @@ describe('FamilySmallVariantsPage', () => {
                 inherited_from: {},
                 variants: [
                   {
-                    _id: 'v1',
+                    id: 'v1',
                     chr: '1',
                     start: 100,
                     end: 100,
@@ -1173,7 +1173,7 @@ describe('FamilySmallVariantsPage', () => {
                     genotypes: [{ sample: 'PROBAND', gt: '0/1' }],
                   },
                   {
-                    _id: 'v2',
+                    id: 'v2',
                     chr: '1',
                     start: 180,
                     end: 180,
@@ -1281,8 +1281,8 @@ describe('FamilySmallVariantsPage', () => {
     },
   ])('exposes the expanded carrier screening preset to $couple and applies its query flag', async ({ members, carriers }) => {
     serveEmptySearch(members, [
-      { _id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' },
-      { _id: 'BEGECS', name: 'BeGECS v3', source: 'local' },
+      { id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' },
+      { id: 'BEGECS', name: 'BeGECS v3', source: 'local' },
     ]);
 
     renderPage();
@@ -1491,7 +1491,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             ...page,
             variants: page.variants.map((variant) =>
-              variant._id === 'v1'
+              variant.id === 'v1'
                 ? { ...variant, review: { ...(variant.review as object), ...fields } }
                 : variant,
             ),
@@ -1585,7 +1585,7 @@ describe('FamilySmallVariantsPage', () => {
           data: {
             variants: [
               {
-                _id: 'v1',
+                id: 'v1',
                 chr: '1',
                 start: 10,
                 end: 10,
@@ -1656,7 +1656,7 @@ describe('FamilySmallVariantsPage', () => {
       'max_unexplained_recurrence',
     ];
     const NIPT_DE_NOVO = {
-      _id: 'preset-nipt',
+      id: 'preset-nipt',
       owner: 'reviewer',
       name: 'NIPT de novo, confident',
       description: null,
@@ -1705,7 +1705,7 @@ describe('FamilySmallVariantsPage', () => {
           return Promise.resolve({
             data: {
               variants: [
-                { _id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', genotypes: [] },
+                { id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', genotypes: [] },
               ],
               total: 1,
             },
@@ -1842,14 +1842,14 @@ describe('FamilySmallVariantsPage', () => {
         }
         if (url === '/panels') {
           return Promise.resolve({
-            data: [{ _id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' }],
+            data: [{ id: 'MENDEL', name: 'Mendeliome', source: 'mendeliome' }],
           });
         }
         if (url === '/families/F1/small-variant-filter-presets') {
           return Promise.resolve({
             data: [
               {
-                _id: 'preset-1',
+                id: 'preset-1',
                 owner: 'reviewer',
                 name: 'Dominant shortlist',
                 filters: { impact: 'HIGH' },
@@ -1865,7 +1865,7 @@ describe('FamilySmallVariantsPage', () => {
           return Promise.resolve({
             data: {
               variants: [
-                { _id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', genotypes: [] },
+                { id: 'v1', chr: '1', start: 10, end: 10, type: 'SNV', gene: 'ALPHA', ref: 'C', alt: 'T', genotypes: [] },
               ],
               total: 1,
             },

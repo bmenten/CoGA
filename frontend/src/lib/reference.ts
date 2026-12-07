@@ -2,8 +2,6 @@ import { useCallback, useMemo } from 'react';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import api from './api';
 import type { ProjectCatalogOut, ProjectSummaryOut } from './apiSchema.generated';
-import type { ApiProjectRecord } from './apiTypes';
-import { withEntityId } from './entity';
 
 export interface FamilyReferenceContext {
   speciesName?: string;
@@ -32,9 +30,9 @@ export interface FamilyReferenceContext {
  */
 export const projectCatalogQuery = queryOptions({
   queryKey: ['projects'],
-  queryFn: async (): Promise<ApiProjectRecord[]> => {
+  queryFn: async (): Promise<ProjectCatalogOut[]> => {
     const response = await api.get('/projects');
-    return (response.data as ProjectCatalogOut[]).map((entry) => withEntityId(entry));
+    return response.data as ProjectCatalogOut[];
   },
 });
 

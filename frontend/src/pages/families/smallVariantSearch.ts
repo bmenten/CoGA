@@ -219,7 +219,7 @@ export type SmallVariantFamily = Pick<
   Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>;
 
 // A panel of the panel list (GenePanelOut), as the filters offer it.
-export type GenePanel = Pick<GenePanelOut, '_id' | 'name' | 'source'>;
+export type GenePanel = Pick<GenePanelOut, 'id' | 'name' | 'source'>;
 
 export type SmallVariantSampleFilter = {
   gt: string[];

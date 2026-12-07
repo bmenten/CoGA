@@ -182,13 +182,13 @@ describe('a location that cannot be read', () => {
 describe('structuralVariantRowKey', () => {
   it('tells two callers of one SV id apart and keeps one caller stable', () => {
     const id = '1-30000-31000-DEL---';
-    expect(structuralVariantRowKey({ _id: id, source: 'sniffles' })).not.toBe(
-      structuralVariantRowKey({ _id: id, source: 'spectre' }),
+    expect(structuralVariantRowKey({ id: id, source: 'sniffles' })).not.toBe(
+      structuralVariantRowKey({ id: id, source: 'spectre' }),
     );
-    expect(structuralVariantRowKey({ _id: id, source: 'sniffles' })).toBe(
-      structuralVariantRowKey({ _id: id, source: 'sniffles' }),
+    expect(structuralVariantRowKey({ id: id, source: 'sniffles' })).toBe(
+      structuralVariantRowKey({ id: id, source: 'sniffles' }),
     );
-    expect(structuralVariantRowKey({ _id: id, source: null })).toBe(`${id}|`);
+    expect(structuralVariantRowKey({ id: id, source: null })).toBe(`${id}|`);
   });
 });
 
@@ -280,11 +280,11 @@ it('keeps phenotype prioritization off after a search applied without it', async
 // The In CoGA column sorts by the other families that carry the SV.
 describe('sortStructuralVariants by recurrence', () => {
   const sv = (id: string, families: number) =>
-    ({ _id: id, chr: '1', start: 1, end: 2, type: 'DEL', sv_recurrence: { other_families: families, other_samples: families } }) as never;
+    ({ id: id, chr: '1', start: 1, end: 2, type: 'DEL', sv_recurrence: { other_families: families, other_samples: families } }) as never;
 
   it('lists the SVs fewest other families first, and the toggle flips it', () => {
     const variants = [sv('many', 12), sv('none', 0), sv('one', 1)];
-    const ids = (asc: boolean) => sortStructuralVariants(variants, 'recurrence', asc).map((variant) => variant._id);
+    const ids = (asc: boolean) => sortStructuralVariants(variants, 'recurrence', asc).map((variant) => variant.id);
     expect(ids(true)).toEqual(['none', 'one', 'many']);
     expect(ids(false)).toEqual(['many', 'one', 'none']);
   });
@@ -295,7 +295,7 @@ describe('sortStructuralVariants by recurrence', () => {
 describe('sortStructuralVariants by priority', () => {
   const sv = (id: string, combined: number, variant: number, rank: number | null) =>
     ({
-      _id: id,
+      id: id,
       chr: '1',
       start: 1,
       end: 2,
@@ -320,7 +320,7 @@ describe('sortStructuralVariants by priority', () => {
   it('lists the SVs in rank order, the unranked last, and the toggle flips it', () => {
     const variants = [sv('unranked', 0, 0, null), sv('second', 0.9, 0.3, 2), sv('first', 0.4, 0.8, 1)];
     const ids = (asc: boolean) =>
-      sortStructuralVariants(variants, 'priority', asc).map((variant) => variant._id);
+      sortStructuralVariants(variants, 'priority', asc).map((variant) => variant.id);
     expect(ids(true)).toEqual(['first', 'second', 'unranked']);
     expect(ids(false)).toEqual(['unranked', 'second', 'first']);
   });
@@ -330,7 +330,7 @@ describe('sortStructuralVariants by gene location', () => {
   const gene = (exons: number[]) =>
     svGeneOverlap('GENEA', { exon_count: 20, exons, introns: exons.length ? [] : [1] });
   const sv = (id: string, gene_location: StructuralVariant['gene_location']) =>
-    ({ _id: id, chr: '1', start: 1, end: 2, type: 'DEL', gene_location }) as StructuralVariant;
+    ({ id: id, chr: '1', start: 1, end: 2, type: 'DEL', gene_location }) as StructuralVariant;
 
   it('orders no location, intergenic, intronic, then exonic by the exons it overlaps', () => {
     const variants = [
@@ -341,7 +341,7 @@ describe('sortStructuralVariants by gene location', () => {
       sv('intronic', svGeneLocation('intronic', [gene([])])),
     ];
     const ids = (asc: boolean) =>
-      sortStructuralVariants(variants, 'gene_location', asc).map((variant) => variant._id);
+      sortStructuralVariants(variants, 'gene_location', asc).map((variant) => variant.id);
     expect(ids(true)).toEqual(['unknown', 'intergenic', 'intronic', 'one-exon', 'three-exons']);
     expect(ids(false)).toEqual(['three-exons', 'one-exon', 'intronic', 'intergenic', 'unknown']);
   });

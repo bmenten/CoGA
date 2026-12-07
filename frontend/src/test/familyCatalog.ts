@@ -30,7 +30,7 @@ export function catalogProject(
   extra: Partial<ProjectCatalogOut> = {},
 ): ProjectCatalogOut {
   return {
-    _id: id,
+    id: id,
     name,
     description: null,
     species_id: 'species-1',

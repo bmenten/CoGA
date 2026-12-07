@@ -137,7 +137,7 @@ const StructuralVariantFilterForm = ({
   // A saved search is for this family, or reusable: for every family the user opens.
   const [presetScope, setPresetScope] = useState<StructuralVariantFilterPreset['scope']>('family');
   const selectedSavedPreset = selectedPreset.startsWith('saved:')
-    ? presets.find((entry) => `saved:${entry._id}` === selectedPreset)
+    ? presets.find((entry) => `saved:${entry.id}` === selectedPreset)
     : undefined;
 
   const saveCurrentPreset = async () => {
@@ -195,7 +195,7 @@ const StructuralVariantFilterForm = ({
     if (chip.kind === 'top' && chip.key === 'panel_id') {
       // The applied panel, as the chip's filter is: the draft's panel named a panel the shown
       // results were not filtered by, until the form was applied.
-      const panel = panels.find((entry) => entry._id === chip.value);
+      const panel = panels.find((entry) => entry.id === chip.value);
       return `Gene panel: ${panel?.name || chip.value}`;
     }
     return chip.label;
@@ -308,7 +308,7 @@ const StructuralVariantFilterForm = ({
                   applyPreset(value.replace('built-in:', '') as StructuralPreset);
                   return;
                 }
-                const preset = presets.find((entry) => `saved:${entry._id}` === value);
+                const preset = presets.find((entry) => `saved:${entry.id}` === value);
                 if (preset) applySavedPreset(preset);
               }}
             >
@@ -323,7 +323,7 @@ const StructuralVariantFilterForm = ({
               {presets.length ? (
                 <optgroup label="Saved searches">
                   {presets.map((preset) => (
-                    <option key={preset._id} value={`saved:${preset._id}`}>
+                    <option key={preset.id} value={`saved:${preset.id}`}>
                       {preset.name} ({getPresetScopeLabel(preset.scope)}, {countPresetRules(preset)})
                     </option>
                   ))}
@@ -581,11 +581,11 @@ const StructuralVariantFilterForm = ({
                 <select name="panel_id" value={draftFilters.panel_id} onChange={handleDraftFieldChange}>
                   <option value="">Any gene panel</option>
                   {panels.map((panel) => (
-                    <option key={panel._id} value={panel._id}>{panel.name}</option>
+                    <option key={panel.id} value={panel.id}>{panel.name}</option>
                   ))}
                   {/* An applied panel missing from the list (it failed to load) still shows
                       as applied, not as "Any gene panel". */}
-                  {draftFilters.panel_id && !panels.some((panel) => panel._id === draftFilters.panel_id) ? (
+                  {draftFilters.panel_id && !panels.some((panel) => panel.id === draftFilters.panel_id) ? (
                     <option value={draftFilters.panel_id}>{`Panel ${draftFilters.panel_id} (not in the panel list)`}</option>
                   ) : null}
                 </select>

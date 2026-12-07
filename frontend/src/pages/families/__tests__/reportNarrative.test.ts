@@ -23,7 +23,7 @@ import {
 
 const makeVariant = (overrides: Partial<SmallVariant> = {}): SmallVariant =>
   smallVariant({
-    _id: 'v1',
+    id: 'v1',
     chr: 'chr17',
     start: 43000000,
     end: 43000000,
@@ -248,7 +248,7 @@ describe('collectReportCriteria', () => {
 describe('buildStructuralVariantSentence', () => {
   const sv = (overrides: Partial<StructuralVariant> = {}): StructuralVariant =>
     structuralVariant({
-      _id: 'sv1',
+      id: 'sv1',
       chr: '1',
       start: 20000,
       end: 25000,
@@ -307,7 +307,7 @@ describe('buildStructuralVariantSentence', () => {
 
 describe('the frequency and segregation of a structural variant', () => {
   const sv = (annotation_extra?: StructuralVariant['annotation_extra']): StructuralVariant =>
-    structuralVariant({ _id: 'sv1', chr: '1', start: 1, end: 2, type: 'DEL', genotypes: [], annotation_extra });
+    structuralVariant({ id: 'sv1', chr: '1', start: 1, end: 2, type: 'DEL', genotypes: [], annotation_extra });
 
   it('gives the control cohort and population frequencies it has, and says when it has none', () => {
     expect(describeStructuralFrequency(sv({ control_af: 0.012, population_af: 0.00002 }))).toBe(
@@ -389,7 +389,7 @@ describe('the class a reported variant shows on the report', () => {
       classification: 'Pathogenic - class 5',
     };
     const sv = (fields: Partial<StructuralVariant['review'] & object>) =>
-      structuralVariant({ _id: 'sv1', type: 'DEL', chr: '1', start: 7000, end: 12000, review: review({ variant_id: 'sv1', ...fields }) });
+      structuralVariant({ id: 'sv1', type: 'DEL', chr: '1', start: 7000, end: 12000, review: review({ variant_id: 'sv1', ...fields }) });
     expect(reportedStructuralVariantClass(sv({ tags: ['acmg_class_4', 'report'] }))).toEqual({
       shown: 'Likely pathogenic - class 4',
       score: null,

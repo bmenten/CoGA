@@ -28,7 +28,7 @@ def _context() -> types.SimpleNamespace:
 def _small(variant_id: str, *, source: str = "clair3", **fields: Any) -> VariantOut:
     return VariantOut.model_validate(
         {
-            "_id": variant_id,
+            "id": variant_id,
             "chr": "1",
             "start": 2000,
             "end": 2001,
@@ -92,7 +92,7 @@ def _sv(
 ) -> VariantOut:
     return VariantOut.model_validate(
         {
-            "_id": variant_id,
+            "id": variant_id,
             "chr": "1",
             "start": 7000,
             "end": 12000,

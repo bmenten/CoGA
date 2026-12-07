@@ -48,11 +48,11 @@ const ACCOUNTS = [
   },
 ];
 
-// As /projects serves them: a project's id is `_id` (ProjectCatalogOut). The Users page reads
+// As /projects serves them: a project's id is `id` (ProjectCatalogOut). The Users page reads
 // the same projects from /projects/summaries (ProjectSummaryOut).
 const PROJECTS = [
   {
-    _id: 'p1',
+    id: 'p1',
     name: 'Rare disease',
     description: 'Synthetic trios',
     user_ids: ['u1'],

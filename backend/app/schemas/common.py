@@ -3,7 +3,7 @@
 from typing import Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel
 from pydantic_core import core_schema
 
 
@@ -33,9 +33,7 @@ class ApiId(str):
 
 
 class ApiDocumentModel(BaseModel):
-    id: ApiId = Field(alias="_id")
-
-    model_config = ConfigDict(populate_by_name=True)
+    id: ApiId
 
 
 class GeneLocation(BaseModel):
