@@ -362,7 +362,11 @@ docker compose logs -f backend
 
 ## 6. Reverse proxy and TLS
 
-nginx forwards everything to the frontend server, which proxies `/api` to the backend. Put
+nginx forwards everything to the frontend server, which proxies `/api` to the backend. nginx
+does not compress (no `gzip on`): the API gzips its JSON answers and the frontend server its
+build files, and the same two layers do it on Google Cloud, where the load balancer sends
+`/api` straight to the backend. Compressing in nginx as well would encode some answers twice.
+Put
 the certificate and key where only root reads them, and the site in
 `/etc/nginx/sites-available/coga`:
 

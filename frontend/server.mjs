@@ -2,8 +2,10 @@ import express from 'express';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Readable, pipeline } from 'node:stream';
+import { createGzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
+import { acceptsGzip, gzippedAssets, gzippedShell, sendGzipped } from './compression.mjs';
 import { rewriteProxyLocation } from './proxyLocation.mjs';
 import { PROXY_OWNED_HEADERS, forwardedHeaders, proxyTimeoutMs } from './proxyRequest.mjs';
 import { applySecurityHeaders, securityHeaders } from './securityHeaders.mjs';
@@ -88,8 +90,11 @@ const apiProxy = async (req, res) => {
     // The time limit is on the backend starting to answer; a long download may stream.
     clearTimeout(timer);
     res.status(upstream.status);
+    // fetch has decoded an encoded body but keeps the header: the answer is gzipped again
+    // below, once, so the client gets the encoding the backend chose and never a second one.
+    const reencode = upstream.headers.has('content-encoding') && acceptsGzip(req);
     upstream.headers.forEach((value, name) => {
-      if (hopByHopHeaders.has(name.toLowerCase())) {
+      if (hopByHopHeaders.has(name.toLowerCase()) || name.toLowerCase() === 'content-encoding') {
         return;
       }
       // A redirect Location built from the internal backend host (backend:8000)
@@ -108,7 +113,9 @@ const apiProxy = async (req, res) => {
     }
     // pipeline, not pipe: an upstream reset mid-stream ends this response, never as an
     // unhandled stream error that could take the whole server down.
-    pipeline(Readable.fromWeb(upstream.body), res, (error) => {
+    if (reencode) res.setHeader('Content-Encoding', 'gzip');
+    const body = Readable.fromWeb(upstream.body);
+    pipeline(...(reencode ? [body, createGzip(), res] : [body, res]), (error) => {
       if (error && !controller.signal.aborted) {
         console.error('API proxy stream failed for %s %s', forLog(req.method), forLog(req.originalUrl), error);
       }
@@ -143,6 +150,7 @@ export function createApp(buildPath = distPath) {
   // until the app is built (a test importing this module); the fallback then answers 503.
   const indexHtmlPath = path.join(buildPath, 'index.html');
   const indexHtml = existsSync(indexHtmlPath) ? readFileSync(indexHtmlPath) : null;
+  const indexHtmlGzipped = gzippedShell(indexHtml);
 
   app.use('/api', apiProxy);
 
@@ -158,6 +166,7 @@ export function createApp(buildPath = distPath) {
   // the app reloads itself then (src/lib/lazyPage.ts).
   app.use(
     '/assets',
+    gzippedAssets(path.join(buildPath, 'assets'), ASSET_CACHE_CONTROL),
     express.static(path.join(buildPath, 'assets'), {
       index: false,
       redirect: false,
@@ -185,13 +194,14 @@ export function createApp(buildPath = distPath) {
   // React Router to handle client side navigation. Express 5 uses
   // `path-to-regexp@6`, which does not accept "*" string paths. Use
   // a regular expression to match any remaining route instead.
-  app.get(/.*/, (_req, res) => {
+  app.get(/.*/, (req, res) => {
     if (!indexHtml) {
       res.status(503).type('text/plain').send('The app is not built.');
       return;
     }
     res.set('Cache-Control', SHELL_CACHE_CONTROL);
-    res.type('html').send(indexHtml);
+    res.type('html');
+    if (!sendGzipped(req, res, indexHtmlGzipped)) res.send(indexHtml);
   });
   return app;
 }

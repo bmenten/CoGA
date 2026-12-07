@@ -31,6 +31,7 @@ from .core.coga_logging import (
 from .core.csv_export import EXPORT_HEADERS
 from .db_migrate import init_postgres_admin_user
 from .middleware.client_ip import TrustedProxyClientMiddleware
+from .middleware.compression import GzipJsonMiddleware
 from .middleware.request_logging import log_request_response
 from .middleware.security_headers import apply_security_headers, security_headers_middleware
 from .routers import all_routers
@@ -217,6 +218,9 @@ app = FastAPI(
 configure_json_logging()
 install_access_log_redaction()
 install_server_error_redaction()
+
+# Innermost: the layers above see only headers, never a compressed body of their own.
+app.add_middleware(GzipJsonMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
