@@ -297,6 +297,10 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
             return flag(selected, **members_of(args[0]))
         return [dataclasses.replace(row) for row in selected]
 
+    async def gene_total(*args, **kwargs):
+        record("_fetch_small_variant_gene_total", *args, **kwargs)
+        return hub._gene_count(map(hub._gene_match_keys, rows[: hub._SMALL_COUNT_LIMIT]))
+
     async def hydrate(*args, **kwargs):
         record("_hydrate_small_variant_outs", *args, variants=[str(v.id) for v in kwargs.get("variants", [])])
 
@@ -311,6 +315,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
         "_prioritized_small_variants_page": prioritized,
         "_count_small_variant_rows_bounded": count_rows,
         "_fetch_small_variant_rows": fetch_rows,
+        "_fetch_small_variant_gene_total": gene_total,
         "_hydrate_small_variant_outs": hydrate,
     }.items():
         monkeypatch.setattr(hub, name, fake)

@@ -396,6 +396,11 @@ def _collect_annotations(payload: Any) -> list[dict[str, Any]]:
     return [item for item in payload["annotations"] if isinstance(item, dict)]
 
 
+def _stored_set_annotations(detail: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The annotations of a stored set's details (``annotations_json``); none for no details."""
+    return _collect_annotations(_decode_json_payload(detail.get("annotations_json")))
+
+
 def _select_primary_annotation(annotations: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return max(annotations, key=_annotation_rank, default={})
 
@@ -1101,8 +1106,16 @@ def _structural_record_matches(
 
 
 def _primary_gene_keys(record: SmallVariantRecord) -> tuple[str | None, str | None]:
-    annotation = _select_primary_annotation(record.annotations)
-    gene = _annotation_gene(annotation) or (record.gene_symbols[0] if record.gene_symbols else None)
+    return _primary_gene_keys_of(record.annotations, record.gene_symbols)
+
+
+def _primary_gene_keys_of(
+    annotations: Sequence[dict[str, Any]], gene_symbols: Sequence[str]
+) -> tuple[str | None, str | None]:
+    """The symbol and the gene id of the gene a variant's card names: its primary
+    annotation's, the symbol else the entry's first gene symbol."""
+    annotation = _select_primary_annotation(annotations)
+    gene = _annotation_gene(annotation) or (gene_symbols[0] if gene_symbols else None)
     gene_id = _annotation_gene_id(annotation)
     return gene, gene_id
 
@@ -1112,9 +1125,13 @@ GeneMatchKeys = tuple[tuple[str, str], ...]
 
 
 def _gene_match_keys(record: SmallVariantRecord) -> GeneMatchKeys:
-    """The gene id and the symbol of a variant's card's gene (``_primary_gene_keys``), each a
+    return _gene_match_keys_of(record.annotations, record.gene_symbols)
+
+
+def _gene_match_keys_of(annotations: Sequence[dict[str, Any]], gene_symbols: Sequence[str]) -> GeneMatchKeys:
+    """The gene id and the symbol of a variant's card's gene (``_primary_gene_keys_of``), each a
     key its gene is matched by; none for a variant without a gene."""
-    gene, gene_id = _primary_gene_keys(record)
+    gene, gene_id = _primary_gene_keys_of(annotations, gene_symbols)
     return tuple((kind, value) for kind, value in (("gene_id", gene_id), ("gene", gene)) if value)
 
 

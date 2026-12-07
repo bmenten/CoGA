@@ -43,6 +43,7 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._segregation_flags import flag, members_of
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
+from backend.tests._gene_total_fakes import gene_total_from
 
 M = "backend.app.services.clickhouse_family_variants."
 
@@ -384,6 +385,7 @@ def family_search(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(M + "_fetch_small_variant_summary", nothing)
     monkeypatch.setattr(M + "_filter_transcript_matches", _sift_matches)
     monkeypatch.setattr(M + "_fetch_small_variant_rows", fetch)
+    monkeypatch.setattr(M + "_fetch_small_variant_gene_total", gene_total_from(fetch))
     monkeypatch.setattr(M + "_count_small_variant_rows_bounded", count)
     monkeypatch.setattr(M + "_hydrate_small_variant_outs", nothing)
     monkeypatch.setattr(M + "_fetch_gene_constraint_metric_map", no_metrics)

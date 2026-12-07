@@ -44,3 +44,16 @@ def _variant_carrier_summary_left_alone(request: pytest.FixtureRequest, monkeypa
     ]
     for module in modules:
         monkeypatch.setattr(module, "detach_family_variant_carriers", left_alone)
+
+
+@pytest.fixture(autouse=True)
+def _no_kept_called_samples() -> None:
+    """Every test starts with no members-without-calls answer kept from another
+    (``small_variant_called_samples``): tests share a family and a data version."""
+    from backend.app.services import small_variant_called_samples
+
+    modules = [small_variant_called_samples] + [
+        sys.modules[name] for name in ("app.services.small_variant_called_samples",) if name in sys.modules
+    ]
+    for module in modules:
+        module.forget_called_samples()

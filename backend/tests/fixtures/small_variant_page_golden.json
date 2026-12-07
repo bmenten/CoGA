@@ -984,7 +984,7 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
@@ -994,36 +994,38 @@
       "intervals": "1:50-450",
       "page": 1,
       "page_size": 10
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [
+       "GENE4"
+      ],
+      "exclude_regions": [
+       {
+        "__type": "Region",
+        "chr": "1",
+        "end": 410,
+        "start": 390
+       }
+      ],
+      "excluded_review_variant_ids": [],
+      "include_regions": [
+       {
+        "__type": "Region",
+        "chr": "1",
+        "end": 450,
+        "start": 50
+       }
+      ],
+      "include_review_filter_active": false,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints"
+      },
+      "review_variant_ids": null
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [
-      "GENE4"
-     ],
-     "exclude_regions": [
-      {
-       "__type": "Region",
-       "chr": "1",
-       "end": 410,
-       "start": 390
-      }
-     ],
-     "exclude_variant_ids": [],
-     "include_regions": [
-      {
-       "__type": "Region",
-       "chr": "1",
-       "end": 450,
-       "start": 50
-      }
-     ],
-     "include_variant_ids": null,
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints"
-     }
-    }
+    {}
    ],
    [
     "_hydrate_small_variant_outs",
@@ -1309,7 +1311,7 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
@@ -1317,20 +1319,22 @@
       "intervals": " \n \n",
       "page": 1,
       "page_size": 10
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [],
+      "exclude_regions": [],
+      "excluded_review_variant_ids": [],
+      "include_regions": [],
+      "include_review_filter_active": false,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints"
+      },
+      "review_variant_ids": null
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [],
-     "exclude_regions": [],
-     "exclude_variant_ids": [],
-     "include_regions": [],
-     "include_variant_ids": null,
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints"
-     }
-    }
+    {}
    ],
    [
     "_hydrate_small_variant_outs",
@@ -1629,27 +1633,29 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
       "__type": "SmallVariantQueryFilters",
       "page": 3,
       "page_size": 2
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [],
+      "exclude_regions": [],
+      "excluded_review_variant_ids": [],
+      "include_regions": [],
+      "include_review_filter_active": false,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints"
+      },
+      "review_variant_ids": null
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [],
-     "exclude_regions": [],
-     "exclude_variant_ids": [],
-     "include_regions": [],
-     "include_variant_ids": null,
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints"
-     }
-    }
+    {}
    ]
   ],
   "page": {
@@ -1721,27 +1727,29 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
       "__type": "SmallVariantQueryFilters",
       "page": 5002,
       "page_size": 2
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [],
+      "exclude_regions": [],
+      "excluded_review_variant_ids": [],
+      "include_regions": [],
+      "include_review_filter_active": false,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints"
+      },
+      "review_variant_ids": null
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [],
-     "exclude_regions": [],
-     "exclude_variant_ids": [],
-     "include_regions": [],
-     "include_variant_ids": null,
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints"
-     }
-    }
+    {}
    ]
   ],
   "page": {
@@ -1813,27 +1821,29 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
       "__type": "SmallVariantQueryFilters",
       "page": 1,
       "page_size": 2
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [],
+      "exclude_regions": [],
+      "excluded_review_variant_ids": [],
+      "include_regions": [],
+      "include_review_filter_active": false,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints"
+      },
+      "review_variant_ids": null
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [],
-     "exclude_regions": [],
-     "exclude_variant_ids": [],
-     "include_regions": [],
-     "include_variant_ids": null,
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints"
-     }
-    }
+    {}
    ],
    [
     "_hydrate_small_variant_outs",
@@ -2031,7 +2041,7 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
@@ -2039,31 +2049,33 @@
       "page": 1,
       "page_size": 10,
       "panel_id": "panel-1"
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [],
+      "exclude_regions": [],
+      "excluded_review_variant_ids": [],
+      "include_regions": [],
+      "include_review_filter_active": false,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints",
+       "genes": [
+        "GENE1"
+       ],
+       "regions": [
+        {
+         "__type": "Region",
+         "chr": "1",
+         "end": 250,
+         "start": 50
+        }
+       ]
+      },
+      "review_variant_ids": null
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [],
-     "exclude_regions": [],
-     "exclude_variant_ids": [],
-     "include_regions": [],
-     "include_variant_ids": null,
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints",
-      "genes": [
-       "GENE1"
-      ],
-      "regions": [
-       {
-        "__type": "Region",
-        "chr": "1",
-        "end": 250,
-        "start": 50
-       }
-      ]
-     }
-    }
+    {}
    ],
    [
     "_hydrate_small_variant_outs",
@@ -3067,32 +3079,34 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
       "__type": "SmallVariantQueryFilters",
       "page": 1,
       "page_size": 10
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [],
+      "exclude_regions": [],
+      "excluded_review_variant_ids": [
+       "v5"
+      ],
+      "include_regions": [],
+      "include_review_filter_active": true,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints"
+      },
+      "review_variant_ids": [
+       "v1",
+       "v3"
+      ]
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [],
-     "exclude_regions": [],
-     "exclude_variant_ids": [
-      "v5"
-     ],
-     "include_regions": [],
-     "include_variant_ids": [
-      "v1",
-      "v3"
-     ],
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints"
-     }
-    }
+    {}
    ],
    [
     "_hydrate_small_variant_outs",
@@ -3401,7 +3415,7 @@
     }
    ],
    [
-    "_fetch_small_variant_rows",
+    "_fetch_small_variant_gene_total",
     [
      "<context>",
      {
@@ -3412,20 +3426,22 @@
       "sv_hit_genes": [
        "GENE1"
       ]
+     },
+     {
+      "__type": "_SmallVariantScope",
+      "exclude_gene_regions": [],
+      "exclude_gene_terms": [],
+      "exclude_regions": [],
+      "excluded_review_variant_ids": [],
+      "include_regions": [],
+      "include_review_filter_active": false,
+      "panel_constraints": {
+       "__type": "PanelFilterConstraints"
+      },
+      "review_variant_ids": null
      }
     ],
-    {
-     "exclude_gene_regions": [],
-     "exclude_gene_terms": [],
-     "exclude_regions": [],
-     "exclude_variant_ids": [],
-     "include_regions": [],
-     "include_variant_ids": null,
-     "limit": 10001,
-     "panel_constraints": {
-      "__type": "PanelFilterConstraints"
-     }
-    }
+    {}
    ],
    [
     "_hydrate_small_variant_outs",

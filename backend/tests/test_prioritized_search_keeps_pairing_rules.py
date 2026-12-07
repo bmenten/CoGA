@@ -58,6 +58,7 @@ from backend.app.services.variant_prioritization import (
     MODE_X_LINKED,
 )
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
+from backend.tests._gene_total_fakes import gene_total_from
 
 PANEL_BC = "c1a44000-0000-4000-8000-000000000001"
 PANEL_B_PART = "c1a44000-0000-4000-8000-000000000002"
@@ -294,6 +295,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     monkeypatch.setattr(m + "_fetch_panel_constraints", _fetch_panel_constraints)
     monkeypatch.setattr(m + "_fetch_gene_regions", _fetch_gene_regions)
     monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch_rows)
+    monkeypatch.setattr(m + "_fetch_small_variant_gene_total", gene_total_from(_fetch_rows))
     monkeypatch.setattr(m + "_count_small_variant_rows_bounded", _count)
     return state
 
