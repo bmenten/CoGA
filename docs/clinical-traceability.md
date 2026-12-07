@@ -1053,7 +1053,9 @@ changed, without the review's time), and the message says how many.
   the same acknowledgement: no fetal-fraction estimate, too few expected fetal reads or a QC gate
   that rests on the provisional bound QA has not set (REQ-NIPT-021), a fetal sex whose paternal-X
   and chrY signals disagree, male DNA given as the maternal plasma (REQ-NIPT-015; TF-06 H4), no
-  diagnostic gene panel (REQ-NIPT-019), or a `nipt` section that could not be read (the record then
+  diagnostic gene panel (REQ-NIPT-019), a locked diagnostic candidate list frozen `capped` (the scope
+  held more variants than the analysis classifies at once, so a candidate may be among those it did
+  not read; REQ-NIPT-020), or a `nipt` section that could not be read (the record then
   verifies none of these; as a conventional NIPT's record without a result). The 409
   lists each in `nipt_failed_checks` and in `qc_summary.messages`, the plasma's naming its sample
   ("Sample X (maternal plasma): male DNA …"); the audit event records them (`nipt_failed_checks`).
