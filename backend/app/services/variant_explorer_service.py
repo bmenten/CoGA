@@ -111,7 +111,8 @@ from .genotypes import ALT_CLASSES, HET, HOM_ALT, classify_genotype, clickhouse_
 from .access_control import CurrentUser, has_superuser_rights, user_metadata_project_ids
 from .analysis_reviews import review_in_effect_sql
 from .review_pg_utils import _as_utc, review_class_filter, review_class_label, review_class_label_sql
-from .variant_carrier_summary import CARRIERS_SUFFIX, pending_variant_carrier_families
+from .same_individual import person_of
+from .variant_carrier_summary import CARRIERS_SUFFIX, pending_variant_carrier_families, same_individual_links
 from .variant_ranking_cache import panel_members_digest
 
 
@@ -1932,7 +1933,11 @@ async def get_variant_carriers(
     """The carriers of the variant in the scope's families: the members each family shows,
     with their role and phenotype in that family (:func:`_shown_members`). A sample its
     family does not show, such as a member taken out of it, is not listed (the owner's
-    decision of 2026-11-06)."""
+    decision of 2026-11-06).
+
+    The totals count persons, as the Explorer row does: a person two families show, or two
+    samples linked as the same individual, counts once, homozygous when any of their records
+    is. The list keeps each family's own record."""
     scope = await resolve_scope(session, user, assembly_id)
     if scope is None:
         return VariantCarriersOut(key=str(variant_key))
@@ -2020,8 +2025,8 @@ async def get_variant_carriers(
     family_meta = await _fetch_family_meta(session, scope.project_ids, family_uuids)
 
     groups: dict[str, VariantCarrierFamilyGroupOut] = {}
-    het_total = 0
-    hom_total = 0
+    person = person_of(await same_individual_links(session, scope.assembly_id))
+    person_is_hom: dict[str, bool] = {}
     for record in carriers.values():
         family_guid = record["family_guid"]
         meta = family_meta.get(family_guid)
@@ -2040,10 +2045,8 @@ async def get_variant_carriers(
 
         member = member_of_call.get((family_guid, record["sample_id"]))
         is_hom = record["is_hom"]
-        if is_hom:
-            hom_total += 1
-        else:
-            het_total += 1
+        who = person.get(record["sample_id"], record["sample_id"])
+        person_is_hom[who] = person_is_hom.get(who, False) or is_hom
         group.samples.append(
             VariantCarrierSampleOut(
                 sample_id=record["sample_id"],
@@ -2065,6 +2068,8 @@ async def get_variant_carriers(
         group.carrier_count = len(group.samples)
         ordered_groups.append(group)
 
+    hom_total = sum(person_is_hom.values())
+    het_total = len(person_is_hom) - hom_total
     return VariantCarriersOut(
         key=str(variant_key),
         variant_id=variant_id,

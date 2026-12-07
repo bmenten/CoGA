@@ -1370,11 +1370,11 @@ def test_the_cursor_belongs_to_the_panels_genes_and_regions() -> None:
 # --- a variant's carriers, and the annotation a row shows ---------------------------------
 
 
-def _patch_common(monkeypatch, *, rows, cap=2):
+def _patch_common(monkeypatch, *, rows, cap=2, links=()):
     monkeypatch.setattr(ves, "_VARIANT_CARRIER_ROW_LIMIT", cap)
 
     async def fake_scope(session, user, assembly_id):
-        return types.SimpleNamespace(assembly_name="GRCh38", project_ids=["p1"])
+        return types.SimpleNamespace(assembly_name="GRCh38", assembly_id="a1", project_ids=["p1"])
 
     captured: dict = {}
 
@@ -1403,7 +1403,11 @@ def _patch_common(monkeypatch, *, rows, cap=2):
     monkeypatch.setattr(ves, "resolve_scope", fake_scope)
     monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
     monkeypatch.setattr(ves, "_fetch_family_meta", fake_family_meta)
+    async def fake_links(session, assembly_id):
+        return list(links)
+
     monkeypatch.setattr(ves, "_shown_members", fake_members)
+    monkeypatch.setattr(ves, "same_individual_links", fake_links)
     return captured
 
 
@@ -1456,6 +1460,38 @@ async def test_get_variant_carriers_exact_under_cap(monkeypatch) -> None:
         for group in result.families
         for sample in group.samples
     ] == [("famA", "s1", "s1", "proband"), ("famB", "s3", "s3", "proband")]
+
+
+@pytest.mark.asyncio
+async def test_carrier_totals_count_a_person_shown_by_two_families_once(monkeypatch) -> None:
+    # One sample shown by two families, het in one and hom in the other: one person, hom.
+    rows = [("famA", "s1", "0/1", "vid"), ("famB", "s1", "1/1", "vid"), ("famA", "s2", "0/1", "vid")]
+    _patch_common(monkeypatch, rows=rows, cap=10)
+
+    async def members(session, project_ids):
+        return [
+            ves._ShownMember(family_uuid="famA", sample_id="s1", sample_uuid="u1", role="proband"),
+            ves._ShownMember(family_uuid="famA", sample_id="s2", sample_uuid="u2", role="mother"),
+            ves._ShownMember(family_uuid="famB", sample_id="s1", sample_uuid="u1", role="proband"),
+        ]
+
+    monkeypatch.setattr(ves, "_shown_members", members)
+    result = await ves.get_variant_carriers(None, user=types.SimpleNamespace(), variant_key=1)
+
+    assert (result.total_samples, result.het_samples, result.hom_samples) == (2, 1, 1)
+    # The list keeps each family's own record.
+    assert sum(len(group.samples) for group in result.families) == 3
+
+
+@pytest.mark.asyncio
+async def test_carrier_totals_count_two_linked_samples_once(monkeypatch) -> None:
+    rows = [("famA", "s1", "0/1", "vid"), ("famB", "s3", "0/1", "vid")]
+    _patch_common(monkeypatch, rows=rows, cap=10, links=[("s1", "s3")])
+
+    result = await ves.get_variant_carriers(None, user=types.SimpleNamespace(), variant_key=1)
+
+    assert (result.total_samples, result.het_samples, result.hom_samples) == (1, 1, 0)
+    assert sum(len(group.samples) for group in result.families) == 2
 
 
 @pytest.mark.asyncio

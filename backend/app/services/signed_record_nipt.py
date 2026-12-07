@@ -768,9 +768,10 @@ def nipt_signout_concerns(section: SnapshotNipt | Unavailable | None) -> list[tu
     """The NIPT quality checks of a record's ``nipt`` section that failed, each as (what it
     is about, why): no fetal-fraction estimate, too few expected fetal reads (or a QC gate that
     rests on a provisional bound QA has not set), fetal-sex signals that disagree, male DNA
-    given as the maternal plasma, no diagnostic gene panel (the analysis states no scope).
-    They gate the sign-out like a failed Sample QC check. A section that could not be read
-    gates it too: the record then holds no NIPT result, and none of its checks is verified (as a
+    given as the maternal plasma, no diagnostic gene panel (the analysis states no scope), a
+    locked diagnostic candidate list cut at the limit of the variants the analysis classifies
+    at once (the lists may be incomplete). They gate the sign-out like a failed Sample QC
+    check. A section that could not be read gates it too: the record then holds no NIPT result, and none of its checks is verified (as a
     conventional NIPT's record without a result does). [] for a record without the section
     (another family's).
 
@@ -811,6 +812,15 @@ def nipt_signout_concerns(section: SnapshotNipt | Unavailable | None) -> list[tu
             (
                 "NIPT diagnostic panel",
                 "no diagnostic gene panel is set: the analysis states no scope. Set one on the NIPT page.",
+            )
+        )
+    candidates = section.diagnostic_candidates
+    if candidates is not None and candidates.capped:
+        concerns.append(
+            (
+                "NIPT diagnostic candidates",
+                "the scope held more variants than the analysis classifies at once: the locked "
+                "candidate lists may be incomplete. Narrow the diagnostic panel on the NIPT page.",
             )
         )
     plasma = section.checks.plasma_sample
