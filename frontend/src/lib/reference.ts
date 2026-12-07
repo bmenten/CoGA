@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import api from './api';
-import type { ProjectDashboardOut, ProjectSummaryOut } from './apiSchema.generated';
+import type { ProjectCatalogOut, ProjectSummaryOut } from './apiSchema.generated';
 import type { ApiProjectRecord } from './apiTypes';
 import { withEntityId } from './entity';
 
@@ -25,14 +25,16 @@ export interface FamilyReferenceContext {
 }
 
 /**
- * The projects the user can see, with every family of each: the dashboard's and the Projects
- * page's catalogue. A reader that needs no family reads `projectSummariesQuery`.
+ * The projects the user can see, with their members and their family and sample counts: the
+ * dashboard's and the Projects page's catalogue. A project's families are read a page at a time
+ * (`familyCatalogQuery`); a reader that needs neither members nor counts reads
+ * `projectSummariesQuery`.
  */
 export const projectCatalogQuery = queryOptions({
   queryKey: ['projects'],
   queryFn: async (): Promise<ApiProjectRecord[]> => {
     const response = await api.get('/projects');
-    return (response.data as ProjectDashboardOut[]).map((entry) => withEntityId(entry));
+    return (response.data as ProjectCatalogOut[]).map((entry) => withEntityId(entry));
   },
 });
 

@@ -9,7 +9,7 @@ import type {
   IdeogramBandOut,
   NiptQcOut,
   NiptTargetCoverageOut,
-  ProjectDashboardOut,
+  ProjectCatalogOut,
   QcMetricCatalogueOut,
   RepeatCountUnitWarningOut,
   RepeatExpansionRowOut,
@@ -489,9 +489,9 @@ export interface ApiSampleIntegrityQc {
   notes: string[];
 }
 
-// A project as the catalogue holds it (useProjectCatalog, the dashboard's and the Projects page's): ProjectDashboardOut, with the `_id`
+// A project as the catalogue holds it (useProjectCatalog, the dashboard's and the Projects page's): ProjectCatalogOut, with the `_id`
 // it is served under copied to `id` (withEntityId).
-export type ApiProjectRecord = ProjectDashboardOut & { id: string };
+export type ApiProjectRecord = ProjectCatalogOut & { id: string };
 
 export interface ApiClinicalCnv {
   _id: string;

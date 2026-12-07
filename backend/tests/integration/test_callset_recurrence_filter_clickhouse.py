@@ -160,7 +160,6 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
     import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        get_assembly_small_variant_data_version,
         insert_small_variant_records,
     )
     from backend.app.services.clinvar_release_store import ensure_clinvar_table, insert_clinvar_rows
@@ -192,7 +191,6 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
                 )
             await ensure_clinvar_table(assembly)
             await insert_clinvar_rows(assembly, _RELEASE, release_rows(assembly, {PATHOGENIC: "Pathogenic"}))
-            before = await get_assembly_small_variant_data_version(assembly)
             answers = {
                 "none": await kept(),
                 "at most 2": await kept(max_callset_families=2),
@@ -204,9 +202,7 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
                 "override without a release": await kept(max_callset_families=1, clinvar_pathogenic_override=True),
                 "with a rare filter": await kept(max_callset_families=1, max_gnomad_af=0.01),
             }
-            # Another family's import moves the version every family's ranking reads.
             await insert_small_variant_records(assembly, str(uuid4()), [str(uuid4())], [_record(PRIVATE, "clair3", "OTHER3", "0/1")])
-            answers["version moved"] = before != await get_assembly_small_variant_data_version(assembly)
             answers["private once carried"] = await kept(max_callset_families=0)
             return answers
         finally:
@@ -228,7 +224,67 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
     assert {name: answers[name][0] for name in expected} == expected
     # The count reads the same rows.
     assert {name: answers[name][1] for name in expected} == {name: len(ids) for name, ids in expected.items()}
-    assert answers["version moved"]
+
+
+def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writes() -> None:
+    """The prioritised ranking's cache key with the filter (``_ranked_small_variant_data_version``):
+    an insert batch of another family's running import leaves it, so the family's cached ranking
+    stays served; that import's end (its summary refresh) moves it; a write to the family's own
+    rows moves it at once, insert batch included. Without the filter the key is the family's own
+    version alone."""
+    import backend.app.services.clickhouse_family_variants as family_variants
+    from backend.app.services.clickhouse_variant_storage import (
+        delete_family_small_variants,
+        ensure_clickhouse_variant_tables,
+        insert_small_variant_records,
+        refresh_family_small_variant_summaries,
+    )
+    from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+
+    assembly = f"rankkey-{uuid4().hex[:8]}"
+    family_uuid, project = str(uuid4()), str(uuid4())
+    other_family, other_project = str(uuid4()), str(uuid4())
+    context = _context(assembly, family_uuid, project)
+    recurrence = SmallVariantQueryFilters(page=1, page_size=100, max_callset_families=1)
+    plain = SmallVariantQueryFilters(page=1, page_size=100)
+
+    async def keys() -> tuple[str | None, str | None]:
+        return (
+            await family_variants._ranked_small_variant_data_version(context, recurrence),
+            await family_variants._ranked_small_variant_data_version(context, plain),
+        )
+
+    async def _run() -> dict[str, tuple[str | None, str | None]]:
+        try:
+            await ensure_clickhouse_variant_tables(assembly)
+            await insert_small_variant_records(assembly, family_uuid, [project], [_record(PRIVATE, "clair3", _PROBAND, "0/1")])
+            await refresh_family_small_variant_summaries(assembly, family_uuid)
+            seen = {"start": await keys()}
+            # Another family's import, part-way: one insert batch written.
+            await insert_small_variant_records(assembly, other_family, [other_project], [_record(PRIVATE, "clair3", "OTHER1", "0/1")])
+            seen["other family's batch"] = await keys()
+            # It ends with the summary refresh.
+            await refresh_family_small_variant_summaries(assembly, other_family)
+            seen["other family's import ended"] = await keys()
+            # A delete of the other family moves it too.
+            await delete_family_small_variants(assembly, other_family)
+            seen["other family deleted"] = await keys()
+            # An insert batch of the family's own rows moves its key before its write ends.
+            await insert_small_variant_records(assembly, family_uuid, [project], [_record(RECURRENT, "clair3", _PROBAND, "0/1")])
+            seen["own batch"] = await keys()
+            return seen
+        finally:
+            await _drop_assembly_tables(assembly)
+
+    seen = run_closing_stores(_run)
+    assert seen["other family's batch"] == seen["start"]
+    ended = seen["other family's import ended"]
+    assert ended[0] != seen["start"][0]
+    # Without the filter only the family's own rows count.
+    assert ended[1] == seen["start"][1]
+    assert seen["other family deleted"][0] != ended[0]
+    assert seen["own batch"][0] != seen["other family deleted"][0]
+    assert seen["own batch"][1] != seen["other family deleted"][1]
 
 
 def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:

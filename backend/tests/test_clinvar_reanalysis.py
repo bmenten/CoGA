@@ -90,14 +90,12 @@ def _review(
         "classification": classification,
         "tags": [],
         "acmg_evidence_snapshot": snapshot,
-        "updated_by": "analyst",
         "updated_at": captured_at,
-        "metadata": {"analyses": ["long_read_wgs", "short_read_wgs"]},
     }
 
 
 class _Session:
-    """Postgres as the list reads it: the project's existence, its signed analyses, their reviews."""
+    """Postgres as the list reads it: the project's existence, its signed analyses, their reviews, their family's metadata."""
 
     def __init__(self, *, known: bool = True, signed: list[dict[str, Any]], reviews: list[dict[str, Any]]) -> None:
         self.known, self.signed, self.reviews = known, signed, reviews
@@ -106,6 +104,8 @@ class _Session:
         sql = str(statement)
         if "FROM projects" in sql:
             return SimpleNamespace(scalar_one=lambda: self.known)
+        if "FROM families" in sql:
+            return SimpleNamespace(all=lambda: [(FAMILY, {"analyses": ["long_read_wgs", "short_read_wgs"]})])
         rows = self.signed if "FROM report_signouts" in sql else self.reviews
         if "acmg_evidence_snapshot IS NOT NULL" in sql:
             # A query that left out the reviews without ACMG would let a shared review stand in

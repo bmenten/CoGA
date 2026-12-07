@@ -16,7 +16,7 @@ export type SampleTrackType =
 
 export type FamilyTrackType = SampleTrackType | 'small_variants';
 
-/** A project as the pages list it: from `/projects` (ProjectDashboardOut), by its `_id`. */
+/** A project as the pages list it: from `/projects/summaries` (ProjectSummaryOut), by its id. */
 export interface ProjectOption {
   id: string;
   name: string;

@@ -44,13 +44,13 @@ A job that has not yet run does not run if the account that requested it has sin
 
 Every request for a family, sample or variant passes through the same checkpoint. There are two mechanisms: one for lists, one for single objects.
 
-**Lists are filtered in the database, not afterwards.** When a user requests the families, the project filter is in the SQL query itself: an `EXISTS` condition on `family_projects` lets through only families attached to at least one of their projects. Families outside their projects therefore never leave the database; a forgotten filter in the application code cannot let them leak. A user without projects immediately gets an empty list. For a superuser and an administrator the filter is dropped (`has_superuser_rights`).
+**Lists are filtered in the database, not afterwards.** When a user requests the families (the dashboard's family catalogue, `GET /api/families`), the project filter is in the SQL query itself: an `EXISTS` condition on `family_projects` lets through only families attached to at least one of their projects. Families outside their projects therefore never leave the database; a forgotten filter in the application code cannot let them leak. The same holds for the catalogue's search and totals: a family outside their projects is neither found nor counted, not even through the name of a project they do not see. A user without projects immediately gets an empty list. For a superuser and an administrator the filter is dropped (`has_superuser_rights`).
 
 **Single objects are checked when they are fetched.** When someone requests one family by its id, the backend checks whether the projects of that family and those of the user overlap. If not, the backend answers exactly as for a non-existent id: `HTTP 404` with `Family not found`, or for a sample `Sample not found`. A project outside the user's projects, given in the Family Builder or for a gene profile, likewise gets `404 Project not found`. A superuser and an administrator pass. So nobody can open a family by guessing its id (protection against *IDOR*, *Insecure Direct Object Reference*). Nor does the answer reveal whether a family or sample of another project exists. The audit log does record the difference (`request_meta.record_hidden`, chapter 7).
 
 Both checks come together in `build_family_metadata_context`: the shared checkpoint that almost every family-bound view (variants, tracks, report) goes through first. It loads the family only if the user may see it, and restricts the visible projects to those of the user. `build_sample_metadata_context` does the same for one sample.
 
-**Where in the code:** `backend/app/services/access_control.py` (the access rules, among them `user_can_access_metadata_projects`), `backend/app/services/metadata_service.py` (the filtered queries and `get_accessible_family_mapping`) and `backend/app/services/family_metadata_context.py` (the checkpoint).
+**Where in the code:** `backend/app/services/access_control.py` (the access rules, among them `user_can_access_metadata_projects`), `backend/app/services/metadata_service.py` (`get_accessible_family_mapping`), `backend/app/services/family_catalog.py` (the filtered list) and `backend/app/services/family_metadata_context.py` (the checkpoint).
 
 ## The backend is the real gate
 
@@ -188,7 +188,8 @@ Every suppression of a security scan (dependencies, secrets, SAST) is documented
 | --- | --- |
 | `backend/app/dependencies.py` | `get_current_user`, `get_current_superuser` and `get_current_admin_user` |
 | `backend/app/services/access_control.py` | The roles (`USER_ROLES`, `has_role` and the sets per right), the access rules, the right to sign out and the access level per project (analyst or reader) |
-| `backend/app/services/metadata_service.py` | Project filter in the queries |
+| `backend/app/services/metadata_service.py` | Project filter when one family or sample is fetched |
+| `backend/app/services/family_catalog.py` | Project filter in the query of the family catalogue and its totals |
 | `backend/app/services/family_metadata_context.py` | The shared access checkpoint for family and sample data |
 | `backend/app/core/config.py` | Refusal of weak secrets, CORS check, upload limits |
 | `backend/app/middleware/` | Client IP, security headers and request logging |

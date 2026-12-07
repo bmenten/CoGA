@@ -482,6 +482,14 @@ class FamilyRawFilesOut(BaseModel):
     individual_files: List[RawImportFileOut] = Field(default_factory=list)
 
 
+class RawImportFileDownloadLinkOut(BaseModel):
+    """A single-use URL that downloads one raw import file, for a browser navigation
+    (``services/raw_file_download_tickets.py``)."""
+
+    url: str
+    expires_at: datetime
+
+
 class RawImportFileVerifyOut(BaseModel):
     file_id: str
     status: str  # verified | mismatch | missing | unverifiable

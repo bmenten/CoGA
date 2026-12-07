@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import PageState from '../../components/PageState';
 import api from '../../lib/api';
 import { getErrorMessage } from '../../lib/errorMessage';
+import { pollInterval, VISIBLE_TAB_POLLING } from '../../lib/polling';
 import { formatCount, formatTimestamp } from '../../lib/format';
 import type { GeneInfoRefreshJobOut, GeneReferenceAdminStatusOut } from '../../lib/apiSchema.generated';
 
@@ -30,10 +31,14 @@ const GeneReferenceAdminPage: React.FC = () => {
       return response.data as GeneReferenceAdminStatusOut;
     },
     refetchInterval: (query) => {
-      const payload = query.state.data as GeneReferenceAdminStatusOut | undefined;
-      const active = payload?.active_job;
-      return active && (active.status === 'queued' || active.status === 'running') ? 3000 : 15000;
+      const active = query.state.data?.active_job;
+      return pollInterval(
+        Boolean(active && (active.status === 'queued' || active.status === 'running')),
+        3000,
+        false
+      );
     },
+    ...VISIBLE_TAB_POLLING,
     retry: false,
   });
 

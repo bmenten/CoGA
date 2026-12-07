@@ -123,14 +123,14 @@ async def _exercise(run: str, directory) -> dict[str, Any]:
             colleague_id = first.json()["id"]
 
             out["families_before"] = [
-                f["family_id"] for f in (await client.get("/api/families", headers=colleague)).json()
+                f["family_id"] for f in (await client.get("/api/families", headers=colleague)).json()["items"]
             ]
             added = await client.put(
                 f"/api/projects/{project_id}", json={"user_ids": [colleague_id]}, headers=emergency
             )
             out["added"] = (added.status_code, added.json().get("user_ids"))
             out["families_after"] = [
-                f["family_id"] for f in (await client.get("/api/families", headers=colleague)).json()
+                f["family_id"] for f in (await client.get("/api/families", headers=colleague)).json()["items"]
             ]
 
             promoted = await client.patch(

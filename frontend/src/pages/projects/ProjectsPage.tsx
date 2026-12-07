@@ -13,10 +13,12 @@ import { getErrorMessage } from '../../lib/errorMessage';
 import { formatShortDate } from '../../lib/format';
 import { apiPath } from '../../lib/apiPath';
 import { assemblyChoiceLabel, assemblyDisplayName, projectCatalogQuery } from '../../lib/reference';
+import { type FamilyCatalogSort, useFamilyCatalogPage } from '../../lib/familyCatalog';
 import { userAccountsQuery } from '../../lib/users';
 import type { ProjectAccessLevel } from '../../lib/familyAccess';
 import AccessLevelPicker, { type AccessLevelPickerText } from '../../components/AccessLevelPicker';
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog';
+import { FamilyCatalogPager } from '../../components/FamilyCatalogTable';
 import PageHeader from '../../components/PageHeader';
 import QueryFailure from '../../components/QueryFailure';
 
@@ -41,8 +43,6 @@ interface PageStatus {
   message: string;
 }
 
-type FamilySortKey = 'family_id' | 'created_at' | 'samples' | 'sample_ids';
-
 const EMPTY_FORM: ProjectFormState = {
   name: '',
   description: '',
@@ -57,13 +57,6 @@ const truncateText = (value?: string | null, maxLength = 110) => {
   if (!text) return '—';
   if (text.length <= maxLength) return text;
   return `${text.slice(0, maxLength - 1).trimEnd()}…`;
-};
-
-const getProjectSampleCount = (project: Project) => {
-  return new Set([
-    ...(project.samples ?? []),
-    ...project.families.flatMap((family) => family.members.map((member) => member.sample_id)),
-  ]).size;
 };
 
 const getSpeciesLabel = (project: Project, speciesNameById: Map<string, string>) =>
@@ -128,11 +121,11 @@ const ProjectMemberPicker: React.FC<{
  * refuses (409), or null when none is. A family's small and structural variants are stored per
  * project: the deletion would unlink the family and leave them under the deleted project, where
  * none of its pages looks. Moving a family to other projects moves its variants, so each family
- * is moved, or deleted, first (the owner's decision, 2026-11-10). `project.families` holds every
- * family: the page is an administrator's.
+ * is moved, or deleted, first (the owner's decision, 2026-11-10). `project.family_count` counts
+ * every family: the page is an administrator's.
  */
 const projectDeletionBlocker = (project: Project): string | null => {
-  const families = project.families.length;
+  const families = project.family_count;
   if (families === 0) return null;
   const one = families === 1;
   return `${one ? '1 family is' : `${families} families are`} linked to this project. Move ${
@@ -156,14 +149,6 @@ const projectDeletionEffects = (project: Project): string[] => {
   ];
 };
 
-const uploadedDateMs = (family: Project['families'][number]) => {
-  const timestamp = family.created_at ? Date.parse(family.created_at) : 0;
-  return Number.isFinite(timestamp) ? timestamp : 0;
-};
-
-const familySampleIds = (family: Project['families'][number]) =>
-  family.members.map((member) => member.sample_id);
-
 // Mounted only behind RequireAdmin (/admin/access/projects in index.tsx), so
 // every control is an administrator's.
 const ProjectsPage: React.FC = () => {
@@ -177,7 +162,7 @@ const ProjectsPage: React.FC = () => {
   // The project whose deletion awaits confirmation, read from the current list.
   const [projectToDeleteId, setProjectToDeleteId] = useState<string | null>(null);
   const [status, setStatus] = useState<PageStatus | null>(null);
-  const [familySortKey, setFamilySortKey] = useState<FamilySortKey>('created_at');
+  const [familySortKey, setFamilySortKey] = useState<FamilyCatalogSort>('created_at');
   const [familySortAsc, setFamilySortAsc] = useState(false);
 
   const {
@@ -225,10 +210,6 @@ const ProjectsPage: React.FC = () => {
         project.description ?? '',
         speciesLabel,
         assemblyLabel,
-        project.families.map((family) => family.family_id).join(' '),
-        project.families
-          .flatMap((family) => family.members.map((member) => member.sample_id))
-          .join(' '),
       ]
         .join(' ')
         .toLowerCase();
@@ -252,34 +233,11 @@ const ProjectsPage: React.FC = () => {
   );
   const deletionBlocker = selectedProject ? projectDeletionBlocker(selectedProject) : null;
 
-  const sortedSelectedFamilies = useMemo(() => {
-    if (!selectedProject) return [];
-    const direction = familySortAsc ? 1 : -1;
-    return [...selectedProject.families].sort((left, right) => {
-      let delta = 0;
-      if (familySortKey === 'created_at') {
-        delta = uploadedDateMs(left) - uploadedDateMs(right);
-      } else if (familySortKey === 'samples') {
-        delta = left.members.length - right.members.length;
-      } else if (familySortKey === 'sample_ids') {
-        delta = familySampleIds(left).join(' ').localeCompare(
-          familySampleIds(right).join(' '),
-          undefined,
-          { numeric: true, sensitivity: 'base' },
-        );
-      } else {
-        delta = left.family_id.localeCompare(right.family_id, undefined, {
-          numeric: true,
-          sensitivity: 'base',
-        });
-      }
-      if (delta !== 0) return delta * direction;
-      return left.family_id.localeCompare(right.family_id, undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      });
-    });
-  }, [familySortAsc, familySortKey, selectedProject]);
+  // The selected project's families, a page at a time, in the order its table's header sets.
+  const selectedFamilies = useFamilyCatalogPage(
+    { projectId: selectedProject?.id, sort: familySortKey, descending: !familySortAsc },
+    selectedProject !== null,
+  );
 
   useEffect(() => {
     if (!selectedProject) {
@@ -310,8 +268,8 @@ const ProjectsPage: React.FC = () => {
   // Unknown, not zero, while the project list could not be loaded.
   const projectTotals = useMemo(() => {
     if (projectsFailed) return { projects: '—', families: '—', samples: '—' };
-    const totalFamilies = projects.reduce((sum, project) => sum + project.families.length, 0);
-    const totalSamples = projects.reduce((sum, project) => sum + getProjectSampleCount(project), 0);
+    const totalFamilies = projects.reduce((sum, project) => sum + project.family_count, 0);
+    const totalSamples = projects.reduce((sum, project) => sum + project.sample_count, 0);
     return {
       projects: projects.length,
       families: totalFamilies,
@@ -417,7 +375,7 @@ const ProjectsPage: React.FC = () => {
     }
   };
 
-  const handleFamilySort = (key: FamilySortKey) => {
+  const handleFamilySort = (key: FamilyCatalogSort) => {
     if (familySortKey === key) {
       setFamilySortAsc((currentAsc) => !currentAsc);
       return;
@@ -426,7 +384,7 @@ const ProjectsPage: React.FC = () => {
     setFamilySortAsc(key === 'created_at' ? false : true);
   };
 
-  const familySortIndicator = (key: FamilySortKey) =>
+  const familySortIndicator = (key: FamilyCatalogSort) =>
     familySortKey === key ? (familySortAsc ? '▲' : '▼') : '';
 
   return (
@@ -643,14 +601,11 @@ const ProjectsPage: React.FC = () => {
                         >
                           {project.name}
                         </button>
-                        <div className="project-table-meta">
-                          {project.families.map((family) => family.family_id).join(', ') || 'No linked families'}
-                        </div>
                       </td>
                       <td>{getSpeciesLabel(project, speciesNameById)}</td>
                       <td>{getAssemblyLabel(project, assemblyById)}</td>
-                      <td>{project.families.length}</td>
-                      <td>{getProjectSampleCount(project)}</td>
+                      <td>{project.family_count}</td>
+                      <td>{project.sample_count}</td>
                       <td>{memberCountLabel(project)}</td>
                       <td className="project-catalog-note-cell">{truncateText(project.description)}</td>
                     </tr>
@@ -691,8 +646,8 @@ const ProjectsPage: React.FC = () => {
               </div>
               <div className="project-header-actions">
                 <span className="badge-chip">
-                  {plural(selectedProject.families.length, 'family', 'families')} ·{' '}
-                  {plural(getProjectSampleCount(selectedProject), 'sample')}
+                  {plural(selectedProject.family_count, 'family', 'families')} ·{' '}
+                  {plural(selectedProject.sample_count, 'sample')}
                 </span>
                 <div className="inline-actions">
                   <button
@@ -823,11 +778,11 @@ const ProjectsPage: React.FC = () => {
             <dl className="project-stat-list">
               <div>
                 <dt>Families</dt>
-                <dd>{selectedProject.families.length}</dd>
+                <dd>{selectedProject.family_count}</dd>
               </div>
               <div>
                 <dt>Samples</dt>
-                <dd>{getProjectSampleCount(selectedProject)}</dd>
+                <dd>{selectedProject.sample_count}</dd>
               </div>
               <div>
                 <dt>Organism</dt>
@@ -854,7 +809,13 @@ const ProjectsPage: React.FC = () => {
             </div>
             <div className="project-linked-families">
               <h4 className="stat-label">Linked families</h4>
-              {selectedProject.families.length ? (
+              {selectedProject.family_count === 0 ? (
+                <p className="table-empty">No families are currently linked to this project.</p>
+              ) : selectedFamilies.error ? (
+                <p className="table-empty">
+                  {getErrorMessage(selectedFamilies.error, 'The families could not be loaded.')}
+                </p>
+              ) : (
                 <div className="data-table-shell overflow-x-auto">
                   <table className="analysis-table project-family-table">
                     <thead>
@@ -871,24 +832,22 @@ const ProjectsPage: React.FC = () => {
                         <th className="table-sortable" onClick={() => handleFamilySort('samples')}>
                           Samples {familySortIndicator('samples')}
                         </th>
-                        <th className="table-sortable" onClick={() => handleFamilySort('sample_ids')}>
-                          Sample IDs {familySortIndicator('sample_ids')}
-                        </th>
+                        <th>Sample IDs</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {sortedSelectedFamilies.map((family) => (
+                      {(selectedFamilies.data?.items ?? []).map((family) => (
                         <tr key={family.family_id}>
                           <td>{family.family_id}</td>
-                          <td className="project-family-uploaded-cell" title={family.created_at ?? undefined}>
+                          <td className="project-family-uploaded-cell" title={family.created_at}>
                             {formatShortDate(family.created_at)}
                           </td>
-                          <td>{family.members.length}</td>
+                          <td>{family.sample_ids.length}</td>
                           <td>
                             <div className="project-family-samples">
-                              {family.members.map((member) => (
-                                <span key={`${family.family_id}:${member.sample_id}`} className="badge-chip">
-                                  {member.sample_id}
+                              {family.sample_ids.map((sampleId) => (
+                                <span key={`${family.family_id}:${sampleId}`} className="badge-chip">
+                                  {sampleId}
                                 </span>
                               ))}
                             </div>
@@ -897,9 +856,8 @@ const ProjectsPage: React.FC = () => {
                       ))}
                     </tbody>
                   </table>
+                  <FamilyCatalogPager catalog={selectedFamilies} />
                 </div>
-              ) : (
-                <p className="table-empty">No families are currently linked to this project.</p>
               )}
             </div>
           </section>
