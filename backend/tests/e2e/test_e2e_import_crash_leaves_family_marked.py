@@ -28,7 +28,7 @@ callset); the other between its datasets, after SNV and before coverage. Then:
   between datasets, an overwrite of the dataset it had not finished (coverage) is enough.
 
 Last, an overwrite of the first family, complete by then, is stopped inside its SNV dataset.
-It had copied the family's rows into five backup tables named after its job; they outlive
+It had copied the family's rows into backup tables named after its job; they outlive
 its process until the worker's claim ends the job and drops them. The family is not put
 back from them: it stays marked until the next overwrite, which leaves no backup.
 
@@ -422,10 +422,12 @@ def test_an_overwrite_stopped_part_way_leaves_its_family_marked(snap) -> None:
 
 
 def test_the_backup_a_stopped_overwrite_made_is_dropped_when_its_job_is_ended(snap) -> None:
+    from backend.app.services.clickhouse_family_snapshot import _FAMILY_TABLE_RELS
+
     run = snap["overwrite_stopped"]
     # The import's backup of the family's rows, named after its job, outlived it: its
     # process was the one to drop it.
-    assert len(run["backups_after_stop"]) == 5, run["backups_after_stop"]
+    assert len(run["backups_after_stop"]) == len(_FAMILY_TABLE_RELS), run["backups_after_stop"]
     assert all(f"/SNAPSHOT/{run['job_id']}/" in name for name in run["backups_after_stop"])
     # The claim that ends the job drops it.
     assert run["backups_after_claim"] == []

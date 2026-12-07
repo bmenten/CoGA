@@ -8,8 +8,9 @@ deletes that source's ``entries`` rows; deleting those alone would leave the det
 lookup rows of every SV it removed behind, reached by no entry.
 
 Both tables are family-scoped: the key hashes the family and every row carries
-``family_guid``. The delete also removes the deleted source's details and lookup rows. Other
-sources' and other families' rows are never touched, and every value is bound.
+``family_guid``. The delete also removes the deleted source's details and lookup rows, and its
+``SV/cohort_sites`` rows, which every insert writes from the rows it stored. Other sources'
+and other families' rows are never touched, and every value is bound.
 
 The storage functions run against an in-memory SQLite copy of the SV tables, so each
 statement's predicate, subquery included, is evaluated rather than string-matched.
@@ -85,9 +86,12 @@ _COLUMNS: dict[str, tuple[str, ...]] = {
     ),
     "SV/key_lookup": ("family_guid", "variantId", "source", "key"),
     "SV/family_data_version": ("family_guid", "token"),
+    # The columns of the cohort sites that name their SV; the rest the stand-in does not hold.
+    "SV/cohort_sites": ("family_guid", "source", "key"),
 }
 
 _INSERT = re.compile(r"INSERT INTO (?P<table>\S+) \((?P<columns>[^)]*)\) VALUES")
+_INSERT_SELECT = re.compile(r"INSERT INTO (?P<table>\S+) \((?P<columns>[^)]*)\) SELECT .*")
 _DELETE = re.compile(
     r"ALTER TABLE (?P<table>\S+) DELETE WHERE (?P<where>.+) SETTINGS mutations_sync = 1"
 )
@@ -106,9 +110,11 @@ def _stored(value: Any) -> Any:
 class _SvTables:
     """The per-assembly SV tables in SQLite, written through the storage module's ``_execute``.
 
-    It runs the two statement shapes the SV writes use: an ``INSERT … VALUES`` with its rows,
-    and an ``ALTER TABLE … DELETE WHERE … SETTINGS mutations_sync = 1``, run as a ``DELETE``
-    with each ``%(name)s`` bound as ``:name``. Any other statement fails the test.
+    It runs the statement shapes the SV writes use: an ``INSERT … VALUES`` with its rows, an
+    ``ALTER TABLE … DELETE WHERE … SETTINGS mutations_sync = 1``, run as a ``DELETE`` with each
+    ``%(name)s`` bound as ``:name``, and the ``INSERT … SELECT`` of the cohort sites, which it
+    stands in for with the family's entries of the keys it names. Any other statement fails the
+    test.
     """
 
     def __init__(self) -> None:
@@ -129,6 +135,16 @@ class _SvTables:
     ) -> None:
         sql = " ".join(query.split())
         self.statements.append((sql, params))
+        sites = _INSERT_SELECT.fullmatch(sql)
+        if sites is not None and sites["table"] == self.table("SV/cohort_sites"):
+            keys = [_stored(key) for key in (params or {}).get("cohort_site_keys", ())]
+            named = f"AND key IN ({', '.join('?' for _ in keys)})" if "cohort_site_keys" in (params or {}) else ""
+            self.db.execute(
+                f"INSERT INTO {sites['table']} SELECT DISTINCT family_guid, source, key "
+                f"FROM {self.table('SV/entries')} WHERE family_guid = ? {named}",
+                [(params or {})["family_guid"], *keys],
+            )
+            return None
         insert = _INSERT.fullmatch(sql)
         if insert is not None and data is not None:
             placeholders = ", ".join("?" for _ in insert["columns"].split(","))
@@ -337,11 +353,12 @@ async def test_the_delete_binds_every_value_and_stamps_the_version_last(tables) 
     await cvs.delete_family_structural_variants(_ASSEMBLY, family, source=source)
 
     deletes = [(sql, params) for sql, params in tables.statements if sql.startswith("ALTER TABLE")]
-    # The entries first, then the details and lookup rows of the same scope.
+    # The entries first, then the details, lookup and cohort site rows of the same scope.
     assert [re.search(r"/SV/([^`]+)`", sql)[1] for sql, _params in deletes] == [
         "entries",
         "variants/details",
         "key_lookup",
+        "cohort_sites",
     ]
     for sql, params in deletes:
         assert "'" not in sql, sql
@@ -349,3 +366,24 @@ async def test_the_delete_binds_every_value_and_stamps_the_version_last(tables) 
     assert "SV/family_data_version" in tables.statements[-1][0]
     for suffix in _SV_TABLES:
         assert tables.identities(suffix) == [], suffix
+
+
+def _sites(tables: _SvTables) -> list[tuple[str, str, int]]:
+    """``(family, source, key)`` per stored cohort site."""
+    return sorted((family, source, int(key)) for family, source, key in tables.rows("SV/cohort_sites"))
+
+
+@pytest.mark.asyncio
+async def test_every_insert_writes_the_cohort_sites_of_what_it_stored(tables) -> None:
+    await _store_two_families()
+    assert _sites(tables) == sorted(
+        (family, source, int(key)) for family, source, _id, key in tables.identities("SV/entries")
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_source_delete_takes_that_sources_cohort_sites_and_no_other(tables) -> None:
+    await _store_two_families()
+    before = _sites(tables)
+    await cvs.delete_family_structural_variants(_ASSEMBLY, _FAMILY, source="sniffles")
+    assert _sites(tables) == [site for site in before if site[:2] != (_FAMILY, "sniffles")]

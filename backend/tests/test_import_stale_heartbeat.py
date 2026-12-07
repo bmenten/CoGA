@@ -699,7 +699,7 @@ def clickhouse(monkeypatch: pytest.MonkeyPatch) -> _ClickHouse:
 @pytest.mark.parametrize("missing", [None, "SNV_INDEL/entries", "INTERVAL/entries"])
 async def test_a_restore_deletes_nothing_unless_its_whole_backup_is_there(clickhouse, missing) -> None:
     snapshot = await snapshots.snapshot_family_clickhouse_state("GRCh38", FAMILY_UUID, owner=JOB)
-    assert len(clickhouse.backups()) == 5
+    assert len(clickhouse.backups()) == len(snapshots._FAMILY_TABLE_RELS)
     clickhouse.tables["GRCh38/SNV_INDEL/entries"] = [("other", "snv"), (FAMILY_UUID, "snv after")]
     if missing:
         clickhouse.tables.pop(f"GRCh38/SNAPSHOT/{JOB}/{missing}")
@@ -713,8 +713,9 @@ async def test_a_restore_deletes_nothing_unless_its_whole_backup_is_there(clickh
         # waited for, never cancel rows) and filled again.
         check, *rewrite = clickhouse.statements
         assert check.startswith("SELECT name FROM system.tables")
-        assert len(rewrite) == 10 and rewrite == clickhouse.restore_statements()
-        assert [sql.split()[0] for sql in rewrite] == ["ALTER", "INSERT"] * 5
+        tables = len(snapshots._FAMILY_TABLE_RELS)
+        assert len(rewrite) == 2 * tables and rewrite == clickhouse.restore_statements()
+        assert [sql.split()[0] for sql in rewrite] == ["ALTER", "INSERT"] * tables
         return
 
     with pytest.raises(Exception) as refused:
@@ -789,7 +790,7 @@ async def test_an_overwrite_whose_backup_is_gone_deletes_nothing_and_its_flag_cl
 
     run = asyncio.create_task(_overwrite_import(job))
     await asyncio.wait_for(coverage.inside.wait(), timeout=5)
-    assert len(clickhouse.backups()) == 5
+    assert len(clickhouse.backups()) == len(snapshots._FAMILY_TABLE_RELS)
     await package_import.handle_claimed_family_import_job({"id": JOB, "status": "failed"}, worker_id="worker-2")
     assert clickhouse.backups() == []
     coverage.go_on.set()

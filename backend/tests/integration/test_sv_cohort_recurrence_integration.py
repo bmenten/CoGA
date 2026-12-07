@@ -230,17 +230,18 @@ def test_the_sv_search_shows_and_filters_on_the_count(monkeypatch: pytest.Monkey
         _sv("sv-breakend", "BND", "3", 2_000_000, 2_000_000, carrier, mate=("7", 9_000_000)),
         # A CNV only another CNV matches.
         _sv("sv-alone", "CNV", "5", 1, 5_000_000, carrier),
-        # Matches that start across a boundary of the stretches the read is narrowed by
-        # (2^20 = 1,048,576 and 2,097,152): an insertion 700 bp away, and a 10 kb deletion
-        # overlapped by exactly 80 %; one overlapped by a base less is not the same SV.
-        _sv("sv-insertion-at-boundary", "INS", "9", 1_048_200, 1_048_200, carrier),
+        # Matches that start in the bin beside the SV's (``_BIN_KEYS``): an insertion 700 bp
+        # away, across the edge of a 1 kb bin (1,049,000), and a 10 kb deletion, in bins of
+        # 8,192 bases, across 2,097,152, overlapped by exactly 80 %; one overlapped by a base
+        # less is not the same SV.
+        _sv("sv-insertion-at-boundary", "INS", "9", 1_048_800, 1_048_800, carrier),
         _sv("sv-deletion-at-boundary", "DEL", "6", 2_096_000, 2_105_999, carrier),
     ]
     others = {
         "O1": [
             _sv("o1-del", "DEL", "1", 1_010_000, 1_105_000, carrier),
             _sv("o1-ins", "INS", "2", 500_900, 500_900, carrier),
-            _sv("o1-ins-boundary", "INS", "9", 1_048_900, 1_048_900, carrier),
+            _sv("o1-ins-boundary", "INS", "9", 1_049_500, 1_049_500, carrier),
             _sv("o1-del-boundary", "DEL", "6", 2_098_000, 2_107_999, carrier),
         ],
         "O2": [

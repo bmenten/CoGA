@@ -323,12 +323,14 @@ def test_the_family_it_left_part_way_is_refused_for_sign_out(snap) -> None:
 
 
 def test_the_overwrite_replaced_the_family_and_its_backup_was_dropped(snap) -> None:
+    from backend.app.services.clickhouse_family_snapshot import _FAMILY_TABLE_RELS
+
     run = snap["overwrite"]
     assert run["first"]["status"] == "completed", run["first"]["error"]
     assert run["family_before"]["snvs"] == _VARIANTS
     assert run["family_before"]["coverage_rows"] > 0
     assert run["family_inside"]["snvs"] == _OVERWRITE_VARIANTS
-    assert len(run["backups_inside"]) == 5, run["backups_inside"]
+    assert len(run["backups_inside"]) == len(_FAMILY_TABLE_RELS), run["backups_inside"]
     assert run["claimed"] == {"status": "failed", "claimed_from": "running"}
     assert run["backups_after_claim"] == []
 

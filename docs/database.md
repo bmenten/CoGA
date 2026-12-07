@@ -1202,12 +1202,13 @@ names start with the assembly, for example `GRCh38/SNV_INDEL/entries`.
 | `SV/variants/details` | one row per SV key, that is per family, structural variant and source: type, span, the SVLEN its caller wrote (`svLen`; the SV length filters measure it), the full annotation. A call written as a sequence allele without SVLEN (VCF 4.4 writes it `.`) is stored with the length its alleles state, len(ALT) − len(REF), negative for a deletion; any other call without SVLEN is stored with none and measured by END − POS. Sorted by the family, then the key (`family_guid, key`), and every read filters the family, so it reads the family's own rows: the SV page and an SV's classification evidence the details of the keys of the `entries` rows of their scope (`_structural_row_details`), the write path's read of a family's stored SVs (`fetch_family_structural_variant_rows`) those of its rows. A key is a hash: sorted by the key alone, one family's SVs would lie across the whole table, and a family's page would read about a granule per SV |
 | `SV/key_lookup` | maps a family's variant ids, per source, to their internal keys |
 | `SV/entries` | the structural-variant calls per family and sample |
+| `SV/cohort_sites` | the "In CoGA" count's read of every family's SVs: one row per family, SV (key) and span that a sample of the family carries, with the samples that carry it and a breakend's mate, sorted by chromosome, kind and a bin of the start (below, "The SV cohort sites") |
 | `SV/family_data_version` | one token per change to a family's structural variants (below) |
 | `INTERVAL/entries` | the interval-track rows: coverage, segments, APCAD, PCF segments, haplotype blocks, a capture panel's per-target coverage (`target_coverage`, below), and the genome-wide haplotype lineage the genome overview reads (`haplotype_lineage`, precomputed from the haplotype blocks; see [haplotype-segregation-analysis.md](haplotype-segregation-analysis.md)) |
 
 An `overwrite` package import of an existing family also makes **backup tables**: a copy of
-the family's rows in `SNV_INDEL/entries`, `SV/entries`, `SV/variants/details`, `SV/key_lookup`
-and `INTERVAL/entries`, named after the import: `<assembly>/SNAPSHOT/<import job id>/<table>`
+the family's rows in `SNV_INDEL/entries`, `SV/entries`, `SV/variants/details`, `SV/key_lookup`,
+`SV/cohort_sites` and `INTERVAL/entries`, named after the import: `<assembly>/SNAPSHOT/<import job id>/<table>`
 (`run-<hex>` for an import run outside a job). They are never served. The import drops them
 when it ends. For an import whose process stopped,
 the worker that ends its job drops them, and every start drops a backup whose job has ended (or
@@ -1225,7 +1226,7 @@ with three differences:
 - `PK` marks the columns of a table's sort key (`ORDER BY`), not a unique key. In a
   `ReplacingMergeTree` or `CollapsingMergeTree` table a merge keeps one row per sort key
   ([Row identity](#row-identity)); in the `SummingMergeTree` `carriers` it sums them. The plain
-  `MergeTree` tables (`family_data_version`, `INTERVAL/entries`) keep every row.
+  `MergeTree` tables (`family_data_version`, `SV/cohort_sites`, `INTERVAL/entries`) keep every row.
 
 The small variants. The four `variants` tables hold one variant's annotation and serve every
 family; `entries` holds each family's calls:
@@ -1370,6 +1371,7 @@ erDiagram
     SV_key_lookup }o..|| SV_details : "key"
     SV_details ||..o{ SV_entries : "key"
     SV_entries }o..o{ SV_data_version : "family_guid: one token per write"
+    SV_entries ||..o| SV_cohort_sites : "key: the carried SVs, a family under two projects once"
 
     SV_key_lookup["SV/key_lookup"] {
         String family_guid PK
@@ -1403,6 +1405,18 @@ erDiagram
         String family_guid PK
         DateTime64 bumped_at PK
         UInt64 token
+    }
+    SV_cohort_sites["SV/cohort_sites"] {
+        String chrom PK
+        String kind PK "the type without its subtypes, a deletion's, a duplication's and a breakend's types each one kind"
+        UInt64 width PK "the bin's width, a power of two the span sets; 1 kb for a breakpoint"
+        Int64 bin PK "the start divided by the width"
+        Int64 first_pos "with last_pos: the span, the lower of start and end first"
+        String family_guid
+        String source
+        UInt64 key
+        String mate_chrom "with mate_pos: a breakend's mate"
+        Array carriers "the samples with an alt call"
     }
     INTERVAL_entries["INTERVAL/entries"] {
         String family_guid PK
@@ -1575,9 +1589,9 @@ each row keeps its annotation version and annotation-set hash.
 
 An SV delete (`delete_family_structural_variants`) covers a family, or one source of it: the
 delete half of a per-sample upload's rewrite and of a package dataset's re-import. It deletes the
-scope's `SV/entries` rows first, then the scope's `SV/variants/details` and `SV/key_lookup` rows:
-an SV's key hashes its source, so no other source's entry reaches them. Unlike the small-variant annotation
-tables, these two are not shared between families: an SV's key hashes the family
+scope's `SV/entries` rows first, then the scope's `SV/variants/details`, `SV/key_lookup` and
+`SV/cohort_sites` rows: an SV's key hashes its source, so no other source's entry reaches them.
+Unlike the small-variant annotation tables, these are not shared between families: an SV's key hashes the family
 ([Row identity](#row-identity)), every row carries `family_guid`, and every write that keeps a
 stored key (a per-sample upload, the admin sample delete, a snapshot restore) writes it back to
 the family it read it from. No other family's entry can reach them, so the delete reads only the
@@ -2033,6 +2047,46 @@ pregnancy. The projection takes 6 to 9 % of the table's disk; the costs and the 
 - The import's backup tables are made `AS` the table, so they carry the projection and build it
   as the family's rows are copied in.
 - A read with `FINAL` (the carrier summary's) reads the table, not the projection.
+
+### The SV cohort sites
+
+The "In CoGA" count of an SV ([sv_cohort_recurrence.py](../backend/app/services/sv_cohort_recurrence.py))
+matches the family's SVs against every other family's: of one kind on one chromosome, spans
+overlapping by 80 % of the longer, breakpoints (and a breakend's mates) at most 1 kb apart, every
+caller and every project, a family stored under two projects once. `SV/entries`, sorted by
+project and family, has no order that serves it, so the count reads `SV/cohort_sites`
+([clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py)), a
+plain `MergeTree` sorted by `chrom, kind, width, bin` with `index_granularity = 1024`:
+
+- One row per family, source, key and span that a sample of the family carries
+  (`cohort_site_rows`), its project rows read together, so a family under two projects is one
+  row. `carriers` holds the samples with an alt call in any of them; an SV no sample carries has
+  no row. A breakend's mate (`mate_chrom`, `mate_pos`) is copied from its `SV/variants/details`
+  row, so the count reads no other family's details.
+- `width` is 1 kb for an insertion or a breakend, else the largest power of two not longer than
+  the span; `bin` is the start divided by it. A match of an SV lies in the SV's own bin or one
+  beside it, at the SV's width, or for a span also at half or twice it (`_BIN_KEYS`), so the
+  count reads those bins alone, by the sort key, and holds each pair it finds to the rule.
+- The page's counts read the bins of the page's SVs. The search's `max_other_families` reads
+  the bins of every SV of the family's scope once per search, counting families only
+  (`recurrent_structural_variant_keys`), and each of the search's queries leaves those keys out
+  (`e.key NOT IN …`).
+
+Every write of a family's SVs keeps the table, under the family's SV write lock ("One write at
+a time per family"):
+
+| Write | Keeps `SV/cohort_sites` |
+| --- | --- |
+| an insert of SV rows (`insert_structural_variant_records`): a package dataset or a family's SV import, a per-sample upload's and a sample delete's rewrite, a failed rewrite's write-back | adds the rows of the keys it stored, read from the family's `entries` with an `INSERT … SELECT` (`_write_family_cohort_sites`); a row written twice counts once, as the count reads distinct families and samples |
+| a delete of a family's SVs, or of one source (`delete_family_structural_variants`): the admin deletes, a rewrite's delete half, a dataset's replacement | deletes the scope's rows (`mutations_sync = 1`) |
+| a change of the family's projects: the copy and the prune ("A family's rows follow its projects") | builds the family's rows again from its `entries` (`_rebuild_family_cohort_sites`): a copy replaces, and a prune deletes, rows left under a project the family is not linked to, which may hold SVs no linked project does |
+| an import's restore from its backup (`restore_family_clickhouse_state`) | puts back the family's rows from the backup table, as for the other tables |
+
+A projection of `SV/entries` was not used: ClickHouse reads a projection part by part, so a page
+would read a granule of every part for each SV, and a projection holds the table's own rows, one
+per project and without the mate, which is in `SV/variants/details`. The table's rows take
+about 80 % of the disk of `SV/entries`; the reads before and after are in
+[clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md#sv-recurrence).
 
 ## Identifier Rules
 
