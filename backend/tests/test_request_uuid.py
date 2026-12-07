@@ -43,7 +43,6 @@ from backend.app.routers import families_small_variants as small_variants_router
 from backend.app.routers import families_structural_variants as structural_variants_router
 from backend.app.routers import variant_explorer as variant_explorer_router
 from backend.app.services import (
-    hpo_service,
     metadata_service,
     panel_metadata_service,
     ped_service,
@@ -217,12 +216,8 @@ def admin_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, 
     async def family_context(_session: Any, **_kwargs: Any) -> SimpleNamespace:
         return SimpleNamespace(family_uuid="00000000-0000-4000-8000-0000000000f1", family_id="FAM1")
 
-    async def hpo_tables_available(_session: Any, _tables: Any) -> bool:
-        return True
-
     for router in (families_router, small_variants_router, structural_variants_router):
         monkeypatch.setattr(router, "build_family_metadata_context", family_context)
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", hpo_tables_available)
     app.dependency_overrides[get_postgres_session] = override_get_postgres_session
     app.dependency_overrides[get_current_user] = override_get_current_user
     with TestClient(app) as client:

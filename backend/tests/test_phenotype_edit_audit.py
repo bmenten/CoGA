@@ -123,9 +123,6 @@ def recorded(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     session = _Session(store)
     events: list[dict[str, Any]] = []
 
-    async def schema_available(_session: Any) -> None:
-        return None
-
     async def sample_uuid(_session: Any, *, family_uuid: str, sample_id: str) -> str:
         if sample_id != "FAM1_S1":
             raise HTTPException(status_code=404, detail="Family member was not found")
@@ -144,7 +141,6 @@ def recorded(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def record_event(_session: Any, **event: Any) -> None:
         events.append({**event, "committed_before": session.commits})
 
-    monkeypatch.setattr(hpo_service, "_ensure_hpo_schema_available", schema_available)
     monkeypatch.setattr(hpo_service, "_sample_uuid_for", sample_uuid)
     monkeypatch.setattr(hpo_service, "_existing_hpo_terms", known_terms)
     monkeypatch.setattr(hpo_service, "_annotation_by_id", annotation_by_id)

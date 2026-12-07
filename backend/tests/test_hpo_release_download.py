@@ -185,13 +185,9 @@ def test_a_download_larger_than_the_cap_is_stopped(monkeypatch: pytest.MonkeyPat
 def loaded(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     state: dict[str, Any] = {"release_version": "hp/releases/2026-02-16", "release_date": date(2026, 2, 16)}
 
-    async def tables(*_args: Any, **_kwargs: Any) -> bool:
-        return True
-
     async def loaded_release(_session: Any) -> dict[str, Any] | None:
         return state or None
 
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", tables)
     monkeypatch.setattr(hpo_service, "get_loaded_hpo_release", loaded_release)
     return state
 
@@ -269,16 +265,12 @@ def sync_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     async def summary(_session: Any) -> dict[str, Any]:
         return {"total_terms": 0}
 
-    async def tables_available(*_args: Any, **_kwargs: Any) -> bool:
-        return True
-
     async def record_import(_session: Any, **kwargs: Any) -> dict[str, int]:
         imported.append(kwargs)
         return {"terms": 2, "synonyms": 0, "edges": 1, "closure_rows": 3}
 
     monkeypatch.setattr(hpo_service, "preview_hpo_ontology_sync", preview)
     monkeypatch.setattr(hpo_service, "get_hpo_admin_summary", summary)
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", tables_available)
     monkeypatch.setattr(hpo_service, "import_hpo_ontology", record_import)
     return imported
 
