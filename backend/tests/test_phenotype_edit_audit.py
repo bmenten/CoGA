@@ -135,16 +135,12 @@ def recorded(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         row = store.get(annotation_id)
         return dict(row) if row is not None else None
 
-    async def no_stale_mark(*_args: Any, **_kwargs: Any) -> None:
-        return None
-
     async def record_event(_session: Any, **event: Any) -> None:
         events.append({**event, "committed_before": session.commits})
 
     monkeypatch.setattr(hpo_service, "_sample_uuid_for", sample_uuid)
     monkeypatch.setattr(hpo_service, "_existing_hpo_terms", known_terms)
     monkeypatch.setattr(hpo_service, "_annotation_by_id", annotation_by_id)
-    monkeypatch.setattr(hpo_service, "mark_family_hpo_annotations_stale", no_stale_mark)
     monkeypatch.setattr(hpo_service, "record_clinical_event", record_event)
     return {"session": session, "store": store, "events": events}
 

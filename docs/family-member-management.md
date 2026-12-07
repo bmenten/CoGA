@@ -203,10 +203,9 @@ background jobs follow every edit on this page (a structure save, and a member e
 batch or removal) and every PED upload: they recompute the genome overview's haplotype lineage
 and warm the prioritised variant ranking again. An HPO edit re-warms the ranking only.
 
-Changing an HPO term marks the phenotype-dependent views stale in
-`derived_data_status.hpo_annotations`. An analyst of the family's project or an admin, not a
-reader, adds, changes and removes its HPO terms. Each change is a `phenotype` event on
-the family's clinical audit trail, written in the same transaction
+An analyst of the family's project or an admin, not a reader, adds, changes and removes its
+HPO terms. Each change is a `phenotype` event on the family's clinical audit trail, written in
+the same transaction
 ([clinical-traceability.md](clinical-traceability.md)).
 
 Saved variant reviews stay as they are. After a change to phenotypes, carriers or
