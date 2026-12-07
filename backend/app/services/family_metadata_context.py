@@ -145,13 +145,39 @@ async def _resolve_family_assembly(
         # The family's visible projects span more than one assembly and no single
         # project was specified. None here would make every variant/track view render
         # empty (200 OK), indistinguishable from "no variants", so the caller
-        # disambiguates with a project_id (as family_service._resolve_family_assembly
-        # asks).
+        # disambiguates with a project_id.
         raise HTTPException(
             status_code=400,
             detail="Could not resolve a single assembly for this family; specify a project to disambiguate.",
         )
     return rows[0]["assembly_id"], rows[0]["assembly_name"]
+
+
+async def fetch_family_relationship_rows(session: AsyncSession, *, family_uuid: str) -> list[dict[str, Any]]:
+    """The family's active relationship rows, each with its two members' sample IDs."""
+    result = await session.execute(
+        text(
+            """
+            SELECT
+                fr.id::text AS id,
+                fr.relationship_type,
+                sa.sample_id AS sample_id_a,
+                sb.sample_id AS sample_id_b,
+                fr.role_a,
+                fr.role_b,
+                fr.source,
+                fr.metadata
+            FROM family_relationships fr
+            JOIN samples sa ON sa.id = fr.sample_id_a
+            JOIN samples sb ON sb.id = fr.sample_id_b
+            WHERE fr.family_id = CAST(:family_uuid AS uuid)
+              AND fr.active
+            ORDER BY fr.relationship_type, lower(sa.sample_id), lower(sb.sample_id)
+            """
+        ),
+        {"family_uuid": family_uuid},
+    )
+    return [dict(row) for row in result.mappings().all()]
 
 
 async def build_family_metadata_context(
@@ -201,29 +227,7 @@ async def build_family_metadata_context(
         {"family_uuid": family_uuid},
     )
     sample_rows = [dict(row) for row in sample_result.mappings().all()]
-    relationship_result = await session.execute(
-        text(
-            """
-            SELECT
-                fr.id::text AS id,
-                fr.relationship_type,
-                sa.sample_id AS sample_id_a,
-                sb.sample_id AS sample_id_b,
-                fr.role_a,
-                fr.role_b,
-                fr.source,
-                fr.metadata
-            FROM family_relationships fr
-            JOIN samples sa ON sa.id = fr.sample_id_a
-            JOIN samples sb ON sb.id = fr.sample_id_b
-            WHERE fr.family_id = CAST(:family_uuid AS uuid)
-              AND fr.active
-            ORDER BY fr.relationship_type, lower(sa.sample_id), lower(sb.sample_id)
-            """
-        ),
-        {"family_uuid": family_uuid},
-    )
-    relationship_rows = [dict(row) for row in relationship_result.mappings().all()]
+    relationship_rows = await fetch_family_relationship_rows(session, family_uuid=family_uuid)
     sample_uuid_to_name = {row["sample_uuid"]: row["sample_id"] for row in sample_rows}
     sample_name_to_uuid = {row["sample_id"]: row["sample_uuid"] for row in sample_rows}
     affected_sample_names = [

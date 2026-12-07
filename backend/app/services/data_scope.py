@@ -8,10 +8,18 @@ PRIMARY_CHROMOSOMES = frozenset(
     [str(number) for number in range(1, 23)] + ["X", "Y", "M", "MT"]
 )
 
+# The autosomes, by the name ``normalize_chromosome`` gives them.
+AUTOSOMES = frozenset(str(number) for number in range(1, 23))
+
 
 def normalize_chromosome(chromosome: str) -> str:
     chromosome = str(chromosome or "").strip()
     return chromosome[3:] if chromosome.lower().startswith("chr") else chromosome
+
+
+def is_autosome(chromosome: str | None) -> bool:
+    """True for chromosomes 1 to 22, with or without a ``chr`` prefix."""
+    return normalize_chromosome(chromosome or "") in AUTOSOMES
 
 
 def is_primary_chromosome(chromosome: str) -> bool:

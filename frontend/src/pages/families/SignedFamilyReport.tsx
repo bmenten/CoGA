@@ -32,7 +32,8 @@ import RecordSectionBlock from './SignedRecordSectionBlock';
 import SignedMembersSection from './SignedMembersSection';
 import { ClassificationMotivationSentence, ReportClassificationChip } from './ReportClassification';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';
-import { formatCount, joinWithAnd } from '../../lib/format';
+import { plural } from '../../lib/countOf';
+import { formatCount, formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { analysisLabel, pregnancyOf } from '../../lib/familyAnalyses';
 import { CATEGORY_LABELS, depth, pct } from './niptClassification';
 import {
@@ -80,7 +81,6 @@ import {
   describeClinvarRelease,
   describeCompoundHetPair,
   describeStatusRule,
-  formatReportTime,
   geneReferenceSourceLabel,
   isNiptRecord,
   describeUnreviewedFinding,
@@ -222,8 +222,6 @@ const VariantDescription: React.FC<{
   );
 };
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
 const acknowledgementLine = (acknowledgement: SignedAcknowledgement) =>
   acknowledgement.acknowledged
     ? `Signed out over it, with the reason: ${acknowledgement.reason || 'no reason recorded'}.`
@@ -237,13 +235,13 @@ const describeSignedUnfinished = (entry: FamilyImportUnfinished): string => {
   const pending = pendingDatasets(entry);
   const writer = unfinishedWriter(entry.key);
   if (writer !== 'import') {
-    return `${WRITER_LABELS[writer]} (begun ${formatReportTime(entry.at)}) had not finished${
+    return `${WRITER_LABELS[writer]} (begun ${formatUtcMinute(entry.at)}) had not finished${
       pending.length ? `: ${joinWithAnd(pending)} may have been partly written or missing` : ''
     }.`;
   }
   if (entry.wholeFamily) {
     // A failed overwrite whose restore did not finish, as the record froze it.
-    return `An import${importedAnalysisWords(entry.analysisType)} (begun ${formatReportTime(entry.at)})${
+    return `An import${importedAnalysisWords(entry.analysisType)} (begun ${formatUtcMinute(entry.at)})${
       entry.jobId ? `, import job ${entry.jobId},` : ''
     } had failed, and putting the family’s data back had not finished${
       pending.length
@@ -253,7 +251,7 @@ const describeSignedUnfinished = (entry: FamilyImportUnfinished): string => {
         : ''
     }.`;
   }
-  return `An import${importedAnalysisWords(entry.analysisType)} (begun ${formatReportTime(entry.at)})${
+  return `An import${importedAnalysisWords(entry.analysisType)} (begun ${formatUtcMinute(entry.at)})${
     entry.jobId ? `, import job ${entry.jobId},` : ''
   } had begun writing the family’s data and had not finished${
     pending.length
@@ -334,7 +332,7 @@ const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardContext> 
       {variant.evidence ? (
         <p className="report-paragraph">
           The evidence was frozen when the variant was classified
-          {variant.evidence.capturedAt ? ` (${formatReportTime(variant.evidence.capturedAt)})` : ''}
+          {variant.evidence.capturedAt ? ` (${formatUtcMinute(variant.evidence.capturedAt)})` : ''}
           {variant.evidence.annotationVersion
             ? `, with annotation version ${variant.evidence.annotationVersion}`
             : ''}
@@ -567,7 +565,7 @@ const IntakeDeliveryLines: React.FC<{ delivery: SnapshotIntakeDelivery }> = ({ d
             <li key={`${correction.revision ?? 'r'}-${index}`}>
               <strong>Revision {correction.revision ?? '?'}</strong>
               {correction.by ? ` by ${correction.by}` : ''}
-              {correction.at ? `, ${formatReportTime(correction.at)}` : ''}: {correction.reason ?? 'no reason recorded'}
+              {correction.at ? `, ${formatUtcMinute(correction.at)}` : ''}: {correction.reason ?? 'no reason recorded'}
               <ul>
                 {correction.changes.map((change, changeIndex) => (
                   <IntakeChangeLine key={`${change.path}-${changeIndex}`} change={change} />
@@ -788,7 +786,7 @@ const NiptResultsBody: React.FC<{ nipt: SnapshotNipt }> = ({ nipt }) => {
                     (table) =>
                       `${table.sample}: ${table.file ?? 'file not named'}${
                         table.targets !== null ? `, ${formatCount(table.targets)} targets` : ''
-                      }${table.loaded_at ? `, loaded ${formatReportTime(table.loaded_at)}` : ''}`,
+                      }${table.loaded_at ? `, loaded ${formatUtcMinute(table.loaded_at)}` : ''}`,
                   )
                   .join('; ')
               : 'no table was loaded'}
@@ -939,7 +937,7 @@ const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) 
                 .map(
                   (file) =>
                     `${file.file} (${file.rows !== null ? `${formatCount(file.rows)} rows` : 'rows not recorded'}${
-                      file.loaded_at ? `, ${formatReportTime(file.loaded_at)}` : ''
+                      file.loaded_at ? `, ${formatUtcMinute(file.loaded_at)}` : ''
                     })`,
                 )
                 .join(', ')}`
@@ -1261,7 +1259,7 @@ const SignedPackageSourceChangeLines: React.FC<{ change: SnapshotPackageSourceCh
     return (
       <>
         <p className="report-paragraph">
-          {`${whose} was gone since its import, and had been confirmed as archived by ${archivedBy} on ${formatReportTime(
+          {`${whose} was gone since its import, and had been confirmed as archived by ${archivedBy} on ${formatUtcMinute(
             archivedAt,
           )}. Its source files (the read files IGV shows, the signal tracks and the QC report) were archived and no longer available; no acknowledgement was needed.`}
         </p>
@@ -1277,7 +1275,7 @@ const SignedPackageSourceChangeLines: React.FC<{ change: SnapshotPackageSourceCh
           : `${whose} had ${describePackageSourceChange(change)} since its import${
               change.fingerprint ? ` (fingerprint ${change.fingerprint.slice(0, 12)}` : ''
             }${change.fingerprint && change.imported_fingerprint ? `, imported as ${change.imported_fingerprint.slice(0, 12)})` : change.fingerprint ? ')' : ''}.`}
-        {change.detected_at ? ` Found ${formatReportTime(change.detected_at)}.` : ''}
+        {change.detected_at ? ` Found ${formatUtcMinute(change.detected_at)}.` : ''}
         {change.found_at_sign_out ? ' Found by the sign-out’s own check of the folder.' : ''}
       </p>
       <PackageSourceChangePaths change={change} />
@@ -1418,7 +1416,7 @@ const SignedChecks: React.FC<{ record: SignedReport }> = ({ record }) => {
                 {failedImport.importedDatasets.length
                   ? `; ${joinWithAnd(failedImport.importedDatasets)} did import`
                   : ''}
-                {' '}(import of {formatReportTime(failedImport.at)}).
+                {' '}(import of {formatUtcMinute(failedImport.at)}).
                 {failuresByJob(failedImport)
                   ? ` Import jobs: ${failuresByJob(failedImport)!
                       .map(([job, names]) => `${joinWithAnd(names)} in ${job}`)
@@ -1643,7 +1641,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
         <p className="report-signout-line">
           Signed version {version}
           {analysisWords} — signed out by <strong>{detail.signed_out_by}</strong> on{' '}
-          {formatReportTime(detail.signed_out_at)}
+          {formatUtcMinute(detail.signed_out_at)}
         </p>
         {confirmation ? (
           <p className="report-signout-confirmation no-print" role="status">
@@ -1714,7 +1712,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
         {superseded ? (
           <p className="report-signed-warning" role="note">
             <strong>Superseded.</strong> Signed version {superseded.version}, signed out by{' '}
-            {superseded.signed_out_by} on {formatReportTime(superseded.signed_out_at)}, is the latest
+            {superseded.signed_out_by} on {formatUtcMinute(superseded.signed_out_at)}, is the latest
             {analysisWords}.{' '}
             <Link to={versionLink(superseded.version)} className="no-print">
               View signed version {superseded.version}
@@ -1912,7 +1910,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
 
       <footer className="surface-card report-footer">
         <p className="report-footer-timestamp">
-          Signed version {version} · signed out {formatReportTime(detail.signed_out_at)}
+          Signed version {version} · signed out {formatUtcMinute(detail.signed_out_at)}
           {reportCode ? ` · report code ${reportCode}` : ''}
         </p>
         <p className="report-footer-software">

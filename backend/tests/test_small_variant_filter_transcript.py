@@ -397,6 +397,35 @@ def family_search(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return cache
 
 
+@pytest.mark.asyncio
+async def test_the_transcript_rows_are_read_at_the_variants_positions(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The transcript rows are sorted by position before the key: the query names the positions
+    # of the page's variants, each once, beside their keys, so the sort key narrows the read.
+    from backend.app.services.clickhouse_family_variants import _filter_transcript_matches
+
+    queries: list[tuple[str, dict[str, Any]]] = []
+
+    async def execute(query: str, params: dict[str, Any]) -> list[tuple[Any, ...]]:
+        queries.append((query, params))
+        return [(100, "current", 7, [1, 2]), (300, "current", 7, [3])]
+
+    monkeypatch.setattr(M + "_execute_clickhouse", execute)
+    records = [
+        _record("1-100-C-T", [PRIMARY, SECOND], start=100),
+        _record("1-200-C-T", [PRIMARY], start=200),
+        _record("1-100-C-T", [PRIMARY, SECOND], start=100),
+    ]
+
+    matches = await _filter_transcript_matches(_family_context(), _filters(sift="deleterious"), records)
+
+    [(query, params)] = queries
+    assert "a.key IN %(set_keys)s" in query and "a.pos IN %(set_positions)s" in query
+    assert params["set_positions"] == (100, 200)
+    assert params["set_keys"] == (100, 200)
+    # A row of a set the page does not hold is looked past.
+    assert matches == {(100, "current", 7): frozenset({1, 2})}
+
+
 def _page_variants(page) -> list:
     variants = list(page.variants)
     for group in page.variant_groups:

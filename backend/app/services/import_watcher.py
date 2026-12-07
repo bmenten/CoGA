@@ -144,6 +144,7 @@ from .family_package_registration import (
 )
 from .family_package_source import _authorized_local_roots, _listed_package_folder
 from .package_file_reads import validated_package
+from .stored_values import dict_or_empty
 from .sex_chromosomes import same_assembly
 from .worker_tasks import stop_worker
 
@@ -338,11 +339,6 @@ def _as_issue(issue: Any) -> DeliveryIssue:
     return DeliveryIssue(
         code=str(issue.code), message=str(issue.message), path=None, sample_id=str(sample_id) if sample_id else None
     )
-
-
-def _mapping(value: Any) -> dict[str, Any]:
-    """``value`` when it is a JSON object, else an empty one."""
-    return value if isinstance(value, dict) else {}
 
 
 def _package_issue(issue: PackageIssue) -> DeliveryIssue:
@@ -761,8 +757,8 @@ async def assess_delivery(
         read = await asyncio.to_thread(read_package_file, folder)
     assessment = DeliveryAssessment(state="needs_attention", marker_sha256=read.sha256, marker=read.payload)
     payload = read.payload or {}
-    assessment.run_id = _text(_mapping(payload.get("pipeline")).get("run_id"))
-    family_id = _text(_mapping(payload.get("family")).get("family_id"))
+    assessment.run_id = _text(dict_or_empty(payload.get("pipeline")).get("run_id"))
+    family_id = _text(dict_or_empty(payload.get("family")).get("family_id"))
     # A family ID no family can be stored under is not kept with the delivery.
     assessment.family_id = family_id if family_id and identifier_problem(family_id) is None else None
     if read.package is None:
@@ -1378,7 +1374,7 @@ async def _supersede_for_run(
     """Supersede the open deliveries of ``folder``, whose package file says a run is under way in
     it or failed (``read.status``): the pipeline is writing the folder again, so nothing checked
     before is what it will deliver. Each is recorded on the chain with the run. Returns how many."""
-    run_id = _text(_mapping((read.payload or {}).get("pipeline")).get("run_id"))
+    run_id = _text(dict_or_empty((read.payload or {}).get("pipeline")).get("run_id"))
     async with session_factory() as session:
         rows = (
             await session.execute(
@@ -2031,15 +2027,12 @@ stop_import_watcher = stop_worker
 # The deliveries the list shows at most.
 DELIVERY_LIST_LIMIT = 200
 
-# A fixed column list (never input), with the delivery's import job's status.
 # Whether the delivery ``d`` is the one a family's package record names as its analysis's last
 # import, made with update, while that record's reference delivery (the analysis's data's last
 # import as a new family or with overwrite) is ``changed_after_import``: an administrator may then
 # approve it again, to overwrite (the owner's decision of 2026-11-11;
 # ``import_delivery_review.approve_delivery``). One record per analysis (family_package_records).
-UPDATE_IMPORT_UNDER_A_CHANGE = """
-    EXISTS (
-        SELECT 1
+_UPDATE_IMPORTS_UNDER_A_CHANGE = """
         FROM families f
         CROSS JOIN LATERAL jsonb_each(
             CASE WHEN jsonb_typeof(f.metadata -> 'package_imports') = 'object'
@@ -2047,11 +2040,23 @@ UPDATE_IMPORT_UNDER_A_CHANGE = """
         ) AS pr(analysis, record)
         JOIN import_deliveries r
           ON r.id::text = pr.record -> 'reference_delivery' ->> 'id'
-        WHERE pr.record -> 'delivery' ->> 'id' = d.id::text
-          AND pr.record ->> 'import_mode' = 'update'
+        WHERE pr.record ->> 'import_mode' = 'update'
           AND r.state = 'changed_after_import'
+"""
+UPDATE_IMPORT_UNDER_A_CHANGE = f"""
+    EXISTS (
+        SELECT 1 {_UPDATE_IMPORTS_UNDER_A_CHANGE}
+          AND pr.record -> 'delivery' ->> 'id' = d.id::text
     )
 """
+# The same for a statement that reads many deliveries: the ids of every such delivery, read from
+# the families once (a WITH clause), and whether ``d`` is one of them.
+_APPROVABLE_DELIVERIES = f"""
+    approvable AS MATERIALIZED (
+        SELECT DISTINCT pr.record -> 'delivery' ->> 'id' AS id {_UPDATE_IMPORTS_UNDER_A_CHANGE}
+    )
+"""
+_IS_APPROVABLE = "EXISTS (SELECT 1 FROM approvable a WHERE a.id = d.id::text)"
 
 # The deliveries the list gives first, before the decided ones: those that wait for a person or
 # for their import, an imported one whose folder changed since, a failed one until it is offered
@@ -2059,8 +2064,10 @@ UPDATE_IMPORT_UNDER_A_CHANGE = """
 # latest changes behind the superseded deliveries of a slow copy.
 LISTED_FIRST_STATES = ("incomplete", "ready", "needs_attention", "queued", "changed_after_import", "failed")
 
+# A fixed column list (never input), with the delivery's import job's status. A statement that
+# selects it starts with ``WITH`` and ``_APPROVABLE_DELIVERIES``.
 _DELIVERY_COLUMNS = f"""
-    (d.state = 'imported' AND {UPDATE_IMPORT_UNDER_A_CHANGE}) AS overwrite_approvable,
+    (d.state = 'imported' AND {_IS_APPROVABLE}) AS overwrite_approvable,
     (SELECT r.package FROM import_delivery_revisions r WHERE r.delivery_id = d.id
      ORDER BY r.revision DESC LIMIT 1) AS revised_package,
     d.id::text AS id, d.watch_root, d.folder_path, d.folder_name, d.state, d.package_fingerprint,
@@ -2136,12 +2143,13 @@ async def list_import_deliveries(
         await session.execute(
             text(
                 f"""
+                WITH {_APPROVABLE_DELIVERIES}
                 SELECT {_DELIVERY_COLUMNS}
                 FROM import_deliveries d
                 LEFT JOIN family_import_jobs j ON j.id = d.job_id
                 WHERE CAST(:states AS text[]) IS NULL OR d.state = ANY(CAST(:states AS text[]))
                 ORDER BY (
-                    d.state = ANY(CAST(:first AS text[])) OR (d.state = 'imported' AND {UPDATE_IMPORT_UNDER_A_CHANGE})
+                    d.state = ANY(CAST(:first AS text[])) OR (d.state = 'imported' AND {_IS_APPROVABLE})
                 ) DESC, d.state_changed_at DESC, d.id
                 LIMIT :limit
                 """
@@ -2162,6 +2170,7 @@ async def get_import_delivery(session: AsyncSession, delivery_id: str) -> Import
         await session.execute(
             text(
                 f"""
+                WITH {_APPROVABLE_DELIVERIES}
                 SELECT {_DELIVERY_COLUMNS}
                 FROM import_deliveries d
                 LEFT JOIN family_import_jobs j ON j.id = d.job_id

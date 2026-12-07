@@ -457,7 +457,7 @@ father calls); the diagnostic candidates mark a son's paternal-X call low confid
 frozen with their version (`NiptDiagnosticCriteria`, `NIPT_DIAGNOSTIC_CRITERIA_REFERENCE`): the
 rarity ceilings (0.1 % dominant, 1 % recessive; an allele without a frequency that 3 families of the
 assay or more carry is not rare, below), the protein effect, ClinVar read strictly (`clinvar_strictly_pathogenic`:
-P/LP with no benign or conflicting assertion, stricter than `clinvar_may_assert_pathogenic`) with
+P/LP with no benign or conflicting assertion) with
 its 5 % override for the recessive pairing alone, and the repeat-context indel. ClinVar is the
 classification in CoGA's release, never the annotation's: R reads the annotation, so the
 candidates differ from R's where the release does, and are validated again against the R pipeline

@@ -16,6 +16,7 @@ import { sortFamilyMembersProbandFirst } from '../../lib/familyMembers';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import { apiPath } from '../../lib/apiPath';
 import { raw, routePath } from '../../lib/routePath';
+import { SV_IGV_FLANK_BP, familyIgvHref } from './structuralVariantNavigation';
 import GeneDiseaseHeading from '../../components/GeneDiseaseHeading';
 import InfoIcon from '../../components/InfoIcon';
 import InfoTip from '../../components/InfoTip';
@@ -174,29 +175,26 @@ const buildParaphaseChromosomeHref = (
   return routePath`/families/${familyId}/chromosome/${region.chrom}${raw(`?${params.toString()}`)}`;
 };
 
-// IGV opens on the analysed region plus a little flank, so the edges of the segmental
-// duplication are visible rather than flush against the view — the same 1 kb the
-// structural-variant and repeat links use.
-const IGV_PADDING_BP = 1_000;
-
 const formatParaphaseRegion = (region: { chrom: string; start: number; end: number }) =>
   `chr${region.chrom}:${region.start.toLocaleString()}-${region.end.toLocaleString()}`;
 
+// IGV opens on the analysed region plus a little flank, so the edges of the segmental
+// duplication are visible rather than flush against the view — the same 1 kb the
+// structural-variant and repeat links use.
 const getParaphaseIgvLocus = (region: { chrom: string; start: number; end: number }) =>
-  `chr${region.chrom}:${Math.max(1, region.start - IGV_PADDING_BP)}-${
-    Math.max(region.start, region.end) + IGV_PADDING_BP
+  `chr${region.chrom}:${Math.max(1, region.start - SV_IGV_FLANK_BP)}-${
+    Math.max(region.start, region.end) + SV_IGV_FLANK_BP
   }`;
 
 const buildParaphaseIgvHref = (
   familyId: string,
   region: { chrom: string; start: number; end: number },
   projectId?: string | null,
-): string => {
-  const params = new URLSearchParams({ locus: getParaphaseIgvLocus(region) });
-  if (projectId) params.set('project_id', projectId);
-  params.set('back_path', routePath`/families/${familyId}/paraphase`);
-  return routePath`/families/${familyId}/igv${raw(`?${params.toString()}`)}`;
-};
+): string =>
+  familyIgvHref(familyId, getParaphaseIgvLocus(region), {
+    projectId,
+    backPath: routePath`/families/${familyId}/paraphase`,
+  });
 
 const CLINICAL_STATUS_META: Record<string, { label: string; className: string }> = {
   pathogenic: { label: 'Pathogenic', className: 'paraphase-status--pathogenic' },

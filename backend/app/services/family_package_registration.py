@@ -490,12 +490,12 @@ async def _record_package_raw_files(
 
 
 # The keys of a package record (``family_package_records``) that keep what the family had before
-# this import registered it: the record of the same analysis, itself without one; the family's
-# analyses; and, per sample whose metadata the registration changed, the registered keys'
-# values (``REGISTERED_SAMPLE_KEYS``, None for a key the sample lacked). An import undone puts
-# them back (``put_back_family_package_record``).
+# this import registered it: the record of the same analysis, itself without one; and, per
+# sample whose metadata the registration changed, the registered keys' values
+# (``REGISTERED_SAMPLE_KEYS``, None for a key the sample lacked). The family's analyses are kept
+# beside them under ``previous_analyses``, which only the SQL of the registration and of its
+# undoing names. An import undone puts them back (``put_back_family_package_record``).
 PREVIOUS_IMPORT_KEY = "previous_import"
-PREVIOUS_ANALYSES_KEY = "previous_analyses"
 PREVIOUS_SAMPLES_KEY = "previous_samples"
 
 
@@ -533,7 +533,7 @@ async def put_back_family_package_record(session: AsyncSession, family_uuid: str
         text(
             """
             UPDATE families
-            SET metadata = (COALESCE(metadata, '{}'::jsonb) - 'analyses' - 'package_imports')
+            SET metadata = (metadata - 'analyses' - 'package_imports')
                 || CASE
                     WHEN jsonb_typeof(metadata -> 'package_imports' -> CAST(:key AS text) -> 'previous_analyses') = 'array'
                         THEN jsonb_build_object(
@@ -827,7 +827,7 @@ async def _register_package_provenance(
         text(
             """
             UPDATE families
-            SET metadata = COALESCE(metadata, '{}'::jsonb)
+            SET metadata = metadata
                     -- The analysis's record replaced by this import's, the records of the family's
                     -- other analyses kept. The new record keeps, for an import undone to put back,
                     -- the record it replaces (without its own previous record) and the family's
@@ -2364,7 +2364,7 @@ async def _write_unfinished_entry(
             """
             UPDATE families
             SET metadata = jsonb_set(
-                COALESCE(metadata, '{}'::jsonb),
+                metadata,
                 '{import_unfinished}',
                 COALESCE(metadata -> 'import_unfinished', '{}'::jsonb)
                     || jsonb_build_object(CAST(:import_key AS text), CAST(:entry AS jsonb)),
@@ -2414,7 +2414,7 @@ CASE
     WHEN CAST(:import_key AS text) IS NULL
          OR metadata -> 'import_unfinished' IS NULL
          OR NOT ((metadata -> 'import_unfinished') ? CAST(:import_key AS text))
-        THEN COALESCE(metadata, '{}'::jsonb)
+        THEN metadata
     WHEN (metadata -> 'import_unfinished') - CAST(:import_key AS text) = '{}'::jsonb
         THEN metadata - 'import_unfinished'
     ELSE jsonb_set(
@@ -3089,8 +3089,8 @@ END
         flagged="""(
     CASE
         WHEN CAST(:flag AS jsonb) = 'null'::jsonb
-            THEN COALESCE(metadata, '{}'::jsonb) - 'import_incomplete'
-        ELSE jsonb_set(COALESCE(metadata, '{}'::jsonb), '{import_incomplete}', CAST(:flag AS jsonb), true)
+            THEN metadata - 'import_incomplete'
+        ELSE jsonb_set(metadata, '{import_incomplete}', CAST(:flag AS jsonb), true)
     END
 )"""
     )
@@ -3596,8 +3596,8 @@ FOR NO KEY UPDATE
 _WITH_UNFINISHED = """
 CASE
     WHEN CAST(:unfinished AS jsonb) = 'null'::jsonb
-        THEN COALESCE(metadata, '{}'::jsonb) - 'import_unfinished'
-    ELSE jsonb_set(COALESCE(metadata, '{}'::jsonb), '{import_unfinished}', CAST(:unfinished AS jsonb), true)
+        THEN metadata - 'import_unfinished'
+    ELSE jsonb_set(metadata, '{import_unfinished}', CAST(:unfinished AS jsonb), true)
 END
 """
 
@@ -3793,7 +3793,7 @@ FOR NO KEY UPDATE
 # The family's metadata with imported_scopes set to :imported_scopes, and, in the second,
 # import_unfinished to :unfinished (a JSON null removes it).
 _WITH_IMPORTED_SCOPES = (
-    "jsonb_set(COALESCE(metadata, '{}'::jsonb), '{imported_scopes}', "
+    "jsonb_set(metadata, '{imported_scopes}', "
     "CAST(:imported_scopes AS jsonb), true)"
 )
 _WITH_IMPORTED_SCOPES_AND_UNFINISHED = f"""

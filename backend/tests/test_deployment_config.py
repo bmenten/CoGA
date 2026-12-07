@@ -985,15 +985,6 @@ def test_terraform_gives_every_container_of_the_backend_image_no_cross_origin_ac
         assert environment.get("CORS_ORIGIN_REGEX") == "", address
 
 
-def _accepted(variable: str) -> list[str]:
-    """The values a variable's ``contains([...], var.<name>)`` validation admits."""
-    block = re.search(rf'variable "{variable}"\s*\{{(.*?)\n\}}', _terraform("variables.tf"), re.S)
-    assert block, f"no variable {variable}"
-    accepted = re.search(rf"condition\s*=\s*contains\((\[[^\]]*\]),\s*var\.{variable}\)", block.group(1))
-    assert accepted, f"variable {variable} is not validated against a list"
-    return json.loads(accepted.group(1))
-
-
 def test_the_migration_job_reaches_the_database_and_seeds_the_administrator_the_api_uses() -> None:
     # cloudrun.tf and migrate.tf each write the database connection and the bootstrap
     # administrator (OPS-15). The job connects as the table owner where the API connects as

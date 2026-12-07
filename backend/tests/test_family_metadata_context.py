@@ -28,23 +28,10 @@ from backend.app.services.family_metadata_context import (
     build_sample_metadata_context,
     family_sample_contexts,
 )
+from backend.tests._query_results import MappingRows
 
 PROJECT = "11111111-1111-1111-1111-111111111111"
 OTHER_PROJECT = "22222222-2222-2222-2222-222222222222"
-
-
-class _Rows:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_Rows":
-        return self
-
-    def all(self) -> list[dict[str, Any]]:
-        return self._rows
-
-    def first(self) -> dict[str, Any] | None:
-        return self._rows[0] if self._rows else None
 
 
 def _member_row(sample_id: str, *, clinical_status: str = "affected") -> dict[str, Any]:
@@ -70,14 +57,14 @@ class _FamilySession:
     def statements(self) -> list[str]:
         return [sql for sql, _params in self.calls]
 
-    async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> _Rows:
+    async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> MappingRows:
         sql = str(statement)
         self.calls.append((sql, params))
         if "FROM family_relationships" in sql:
-            return _Rows([])
+            return MappingRows([])
         if "assemblies" in sql:
-            return _Rows([{"assembly_id": "assembly-uuid", "assembly_name": "GRCh38"}])
-        return _Rows(self.members)
+            return MappingRows([{"assembly_id": "assembly-uuid", "assembly_name": "GRCh38"}])
+        return MappingRows(self.members)
 
 
 def _user(project_ids: list[str], *, role: str = "viewer") -> CurrentUser:
@@ -266,9 +253,9 @@ class _AssemblySession:
         self._rows = rows
         self.calls: list[tuple[str, Any]] = []
 
-    async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> _Rows:
+    async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> MappingRows:
         self.calls.append((str(statement), params))
-        return _Rows(self._rows)
+        return MappingRows(self._rows)
 
 
 @pytest.mark.asyncio
@@ -334,12 +321,12 @@ class _SampleSession:
         self.sample = sample
         self.calls: list[tuple[str, Any]] = []
 
-    async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> _Rows:
+    async def execute(self, statement: Any, params: dict[str, Any] | None = None) -> MappingRows:
         sql = str(statement)
         self.calls.append((sql, params))
         if "FROM samples s" in sql:
-            return _Rows([self.sample] if self.sample else [])
-        return _Rows([{"assembly_id": "assembly-uuid", "assembly_name": "GRCh38"}])
+            return MappingRows([self.sample] if self.sample else [])
+        return MappingRows([{"assembly_id": "assembly-uuid", "assembly_name": "GRCh38"}])
 
 
 def _sample_is_accessible(monkeypatch: pytest.MonkeyPatch) -> None:

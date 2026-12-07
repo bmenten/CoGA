@@ -284,13 +284,6 @@ def record_folder(record: Mapping[str, Any] | None) -> str | None:
     return folder if isinstance(folder, str) and folder else None
 
 
-def family_package_folders(metadata: Mapping[str, Any] | None) -> list[str]:
-    """Every folder the family's package records name, sorted, without repeats."""
-    return sorted(
-        {folder for record in family_package_records(metadata).values() if (folder := record_folder(record))}
-    )
-
-
 def package_folder_of(package_records: Any, file_record: Mapping[str, Any] | None) -> str | None:
     """The folder a sample's signal-track record (``file_record``) was imported from: that of the
     package record its ``PACKAGE_KEY`` names, in

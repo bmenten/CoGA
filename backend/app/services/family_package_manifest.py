@@ -9,8 +9,9 @@ from ..schemas import (
 )
 
 from .family_analysis_types import FETUS_ROLE, is_pregnancy_analysis_type
-from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue, _metadata_dict, _normalize_header_key, sample_id_issues
+from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue, _normalize_header_key, sample_id_issues
 from .sample_tissue import known_tissue
+from .stored_values import dict_or_empty
 
 
 _PED_SEX_CODES = {
@@ -169,9 +170,9 @@ def _lookup_normalized_key(payload: dict[str, Any], *keys: str) -> Any:
 
 
 def _manifest_pgt_source(manifest: PackageManifest) -> dict[str, Any]:
-    metadata = _metadata_dict(manifest.metadata)
-    pgt_metadata = _metadata_dict(metadata.get("pgt"))
-    extras = _metadata_dict(getattr(manifest, "model_extra", None))
+    metadata = dict_or_empty(manifest.metadata)
+    pgt_metadata = dict_or_empty(metadata.get("pgt"))
+    extras = dict_or_empty(getattr(manifest, "model_extra", None))
     return {
         **extras,
         **metadata,
@@ -242,8 +243,8 @@ def _manifest_carrier_types(manifest: PackageManifest) -> dict[str, str]:
 
 
 def _manifest_family_payload(manifest: PackageManifest) -> dict[str, Any]:
-    extras = _metadata_dict(getattr(manifest, "model_extra", None))
-    return _metadata_dict(extras.get("family"))
+    extras = dict_or_empty(getattr(manifest, "model_extra", None))
+    return dict_or_empty(extras.get("family"))
 
 
 def _normalize_manifest_clinical_status(value: Any) -> str | None:
@@ -306,7 +307,7 @@ def _manifest_member_overrides(manifest: PackageManifest) -> dict[str, dict[str,
             override["carrier_status"] = carrier_status
         if carrier_type:
             override["carrier_type"] = carrier_type
-        evidence = _metadata_dict(_lookup_normalized_key(payload, "carrier_evidence", "carrierEvidence"))
+        evidence = dict_or_empty(_lookup_normalized_key(payload, "carrier_evidence", "carrierEvidence"))
         if evidence:
             override["carrier_evidence"] = evidence
         role = _lookup_normalized_key(payload, "role")
@@ -794,7 +795,7 @@ def _manifest_added_ped_rows(
 
 
 def _manifest_relationships(manifest: PackageManifest) -> list[dict[str, Any]]:
-    relationships = _metadata_dict(_manifest_family_payload(manifest).get("relationships"))
+    relationships = dict_or_empty(_manifest_family_payload(manifest).get("relationships"))
     result: list[dict[str, Any]] = []
     couples = relationships.get("couples")
     if isinstance(couples, list):
@@ -804,7 +805,7 @@ def _manifest_relationships(manifest: PackageManifest) -> list[dict[str, Any]]:
             partners = couple.get("partners")
             if not isinstance(partners, list) or len(partners) != 2:
                 continue
-            metadata = _metadata_dict(couple.get("metadata"))
+            metadata = dict_or_empty(couple.get("metadata"))
             if couple.get("context"):
                 metadata["context"] = str(couple["context"])
             result.append(
@@ -862,7 +863,7 @@ def _manifest_relationships(manifest: PackageManifest) -> list[dict[str, Any]]:
                         "role_a": "relative",
                         "role_b": "relative",
                         "source": "manifest",
-                        "metadata": _metadata_dict(relative.get("metadata")),
+                        "metadata": dict_or_empty(relative.get("metadata")),
                     }
                 )
     # Two samples of one person: the plasma of a conventional NIPT under another sample ID than
@@ -884,7 +885,7 @@ def _manifest_relationships(manifest: PackageManifest) -> list[dict[str, Any]]:
                     "role_a": None,
                     "role_b": None,
                     "source": "manifest",
-                    "metadata": _metadata_dict(link.get("metadata")),
+                    "metadata": dict_or_empty(link.get("metadata")),
                 }
             )
     return result

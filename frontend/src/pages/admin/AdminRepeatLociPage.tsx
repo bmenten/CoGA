@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import PageState from '../../components/PageState';
 import ModalDialog from '../../components/ModalDialog';
 import { getErrorMessage } from '../../lib/errorMessage';
+import { formatUtcMinute } from '../../lib/format';
 import { apiPath } from '../../lib/apiPath';
 import type {
   RepeatLocusCountUnitsCatalogueOut,
@@ -16,8 +17,7 @@ import type { StatusTone } from './dataManagementTypes';
 
 const QUERY_KEY = ['admin', 'repeat-loci'];
 
-const when = (value: string | null | undefined): string =>
-  value ? `${value.replace('T', ' ').slice(0, 16)} UTC` : '';
+const when = (value: string | null | undefined): string => (value ? formatUtcMinute(value) : '');
 
 const countRange = (min: number, max: number): string => (min === max ? `${min}` : `${min}–${max}`);
 

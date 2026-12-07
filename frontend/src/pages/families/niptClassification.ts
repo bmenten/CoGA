@@ -136,12 +136,6 @@ export const RECESSIVE_MODE_LABELS: Record<RecessiveMode, string | null> = {
   x_linked_sex_unknown: 'X-linked, the fetal sex not known: each parent’s alleles',
 };
 
-/** Whether a signed record's text is one of the statuses. */
-export const isRecessiveStatus = (value: string): value is RecessiveStatus => Object.hasOwn(RECESSIVE_STATUS_LABELS, value);
-
-/** Whether a signed record's text is one of the modes. */
-export const isRecessiveMode = (value: string): value is RecessiveMode => Object.hasOwn(RECESSIVE_MODE_LABELS, value);
-
 /**
  * "affected 92.0%, carrier 7.0%, unaffected 1.0%": a recessive gene's fetal probabilities by its
  * `mode`. A son's X-linked gene has no carrier state: his mother's allele alone makes him

@@ -36,7 +36,7 @@ import { describeDiagnosticPanel, niptDiagnosticPanelKey } from './NiptDiagnosti
 import type { NiptDiagnosticCandidatesOut, NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import NiptDiagnosticCandidatesSection from './NiptDiagnosticCandidates';
 import { memberLabel } from '../../lib/familyMembers';
-import { formatCount, joinWithAnd } from '../../lib/format';
+import { formatCount, formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { signOutRefusal, useReportSignOut } from './reportSignOut';
 import { latestSignoutOf, useReportSignoutCheck, useReportSignouts } from './reportSignoutQueries';
 import {
@@ -52,7 +52,6 @@ import MultiplePregnancyNote from './MultiplePregnancyNote';
 import AnalysisSelect, { useAnalysisNavigation } from './AnalysisSelect';
 import {
   describeReportSections,
-  formatReportTime,
   LIVE_REPORT_SIGN_OFF_STATEMENT,
   liveReportSignedNotice,
   liveReportSignedState,
@@ -349,6 +348,10 @@ const FamilyNiptReportPage: React.FC = () => {
   } = useQuery<SmallVariantPage>({
     queryKey: ['family', familyId, 'nipt', 'report-variants', niptAnalysis, panelId ?? null, gene ?? null],
     enabled: scopeReady,
+    // Read again each time the report opens: a cached list could predate a review saved on
+    // another page, and the sign-out freezes the current one.
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () => {
       const params: Record<string, string | number> = { page: 1, page_size: REPORT_PAGE_SIZE, ...analysisParams };
       if (panelId) params.panel_id = panelId;
@@ -370,6 +373,8 @@ const FamilyNiptReportPage: React.FC = () => {
     queryKey: ['family', familyId, 'nipt', 'diagnostic-candidates', niptAnalysis, diagnosticPanelId],
     // After the summary: each runs the whole-callset analysis, so they do not run side by side.
     enabled: queryReady && !diagnosticPanelLoading && !diagnosticPanelFailed && !summaryLoading,
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () => {
       const params: Record<string, string> = { ...analysisParams };
       if (diagnosticPanelId) params.panel_id = diagnosticPanelId;
@@ -686,7 +691,7 @@ const FamilyNiptReportPage: React.FC = () => {
             Signed version {latestSignout.version}
             {latestSignout.report_code ? ` (report code ${latestSignout.report_code})` : ''} was signed
             out by <strong>{latestSignout.signed_out_by}</strong> on{' '}
-            {formatReportTime(latestSignout.signed_out_at)}: it holds the NIPT results.{' '}
+            {formatUtcMinute(latestSignout.signed_out_at)}: it holds the NIPT results.{' '}
             {signedState === 'checking' ? 'Checking the family’s current data against it… ' : null}
             {signedState === 'matches' ? 'The family’s current data still matches it. ' : null}
             {signedState === 'changed'

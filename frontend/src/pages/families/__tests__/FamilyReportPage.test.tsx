@@ -409,6 +409,28 @@ describe('FamilyReportPage', () => {
     expect(screen.queryByText(/CoGA 0\.1\.0/)).not.toBeInTheDocument();
   });
 
+  it('reads the reported lists and the evidence drift again each time the report is opened', async () => {
+    apiMock.get.mockClear();
+    mockApi();
+    const asked = (prefix: string) =>
+      apiMock.get.mock.calls.filter(([url]) => typeof url === 'string' && url.startsWith(prefix)).length;
+    // As the app's client: an answer stays fresh, so a list read once is not asked again unless
+    // the query says so.
+    const queryClient = createTestQueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    const first = renderPage(queryClient);
+    expect(await screen.findByRole('heading', { name: /BRCA1 c\.123A>G/ })).toBeInTheDocument();
+    await waitFor(() => expect(asked('/families/F1/classification-drift')).toBe(1));
+    expect(asked('/families/F1/small-variants?review_tag=report')).toBe(1);
+    expect(asked('/families/F1/structural-variants?review_tag=report')).toBe(1);
+    first.unmount();
+
+    // A review saved on another page meanwhile; the report is opened again within the fresh time.
+    renderPage(queryClient);
+    await waitFor(() => expect(asked('/families/F1/small-variants?review_tag=report')).toBe(2));
+    await waitFor(() => expect(asked('/families/F1/structural-variants?review_tag=report')).toBe(2));
+    await waitFor(() => expect(asked('/families/F1/classification-drift')).toBe(2));
+  });
+
   it('shows an empty state when no variants are tagged for reporting', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url === '/families/F1') {

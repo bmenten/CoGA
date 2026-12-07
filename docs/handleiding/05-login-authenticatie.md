@@ -197,7 +197,7 @@ Een geweigerd ticket antwoordt `401` en telt mee voor het bron-IP (`auth_login_a
 
 - **Elk verzoek wordt gelogd,** ook elke loginpoging, met statuscode, tijdstip, bron-IP en user-agent (hoofdstuk 7). Een mislukte login is herkenbaar aan `400`, `403` of `429`.
 - **Wachtwoorden en tokens komen niet in de logs.** De auditlog maskeert gevoelige velden, ook in het formulier van `/auth/token`.
-- **De tabel `auth_login_attempts`** toont per e-mailadres en IP de mislukkingen en blokkeringen: bruikbaar om een aanval te herkennen.
+- **De tabel `auth_login_attempts`** toont per e-mailadres en IP de mislukkingen en blokkeringen: bruikbaar om een aanval te herkennen. Een rij waarvan het venster en de blokkering verstreken zijn, verdwijnt bij de volgende geregistreerde mislukking.
 - **De noodaanmelding laat altijd een spoor na** in de log en in de auditregel van elk verzoek (`request_meta.emergency_sign_in`).
 - **Een account dat de eerste Microsoft- of CAS-aanmelding maakte, en elke wijziging van rol, activatie of projecttoegang,** staan in de auditregel van het verzoek, elk veld van en naar (`request_meta.account_change`).
 - **Korte tokens en uitloggen bij `401`** beperken de gevolgen van een gelekt token.

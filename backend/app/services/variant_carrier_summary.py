@@ -72,7 +72,7 @@ from ..core.clickhouse import execute_clickhouse
 from ..core.coga_logging import describe_error, error_text
 from ..core.config import settings
 from ..core.postgres import get_postgres_sessionmaker
-from ..core.sql import uuid_list_bindparam, uuid_values
+from ..core.sql import uuid_values
 from .clickhouse_variant_ids import _require_clickhouse_identifier, _small_table_name
 from .family_variant_write_lock import SMALL_VARIANTS, family_variant_lock_key
 from .genotypes import ALT_CLASSES, HOM_ALT, clickhouse_genotype_condition
@@ -263,13 +263,11 @@ async def _desired_states(
     over the links of every family of the assembly."""
     clauses = ["p.assembly_id = CAST(:assembly_id AS uuid)"]
     params: dict[str, Any] = {"assembly_id": assembly_id}
-    binds = []
     if family_uuids is not None:
         if not family_uuids:
             return {}
-        clauses.append("fp.family_id IN :family_uuids")
+        clauses.append("fp.family_id = ANY(CAST(:family_uuids AS uuid[]))")
         params["family_uuids"] = uuid_values(list(family_uuids))
-        binds.append(uuid_list_bindparam("family_uuids"))
     projects = await session.execute(
         text(
             f"""
@@ -278,7 +276,7 @@ async def _desired_states(
             JOIN projects p ON p.id = fp.project_id
             WHERE {' AND '.join(clauses)}
             """
-        ).bindparams(*binds),
+        ),
         params,
     )
     linked: dict[str, set[str]] = {}
@@ -292,9 +290,10 @@ async def _desired_states(
             SELECT fm.family_id::text AS family_uuid, s.sample_id
             FROM family_members fm
             JOIN samples s ON s.id = fm.sample_id
-            WHERE fm.active AND fm.family_id IN :family_uuids
+            WHERE fm.active AND fm.family_id = ANY(CAST(:family_uuids AS uuid[]))
             """
-        ).bindparams(uuid_list_bindparam("family_uuids")),
+        ),
+        # One array parameter: asyncpg takes at most 32,767 parameters a statement.
         {"family_uuids": uuid_values(sorted(linked))},
     )
     shown: dict[str, set[str]] = {}

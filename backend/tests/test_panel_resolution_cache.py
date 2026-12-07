@@ -41,7 +41,6 @@ from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services import variant_ranking_cache as vrc
 
 PANEL = "0e14a1b2-0000-4000-8000-0000000000e1"
-OTHER = "0e14a1b2-0000-4000-8000-0000000000e2"
 ASSEMBLY = "0e14a1b2-0000-4000-8000-0000000000a1"
 ASSEMBLY_B = "0e14a1b2-0000-4000-8000-0000000000a2"
 LOADED = datetime(2026, 10, 1, tzinfo=timezone.utc)

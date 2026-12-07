@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import json
 import logging
 import types
 from datetime import date
@@ -28,7 +27,7 @@ from backend.app.services.clickhouse_variant_queries import (
     _compound_het_pairs,
     _chromosome_options,
     _inheritance_result_items,
-    _small_detail_filter_clauses,
+    _small_annotation_filter_condition,
     _small_variant_where_clauses,
     _small_variant_out,
     _normalize_small_variant_inheritance,
@@ -374,6 +373,8 @@ def _small_entry_row(
         [[12, 18]],
         [None],
         40.0,
+        [[]],
+        [{}],
     )
 
 
@@ -706,6 +707,72 @@ async def test_get_family_small_variants_track_mode_stops_before_heavy_fetch(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "view",
+    [{"page_size": 0}, {"page_size": 1000, "track_mode": True}],
+    ids=["one page", "track without a result limit"],
+)
+async def test_a_small_variant_read_that_asks_for_every_row_is_bounded(
+    monkeypatch: pytest.MonkeyPatch, view: dict[str, object]
+) -> None:
+    # A list on one page and a track without a result limit read the candidates in Python:
+    # the read carries the count limit, and one that fills it is reported as an estimate.
+    from backend.app.services.clickhouse_variant_queries import _SMALL_COUNT_LIMIT
+
+    limits: list[int | None] = []
+
+    async def fake_fetch_small_variant_rows(_context, _filters, *, limit=None, **_kwargs):
+        limits.append(limit)
+        return [
+            SmallVariantRecord(
+                variant_key=index,
+                variant_id=f"1-{index}-A-G",
+                chr="1",
+                start=index,
+                end=index,
+                ref="A",
+                alt="G",
+                source=None,
+                rsid=None,
+                filters=[],
+                gene_symbols=[],
+                annotations=[],
+                calls=[],
+            )
+            for index in range(1, _SMALL_COUNT_LIMIT + 1)
+        ]
+
+    async def no_summary(_context):
+        return None
+
+    async def no_version(_context):
+        return None
+
+    async def no_outs(_context, _filters, _records):
+        return []
+
+    async def no_review_state(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(_cfv, "_fetch_small_variant_rows", fake_fetch_small_variant_rows)
+    monkeypatch.setattr(_cfv, "_fetch_small_variant_summary", no_summary)
+    monkeypatch.setattr(_cfv, "_family_small_variant_data_version", no_version)
+    monkeypatch.setattr(_cfv, "_small_variant_outs", no_outs)
+    monkeypatch.setattr(_cfv, "_hydrate_small_variant_outs", no_review_state)
+
+    page = await get_family_small_variants_page(
+        None,  # type: ignore[arg-type]
+        context=_family_context(),
+        page=1,
+        **view,  # type: ignore[arg-type]
+    )
+
+    assert limits == [_SMALL_COUNT_LIMIT]
+    assert page.total_is_estimated is True
+    assert page.candidates_capped is False
+
+
+@pytest.mark.asyncio
 async def test_get_family_small_variants_page_filters_vep_annotations_in_clickhouse(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -877,16 +944,18 @@ def test_clinvar_status_filter_is_exact_not_substring() -> None:
 
 
 def test_clickhouse_annotation_filters_are_scoped_to_one_annotation() -> None:
-    clauses, params = _small_detail_filter_clauses(
+    params: dict[str, object] = {}
+    query = _small_annotation_filter_condition(
         SmallVariantQueryFilters(
             page=1,
             page_size=100,
             impact=["HIGH"],
             clinvar=["Pathogenic"],
             max_gnomad_af=0.01,
-        )
+        ),
+        params=params,
     )
-    query = "\n".join(clauses)
+    assert query is not None
 
     assert "JSONExtract" not in query
     assert "a.impact IN %(detail_impact_terms)s" in query
@@ -922,11 +991,12 @@ def test_mane_only_keeps_a_mane_select_or_a_mane_plus_clinical_transcript(
 
 
 def test_mane_only_sql_reads_both_mane_flags_of_one_transcript() -> None:
-    clauses, params = _small_detail_filter_clauses(
-        SmallVariantQueryFilters(page=1, page_size=100, mane_only=True)
+    params: dict[str, object] = {}
+    condition = _small_annotation_filter_condition(
+        SmallVariantQueryFilters(page=1, page_size=100, mane_only=True), params=params
     )
 
-    assert clauses == ["((a.mane_select OR a.mane_plus_clinical))"]
+    assert condition == "((a.mane_select OR a.mane_plus_clinical))"
     assert params == {}
 
 
@@ -2505,14 +2575,12 @@ def test_a_cached_ranking_narrowed_to_some_variants_numbers_them_from_one() -> N
     ]
     records = [types.SimpleNamespace(variant_id="1-200-A-G"), types.SimpleNamespace(variant_id="1-100-A-G")]
 
-    # As the cache stores it (a JSON text) or as read back (a list), the same priorities.
-    for cached in (ranking, json.dumps(ranking)):
-        priorities = _cfv._priorities_from_ranking(cached, records, {})
-        assert priorities is not None
-        assert {variant_id: (p.rank, p.combined_score) for variant_id, p in priorities.items()} == {
-            "1-100-A-G": (1, 0.9),
-            "1-200-A-G": (2, 0.7),
-        }
+    priorities = _cfv._priorities_from_ranking(ranking, records, {})
+    assert priorities is not None
+    assert {variant_id: (p.rank, p.combined_score) for variant_id, p in priorities.items()} == {
+        "1-100-A-G": (1, 0.9),
+        "1-200-A-G": (2, 0.7),
+    }
 
 
 @pytest.mark.parametrize(
@@ -2618,9 +2686,8 @@ async def test_a_cached_ranking_serves_its_order_over_records_fetched_fresh(monk
         _small_variant("1-100-A-G", "GENE1", calls=calls, start=100),
     ]
 
-    # As the cache stores it, a JSON text.
     page, fetched = await _serve_from_cache(
-        monkeypatch, {"ranking": json.dumps(_RANKING_OF_THREE), "total": 3}, stored
+        monkeypatch, {"ranking": _RANKING_OF_THREE, "total": 3}, stored
     )
 
     # The page's records are fetched fresh, by id, in the cached order.
@@ -2698,7 +2765,7 @@ async def test_a_cached_ranking_is_served_in_the_variant_score_order(monkeypatch
     ]
 
     page, fetched = await _serve_from_cache(
-        monkeypatch, {"ranking": json.dumps(ranking), "total": 4}, stored, "variant_score"
+        monkeypatch, {"ranking": ranking, "total": 4}, stored, "variant_score"
     )
 
     assert fetched == [["1-300-A-G", "1-100-A-G", "1-400-A-G", "1-200-A-G"]]

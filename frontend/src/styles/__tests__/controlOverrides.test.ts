@@ -23,16 +23,6 @@ const THEME = themeTextWithoutComments();
 const SHARED_RULE = "input:not([type='checkbox']):not([type='radio'])";
 const SHARED_RULE_AT = THEME.indexOf(SHARED_RULE);
 
-/**
- * Rules that lose to the shared control rule and predate this check. Each is a latent
- * version of the same defect — the size it sets is not applied — but confirming what
- * each *should* look like needs the page in front of you, so they are recorded rather
- * than changed blind. Removing an entry here means fixing the rule.
- */
-const KNOWN_UNAPPLIED = new Set([
-  '.family-mtdna-filter-toggle input',
-]);
-
 interface ControlRule {
   selector: string;
   at: number;
@@ -98,7 +88,6 @@ describe('form-control size overrides', () => {
     const shared = specificity(SHARED_RULE);
     const losers = controlOverrides()
       .filter(({ selector }) => !selector.includes(SHARED_RULE))
-      .filter(({ selector }) => !KNOWN_UNAPPLIED.has(selector))
       .filter(({ selector, at }) =>
         selector
           .split(',')

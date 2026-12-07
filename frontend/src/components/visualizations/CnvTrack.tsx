@@ -58,7 +58,6 @@ const CnvTrack: React.FC<Props> = ({
     },
     enabled: regionEnd > regionStart,
     staleTime: Infinity,
-    gcTime: Infinity,
   });
   const data = useSameSpanFallbackData(
     rawData,

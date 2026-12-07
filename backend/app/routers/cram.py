@@ -236,24 +236,12 @@ def _serve_alignment(
     not_found_detail: str,
     recorded: _RecordedAlignment | None = None,
 ) -> Response:
-    """Stream the file; IGV reads it with HTTP range requests."""
+    """Stream the file; IGV reads it with HTTP range requests. To a HEAD the response sends
+    the same headers (the file's size, ``accept-ranges``) and no body."""
     path = _local_alignment_path(family_id, sample_id, ext, suffix, recorded)
     if path is None:
         raise HTTPException(status_code=404, detail=not_found_detail)
     return FileResponse(path)
-
-
-def _head_alignment(
-    family_id: str,
-    sample_id: str,
-    ext: str,
-    suffix: str,
-    not_found_detail: str,
-    recorded: _RecordedAlignment | None = None,
-) -> Response:
-    if _local_alignment_path(family_id, sample_id, ext, suffix, recorded) is None:
-        raise HTTPException(status_code=404, detail=not_found_detail)
-    return Response(status_code=200)
 
 
 def _resolve_alignment_manifest_entry(
@@ -409,7 +397,7 @@ async def head_cram(
 ):
     recorded = await _accessible_recorded_alignment(session, family_id, sample_id, user, analysis)
     return await asyncio.to_thread(
-        _head_alignment, family_id, sample_id, "cram", "", "CRAM file not found", recorded
+        _serve_alignment, family_id, sample_id, "cram", "", "CRAM file not found", recorded
     )
 
 
@@ -437,7 +425,7 @@ async def head_crai(
 ):
     recorded = await _accessible_recorded_alignment(session, family_id, sample_id, user, analysis)
     return await asyncio.to_thread(
-        _head_alignment, family_id, sample_id, "cram", ".crai", "CRAI file not found", recorded
+        _serve_alignment, family_id, sample_id, "cram", ".crai", "CRAI file not found", recorded
     )
 
 
@@ -465,7 +453,7 @@ async def head_bam(
 ):
     recorded = await _accessible_recorded_alignment(session, family_id, sample_id, user, analysis)
     return await asyncio.to_thread(
-        _head_alignment, family_id, sample_id, "bam", "", "BAM file not found", recorded
+        _serve_alignment, family_id, sample_id, "bam", "", "BAM file not found", recorded
     )
 
 
@@ -493,7 +481,7 @@ async def head_bai(
 ):
     recorded = await _accessible_recorded_alignment(session, family_id, sample_id, user, analysis)
     return await asyncio.to_thread(
-        _head_alignment, family_id, sample_id, "bam", ".bai", "BAI file not found", recorded
+        _serve_alignment, family_id, sample_id, "bam", ".bai", "BAI file not found", recorded
     )
 
 

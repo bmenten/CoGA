@@ -8,16 +8,15 @@ import { apiPath } from '../../lib/apiPath';
 import type {
   AccountRequestMailOut,
   AccountRequestMailTestOut,
-  ProjectDashboardOut,
   UserRead,
   UserUpdate,
 } from '../../lib/apiSchema.generated';
 import { USER_ROLES, getStoredUsername } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatShortDate, formatTimestamp } from '../../lib/format';
+import { projectCatalogQuery } from '../../lib/reference';
 import { userAccountsQuery } from '../../lib/users';
 import { memberAccessLevel } from '../../lib/familyAccess';
-import type { ProjectOption } from './dataManagementTypes';
 import AccountChangeDialog from './AccountChangeDialog';
 import UserProjectAccessDialog, { type ProjectAccessChange } from './UserProjectAccessDialog';
 
@@ -259,18 +258,7 @@ const UserListPage: React.FC = () => {
     data: projects = [],
     isLoading: projectsLoading,
     error: projectsError,
-  } = useQuery<ProjectOption[]>({
-    queryKey: ['admin', 'projects'],
-    queryFn: async () => {
-      const response = await api.get('/projects');
-      // A project's id is `_id`.
-      return (response.data as ProjectDashboardOut[]).map((p) => ({
-        id: p._id,
-        name: p.name,
-      }));
-    },
-    retry: false,
-  });
+  } = useQuery({ ...projectCatalogQuery, retry: false });
 
   // The administrator signed in here: nobody changes their own role, or deactivates, archives
   // or deletes their own account (the backend refuses each).
@@ -333,8 +321,7 @@ const UserListPage: React.FC = () => {
       // The Projects page lists each project's members from caches of its own.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: userAccountsQuery.queryKey }),
-        queryClient.invalidateQueries({ queryKey: ['projects'] }),
-        queryClient.invalidateQueries({ queryKey: ['admin', 'projects'] }),
+        queryClient.invalidateQueries({ queryKey: projectCatalogQuery.queryKey }),
       ]);
     },
     onError: (error) => {

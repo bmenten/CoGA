@@ -552,6 +552,23 @@ describe('FamilyDetailPage', () => {
     expect(within(analyses).queryByRole('link', { name: /sample qc|report/i })).toBeNull();
   });
 
+  it("reads the family's review tags once for all its curation lines", async () => {
+    mockApiState.smallVariantTotal = 2;
+    mockApiState.structuralVariantTotal = 2;
+    mockApiState.repeatLociCount = 3;
+    localStorage.setItem('role', 'viewer');
+    vi.mocked(api.get).mockClear();
+    renderPage();
+
+    // Each line shows its tags by the label of that one list.
+    for (const name of ['Small variant curation', 'Structural variant curation', 'Repeat expansions curation']) {
+      const line = await screen.findByRole('group', { name });
+      await waitFor(() => expect(within(line).getByText('Review')).toBeInTheDocument());
+    }
+    const asked = vi.mocked(api.get).mock.calls.filter(([url]) => url === '/families/F1/small-variant-tags');
+    expect(asked).toHaveLength(1);
+  });
+
   it('counts the repeat reviews on a curation line of their own', async () => {
     mockApiState.repeatLociCount = 3;
     localStorage.setItem('role', 'viewer');

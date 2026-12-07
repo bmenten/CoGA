@@ -23,9 +23,8 @@ import {
   segregationStateLabel,
   sexUnknownWarning,
 } from '../../lib/embryoSegregation';
-import { joinWithAnd } from '../../lib/format';
+import { formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { describePhaseCorrection } from '../../lib/haplotypePhaseCorrections';
-import { formatReportTime } from './signedReportRecord';
 
 /** A homolog as the haplotype track's legend names it: P1/P2 the father's, M1/M2 the mother's. */
 export const homologLabel = (haplotype: { origin: 'paternal' | 'maternal'; homolog: string }): string => {
@@ -171,7 +170,7 @@ export const describeEmbryoCall = (embryo: PgtEmbryoOut): string =>
 export const describePgtInputs = (analysis: PgtAnalysisOut): string => {
   const files = new Map<string, string[]>();
   analysis.inputs.haplotype_sources.forEach((source) => {
-    const name = `${source.filename}${source.loaded_at ? `, loaded ${formatReportTime(source.loaded_at)}` : ''}`;
+    const name = `${source.filename}${source.loaded_at ? `, loaded ${formatUtcMinute(source.loaded_at)}` : ''}`;
     files.set(name, [...(files.get(name) ?? []), source.sample]);
   });
   const read = files.size

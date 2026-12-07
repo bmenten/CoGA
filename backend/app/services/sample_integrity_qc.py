@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import Literal, TypeVar
 
 from .nipt_analysis import MIN_FETAL_SEX_SITES
+from .pgt_embryo_calls import normalize_sex
 from .same_individual import links_per_person, person_of, same_individual_groups
 
 Genotype = tuple[int, int]
@@ -465,15 +466,6 @@ def mendelian_stats(
 
 
 # --- Orchestration -----------------------------------------------------------
-
-def _norm_sex(value: str | None) -> str:
-    text = (value or "").strip().lower()
-    if text in ("male", "m", "1"):
-        return "male"
-    if text in ("female", "f", "2"):
-        return "female"
-    return "unknown"
-
 
 def _evaluate_sex(
     sample_id: str,
@@ -1100,7 +1092,7 @@ def evaluate_sample_integrity(
         [
             _evaluate_sex(
                 s,
-                _norm_sex(spec.recorded_sex.get(s)),
+                normalize_sex(spec.recorded_sex.get(s)),
                 x_genotypes.get(s),
                 read_sex=read_calls.get(s),
                 # A fetus, as an embryo, has no sex recorded: the analysis tells it.

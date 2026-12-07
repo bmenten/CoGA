@@ -36,7 +36,6 @@ from backend.tests.e2e._harness import capture
 pytestmark = pytest.mark.integration
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
-FAMILY = "FAM_TRIO"
 _LEFT_PROJECT = "project-the-family-left"
 
 _IMPUTED = "1-1500-C-T"

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSameSpanFallbackData } from '../../lib/useSameSpanFallbackData';
 import VizErrorOverlay from './VizErrorOverlay';
 import { NO_REGION_IN_VIEW, describeTrackRegion, hasRegionInView } from './trackRegion';
-import { select } from "d3-selection";
+import { select } from "d3";
 import api from "../../lib/api";
 import type { GeneOut, GenePanelOut } from "../../lib/apiSchema.generated";
 import { cssVar } from "../../lib/colors";
@@ -95,7 +95,6 @@ const GeneTrack: React.FC<Props> = ({
     },
     enabled: regionEnd > regionStart,
     staleTime: Infinity,
-    gcTime: Infinity,
   });
   const genes = useSameSpanFallbackData(
     rawGenes,

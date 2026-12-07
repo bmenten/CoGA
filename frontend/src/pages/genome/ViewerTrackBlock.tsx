@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import RoiMarkerOverlay from '../../components/visualizations/RoiMarkerOverlay';
 import { useViewerInteractionSurface } from './ViewerInteractionSurface';
-import { buildTrackFilterSummary } from './viewerShared';
+import { buildTrackFilterSummary, clampRegionWindow } from './viewerShared';
 
 /** The family ROI's horizontal extent on a track, in px. */
 export interface ViewerRoiRange {
@@ -47,27 +47,6 @@ interface ViewerTrackBlockProps {
 // than a click.
 const ZOOM_DRAG_THRESHOLD = 5;
 const PAN_DRAG_THRESHOLD = 2;
-
-const clampViewport = (start: number, end: number, chromSize: number) => {
-  const safeSpan = Math.max(Math.round(end - start), 1);
-  if (safeSpan >= chromSize) {
-    return { start: 0, end: chromSize };
-  }
-
-  let nextStart = Math.round(start);
-  let nextEnd = nextStart + safeSpan;
-
-  if (nextStart < 0) {
-    nextStart = 0;
-    nextEnd = safeSpan;
-  }
-  if (nextEnd > chromSize) {
-    nextEnd = chromSize;
-    nextStart = chromSize - safeSpan;
-  }
-
-  return { start: nextStart, end: Math.max(nextEnd, nextStart + 1) };
-};
 
 interface DragSession {
   mode: ViewerInteractionMode;
@@ -199,7 +178,7 @@ const ViewerTrackBlock: React.FC<ViewerTrackBlockProps> = ({
       const { x: endX } = frameMetrics(upEvent.clientX);
       const span = Math.max(active.regionEnd - active.regionStart, 1);
       const commit = (start: number, end: number) => {
-        const next = clampViewport(start, end, active.chromSize);
+        const next = clampRegionWindow(start, end, active.chromSize);
         active.onChange(next.start, next.end);
       };
 

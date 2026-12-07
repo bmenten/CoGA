@@ -11,11 +11,12 @@ import { embryoClassificationsFromAnalysis, mixedHomologsWarning } from './embry
  * gives, by sample id. Their haplotype blocks show one homolog of that parent where the embryo
  * may carry both (a trisomy), so the haplotype tracks read no risk state from them either: the
  * tracks and the family page give the same call. Empty while the analysis loads, when it fails,
- * and for a family without an ROI.
+ * and for a family without an ROI. Keyed under the family's PGT analysis, so an edit of the
+ * members, the pedigree or the ROI that marks that analysis stale has it read again.
  */
 export const useMixedHomologEmbryos = (familyId: string, enabled: boolean): Map<string, string> => {
   const { data } = useQuery<PgtAnalysisOut>({
-    queryKey: ['pgt-analysis-mixed-homologs', familyId],
+    queryKey: ['pgt-analysis', familyId, 'mixed-homologs'],
     enabled: enabled && !!familyId,
     staleTime: 60_000,
     queryFn: async () => (await api.get(apiPath`/families/${familyId}/pgt-analysis`)).data as PgtAnalysisOut,

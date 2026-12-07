@@ -268,7 +268,8 @@ export default function AcmgClassificationModal({
     error: hpoError,
     refetch: refetchHpo,
   } = useQuery<HpoAnnotationLite[]>({
-    queryKey: ['acmg-family-hpo', familyId],
+    // The family page's and the report's query, so an HPO edit reaches PP4 as it reaches them.
+    queryKey: ['family', familyId, 'hpo'],
     enabled: Boolean(familyId),
     queryFn: async () => {
       const response = await api.get(apiPath`/families/${familyId}/hpo`);

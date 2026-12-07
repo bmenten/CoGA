@@ -467,7 +467,7 @@ async def test_the_familys_observed_terms_are_its_present_terms_and_their_ancest
     (present_sql, present_params), (closure_sql, closure_params) = session.asked
     assert "status = 'present'" in present_sql
     assert present_params == {"family_uuid": "family-uuid"}
-    assert closure_params == {"present": ["HP:0001250"]}
+    assert closure_params == {"ids": ["HP:0001250"]}
     # Without a present term nothing is observed, and the closure is not read.
     nothing = _AnsweringSession([])
     assert await monarch.family_observed_phenotype_closure(nothing, family_uuid="family-uuid") == set()

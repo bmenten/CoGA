@@ -16,8 +16,7 @@ vi.mock('../api', () => ({ default: apiMock }));
 
 import { useMixedHomologEmbryos } from '../useMixedHomologEmbryos';
 
-const renderMixed = (familyId: string, enabled = true) => {
-  const client = createTestQueryClient();
+const renderMixed = (familyId: string, enabled = true, client = createTestQueryClient()) => {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -63,6 +62,27 @@ describe('useMixedHomologEmbryos', () => {
     expect(result.current.has('EMB1')).toBe(false);
     // The family ID is one encoded path segment.
     expect(apiMock.get).toHaveBeenCalledWith('/families/F%2F1/pgt-analysis');
+  });
+
+  it("reads the analysis again when the family's PGT analysis is marked stale by an edit", async () => {
+    apiMock.get.mockResolvedValueOnce({
+      data: pgtAnalysis([pgtEmbryo({ sample: 'EMB2', call: 'uninformative', qc: TRI_QC, mixed_homologs: ['maternal'] })]),
+    });
+    // As the app's client: an answer stays fresh, so only the invalidation asks again.
+    const client = createTestQueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    const { result } = renderMixed('F1', true, client);
+    await waitFor(() => expect(result.current.size).toBe(1));
+
+    // The members, the pedigree or the ROI changed: the family page invalidates this key.
+    apiMock.get.mockResolvedValueOnce({
+      data: pgtAnalysis([pgtEmbryo({ sample: 'EMB2', call: 'affected_or_at_risk' })]),
+    });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['pgt-analysis', 'F1'] });
+    });
+
+    await waitFor(() => expect(result.current.size).toBe(0));
+    expect(apiMock.get).toHaveBeenCalledTimes(2);
   });
 
   it('asks for nothing while disabled or without a family, and names no embryo', async () => {

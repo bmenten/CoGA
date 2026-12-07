@@ -228,7 +228,8 @@ const CoverageSegmentsChart: React.FC<Props> = ({
   const stableChroms = useMemo(() => splitKey(chromKey), [chromKey]);
 
   // React Query caches/dedupes by URL across re-renders and navigation, so a mount or a
-  // resize fetches nothing again. The data is static per family, so it is held indefinitely.
+  // resize fetches nothing again. The data is static per family, so a cached answer is never
+  // fetched again while it is kept.
   const {
     data: trackData = null,
     isLoading,
@@ -238,7 +239,6 @@ const CoverageSegmentsChart: React.FC<Props> = ({
     queryKey: ['genome-coverage', coverageUrlKey, segmentUrlKey, chromKey],
     enabled: stableCoverageUrls.length > 0,
     staleTime: Infinity,
-    gcTime: Infinity,
     queryFn: async ({ signal }) => {
       const allowedChroms = new Set(stableChroms.map(normalizeChrom));
       // A 404 is the BED endpoints' "no data" answer; any other failure fails the chart

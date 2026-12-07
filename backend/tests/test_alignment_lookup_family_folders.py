@@ -348,6 +348,23 @@ async def _fetch(client: httpx.AsyncClient, family_id: str, file_name: str) -> t
 
 
 @pytest.mark.asyncio
+async def test_a_head_answers_the_gets_headers_without_a_body(data: Path, members: dict[str, list[str]]) -> None:
+    # A client sizes the file from the HEAD before it starts ranging.
+    members["F1"] = ["S1"]
+    _place(data, LAYOUTS[1], "F1", "S1")
+    _place(data, LAYOUTS[1], "F1", "S1", ext="bam")
+
+    async with asgi_client() as client:
+        for file_name in ("S1.cram", "S1.cram.crai", "S1.bam", "S1.bam.bai"):
+            url = f"/api{url_path('cram', 'F1', file_name)}"
+            got = await client.get(url)
+            head = await client.head(url)
+            assert (got.status_code, head.status_code, head.content) == (200, 200, b""), file_name
+            assert head.headers["content-length"] == str(len(got.content)) != "0", file_name
+            assert head.headers["accept-ranges"] == got.headers["accept-ranges"] == "bytes", file_name
+
+
+@pytest.mark.asyncio
 async def test_the_manifest_lists_only_the_familys_own_reads(data: Path, members: dict[str, list[str]]) -> None:
     # A requested sample ID that climbs into F2 is no member of F1: it is not looked up.
     members["F1"] = ["S1"]

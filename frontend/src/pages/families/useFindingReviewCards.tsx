@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { useQuery, type QueryKey } from '@tanstack/react-query';
+import { type QueryKey } from '@tanstack/react-query';
 import InfoTip from '../../components/InfoTip';
 import { useUnfoldedExcludedCards } from './ExcludedCardBar';
 import type { FindingFold } from './FindingCard';
 import FindingReviewDialog from './FindingReviewDialog';
 import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
-import { fetchFamilyReviewTags } from './smallVariantReview';
+import { useFamilyReviewTags } from './smallVariantReview';
 import { cardReviewTagKeys, sortReviewTagKeys } from './smallVariantResultUtils';
-import { COLLABORATION_QUICK_TAGS, getTagDefinitionMap, type SmallVariantTagDefinition } from './smallVariantSearch';
+import { COLLABORATION_QUICK_TAGS, getTagDefinitionMap } from './smallVariantSearch';
 import {
   FINDING_DRIFT_LABEL,
   differsFromStatus,
@@ -49,11 +49,7 @@ export function useFindingReviewCards<T>({
   write: (table: T, key: string, review: FindingReview | null) => T;
   readOnly: boolean;
 }) {
-  const { data: tags = [] } = useQuery<SmallVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'small-variant-tags', projectId || null],
-    enabled: Boolean(familyId),
-    queryFn: () => fetchFamilyReviewTags(familyId, projectId || undefined),
-  });
+  const { data: tags = [] } = useFamilyReviewTags(familyId, projectId || undefined, Boolean(familyId));
   const tagMap = useMemo(() => getTagDefinitionMap(tags), [tags]);
   const excludedCards = useUnfoldedExcludedCards();
   const { save, pending, error, setError } = useFindingReviewSave<T>({ kind, familyId, projectId, queryKey, write });

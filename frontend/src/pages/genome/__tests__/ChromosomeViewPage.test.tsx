@@ -288,6 +288,24 @@ describe('ChromosomeViewPage', () => {
     expect(screen.getByTestId('location-search')).toHaveTextContent('sample=FATHER');
   });
 
+  // The SV list's link carries its page and ranking; a track that sent them on would skip the
+  // first rows of its window and show none.
+  it('keeps the list page and ranking out of the track filters', async () => {
+    serve({ members: [PROBAND], samples: { PROBAND: EVERY_TRACK } });
+
+    renderPage(
+      '/families/F1/chromosome/1?start=100&end=200&page=2&page_size=100&origin=structural-variants' +
+        '&prioritize=false&rank_by=variant_score&type=DEL&panel_id=panel-1&project_id=p1',
+    );
+
+    await waitFor(() => expect(screen.getByTestId('chromosome-workspace')).toHaveTextContent('100:200'));
+    expect({ ...lastWorkspaceProps().variantFilters }).toEqual({ type: 'DEL', panel_id: 'panel-1' });
+    await waitFor(() => expect(availabilityRequests().length).toBeGreaterThan(0));
+    const availability = new URLSearchParams(availabilityRequests().at(-1)?.split('?')[1]);
+    expect(availability.get('page')).toBeNull();
+    expect(availability.get('type')).toBe('DEL');
+  });
+
   it('normalizes mitochondrial chromosome routes for track and IGV links', async () => {
     serve({
       members: [{ ...PROBAND, sex: 'female' }],

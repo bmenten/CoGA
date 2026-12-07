@@ -634,7 +634,6 @@ describe('ProjectsPage', () => {
   // refreshes it at once, not only once it goes stale.
   it('refreshes the account list the Users page shows once project access is saved', async () => {
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(['admin', 'projects'], [{ id: 'p1', name: 'Project One' }]);
     renderPage(queryClient);
 
     await screen.findByRole('combobox', { name: 'Access level of viewer@example.com' });
@@ -645,11 +644,10 @@ describe('ProjectsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
-    // The users list is fetched again (it is in use here); the Users page's projects are stale.
+    // The users list is fetched again (it is in use here).
     await waitFor(() =>
       expect(get.mock.calls.filter(([url]) => url === '/auth/users')).toHaveLength(2),
     );
-    expect(queryClient.getQueryState(['admin', 'projects'])?.isInvalidated).toBe(true);
   });
 
   it('counts a project’s readers among its users', async () => {

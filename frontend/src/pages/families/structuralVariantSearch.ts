@@ -210,6 +210,8 @@ const PRESET_RARITY: Pick<StructuralFilterState, 'max_population_af' | 'max_othe
 };
 
 export const CARD_VIEW_THRESHOLD = 20;
+// The rows of one page of the SV list: what the request asks for and what the page count divides by.
+export const STRUCTURAL_VARIANT_PAGE_SIZE = 100;
 export const STRUCTURAL_HOM_GT_GROUP = ['1/1', '1|1'];
 export const STRUCTURAL_HET_GT_GROUP = ['0/1', '1/0', '0|1', '1|0'];
 export const STRUCTURAL_REF_GT_GROUP = ['0/0', '0|0', './.', 'absent'];
@@ -323,9 +325,6 @@ const buildPresetSampleFilters = (
   Object.fromEntries(
     members.map((member) => {
       let gt = [...STRUCTURAL_ALL_GT_GROUPS];
-      let qual = '';
-      let read_support = '';
-      let filter = '';
 
       if (preset === 'dominant') {
         gt = member.affected
@@ -346,13 +345,11 @@ const buildPresetSampleFilters = (
           : [...STRUCTURAL_ALL_GT_GROUPS];
       }
 
-      // SV calls don't carry a usable QUAL, so presets don't set a QUAL cut.
-      qual = '';
       // Require solid read support for the call in affected individuals (proband ≥ 4) —
       // except the Mendeliome standard view, which is the carrier + panel + rarity set only.
-      read_support = member.affected && preset !== 'mendeliome' ? '4' : '';
-      filter = '';
-      return [member.sample_id, { gt, qual, read_support, filter }];
+      const read_support = member.affected && preset !== 'mendeliome' ? '4' : '';
+      // SV calls don't carry a usable QUAL, so presets don't set a QUAL cut.
+      return [member.sample_id, { gt, qual: '', read_support, filter: '' }];
     }),
   );
 
@@ -451,7 +448,7 @@ export const buildStructuralVariantQueryParams = (
 ) => {
   const params = new URLSearchParams();
   params.set('page', String(nextPage));
-  if (includePageSize) params.set('page_size', '100');
+  if (includePageSize) params.set('page_size', String(STRUCTURAL_VARIANT_PAGE_SIZE));
 
   setLocationParams(params, currentFilters);
 
@@ -489,7 +486,8 @@ export const buildStructuralVariantQueryParams = (
     params.append('exclude_review_tag', value);
   });
   if (currentFilters.has_notes === 'true') params.set('has_notes', 'true');
-  if (currentFilters.prioritize === 'true') params.set('prioritize', 'true');
+  // Always written: prioritization is on by default, so a link must say when it is off.
+  params.set('prioritize', currentFilters.prioritize === 'true' ? 'true' : 'false');
   // The ranking's order, sent only for a prioritised search: the combined score unless set.
   if (currentFilters.prioritize === 'true' && currentFilters.rank_by === RANK_BY_VARIANT_SCORE) {
     params.set('rank_by', RANK_BY_VARIANT_SCORE);
@@ -664,6 +662,7 @@ export const useStructuralVariantSearchState = ({
       initialFilters.exclude_review_tags = joinFilterValues(excludeReviewTags);
     }
     if (params.get('has_notes') === 'true') initialFilters.has_notes = 'true';
+    if (params.get('prioritize') === 'false') initialFilters.prioritize = '';
     initialFilters.rank_by = readRankBy(params.get('rank_by'));
     if (initialFilters.locus) {
       initialFilters.chr = '';

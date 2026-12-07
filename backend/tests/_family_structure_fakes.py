@@ -93,7 +93,7 @@ def fake_structure_reads(
         "get_accessible_family_mapping": mapping,
         "_fetch_current_structure_version": version,
         "_fetch_family_member_rows": current_members,
-        "_fetch_current_relationship_rows": no_relationships,
+        "fetch_family_relationship_rows": no_relationships,
         "_family_genomic_data_counts": counts,
         "_family_assembly_groups": assemblies,
         "_pedigree_text_from_target": lambda **_kwargs: "",

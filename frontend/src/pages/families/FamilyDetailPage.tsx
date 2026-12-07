@@ -21,9 +21,9 @@ import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import { isAdmin } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
-import { getTagDefinitionMap, type SmallVariantTagDefinition } from './smallVariantSearch';
+import { getTagDefinitionMap } from './smallVariantSearch';
 import { getReviewTagStyle } from './smallVariantResultUtils';
-import { fetchFamilyReviewTags } from './smallVariantReview';
+import { useFamilyReviewTags } from './smallVariantReview';
 import { isMonogenicNipt as holdsMonogenicNipt } from './niptClassification';
 import { formatRegion, getReviewSummaryTags } from './familyDetailHelpers';
 import { PipelineRunsPanels } from './PipelineSettingsPanel';
@@ -131,11 +131,6 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
       return res.data as ApiSmallVariantReviewSummary;
     },
   });
-  const { data: smallVariantTags = [] } = useQuery<SmallVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'small-variant-tags', 'summary', projectId || null],
-    enabled: Boolean(familyId && hasSmallVariants),
-    queryFn: () => fetchFamilyReviewTags(familyId, projectId),
-  });
   const { data: structuralReviewSummary, isError: structuralReviewSummaryFailed } =
     useQuery<ApiSmallVariantReviewSummary>({
     queryKey: ['family', familyId, 'structural-variant-review-summary', structuralAnalysis],
@@ -146,11 +141,6 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
       );
       return res.data as ApiSmallVariantReviewSummary;
     },
-  });
-  const { data: structuralVariantTags = [] } = useQuery<SmallVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'structural-variant-tags', 'summary', projectId || null],
-    enabled: Boolean(familyId && hasVariants),
-    queryFn: () => fetchFamilyReviewTags(familyId, projectId),
   });
   // The repeat and Paraphase reviews in the family's assembly, counted for their curation lines.
   const hasFindingReviews = hasRepeatExpansions || hasParaphase;
@@ -164,11 +154,12 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
       return res.data as FindingReviewSummaryOut;
     },
   });
-  const { data: findingReviewTags = [] } = useQuery<SmallVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'small-variant-tags', 'summary', projectId || null],
-    enabled: Boolean(familyId && hasFindingReviews),
-    queryFn: () => fetchFamilyReviewTags(familyId, projectId),
-  });
+  // One tag list serves every curation line: the review kinds share one tag store.
+  const { data: reviewTags = [] } = useFamilyReviewTags(
+    familyId,
+    projectId,
+    Boolean(familyId && (hasSmallVariants || hasVariants || hasFindingReviews)),
+  );
   const { data: hpoAnnotations = [], isError: hpoFailed } = useQuery<ApiHpoAnnotation[]>({
     queryKey: ['family', familyId, 'hpo'],
     enabled: Boolean(familyId),
@@ -178,18 +169,13 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     },
   });
 
-  const smallVariantReviewTagMap = useMemo(() => getTagDefinitionMap(smallVariantTags), [smallVariantTags]);
-  const structuralVariantReviewTagMap = useMemo(
-    () => getTagDefinitionMap(structuralVariantTags),
-    [structuralVariantTags],
-  );
+  const reviewTagMap = useMemo(() => getTagDefinitionMap(reviewTags), [reviewTags]);
   const reviewSummaryTags = useMemo(() => {
-    return getReviewSummaryTags(reviewSummary?.tag_counts, smallVariantTags);
-  }, [reviewSummary?.tag_counts, smallVariantTags]);
+    return getReviewSummaryTags(reviewSummary?.tag_counts, reviewTags);
+  }, [reviewSummary?.tag_counts, reviewTags]);
   const structuralReviewSummaryTags = useMemo(() => {
-    return getReviewSummaryTags(structuralReviewSummary?.tag_counts, structuralVariantTags);
-  }, [structuralReviewSummary?.tag_counts, structuralVariantTags]);
-  const findingReviewTagMap = useMemo(() => getTagDefinitionMap(findingReviewTags), [findingReviewTags]);
+    return getReviewSummaryTags(structuralReviewSummary?.tag_counts, reviewTags);
+  }, [structuralReviewSummary?.tag_counts, reviewTags]);
   const findingCurationLines = [
     ...(hasRepeatExpansions ? [{ key: 'repeat' as const, label: 'Repeat expansions', noun: 'repeat loci' }] : []),
     ...(hasParaphase ? [{ key: 'paraphase' as const, label: 'Paraphase', noun: 'Paraphase regions' }] : []),
@@ -368,7 +354,7 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
                     <span
                       key={tag.key}
                       className="table-chip table-chip--tag family-review-summary-chip"
-                      style={getReviewTagStyle(tag.key, smallVariantReviewTagMap)}
+                      style={getReviewTagStyle(tag.key, reviewTagMap)}
                       title={`${tag.count} small variants tagged ${tag.label}`}
                     >
                       {tag.label} <strong>{tag.count}</strong>
@@ -392,7 +378,7 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
                     <span
                       key={tag.key}
                       className="table-chip table-chip--tag family-review-summary-chip"
-                      style={getReviewTagStyle(tag.key, structuralVariantReviewTagMap)}
+                      style={getReviewTagStyle(tag.key, reviewTagMap)}
                       title={`${tag.count} structural variants tagged ${tag.label}`}
                     >
                       {tag.label} <strong>{tag.count}</strong>
@@ -420,11 +406,11 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
                     <span className="family-curation-count">
                       Notes <strong>{shown(counts?.note_count)}</strong>
                     </span>
-                    {getReviewSummaryTags(counts?.tag_counts, findingReviewTags).map((tag) => (
+                    {getReviewSummaryTags(counts?.tag_counts, reviewTags).map((tag) => (
                       <span
                         key={tag.key}
                         className="table-chip table-chip--tag family-review-summary-chip"
-                        style={getReviewTagStyle(tag.key, findingReviewTagMap)}
+                        style={getReviewTagStyle(tag.key, reviewTagMap)}
                         title={`${tag.count} ${line.noun} tagged ${tag.label}`}
                       >
                         {tag.label} <strong>{tag.count}</strong>

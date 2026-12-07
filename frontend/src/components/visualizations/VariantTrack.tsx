@@ -9,6 +9,7 @@ import { formatChromosomeLabel } from '../../lib/chromosomes';
 import { formatGt, hasAltAllele } from '../../lib/genotypes';
 import { cssVar } from '../../lib/colors';
 import { getTrackVariantLimit } from '../../lib/trackSampling';
+import { quantiseTrackLimitWidth } from './trackLimitWidth';
 import VizLoadingOverlay from './VizLoadingOverlay';
 import { NO_REGION_IN_VIEW, describeTrackRegion, hasRegionInView } from './trackRegion';
 import VizTooltip from './VizTooltip';
@@ -70,7 +71,7 @@ const VariantTrack: React.FC<Props> = ({
     }),
     [],
   );
-  const pageSize = React.useMemo(() => getTrackVariantLimit(width), [width]);
+  const pageSize = React.useMemo(() => getTrackVariantLimit(quantiseTrackLimitWidth(width)), [width]);
   const regionInView = hasRegionInView(regionStart, regionEnd);
   const { data: rawData, isLoading, isError, refetch } = useQuery<TrackPage>({
     queryKey: [

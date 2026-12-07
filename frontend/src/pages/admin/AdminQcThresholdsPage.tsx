@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import PageState from '../../components/PageState';
 import InfoTip from '../../components/InfoTip';
 import { getErrorMessage } from '../../lib/errorMessage';
+import { formatUtcMinute } from '../../lib/format';
 import type { ApiQcThresholdCatalogue } from '../../lib/apiTypes';
 import type { QcThresholdProfileSummaryOut } from '../../lib/apiSchema.generated';
 import { apiPath } from '../../lib/apiPath';
@@ -445,7 +446,7 @@ const AdminQcThresholdsPage: React.FC = () => {
                 {(data?.changes ?? []).map((change, index) => (
                   <tr key={`${change.changed_at}-${change.metric_key}-${index}`}>
                     <td className="table-subtle">
-                      {change.changed_at.replace('T', ' ').slice(0, 16)} UTC
+                      {formatUtcMinute(change.changed_at)}
                     </td>
                     <td className="table-subtle">{change.changed_by_email ?? 'unknown'}</td>
                     <td className="table-subtle">{change.profile_key}</td>

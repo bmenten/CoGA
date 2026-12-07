@@ -37,6 +37,7 @@ from backend.app.main import app
 from backend.app.routers import auth as auth_router
 from backend.app.services import account_notifications, outgoing_mail
 from backend.app.services.access_control import CurrentUser
+from backend.tests._smtp_fakes import FakeSmtp
 
 ADMINS = ["first.admin@example.org", "second.admin@example.org"]
 ACCOUNT = account_notifications.AccountRequest(
@@ -49,31 +50,7 @@ ACCOUNT = account_notifications.AccountRequest(
 )
 
 
-class _FakeSmtp:
-    sent: list[Any] = []
-    calls: list[tuple[str, Any]] = []
-
-    def __init__(self, host: str, port: int = 0, timeout: float | None = None) -> None:
-        _FakeSmtp.calls.append(("connect", (host, port, timeout)))
-
-    def __enter__(self) -> "_FakeSmtp":
-        return self
-
-    def __exit__(self, *exc: Any) -> None:
-        return None
-
-    def starttls(self, context: Any = None) -> None:
-        _FakeSmtp.calls.append(("starttls", context is not None))
-
-    def login(self, user: str, password: str) -> None:
-        _FakeSmtp.calls.append(("login", user))
-
-    def send_message(self, message: Any) -> None:
-        _FakeSmtp.calls.append(("send", message["To"]))
-        _FakeSmtp.sent.append(message)
-
-
-class _RefusingSmtp(_FakeSmtp):
+class _RefusingSmtp(FakeSmtp):
     def send_message(self, message: Any) -> None:
         # The server's answer quotes the addresses, as a refused recipient's does.
         raise smtplib.SMTPRecipientsRefused(
@@ -81,9 +58,9 @@ class _RefusingSmtp(_FakeSmtp):
         )
 
 
-def _configure(monkeypatch: pytest.MonkeyPatch, smtp: type = _FakeSmtp, **env: Any) -> Settings:
-    _FakeSmtp.sent = []
-    _FakeSmtp.calls = []
+def _configure(monkeypatch: pytest.MonkeyPatch, smtp: type = FakeSmtp, **env: Any) -> Settings:
+    FakeSmtp.sent = []
+    FakeSmtp.calls = []
     configured = Settings(_env_file=None, APP_ENV="test", **env)
     monkeypatch.setattr(outgoing_mail, "settings", configured)
     monkeypatch.setattr(outgoing_mail.smtplib, "SMTP", smtp)
@@ -103,9 +80,9 @@ def test_the_mail_names_the_account_and_goes_to_every_administrator(monkeypatch:
 
     assert account_notifications.notify_account_request(ACCOUNT, ADMINS) is True
 
-    (message,) = _FakeSmtp.sent
-    assert _FakeSmtp.calls[0] == ("connect", ("mail.example.org", 2525, 10))
-    assert [call for call, _ in _FakeSmtp.calls] == ["connect", "send"]
+    (message,) = FakeSmtp.sent
+    assert FakeSmtp.calls[0] == ("connect", ("mail.example.org", 2525, 10))
+    assert [call for call, _ in FakeSmtp.calls] == ["connect", "send"]
     assert message["To"] == "first.admin@example.org, second.admin@example.org"
     assert message["From"] == "coga@example.org"
     assert message["Subject"] == "CoGA: a new account waits for approval"
@@ -135,8 +112,8 @@ def test_without_its_own_address_the_mail_names_the_page_and_comes_from_admin_em
         ADMINS[:1],
     )
 
-    (message,) = _FakeSmtp.sent
-    assert _FakeSmtp.calls[0] == ("connect", ("mail.example.org", 25, 10))
+    (message,) = FakeSmtp.sent
+    assert FakeSmtp.calls[0] == ("connect", ("mail.example.org", 25, 10))
     assert message["From"] == "emergency@example.org"
     body = message.get_content()
     assert "Name: —\n" in body
@@ -160,7 +137,7 @@ def test_a_value_cannot_add_a_line_or_a_header_to_the_mail(monkeypatch: pytest.M
         ADMINS,
     )
 
-    (message,) = _FakeSmtp.sent
+    (message,) = FakeSmtp.sent
     assert message["Bcc"] is None
     lines = message.get_content().splitlines()
     (name,) = [line for line in lines if line.startswith("Name: ")]
@@ -181,9 +158,9 @@ def test_starttls_comes_before_the_sign_in_to_the_mail_server(monkeypatch: pytes
 
     account_notifications.notify_account_request(ACCOUNT, ADMINS)
 
-    assert [call for call, _ in _FakeSmtp.calls] == ["connect", "starttls", "login", "send"]
-    assert ("starttls", True) in _FakeSmtp.calls
-    assert ("login", "coga-relay") in _FakeSmtp.calls
+    assert [call for call, _ in FakeSmtp.calls] == ["connect", "starttls", "login", "send"]
+    assert ("starttls", True) in FakeSmtp.calls
+    assert ("login", "coga-relay") in FakeSmtp.calls
 
 
 def test_outside_development_a_mail_server_user_needs_starttls() -> None:
@@ -224,7 +201,7 @@ def test_no_mail_goes_out_without_a_mail_server_or_an_administrator(
     with caplog.at_level(logging.INFO, logger=account_notifications.__name__):
         assert account_notifications.notify_account_request(ACCOUNT, recipients) is False
 
-    assert _FakeSmtp.calls == []
+    assert FakeSmtp.calls == []
     (record,) = [r for r in caplog.records if r.name == account_notifications.__name__]
     assert (record.getMessage(), record.levelno) == (logged, level)
 
@@ -304,7 +281,7 @@ def test_a_test_mail_goes_to_every_administrator(admin_client: TestClient, monke
     response = admin_client.post("/api/auth/account-request-mail/test")
 
     assert (response.status_code, response.json()) == (200, {"recipients": ADMINS})
-    (message,) = _FakeSmtp.sent
+    (message,) = FakeSmtp.sent
     assert message["Subject"] == "CoGA: test of the account-request mail"
     assert message["To"] == ", ".join(ADMINS)
 
@@ -325,7 +302,7 @@ def test_a_test_mail_is_refused_without_a_mail_server_or_an_administrator(
 
     assert (no_server.status_code, no_server.json()) == (409, {"detail": auth_router.NO_MAIL_SERVER_DETAIL})
     assert (no_admin.status_code, no_admin.json()) == (409, {"detail": auth_router.NO_ADMIN_ADDRESS_DETAIL})
-    assert _FakeSmtp.calls == []
+    assert FakeSmtp.calls == []
 
 
 def test_a_refused_test_mail_says_the_error_type_only(

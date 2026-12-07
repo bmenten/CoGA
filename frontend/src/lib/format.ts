@@ -14,6 +14,12 @@ export const formatDateTime = (value?: string | null, missing = ''): string => {
 export const formatTimestamp = (value?: string | null): string => formatDateTime(value, '—');
 
 /**
+ * An ISO timestamp the server wrote in UTC, to the minute and in UTC whoever reads it:
+ * `2026-06-25T10:00:12` → "2026-06-25 10:00 UTC".
+ */
+export const formatUtcMinute = (iso: string): string => `${iso.replace('T', ' ').slice(0, 16)} UTC`;
+
+/**
  * A date in the viewer's locale. A date-only value (`2026-06-06`) is parsed as UTC midnight,
  * which in local time falls a day early west of UTC, so it is shown in UTC.
  */

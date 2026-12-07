@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import math
 from collections import OrderedDict
@@ -152,15 +151,14 @@ from .clickhouse_variant_queries import (
     _small_query_filter_parts,
     _small_segregation_flag_columns,
     _small_search_keeps_by_pairing,
-    _small_summary_table_name,
     _small_track_limit_response,
     _small_variant_out,
     _split_gene_terms,
     _stored_sample_id,
     _string_list,
-    _STRUCTURAL_CALL_COLUMNS,
     _structural_annotation_extra,
-    _structural_calls,
+    _structural_record,
+    _structural_record_columns,
     _structural_record_matches,
     _structural_row_details,
     _structural_variant_out,
@@ -169,6 +167,7 @@ from .clickhouse_variant_queries import (
     _structural_variant_where_clauses,
     _variant_gene_keys,
     _visible_clickhouse_sample_ids,
+    _XPOS_LAST_POSITION,
     _xpos,
 )
 from .clickhouse_variant_ids import _small_table_name, _structural_table_name, small_variant_loci
@@ -1438,7 +1437,7 @@ async def _count_small_variant_rows_bounded(
     if not context.assembly_name:
         return 0, False
     entries_table = _small_table_name(context.assembly_name, "entries")
-    where_clauses, params, _use_detail_join = _small_query_filter_parts(
+    where_clauses, params = _small_query_filter_parts(
         context,
         filters,
         panel_constraints=panel_constraints,
@@ -1662,7 +1661,7 @@ async def _fetch_small_variant_summary(
         family_rows = await _execute_clickhouse(
             f"""
             SELECT total_variants, snv_count, indel_count
-            FROM {_small_summary_table_name(context.assembly_name, 'family_variant_summary')}
+            FROM {_small_table_name(context.assembly_name, 'family_variant_summary')}
             WHERE family_guid = %(family_guid)s
               AND project_guid = %(project_guid)s
             ORDER BY updated_at DESC
@@ -1712,7 +1711,7 @@ async def _fetch_small_variant_summary(
         sample_rows = await _execute_clickhouse(
             f"""
             SELECT sample_id, non_ref_count, het_count, hom_alt_count
-            FROM {_small_summary_table_name(context.assembly_name, 'family_sample_variant_summary')}
+            FROM {_small_table_name(context.assembly_name, 'family_sample_variant_summary')}
             WHERE family_guid = %(family_guid)s
               AND project_guid = %(project_guid)s
             ORDER BY sample_id
@@ -1815,7 +1814,7 @@ async def _fetch_small_variant_rows(
     if not context.assembly_name:
         return []
     entries_table = _small_table_name(context.assembly_name, "entries")
-    where_clauses, params, _use_detail_join = _small_query_filter_parts(
+    where_clauses, params = _small_query_filter_parts(
         context,
         filters,
         panel_constraints=panel_constraints,
@@ -1888,10 +1887,9 @@ async def _fetch_small_variant_rows(
             sample_ads,
             sample_phase_sets,
             qual,
-        ) = row[:21]
-        # The per-call FILTER values and caller metrics, the two last columns.
-        sample_filters = row[21] if len(row) > 21 else None
-        sample_metrics = row[22] if len(row) > 22 else None
+            sample_filters,
+            sample_metrics,
+        ) = row[:23]
         segregation = (
             _segregation_flags_from_row(row[23 : 23 + len(_SEGREGATION_FLAG_MODES)]) if segregation_flags else None
         )
@@ -1995,11 +1993,19 @@ async def _filter_transcript_matches(
     condition = _small_annotation_filter_condition(filters, params=condition_params)
     if condition is None:
         return None
-    identities = dict.fromkeys(i for record in records if (i := _annotation_set_identity(record)) is not None)
+    # Each set with its variant's position: the transcript rows are sorted by position before
+    # the key, and a variant's rows are stored at its own position, so the positions let the
+    # sort key narrow the read to the page's variants.
+    positions = {
+        identity: record.start
+        for record in records
+        if (identity := _annotation_set_identity(record)) is not None
+    }
     table = _small_table_name(context.assembly_name, "variants/annotations")
     matches: dict[_AnnotationSetIdentity, frozenset[int]] = {}
-    for chunk in batched(identities, _ANNOTATION_SET_CHUNK):
+    for chunk in batched(positions, _ANNOTATION_SET_CHUNK):
         params = _annotation_set_params(chunk)
+        params["set_positions"] = tuple(dict.fromkeys(positions[identity] for identity in chunk))
         _merge_params(params, condition_params)
         rows = await _execute_clickhouse(
             f"""
@@ -2008,6 +2014,7 @@ async def _filter_transcript_matches(
             WHERE a.key IN %(set_keys)s
               AND a.annotation_version IN %(set_versions)s
               AND a.annotationSetHash IN %(set_hashes)s
+              AND a.pos IN %(set_positions)s
               AND ({condition})
             GROUP BY a.key, a.annotation_version, a.annotationSetHash
             """,
@@ -2080,7 +2087,7 @@ async def fetch_imputed_phased_genotypes(
         source=source,
         overlap=True,
     )
-    where_clauses, params, _ = _small_query_filter_parts(context, filters)
+    where_clauses, params = _small_query_filter_parts(context, filters)
     entries_table = _small_table_name(context.assembly_name, "entries")
     query = f"""
         SELECT e.pos AS pos, e.ref AS ref, e.alt AS alt,
@@ -2109,7 +2116,6 @@ _GENOTYPE_SAMPLE_RANKS: dict[GenotypeSampleScope, tuple[str, str]] = {
     "autosomes": ("1", "22"),
     "chrX": ("X", "X"),
 }
-_XPOS_LAST_POSITION = 999_999_999
 
 
 async def fetch_genotype_site_sample(
@@ -2145,7 +2151,7 @@ async def fetch_genotype_site_sample(
     if not context.assembly_name:
         return []
     filters = SmallVariantQueryFilters(page=1, page_size=1, source=source)
-    where_clauses, params, _ = _small_query_filter_parts(context, filters)
+    where_clauses, params = _small_query_filter_parts(context, filters)
     first, last = _GENOTYPE_SAMPLE_RANKS[scope]
     where_clauses.append("e.xpos BETWEEN %(sample_xpos_start)s AND %(sample_xpos_end)s")
     # A single base for a single base: no indel, no MNV and no spanning deletion (``*``).
@@ -2263,7 +2269,7 @@ async def family_members_without_calls(
     if not context.assembly_name or not members:
         return []
     filters = SmallVariantQueryFilters(page=1, page_size=1, source=source)
-    where_clauses, params, _ = _small_query_filter_parts(context, filters, exclude_imputed=True)
+    where_clauses, params = _small_query_filter_parts(context, filters, exclude_imputed=True)
     entries_table = _small_table_name(context.assembly_name, "entries")
     where = " AND ".join(where_clauses)
     called = clickhouse_genotype_condition(
@@ -2389,7 +2395,7 @@ async def _small_variant_present_sample_names(
     if panel_constraints is not None and not (panel_constraints.genes or panel_constraints.regions):
         return set()
     entries_table = _small_table_name(context.assembly_name, "entries")
-    where_clauses, params, _use_detail_join = _small_query_filter_parts(
+    where_clauses, params = _small_query_filter_parts(
         context, filters, panel_constraints=panel_constraints
     )
     where = " AND ".join(where_clauses)
@@ -2470,11 +2476,11 @@ async def _fetch_structural_variant_rows(
             context, filters, include_regions, panel, scope_clauses=scope_clauses, params=params
         ),
     ]
-    # The genome track never uses the (multi-KB-per-variant) annotation JSON, and we set
-    # annotations=[] for it below; not selecting the column means ClickHouse never reads
+    # The genome track never uses the (multi-KB-per-variant) annotation JSON, and its
+    # records hold none; not selecting the column means ClickHouse never reads
     # it off disk — the bulk of the remaining per-member fetch time for tens of
     # thousands of SVs.
-    annotations_col = "'' AS annotations_json" if track_mode else "any(d.annotationsJson) AS annotations_json"
+    annotations = "''" if track_mode else "any(d.annotationsJson)"
     detail_columns = ["remoteChrom", "remoteStart", "svLen", "filters"]
     if not track_mode:
         detail_columns.append("annotationsJson")
@@ -2484,20 +2490,7 @@ async def _fetch_structural_variant_rows(
     details = _structural_row_details(context.assembly_name, scope_clauses, detail_columns)
     query = f"""
         SELECT
-            any(e.key) AS key,
-            any(e.variantId) AS variant_id,
-            any(e.chrom) AS chrom,
-            any(e.start) AS start,
-            any(e.end) AS "end",
-            any(e.svType) AS sv_type,
-            any(e.source) AS source,
-            any(d.remoteChrom) AS remote_chr,
-            any(d.remoteStart) AS remote_start,
-            any(d.svLen) AS sv_len,
-            any(d.filters) AS filters,
-            {annotations_col},
-            any(e.gene_symbols) AS gene_symbols,
-            {_STRUCTURAL_CALL_COLUMNS}
+            {_structural_record_columns(annotations)}
         FROM {entries_table} AS e
         LEFT JOIN {details} AS d ON d.key = e.key
         WHERE {' AND '.join(where_clauses)}
@@ -2508,47 +2501,12 @@ async def _fetch_structural_variant_rows(
     rows = await _execute_clickhouse(query, params)
     records: list[StructuralVariantRecord] = []
     for row in rows:
-        (
-            variant_key,
-            variant_id,
-            chrom,
-            start,
-            end,
-            sv_type,
-            source,
-            remote_chr,
-            remote_start,
-            sv_len,
-            filters_raw,
-            annotations_json,
-            gene_symbols,
-            *call_columns,
-        ) = row
-        calls = _structural_calls(context, call_columns)
-        if not calls:
-            continue
-        records.append(
-            StructuralVariantRecord(
-                variant_key=field_int(variant_key),
-                variant_id=str(variant_id),
-                chr=normalize_chromosome(str(chrom)),
-                start=int(start),
-                end=int(end),
-                sv_type=str(sv_type or ""),
-                source=str(source) if source is not None else None,
-                remote_chr=normalize_chromosome(str(remote_chr)) if remote_chr not in (None, "") else None,
-                remote_start=field_int(remote_start),
-                remote_end=None,
-                sv_len=field_int(sv_len),
-                filters=_string_list(filters_raw),
-                gene_symbols=_string_list(gene_symbols),
-                # Track mode never reads annotations downstream (annotation_extra is
-                # zeroed); skipping the multi-KB-per-variant JSON decode is the bulk of
-                # the speed-up for tens of thousands of SVs.
-                annotations=[] if track_mode else _collect_annotations(_decode_json_payload(annotations_json)),
-                calls=calls,
-            )
-        )
+        # Track mode never reads annotations downstream (annotation_extra is zeroed);
+        # skipping the multi-KB-per-variant JSON decode is the bulk of the speed-up for
+        # tens of thousands of SVs.
+        record = _structural_record(context, row, with_annotations=not track_mode)
+        if record.calls:
+            records.append(record)
     return records
 
 
@@ -2699,13 +2657,7 @@ async def _serve_ranking_from_cache(
     out with the variants the cache recorded, or on any other reconstruction problem, so
     the caller falls back to a live compute.
     """
-    ranking = cached.get("ranking") or []
-    if isinstance(ranking, str):
-        try:
-            ranking = json.loads(ranking)
-        except json.JSONDecodeError:
-            return None
-    ranking = _cached_ranking_in_order(ranking, rank_by)
+    ranking = _cached_ranking_in_order(cached.get("ranking") or [], rank_by)
     if ranking is None:
         return None
     priorities: dict[str, VariantPriorityOut] = {}
@@ -2845,10 +2797,7 @@ def _recorded_panel_members(candidate: dict[str, Any]) -> str | None:
     """What a cached ranking recorded of its panel's genes and regions
     (``panel_members_digest``, which every ranking with a panel records): None for a panel
     that held none."""
-    provenance = candidate["provenance"]
-    if isinstance(provenance, str):
-        provenance = json.loads(provenance)
-    return provenance["panel_members"]
+    return candidate["provenance"]["panel_members"]
 
 
 async def _superset_panel_if_unchanged(
@@ -2902,11 +2851,6 @@ def _priorities_from_ranking(
     a pair the narrower search splits, is passed over rather than re-scored: it
     recorded rounded scores, and a score worked back from them can differ from a fresh one.
     """
-    if isinstance(ranking, str):
-        try:
-            ranking = json.loads(ranking)
-        except json.JSONDecodeError:
-            return None
     if not isinstance(ranking, list):
         return None
     entries = [entry for entry in ranking if isinstance(entry, dict) and entry.get("variant_id")]
@@ -4120,20 +4064,25 @@ async def _small_variants_candidate_page(
     """The Python-side path: fetch the candidates ClickHouse can narrow, then apply what it
     cannot — inheritance pairing, carrier screening, a track's sampling. The ranked search
     keeps the same (``_kept_small_candidates``, ``_small_inheritance_items``). A gene filter
-    keeps the variants annotated with the gene, as the native page keeps them."""
+    keeps the variants annotated with the gene, as the native page keeps them.
+
+    The read is always bounded. A search that pairs reads its window of candidates; any
+    other reads the rows the SQL keeps up to the count limit (``_SMALL_COUNT_LIMIT``), the
+    most the list reports: a list on one page (page size 0) holds the first of them by
+    position, a track samples those, and a read that filled the limit is reported as an
+    estimate."""
     inheritance_candidate_limit = _small_pair_inheritance_candidate_limit(filters)
+    read_limit = inheritance_candidate_limit or _SMALL_COUNT_LIMIT
     records = await _fetch_small_variant_rows(
         context,
         filters,
-        limit=inheritance_candidate_limit,
+        limit=read_limit,
         # A mode the search keeps by, read from the SQL (_small_inheritance_items).
         segregation_flags=filters.inheritance in _SEGREGATION_FLAGGED_SEARCHES,
         **scope.row_filters(),
     )
-    inheritance_candidates_capped = (
-        inheritance_candidate_limit is not None
-        and len(records) >= inheritance_candidate_limit
-    )
+    read_filled = len(records) >= read_limit
+    inheritance_candidates_capped = inheritance_candidate_limit is not None and read_filled
     # The window read, reported when it was full: the limit asks for one row more.
     inheritance_candidate_rows = (
         inheritance_candidate_limit - 1
@@ -4158,13 +4107,14 @@ async def _small_variants_candidate_page(
             page_size=page_size,
             track_mode=track_mode,
             candidates_capped=inheritance_candidates_capped,
+            read_filled=read_filled,
             candidate_limit=inheritance_candidate_rows,
             unfiltered_total=unfiltered_total,
             small_variant_summary=small_variant_summary,
         )
     total = len(filtered)
     reported_total = min(total, _SMALL_COUNT_LIMIT)
-    total_is_estimated = inheritance_candidates_capped or total >= _SMALL_COUNT_LIMIT
+    total_is_estimated = read_filled or total >= _SMALL_COUNT_LIMIT
     if track_mode:
         page_records = _sample_small_track_records(filtered, page_size)
     else:
@@ -4201,16 +4151,18 @@ async def _small_variants_items_page(
     page_size: int,
     track_mode: bool,
     candidates_capped: bool,
+    read_filled: bool,
     candidate_limit: int | None,
     unfiltered_total: int | None,
     small_variant_summary: SmallVariantSummaryOut | None,
 ) -> VariantPage:
     """What the search lists of its candidates (``_small_result_items``), paged by item: a
     compound-het pair is one item, served as a group of its two variants, and so is a
-    carrier screen's gene, with every variant it keeps there."""
+    carrier screen's gene, with every variant it keeps there. ``read_filled`` says the
+    candidate read reached its limit, so the total is an estimate."""
     total = len(items)
     reported_total = min(total, _SMALL_COUNT_LIMIT)
-    total_is_estimated = candidates_capped or total >= _SMALL_COUNT_LIMIT
+    total_is_estimated = candidates_capped or read_filled or total >= _SMALL_COUNT_LIMIT
     skip = max(page - 1, 0) * page_size if page_size else 0
     page_items = items[skip: skip + page_size] if page_size else items[skip:]
     page_single_variants, page_variant_groups = await _small_item_outs(

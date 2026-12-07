@@ -436,8 +436,13 @@ class _AuditTrail:
         if "pg_advisory_xact_lock" in sql:
             self.locks.append(params["k"])
             return _Rows([])
+        if "FROM clinical_audit_events" in sql and "ORDER BY created_at" in sql:
+            # A clause the chain index serves: equality for a family, IS NULL for the orphan chain.
+            assert ("family_identifier IS NULL" in sql) == ("family_identifier" not in params)
+            assert ("family_identifier = :family_identifier" in sql) == ("family_identifier" in params)
+            assert "DISTINCT FROM" not in sql
         if sql.startswith("SELECT created_at, row_hash FROM clinical_audit_events"):
-            return _Rows(self.chain(params["family_identifier"])[-1:])
+            return _Rows(self.chain(params.get("family_identifier"))[-1:])
         if sql.startswith("INSERT INTO clinical_audit_events"):
             row = dict(params)
             for key in ("before", "after", "metadata"):
@@ -445,7 +450,7 @@ class _AuditTrail:
             self.rows.append(row)
             return _Rows([])
         if "FROM clinical_audit_events" in sql and "ORDER BY created_at ASC, id ASC" in sql:
-            return _Rows(self.chain(params["family_identifier"]))
+            return _Rows(self.chain(params.get("family_identifier")))
         raise AssertionError(f"unexpected SQL: {sql}")
 
 

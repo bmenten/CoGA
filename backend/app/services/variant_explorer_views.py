@@ -106,7 +106,7 @@ class _ViewInputs:
     scope: ExplorerScope
     pending: int
     windows: list[ExplorerWindow]
-    run: Callable[[ExplorerWindow, str], Awaitable[list[tuple[Any, ...]]]]
+    run: Callable[[ExplorerWindow], Awaitable[list[tuple[Any, ...]]]]
 
 
 async def _view_inputs(
@@ -128,13 +128,13 @@ async def _view_inputs(
     tag_variant_ids, _capped = await _review_filter_variant_ids(session, scope, filters)
     shown_members = await _shown_members(session, scope.project_ids)
 
-    async def nothing(_window: ExplorerWindow, _label: str) -> list[tuple[Any, ...]]:
+    async def nothing(_window: ExplorerWindow) -> list[tuple[Any, ...]]:
         return []
 
     if _panel_keeps_nothing(panel_constraints) or tag_variant_ids == [] or not shown_members:
         return _ViewInputs(scope=scope, pending=pending, windows=[], run=nothing)
 
-    async def run(window: ExplorerWindow, _label: str) -> list[tuple[Any, ...]]:
+    async def run(window: ExplorerWindow) -> list[tuple[Any, ...]]:
         window_filters = window.filters(filters)
         params: dict[str, Any] = {}
         where = " AND ".join(
@@ -155,10 +155,10 @@ async def _view_inputs(
     return _ViewInputs(scope=scope, pending=pending, windows=await explorer_windows(scope, filters), run=run)
 
 
-async def _over_windows(inputs: _ViewInputs, label: str) -> list[tuple[Any, ...]]:
+async def _over_windows(inputs: _ViewInputs) -> list[tuple[Any, ...]]:
     """Every window's rows, in the windows' order, read a few windows at a time
     (``_windows_at_once``, as the variant view reads them)."""
-    results = await _windows_at_once(inputs.windows, lambda window: inputs.run(window, label))
+    results = await _windows_at_once(inputs.windows, inputs.run)
     return [row for rows in results for row in rows]
 
 
@@ -268,7 +268,7 @@ async def explorer_gene_view(
     if inputs is None:
         return ExplorerGenePageOut(total=0, assembly_id=assembly_id)
     totals: dict[str, list[int]] = {}
-    for gene, *counts in await _over_windows(inputs, "genes"):
+    for gene, *counts in await _over_windows(inputs):
         summed = totals.setdefault(str(gene), [0] * len(counts))
         for index, value in enumerate(counts):
             summed[index] += int(value or 0)
@@ -353,7 +353,7 @@ async def explorer_transcript_view(
     if inputs is None:
         return ExplorerTranscriptPageOut(total=0, assembly_id=assembly_id, transcripts=selection)
     totals: dict[str, dict[str, Any]] = {}
-    for transcript, gene, mane, canonical, *counts in await _over_windows(inputs, "transcripts"):
+    for transcript, gene, mane, canonical, *counts in await _over_windows(inputs):
         entry = totals.setdefault(
             str(transcript), {"gene": str(gene or ""), "mane": False, "canonical": False, "counts": [0] * len(counts)}
         )
@@ -440,7 +440,7 @@ async def explorer_frequency_view(
     inputs = await _view_inputs(session, user, filters, assembly_id, joined)
     counts: dict[tuple[int, int], int] = {}
     if inputs is not None:
-        for carrier_class, af_class, variants in await _over_windows(inputs, "frequency"):
+        for carrier_class, af_class, variants in await _over_windows(inputs):
             cell = (int(carrier_class), int(af_class))
             counts[cell] = counts.get(cell, 0) + int(variants or 0)
     return ExplorerFrequencyOut(

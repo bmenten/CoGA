@@ -1,6 +1,6 @@
 """Stopping a background worker: the loops the API and the import-worker process run beside
 their requests (the gene-reference refresh, the package imports, the ancestry PCA, the import
-watcher; ``main.lifespan`` and ``import_worker``).
+watcher, the daily ClinVar and gene-penetrance checks; ``main.lifespan`` and ``import_worker``).
 
 Each module names its own stop (``stop_gene_reference_worker``, ...), which is this one: the
 start and its tests call each worker's by that name.

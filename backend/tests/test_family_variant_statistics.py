@@ -138,7 +138,9 @@ def test_each_member_counts_the_structural_variants_whose_call_carries_the_alt_a
     async def _context_for(_session: Any, **_kwargs: Any) -> Any:
         return context
 
-    async def _rows(_context: Any, _filters: Any, **_kwargs: Any) -> list[StructuralVariantRecord]:
+    async def _rows(_context: Any, _filters: Any, *, track_mode: bool) -> list[StructuralVariantRecord]:
+        # The counts read type and calls: the read fetches no annotation.
+        assert track_mode is True
         return [
             _sv("sv1", "DEL", {"PROBAND": "0/1", "MOTHER": "0/1", "FATHER": "0/0"}),
             _sv("sv2", "DEL", {"PROBAND": "1/1"}),

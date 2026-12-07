@@ -2,7 +2,7 @@ import React from 'react';
 
 import type { PackageSourceArchivedOut, PackageSourceChangeOut } from '../lib/apiSchema.generated';
 import { analysisDataWords } from '../lib/familyAnalyses';
-import { joinWithAnd } from '../lib/format';
+import { formatUtcMinute, joinWithAnd } from '../lib/format';
 
 /**
  * Whose package folder it is, in the banner's sentence: "this family's short-read WGS data was",
@@ -50,7 +50,7 @@ export const describePackageSourceChange = (change: PackageSourceChange): string
  * superuser on 2026-11-11 11:00 UTC". */
 export const describeArchiving = (archived: PackageSourceArchivedOut): string =>
   `by ${archived.archived_by || 'unknown'}${
-    archived.archived_at ? ` on ${archived.archived_at.replace('T', ' ').slice(0, 16)} UTC` : ''
+    archived.archived_at ? ` on ${formatUtcMinute(archived.archived_at)}` : ''
   }`;
 
 /** Why a gone folder was confirmed as archived, as a sentence of its own. */

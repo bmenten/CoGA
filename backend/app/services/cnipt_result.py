@@ -35,10 +35,9 @@ director confirm or change them before the release candidate.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import math
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
-from .ccnv_output import CcnvQc
+from .ccnv_output import CcnvQc, json_number
 from .data_scope import normalize_chromosome
 
 Verdict = Literal["high_risk", "inconclusive", "low_risk", "no_result", "not_assessed"]
@@ -173,12 +172,6 @@ def _chrom_order(chrom: str) -> tuple[int, str]:
     return (int(chrom), "") if chrom.isdigit() else (100, chrom)
 
 
-def _number(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value) if math.isfinite(float(value)) else None
-
-
 def _percent(value: float) -> str:
     return f"{value * 100:.1f}%"
 
@@ -210,8 +203,8 @@ def _finding(
     """A segment as a finding with its own result and reasons, or None for a segment that is no
     finding: below the grey zone and not called by ccnv."""
     details = segment.details
-    zscore = _number(details.get("zscore"))
-    implied_ff = _number(details.get("implied_ff"))
+    zscore = json_number(details.get("zscore"))
+    implied_ff = json_number(details.get("implied_ff"))
     ccnv_call = details.get("call") if details.get("call") in ("gain", "loss") else None
     size_mb = (segment.end - segment.start) / 1_000_000
     z_error, z_warn = rule.z_error, rule.z_warn
@@ -272,7 +265,7 @@ def _finding(
         "zscore": zscore,
         "bin_count": details.get("bin_count") if isinstance(details.get("bin_count"), int) else None,
         "ccnv_call": ccnv_call,
-        "expected_ratio": _number(details.get("expected_ratio")),
+        "expected_ratio": json_number(details.get("expected_ratio")),
         "implied_ff": implied_ff,
         "implied_ff_ratio": round(ratio_to_ff, 4) if ratio_to_ff is not None else None,
         "discordant": details.get("discordant") is True,
@@ -287,7 +280,7 @@ def _finding(
 def _sca_target(qc_payload: Mapping[str, Any], minimum: float) -> tuple[str, list[str]]:
     sca = qc_payload["prenatal"]["sca"]
     call = str(sca.get("call"))
-    confidence = _number(sca.get("confidence"))
+    confidence = json_number(sca.get("confidence"))
     if call == _MIXED_SCA_CALL:
         return "inconclusive", ["ccnv's sex-chromosome signals disagree (DISCORDANT_MIXED)"]
     if confidence is None or confidence < minimum:
@@ -308,7 +301,7 @@ def _is_signal(segment: CcnvSegment, rule: _Rule) -> bool:
     details = segment.details
     if details.get("call") in ("gain", "loss"):
         return True
-    zscore = _number(details.get("zscore"))
+    zscore = json_number(details.get("zscore"))
     if zscore is None:
         return False
     return abs(zscore) >= (rule.z_warn if rule.z_warn is not None else rule.z_error)
@@ -380,8 +373,8 @@ def evaluate_cnipt(
             f"ccnv reads a {gestation} pregnancy: an aneuploidy of one fetus lies at about half the fetal fraction"
         )
 
-    lod_arm = _number(prenatal.get("lod_ff_35mb"))
-    lod_focal = _number(prenatal.get("lod_ff_3mb"))
+    lod_arm = json_number(prenatal.get("lod_ff_35mb"))
+    lod_focal = json_number(prenatal.get("lod_ff_3mb"))
     min_cnv = bounds[MIN_CNV_SIZE].error_value
     assessed_from_mb: float | None
     if lod_arm is not None and fetal_fraction < lod_arm:
@@ -497,18 +490,18 @@ def evaluate_cnipt(
         "fetal_fraction": {
             "effective": qc.effective_ff,
             "active": qc.active_ff,
-            "active_se": _number(prenatal.get("active_ff_se")),
+            "active_se": json_number(prenatal.get("active_ff_se")),
             "active_source": prenatal.get("active_ff_source") if isinstance(prenatal.get("active_ff_source"), str) else None,
-            "ffy": _number(prenatal.get("ffy")),
-            "ffx": _number(prenatal.get("ffx")),
-            "ffa": _number(prenatal.get("ffa")),
-            "ff_size": _number(prenatal.get("ff_size")),
+            "ffy": json_number(prenatal.get("ffy")),
+            "ffx": json_number(prenatal.get("ffx")),
+            "ffa": json_number(prenatal.get("ffa")),
+            "ff_size": json_number(prenatal.get("ff_size")),
         },
         "fetal_sex": qc.fetal_sex,
         "sca": {
             "call": qc.sca_call,
             "is_aneuploid": prenatal["sca"].get("is_aneuploid") is True,
-            "confidence": _number(prenatal["sca"].get("confidence")),
+            "confidence": json_number(prenatal["sca"].get("confidence")),
         },
         "gestation": gestation,
         "limits_of_detection": {

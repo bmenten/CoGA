@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -132,7 +133,7 @@ describe('gnomadCountNote', () => {
 describe('SmallVariantResults', () => {
   it('shows the line above the variants the count filter kept, what it counts on hover', () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <MemoryRouter>
           <SmallVariantResults
             data={page([counted, uncounted])}

@@ -37,7 +37,6 @@ import { signOutRefusal, useReportSignOut } from './reportSignOut';
 import {
   describeModuleVersions,
   describeReportSections,
-  formatReportTime,
   LIVE_REPORT_SIGN_OFF_STATEMENT,
   liveReportSignedNotice,
   liveReportSignedState,
@@ -85,7 +84,7 @@ import {
 } from './reportNarrative';
 import { apiPath, raw } from '../../lib/apiPath';
 import { memberLabel, sortFamilyMembersProbandFirst } from '../../lib/familyMembers';
-import { joinWithAnd } from '../../lib/format';
+import { formatUtcMinute, joinWithAnd } from '../../lib/format';
 import { REPORT_LIST_PAGE_SIZE, reportedListNotice } from './reportedListCompleteness';
 import { auditTrailPrintNotice, auditTrailShownNotice, clinicalAuditTrail } from './clinicalAuditTrail';
 import { routePath } from '../../lib/routePath';
@@ -298,6 +297,10 @@ const LiveFamilyReport: React.FC = () => {
   } = useQuery<SmallVariantPage>({
     queryKey: ['family', familyId, 'report-variants', reportQueryString],
     enabled: variantQueryReady,
+    // Read again each time the report opens: a cached list could predate a review saved on
+    // another page, and the sign-out freezes the current one.
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () => {
       const res = await api.get(apiPath`/families/${familyId}/small-variants?${raw(reportQueryString)}`);
       return res.data as FamilySmallVariantPage;
@@ -314,6 +317,8 @@ const LiveFamilyReport: React.FC = () => {
   } = useQuery<StructuralVariantPage>({
     queryKey: ['family', familyId, 'report-structural-variants', reportQueryString],
     enabled: variantQueryReady,
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () => {
       const res = await api.get(apiPath`/families/${familyId}/structural-variants?${raw(reportQueryString)}`);
       return res.data as StructuralVariantPage;
@@ -465,6 +470,8 @@ const LiveFamilyReport: React.FC = () => {
   const { data: drift, isError: driftFailed, refetch: refetchDrift } = useQuery<ApiClassificationDrift>({
     queryKey: ['family', familyId, 'classification-drift', contentAnalysis],
     enabled: Boolean(familyId) && Boolean(family),
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () =>
       (
         await api.get(apiPath`/families/${familyId}/classification-drift${raw(analysisQuery(contentAnalysis))}`)
@@ -790,7 +797,7 @@ const LiveFamilyReport: React.FC = () => {
             Signed version {latestSignout.version}
             {latestSignout.report_code ? ` (report code ${latestSignout.report_code})` : ''} was
             signed out by <strong>{latestSignout.signed_out_by}</strong> on{' '}
-            {formatReportTime(latestSignout.signed_out_at)}.{' '}
+            {formatUtcMinute(latestSignout.signed_out_at)}.{' '}
             {signedState === 'checking'
               ? `Checking this page against signed version ${latestSignout.version}…`
               : null}

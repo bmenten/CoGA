@@ -34,24 +34,9 @@ from uuid import uuid4
 import pytest
 
 from backend.tests.e2e._harness import ensure_postgres_schema
+from backend.tests._smtp_fakes import FakeSmtp
 
 pytestmark = pytest.mark.integration
-
-
-class _FakeSmtp:
-    sent: list[Any] = []
-
-    def __init__(self, host: str, port: int = 0, timeout: float | None = None) -> None:
-        self.host = host
-
-    def __enter__(self) -> "_FakeSmtp":
-        return self
-
-    def __exit__(self, *exc: Any) -> None:
-        return None
-
-    def send_message(self, message: Any) -> None:
-        _FakeSmtp.sent.append(message)
 
 
 async def _exercise(run: str) -> dict[str, Any]:
@@ -132,7 +117,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                 )
             out["signup"] = signup.status_code
             out["signup_mail"] = [
-                (message["To"], message.get_content()) for message in _FakeSmtp.sent
+                (message["To"], message.get_content()) for message in FakeSmtp.sent
             ]
             accounts = {account["email"]: account for account in (await admin.get("/api/auth/users")).json()}
             ids["signup"] = accounts[emails["signup"]]["id"]
@@ -143,18 +128,18 @@ async def _exercise(run: str) -> dict[str, Any]:
             mail = await admin.get("/api/auth/account-request-mail")
             out["mail_status"] = (mail.status_code, mail.json())
             test_mail = await admin.post("/api/auth/account-request-mail/test")
-            out["test_mail"] = (test_mail.status_code, test_mail.json(), _FakeSmtp.sent[-1]["To"])
+            out["test_mail"] = (test_mail.status_code, test_mail.json(), FakeSmtp.sent[-1]["To"])
 
             # --- activated once: archived, never deleted ---------------------------------------
             approved = f"/api/auth/users/{ids['approved']}"
-            mailed_before = len(_FakeSmtp.sent)
+            mailed_before = len(FakeSmtp.sent)
             activated = await admin.patch(approved, json={"is_active": True})
             out["activated"] = (activated.status_code, activated.json()["is_active"], activated.json()["activated_at"])
             out["activation_mail"] = [
                 (message["To"], message["Subject"], message.get_content())
-                for message in _FakeSmtp.sent[mailed_before:]
+                for message in FakeSmtp.sent[mailed_before:]
             ]
-            mailed_before = len(_FakeSmtp.sent)
+            mailed_before = len(FakeSmtp.sent)
             out["delete_activated"] = (await admin.delete(approved)).json()
             archived = await admin.patch(approved, json={"archived": True})
             out["archived"] = (
@@ -177,7 +162,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                 restored.json()["activated_at"] == activated.json()["activated_at"],
             )
             out["delete_restored"] = (await admin.delete(approved)).status_code
-            out["mailed_after_activation"] = len(_FakeSmtp.sent) - mailed_before
+            out["mailed_after_activation"] = len(FakeSmtp.sent) - mailed_before
 
             # --- waiting for approval: deleted, unless a record names it ------------------------
             panel_delete = await admin.delete(f"/api/auth/users/{ids['panel']}")
@@ -249,10 +234,10 @@ def ran() -> dict[str, Any]:
     from backend.tests.e2e import _harness
 
     run = uuid4().hex[:12]
-    _FakeSmtp.sent = []
+    FakeSmtp.sent = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(settings, "smtp_host", "mail.e2e.invalid")
-        patch.setattr(outgoing_mail.smtplib, "SMTP", _FakeSmtp)
+        patch.setattr(outgoing_mail.smtplib, "SMTP", FakeSmtp)
         return _harness.run_async(lambda: _exercise(run))
 
 

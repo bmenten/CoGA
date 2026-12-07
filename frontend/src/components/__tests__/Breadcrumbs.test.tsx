@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '../../test/createTestQueryClient';
 import { beforeEach, vi } from 'vitest';
 import Breadcrumbs from '../Breadcrumbs';
 
@@ -35,7 +36,7 @@ beforeEach(() => {
 });
 
 const renderAt = (entry: string) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
@@ -72,8 +73,14 @@ test('admin access intermediate breadcrumb points to admin dashboard', () => {
   expect(accessLink).toHaveAttribute('href', '/admin');
 });
 
+test('admin data intermediate breadcrumb points to admin dashboard', () => {
+  renderAt('/admin/data/families');
+
+  expect(screen.getByText('Data').closest('a')).toHaveAttribute('href', '/admin');
+});
+
 test('shows the clinical CNV name in the breadcrumb instead of its id', () => {
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['clinical-cnv', 'cnv-1'], {
     _id: 'cnv-1',
     chr: '5',
@@ -101,7 +108,7 @@ test('shows the clinical CNV name in the breadcrumb instead of its id', () => {
 
 test('shows the gene panel name in the breadcrumb instead of its id', () => {
   const panelId = '6f1c2a40-1111-4222-8333-944455556666';
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   queryClient.setQueryData(['panel', panelId], { _id: panelId, name: 'Cardiomyopathy', genes: [], regions: [] });
 
   render(

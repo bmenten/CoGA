@@ -1,3 +1,4 @@
+import { plural } from '../../lib/countOf';
 import type { SvGeneLocationOut, SvGeneOverlapOut } from '../../lib/apiSchema.generated';
 import type { StructuralVariant } from './structuralVariantSearch';
 
@@ -22,8 +23,6 @@ type SvGeneLocationExons = Pick<SvGeneLocation, 'location'> & { genes: Pick<SvGe
 
 const exonsOverlapped = (location: SvGeneLocationExons) =>
   location.genes.reduce((total, gene) => total + gene.exons.length, 0);
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** "Exonic · 3 exons", with the genes counted when the exons are of several; "Intronic"; "Intergenic". */
 export const svGeneLocationLabel = (location: SvGeneLocationExons): string => {

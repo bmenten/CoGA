@@ -24,12 +24,13 @@ import {
 } from './smallVariantResultUtils';
 import FilterTranscriptNote from './FilterTranscriptNote';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
+import ReviewQuickTags from './ReviewQuickTags';
 import ReviewTagChip from './ReviewTagChip';
 import VariantScoreCell from './VariantScoreCell';
 import SvSecondHitBadge from './SvSecondHitBadge';
 import { niptEvidenceSummary, pct, recurrenceShortText, recurrenceText } from './niptClassification';
 import { niptCompactGenotypes, type NiptTrio } from './niptGenotypes';
-import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
+import { useFamilyReadOnly } from '../../lib/familyAccess';
 
 interface SmallVariantTableProps {
   variants: SmallVariant[];
@@ -180,9 +181,7 @@ export default function SmallVariantTable({
                 ? niptCompactGenotypes({ ...variant, nipt: variant.nipt }, members, niptTrio)
                 : buildCompactGenotypeSummary(variant, members);
             const sortedReviewTags = sortReviewTagKeys(variant.review?.tags || [], tagMap);
-            const hasReviewTag = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.review);
             const isExcluded = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.excluded);
-            const isReported = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.report);
             // The review's class once, by the one rule; a class tag that is not the
             // class shown is no chip.
             const reviewClass = reviewClassChips(
@@ -275,42 +274,12 @@ export default function SmallVariantTable({
                 <td className="table-wrap-cell">
                   <div className="variant-table-review">
                     <div className="variant-table-review-actions">
-                      <button
-                        type="button"
-                        className={`variant-quick-toggle${hasReviewTag ? ' variant-quick-toggle--active' : ''}`}
-                        aria-pressed={hasReviewTag}
-                        disabled={readOnly || reviewIsPending}
-                        title={readOnly ? READ_ONLY_HINT : undefined}
-                        onClick={() => {
-                          void onToggleReviewTag(variant, COLLABORATION_QUICK_TAGS.review);
-                        }}
-                      >
-                        Review
-                      </button>
-                      <button
-                        type="button"
-                        className={`variant-quick-toggle${isExcluded ? ' variant-quick-toggle--active' : ''}`}
-                        aria-pressed={isExcluded}
-                        disabled={readOnly || reviewIsPending}
-                        title={readOnly ? READ_ONLY_HINT : undefined}
-                        onClick={() => {
-                          void onToggleReviewTag(variant, COLLABORATION_QUICK_TAGS.excluded);
-                        }}
-                      >
-                        Exclude
-                      </button>
-                      <button
-                        type="button"
-                        className={`variant-quick-toggle${isReported ? ' variant-quick-toggle--active' : ''}`}
-                        aria-pressed={isReported}
-                        disabled={readOnly || reviewIsPending}
-                        title={readOnly ? READ_ONLY_HINT : undefined}
-                        onClick={() => {
-                          void onToggleReviewTag(variant, COLLABORATION_QUICK_TAGS.report);
-                        }}
-                      >
-                        Report
-                      </button>
+                      <ReviewQuickTags
+                        tagKeys={sortedReviewTags}
+                        readOnly={readOnly}
+                        pending={reviewIsPending}
+                        onToggle={(tagKey) => void onToggleReviewTag(variant, tagKey)}
+                      />
                       <button
                         type="button"
                         className="variant-review-link"

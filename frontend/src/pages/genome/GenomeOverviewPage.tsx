@@ -21,7 +21,6 @@ import GenomeOverviewSidebar, { type GenomeTrackKey, type GenomeTrackVisibility 
 import GenomeOverviewWorkspace, { type Layout } from './GenomeOverviewWorkspace';
 import { normalizeChrom } from '../../lib/chromosomes';
 import {
-  DEFAULT_TRACK_WIDTH,
   GENOME_OVERVIEW_CHROMS,
   roiOnAssembly,
   searchWithResolvedProject,
@@ -132,19 +131,11 @@ const GenomeOverviewPage: React.FC = () => {
     return parseExplicitSampleFilterMap(params);
   }, [location.search]);
 
-  const [trackAreaRef, trackWidth] = useTrackWidth();
+  const [trackAreaRef, trackWidth, limitWidth] = useTrackWidth();
 
   const trackHeight = 120;
   const svTrackHeight = 80;
   const win = useMemo(() => getGenomeWindow(), []);
-  // Quantise the width that feeds the per-track row limits to coarse (100px) steps,
-  // so small ResizeObserver jitter — and the initial 0 -> measured settle — does not
-  // change the fetch URLs and re-fire every per-sample track request. `trackWidth`
-  // itself stays precise for canvas rendering.
-  const limitWidth = useMemo(
-    () => Math.max(Math.round(trackWidth / 100) * 100, DEFAULT_TRACK_WIDTH),
-    [trackWidth],
-  );
   const binLimit = useMemo(() => getTrackBinLimit(limitWidth), [limitWidth]);
   const apcadPointLimit = useMemo(() => getApcadPointLimit(limitWidth), [limitWidth]);
   const segmentLimit = useMemo(() => getTrackSegmentLimit(limitWidth), [limitWidth]);

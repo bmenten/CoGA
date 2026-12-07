@@ -12,6 +12,7 @@ import type {
 } from '../../lib/apiSchema.generated';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatTimestamp } from '../../lib/format';
+import { saveBlob } from '../../lib/saveBlob';
 import ModalDialog from '../../components/ModalDialog';
 import QueryFailure from '../../components/QueryFailure';
 import { ANALYSIS_TYPES, analysisTypeLabel } from './analysisTypes';
@@ -384,18 +385,10 @@ export const packageJson = (pkg: PackageDocument): string => {
 
 /** Saves the package as coga-package.json. */
 export const downloadPackage = (pkg: PackageDocument) => {
-  const url = window.URL.createObjectURL(
-    new Blob([`${packageJson(pkg)}\n`], {
-      type: 'application/json',
-    })
+  saveBlob(
+    new Blob([`${packageJson(pkg)}\n`], { type: 'application/json' }),
+    'coga-package.json'
   );
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = 'coga-package.json';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.URL.revokeObjectURL(url);
 };
 
 /** The files the import reads that the pipeline's coga-package.json does not list, which CoGA

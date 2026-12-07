@@ -34,6 +34,7 @@ from backend.app.schemas import UserRead
 from backend.app.services import account_activation_mail, outgoing_mail
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.account_activation_mail import AccountActivation
+from backend.tests._smtp_fakes import FakeSmtp
 
 ACTIVATION = AccountActivation(
     email="new.colleague@example.org",
@@ -43,31 +44,7 @@ ACTIVATION = AccountActivation(
 )
 
 
-class _FakeSmtp:
-    sent: list[Any] = []
-    calls: list[tuple[str, Any]] = []
-
-    def __init__(self, host: str, port: int = 0, timeout: float | None = None) -> None:
-        _FakeSmtp.calls.append(("connect", (host, port, timeout)))
-
-    def __enter__(self) -> "_FakeSmtp":
-        return self
-
-    def __exit__(self, *exc: Any) -> None:
-        return None
-
-    def starttls(self, context: Any = None) -> None:
-        _FakeSmtp.calls.append(("starttls", context is not None))
-
-    def login(self, user: str, password: str) -> None:
-        _FakeSmtp.calls.append(("login", user))
-
-    def send_message(self, message: Any) -> None:
-        _FakeSmtp.calls.append(("send", message["To"]))
-        _FakeSmtp.sent.append(message)
-
-
-class _RefusingSmtp(_FakeSmtp):
+class _RefusingSmtp(FakeSmtp):
     def send_message(self, message: Any) -> None:
         # The server's answer quotes the address, as a refused recipient's does.
         raise smtplib.SMTPRecipientsRefused(
@@ -75,9 +52,9 @@ class _RefusingSmtp(_FakeSmtp):
         )
 
 
-def _configure(monkeypatch: pytest.MonkeyPatch, smtp: type = _FakeSmtp, **env: Any) -> None:
-    _FakeSmtp.sent = []
-    _FakeSmtp.calls = []
+def _configure(monkeypatch: pytest.MonkeyPatch, smtp: type = FakeSmtp, **env: Any) -> None:
+    FakeSmtp.sent = []
+    FakeSmtp.calls = []
     monkeypatch.setattr(outgoing_mail, "settings", Settings(_env_file=None, APP_ENV="test", **env))
     monkeypatch.setattr(outgoing_mail.smtplib, "SMTP", smtp)
 
@@ -101,8 +78,8 @@ def test_the_mail_says_the_account_can_sign_in_and_links_the_sign_in_page(
 
     assert account_activation_mail.notify_account_activation(ACTIVATION) is True
 
-    (message,) = _FakeSmtp.sent
-    assert [call for call, _ in _FakeSmtp.calls] == ["connect", "starttls", "send"]
+    (message,) = FakeSmtp.sent
+    assert [call for call, _ in FakeSmtp.calls] == ["connect", "starttls", "send"]
     assert (message["From"], message["To"]) == ("coga@example.org", "new.colleague@example.org")
     assert message["Subject"] == "CoGA: your account is active"
     body = message.get_content()
@@ -119,7 +96,7 @@ def test_without_its_own_address_the_mail_says_where_to_sign_in(monkeypatch: pyt
 
     account_activation_mail.notify_account_activation(_activation(name="", sign_in="password"))
 
-    (message,) = _FakeSmtp.sent
+    (message,) = FakeSmtp.sent
     assert message["From"] == "emergency@example.org"
     body = message.get_content()
     # Without a name, the account's address.
@@ -136,7 +113,7 @@ def test_a_value_cannot_break_a_line_of_the_mail(monkeypatch: pytest.MonkeyPatch
         _activation(name="New\nColleague", activated_by="Ada\r\nBcc: x@example.org")
     )
 
-    body = _FakeSmtp.sent[0].get_content()
+    body = FakeSmtp.sent[0].get_content()
     assert body.startswith("Dear New Colleague,\n")
     assert "Activated by: Ada  Bcc: x@example.org\n" in body
     assert "\nBcc:" not in body
@@ -169,7 +146,7 @@ def test_no_mail_goes_out_without_a_mail_server_or_a_plain_address(
     with caplog.at_level(logging.INFO, logger=account_activation_mail.__name__):
         assert account_activation_mail.notify_account_activation(_activation(email=address)) is False
 
-    assert _FakeSmtp.calls == []
+    assert FakeSmtp.calls == []
     (record,) = [r for r in caplog.records if r.name == account_activation_mail.__name__]
     assert (record.getMessage(), record.levelno) == (logged, level)
 

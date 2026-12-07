@@ -36,6 +36,7 @@ from .haplotype_lineage_service import build_pedigree
 from .metadata_service import get_family_record
 from .access_control import CurrentUser
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, is_maternal_plasma, nipt_analysis_in_scope, resolve_nipt_trio
+from .pgt_embryo_calls import normalize_sex
 from .family_package_records import UNSPECIFIED_ANALYSIS
 from .same_individual import persons, same_individual_pairs
 from .small_variant_callsets import callset_preference
@@ -49,7 +50,6 @@ from .sample_integrity_qc import (
     SampleIntegrityReport,
     SexCheck,
     _evaluate_sex,
-    _norm_sex,
     evaluate_fetal_sex,
     evaluate_nipt_category_qc,
     evaluate_paternity,
@@ -349,7 +349,7 @@ async def _nipt_parent_sex_checks(
         return [
             SexCheck(
                 sample_id=pid,
-                recorded_sex=_norm_sex(recorded.get(pid)),
+                recorded_sex=normalize_sex(recorded.get(pid)),
                 inferred_sex="indeterminate",
                 x_het_rate=None,
                 x_sites=0,
@@ -361,7 +361,7 @@ async def _nipt_parent_sex_checks(
             for pid in present
         ]
     return [
-        _evaluate_sex(pid, _norm_sex(recorded.get(pid)), x_genotypes.get(pid)) for pid in present
+        _evaluate_sex(pid, normalize_sex(recorded.get(pid)), x_genotypes.get(pid)) for pid in present
     ]
 
 
@@ -449,7 +449,7 @@ async def get_family_sample_integrity_qc(
         session, family_identifier=family_id, user=user, project_id=project_id, analysis=analysis
     )
     family = await get_family_record(session, family_id, user)
-    metadata = getattr(family, "metadata", None)
+    metadata = family.metadata
     # The analyses the QC is run for, by key: the one named, else the family's.
     analyses = sorted(family_analyses(metadata)) if analysis is None else [analysis]
     types = {analysis_type_of(key) for key in analyses}

@@ -1,3 +1,5 @@
+import { saveBlob } from './saveBlob';
+
 export interface CsvExportInfo {
   /** File name to save under — marked when the export was cut at the cap. */
   filename: string;
@@ -68,12 +70,5 @@ export const truncatedExportMessage = (info: CsvExportInfo): string => {
 
 /** Save a downloaded CSV under `filename`. */
 export function saveCsvBlob(data: BlobPart, filename: string): void {
-  const url = window.URL.createObjectURL(new Blob([data], { type: 'text/csv' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.URL.revokeObjectURL(url);
+  saveBlob(new Blob([data], { type: 'text/csv' }), filename);
 }

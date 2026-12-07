@@ -142,10 +142,10 @@ def _serve(
     built: list[tuple[list[str], dict[str, Any]]] = []
     build = clickhouse_family_variants._small_query_filter_parts
 
-    def recording_build(*args: Any, **kwargs: Any) -> tuple[list[str], dict[str, Any], bool]:
-        clauses, params, detail = build(*args, **kwargs)
+    def recording_build(*args: Any, **kwargs: Any) -> tuple[list[str], dict[str, Any]]:
+        clauses, params = build(*args, **kwargs)
         built.append((list(clauses), dict(params)))
-        return clauses, params, detail
+        return clauses, params
 
     async def resolve(_session: Any, panel_id: str, *, assembly_id: str | None = None) -> PanelFilterConstraints:
         assert panel_id == _PANEL_ID and assembly_id == "assembly-uuid"

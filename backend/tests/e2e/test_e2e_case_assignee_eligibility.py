@@ -31,26 +31,11 @@ from uuid import uuid4
 import pytest
 
 from backend.tests.e2e._harness import ensure_postgres_schema, status_and_body
+from backend.tests._smtp_fakes import FakeSmtp
 
 pytestmark = pytest.mark.integration
 
 HINT = "Choose an analyst of one of the family's projects, a superuser or an administrator."
-
-
-class _FakeSmtp:
-    sent: list[Any] = []
-
-    def __init__(self, host: str, port: int = 0, timeout: float | None = None) -> None:
-        self.host = host
-
-    def __enter__(self) -> "_FakeSmtp":
-        return self
-
-    def __exit__(self, *exc: Any) -> None:
-        return None
-
-    def send_message(self, message: Any) -> None:
-        _FakeSmtp.sent.append(message)
 
 
 def _listed(resp: Any) -> tuple[int, Any]:
@@ -162,12 +147,12 @@ async def _exercise(run: str) -> dict[str, Any]:
             )
             # Ana assigned the case to herself: no mail. The admin's assignment to Carl mails
             # Carl; Ana then takes the case back, which mails no one.
-            out["mails_after_own_assignment"] = len(_FakeSmtp.sent)
+            out["mails_after_own_assignment"] = len(FakeSmtp.sent)
             out["assigned_to_carl"] = (
                 await admin_client.put(f"{path}/metadata", json={"assigned_to": users["carl"]})
             ).status_code
             out["taken_back"] = (await ana.put(f"{path}/metadata", json={"assigned_to": users["ana"]})).status_code
-            out["mails"] = [(message["To"], message["Subject"], message.get_content()) for message in _FakeSmtp.sent]
+            out["mails"] = [(message["To"], message["Subject"], message.get_content()) for message in FakeSmtp.sent]
             out["refused"] = {
                 who: status_and_body(await ana.put(f"{path}/metadata", json={field: users[who]}))
                 for who, field in (("rita", "reviewed_by"), ("ben", "assigned_to"), ("gil", "assigned_to"))
@@ -223,10 +208,10 @@ def ran() -> dict[str, Any]:
     from backend.app.services import outgoing_mail
 
     run = uuid4().hex[:12]
-    _FakeSmtp.sent = []
+    FakeSmtp.sent = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(settings, "smtp_host", "mail.e2e.invalid")
-        patch.setattr(outgoing_mail.smtplib, "SMTP", _FakeSmtp)
+        patch.setattr(outgoing_mail.smtplib, "SMTP", FakeSmtp)
         return _harness.run_async(lambda: _exercise(run))
 
 

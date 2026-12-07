@@ -165,8 +165,15 @@ def family_context(*members: tuple[str, str, str, bool, str], family_id: str = "
     )
 
 
+def named_loci(**rows: dict[str, Any]) -> repeat_expansion_pg.RepeatLocusLookup:
+    """A catalogue of the rows given, each under the name it is looked up by."""
+    lookup = repeat_expansion_pg.RepeatLocusLookup()
+    lookup.update(rows)
+    return lookup
+
+
 def trgt_insert_params(
-    lookup: dict[str, dict[str, Any]],
+    lookup: repeat_expansion_pg.RepeatLocusLookup,
     *,
     info_field: str,
     sample_field: str,

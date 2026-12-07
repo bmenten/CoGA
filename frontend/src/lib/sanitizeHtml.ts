@@ -81,4 +81,3 @@ export const sanitizeHtml = (raw: string): string => {
   return doc.body.innerHTML;
 };
 
-export default sanitizeHtml;

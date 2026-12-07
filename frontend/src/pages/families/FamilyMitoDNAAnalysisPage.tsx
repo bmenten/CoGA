@@ -26,11 +26,10 @@ import {
   getTagDefinitionMap,
   type SmallVariantReview,
   type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
 } from './smallVariantSearch';
 import {
   buildSmallVariantReviewPath,
-  fetchFamilyReviewTags,
+  useFamilyReviewTags,
   hasReviewContent,
   quickTagTogglePayload,
 } from './smallVariantReview';
@@ -46,6 +45,7 @@ import SmallVariantReviewDialog from './SmallVariantReviewDialog';
 import { apiPath } from '../../lib/apiPath';
 import { FamilyReadOnlyContext, READ_ONLY_HINT } from '../../lib/familyAccess';
 import { raw, routePath } from '../../lib/routePath';
+import { familyIgvHref } from './structuralVariantNavigation';
 import GeneDiseaseHeading from '../../components/GeneDiseaseHeading';
 import InfoIcon from '../../components/InfoIcon';
 import { omimGeneHref, omimSearchHref } from '../../lib/omim';
@@ -209,12 +209,11 @@ export const buildMitoIgvHref = (
   familyId: string,
   variant: Pick<ApiMitoDNAVariant, 'position' | 'ref'>,
   projectId?: string | null,
-): string => {
-  const params = new URLSearchParams({ locus: getMitoIgvLocus(variant) });
-  if (projectId) params.set('project_id', projectId);
-  params.set('back_path', routePath`/families/${familyId}/mitochondrial-dna`);
-  return routePath`/families/${familyId}/igv${raw(`?${params.toString()}`)}`;
-};
+): string =>
+  familyIgvHref(familyId, getMitoIgvLocus(variant), {
+    projectId,
+    backPath: routePath`/families/${familyId}/mitochondrial-dna`,
+  });
 
 /**
  * The variant on VarSome. CoGA's chrM positions are rCRS (NC_012920.1), as MITOMAP reads
@@ -501,11 +500,11 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
 
   // The review tags the small-variant pages offer: an mtDNA variant's review is the same
   // small-variant review, so it takes the same tags (and the Report tag puts it on the report).
-  const { data: tags = [] } = useQuery<SmallVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'small-variant-tags', resolvedProjectId || null],
-    enabled: Boolean(familyId && (!family?.projects?.length || !referenceLoading)),
-    queryFn: () => fetchFamilyReviewTags(familyId, resolvedProjectId || undefined),
-  });
+  const { data: tags = [] } = useFamilyReviewTags(
+    familyId,
+    resolvedProjectId || undefined,
+    Boolean(familyId && (!family?.projects?.length || !referenceLoading)),
+  );
   const tagMap = useMemo(() => getTagDefinitionMap(tags), [tags]);
   const excludedCards = useUnfoldedExcludedCards();
 
@@ -657,6 +656,11 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     // not computed again, as no filter of this page reads the reviews.
     onSuccess: (saved, { variantId }) => {
       setCachedVariantReview(variantId, hasReviewContent(saved) ? saved : null);
+      // The family page's review counts are read again when it next opens.
+      void queryClient.invalidateQueries({
+        queryKey: ['family', familyId, 'small-variant-review-summary'],
+        refetchType: 'none',
+      });
     },
     onError: (_error, _variables, context) => {
       if (context?.previous) queryClient.setQueryData(mtDNAQueryKey, context.previous);

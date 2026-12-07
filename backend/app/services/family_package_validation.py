@@ -27,7 +27,7 @@ from .hpo_service import (
 from .family_package_common import CORE_DATASETS, HAPLOTYPE_ORIGIN_ROLES, IDENTIFIER_ISSUE_CODES, LONG_READ_DATASET_ROLES, MANIFEST_KEPT_IN_COGA, PCF_ROLE_KEYS, QC_FAMILY_ROLES, UNREADABLE_FILE_ERRORS, FamilyPackageBundle, ManifestDataset, PackageManifest, PackageVcfRead, PackageVcfReader, ParsedPed, SUPPORTED_DATASETS, _display_path, _is_uncompressed_vcf, _issue, _package_path_or_none, _resolve_package_path, _unreadable_reason, _vcf_index_candidates, family_id_issue, manifest_text_problem, manifest_text_sha256, read_package_vcf_whole, unreadable_vcf_issue, UnreadableVcf, vcf_holds_a_data_line, whole_package_text_handle
 from .family_package_manifest import _manifest_added_member_entries, _manifest_added_ped_rows, _manifest_derived_statuses, _manifest_pgt_metadata, _manifest_relationship_issues, _manifest_roi_value, _normalize_manifest_samples, _parse_ped_text_strict
 from .family_package_fingerprint import PackageFingerprint, PackageFolderTooLarge, package_fingerprint
-from .family_package_mito_table import mito_sample_calls, read_mito_table
+from .family_package_mito_table import MitoTable, mito_sample_calls, read_mito_table
 from .family_package_pgt import pgt_roi_phasing_issue
 from .family_package_source import _ensure_authorized_package_path, manifest_parse_problem, package_folder_link_issues, package_folder_path, parse_manifest_text
 from .family_package_nipt import nipt_vcf_column_issue
@@ -785,7 +785,20 @@ def _validate_coverage_dataset(
                 sample_id=sample_id,
             )
             if table_path is not None and table_path.is_file():
-                missing = target_table_missing_columns(table_path)
+                try:
+                    missing = target_table_missing_columns(table_path)
+                except UNREADABLE_FILE_ERRORS:
+                    errors.append(
+                        _issue(
+                            "dataset_table_unreadable",
+                            f"The coverage table of {sample_id} ({_display_path(root, table_path)}) could not be"
+                            f" read{_unreadable_reason(table_path)}. Copy it again from where the pipeline wrote it.",
+                            dataset="coverage",
+                            sample_id=sample_id,
+                            path=table_path,
+                        )
+                    )
+                    continue
                 if missing:
                     errors.append(
                         _issue(
@@ -1415,6 +1428,17 @@ def _validate_paraphase_dataset(
                         path=json_path,
                     )
                 )
+            except UNREADABLE_FILE_ERRORS + (UnicodeDecodeError,):
+                errors.append(
+                    _issue(
+                        "dataset_json_invalid",
+                        f"Paraphase JSON for sample '{sample_id}' ({_display_path(root, json_path)}) could not be"
+                        f" read as UTF-8 text. Copy it again from where the pipeline wrote it.",
+                        dataset="paraphase",
+                        sample_id=sample_id,
+                        path=json_path,
+                    )
+                )
     return FamilyImportDatasetSummary(
         dataset_type="paraphase",
         enabled=True,
@@ -1480,6 +1504,8 @@ def _validate_per_sample_file_dataset(
                 dataset=dataset_type,
             )
         )
+    # An mtDNA-Server table holds every sample's rows: it is read once for all its entries.
+    mito_tables: dict[Path, MitoTable] = {}
     for sample_id, raw_entry in dataset.per_sample.items():
         samples.append(sample_id)
         _validate_per_sample_id(
@@ -1499,7 +1525,7 @@ def _validate_per_sample_file_dataset(
         from_table = dataset_type == "mito" and bool(entry.get("table")) and not (entry.get("vcf") or entry.get("file"))
         if from_table:
             _check_mito_table_entry(
-                root=root, sample_id=sample_id, entry=entry, errors=errors, files=files
+                root=root, sample_id=sample_id, entry=entry, errors=errors, files=files, tables=mito_tables
             )
         for role in () if from_table else required_roles:
             path = _require_file(
@@ -1575,10 +1601,12 @@ def _check_mito_table_entry(
     entry: dict[str, Any],
     errors: list[FamilyImportValidationIssue],
     files: list[str],
+    tables: dict[Path, MitoTable],
 ) -> None:
     """A mito entry reading the mtDNA-Server table names the table and the ID of its
     sample's rows (``table_id``), and the table holds a row for that ID the loader stores: the
-    import refuses a sample without one, as it refuses a chrM VCF without a record."""
+    import refuses a sample without one, as it refuses a chrM VCF without a record. ``tables``
+    keeps each table read, by its path, for the dataset's other entries."""
     path = _require_file(
         root=root,
         dataset_type="mito",
@@ -1603,7 +1631,9 @@ def _check_mito_table_entry(
     if path is None or not path.is_file():
         return
     try:
-        calls = mito_sample_calls(read_mito_table(path), table_id=table_id, sample_id=sample_id, source=entry["table"])
+        if path not in tables:
+            tables[path] = read_mito_table(path)
+        calls = mito_sample_calls(tables[path], table_id=table_id, sample_id=sample_id, source=entry["table"])
     except (HTTPException, OSError, UnicodeDecodeError):
         return
     if not calls.records:

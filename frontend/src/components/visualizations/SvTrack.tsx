@@ -68,7 +68,6 @@ const SvTrack: React.FC<Props> = ({
     queryKey: ['genome-sv', url],
     enabled: canRequest,
     staleTime: Infinity,
-    gcTime: Infinity,
     queryFn: async ({ signal }) => {
       // Through the shared client (token + session handling); a failure fails the track
       // instead of reading as "no SVs".

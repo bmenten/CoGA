@@ -371,10 +371,6 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
                   element={routeElement(<AdminAuditLogsPage />)}
                 />
                 <Route
-                  path="/admin/data"
-                  element={routeElement(<DataManagementPage />)}
-                />
-                <Route
                   path="/admin/data/family-statuses"
                   element={routeElement(<AdminFamilyStatusesPage />)}
                 />

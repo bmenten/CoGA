@@ -11,6 +11,8 @@
  * (backend/app/services/pgt_embryo_calls.py, `phase_corrections_near`).
  */
 
+import { isRecord } from './isRecord';
+
 export interface HaplotypePhaseCorrection {
   /** The parent whose phase was swapped back. */
   parent: string;
@@ -23,9 +25,6 @@ export interface HaplotypePhaseCorrection {
   children_switching: number;
   children: number;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The well-formed corrections in a family's metadata. */
 export const phaseCorrectionsFromMetadata = (

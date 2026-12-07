@@ -1005,7 +1005,7 @@ def _strchive_locus_span(row: dict[str, Any], suffix: str) -> tuple[str, int, in
 
 
 def _resolve_repeat_locus(
-    locus_lookup: dict[str, dict[str, Any]],
+    locus_lookup: RepeatLocusLookup,
     trid: str | None,
     *,
     chrom: str,
@@ -1025,7 +1025,7 @@ def _resolve_repeat_locus(
     """
     if not trid:
         return None, None
-    tracts = getattr(locus_lookup, "tracts", {}).get(trid.lower())
+    tracts = locus_lookup.tracts.get(trid.lower())
     if not tracts:
         return locus_lookup.get(trid.lower()), None
 
@@ -1198,7 +1198,7 @@ def _trgt_record(line_number: int, *, chrom: str, pos: str, **fields: Any) -> di
 def _build_trgt_insert_params(
     *,
     sample_context: SampleMetadataContext,
-    locus_lookup: dict[str, dict[str, Any]],
+    locus_lookup: RepeatLocusLookup,
     chrom: str,
     pos: str,
     ref: str,
@@ -1535,7 +1535,7 @@ async def store_trgt_sample_calls(
     await merge_vcf_header_provenance(
         session,
         family_uuid=sample_context.family_uuid,
-        assembly_id=getattr(sample_context, "assembly_id", None),
+        assembly_id=sample_context.assembly_id,
         modules=extract_header_provenance(calls.header_lines, modality="repeats").as_modules(),
         analysis=analysis,
         modality="repeats",
@@ -1686,7 +1686,7 @@ async def ingest_family_trgt_text(
         await merge_vcf_header_provenance(
             session,
             family_uuid=provenance_ctx.family_uuid,
-            assembly_id=getattr(provenance_ctx, "assembly_id", None),
+            assembly_id=provenance_ctx.assembly_id,
             modules=extract_header_provenance(lines, modality="repeats").as_modules(),
             analysis=analysis,
             modality="repeats",

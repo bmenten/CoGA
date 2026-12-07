@@ -136,7 +136,7 @@ def _bounds(where: str) -> list[tuple[str, str, str, int]]:
 
 
 def _search(filters: SmallVariantQueryFilters, context: FamilyMetadataContext = _CONTEXT) -> tuple[str, dict[str, Any]]:
-    clauses, params, _detail = _small_query_filter_parts(
+    clauses, params = _small_query_filter_parts(
         context, filters, panel_constraints=_PANEL, exclude_gene_terms=("TP53",)
     )
     return " AND ".join(clauses), params
@@ -242,7 +242,7 @@ def test_the_typed_genes_read_the_gene_index_alone_and_a_panel_s_genes_for_the_f
     # A gene and the excluded genes are read from the gene index by its sort key: the
     # family's keys would cost more than the subquery itself. A panel's genes, thousands of
     # them, gather the cohort's variants in them unless narrowed to the family's keys.
-    clauses, params, _detail = _small_query_filter_parts(
+    clauses, params = _small_query_filter_parts(
         _CONTEXT, _filters(gene="BRCA1"), exclude_gene_terms=("TP53",)
     )
     where = " AND ".join(clauses)
@@ -331,7 +331,7 @@ def test_a_family_without_projects_reads_its_keys_in_every_project() -> None:
 
 
 def test_a_search_without_annotation_filters_reads_no_family_keys() -> None:
-    clauses, params, _detail = _small_query_filter_parts(_CONTEXT, _filters())
+    clauses, params = _small_query_filter_parts(_CONTEXT, _filters())
     assert not any("fk." in clause or "e.transcripts" in clause for clause in clauses)
     assert "annotation_family_guid" not in params
 

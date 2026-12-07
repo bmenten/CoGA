@@ -35,7 +35,6 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 # right of the roles before it (``has_role``).
 UserRole = Literal["viewer", "analyst", "supervisor", "superuser", "admin"]
 USER_ROLES: tuple[UserRole, ...] = ("viewer", "analyst", "supervisor", "superuser", "admin")
-ROLE_VIEWER: UserRole = "viewer"
 ROLE_ANALYST: UserRole = "analyst"
 ROLE_SUPERVISOR: UserRole = "supervisor"
 ROLE_SUPERUSER: UserRole = "superuser"
@@ -119,7 +118,8 @@ class CurrentUser(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
-def _unique_strings(values: Iterable[Any] | None) -> list[str]:
+def unique_strings(values: Iterable[Any] | None) -> list[str]:
+    """The values as text, in their order: each once, without the empty ones."""
     result: list[str] = []
     for value in values or []:
         if value is None:
@@ -160,13 +160,13 @@ def may_sign_out(user: CurrentUser) -> bool:
 
 
 def user_metadata_project_ids(user: CurrentUser) -> list[str]:
-    return _unique_strings(getattr(user, "metadata_project_ids", []))
+    return unique_strings(getattr(user, "metadata_project_ids", []))
 
 
 def visible_metadata_project_ids(project_ids: Iterable[Any] | None, user: CurrentUser) -> list[str]:
     """The given projects the user may see: all of them for a superuser or an admin, else
     their own."""
-    normalized_project_ids = _unique_strings(project_ids)
+    normalized_project_ids = unique_strings(project_ids)
     if has_superuser_rights(user):
         return normalized_project_ids
     allowed_project_ids = set(user_metadata_project_ids(user))
@@ -182,7 +182,7 @@ def user_can_access_metadata_projects(project_ids: Iterable[Any] | None, user: C
     """
     if has_superuser_rights(user):
         return True
-    return bool(set(_unique_strings(project_ids)).intersection(user_metadata_project_ids(user)))
+    return bool(set(unique_strings(project_ids)).intersection(user_metadata_project_ids(user)))
 
 
 def user_analyst_project_ids(user: CurrentUser) -> list[str]:
@@ -190,7 +190,7 @@ def user_analyst_project_ids(user: CurrentUser) -> list[str]:
     reader, none for a viewer."""
     if not role_changes_records(user):
         return []
-    readers = set(_unique_strings(getattr(user, "reader_project_ids", [])))
+    readers = set(unique_strings(getattr(user, "reader_project_ids", [])))
     return [project_id for project_id in user_metadata_project_ids(user) if project_id not in readers]
 
 
@@ -203,7 +203,7 @@ def user_can_change_metadata_projects(project_ids: Iterable[Any] | None, user: C
     """
     if has_superuser_rights(user):
         return True
-    return bool(set(_unique_strings(project_ids)).intersection(user_analyst_project_ids(user)))
+    return bool(set(unique_strings(project_ids)).intersection(user_analyst_project_ids(user)))
 
 
 def user_can_sign_out_metadata_projects(project_ids: Iterable[Any] | None, user: CurrentUser) -> bool:

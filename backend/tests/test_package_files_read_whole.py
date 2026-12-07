@@ -33,6 +33,7 @@ import yaml
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageManifestBuildRequest
 from backend.app.services import family_package_common as common
+from backend.app.services import family_package_validation as package_validation
 from backend.app.services import variant_upload_service
 from backend.app.services.family_package_discovery import discover_family_package_manifest
 from backend.app.services.family_package_import import execute_family_package_import
@@ -486,4 +487,48 @@ def test_an_embryos_table_that_cannot_be_read_is_refused(
     assert validation.valid is False
     assert _refusals(validation.errors) == [
         ("dataset_table_unreadable", f"The {kind} of EMB1 ({file}) {_UNREADABLE[1]}. {_COPY_AGAIN}", "apcad", "EMB1")
+    ]
+
+
+def test_a_coverage_table_that_cannot_be_read_is_refused_by_name(tmp_path: Path) -> None:
+    (tmp_path / "CFDNA1.targets.txt.gz").write_bytes(b"chromosome\tstart\tend\n")
+    errors: list[Any] = []
+
+    summary = package_validation._validate_coverage_dataset(
+        root=tmp_path,
+        dataset=common.ManifestDataset(per_sample={"CFDNA1": {"target_table": "CFDNA1.targets.txt.gz"}}),
+        ped_sample_ids={"CFDNA1"},
+        errors=errors,
+    )
+
+    assert summary.status == "error"
+    assert _refusals(errors) == [
+        (
+            "dataset_table_unreadable",
+            f"The coverage table of CFDNA1 (CFDNA1.targets.txt.gz) {_UNREADABLE[1]}. {_COPY_AGAIN}",
+            "coverage",
+            "CFDNA1",
+        )
+    ]
+
+
+def test_a_paraphase_json_that_is_not_utf8_text_is_refused_by_name(tmp_path: Path) -> None:
+    (tmp_path / "PROBAND.paraphase.json").write_bytes(b'{"smn1": "\xff\xfe"}')
+    errors: list[Any] = []
+
+    summary = package_validation._validate_paraphase_dataset(
+        root=tmp_path,
+        dataset=common.ManifestDataset(per_sample={"PROBAND": {"json": "PROBAND.paraphase.json"}}),
+        ped_sample_ids={"PROBAND"},
+        errors=errors,
+    )
+
+    assert summary.status == "error"
+    assert [(issue.code, issue.message, issue.sample_id) for issue in errors] == [
+        (
+            "dataset_json_invalid",
+            "Paraphase JSON for sample 'PROBAND' (PROBAND.paraphase.json) could not be read as UTF-8 text."
+            f" {_COPY_AGAIN}",
+            "PROBAND",
+        )
     ]

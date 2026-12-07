@@ -317,20 +317,6 @@ async def _family_assembly_contexts(
     ]
 
 
-async def _interval_counts_by_family(
-    session: AsyncSession,
-    family_uuids: list[str],
-) -> dict[str, dict[str, int]]:
-    return await interval_counts_by_family(session, family_uuids, INTERVAL_TRACK_TYPES)
-
-
-async def _interval_counts_by_sample(
-    session: AsyncSession,
-    sample_uuids: list[str],
-) -> dict[str, dict[str, int]]:
-    return await interval_counts_by_sample(session, sample_uuids, INTERVAL_TRACK_TYPES)
-
-
 async def _repeat_counts_by_family(
     session: AsyncSession,
     family_uuids: list[str],
@@ -525,7 +511,7 @@ async def list_data_inventory_page(
         page_size=page_size,
     )
     family_uuids = [row["family_uuid"] for row in family_rows]
-    interval_counts = await _interval_counts_by_family(session, family_uuids)
+    interval_counts = await interval_counts_by_family(session, family_uuids, INTERVAL_TRACK_TYPES)
     repeat_counts = await _repeat_counts_by_family(session, family_uuids)
     # Count small + structural variants for every family with one GROUP BY query
     # per assembly, instead of a query per (family, assembly). Each family's
@@ -623,10 +609,13 @@ async def get_family_data_inventory_detail(
         family_id=family_row["family_id"],
         sample_rows=sample_rows,
     )
-    interval_counts = await _interval_counts_by_family(session, [family_row["family_uuid"]])
-    sample_interval_counts = await _interval_counts_by_sample(
+    interval_counts = await interval_counts_by_family(
+        session, [family_row["family_uuid"]], INTERVAL_TRACK_TYPES
+    )
+    sample_interval_counts = await interval_counts_by_sample(
         session,
         [row["sample_uuid"] for row in sample_rows],
+        INTERVAL_TRACK_TYPES,
     )
     sample_interval_source_counts = await interval_source_counts_by_sample(
         session,

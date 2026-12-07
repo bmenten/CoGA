@@ -36,6 +36,7 @@ from .review_pg_utils import (
     _raise_on_stale_review,
     _save_time,
     _json_payload,
+    _json_payload_or_none,
     _merge_tag_metadata,
     _note_authorship,
     _normalize_tags,
@@ -102,12 +103,6 @@ def _normalize_cnv_acmg_payload(
         "classification": class_label,
     }
     return blob, point_total, class_key
-
-
-def _cnv_json_or_none(value: Any) -> str | None:
-    if not value:
-        return None
-    return _json_payload(value)
 
 
 def _deserialize_cnv_acmg(value: Any) -> CnvAcmgClassificationPayload | None:
@@ -607,10 +602,10 @@ async def _write_own_review(
         "note": values["note"],
         "note_updated_by": values["note_updated_by"],
         "note_updated_at": values["note_updated_at"],
-        "cnv_acmg_json": _cnv_json_or_none(values["cnv_acmg"]),
+        "cnv_acmg_json": _json_payload_or_none(values["cnv_acmg"]),
         "cnv_point_total": values["cnv_point_total"],
         "cnv_class": values["cnv_class"],
-        "cnv_evidence_snapshot_json": _cnv_json_or_none(values["cnv_evidence_snapshot"]),
+        "cnv_evidence_snapshot_json": _json_payload_or_none(values["cnv_evidence_snapshot"]),
         "updated_by": values["updated_by"],
         "updated_at": values["updated_at"],
     }

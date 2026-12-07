@@ -22,7 +22,6 @@ is not applied.
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from typing import Any, Mapping
 
 from sqlalchemy import text
@@ -30,8 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import canonical_uuid
 from .access_control import CurrentUser
-from .clinical_audit_service import audit_actor, record_clinical_event
+from .clinical_audit_service import audit_actor, lock_clinical_audit_chain, record_clinical_event
 from .family_metadata_context import FamilyMetadataContext
+from .stored_values import iso_or_text, text_or_none
 
 PANEL_APPLIED_ACTION = "panel_applied"
 
@@ -97,17 +97,6 @@ def _record(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
-def _text(value: Any) -> str | None:
-    text_value = str(value).strip() if value is not None else ""
-    return text_value or None
-
-
-def _iso(value: Any) -> str | None:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return _text(value)
-
-
 def panel_identity(row: Mapping[str, Any]) -> dict[str, Any]:
     """What identifies the gene set a search applied: the panel, its local version and the
     release of its source, as the panel row holds them now."""
@@ -118,15 +107,15 @@ def panel_identity(row: Mapping[str, Any]) -> dict[str, Any]:
         "panel_id": str(row["panel_id"]),
         "name": str(row.get("name") or ""),
         "version": int(row.get("version") or 0),
-        "source": _text(row.get("source")),
+        "source": text_or_none(row.get("source")),
         "gene_count": int(row.get("gene_count") or 0),
         # PanelApp's panel id and its version of the panel, or the Mendeliome's Monarch
         # release: the release CoGA read the panel from.
-        "external_id": _text(row.get("external_id")),
-        "external_version": _text(row.get("external_version")),
-        "external_version_created": _text(metadata.get("version_created")),
+        "external_id": text_or_none(row.get("external_id")),
+        "external_version": text_or_none(row.get("external_version")),
+        "external_version_created": text_or_none(metadata.get("version_created")),
         "confidence_levels": sorted(str(level) for level in levels) if isinstance(levels, list) else None,
-        "source_updated_at": _iso(row.get("source_updated_at")),
+        "source_updated_at": iso_or_text(row.get("source_updated_at")),
     }
 
 
@@ -172,10 +161,7 @@ async def record_family_panel_use(
         return
     # The family's audit-chain lock, which record_clinical_event takes too, before the
     # second look: two searches applying the panel at once record it once.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-        {"k": f"cae:{context.family_id or 'orphan'}"},
-    )
+    await lock_clinical_audit_chain(session, context.family_id)
     if (await session.execute(_RECORDED_SQL, lookup)).first() is not None:
         await session.commit()
         return
@@ -207,7 +193,7 @@ async def applied_gene_panels(session: AsyncSession, family_uuid: str) -> list[d
     applied: list[dict[str, Any]] = []
     for row in rows:
         after = _record(row.get("after"))
-        panel_id = _text(after.get("panel_id"))
+        panel_id = text_or_none(after.get("panel_id"))
         if panel_id is None:
             continue
         version = int(after.get("version") or 0)
@@ -215,20 +201,20 @@ async def applied_gene_panels(session: AsyncSession, family_uuid: str) -> list[d
         applied.append(
             {
                 "panel_id": panel_id,
-                "name": _text(after.get("name")),
+                "name": text_or_none(after.get("name")),
                 "version": version,
-                "source": _text(after.get("source")),
+                "source": text_or_none(after.get("source")),
                 "gene_count": int(after.get("gene_count") or 0),
-                "external_id": _text(after.get("external_id")),
-                "external_version": _text(after.get("external_version")),
-                "external_version_created": _text(after.get("external_version_created")),
+                "external_id": text_or_none(after.get("external_id")),
+                "external_version": text_or_none(after.get("external_version")),
+                "external_version_created": text_or_none(after.get("external_version_created")),
                 "confidence_levels": (
                     sorted(str(level) for level in levels) if isinstance(levels, list) else None
                 ),
-                "source_updated_at": _text(after.get("source_updated_at")),
-                "first_applied_at": _iso(row.get("created_at")),
-                "first_applied_by": _text(row.get("actor")),
-                "first_search": _text(after.get("search")),
+                "source_updated_at": text_or_none(after.get("source_updated_at")),
+                "first_applied_at": iso_or_text(row.get("created_at")),
+                "first_applied_by": text_or_none(row.get("actor")),
+                "first_search": text_or_none(after.get("search")),
             }
         )
     applied.sort(

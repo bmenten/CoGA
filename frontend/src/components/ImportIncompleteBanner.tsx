@@ -1,7 +1,8 @@
 import React from 'react';
 import type { SnapshotImportIncomplete, SnapshotUnfinishedImport } from '../lib/apiSchema.generated';
 import { analysisLabel, pregnancyOf, separatelySignedAnalyses } from '../lib/familyAnalyses';
-import { joinWithAnd } from '../lib/format';
+import { formatUtcMinute, joinWithAnd } from '../lib/format';
+import { isRecord } from '../lib/isRecord';
 
 /** What a partly failed family-package import left out, as the family's metadata records it. */
 export interface FamilyImportIncomplete {
@@ -57,9 +58,6 @@ export class ImportMarkShapeError extends Error {
     this.name = 'ImportMarkShapeError';
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** A list of names (datasets), as every mark writes them. */
 const isNameList = (value: unknown): value is string[] =>
@@ -331,8 +329,6 @@ export const importMarksFromMetadata = (metadata: unknown): FamilyImportMarks | 
   }
 };
 
-const bannerTime = (iso: string): string => `${iso.replace('T', ' ').slice(0, 16)} UTC`;
-
 /** The banner's text for import marks not in the shape CoGA writes. */
 const UNREADABLE_MARKS =
   'This family’s import marks are not in the shape CoGA writes, so this page cannot say what failed or did not finish. Its data may be missing or partly written, so the results and the report may be incomplete. Signing out fails until the marks are put right: report this as a defect.';
@@ -346,7 +342,7 @@ const UnfinishedImport: React.FC<{ entry: FamilyImportUnfinished }> = ({ entry }
     // family before their first ClickHouse write. No import job.
     return (
       <>
-        {WRITER_LABELS[writer]} ({bannerTime(entry.at)})
+        {WRITER_LABELS[writer]} ({formatUtcMinute(entry.at)})
         {writer === 'upload'
           ? ' began rewriting this family’s data and has not finished: it is still running, or it stopped or failed part-way.'
           : ' began and has not finished: it is still running, or it stopped or failed part-way.'}
@@ -356,7 +352,7 @@ const UnfinishedImport: React.FC<{ entry: FamilyImportUnfinished }> = ({ entry }
   }
   const who = (
     <>
-      A family-package import{importedAnalysisWords(entry.analysisType)} ({bannerTime(entry.at)})
+      A family-package import{importedAnalysisWords(entry.analysisType)} ({formatUtcMinute(entry.at)})
       {entry.jobId ? (
         <>
           , import job <code>{entry.jobId}</code>,
@@ -418,7 +414,7 @@ const ImportIncompleteBanner: React.FC<{ metadata?: unknown }> = ({ metadata }) 
   }
   const { incomplete: flag, unfinished } = marks;
   if (!flag && !unfinished.length) return null;
-  const when = flag ? ` (${bannerTime(flag.at)})` : '';
+  const when = flag ? ` (${formatUtcMinute(flag.at)})` : '';
   const what = !flag
     ? null
     : flag.failedDatasets.length

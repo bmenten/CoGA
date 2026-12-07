@@ -28,6 +28,7 @@ import httpx
 
 from .bounded_download import download_bounded_bytes
 from .panelapp_service import PANELAPP_API_ROOT
+from .stored_values import dict_or_empty
 
 HPO_INCOMPLETE_PENETRANCE = "HP:0003829"
 HPO_ANNOTATION_URL_TEMPLATE = (
@@ -199,11 +200,6 @@ def parse_hpo_incomplete_penetrance(
     return version, genes
 
 
-def _object(value: Any) -> dict[str, Any]:
-    """A JSON object of PanelApp's answer, or an empty one where it gives none."""
-    return value if isinstance(value, dict) else {}
-
-
 def panelapp_incomplete_penetrance(
     entries: Iterable[dict[str, Any]],
 ) -> dict[str, tuple[str | None, list[PanelappPanel]]]:
@@ -216,9 +212,9 @@ def panelapp_incomplete_penetrance(
             continue
         if str(entry.get("penetrance") or "").strip().casefold() != "incomplete":
             continue
-        gene_data = _object(entry.get("gene_data"))
+        gene_data = dict_or_empty(entry.get("gene_data"))
         symbol = _symbol(gene_data.get("hgnc_symbol") or gene_data.get("gene_symbol") or entry.get("entity_name"))
-        panel = _object(entry.get("panel"))
+        panel = dict_or_empty(entry.get("panel"))
         if not symbol or panel.get("id") is None:
             continue
         _hgnc_id, panels = genes.setdefault(symbol, (str(gene_data.get("hgnc_id") or "").strip() or None, []))

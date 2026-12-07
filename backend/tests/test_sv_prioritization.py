@@ -323,8 +323,17 @@ async def test_the_ranking_reads_the_genes_each_sv_lies_in_and_those_beside_one_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asked: dict[str, list[str]] = {}
+    longest_reads: list[str] = []
+    longest_given: list[int | None] = []
 
-    async def _locations(_session: Any, *, assembly_id: str | None, records: Any) -> dict[str, SvGeneLocation]:
+    async def _longest(_session: Any, assembly_id: str) -> int:
+        longest_reads.append(assembly_id)
+        return 2_000_000
+
+    async def _locations(
+        _session: Any, *, assembly_id: str | None, records: Any, longest: int | None
+    ) -> dict[str, SvGeneLocation]:
+        longest_given.append(longest)
         asked["located"] = [record.variant_id for record in records]
         return {INTRONIC.variant_id: _intronic("GENEA"), BESIDE.variant_id: INTERGENIC}
 
@@ -332,7 +341,10 @@ async def test_the_ranking_reads_the_genes_each_sv_lies_in_and_those_beside_one_
         asked["references"] = list(symbols)
         return {"GENEA": gene_reference("GENEA", 1.0)}
 
-    async def _flanking(_session: Any, *, assembly_id: str | None, records: Any) -> dict[str, list[str]]:
+    async def _flanking(
+        _session: Any, *, assembly_id: str | None, records: Any, longest: int | None
+    ) -> dict[str, list[str]]:
+        longest_given.append(longest)
         asked["beside"] = [record.variant_id for record in records]
         return {BESIDE.variant_id: ["GENEZ"]}
 
@@ -340,8 +352,12 @@ async def test_the_ranking_reads_the_genes_each_sv_lies_in_and_those_beside_one_
     monkeypatch.setattr(module + "fetch_sv_gene_locations", _locations)
     monkeypatch.setattr(module + "fetch_gene_references", _references)
     monkeypatch.setattr(module + "fetch_flanking_genes", _flanking)
+    monkeypatch.setattr(module + "longest_transcript", _longest)
 
     genes = await read_sv_genes(None, assembly_id="assembly-uuid", records=[INTRONIC, BESIDE, THREE_GENES])  # type: ignore[arg-type]
+
+    # The assembly's longest transcript is read once, for both reads by locus.
+    assert (longest_reads, longest_given) == (["assembly-uuid"], [2_000_000, 2_000_000])
 
     # The reference is read for the genes the SVs lie in, and the genes beside for the SV outside
     # them only; the SV the assembly's transcripts do not place reads none.

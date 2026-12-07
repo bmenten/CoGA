@@ -149,8 +149,8 @@
 
 /* Upload affordance — shown where no source re-sync exists; tinted to read as "add your own". */
 .reference-refresh-icon--upload:hover:not(:disabled) {
-  color: var(--color-secondary, #2f7d6b);
-  border-color: var(--color-secondary, #2f7d6b);
+  color: var(--color-secondary);
+  border-color: var(--color-secondary);
 }
 
 /* Indeterminate progress bar shown while a UCSC import is downloading. */

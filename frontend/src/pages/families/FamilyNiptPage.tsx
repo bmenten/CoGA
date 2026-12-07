@@ -35,6 +35,7 @@ import {
   NIPT_INHERITANCE_LABELS,
   NIPT_INHERITANCE_VIEWS,
   NIPT_UNSUPPORTED_FILTERS,
+  isFreshOpenSearch,
   niptAppliesFilterChip,
   REPORT_TAG_KEY,
   useSmallVariantSearchState,
@@ -47,12 +48,11 @@ import {
   type SmallVariantPage,
   type SmallVariantReview,
   type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
 } from './smallVariantSearch';
 import {
   buildOptimisticReview,
   buildSmallVariantReviewPath,
-  fetchFamilyReviewTags,
+  useFamilyReviewTags,
   hasReviewContent,
   quickTagTogglePayload,
   searchReadsReviews,
@@ -325,11 +325,7 @@ const FamilyNiptPage: React.FC = () => {
   // Opened without a search in the URL, the page loads the De novo preset on the diagnostic
   // panel, else the Mendeliome: the form names it as the active filter, marked default, as the
   // small-variant page names its own.
-  const [openedOnDefault] = useState(() =>
-    Array.from(new URLSearchParams(location.search).keys()).every(
-      (key) => key === 'project_id' || key === 'page',
-    ),
-  );
+  const [openedOnDefault] = useState(() => isFreshOpenSearch(location.search));
   const initialPreset = useMemo(() => {
     if (!openedOnDefault || !searchReady || !members.length) return null;
     const label = NIPT_BUILT_IN_PRESETS.find((preset) => preset.value === 'nipt_de_novo')?.label ?? 'De novo';
@@ -361,11 +357,7 @@ const FamilyNiptPage: React.FC = () => {
     },
   });
 
-  const { data: tags = [] } = useQuery<SmallVariantTagDefinition[]>({
-    queryKey: ['family', familyId, 'small-variant-tags', projectId || null],
-    enabled: Boolean(familyId && isMonogenicNipt),
-    queryFn: () => fetchFamilyReviewTags(familyId, projectId),
-  });
+  const { data: tags = [] } = useFamilyReviewTags(familyId, projectId, Boolean(familyId && isMonogenicNipt));
 
   // How many variants are tagged report, for "Show reported": the family's review summary,
   // which counts a tag's variants as the review-tag filter selects them (the family page's

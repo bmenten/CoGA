@@ -15,7 +15,9 @@ import type {
   NiptArtifactScopeOut,
   NiptArtifactSeedVariantOut,
 } from '../../lib/apiSchema.generated';
+import { countOf } from '../../lib/countOf';
 import { getErrorMessage } from '../../lib/errorMessage';
+import { formatUtcMinute } from '../../lib/format';
 import type { StatusTone } from './dataManagementTypes';
 
 const DEFAULT_SCOPE = 'nipt_cfdna';
@@ -23,11 +25,7 @@ const DEFAULT_THRESHOLD = 3;
 // The preview and the seed's answer show this many alleles at first; the rest on request.
 const SHOWN_AT_FIRST = 200;
 
-const when = (value: string | null | undefined): string =>
-  value ? `${value.replace('T', ' ').slice(0, 16)} UTC` : '';
-
-const plural = (count: number, one: string, many = `${one}s`): string =>
-  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+const when = (value: string | null | undefined): string => (value ? formatUtcMinute(value) : '');
 
 /**
  * A typed allele as the artifact list stores it (``build_small_variant_id``): the chromosome
@@ -95,7 +93,7 @@ const SeedVariantsTable: React.FC<{ variants: NiptArtifactSeedVariantOut[]; capt
 /** The new and listed alleles of a preview or a seed, in words. */
 const describeSeedVariants = (variants: NiptArtifactSeedVariantOut[]): string => {
   const listed = variants.filter((variant) => variant.listed_source).length;
-  return `${plural(variants.length - listed, 'new allele')}, ${plural(listed, 'allele')} on the list already`;
+  return `${countOf(variants.length - listed, 'new allele')}, ${countOf(listed, 'allele')} on the list already`;
 };
 
 /**
@@ -222,7 +220,7 @@ const AdminNiptArtifactsPage: React.FC = () => {
         tone: 'success',
         message:
           data.seeded > 0
-            ? `Auto-seeded ${plural(data.seeded, 'allele')} into the ${data.assay_key} list at ${data.min_unexplained_samples} samples.`
+            ? `Auto-seeded ${countOf(data.seeded, 'allele')} into the ${data.assay_key} list at ${data.min_unexplained_samples} samples.`
             : `The auto-seed at ${data.min_unexplained_samples} samples found no allele to list; the list is unchanged.`,
       });
     },
@@ -248,7 +246,7 @@ const AdminNiptArtifactsPage: React.FC = () => {
       await refresh();
       setStatus({
         tone: 'success',
-        message: `Imported ${plural(result.imported, 'allele')} from ${file.name} into the ${scope} list.`,
+        message: `Imported ${countOf(result.imported, 'allele')} from ${file.name} into the ${scope} list.`,
       });
     },
     onError: (err) =>
@@ -378,7 +376,7 @@ const AdminNiptArtifactsPage: React.FC = () => {
             >
               {(scopes.length ? scopes : [{ assay_key: DEFAULT_SCOPE, cfdna_samples: 0, listed: 0 }]).map((item) => (
                 <option key={item.assay_key} value={item.assay_key}>
-                  {item.assay_key} ({plural(item.cfdna_samples, 'cfDNA sample')}, {item.listed.toLocaleString()} listed)
+                  {item.assay_key} ({countOf(item.cfdna_samples, 'cfDNA sample')}, {item.listed.toLocaleString()} listed)
                 </option>
               ))}
             </select>
@@ -397,7 +395,7 @@ const AdminNiptArtifactsPage: React.FC = () => {
           <div className="space-y-1">
             <h2 className="qc-section-label">Entries</h2>
             <p className="family-workspace-card-subtitle">
-              The {scopeLabel} list: {plural(entries.length, 'allele')}. The recurrence is the number of cfDNA samples
+              The {scopeLabel} list: {countOf(entries.length, 'allele')}. The recurrence is the number of cfDNA samples
               in which the auto-seed or the pipeline&apos;s table found the allele.
             </p>
           </div>
@@ -478,7 +476,7 @@ const AdminNiptArtifactsPage: React.FC = () => {
             <p className="family-workspace-card-subtitle">
               Lists the alleles that are an unexplained low-VAF call (below 0.25, not carried by that family&apos;s
               father) in at least the given number of cfDNA samples of the scope
-              {activeScope ? ` (${plural(activeScope.cfdna_samples, 'sample')})` : ''}. A maternal het and the
+              {activeScope ? ` (${countOf(activeScope.cfdna_samples, 'sample')})` : ''}. A maternal het and the
               fetus&apos;s paternal allele do not count. Frequent alleles and those ClinVar may call pathogenic are never
               listed. A pregnancy without a father&apos;s sample cannot explain its paternal alleles: review the auto
               entries. Preview first; the preview writes nothing.
@@ -515,8 +513,8 @@ const AdminNiptArtifactsPage: React.FC = () => {
         {preview && (
           <div className="space-y-2">
             <p className="dashboard-link-note">
-              At {preview.min_unexplained_samples} samples, read in {plural(preview.cfdna_samples, 'cfDNA sample')}, the
-              seed would list {plural(preview.variants.length, 'allele')}: {describeSeedVariants(preview.variants)}. A
+              At {preview.min_unexplained_samples} samples, read in {countOf(preview.cfdna_samples, 'cfDNA sample')}, the
+              seed would list {countOf(preview.variants.length, 'allele')}: {describeSeedVariants(preview.variants)}. A
               listed entry keeps its source and label; the seed refreshes its recurrence.
             </p>
             {preview.variants.length > 0 && (
@@ -533,8 +531,8 @@ const AdminNiptArtifactsPage: React.FC = () => {
         {seeded && (
           <div className="space-y-2">
             <p className="dashboard-link-note">
-              Seeded at {seeded.min_unexplained_samples} samples, read in {plural(seeded.cfdna_samples, 'cfDNA sample')}
-              : {plural(seeded.seeded, 'allele')} ({describeSeedVariants(seeded.variants)}).
+              Seeded at {seeded.min_unexplained_samples} samples, read in {countOf(seeded.cfdna_samples, 'cfDNA sample')}
+              : {countOf(seeded.seeded, 'allele')} ({describeSeedVariants(seeded.variants)}).
             </p>
             {seeded.variants.length > 0 && (
               <SeedVariantsTable variants={seeded.variants} caption="Alleles the auto-seed listed" />
@@ -602,7 +600,7 @@ const AdminNiptArtifactsPage: React.FC = () => {
             <>
               <h2 className="section-title">Auto-seed the {scopeLabel} list</h2>
               <p className="section-copy">
-                {`The seed lists the alleles that are an unexplained low-VAF call in at least ${preview.min_unexplained_samples} cfDNA samples of the scope. The preview found ${plural(preview.variants.length, 'allele')} (${describeSeedVariants(preview.variants)}). The seed reads the samples again when it runs, and shows what it wrote. Every NIPT analysis of the scope then removes these alleles.`}
+                {`The seed lists the alleles that are an unexplained low-VAF call in at least ${preview.min_unexplained_samples} cfDNA samples of the scope. The preview found ${countOf(preview.variants.length, 'allele')} (${describeSeedVariants(preview.variants)}). The seed reads the samples again when it runs, and shows what it wrote. Every NIPT analysis of the scope then removes these alleles.`}
               </p>
               <div className="compact-toolbar family-toolbar">
                 <button

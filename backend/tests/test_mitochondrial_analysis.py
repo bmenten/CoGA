@@ -158,7 +158,8 @@ def _mt_record() -> SmallVariantRecord:
 async def test_family_mitochondrial_analysis_summarizes_maternal_mt_calls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def fake_fetch_mt_records(_context):
+    async def fake_fetch_mt_records(_context, *, annotated):
+        assert annotated is True
         return [_mt_record()]
 
     async def fake_coverage_by_sample(_session, _context):
@@ -259,7 +260,7 @@ async def test_family_mitochondrial_analysis_surfaces_frequency_consequence_and_
         ],
     )
 
-    async def fake_fetch_mt_records(_context):
+    async def fake_fetch_mt_records(_context, **_kwargs):
         return [common_synonymous]
 
     async def fake_coverage_by_sample(_session, _context):
@@ -291,7 +292,10 @@ async def test_family_mitochondrial_analysis_surfaces_frequency_consequence_and_
 async def test_family_mitochondrial_analysis_count_only_skips_variant_payload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def fake_fetch_mt_records(_context):
+    read_annotated: list[bool] = []
+
+    async def fake_fetch_mt_records(_context, *, annotated):
+        read_annotated.append(annotated)
         return [_mt_record()]
 
     async def fake_has_mt_coverage(_session, _context):
@@ -310,6 +314,8 @@ async def test_family_mitochondrial_analysis_count_only_skips_variant_payload(
 
     assert response.variant_count == 1
     assert response.has_coverage is True
+    # A count reads the calls alone: no annotation is fetched for it.
+    assert read_annotated == [False]
     # The heavy per-variant / per-sample payload is omitted in count_only mode.
     assert response.variants == []
     assert response.samples == []
@@ -320,7 +326,7 @@ async def test_family_mitochondrial_analysis_count_only_skips_variant_payload(
 async def test_family_mitochondrial_analysis_count_only_coverage_without_variants(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def fake_fetch_mt_records(_context):
+    async def fake_fetch_mt_records(_context, **_kwargs):
         return []  # no chrM variants
 
     async def fake_has_mt_coverage(_session, _context):
@@ -703,7 +709,7 @@ def test_the_mtdna_calls_are_the_analysis_whose_package_record_lists_the_mito_ca
 async def test_the_mtdna_qc_is_judged_by_the_analysis_profile_and_the_page_names_it(monkeypatch) -> None:
     asked: list[str | None] = []
 
-    async def no_records(_context):
+    async def no_records(_context, **_kwargs):
         return []
 
     async def fake_coverage_by_sample(_session, _context):

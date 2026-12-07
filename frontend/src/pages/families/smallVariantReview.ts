@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { analysisQuery } from '../../lib/familyAnalyses';
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
@@ -30,6 +31,14 @@ export const fetchFamilyReviewTags = async (
   });
   return res.data as SmallVariantTagDefinition[];
 };
+
+/** The family's review tags under the one cache entry every family page shares. */
+export const useFamilyReviewTags = (familyId: string | undefined, projectId: string | undefined, enabled: boolean) =>
+  useQuery<SmallVariantTagDefinition[]>({
+    queryKey: ['family', familyId, 'small-variant-tags', projectId || null],
+    enabled,
+    queryFn: () => fetchFamilyReviewTags(familyId, projectId),
+  });
 
 /**
  * What a quick tag toggle on a variant card or table row saves: the review's tags with the

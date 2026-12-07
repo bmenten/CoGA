@@ -623,7 +623,7 @@ class _ClickHouse:
     def backups(self) -> list[str]:
         return sorted(name for name in self.tables if "/SNAPSHOT/" in name)
 
-    async def execute(self, query: str, params: Any = None) -> Any:
+    async def execute(self, query: str, params: Any = None, **_kwargs: Any) -> Any:
         await asyncio.sleep(0)
         sql = " ".join(query.split())
         self.statements.append(sql)

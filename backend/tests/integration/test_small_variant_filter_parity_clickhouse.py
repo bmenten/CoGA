@@ -1491,8 +1491,8 @@ DIVERGENCE_CASES: dict[str, _Case] = {
 }
 
 # The views of the family page: the plain list (SQL alone, or the candidates' read for a
-# search that pairs), the list on one page (page size 0: every candidate, read without a
-# LIMIT), the variant track (SQL alone, under its result limit), the track's sample of the
+# search that pairs), the list on one page (page size 0: the candidates, read up to the
+# count limit), the variant track (SQL alone, under its result limit), the track's sample of the
 # candidates, *Phenotype prioritization* computed and served again from its cached ranking,
 # and a gene panel served from the broader cached ranking of the same search without it.
 _VIEWS = ("plain", "one page", "track", "track sample", "ranked", "ranked from cache", "sub-panel")

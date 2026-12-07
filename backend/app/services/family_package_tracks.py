@@ -683,6 +683,9 @@ def _bigwig_rows(
     path: Path,
 ) -> Iterator[dict[str, Any]]:
     """Each interval of a bigWig (``iter_bigwig_intervals``) as the row it is stored as."""
+    # Deliberately no per-row line number: a bigWig has no lines, and a synthetic index
+    # would only invite someone to grep for it. So the metadata is one value for the file.
+    metadata_json = json.dumps(_jsonb_safe({"source": source, "filename": path.name}))
     for chrom, start, end, value in intervals:
         yield {
             "sample_id": sample_context.sample_uuid,
@@ -697,9 +700,7 @@ def _bigwig_rows(
             "record_id": f"{chrom}:{start}-{end}",
             "value": value,
             "origin": origin,
-            # Deliberately no per-row line number: a bigWig has no lines, and
-            # a synthetic index would only invite someone to grep for it.
-            "metadata_json": json.dumps(_jsonb_safe({"source": source, "filename": path.name})),
+            "metadata_json": metadata_json,
         }
 
 

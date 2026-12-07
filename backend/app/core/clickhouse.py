@@ -26,10 +26,9 @@ _CLICKHOUSE_DATASET_DISALLOWED = re.compile(r"[^A-Za-z0-9._-]")
 def clickhouse_dataset_key(assembly_name: str) -> str:
     """Map an assembly name to a ClickHouse-safe dataset key.
 
-    Identity for names that are already valid identifiers (e.g. ``GRCh38``), so
-    existing tables stay addressable with no migration; every other character is
-    replaced with ``_`` so assemblies like ``T2T CHM13v2.0`` can be ingested and
-    queried automatically. Every service that builds variant table names MUST
+    A name that is already a valid identifier (e.g. ``GRCh38``) is its own key; every
+    other character is replaced with ``_``, so an assembly like ``T2T CHM13v2.0`` can be
+    ingested and queried. Every service that builds variant table names MUST
     derive the key through this one function — ingestion and the read paths have
     to agree on the prefix or the data becomes invisible. The output always
     matches ``[A-Za-z0-9._-]+``, so it is safe to interpolate into a table path.
@@ -193,9 +192,9 @@ def _driver_table_name(table: str, database: str | None) -> str:
     """The table as clickhouse-connect's ``insert`` must get it: quoted and qualified.
 
     The driver takes a name holding a dot for an already qualified ``database.table`` and
-    sends it unquoted, ignoring ``database``. The table of an assembly whose dataset key
-    has a dot (``T2T_CHM13v2.0/SNV_INDEL/entries``) then reached ClickHouse as broken SQL,
-    and no insert into it worked. A quoted, qualified name passes through as it is."""
+    sends it unquoted, ignoring ``database``: broken SQL for the table of an assembly whose
+    dataset key has a dot (``T2T_CHM13v2.0/SNV_INDEL/entries``). A quoted, qualified name
+    passes through as it is."""
     if database is None:
         return table
     return f"{_quote_identifier(database)}.{_quote_identifier(table)}"
@@ -346,11 +345,10 @@ def _split_sql_script(contents: str) -> list[str]:
 
 
 def _render_sql(contents: str) -> str:
-    rendered = contents.replace(
+    return contents.replace(
         "CREATE DATABASE IF NOT EXISTS coga",
         f"CREATE DATABASE IF NOT EXISTS {settings.clickhouse_database}",
     )
-    return rendered.replace("coga.`", f"{settings.clickhouse_database}.`")
 
 
 async def init_clickhouse_schema() -> None:

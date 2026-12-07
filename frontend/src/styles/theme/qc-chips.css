@@ -79,9 +79,9 @@
 
 .family-qc-chip--neutral:hover:not(:disabled),
 .family-qc-chip--neutral:focus-visible {
-  border-color: var(--color-accent, #2563eb);
+  border-color: var(--color-accent);
   background: rgba(37, 99, 235, 0.12);
-  color: var(--color-accent, #2563eb);
+  color: var(--color-accent);
 }
 
 /* A toned chip keeps its verdict colour on hover — deepen it instead of replacing it,

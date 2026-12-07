@@ -38,7 +38,6 @@ DATA_TABLES = [
     name for _vt, kind, name in cvs._expected_clickhouse_variant_tables(DATASET) if kind == "table"
 ]
 GENE_INDEX = f"{DATASET}/SNV_INDEL/variants/gene_index"
-ANNOTATION_INDEX = f"{DATASET}/SNV_INDEL/variants/annotation_index"
 # Imported data leaves several active parts in a table.
 _CLEAN = [("all_1_1_0", True, ""), ("all_2_2_0", True, "")]
 

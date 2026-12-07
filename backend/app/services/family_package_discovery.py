@@ -707,14 +707,15 @@ def _availability_file(
     role: str,
     path_value: str,
     sample_id: str | None = None,
+    exists: bool | None = None,
 ) -> FamilyManifestFileAvailability:
-    path = package_path_within(root, path_value)
-    return FamilyManifestFileAvailability(
-        role=role,
-        path=path_value,
-        exists=bool(path is not None and path.is_file()),
-        sample_id=sample_id,
-    )
+    """The file ``path_value`` as Discover lists it. ``exists`` is what a caller's own look-up
+    of this path found (``_choose_candidate_path``, ``_index_beside``); without it the path is
+    looked up here."""
+    if exists is None:
+        path = package_path_within(root, path_value)
+        exists = path is not None and path.is_file()
+    return FamilyManifestFileAvailability(role=role, path=path_value, exists=exists, sample_id=sample_id)
 
 
 def _package_ped(root: Path, relative_path: str) -> Path | None:
@@ -829,9 +830,9 @@ def _family_dataset_availability(
         )
     index_optional = dataset_type == "repeats_trgt" and _is_uncompressed_vcf(vcf_value)
     complete = vcf_exists and (index_exists or index_optional)
-    files = [_availability_file(root=root, role="family_vcf", path_value=vcf_value)]
+    files = [_availability_file(root=root, role="family_vcf", path_value=vcf_value, exists=vcf_exists)]
     if index_exists or not index_optional:
-        files.append(_availability_file(root=root, role="index", path_value=index_value))
+        files.append(_availability_file(root=root, role="index", path_value=index_value, exists=index_exists))
     manifest_block = {
         "enabled": complete,
         "family_vcf": vcf_value,
@@ -846,7 +847,7 @@ def _family_dataset_availability(
             sample_id=sample_id,
         )
         if annotation_exists:
-            files.append(_availability_file(root=root, role="annotation_tsv", path_value=annotation_value))
+            files.append(_availability_file(root=root, role="annotation_tsv", path_value=annotation_value, exists=annotation_exists))
             manifest_block["annotation_tsv"] = annotation_value
     return (
         FamilyManifestDatasetAvailability(
@@ -897,6 +898,7 @@ def _per_sample_dataset_availability(
                     role=role,
                     path_value=path_value,
                     sample_id=sample_id,
+                    exists=exists,
                 )
             )
             sample_complete = sample_complete and exists
@@ -961,7 +963,7 @@ def _optional_role_dataset_availability(
                 sample_id=sample_id,
             )
             files.append(
-                _availability_file(root=root, role=role, path_value=path_value, sample_id=sample_id)
+                _availability_file(root=root, role=role, path_value=path_value, sample_id=sample_id, exists=exists)
             )
             sample_complete = sample_complete and exists
             entry[role] = path_value
@@ -977,7 +979,7 @@ def _optional_role_dataset_availability(
             if not exists:
                 continue
             files.append(
-                _availability_file(root=root, role=role, path_value=path_value, sample_id=sample_id)
+                _availability_file(root=root, role=role, path_value=path_value, sample_id=sample_id, exists=exists)
             )
             entry[role] = path_value
         # With no required roles (qc), any optional artefact makes the sample usable.
@@ -1067,7 +1069,7 @@ def _with_family_qc_files(
         value, exists = _choose_candidate_path(root, patterns[role], family_id=family_id)
         if not exists:
             continue
-        files.append(_availability_file(root=root, role=role, path_value=value))
+        files.append(_availability_file(root=root, role=role, path_value=value, exists=exists))
         block[role] = value
         found.append(role)
     if not found:
@@ -1139,24 +1141,23 @@ def _vcf_meta_lines(path: Path, *, label: str) -> list[str]:
     return lines
 
 
-def _declared_filters(path: Path, *, label: str) -> set[str]:
-    """The FILTER ids a VCF's header declares, read from its header only."""
-    return {match.group(1) for line in _vcf_meta_lines(path, label=label) if (match := _FILTER_ID.match(line))}
+def _declared_filters(lines: list[str]) -> set[str]:
+    """The FILTER ids the header ``lines`` of a VCF declare."""
+    return {match.group(1) for line in lines if (match := _FILTER_ID.match(line))}
 
 
 _FILTER_ID = re.compile(r"##FILTER=<ID=([^,>]+)")
 
 
-def _direct_caller(path: Path, *, label: str) -> str | None:
-    """The caller of a VCF of a caller's own calls, not imputed genotypes: the one its header
-    names (``caller_from_vcf_header``: DeepVariant's, also once merged and phased by
-    read-based phasing, as nf-LRSvar's trio callset is; GATK HaplotypeCaller's, a short-read
-    WGS family's joint callset, whose header describes its physical phasing; Clair3's;
-    Mutect2's), when its header declares no genotype posteriors (FORMAT ``GP``, which the
-    loader reads as imputed) and names no imputation or statistical phasing tool. None for any
-    other file, whose callset the delivery is asked to name. A file it cannot read raises
-    ``UnreadableVcf``, named with ``label``."""
-    lines = _vcf_meta_lines(path, label=label)
+def _direct_caller(lines: list[str]) -> str | None:
+    """The caller of a VCF of a caller's own calls, not imputed genotypes, read from its header
+    ``lines`` (``_vcf_meta_lines``): the one the header names (``caller_from_vcf_header``:
+    DeepVariant's, also once merged and phased by read-based phasing, as nf-LRSvar's trio
+    callset is; GATK HaplotypeCaller's, a short-read WGS family's joint callset, whose header
+    describes its physical phasing; Clair3's; Mutect2's), when the header declares no genotype
+    posteriors (FORMAT ``GP``, which the loader reads as imputed) and names no imputation or
+    statistical phasing tool. None for any other file, whose callset the delivery is asked to
+    name."""
     caller = caller_from_vcf_header(lines)
     if caller is None or header_shows_imputation(lines):
         return None
@@ -1218,7 +1219,8 @@ def _direct_callset_settings(
 ) -> dict[str, Any]:
     """``_with_direct_callset_snv_settings`` read from the block's ``files`` that lie in the
     package, each ``(its sample, its path)``, the sample None for the family VCF. Raises
-    ``UnreadableVcf`` for a file whose header cannot be read."""
+    ``UnreadableVcf`` for a file whose header cannot be read. Each file's header is read once."""
+    headers = [_vcf_meta_lines(path, label=_snv_file_label(sample_id)) for sample_id, path in files]
     if files and files[0][0] is None:
         # The family VCF: a callset of direct calls when its name is the long-read pipeline's
         # one for a sample's calls, or its header names its caller.
@@ -1227,15 +1229,13 @@ def _direct_callset_settings(
             for pattern in patterns["sample_vcf"]
             for sample_id in sample_ids
         }
-        if block.get("family_vcf") not in long_read_paths and _direct_caller(files[0][1], label=_snv_file_label(None)) is None:
+        if block.get("family_vcf") not in long_read_paths and _direct_caller(headers[0]) is None:
             return block
-    callers = {_direct_caller(path, label=_snv_file_label(sample_id)) for sample_id, path in files}
+    callers = {_direct_caller(lines) for lines in headers}
     if not files or len(callers) != 1 or None in callers:
         return block
     settings: dict[str, Any] = {"enabled": block.get("enabled", True), "source_format": callers.pop()}
-    declared = set.intersection(
-        *(_declared_filters(path, label=_snv_file_label(sample_id)) for sample_id, path in files)
-    )
+    declared = set.intersection(*(_declared_filters(lines) for lines in headers))
     excluded = [value for value in _NON_VARIANT_FILTERS if value in declared]
     if excluded:
         settings["exclude_filters"] = excluded
@@ -1357,14 +1357,18 @@ def _qdnaseq_dataset_availability(
             family_id=family_id,
             sample_id=sample_id,
         )
-        files.append(_availability_file(root=root, role="bins", path_value=bins_value, sample_id=sample_id))
+        files.append(_availability_file(root=root, role="bins", path_value=bins_value, sample_id=sample_id, exists=bins_exists))
         segments_value, segments_exists = _choose_candidate_path(
             root,
             patterns["segments"],
             family_id=family_id,
             sample_id=sample_id,
         )
-        files.append(_availability_file(root=root, role="segments", path_value=segments_value, sample_id=sample_id))
+        files.append(
+            _availability_file(
+                root=root, role="segments", path_value=segments_value, sample_id=sample_id, exists=segments_exists
+            )
+        )
         entry = {"bins": bins_value}
         if segments_exists:
             entry["segments"] = segments_value
@@ -1409,9 +1413,9 @@ def _apcad_dataset_availability(
         family_id=family_id,
     )
     if family_vcf_exists:
-        files = [_availability_file(root=root, role="family_vcf", path_value=family_vcf_value)]
+        files = [_availability_file(root=root, role="family_vcf", path_value=family_vcf_value, exists=family_vcf_exists)]
         if index_exists:
-            files.append(_availability_file(root=root, role="index", path_value=index_value))
+            files.append(_availability_file(root=root, role="index", path_value=index_value, exists=index_exists))
         block: dict[str, Any] = {"enabled": True, "family_vcf": family_vcf_value}
         if index_exists:
             block["index"] = index_value
@@ -1509,6 +1513,7 @@ def _pcf_dataset_availability(
                     role=role,
                     path_value=path_value,
                     sample_id=sample_id,
+                    exists=exists,
                 )
             )
             if exists:
@@ -1553,9 +1558,9 @@ def _haplotypes_dataset_availability(
         family_id=family_id,
     )
     if family_vcf_exists:
-        files = [_availability_file(root=root, role="family_vcf", path_value=family_vcf_value)]
+        files = [_availability_file(root=root, role="family_vcf", path_value=family_vcf_value, exists=family_vcf_exists)]
         if index_exists:
-            files.append(_availability_file(root=root, role="index", path_value=index_value))
+            files.append(_availability_file(root=root, role="index", path_value=index_value, exists=index_exists))
         block: dict[str, Any] = {
             "enabled": True,
             "family_vcf": family_vcf_value,
@@ -1566,7 +1571,7 @@ def _haplotypes_dataset_availability(
         for role in HAPLOTYPE_ORIGIN_ROLES:
             role_value, role_exists = _choose_candidate_path(root, patterns[role], family_id=family_id)
             if role_exists:
-                files.append(_availability_file(root=root, role=role, path_value=role_value))
+                files.append(_availability_file(root=root, role=role, path_value=role_value, exists=role_exists))
                 block[role] = role_value
         return (
             FamilyManifestDatasetAvailability(
@@ -1893,8 +1898,6 @@ def _ordered_manifest(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _no_draft_for_an_id(
-    request: FamilyPackageManifestBuildRequest,
-    root: Path,
     *,
     family_id: str | None,
     errors: list[FamilyImportValidationIssue],
@@ -1984,7 +1987,7 @@ def discover_family_package_manifest(request: FamilyPackageManifestBuildRequest)
     # Discover names after it lies outside the package.
     family_issue = family_id_issue(family_id, source=family_source)
     if family_issue is not None:
-        return _no_draft_for_an_id(request, root, family_id=None, errors=[family_issue], warnings=warnings)
+        return _no_draft_for_an_id(family_id=None, errors=[family_issue], warnings=warnings)
     ped_path, ped_errors, ped_warnings = _detect_ped_path(root, family_id=family_id)
     parsed_ped: ParsedPed | None = None
     # A long-read package without a PED (the pipeline writes none for a couple screened
@@ -2047,7 +2050,7 @@ def discover_family_package_manifest(request: FamilyPackageManifestBuildRequest)
         else set()
     )
     if any(issue.code in IDENTIFIER_ISSUE_CODES for issue in errors):
-        return _no_draft_for_an_id(request, root, family_id=family_id, errors=errors, warnings=warnings)
+        return _no_draft_for_an_id(family_id=family_id, errors=errors, warnings=warnings)
     roi, traced_parent, run_warnings = pgt_run_context(root, sample_ids=sample_ids, parent_ids=parent_ids)
     warnings.extend(run_warnings)
     family_block: dict[str, Any] = {}
@@ -2062,9 +2065,7 @@ def discover_family_package_manifest(request: FamilyPackageManifestBuildRequest)
     added_ids = [sample_id for sample_id in _added_member_ids(family_block) if sample_id not in sample_ids]
     added_issues = sample_id_issues(added_ids, source=added_source)
     if added_issues:
-        return _no_draft_for_an_id(
-            request, root, family_id=family_id, errors=[*errors, *added_issues], warnings=warnings
-        )
+        return _no_draft_for_an_id(family_id=family_id, errors=[*errors, *added_issues], warnings=warnings)
     sample_ids = [*sample_ids, *added_ids]
 
     # The PED Discover read, said with the draft; the draft names its members itself.

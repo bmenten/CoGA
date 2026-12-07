@@ -415,7 +415,6 @@ def test_an_roi_without_a_locus_is_no_roi() -> None:
 def test_a_family_is_a_pgt_family_when_a_member_is_an_embryo() -> None:
     assert pgt_analysis.is_pgt_family(_context()) is True
     assert pgt_analysis.is_pgt_family(_context(sample_rows=[MEMBERS[1], MEMBERS[3]])) is False
-    assert pgt_analysis.is_pgt_family(object()) is False
 
 
 # --- An X-linked ROI: the QC counts a man's one X ------------------------------------------

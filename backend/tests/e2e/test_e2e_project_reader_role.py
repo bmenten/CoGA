@@ -46,13 +46,6 @@ READ_ONLY = (
         "its records but not change them."
     },
 )
-AUDIT_TRAIL_REFUSED = (
-    403,
-    {
-        "detail": "Read-only access: the clinical audit trail is for analysts and administrators, "
-        "and you are a reader in this family's project."
-    },
-)
 ADMIN_ONLY = (403, {"detail": "Admin access required"})
 SUPERUSER_ONLY = (403, {"detail": "Superuser access required"})
 SEIZURE = "HP:0001250"
@@ -203,7 +196,6 @@ async def _family_records(session: Any, family_id: str) -> dict[str, int]:
 async def _exercise(run: str) -> dict[str, Any]:
     from httpx import ASGITransport, AsyncClient
     from sqlalchemy import text
-    from sqlalchemy.exc import DBAPIError
 
     from backend.app.core.clickhouse import init_clickhouse_schema
     from backend.app.core.postgres import get_postgres_sessionmaker
@@ -395,26 +387,21 @@ async def _exercise(run: str) -> dict[str, Any]:
                 await client.aclose()
 
         async with sessionmaker() as session:
-            try:
-                out["levels"] = {
-                    (row["project_id"], row["user_id"]): row["access_level"]
-                    for row in (
-                        await session.execute(
-                            text(
-                                """
-                                SELECT project_id::text AS project_id, user_id::text AS user_id, access_level
-                                FROM project_users
-                                WHERE project_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
-                                """
-                            ),
-                            {"a": projects["A"], "b": projects["B"]},
-                        )
-                    ).mappings()
-                }
-            except DBAPIError as error:
-                # A schema without the column fails its own test, not the whole run.
-                await session.rollback()
-                out["levels"] = type(error).__name__
+            out["levels"] = {
+                (row["project_id"], row["user_id"]): row["access_level"]
+                for row in (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT project_id::text AS project_id, user_id::text AS user_id, access_level
+                            FROM project_users
+                            WHERE project_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
+                            """
+                        ),
+                        {"a": projects["A"], "b": projects["B"]},
+                    )
+                ).mappings()
+            }
         async with sessionmaker() as session:
             out["family_b_changes"] = await _family_records(session, family_b)
             out["family_b_status"] = await _family_status(session, family_b)

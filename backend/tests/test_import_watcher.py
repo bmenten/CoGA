@@ -1616,6 +1616,8 @@ async def test_the_list_gives_the_deliveries_that_wait_first() -> None:
     assert await watcher.list_import_deliveries(_ListSession(), states=None, limit=500) == []  # type: ignore[arg-type]
 
     ((sql, params),) = store
+    # The families' package records are read once for the whole list, not per delivery.
+    assert sql.count("FROM families f") == 1 and sql.index("approvable AS MATERIALIZED") < sql.index("FROM import_deliveries d")
     order = sql[sql.index("ORDER BY") :]
     assert order.index("d.state = ANY(CAST(:first AS text[]))") < order.index("d.state_changed_at DESC")
     assert set(params["first"]) == {"incomplete", "ready", "needs_attention", "queued", "changed_after_import", "failed"}

@@ -4,8 +4,7 @@ import api from '../../lib/api';
 import PageState from '../../components/PageState';
 import { getErrorMessage } from '../../lib/errorMessage';
 import ProjectCatalogWorkspace from '../../components/ProjectCatalogWorkspace';
-import { withEntityId } from '../../lib/entity';
-import type { FamilyInventoryDetailOut, ProjectDashboardOut } from '../../lib/apiSchema.generated';
+import type { FamilyInventoryDetailOut } from '../../lib/apiSchema.generated';
 import DataInventoryDetail from './DataInventoryDetail';
 import DeleteFamilyDialog from './DeleteFamilyDialog';
 import {
@@ -15,6 +14,8 @@ import {
   type StatusTone,
 } from './dataManagementTypes';
 import { apiPath } from '../../lib/apiPath';
+import { projectCatalogQuery } from '../../lib/reference';
+import { saveBlob } from '../../lib/saveBlob';
 
 const DataManagementPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -44,16 +45,9 @@ const DataManagementPage: React.FC = () => {
     data: projectsData,
     isLoading: projectsLoading,
     error: projectsError,
-  } = useQuery<ProjectOption[]>({
-    queryKey: ['projects'],
-    queryFn: async () => {
-      const response = await api.get('/projects');
-      return (response.data as ProjectDashboardOut[]).map((entry) => withEntityId(entry));
-    },
-    retry: false,
-  });
+  } = useQuery({ ...projectCatalogQuery, retry: false });
 
-  const projects = projectsData ?? EMPTY_PROJECTS;
+  const projects: ProjectOption[] = projectsData ?? EMPTY_PROJECTS;
 
   useEffect(() => {
     if (!selectedFamily) return;
@@ -124,6 +118,21 @@ const DataManagementPage: React.FC = () => {
       });
     } finally {
       setBusyKey(null);
+    }
+  };
+
+  const downloadPedigree = async (familyId: string) => {
+    setStatus(null);
+    try {
+      const response = await api.get(apiPath`/admin/families/${familyId}/ped`, {
+        responseType: 'blob',
+      });
+      saveBlob(response.data as Blob, `${familyId}.ped`);
+    } catch {
+      setStatus({
+        tone: 'error',
+        message: `The PED file of family ${familyId} could not be downloaded.`,
+      });
     }
   };
 
@@ -257,6 +266,7 @@ const DataManagementPage: React.FC = () => {
           onSaveFamilyProjects={saveFamilyProjects}
           onToggleFamilyProject={toggleFamilyProject}
           onRequestDeleteFamily={() => setDeleteDialogOpen(true)}
+          onDownloadPedigree={downloadPedigree}
         />
       ) : (
         <section className="surface-card admin-data-detail">

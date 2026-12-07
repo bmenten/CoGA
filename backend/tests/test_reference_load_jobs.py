@@ -163,26 +163,6 @@ def test_an_end_is_recorded_with_its_error_and_a_failure_to_record_it_is_logged(
     assert "the database is away" not in caplog.text  # the error's kind, never its text
 
 
-def _progress(jobs: JobTable, answers: list[Any]) -> tuple[Any, list[tuple[str, dict[str, Any]]]]:
-    """The job's progress writer over an ``update`` that answers ``answers`` in turn (an
-    exception is raised), recording what it was asked to write."""
-    written: list[tuple[str, dict[str, Any]]] = []
-
-    async def update(_job_id: str, _worker_id: str | None, assignments: str, params: dict[str, Any]) -> bool:
-        written.append((assignments, dict(params)))
-        answer = answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return bool(answer)
-
-    jobs.update = update  # type: ignore[method-assign]
-
-    async def make() -> Any:
-        return jobs.progress("job-1", "worker-a")
-
-    return asyncio.run(make()), written
-
-
 def test_progress_is_written_with_the_heartbeat_at_most_once_per_heartbeat_window() -> None:
     jobs = _jobs(heartbeat_seconds=30.0)
 

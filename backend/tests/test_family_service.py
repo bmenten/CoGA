@@ -4,9 +4,10 @@ A query that reads as a region (``chr7:117,480,000-117,670,000``, one position, 
 in either order) is stored as that region without a look-up; any other query is a gene,
 looked up in the family's assembly with exact symbol matches first, then the largest span,
 then the symbol; a gene the assembly lacks is refused (404). The assembly is the requested
-project's, which must be one of the family's, or the family's one assembly: a family with
-none or with several is refused (400). An empty query clears the ROI. The ROI drives what a
-PGT family's lineage and QC read, so a query never resolves to a guess. Sessions are faked.
+project's, which must be one of the family's, or the family's one assembly, as the family's
+context reads it (test_family_metadata_context.py): a family with none is refused (400). An
+empty query clears the ROI. The ROI drives what a PGT family's lineage and QC read, so a
+query never resolves to a guess. Sessions are faked.
 """
 
 from __future__ import annotations
@@ -19,10 +20,7 @@ from fastapi import HTTPException
 from backend.app.schemas import FamilyRegionOfInterestUpdate
 from backend.app.services import family_service
 from backend.app.services.roi_gene_lookup import roi_region
-from backend.app.services.family_service import (
-    _build_family_roi_payload,
-    _resolve_family_assembly,
-)
+from backend.app.services.family_service import _build_family_roi_payload
 
 
 class _FakeMappingsResult:
@@ -137,55 +135,67 @@ async def test_a_gene_the_assembly_lacks_is_refused() -> None:
     )
 
 
-class _AssemblySession:
-    """Answers the project's assembly (``scalar_one_or_none``) and the family's assemblies
-    (``all``) with ``assemblies``."""
-
-    def __init__(self, assemblies: list[str]) -> None:
-        self.assemblies = assemblies
-        self.params: list[Any] = []
-
-    async def execute(self, statement, params=None):
-        self.params.append(params)
-        assemblies = self.assemblies
-
-        class _Result:
-            def scalar_one_or_none(self_inner):
-                return assemblies[0] if assemblies else None
-
-            def all(self_inner):
-                return [(assembly,) for assembly in assemblies]
-
-        return _Result()
+def _context(assembly_id: str | None) -> Any:
+    return type("Context", (), {"family_uuid": "family-uuid", "assembly_id": assembly_id})()
 
 
 @pytest.mark.asyncio
-async def test_the_roi_is_resolved_in_the_requested_projects_assembly_or_the_familys_one() -> None:
-    asked = _AssemblySession(["assembly-38"])
-    assert await _resolve_family_assembly(asked, family_uuid="fam", project_id="project-1") == "assembly-38"  # type: ignore[arg-type]
-    assert asked.params == [{"family_id": "fam", "project_id": "project-1"}]
+async def test_the_roi_is_resolved_in_the_assembly_the_family_is_read_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[Any] = []
+    stored: list[Any] = []
 
-    family = _AssemblySession(["assembly-38"])
-    assert await _resolve_family_assembly(family, family_uuid="fam", project_id=None) == "assembly-38"  # type: ignore[arg-type]
+    async def context(_session: Any, **kwargs: Any) -> Any:
+        asked.append(kwargs["project_id"])
+        return _context("assembly-38")
+
+    async def resolve(_session: Any, *, assembly_id: str, query: str) -> dict[str, Any]:
+        return {"assembly_id": assembly_id, "query": query}
+
+    async def update_roi(_session: Any, *, family_identifier: str, roi: Any) -> None:
+        stored.append((family_identifier, roi))
+
+    async def family_record(*_args: Any, **_kwargs: Any) -> str:
+        return "the family"
+
+    monkeypatch.setattr(family_service, "build_family_metadata_context", context)
+    monkeypatch.setattr(family_service, "resolve_roi", resolve)
+    monkeypatch.setattr(family_service, "update_family_roi_record", update_roi)
+    monkeypatch.setattr(family_service, "get_family_record", family_record)
+
+    result = await family_service.update_family_roi_for_admin(
+        object(),  # type: ignore[arg-type]
+        "FAM1",
+        FamilyRegionOfInterestUpdate(query=" CFTR ", project_id="project-1"),
+        object(),  # type: ignore[arg-type]
+    )
+
+    assert result == "the family"
+    # The project asked for is the one the family's context, and so its assembly, is read for.
+    assert asked == ["project-1"]
+    assert stored == [("FAM1", {"assembly_id": "assembly-38", "query": "CFTR"})]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("project_id", "assemblies", "detail"),
-    [
-        ("project-9", [], "Project is not linked to this family"),
-        (None, [], "Family does not define an assembly"),
-        (None, ["assembly-38", "assembly-t2t"], "Could not resolve a single assembly for this family"),
-    ],
-    ids=["project-not-the-familys", "no-assembly", "two-assemblies"],
-)
-async def test_a_family_without_one_assembly_to_resolve_the_roi_in_is_refused(
-    project_id: str | None, assemblies: list[str], detail: str
-) -> None:
+async def test_a_family_without_an_assembly_to_resolve_the_roi_in_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def context(*_args: Any, **_kwargs: Any) -> Any:
+        return _context(None)
+
+    async def no_lookup(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("nothing is resolved or stored without an assembly")
+
+    monkeypatch.setattr(family_service, "build_family_metadata_context", context)
+    monkeypatch.setattr(family_service, "resolve_roi", no_lookup)
+    monkeypatch.setattr(family_service, "update_family_roi_record", no_lookup)
+
     with pytest.raises(HTTPException) as refused:
-        await _resolve_family_assembly(_AssemblySession(assemblies), family_uuid="fam", project_id=project_id)  # type: ignore[arg-type]
+        await family_service.update_family_roi_for_admin(
+            object(),  # type: ignore[arg-type]
+            "FAM1",
+            FamilyRegionOfInterestUpdate(query="CFTR"),
+            object(),  # type: ignore[arg-type]
+        )
 
-    assert (refused.value.status_code, refused.value.detail) == (400, detail)
+    assert (refused.value.status_code, refused.value.detail) == (400, "Family does not define an assembly")
 
 
 @pytest.mark.asyncio
@@ -194,7 +204,7 @@ async def test_an_empty_roi_query_clears_the_roi(monkeypatch: pytest.MonkeyPatch
     stored: list[Any] = []
 
     async def context(*_args: Any, **_kwargs: Any) -> Any:
-        return type("Context", (), {"family_uuid": "family-uuid"})()
+        return _context(None)
 
     async def update_roi(_session: Any, *, family_identifier: str, roi: Any) -> None:
         stored.append((family_identifier, roi))
@@ -208,7 +218,7 @@ async def test_an_empty_roi_query_clears_the_roi(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(family_service, "build_family_metadata_context", context)
     monkeypatch.setattr(family_service, "update_family_roi_record", update_roi)
     monkeypatch.setattr(family_service, "get_family_record", family_record)
-    monkeypatch.setattr(family_service, "_resolve_family_assembly", no_lookup)
+    monkeypatch.setattr(family_service, "resolve_roi", no_lookup)
 
     result = await family_service.update_family_roi_for_admin(
         object(),  # type: ignore[arg-type]

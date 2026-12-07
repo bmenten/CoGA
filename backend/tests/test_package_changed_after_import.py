@@ -344,6 +344,27 @@ async def test_a_folder_the_round_saw_as_it_was_imported_is_not_listed_again(
 
 
 @pytest.mark.asyncio
+async def test_a_folder_found_as_it_was_imported_with_no_round_counted_opens_no_transaction(
+    tmp_path: Path, follow_calls: list[tuple[str, FolderNow]]
+) -> None:
+    kept, counted, changed = (tmp_path / name for name in ("FAM1", "FAM2", "FAM3"))
+    for folder in (kept, counted, changed):
+        folder.mkdir()
+        (folder / "a.txt").write_text("a", encoding="utf-8")
+    rows = [
+        _row(tmp_path, kept, package_fingerprint=followed._folder_now(str(kept)).fingerprint),
+        _row(tmp_path, counted, package_fingerprint=followed._folder_now(str(counted)).fingerprint, missing_rounds=1),
+        _row(tmp_path, changed),
+    ]
+
+    done = await followed.follow_imported_deliveries(lambda: _Rows(rows))  # type: ignore[arg-type,return-value]
+
+    # The one with a round counted is followed to reset its count, the changed one to be raised.
+    assert [folder for folder, _now in follow_calls] == [str(counted), str(changed)]
+    assert done.followed == 3
+
+
+@pytest.mark.asyncio
 async def test_one_folder_that_fails_never_stops_the_round(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -584,6 +605,21 @@ async def test_a_round_its_folder_is_missing_is_counted_and_a_delivery_decided_m
     assert missing.commits == 1
     assert left is None and decided.commits == 0
     assert recorded == []
+
+
+@pytest.mark.asyncio
+async def test_a_folder_as_it_was_imported_resets_its_count_without_reading_a_refusal(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("a", encoding="utf-8")
+    now = followed._folder_now(str(tmp_path))
+    session = _Locked(_locked(missing_rounds=1))
+
+    step = await followed._follow_one(
+        lambda: session, _row(tmp_path, tmp_path, package_fingerprint=now.fingerprint, missing_rounds=1), now  # type: ignore[arg-type,return-value]
+    )
+
+    assert step is not None and (step.action, step.missing_rounds) == ("keep", 0)
+    assert not any("state = 'refused'" in sql for sql, _params in session.statements)
+    assert session.statements[-1][1] == {"missing": 0, "id": "00000000-0000-4000-8000-0000000000d1"}
 
 
 class _Unnamed:

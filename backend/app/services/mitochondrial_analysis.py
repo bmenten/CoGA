@@ -636,24 +636,25 @@ def _dedupe_records(records: Iterable[SmallVariantRecord]) -> list[SmallVariantR
     return sorted(deduped.values(), key=lambda record: (record.start, record.ref, record.alt, record.variant_id))
 
 
-async def _fetch_mt_records(context: FamilyMetadataContext) -> list[SmallVariantRecord]:
+async def _fetch_mt_records(context: FamilyMetadataContext, *, annotated: bool = True) -> list[SmallVariantRecord]:
+    """The family's chrM small variants; without ``annotated``, their calls alone, which is
+    what a count of them reads."""
     if not context.assembly_name:
         return []
-    fetched: list[SmallVariantRecord] = []
     filters = SmallVariantQueryFilters(
         page=1,
         page_size=MAX_MTDNA_VARIANTS,
         chromosome="MT",
     )
-    fetched.extend(
+    return _dedupe_records(
         await _fetch_small_variant_rows(
             context,
             filters,
             panel_constraints=PanelFilterConstraints(),
             limit=MAX_MTDNA_VARIANTS,
+            annotated=annotated,
         )
     )
-    return _dedupe_records(fetched)
 
 
 async def _fetch_mt_structural_variants(context: FamilyMetadataContext) -> list[StructuralVariantRecord]:
@@ -1074,7 +1075,7 @@ async def get_family_mitochondrial_analysis_response(
     context: FamilyMetadataContext,
     count_only: bool = False,
 ) -> FamilyMitoDNAAnalysisOut:
-    records = await _fetch_mt_records(context)
+    records = await _fetch_mt_records(context, annotated=not count_only)
     if count_only:
         # Presence check only: don't stream the full coverage track or build the
         # per-sample / per-variant payloads. Coverage is "present" when a sample

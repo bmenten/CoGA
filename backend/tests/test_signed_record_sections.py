@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import types
-from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -38,34 +37,9 @@ from backend.app.services import signed_record_variants as srv
 from backend.app.services.family_people import FamilyPeople
 from backend.app.services.pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict
 from backend.app.services.signout_scope import SignoutScope
-from backend.tests._query_results import MappingRows as _Result
+from backend.tests._query_results import FragmentSession as _Session
 from backend.tests._repeat_fakes import SIGNED_CATALOGUE_ROWS, htt_family_table
 from backend.tests._signed_record_fixture import built, cnipt_section, json_of, nipt_section, quiet_body
-
-
-class _Session:
-    """Answers each statement by a fragment of its SQL; counts the savepoints."""
-
-    def __init__(self, answers: dict[str, list[dict[str, Any]]] | None = None) -> None:
-        self.answers = answers or {}
-        self.executed: list[tuple[str, Any]] = []
-        self.savepoints = 0
-
-    async def execute(self, statement: Any, params: Any = None) -> _Result:
-        sql = str(statement)
-        self.executed.append((sql, params))
-        for fragment, rows in self.answers.items():
-            if fragment in sql:
-                return _Result(rows)
-        return _Result([])
-
-    @asynccontextmanager
-    async def _nested(self):
-        self.savepoints += 1
-        yield
-
-    def begin_nested(self):
-        return self._nested()
 
 
 def _context() -> types.SimpleNamespace:

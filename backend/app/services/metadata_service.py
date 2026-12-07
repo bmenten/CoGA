@@ -37,6 +37,7 @@ from .access_control import (
     RecordNotVisible,
     has_superuser_rights,
     require_change_access,
+    unique_strings,
     user_can_access_metadata_projects,
     user_can_change_metadata_projects,
     user_can_sign_out_metadata_projects,
@@ -48,6 +49,7 @@ from .family_package_records import family_package_records
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .pedigree_text import PedMember, pedigree_text
 from .small_variant_review_tags import deactivate_project_tag_definitions
+from .stored_values import dict_or_empty
 
 logger = logging.getLogger(__name__)
 
@@ -92,23 +94,8 @@ def _structure_pedigree_text(
     return text_value or None
 
 
-def _string_list(values: Iterable[Any] | None) -> list[str]:
-    result: list[str] = []
-    for value in values or []:
-        if value is None:
-            continue
-        text_value = str(value)
-        if text_value and text_value not in result:
-            result.append(text_value)
-    return result
-
-
 def _api_id_list(values: Iterable[Any] | None) -> list[ApiId]:
-    return [ApiId(value) for value in _string_list(values)]
-
-
-def _normalize_metadata(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
+    return [ApiId(value) for value in unique_strings(values)]
 
 
 def _clinical_status_from_row(row: dict[str, Any]) -> str:
@@ -136,9 +123,9 @@ def _family_member_out_from_row(row: dict[str, Any]) -> FamilyMemberOut:
         clinical_status=clinical_status,  # type: ignore[arg-type]
         carrier_status=_carrier_status_from_row(row),  # type: ignore[arg-type]
         carrier_type=row.get("carrier_type"),
-        carrier_evidence=_normalize_metadata(row.get("carrier_evidence")),
+        carrier_evidence=dict_or_empty(row.get("carrier_evidence")),
         active=bool(row.get("active", True)),
-        sample_metadata=_normalize_metadata(row.get("sample_metadata")),
+        sample_metadata=dict_or_empty(row.get("sample_metadata")),
     )
 
 
@@ -159,8 +146,8 @@ def _user_read_from_mapping(mapping: dict[str, Any]) -> UserRead:
         sign_in=organisation_sign_in_name() if mapping.get("azure_object_id") else "password",
         is_active=bool(mapping["is_active"]),
         role=mapping["role"],
-        projects=_string_list(mapping.get("metadata_project_ids")),
-        reader_projects=_string_list(mapping.get("reader_project_ids")),
+        projects=unique_strings(mapping.get("metadata_project_ids")),
+        reader_projects=unique_strings(mapping.get("reader_project_ids")),
         created_at=mapping["created_at"],
         activated_at=mapping.get("activated_at"),
         archived_at=mapping.get("archived_at"),
@@ -195,7 +182,7 @@ def _project_out_from_mapping(mapping: dict[str, Any]) -> ProjectOut:
         assembly_id=ApiId(str(mapping["assembly_id"])),
         user_ids=_api_id_list(mapping.get("user_ids")),
         reader_user_ids=_api_id_list(mapping.get("reader_user_ids")),
-        metadata=_normalize_metadata(mapping.get("metadata")),
+        metadata=dict_or_empty(mapping.get("metadata")),
     )
 
 
@@ -263,7 +250,7 @@ def _family_out_from_mapping(
         status=_family_status_ref_from_mapping(family_mapping),
         assigned_to=_user_ref_from_mapping(family_mapping, "assigned_to_"),
         reviewed_by=_user_ref_from_mapping(family_mapping, "reviewed_by_"),
-        metadata=_normalize_metadata(family_mapping.get("metadata")),
+        metadata=dict_or_empty(family_mapping.get("metadata")),
         read_only=read_only,
         can_sign_out=can_sign_out,
     )
@@ -401,7 +388,7 @@ async def get_current_user_by_id(session: AsyncSession, user_id: str) -> Current
 
 
 def _current_user_from_mapping(mapping: dict[str, Any]) -> CurrentUser:
-    metadata_project_ids = _string_list(mapping.get("metadata_project_ids"))
+    metadata_project_ids = unique_strings(mapping.get("metadata_project_ids"))
     return CurrentUser(
         id=str(mapping["id"]),
         username=mapping["username"],
@@ -414,7 +401,7 @@ def _current_user_from_mapping(mapping: dict[str, Any]) -> CurrentUser:
         role=mapping["role"],
         projects=metadata_project_ids,
         metadata_project_ids=metadata_project_ids,
-        reader_project_ids=_string_list(mapping.get("reader_project_ids")),
+        reader_project_ids=unique_strings(mapping.get("reader_project_ids")),
         created_at=mapping["created_at"],
         activated_at=mapping.get("activated_at"),
         archived_at=mapping.get("archived_at"),
@@ -1162,23 +1149,8 @@ async def _fetch_project_family_rows(
     if not family_ids:
         return {}, {}
 
-    # One uuid[] parameter, not one per family (an expanding IN): asyncpg takes at most 32,767
-    # per statement, and the projects' families grow with the laboratory.
-    family_project_stmt = text(
-        """
-        SELECT family_id::text AS family_uuid, project_id::text AS project_id
-        FROM family_projects
-        WHERE family_id = ANY(CAST(:family_ids AS uuid[]))
-          AND project_id IN :project_ids
-        """
-    ).bindparams(uuid_list_bindparam("project_ids"))
-    family_project_result = await session.execute(
-        family_project_stmt,
-        {"family_ids": uuid_values(family_ids), "project_ids": uuid_values(project_ids)},
-    )
-    family_project_rows = [dict(row) for row in family_project_result.mappings().all()]
     family_project_ids: dict[str, list[str]] = defaultdict(list)
-    for row in family_project_rows:
+    for row in project_family_rows:
         family_project_ids[row["family_uuid"]].append(row["project_id"])
 
     # Same active-member-with-sample query as _fetch_family_sample_rows (which
@@ -1203,7 +1175,7 @@ async def _fetch_project_family_rows(
         family_out_by_id[family_uuid] = _family_out_from_mapping(
             family_mapping,
             members_by_family.get(family_uuid, []),
-            _string_list(family_project_ids.get(family_uuid)),
+            unique_strings(family_project_ids.get(family_uuid)),
             relationships_by_family.get(family_uuid, []),
             structure_versions_by_family.get(family_uuid),
             read_only=not user_can_change_metadata_projects(family_project_ids.get(family_uuid), user),
@@ -1315,7 +1287,7 @@ async def update_project_record(
     validated_user_ids = (
         await _validate_project_user_ids(session, user_ids)
         if user_ids is not None
-        else _string_list(existing.get("user_ids"))
+        else unique_strings(existing.get("user_ids"))
     )
     # Without a reader list, each member keeps their level and one added is an analyst.
     reader_ids = (
@@ -1323,7 +1295,7 @@ async def update_project_record(
         if reader_user_ids is not None
         else [
             user_id
-            for user_id in _string_list(existing.get("reader_user_ids"))
+            for user_id in unique_strings(existing.get("reader_user_ids"))
             if user_id in set(validated_user_ids)
         ]
     )
@@ -1336,7 +1308,7 @@ async def list_project_dashboards(
     session: AsyncSession,
     user: CurrentUser,
 ) -> list[ProjectDashboardOut]:
-    project_ids = None if has_superuser_rights(user) else _string_list(user.metadata_project_ids)
+    project_ids = None if has_superuser_rights(user) else unique_strings(user.metadata_project_ids)
     project_rows = await _fetch_project_mappings(session, project_ids=project_ids)
     if not project_rows:
         return []
@@ -1368,7 +1340,7 @@ async def list_project_dashboards(
                 user_ids=_api_id_list(row.get("user_ids")),
                 reader_user_ids=_api_id_list(row.get("reader_user_ids")),
                 read_only=not user_can_change_metadata_projects([row["id"]], user),
-                metadata=_normalize_metadata(row.get("metadata")),
+                metadata=dict_or_empty(row.get("metadata")),
                 species_name=row.get("species_name"),
                 assembly_name=row.get("assembly_name"),
                 assembly_version=row.get("assembly_version"),
@@ -1545,7 +1517,7 @@ async def _fetch_family_relationship_rows(
                 role_a=payload.get("role_a"),
                 role_b=payload.get("role_b"),
                 source=payload.get("source") or "manual",
-                metadata=_normalize_metadata(payload.get("metadata")),
+                metadata=dict_or_empty(payload.get("metadata")),
             )
         )
     return rows_by_family
@@ -1576,7 +1548,7 @@ async def _fetch_family_structure_version_rows(
         str(row["family_uuid"]): FamilyStructureVersionOut(
             version=int(row["version"]),
             structure_hash=row.get("structure_hash"),
-            metadata=_normalize_metadata(row.get("metadata")),
+            metadata=dict_or_empty(row.get("metadata")),
         )
         for row in result.mappings().all()
     }
@@ -1594,7 +1566,7 @@ def _family_out_from_rows(
     return _family_out_from_mapping(
         family_row,
         members,
-        _string_list(project_ids),
+        unique_strings(project_ids),
         family_row.get("relationships", []),
         family_row.get("structure_version"),
         read_only=not user_can_change_metadata_projects(project_ids, user),
@@ -1687,11 +1659,6 @@ async def _attach_package_source_changes(session: AsyncSession, *, family_uuid: 
     ]
 
 
-def _metadata_map(value: Any) -> dict[str, Any]:
-    """``value`` when it is a mapping (a recorded JSON object), else empty."""
-    return value if isinstance(value, dict) else {}
-
-
 async def _attach_sequencing_qc_verdicts(
     session: AsyncSession,
     *,
@@ -1709,7 +1676,7 @@ async def _attach_sequencing_qc_verdicts(
     readable and useful without a QC verdict.
     """
     recorded = {
-        member.sample_id: _metadata_map(member.sample_metadata.get("sequencing_qc")) for member in family.members
+        member.sample_id: dict_or_empty(member.sample_metadata.get("sequencing_qc")) for member in family.members
     }
     analyses = sorted({analysis for by_analysis in recorded.values() for analysis in by_analysis})
     if not analyses:
@@ -1721,7 +1688,7 @@ async def _attach_sequencing_qc_verdicts(
             resolved = await resolve_analysis_qc_thresholds(session, family_uuid=family_uuid, analysis=analysis)
             for member in family.members:
                 evaluation = evaluate_sequencing_qc(
-                    _metadata_map(recorded[member.sample_id].get(analysis)), resolved["thresholds"]
+                    dict_or_empty(recorded[member.sample_id].get(analysis)), resolved["thresholds"]
                 )
                 if evaluation is None:
                     continue

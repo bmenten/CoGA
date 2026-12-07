@@ -220,7 +220,6 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     },
     enabled: hasRegion,
     staleTime: Infinity,
-    gcTime: Infinity,
   });
 
   // Raw per-marker phasing (computed server-side, returned per member). Only fetched when we

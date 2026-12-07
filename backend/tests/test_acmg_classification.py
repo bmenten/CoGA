@@ -6,8 +6,8 @@ from fastapi import HTTPException
 
 from backend.app.schemas import AcmgClassificationPayload, AcmgCriterionSelection
 from backend.app.services import acmg_points
+from backend.app.services.review_pg_utils import _json_payload_or_none
 from backend.app.services.small_variant_review_acmg import (
-    _acmg_json_or_none,
     _deserialize_acmg,
     _normalize_acmg_payload,
 )
@@ -176,7 +176,7 @@ def test_blob_round_trips_through_storage_helpers() -> None:
     payload = AcmgClassificationPayload(criteria=[crit("PVS1", "very_strong")])
     blob, _, _ = _normalize_acmg_payload(payload)
 
-    stored = _acmg_json_or_none(blob)
+    stored = _json_payload_or_none(blob)
     assert isinstance(stored, str)
 
     restored = _deserialize_acmg(json.loads(stored))
@@ -186,8 +186,8 @@ def test_blob_round_trips_through_storage_helpers() -> None:
     assert restored.criteria[0].accepted is True
 
 
-def test_acmg_json_or_none_returns_none_for_empty() -> None:
-    assert _acmg_json_or_none(None) is None
+def test_json_payload_or_none_returns_none_for_empty() -> None:
+    assert _json_payload_or_none(None) is None
     assert _deserialize_acmg(None) is None
 
 
@@ -236,7 +236,7 @@ def test_the_review_marks_an_unreadable_classification_instead_of_dropping_it(ca
 
     payload = AcmgClassificationPayload(criteria=[crit("PVS1", "very_strong")])
     blob, _, _ = _normalize_acmg_payload(payload)
-    readable = _serialize_review({**stored, "acmg": _acmg_json_or_none(blob)})
+    readable = _serialize_review({**stored, "acmg": _json_payload_or_none(blob)})
     assert readable.acmg is not None and readable.acmg_unreadable is False
 
 

@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse
 from backend.app.core.config import settings
 from backend.app.routers import family_qc_reports
 from backend.app.services import raw_import_files_pg
+from backend.tests._query_results import MappingRows
 
 _REPORT = "qc/S1.html"
 
@@ -75,20 +76,6 @@ def test_the_qc_report_routes_read_the_file_system_off_the_event_loop(
     assert recorded_report.isdisjoint(lookups), "the file system was read on the event loop"
 
 
-class _Rows:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_Rows":
-        return self
-
-    def all(self) -> list[dict[str, Any]]:
-        return self._rows
-
-    def first(self) -> dict[str, Any] | None:
-        return self._rows[0] if self._rows else None
-
-
 class _Session:
     """Answers each query with the rows it holds, noting the thread that queried."""
 
@@ -96,9 +83,9 @@ class _Session:
         self.rows = rows
         self.threads: set[int] = set()
 
-    async def execute(self, *_args: Any, **_kwargs: Any) -> _Rows:
+    async def execute(self, *_args: Any, **_kwargs: Any) -> MappingRows:
         self.threads.add(threading.get_ident())
-        return _Rows(self.rows)
+        return MappingRows(self.rows)
 
 
 def test_the_raw_file_list_looks_up_each_file_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:

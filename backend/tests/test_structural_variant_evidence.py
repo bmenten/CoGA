@@ -32,6 +32,7 @@ from backend.app.services.family_people import FamilyPeople
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.hash_chain import canonical_hash
 from backend.tests._sv_fakes import proband_family
+from backend.tests._query_results import SingleRow
 
 _WHEN = datetime(2026, 9, 30, 9, 0, tzinfo=timezone.utc)
 _VERSIONS = {"assembly": "GRCh38", "gencode": "45", "gene_loci": "GENCODE"}
@@ -561,20 +562,6 @@ _USER = CurrentUser(
 )
 
 
-class _Result:
-    def __init__(self, row=None):
-        self._row = row
-
-    def mappings(self):
-        return self
-
-    def first(self):
-        return self._row
-
-    def all(self):
-        return [self._row] if self._row is not None else []
-
-
 class _ReviewTable:
     """An in-memory structural_variant_reviews table behind the queries the save runs.
 
@@ -592,7 +579,7 @@ class _ReviewTable:
             self.steps.append("LOCK")
         if sql.startswith("SELECT id::text AS id"):
             self.steps.append("READ")
-            return _Result(self.rows.get(params["variant_id"]))
+            return SingleRow(self.rows.get(params["variant_id"]))
         if sql.startswith("INSERT INTO structural_variant_reviews"):
             self.steps.append("INSERT")
             self.rows[params["variant_id"]] = self._row(params, review_id=f"r-{len(self.rows) + 1}")
@@ -603,7 +590,7 @@ class _ReviewTable:
         elif sql.startswith("DELETE FROM structural_variant_reviews"):
             self.steps.append("DELETE")
             self.rows = {k: r for k, r in self.rows.items() if r["id"] != params["review_id"]}
-        return _Result()
+        return SingleRow()
 
     @staticmethod
     def _row(params: dict, *, review_id: str) -> dict:

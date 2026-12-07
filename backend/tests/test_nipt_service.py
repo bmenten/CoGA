@@ -1384,6 +1384,33 @@ def _plasma_coverage_is_a_bed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_target_coverage_is_read_by_the_family_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The interval table is ordered by family first: a read without the family cannot use
+    the primary key."""
+    calls: list[dict] = []
+
+    async def fake_fetch(_assembly_name, **kwargs):
+        calls.append(kwargs)
+        return []
+
+    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", fake_fetch)
+    monkeypatch.setattr(nipt_service, "nipt_coverage_source", lambda _trio: "targets")
+    context = SimpleNamespace(
+        family_uuid="family-uuid", assembly_name="GRCh38", sample_name_to_uuid={"cfdna-1": "cfdna-uuid"}
+    )
+
+    rows = await nipt_service._load_target_rows(
+        context,  # type: ignore[arg-type]
+        SimpleNamespace(),  # type: ignore[arg-type]
+        "cfdna-1",
+        with_metadata=False,
+    )
+
+    assert rows == []
+    assert [(call["sample_uuid"], call["family_uuid"]) for call in calls] == [("cfdna-uuid", "family-uuid")]
+
+
+@pytest.mark.asyncio
 async def test_get_family_nipt_coverage_over_family_roi(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Any
 
 from .coga_package import CogaPackage, PackageMember, package_document
+from .stored_values import dict_or_empty
 
 # The manifest's parts that describe the members, taken from the draft when the file names none.
 _MEMBER_SECTIONS = ("ped", "family", "samples", "individuals", "phenotypes")
@@ -152,11 +153,6 @@ def package_manifest(package: CogaPackage, draft: dict[str, Any] | None) -> dict
 _SEX = {"male": "male", "female": "female"}
 
 
-def _object(value: Any) -> dict[str, Any]:
-    """``value`` when it is a JSON object, else an empty one."""
-    return value if isinstance(value, dict) else {}
-
-
 def _drafted_member(member: dict[str, Any], draft: dict[str, Any]) -> dict[str, Any]:
     """A member as the import reads Discover's draft (``_ped_members_for_import``), in the package
     format: what is unknown left out."""
@@ -171,14 +167,14 @@ def _drafted_member(member: dict[str, Any], draft: dict[str, Any]) -> dict[str, 
         entry["carrier_status"] = member["carrier_status"]
     if member.get("carrier_type"):
         entry["carrier_type"] = member["carrier_type"]
-    samples = _object(draft.get("samples"))
-    sample = _object(samples.get(sample_id))
+    samples = dict_or_empty(draft.get("samples"))
+    sample = dict_or_empty(samples.get(sample_id))
     for name in ("assay", "assay_panel"):
         if isinstance(sample.get(name), str) and sample[name]:
             entry[name] = sample[name]
-    individuals = _object(draft.get("individuals"))
-    individual = _object(individuals.get(sample_id))
-    hpo = _object(individual.get("hpo"))
+    individuals = dict_or_empty(draft.get("individuals"))
+    individual = dict_or_empty(individuals.get(sample_id))
+    hpo = dict_or_empty(individual.get("hpo"))
     if hpo.get("present") or hpo.get("absent"):
         entry["hpo"] = {"present": list(hpo.get("present") or []), "absent": list(hpo.get("absent") or [])}
     return entry
@@ -198,8 +194,8 @@ def proposed_package(package: CogaPackage, draft: dict[str, Any], members: list[
     family = document.setdefault("family", {})
     if family.get("roi") is None and draft.get("roi") is not None and isinstance(draft.get("roi"), str):
         family["roi"] = draft["roi"]
-    metadata = _object(draft.get("metadata"))
-    drafted_pgt = _object(metadata.get("pgt"))
+    metadata = dict_or_empty(draft.get("metadata"))
+    drafted_pgt = dict_or_empty(metadata.get("pgt"))
     if drafted_pgt:
         pgt = family.setdefault("pgt", {})
         for name in ("inheritance_model", "affected_parents", "indexes"):
@@ -207,8 +203,8 @@ def proposed_package(package: CogaPackage, draft: dict[str, Any], members: list[
                 pgt[name] = drafted_pgt[name]
     if "members" in proposed:
         entries = [_drafted_member(member, draft) for member in members]
-        drafted_family = _object(draft.get("family"))
-        relationships = _object(drafted_family.get("relationships"))
+        drafted_family = dict_or_empty(draft.get("family"))
+        relationships = dict_or_empty(drafted_family.get("relationships"))
         related: dict[str, list[str]] = {}
         for relative in relationships.get("relatives") or []:
             if isinstance(relative, dict) and relative.get("member"):
@@ -225,7 +221,7 @@ def proposed_package(package: CogaPackage, draft: dict[str, Any], members: list[
         if couples and not document.get("couples"):
             document["couples"] = couples
     if "datasets" in proposed:
-        drafted = _object(draft.get("datasets"))
+        drafted = dict_or_empty(draft.get("datasets"))
         document["datasets"] = {
             name: dict(entry) for name, entry in drafted.items() if isinstance(entry, dict) and entry.get("enabled", True) is not False
         }

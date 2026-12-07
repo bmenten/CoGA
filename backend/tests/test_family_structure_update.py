@@ -130,7 +130,7 @@ def _patch(
     monkeypatch.setattr(service, "get_accessible_family_mapping", fake_mapping)
     monkeypatch.setattr(service, "_fetch_current_structure_version", fake_version)
     monkeypatch.setattr(service, "_fetch_family_member_rows", fake_members)
-    monkeypatch.setattr(service, "_fetch_current_relationship_rows", fake_relationships)
+    monkeypatch.setattr(service, "fetch_family_relationship_rows", fake_relationships)
     monkeypatch.setattr(service, "_family_genomic_data_counts", fake_counts)
     monkeypatch.setattr(service, "_clear_family_genomic_data", fake_clear)
     monkeypatch.setattr(service, "_update_member_row", fake_update_member_row)

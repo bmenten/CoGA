@@ -353,6 +353,36 @@ async def test_execute_clickhouse_does_not_retry_non_transient_query_error(
 
 
 @pytest.mark.asyncio
+async def test_execute_clickhouse_without_retry_raises_a_transient_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An INSERT … SELECT whose answer was lost may have taken effect: a second run would store
+    # its rows twice, so the statement is sent once and the error raised.
+    class _DisconnectedClient(_RecordingAsyncClient):
+        async def command(self, query: str, parameters=None):
+            self.commands.append((query, parameters))
+            raise OperationalError("Network Error: Server disconnected")
+
+    created: list[_RecordingAsyncClient] = []
+
+    async def fake_create_clickhouse_client():
+        client = _DisconnectedClient(f"client-{len(created) + 1}")
+        created.append(client)
+        return client
+
+    monkeypatch.setattr(clickhouse, "_async_client", None)
+    monkeypatch.setattr(clickhouse, "_client_lock", None)
+    monkeypatch.setattr(clickhouse, "_create_clickhouse_client", fake_create_clickhouse_client)
+    monkeypatch.setattr(clickhouse.asyncio, "sleep", _no_sleep)
+
+    with pytest.raises(OperationalError):
+        await clickhouse.execute_clickhouse("INSERT INTO t SELECT * FROM s", retry=False)
+
+    assert len(created) == 1
+    assert len(created[0].commands) == 1
+
+
+@pytest.mark.asyncio
 async def test_close_clickhouse_client_closes_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
     client = _RecordingAsyncClient()
 
