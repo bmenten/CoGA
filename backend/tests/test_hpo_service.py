@@ -1,12 +1,9 @@
 """The HPO service (``hpo_service``): the ontology's parsing and closure, the admin summary and
-term list, a family's phenotype annotations, the table-availability probe, and the ontology
-file's path.
+term list, a family's phenotype annotations, and the ontology file's path.
 
 The ontology is read from OBO or from the OBO Graphs JSON HPO also publishes, with the same
 terms, synonyms (alternative ids among them), obsolete terms and their replacements, and
-parent edges. The table-availability probe is cached once the tables are there, and asked
-again while they are not (they may appear after the schema is applied). An annotation write
-without the HPO tables is refused (503); a read falls back to the bare annotation. The startup
+parent edges. The startup
 download and the release a file states are tested in ``test_hpo_download_pin.py`` and
 ``test_hpo_sync_release_from_file.py``; a family's phenotype import in
 ``test_hpo_family_annotation_import.py``.
@@ -16,7 +13,6 @@ import json
 import os
 from datetime import date
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -36,22 +32,6 @@ from backend.app.services.hpo_service import (
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 FAMILY_UUID = "11111111-1111-1111-1111-111111111111"
-ANNOTATION_ID = "22222222-2222-2222-2222-222222222222"
-# An annotation as the table holds it, read without the HPO term table: the label is the id.
-ANNOTATION_ROW = {
-    "id": ANNOTATION_ID,
-    "sample_id": "PROBAND",
-    "hpo_id": "HP:0001250",
-    "label": "HP:0001250",
-    "definition": None,
-    "status": "present",
-    "onset": None,
-    "evidence": None,
-    "source": "manual",
-    "note": None,
-    "created_at": "2026-01-01T00:00:00Z",
-    "updated_at": "2026-01-01T00:00:00Z",
-}
 
 
 class _FakeMappings:
@@ -94,30 +74,17 @@ class _FakeSession:
 
 
 class _CapturingSession:
-    """Answers the table probe with ``probe`` first, when given, then every statement with
-    ``rows``; ``sql`` and ``params`` are the last statement's after the probe."""
+    """Answers every statement with ``rows``; ``sql`` and ``params`` are the last statement's."""
 
-    def __init__(self, rows: list[dict], *, probe: dict | None = None) -> None:
+    def __init__(self, rows: list[dict]) -> None:
         self._rows = rows
-        self._probe = probe
         self.sql = ""
         self.params: dict = {}
 
     async def execute(self, sql, params=None):
-        if self._probe is not None:
-            probe, self._probe = self._probe, None
-            return _FakeResult([probe])
         self.sql = str(sql)
         self.params = dict(params or {})
         return _FakeResult(self._rows)
-
-
-async def _tables_missing(*_args: object, **_kwargs: object) -> bool:
-    return False
-
-
-async def _tables_available(*_args: object, **_kwargs: object) -> bool:
-    return True
 
 
 def test_parse_hpo_obo_terms_synonyms_and_closure() -> None:
@@ -281,56 +248,7 @@ def test_parse_hpo_json_release_metadata_reads_the_graphs_version() -> None:
     assert (unreadable.release_version, unreadable.release_date) == (None, None)
 
 
-# ---- The table-availability probe ----------------------------------------------------------------
-#
-# Probed once and cached while the tables are there; asked again while they are not, since
-# they may appear after the schema is applied. (The root conftest resets the cache between
-# tests.)
-
-
-class _ProbeSession:
-    def __init__(self, row: dict) -> None:
-        self._row = row
-        self.count = 0
-
-    async def execute(self, sql, params=None):
-        self.count += 1
-        return _FakeResult([self._row])
-
-
-@pytest.mark.asyncio
-async def test_postgres_tables_available_caches_positive() -> None:
-    session = _ProbeSession({"hpo_term": True})
-
-    assert await hpo_service._postgres_tables_available(session, ("hpo_term",)) is True
-    assert session.count == 1
-    # Second call is served from the cache — no second probe.
-    assert await hpo_service._postgres_tables_available(session, ("hpo_term",)) is True
-    assert session.count == 1
-
-
-@pytest.mark.asyncio
-async def test_postgres_tables_available_reprobes_when_absent() -> None:
-    session = _ProbeSession({"hpo_missing": False})
-
-    assert await hpo_service._postgres_tables_available(session, ("hpo_missing",)) is False
-    assert session.count == 1
-    # Absent tables are not cached (they may appear after schema init) -> re-probe.
-    assert await hpo_service._postgres_tables_available(session, ("hpo_missing",)) is False
-    assert session.count == 2
-
-
 # ---- The admin summary and term list -------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_hpo_admin_summary_reports_not_loaded_when_schema_missing() -> None:
-    session = _FakeSession([_FakeResult([{"hpo_term": False}])])
-
-    summary = await get_hpo_admin_summary(session)
-
-    assert summary["total_terms"] == 0
-    assert summary["ontology_loaded"] is False
 
 
 @pytest.mark.asyncio
@@ -345,7 +263,6 @@ async def test_hpo_admin_summary_names_the_ontology_file_the_backend_is_configur
     assert Settings.model_fields["hpo_ontology_path"].default == "/data/ref-data/hpo/hp.obo"
     monkeypatch.setattr(hpo_service.settings, "hpo_ontology_path", "/srv/ref-data/hpo/hp.obo")
 
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", _tables_available)
     loaded = await get_hpo_admin_summary(
         _FakeSession(
             [
@@ -368,14 +285,19 @@ async def test_hpo_admin_summary_names_the_ontology_file_the_backend_is_configur
     # The response model carries it, so the endpoint does not drop it.
     assert HpoAdminSummaryOut(**loaded).ontology_path == "/srv/ref-data/hpo/hp.obo"
 
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", _tables_missing)
-    empty = await get_hpo_admin_summary(_FakeSession([]))
-    # Also before any ontology is installed, when the path matters most.
-    assert empty["ontology_path"] == "/srv/ref-data/hpo/hp.obo"
-
     # An empty setting names no file; the page then asks for one.
     monkeypatch.setattr(hpo_service.settings, "hpo_ontology_path", "")
-    assert (await get_hpo_admin_summary(_FakeSession([])))["ontology_path"] is None
+    unset = await get_hpo_admin_summary(
+        _FakeSession(
+            [
+                _FakeResult([{"total_terms": 0, "active_terms": 0, "obsolete_terms": 0}]),
+                _FakeResult([]),
+            ]
+        )
+    )
+    assert unset["ontology_path"] is None
+    # No terms loaded: the ontology is not loaded.
+    assert unset["ontology_loaded"] is False
 
 
 @pytest.mark.asyncio
@@ -394,7 +316,6 @@ async def test_hpo_admin_summary_describes_the_ontology_that_is_loaded(
         reads.append(session)
         return {"release_version": None, "release_date": None, "imported_at": imported_at}
 
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", _tables_available)
     monkeypatch.setattr(hpo_service, "get_loaded_hpo_release", loaded)
     session = _FakeSession([_FakeResult([{"total_terms": 2, "active_terms": 2, "obsolete_terms": 0}])])
     summary = await get_hpo_admin_summary(session)
@@ -405,43 +326,6 @@ async def test_hpo_admin_summary_describes_the_ontology_that_is_loaded(
     assert summary["release_version"] is None
     assert summary["release_date"] is None
     assert summary["last_sync_date"] == imported_at
-
-
-# ---- A family's annotations without the HPO tables -----------------------------------------------
-
-_PAYLOAD = SimpleNamespace(hpo_id="HP:0001250", status="present", onset=None, evidence=None, source=None, note=None)
-_ANALYST = SimpleNamespace(id=None, username="analyst")
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("write", "target"),
-    [
-        (hpo_service.create_individual_hpo_annotation, {"sample_id": "PROBAND"}),
-        (hpo_service.update_individual_hpo_annotation, {"annotation_id": ANNOTATION_ID}),
-    ],
-    ids=["create", "update"],
-)
-async def test_an_annotation_write_returns_service_unavailable_when_hpo_schema_is_missing(
-    monkeypatch: pytest.MonkeyPatch, write, target: dict
-) -> None:
-    from fastapi import HTTPException
-
-    session = _FakeSession([])
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", _tables_missing)
-
-    with pytest.raises(HTTPException) as exc_info:
-        await write(
-            session,
-            family_uuid=FAMILY_UUID,
-            family_identifier="FAM1",
-            payload=_PAYLOAD,
-            user=_ANALYST,
-            **target,
-        )
-
-    assert exc_info.value.status_code == 503
-    assert "HPO database schema is not available" in exc_info.value.detail
 
 
 @pytest.mark.asyncio
@@ -461,42 +345,8 @@ async def test_mark_family_hpo_annotations_stale_uses_typed_json_parameters() ->
     assert session.params["sample_id"] == "PROBAND"
 
 
-@pytest.mark.asyncio
-async def test_annotation_by_id_returns_basic_annotation_when_hpo_term_table_is_missing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    session = _FakeSession([_FakeResult([dict(ANNOTATION_ROW)])])
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", _tables_missing)
-
-    annotation = await hpo_service._annotation_by_id(
-        session,
-        family_uuid=FAMILY_UUID,
-        annotation_id=ANNOTATION_ID,
-    )
-
-    assert annotation is not None
-    assert annotation["label"] == "HP:0001250"
-    assert annotation["definition"] is None
-
-
-@pytest.mark.asyncio
-async def test_list_family_hpo_annotations_falls_back_when_hpo_term_table_is_missing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    session = _FakeSession([_FakeResult([dict(ANNOTATION_ROW)])])
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", _tables_missing)
-
-    annotations = await hpo_service.list_family_hpo_annotations(
-        session,
-        family_uuid=FAMILY_UUID,
-    )
-
-    assert annotations == [ANNOTATION_ROW]
-
-
 # ---- The admin's term list and the term search ---------------------------------------------------
 
-_HPO_TABLES = {"hpo_term": True, "hpo_synonym": True, "hpo_edge": True}
 # A term as the admin list's query answers it: its synonyms and relatives as JSON text.
 _SEIZURE_ADMIN_ROW = {
     "hpo_id": "HP:0001250",
@@ -523,7 +373,7 @@ _ABNORMALITY_ROW = {
 
 @pytest.mark.asyncio
 async def test_hpo_admin_terms_normalizes_json_values() -> None:
-    session = _FakeSession([_FakeResult([_HPO_TABLES]), _FakeResult([dict(_SEIZURE_ADMIN_ROW)])])
+    session = _FakeSession([_FakeResult([dict(_SEIZURE_ADMIN_ROW)])])
 
     terms = await list_hpo_admin_terms(session, query="seizure", limit=100)
 
@@ -552,7 +402,7 @@ async def test_search_hpo_terms_returns_default_order_when_query_blank() -> None
 
 @pytest.mark.asyncio
 async def test_hpo_admin_terms_accepts_null_query_parameter() -> None:
-    session = _CapturingSession([dict(_ABNORMALITY_ROW)], probe=_HPO_TABLES)
+    session = _CapturingSession([dict(_ABNORMALITY_ROW)])
 
     result = await list_hpo_admin_terms(session, query=None, limit=10)
 
@@ -567,7 +417,7 @@ async def test_hpo_admin_terms_accepts_null_query_parameter() -> None:
 
 @pytest.mark.asyncio
 async def test_hpo_admin_terms_search_query_uses_ranked_matching() -> None:
-    session = _CapturingSession([dict(_SEIZURE_ADMIN_ROW)], probe=_HPO_TABLES)
+    session = _CapturingSession([dict(_SEIZURE_ADMIN_ROW)])
 
     terms = await list_hpo_admin_terms(session, query="seizure", limit=10)
 
@@ -593,7 +443,6 @@ async def test_hpo_startup_bootstrap_imports_empty_database(
     ontology_path.write_bytes((Path(__file__).resolve().parents[2] / "data" / "ref-data" / "hpo" / "hp.obo").read_bytes())
     session = _FakeSession(
         [
-            _FakeResult([{"hpo_term": True, "hpo_synonym": True, "hpo_edge": True, "hpo_closure": True}]),
             _FakeResult([{"count": 0}]),
         ]
     )

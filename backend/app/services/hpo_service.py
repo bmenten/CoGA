@@ -29,7 +29,7 @@ from ..core.config import (
     HPO_PINNED_RELEASE,
     settings,
 )
-from ..core.sql import canonical_uuid, is_missing_postgres_schema_error, require_uuid, rows_matched
+from ..core.sql import canonical_uuid, require_uuid, rows_matched
 from .access_control import CurrentUser
 from . import hpo_release_download
 from .bounded_download import DownloadTooLargeError
@@ -45,8 +45,6 @@ PRESENT_STATUS_VALUES = {"present", "positive", "observed", "yes", "true", "1"}
 ABSENT_STATUS_VALUES = {"absent", "excluded", "negative", "no", "false", "0"}
 UNKNOWN_STATUS_VALUES = {"unknown", "uncertain", "na", "n/a", "not_applicable"}
 ANNOTATION_STATUSES = {"present", "absent", "unknown"}
-HPO_ADMIN_TABLES = ("hpo_term", "hpo_synonym", "hpo_edge")
-HPO_IMPORT_TABLES = ("hpo_term", "hpo_synonym", "hpo_edge", "hpo_closure")
 # hp.obo is ~10 MB; the ceiling only stops a runaway response exhausting the disk.
 MAX_HPO_ONTOLOGY_BYTES = 256 * 1024 * 1024
 _HPO_DOWNLOAD_CHUNK = 1 << 20
@@ -148,61 +146,6 @@ def _configured_hpo_ontology_path() -> str | None:
     default that can drift from the backend's.
     """
     return settings.hpo_ontology_path or None
-
-
-def _empty_hpo_admin_summary() -> dict[str, Any]:
-    return {
-        "total_terms": 0,
-        "active_terms": 0,
-        "obsolete_terms": 0,
-        "release_version": None,
-        "release_date": None,
-        "release_sha256": None,
-        "last_sync_date": None,
-        "ontology_loaded": False,
-        "ontology_path": _configured_hpo_ontology_path(),
-    }
-
-
-# Confirmed-available tables are cached so the to_regclass probe runs at most once
-# per table per process (schema is static once applied). Only positive results are
-# cached; absent tables are re-probed since they may appear after schema init.
-_pg_tables_confirmed_available: set[str] = set()
-
-
-async def _postgres_tables_available(
-    session: AsyncSession,
-    table_names: tuple[str, ...],
-) -> bool:
-    if not table_names:
-        return True
-    to_probe = [name for name in table_names if name not in _pg_tables_confirmed_available]
-    if not to_probe:
-        return True
-    select_sql = ", ".join(
-        f"to_regclass('{table_name}') IS NOT NULL AS {table_name}"
-        for table_name in to_probe
-    )
-    result = await session.execute(text(f"SELECT {select_sql}"))
-    row = result.mappings().one()
-    all_available = True
-    for table_name in to_probe:
-        if bool(row.get(table_name)):
-            _pg_tables_confirmed_available.add(table_name)
-        else:
-            all_available = False
-    return all_available
-
-
-async def _ensure_hpo_schema_available(session: AsyncSession) -> None:
-    if not await _postgres_tables_available(session, ("hpo_term",)):
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "HPO database schema is not available. Restart the backend or apply "
-                "the latest Postgres schema so the HPO tables are created, then retry."
-            ),
-        )
 
 
 def _json_list(value: Any) -> list[Any]:
@@ -713,8 +656,6 @@ def _download_hpo_ontology_file(
 
 
 async def _hpo_term_count(session: AsyncSession) -> int:
-    if not await _postgres_tables_available(session, HPO_IMPORT_TABLES):
-        return 0
     result = await session.execute(text("SELECT COUNT(*)::int FROM hpo_term"))
     return int(result.scalar_one() or 0)
 
@@ -745,14 +686,8 @@ async def ensure_hpo_ontology_on_startup(
     """
     if not enabled:
         return None
-    try:
-        if await _hpo_term_count(session) > 0:
-            return None
-    except DBAPIError as exc:
-        if is_missing_postgres_schema_error(exc):
-            logger.warning("HPO bootstrap skipped because the HPO database schema is not available")
-            return None
-        raise
+    if await _hpo_term_count(session) > 0:
+        return None
 
     if download_latest:
         try:
@@ -1319,21 +1254,16 @@ async def _existing_hpo_terms(session: AsyncSession, hpo_ids: Iterable[str]) -> 
     ids = sorted({hpo_id for hpo_id in hpo_ids if hpo_id})
     if not ids:
         return set()
-    try:
-        result = await session.execute(
-            text(
-                """
-                SELECT hpo_id
-                FROM hpo_term
-                WHERE hpo_id IN :hpo_ids
-                """
-            ).bindparams(bindparam("hpo_ids", expanding=True)),
-            {"hpo_ids": ids},
-        )
-    except DBAPIError as exc:
-        if is_missing_postgres_schema_error(exc):
-            return set()
-        raise
+    result = await session.execute(
+        text(
+            """
+            SELECT hpo_id
+            FROM hpo_term
+            WHERE hpo_id IN :hpo_ids
+            """
+        ).bindparams(bindparam("hpo_ids", expanding=True)),
+        {"hpo_ids": ids},
+    )
     return {str(row[0]) for row in result.all()}
 
 
@@ -1372,74 +1302,9 @@ async def _annotation_by_id(
     annotation_uuid = canonical_uuid(annotation_id)
     if annotation_uuid is None:
         return None
-    if await _postgres_tables_available(session, ("hpo_term",)):
-        result = await session.execute(
-            text(
-                """
-                SELECT
-                    ih.id::text AS id,
-                    s.sample_id AS sample_id,
-                    ih.hpo_id AS hpo_id,
-                    COALESCE(t.label, ih.hpo_id) AS label,
-                    t.definition AS definition,
-                    ih.status AS status,
-                    ih.onset AS onset,
-                    ih.evidence AS evidence,
-                    ih.source AS source,
-                    ih.note AS note,
-                    ih.created_at AS created_at,
-                    ih.updated_at AS updated_at
-                FROM individual_hpo ih
-                JOIN samples s ON s.id = ih.sample_id
-                LEFT JOIN hpo_term t ON t.hpo_id = ih.hpo_id
-                WHERE ih.family_id = CAST(:family_uuid AS uuid)
-                  AND ih.id = CAST(:annotation_id AS uuid)
-                """
-            ),
-            {"family_uuid": family_uuid, "annotation_id": annotation_uuid},
-        )
-    else:
-        result = await session.execute(
-            text(
-                """
-                SELECT
-                    ih.id::text AS id,
-                    s.sample_id AS sample_id,
-                    ih.hpo_id AS hpo_id,
-                    ih.hpo_id AS label,
-                    NULL::text AS definition,
-                    ih.status AS status,
-                    ih.onset AS onset,
-                    ih.evidence AS evidence,
-                    ih.source AS source,
-                    ih.note AS note,
-                    ih.created_at AS created_at,
-                    ih.updated_at AS updated_at
-                FROM individual_hpo ih
-                JOIN samples s ON s.id = ih.sample_id
-                WHERE ih.family_id = CAST(:family_uuid AS uuid)
-                  AND ih.id = CAST(:annotation_id AS uuid)
-                """
-            ),
-            {"family_uuid": family_uuid, "annotation_id": annotation_uuid},
-        )
-    row = result.mappings().first()
-    return dict(row) if row is not None else None
-
-
-async def list_family_hpo_annotations(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    sample_id: str | None = None,
-) -> list[dict[str, Any]]:
-    params: dict[str, Any] = {"family_uuid": family_uuid}
-    sample_clause = ""
-    if sample_id:
-        sample_clause = "AND s.sample_id = :sample_id"
-        params["sample_id"] = sample_id
-    if await _postgres_tables_available(session, ("hpo_term",)):
-        query = f"""
+    result = await session.execute(
+        text(
+            """
             SELECT
                 ih.id::text AS id,
                 s.sample_id AS sample_id,
@@ -1457,30 +1322,47 @@ async def list_family_hpo_annotations(
             JOIN samples s ON s.id = ih.sample_id
             LEFT JOIN hpo_term t ON t.hpo_id = ih.hpo_id
             WHERE ih.family_id = CAST(:family_uuid AS uuid)
-              {sample_clause}
-            ORDER BY s.sample_id, ih.status DESC, COALESCE(t.label, ih.hpo_id)
+              AND ih.id = CAST(:annotation_id AS uuid)
             """
-    else:
-        query = f"""
-            SELECT
-                ih.id::text AS id,
-                s.sample_id AS sample_id,
-                ih.hpo_id AS hpo_id,
-                ih.hpo_id AS label,
-                NULL::text AS definition,
-                ih.status AS status,
-                ih.onset AS onset,
-                ih.evidence AS evidence,
-                ih.source AS source,
-                ih.note AS note,
-                ih.created_at AS created_at,
-                ih.updated_at AS updated_at
-            FROM individual_hpo ih
-            JOIN samples s ON s.id = ih.sample_id
-            WHERE ih.family_id = CAST(:family_uuid AS uuid)
-              {sample_clause}
-            ORDER BY s.sample_id, ih.status DESC, ih.hpo_id
-            """
+        ),
+        {"family_uuid": family_uuid, "annotation_id": annotation_uuid},
+    )
+    row = result.mappings().first()
+    return dict(row) if row is not None else None
+
+
+async def list_family_hpo_annotations(
+    session: AsyncSession,
+    *,
+    family_uuid: str,
+    sample_id: str | None = None,
+) -> list[dict[str, Any]]:
+    params: dict[str, Any] = {"family_uuid": family_uuid}
+    sample_clause = ""
+    if sample_id:
+        sample_clause = "AND s.sample_id = :sample_id"
+        params["sample_id"] = sample_id
+    query = f"""
+        SELECT
+            ih.id::text AS id,
+            s.sample_id AS sample_id,
+            ih.hpo_id AS hpo_id,
+            COALESCE(t.label, ih.hpo_id) AS label,
+            t.definition AS definition,
+            ih.status AS status,
+            ih.onset AS onset,
+            ih.evidence AS evidence,
+            ih.source AS source,
+            ih.note AS note,
+            ih.created_at AS created_at,
+            ih.updated_at AS updated_at
+        FROM individual_hpo ih
+        JOIN samples s ON s.id = ih.sample_id
+        LEFT JOIN hpo_term t ON t.hpo_id = ih.hpo_id
+        WHERE ih.family_id = CAST(:family_uuid AS uuid)
+          {sample_clause}
+        ORDER BY s.sample_id, ih.status DESC, COALESCE(t.label, ih.hpo_id)
+        """
     result = await session.execute(text(query), params)
     return [dict(row) for row in result.mappings().all()]
 
@@ -1628,9 +1510,7 @@ async def hpo_release_check(session: AsyncSession) -> dict[str, Any]:
     """The newest HPO release beside the loaded one and the vendored one (the startup's backup),
     for the admin page: whether a newer release than the loaded one has been published. When HPO cannot be
     reached, ``error`` says so and the rest names what is known here."""
-    loaded: dict[str, Any] = {}
-    if await _postgres_tables_available(session, ("hpo_term",)):
-        loaded = await get_loaded_hpo_release(session) or {}
+    loaded = await get_loaded_hpo_release(session) or {}
     pinned = hpo_release_download.pinned_release_date()
     result: dict[str, Any] = {
         "loaded_release": loaded.get("release_version"),
@@ -1661,26 +1541,19 @@ async def hpo_release_check(session: AsyncSession) -> dict[str, Any]:
 
 
 async def get_hpo_admin_summary(session: AsyncSession) -> dict[str, Any]:
-    try:
-        if not await _postgres_tables_available(session, ("hpo_term",)):
-            return _empty_hpo_admin_summary()
-        result = await session.execute(
-            text(
-                """
-                SELECT
-                    COUNT(*)::int AS total_terms,
-                    COUNT(*) FILTER (WHERE is_obsolete = FALSE)::int AS active_terms,
-                    COUNT(*) FILTER (WHERE is_obsolete = TRUE)::int AS obsolete_terms
-                FROM hpo_term
-                """
-            )
+    result = await session.execute(
+        text(
+            """
+            SELECT
+                COUNT(*)::int AS total_terms,
+                COUNT(*) FILTER (WHERE is_obsolete = FALSE)::int AS active_terms,
+                COUNT(*) FILTER (WHERE is_obsolete = TRUE)::int AS obsolete_terms
+            FROM hpo_term
+            """
         )
-        summary = dict(result.mappings().one())
-        loaded = await get_loaded_hpo_release(session) or {}
-    except DBAPIError as exc:
-        if is_missing_postgres_schema_error(exc):
-            return _empty_hpo_admin_summary()
-        raise
+    )
+    summary = dict(result.mappings().one())
+    loaded = await get_loaded_hpo_release(session) or {}
     # All three describe the latest import, as the signed record reads it.
     summary["release_version"] = loaded.get("release_version")
     summary["release_date"] = loaded.get("release_date")
@@ -1699,152 +1572,144 @@ async def list_hpo_admin_terms(
 ) -> list[dict[str, Any]]:
     cleaned = (query or "").strip()
     bounded_limit = max(1, min(limit, 200))
-    try:
-        if not await _postgres_tables_available(session, HPO_ADMIN_TABLES):
-            return []
-
-        if cleaned:
-            like_query = f"%{cleaned.lower()}%"
-            prefix_query = f"{cleaned.lower()}%"
-            result = await session.execute(
-                text(
-                    """
+    if cleaned:
+        like_query = f"%{cleaned.lower()}%"
+        prefix_query = f"{cleaned.lower()}%"
+        result = await session.execute(
+            text(
+                """
+                SELECT
+                    t.hpo_id AS hpo_id,
+                    t.label AS label,
+                    t.definition AS definition,
+                    t.is_obsolete AS is_obsolete,
+                    t.replaced_by AS replaced_by,
+                    t.release_version AS release_version,
+                    t.release_date AS release_date,
+                    COALESCE(s.synonyms, '[]'::jsonb) AS synonyms,
+                    COALESCE(p.parents, '[]'::jsonb) AS parents,
+                    COALESCE(c.children, '[]'::jsonb) AS children,
+                    COALESCE(p.parent_count, 0)::int AS parent_count,
+                    COALESCE(c.child_count, 0)::int AS child_count,
+                    CASE
+                        WHEN lower(t.hpo_id) = lower(:query) THEN 0
+                        WHEN lower(t.hpo_id) LIKE :prefix_query THEN 1
+                        WHEN lower(t.label) LIKE :prefix_query THEN 2
+                        ELSE 3
+                    END AS match_rank
+                FROM hpo_term t
+                LEFT JOIN LATERAL (
+                    SELECT jsonb_agg(to_jsonb(synonym) ORDER BY synonym) AS synonyms
+                    FROM hpo_synonym
+                    WHERE hpo_id = t.hpo_id
+                ) s ON TRUE
+                LEFT JOIN LATERAL (
                     SELECT
-                        t.hpo_id AS hpo_id,
-                        t.label AS label,
-                        t.definition AS definition,
-                        t.is_obsolete AS is_obsolete,
-                        t.replaced_by AS replaced_by,
-                        t.release_version AS release_version,
-                        t.release_date AS release_date,
-                        COALESCE(s.synonyms, '[]'::jsonb) AS synonyms,
-                        COALESCE(p.parents, '[]'::jsonb) AS parents,
-                        COALESCE(c.children, '[]'::jsonb) AS children,
-                        COALESCE(p.parent_count, 0)::int AS parent_count,
-                        COALESCE(c.child_count, 0)::int AS child_count,
-                        CASE
-                            WHEN lower(t.hpo_id) = lower(:query) THEN 0
-                            WHEN lower(t.hpo_id) LIKE :prefix_query THEN 1
-                            WHEN lower(t.label) LIKE :prefix_query THEN 2
-                            ELSE 3
-                        END AS match_rank
-                    FROM hpo_term t
-                    LEFT JOIN LATERAL (
-                        SELECT jsonb_agg(to_jsonb(synonym) ORDER BY synonym) AS synonyms
-                        FROM hpo_synonym
-                        WHERE hpo_id = t.hpo_id
-                    ) s ON TRUE
-                    LEFT JOIN LATERAL (
-                        SELECT
-                            COUNT(*) AS parent_count,
-                            jsonb_agg(
-                                jsonb_build_object(
-                                    'hpo_id', e.parent_id,
-                                    'label', parent.label,
-                                    'relation', e.relation
-                                )
-                                ORDER BY parent.label
-                            ) AS parents
-                        FROM hpo_edge e
-                        JOIN hpo_term parent ON parent.hpo_id = e.parent_id
-                        WHERE e.child_id = t.hpo_id
-                    ) p ON TRUE
-                    LEFT JOIN LATERAL (
-                        SELECT
-                            COUNT(*) AS child_count,
-                            jsonb_agg(
-                                jsonb_build_object(
-                                    'hpo_id', e.child_id,
-                                    'label', child.label,
-                                    'relation', e.relation
-                                )
-                                ORDER BY child.label
-                            ) AS children
-                        FROM hpo_edge e
-                        JOIN hpo_term child ON child.hpo_id = e.child_id
-                        WHERE e.parent_id = t.hpo_id
-                    ) c ON TRUE
-                    WHERE lower(t.hpo_id) LIKE :like_query
-                       OR lower(t.label) LIKE :like_query
-                       OR EXISTS (
-                           SELECT 1 FROM hpo_synonym s
-                           WHERE s.hpo_id = t.hpo_id
-                             AND lower(s.synonym) LIKE :like_query
-                       )
-                    ORDER BY match_rank, t.is_obsolete, t.label
-                    LIMIT :limit
-                    """
-                ),
-                {
-                    "query": cleaned,
-                    "prefix_query": prefix_query,
-                    "like_query": like_query,
-                    "limit": bounded_limit,
-                },
-            )
-        else:
-            result = await session.execute(
-                text(
-                    """
+                        COUNT(*) AS parent_count,
+                        jsonb_agg(
+                            jsonb_build_object(
+                                'hpo_id', e.parent_id,
+                                'label', parent.label,
+                                'relation', e.relation
+                            )
+                            ORDER BY parent.label
+                        ) AS parents
+                    FROM hpo_edge e
+                    JOIN hpo_term parent ON parent.hpo_id = e.parent_id
+                    WHERE e.child_id = t.hpo_id
+                ) p ON TRUE
+                LEFT JOIN LATERAL (
                     SELECT
-                        t.hpo_id AS hpo_id,
-                        t.label AS label,
-                        t.definition AS definition,
-                        t.is_obsolete AS is_obsolete,
-                        t.replaced_by AS replaced_by,
-                        t.release_version AS release_version,
-                        t.release_date AS release_date,
-                        COALESCE(s.synonyms, '[]'::jsonb) AS synonyms,
-                        COALESCE(p.parents, '[]'::jsonb) AS parents,
-                        COALESCE(c.children, '[]'::jsonb) AS children,
-                        COALESCE(p.parent_count, 0)::int AS parent_count,
-                        COALESCE(c.child_count, 0)::int AS child_count
-                    FROM hpo_term t
-                    LEFT JOIN LATERAL (
-                        SELECT jsonb_agg(to_jsonb(synonym) ORDER BY synonym) AS synonyms
-                        FROM hpo_synonym
-                        WHERE hpo_id = t.hpo_id
-                    ) s ON TRUE
-                    LEFT JOIN LATERAL (
-                        SELECT
-                            COUNT(*) AS parent_count,
-                            jsonb_agg(
-                                jsonb_build_object(
-                                    'hpo_id', e.parent_id,
-                                    'label', parent.label,
-                                    'relation', e.relation
-                                )
-                                ORDER BY parent.label
-                            ) AS parents
-                        FROM hpo_edge e
-                        JOIN hpo_term parent ON parent.hpo_id = e.parent_id
-                        WHERE e.child_id = t.hpo_id
-                    ) p ON TRUE
-                    LEFT JOIN LATERAL (
-                        SELECT
-                            COUNT(*) AS child_count,
-                            jsonb_agg(
-                                jsonb_build_object(
-                                    'hpo_id', e.child_id,
-                                    'label', child.label,
-                                    'relation', e.relation
-                                )
-                                ORDER BY child.label
-                            ) AS children
-                        FROM hpo_edge e
-                        JOIN hpo_term child ON child.hpo_id = e.child_id
-                        WHERE e.parent_id = t.hpo_id
-                    ) c ON TRUE
-                    ORDER BY t.is_obsolete, t.label
-                    LIMIT :limit
-                    """
-                ),
-                {"limit": bounded_limit},
-            )
-    except DBAPIError as exc:
-        if is_missing_postgres_schema_error(exc):
-            return []
-        raise
+                        COUNT(*) AS child_count,
+                        jsonb_agg(
+                            jsonb_build_object(
+                                'hpo_id', e.child_id,
+                                'label', child.label,
+                                'relation', e.relation
+                            )
+                            ORDER BY child.label
+                        ) AS children
+                    FROM hpo_edge e
+                    JOIN hpo_term child ON child.hpo_id = e.child_id
+                    WHERE e.parent_id = t.hpo_id
+                ) c ON TRUE
+                WHERE lower(t.hpo_id) LIKE :like_query
+                   OR lower(t.label) LIKE :like_query
+                   OR EXISTS (
+                       SELECT 1 FROM hpo_synonym s
+                       WHERE s.hpo_id = t.hpo_id
+                         AND lower(s.synonym) LIKE :like_query
+                   )
+                ORDER BY match_rank, t.is_obsolete, t.label
+                LIMIT :limit
+                """
+            ),
+            {
+                "query": cleaned,
+                "prefix_query": prefix_query,
+                "like_query": like_query,
+                "limit": bounded_limit,
+            },
+        )
+    else:
+        result = await session.execute(
+            text(
+                """
+                SELECT
+                    t.hpo_id AS hpo_id,
+                    t.label AS label,
+                    t.definition AS definition,
+                    t.is_obsolete AS is_obsolete,
+                    t.replaced_by AS replaced_by,
+                    t.release_version AS release_version,
+                    t.release_date AS release_date,
+                    COALESCE(s.synonyms, '[]'::jsonb) AS synonyms,
+                    COALESCE(p.parents, '[]'::jsonb) AS parents,
+                    COALESCE(c.children, '[]'::jsonb) AS children,
+                    COALESCE(p.parent_count, 0)::int AS parent_count,
+                    COALESCE(c.child_count, 0)::int AS child_count
+                FROM hpo_term t
+                LEFT JOIN LATERAL (
+                    SELECT jsonb_agg(to_jsonb(synonym) ORDER BY synonym) AS synonyms
+                    FROM hpo_synonym
+                    WHERE hpo_id = t.hpo_id
+                ) s ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        COUNT(*) AS parent_count,
+                        jsonb_agg(
+                            jsonb_build_object(
+                                'hpo_id', e.parent_id,
+                                'label', parent.label,
+                                'relation', e.relation
+                            )
+                            ORDER BY parent.label
+                        ) AS parents
+                    FROM hpo_edge e
+                    JOIN hpo_term parent ON parent.hpo_id = e.parent_id
+                    WHERE e.child_id = t.hpo_id
+                ) p ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        COUNT(*) AS child_count,
+                        jsonb_agg(
+                            jsonb_build_object(
+                                'hpo_id', e.child_id,
+                                'label', child.label,
+                                'relation', e.relation
+                            )
+                            ORDER BY child.label
+                        ) AS children
+                    FROM hpo_edge e
+                    JOIN hpo_term child ON child.hpo_id = e.child_id
+                    WHERE e.parent_id = t.hpo_id
+                ) c ON TRUE
+                ORDER BY t.is_obsolete, t.label
+                LIMIT :limit
+                """
+            ),
+            {"limit": bounded_limit},
+        )
     terms: list[dict[str, Any]] = []
     for row in result.mappings().all():
         item = dict(row)
@@ -1873,22 +1738,15 @@ async def preview_hpo_ontology_sync(
         raise hpo_release_download.HpoFileRefused("No HPO ontology to preview")
     if not ontology.terms:
         raise hpo_release_download.HpoFileRefused("HPO ontology import found no terms")
-    existing: dict[str, dict[str, Any]] = {}
-    try:
-        if await _postgres_tables_available(session, ("hpo_term",)):
-            existing_result = await session.execute(
-                text(
-                    """
-                    SELECT hpo_id, label, definition, is_obsolete, replaced_by
-                    FROM hpo_term
-                    """
-                )
-            )
-            existing = {str(row["hpo_id"]): dict(row) for row in existing_result.mappings().all()}
-    except DBAPIError as exc:
-        if not is_missing_postgres_schema_error(exc):
-            raise
-        existing = {}
+    existing_result = await session.execute(
+        text(
+            """
+            SELECT hpo_id, label, definition, is_obsolete, replaced_by
+            FROM hpo_term
+            """
+        )
+    )
+    existing = {str(row["hpo_id"]): dict(row) for row in existing_result.mappings().all()}
     new_terms = 0
     changed_terms = 0
     unchanged_terms = 0
@@ -2038,14 +1896,6 @@ async def sync_hpo_ontology(
             "preview": preview,
             "imported": None,
         }
-    if not await _postgres_tables_available(session, HPO_IMPORT_TABLES):
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "HPO database schema is not available. Restart the backend or apply "
-                "the latest Postgres schema so the HPO tables are created, then retry synchronization."
-            ),
-        )
     imported = await import_hpo_ontology(
         session,
         path=path,
@@ -2414,7 +2264,6 @@ async def create_individual_hpo_annotation(
 ) -> dict[str, Any]:
     """Add a phenotype to a family member, or update the one of that term and status they
     have, and record the change on the family's clinical audit trail."""
-    await _ensure_hpo_schema_available(session)
     await _lock_family_phenotypes(session, family_uuid)
     sample_uuid = await _sample_uuid_for(session, family_uuid=family_uuid, sample_id=sample_id)
     hpo_id = normalize_hpo_id(str(getattr(payload, "hpo_id", None) or ""))
@@ -2506,7 +2355,6 @@ async def update_individual_hpo_annotation(
 ) -> dict[str, Any]:
     """Change a family member's phenotype and record the change on the family's clinical
     audit trail."""
-    await _ensure_hpo_schema_available(session)
     await _lock_family_phenotypes(session, family_uuid)
     existing = await _annotation_by_id(session, family_uuid=family_uuid, annotation_id=annotation_id)
     if existing is None:

@@ -102,16 +102,12 @@ def sync_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     async def summary(_session: Any) -> dict[str, Any]:
         return {"total_terms": 0}
 
-    async def tables_available(*_args: Any, **_kwargs: Any) -> bool:
-        return True
-
     async def record_import(_session: Any, **kwargs: Any) -> dict[str, int]:
         imported.append(kwargs)
         return {"terms": 2, "synonyms": 0, "edges": 1, "closure_rows": 3}
 
     monkeypatch.setattr(hpo_service, "preview_hpo_ontology_sync", preview)
     monkeypatch.setattr(hpo_service, "get_hpo_admin_summary", summary)
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", tables_available)
     monkeypatch.setattr(hpo_service, "import_hpo_ontology", record_import)
     return imported
 
@@ -162,26 +158,6 @@ async def test_another_release_than_expected_imports_nothing(
             object(), path=ontology, release_version="2026-10-01", preview_only=preview_only
         )
 
-    assert sync_calls == []
-
-
-@pytest.mark.asyncio
-async def test_a_sync_without_the_hpo_tables_imports_nothing(
-    sync_calls: list, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from fastapi import HTTPException
-
-    async def tables_missing(*_args: Any, **_kwargs: Any) -> bool:
-        return False
-
-    monkeypatch.setattr(hpo_service, "_postgres_tables_available", tables_missing)
-    ontology = tmp_path / "hp.obo"
-    ontology.write_text(_OBO, encoding="utf-8")
-
-    with pytest.raises(HTTPException) as refused:
-        await hpo_service.sync_hpo_ontology(object(), path=ontology, preview_only=False)
-
-    assert refused.value.status_code == 503
     assert sync_calls == []
 
 
