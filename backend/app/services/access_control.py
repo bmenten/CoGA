@@ -31,6 +31,8 @@ from typing import Any, Callable, Iterable, Literal, TypeVar
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from ..core.config import READING_METHODS
+
 # The global roles, lowest first: the CHECK on users.role, in the same order. Each has every
 # right of the roles before it (``has_role``).
 UserRole = Literal["viewer", "analyst", "supervisor", "superuser", "admin"]
@@ -52,9 +54,6 @@ ADMIN_ROLES = frozenset({ROLE_ADMIN})
 ProjectAccessLevel = Literal["analyst", "reader"]
 ANALYST: ProjectAccessLevel = "analyst"
 READER: ProjectAccessLevel = "reader"
-
-# The methods that only read; a request with any other method changes something.
-READING_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 # What a reader, and a viewer, is told when a request of theirs would change a record, and
 # when they ask for the audit trail.

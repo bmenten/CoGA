@@ -17,7 +17,7 @@ and each one starts with a measurement under OPS-9.
 | Wave | What | Why first |
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
-| 2 | 2.2 connection pool, 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
+| 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.4 family search, 2.5 ranking cache, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
@@ -30,14 +30,6 @@ and each one starts with a measurement under OPS-9.
 | Server-side table sort | `SmallVariantTable.tsx`, `StructuralVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the rows of the current page (the headers say so); pagination still walks the server's order | A sort parameter and query on the small-variant and SV list endpoints, as a feature of its own | Owner |
 
 ## 2. Scale
-
-### 2.2 Postgres connections
-
-Each request keeps its session, opened by the user lookup, for its whole life, ClickHouse time
-included, so one API process serves 15 concurrent authenticated requests and then queues.
-
-- Release the connection before a long ClickHouse read in the variant, SV, NIPT and Explorer
-  routes. Review each route: advisory-lock and write paths keep their transaction.
 
 ### 2.4 Family small-variant search
 
