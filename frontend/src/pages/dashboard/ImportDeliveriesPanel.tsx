@@ -730,7 +730,7 @@ const ImportDeliveriesPanel: React.FC = () => {
         </span>
         <button
           type="button"
-          className="btn-secondary"
+          className="button-secondary"
           disabled={deliveriesQuery.isFetching}
           onClick={() => void deliveriesQuery.refetch()}
         >

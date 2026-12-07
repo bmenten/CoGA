@@ -232,7 +232,7 @@ const ImportJobsPanel: React.FC = () => {
         <span className="badge-chip">{recentJobs.length}</span>
         <button
           type="button"
-          className="btn-secondary"
+          className="button-secondary"
           disabled={recentJobsQuery.isFetching}
           onClick={() => void recentJobsQuery.refetch()}
         >
