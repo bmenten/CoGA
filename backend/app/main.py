@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .core.clickhouse import (
+    ClientGone,
     close_clickhouse_client,
     init_clickhouse_schema,
     wait_for_clickhouse,
@@ -30,6 +31,7 @@ from .core.coga_logging import (
 )
 from .core.csv_export import EXPORT_HEADERS
 from .db_migrate import init_postgres_admin_user
+from .middleware.client_disconnect import ClientDisconnectMiddleware
 from .middleware.client_ip import TrustedProxyClientMiddleware
 from .middleware.compression import GzipJsonMiddleware
 from .middleware.request_logging import log_request_response
@@ -278,6 +280,16 @@ async def _answer_record_not_visible(request: Request, exc: Exception) -> Respon
 app.add_exception_handler(RecordNotVisible, _answer_record_not_visible)
 
 
+async def _answer_client_gone(request: Request, exc: Exception) -> Response:
+    # A GET whose client went away before its answer: its ClickHouse reads were stopped
+    # (middleware/client_disconnect.py). Nobody reads the answer; 499 is what the request's
+    # log line and audit row record.
+    return Response(status_code=499)
+
+
+app.add_exception_handler(ClientGone, _answer_client_gone)
+
+
 async def _answer_server_error(request: Request, exc: Exception) -> Response:
     # An exception nothing else answered. Starlette's ServerErrorMiddleware, outside every
     # middleware above, sends this 500 in place of its own, which has the same text but none
@@ -292,6 +304,10 @@ app.add_exception_handler(Exception, _answer_server_error)
 # Registered second to last, so only TrustedProxyClientMiddleware (below) wraps it: stamp
 # the hardening headers onto every response the routes and the other middleware return.
 app.middleware("http")(security_headers_middleware)
+
+# Outside the request logging, so the code of every GET request reads ClickHouse with the
+# request's reads, stopped when its client goes away.
+app.add_middleware(ClientDisconnectMiddleware)
 
 # Outermost of all: resolve the client address before logging, throttling or audit
 # read it. A no-op unless TRUSTED_PROXY_HOPS is set.

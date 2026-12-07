@@ -2448,6 +2448,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><code>CORSMiddleware</code> — alleen toegelaten origins mogen de API met credentials aanroepen.</li>
 <li><code>log_request_response</code> — de request-logging hierboven.</li>
 <li><code>security_headers_middleware</code> — zet de security-headers op elk antwoord (hoofdstuk 2).</li>
+<li><code>ClientDisconnectMiddleware</code> — merkt dat de client van een GET-verzoek weg is voordat het antwoord vertrokken is (een zoekopdracht die de browser door een nieuwere verving) en stopt dan de ClickHouse-reads van dat verzoek. Het verzoek krijgt <code>499</code> in log en audit. Een verzoek dat al naar ClickHouse schreef, wordt niet gestopt (<span class="deadref">database.md</span>).</li>
 <li><code>TrustedProxyClientMiddleware</code> — als laatste geregistreerd, dus de buitenste: bepaalt het echte client-IP (<code>TRUSTED_PROXY_HOPS</code>) voordat logging, rate limiting en audit het lezen.</li>
 </ol>
 <p>Buiten die keten staat nog Starlettes <code>ServerErrorMiddleware</code>. Die beantwoordt een fout die niets anders afhandelt met een <code>500</code>, via de handler <code>_answer_server_error</code> uit <code>main.py</code>: dezelfde tekst als Starlettes eigen antwoord, maar met dezelfde security-headers, HSTS inbegrepen. Daarna gooit hij de fout opnieuw op, zodat uvicorn ze nog logt; de request-logging heeft het verzoek dan al gelogd en in de audit gezet.</p>
@@ -7547,6 +7548,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><code>CORSMiddleware</code> — only allowed origins may call the API with credentials.</li>
 <li><code>log_request_response</code> — the request logging above.</li>
 <li><code>security_headers_middleware</code> — sets the security headers on every response (chapter 2).</li>
+<li><code>ClientDisconnectMiddleware</code> — notices that the client of a GET request has gone before the response was sent (a search the browser replaced with a newer one) and then stops that request's ClickHouse reads. The request gets <code>499</code> in the log and the audit. A request that has already written to ClickHouse is not stopped (<span class="deadref">database.md</span>).</li>
 <li><code>TrustedProxyClientMiddleware</code> — registered last, so the outermost: determines the real client IP (<code>TRUSTED_PROXY_HOPS</code>) before logging, rate limiting and audit read it.</li>
 </ol>
 <p>Outside that chain there is also Starlette's <code>ServerErrorMiddleware</code>. It answers an error that nothing else handles with a <code>500</code>, through the handler <code>_answer_server_error</code> from <code>main.py</code>: the same text as Starlette's own response, but with the same security headers, HSTS included. It then raises the error again, so that uvicorn still logs it; by then the request logging has already logged the request and put it in the audit log.</p>

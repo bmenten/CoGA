@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import suppress
+from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 import logging
 from pathlib import Path
 import re
 import tempfile
-from typing import Any
+from typing import Any, AsyncIterator, Iterator
+import uuid
 
 import clickhouse_connect
 from clickhouse_connect.driver.exceptions import StreamClosedError, StreamFailureError
@@ -62,8 +64,8 @@ _INSERT_RETRY_ERROR_MARKERS = (
     "server disconnected",
 )
 # Transient errors where the shared HTTP client is in a bad state (a dropped
-# socket, or a session that another concurrent query left locked). Resetting the
-# client and retrying once clears these without surfacing a 500 to the user.
+# socket, or a session that another concurrent query left locked). A new client
+# and one retry clear these without surfacing a 500 to the user.
 _QUERY_RETRY_ERROR_MARKERS = (
     "broken pipe",
     "connection aborted",
@@ -175,6 +177,148 @@ async def get_clickhouse_client() -> Any:
     return _async_client
 
 
+# The statements running on each client (by its id), and the clients swapped out after a
+# transient error, closed once the last statement running on them has ended.
+_statements_running: dict[int, int] = {}
+_retired_clients: dict[int, Any] = {}
+_closing_clients: set[asyncio.Task[None]] = set()
+
+
+@asynccontextmanager
+async def _client_in_use() -> AsyncIterator[Any]:
+    """The shared client, counted as in use until the statement run on it has ended."""
+    client = await get_clickhouse_client()
+    key = id(client)
+    _statements_running[key] = _statements_running.get(key, 0) + 1
+    try:
+        yield client
+    finally:
+        _statements_running[key] -= 1
+        if not _statements_running[key]:
+            del _statements_running[key]
+            retired = _retired_clients.pop(key, None)
+            if retired is not None:
+                _close_in_background(retired)
+
+
+def _retire_client(client: Any) -> None:
+    """Swap ``client`` out after a transient error: the next statement gets a new client, and
+    ``client`` is closed in the background once the statements still running on it have
+    ended. One statement's error neither waits for the others nor breaks them."""
+    global _async_client
+    if _async_client is client:
+        _async_client = None
+    if id(client) in _statements_running:
+        _retired_clients[id(client)] = client
+    else:
+        _close_in_background(client)
+
+
+def _close_in_background(client: Any) -> None:
+    task = asyncio.get_running_loop().create_task(_close_retired_client(client))
+    _closing_clients.add(task)
+    task.add_done_callback(_closing_clients.discard)
+
+
+async def _close_retired_client(client: Any) -> None:
+    try:
+        await client.close()
+    except Exception as exc:  # noqa: BLE001 - a retired client concerns no statement any more
+        logger.warning("Could not close a retired ClickHouse client: %s", describe_error(exc))
+
+
+class ClientGone(Exception):
+    """A read stopped because the client of its request went away (answered 499)."""
+
+
+# Kills one read by the query_id it was sent with; ASYNC answers without waiting for it to stop.
+_KILL_READ = "KILL QUERY WHERE query_id = {query_id:String} ASYNC"
+
+
+class RequestReads:
+    """The ClickHouse reads of one GET request, stopped when its client goes away.
+
+    The disconnect middleware (``middleware/client_disconnect.py``) opens one per GET request
+    and calls :meth:`client_left` when the client goes away before the response is sent. Each
+    read then running is killed by its query_id: ClickHouse runs a query it was sent over HTTP
+    to its end when the connection is closed. The reads the request would still start raise
+    :class:`ClientGone` without running, and so does a read that was killed.
+
+    Nothing that writes is ever stopped. A request that has sent a write to ClickHouse is
+    settled (:meth:`settle`), as is one that has answered: nothing of it is stopped after
+    that, so a writer that reads between its writes, or the background tasks that run after
+    the response, run to their end. A request that leaves before its first write stops
+    before it has written anything."""
+
+    def __init__(self, *, stoppable: bool = True) -> None:
+        self._stoppable = stoppable
+        self._client_gone = False
+        self._running: set[str] = set()
+
+    def settle(self) -> None:
+        """Nothing of this request is stopped from now on: it has written, or answered."""
+        self._stoppable = False
+
+    @contextmanager
+    def read(self) -> Iterator[dict[str, str] | None]:
+        """The settings one read is sent with: the query_id it can be killed by, or None
+        when this request's reads are not stopped."""
+        if not self._stoppable:
+            yield None
+            return
+        if self._client_gone:
+            raise ClientGone
+        query_id = f"coga-read-{uuid.uuid4()}"
+        self._running.add(query_id)
+        try:
+            yield {"query_id": query_id}
+        except Exception as exc:
+            if self._client_gone:
+                raise ClientGone from exc
+            raise
+        finally:
+            self._running.discard(query_id)
+
+    async def client_left(self) -> None:
+        """Kill this request's running reads, unless it is settled."""
+        if not self._stoppable:
+            return
+        self._client_gone = True
+        await asyncio.gather(*(_kill_read(query_id) for query_id in tuple(self._running)))
+
+
+async def _kill_read(query_id: str) -> None:
+    """A kill that fails is logged by its kind and dropped: it concerns only a request whose
+    client has gone, and is never raised into another."""
+    try:
+        async with _client_in_use() as client:
+            await client.command(_KILL_READ, parameters={"query_id": query_id})
+    except Exception as exc:  # noqa: BLE001 - see the docstring
+        logger.warning("Could not stop a ClickHouse read whose client went away: %s", describe_error(exc))
+
+
+# The reads of the request the current task serves; outside a GET request, reads nothing stops.
+_NOT_STOPPED = RequestReads(stoppable=False)
+_request_reads: ContextVar[RequestReads] = ContextVar("clickhouse_request_reads", default=_NOT_STOPPED)
+
+
+@contextmanager
+def request_reads() -> Iterator[RequestReads]:
+    """Open the reads of one GET request for the code it runs (the disconnect middleware)."""
+    reads = RequestReads()
+    token = _request_reads.set(reads)
+    try:
+        yield reads
+    finally:
+        _request_reads.reset(token)
+
+
+def detach_from_request() -> None:
+    """Run the rest of the current task apart from its request's reads: for a computation
+    several requests share, which one client going away must not stop."""
+    _request_reads.set(_NOT_STOPPED)
+
+
 def _query_returns_rows(query: str) -> bool:
     first_token = query.strip().split(None, 1)[0].upper() if query.strip() else ""
     # CHECK TABLE returns rows (one per part with check_query_single_value_result = 0),
@@ -241,22 +385,22 @@ async def insert_clickhouse(
         return None
     table, database, columns = _parse_insert_query(query)
     insert_settings = {**_SYNCHRONOUS_INSERT, **(settings or {})}
+    _request_reads.get().settle()
     for attempt in range(2):
-        client = await get_clickhouse_client()
-        try:
-            return await client.insert(
-                table=_driver_table_name(table, database),
-                database=None,
-                data=data,
-                column_names=columns,
-                settings=insert_settings,
-            )
-        except Exception as exc:
-            if attempt == 0 and _is_retryable_error(exc, _INSERT_RETRY_ERROR_MARKERS):
-                await reset_clickhouse_client(client)
-                await asyncio.sleep(0.25)
-                continue
-            raise
+        async with _client_in_use() as client:
+            try:
+                return await client.insert(
+                    table=_driver_table_name(table, database),
+                    database=None,
+                    data=data,
+                    column_names=columns,
+                    settings=insert_settings,
+                )
+            except Exception as exc:
+                if not (attempt == 0 and _is_retryable_error(exc, _INSERT_RETRY_ERROR_MARKERS)):
+                    raise
+                _retire_client(client)
+        await asyncio.sleep(0.25)
     return None
 
 
@@ -269,59 +413,50 @@ def _is_retryable_error(exc: Exception, markers: tuple[str, ...]) -> bool:
     return any(marker in message for marker in markers)
 
 
-async def reset_clickhouse_client(client: Any | None = None) -> None:
-    global _async_client
-    async with _get_client_lock():
-        target = _async_client
-        if client is None or target is client:
-            _async_client = None
-        else:
-            target = client
-    if target is not None:
-        with suppress(Exception):
-            await target.close()
-
-
 async def execute_clickhouse(query: str, parameters: Any = None, *, retry: bool = True) -> Any:
     """Run ``query``; a transient error is retried once on a fresh client. With ``retry``
     False it is raised instead: for a statement whose second run could write its rows twice
-    (an ``INSERT … SELECT`` that may have taken effect before its answer was lost)."""
+    (an ``INSERT … SELECT`` that may have taken effect before its answer was lost). A read
+    is stopped when the client of the GET request it serves goes away (:class:`RequestReads`)."""
     if isinstance(parameters, list) and _INSERT_QUERY_PATTERN.match(query):
         return await insert_clickhouse(query, parameters)
     returns_rows = _query_returns_rows(query)
+    reads = _request_reads.get()
+    if not returns_rows:
+        reads.settle()
     for attempt in range(2):
-        client = await get_clickhouse_client()
-        try:
-            if returns_rows:
-                result = await client.query(query, parameters=parameters or {})
+        async with _client_in_use() as client:
+            try:
+                if not returns_rows:
+                    return await client.command(query, parameters=parameters or {})
+                with reads.read() as read_settings:
+                    result = await client.query(query, parameters=parameters or {}, settings=read_settings)
                 # The result's own list, not a copy: the result outlives this call a while (the
                 # client's executor future holds it), so only a reader that takes each row out of
                 # this list frees the rows as it reads them.
                 return result.result_rows
-            return await client.command(query, parameters=parameters or {})
-        except Exception as exc:
-            if retry and attempt == 0 and _is_retryable_error(exc, _QUERY_RETRY_ERROR_MARKERS):
+            except Exception as exc:
+                if not (retry and attempt == 0 and _is_retryable_error(exc, _QUERY_RETRY_ERROR_MARKERS)):
+                    raise
                 # Named, not quoted: a transport error's text can hold the request URL,
                 # whose query string carries the query's bound parameters.
                 logger.warning(
-                    "ClickHouse query failed with a transient error; resetting "
-                    "client and retrying once: %s",
+                    "ClickHouse query failed with a transient error; retrying once on a "
+                    "new client: %s",
                     describe_error(exc),
                 )
-                await reset_clickhouse_client(client)
-                await asyncio.sleep(0.25)
-                continue
-            raise
+                _retire_client(client)
+        await asyncio.sleep(0.25)
     return None
 
 
 async def close_clickhouse_client() -> None:
+    """Close the shared client, and wait for the retired ones being closed."""
     global _async_client
-    if _async_client is None:
-        return
-    client = _async_client
-    _async_client = None
-    await client.close()
+    client, _async_client = _async_client, None
+    if client is not None:
+        await client.close()
+    await asyncio.gather(*_closing_clients)
 
 
 async def wait_for_clickhouse(max_tries: int = 20, delay: float = 1.0) -> None:

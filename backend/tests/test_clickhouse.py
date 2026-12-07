@@ -22,9 +22,11 @@ class _RecordingAsyncClient:
         self.commands: list[tuple[str, object]] = []
         self.inserts: list[tuple[str, str | None, list[tuple[object, ...]], list[str]]] = []
         self.insert_settings: list[dict[str, object] | None] = []
+        self.query_settings: list[dict[str, object] | None] = []
 
-    async def query(self, query: str, parameters=None):
+    async def query(self, query: str, parameters=None, settings=None):
         self.queries.append((query, parameters))
+        self.query_settings.append(settings)
         return _QueryResult([(self.label, query, parameters)])
 
     async def command(self, query: str, parameters=None):
@@ -261,7 +263,7 @@ async def test_execute_clickhouse_retries_query_after_session_lock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _SessionLockedClient(_RecordingAsyncClient):
-        async def query(self, query: str, parameters=None):
+        async def query(self, query: str, parameters=None, settings=None):
             self.queries.append((query, parameters))
             raise RuntimeError("Session is locked by a concurrent client")
 
@@ -293,7 +295,7 @@ async def test_execute_clickhouse_logs_a_transient_error_by_its_kind_not_its_tex
     # A transport error's text can hold the request URL, whose query string carries the bound
     # parameters: the retry warning names the error instead.
     class _DisconnectedClient(_RecordingAsyncClient):
-        async def query(self, query: str, parameters=None):
+        async def query(self, query: str, parameters=None, settings=None):
             self.queries.append((query, parameters))
             raise OperationalError(
                 "Network Error: Server disconnected, url='http://ch:8123/?param_note=Jane+Doe'"
@@ -317,7 +319,7 @@ async def test_execute_clickhouse_logs_a_transient_error_by_its_kind_not_its_tex
 
     assert rows == [("client-2", "SELECT {note:String}", {"note": "Jane Doe"})]
     assert [record.getMessage() for record in caplog.records if record.name == clickhouse.logger.name] == [
-        "ClickHouse query failed with a transient error; resetting client and retrying once: "
+        "ClickHouse query failed with a transient error; retrying once on a new client: "
         "OperationalError"
     ]
 
@@ -331,7 +333,7 @@ async def test_execute_clickhouse_does_not_retry_non_transient_query_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _SyntaxErrorClient(_RecordingAsyncClient):
-        async def query(self, query: str, parameters=None):
+        async def query(self, query: str, parameters=None, settings=None):
             self.queries.append((query, parameters))
             raise RuntimeError("Code: 62. DB::Exception: Syntax error")
 
