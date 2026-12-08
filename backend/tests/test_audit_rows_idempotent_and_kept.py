@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 import re
 import uuid
 from collections.abc import Awaitable, Callable
@@ -71,8 +72,10 @@ class _Postgres:
     """The two tables behind the writers' sessionmaker, as Postgres keeps them.
 
     A row naming a user no account has fails its statement (the foreign key), and so does an
-    event id the table holds, unless the INSERT says ``ON CONFLICT (event_id) DO NOTHING``: then
-    that row is skipped. Rows reach the table at the commit. With ``lose_first_commit_answer``
+    event id the table holds, unless the INSERT says ``ON CONFLICT (event_id, created_at) DO
+    NOTHING``: then that row is skipped. Rows reach the table at the commit. The writers' other
+    statements, the partitions' ``ensure_event_log_partitions()`` and the UI-event writers' lock,
+    are counted. With ``lose_first_commit_answer``
     the first commit is made and its answer lost, as when the connection drops while Postgres
     commits: the writer sees an error, and the rows are stored."""
 
@@ -81,6 +84,7 @@ class _Postgres:
         self.users = set(users)
         self.lose_first_commit_answer = lose_first_commit_answer
         self.commits = 0
+        self.statements: list[str] = []
 
     def sessionmaker(self) -> Callable[[], _Session]:
         return lambda: _Session(self)
@@ -98,12 +102,15 @@ class _Session:
         self.staged = []
         return False
 
-    async def execute(self, statement: Any, rows: list[dict]) -> None:
+    async def execute(self, statement: Any, rows: Any = None) -> None:
         sql = " ".join(str(statement).split())
+        if sql.startswith("SELECT"):
+            self.database.statements.append(sql)
+            return
         match = re.match(r"INSERT INTO (\w+) ", sql)
         assert match, sql
         table = match.group(1)
-        on_conflict = sql.endswith("ON CONFLICT (event_id) DO NOTHING")
+        on_conflict = sql.endswith("ON CONFLICT (event_id, created_at) DO NOTHING")
         for row in rows:
             if row.get("user_id") is not None and row["user_id"] not in self.database.users:
                 raise _foreign_key_violation(table, sql, rows)
@@ -323,7 +330,7 @@ async def test_a_batch_holding_a_deleted_users_row_is_left_whole_to_the_worker(p
     assert database.tables[chosen.table] == []
 
 
-def test_each_event_carries_an_id_of_its_own_into_every_write() -> None:
+def test_each_event_carries_an_id_and_a_time_of_its_own_into_every_write() -> None:
     audit = _audit_event("first", _KEPT_USER)
     same_request = _audit_event("first", _KEPT_USER)
     ui = _ui_event("first", _KEPT_USER)
@@ -331,13 +338,39 @@ def test_each_event_carries_an_id_of_its_own_into_every_write() -> None:
     for event in (audit, same_request, ui):
         assert str(uuid.UUID(event.event_id)) == event.event_id
     assert len({audit.event_id, same_request.event_id, ui.event_id}) == 3
-    # Every write of the event carries the same id.
-    assert audit_log_pg._audit_log_insert_params(audit)["event_id"] == audit.event_id
-    assert audit_log_pg._audit_log_insert_params(audit)["event_id"] == audit.event_id
-    assert ui_event_pg._ui_event_insert_params(ui)["event_id"] == ui.event_id
-    # The INSERT does nothing for an id the table holds.
+    # Every write of the event carries the same id and time, the key of a partitioned table.
+    for event, params in (
+        (audit, audit_log_pg._audit_log_insert_params),
+        (audit, audit_log_pg._audit_log_insert_params),
+        (ui, ui_event_pg._ui_event_insert_params),
+    ):
+        written = params(event)
+        assert (written["event_id"], written["created_at"]) == (event.event_id, event.created_at)
+        assert event.created_at.utcoffset() == timedelta(0)
+    # The INSERT does nothing for an event the table holds.
     for statement in (audit_log_pg._INSERT_AUDIT_LOG_SQL, ui_event_pg._INSERT_UI_EVENT_SQL):
-        assert " ".join(str(statement).split()).endswith("ON CONFLICT (event_id) DO NOTHING")
+        assert " ".join(str(statement).split()).endswith("ON CONFLICT (event_id, created_at) DO NOTHING")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pipeline", sorted(_PIPELINES))
+async def test_the_partitions_are_made_before_the_first_write_of_a_month(pipeline, monkeypatch) -> None:
+    # Once per month a process has not written, in a transaction before the INSERT's.
+    monkeypatch.setattr(event_pipeline, "_partitioned_months", set())
+    database = _Postgres(users=(_KEPT_USER,))
+    chosen = _on(pipeline, database, monkeypatch)
+    write = getattr(chosen.module, chosen.writer)
+    december, january = (chosen.make_event(name, _KEPT_USER) for name in ("december", "january"))
+    december.created_at = datetime(2026, 12, 31, 23, 59, 59, 999999, tzinfo=timezone.utc)
+    january.created_at = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+    await write([december])
+    await write([december])
+    await write([january])
+
+    ensured = [sql for sql in database.statements if "ensure_event_log_partitions" in sql]
+    assert ensured == ["SELECT ensure_event_log_partitions()"] * 2
+    assert event_pipeline._partitioned_months == {(2026, 12), (2027, 1)}
 
 
 def test_a_client_cannot_set_the_deleted_users_key_in_a_ui_events_detail() -> None:

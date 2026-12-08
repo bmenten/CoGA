@@ -917,14 +917,16 @@ erDiagram
 
     audit_log_events {
         uuid id PK
-        uuid event_id UK
+        timestamptz created_at PK "partition key, by month"
+        uuid event_id UK "with created_at"
         uuid user_id FK
         text route_path
         integer status_code
     }
     ui_events {
         uuid id PK
-        uuid event_id UK
+        timestamptz created_at PK "partition key, by month"
+        uuid event_id UK "with created_at"
         uuid user_id FK
         text event_type
         timestamptz occurred_at
@@ -963,8 +965,8 @@ erDiagram
 | --- | --- |
 | `alembic_version` | the schema-migration ledger: one row, the revision the database is at. Only the migration step writes it, as the owner; `coga_app` may read it ([Schema Migrations](#schema-migrations)) |
 | `schema_baselines` | one row: the SHA-256 of the five baseline files the database was made from (`baseline_digest`), which revision `0001` writes. Every start compares it with its own baselines. Only the migration step writes it; `coga_app` may read it ([Schema Migrations](#schema-migrations)) |
-| `audit_log_events` | **append-only** log of every HTTP request: user, route, status, duration, client address, and the request body with sensitive fields masked (an upload, an oversized body and a UI-event batch are recorded by size, the batch with its event count); a value Postgres cannot store is escaped, and each event is stored once, under its `event_id` (below) |
-| `ui_events` | **append-only** log of UI interactions that never reach the backend (clicks, in-app navigation), masked before storage, escaped and stored once like `audit_log_events`; the browser's time of each, within bounds (below). Not hash-chained (below) |
+| `audit_log_events` | **append-only** log of every HTTP request: user, route, status, duration, client address, and the request body with sensitive fields masked (an upload, an oversized body and a UI-event batch are recorded by size, the batch with its event count); a value Postgres cannot store is escaped, and each event is stored once, under its `event_id` (below). Partitioned by month and kept `AUDIT_LOG_RETENTION_MONTHS` (below, "Retention of the event logs") |
+| `ui_events` | **append-only** log of UI interactions that never reach the backend (clicks, in-app navigation), masked before storage, escaped and stored once like `audit_log_events`; the browser's time of each, within bounds (below). Not hash-chained (below). Partitioned by month and kept `UI_EVENT_RETENTION_MONTHS` (below) |
 | `raw_import_files` | every source file an import used, with its size and SHA-256, for download and integrity checks (below); an uploaded coverage BED's `metadata.content` says what it was declared to hold |
 | `raw_file_download_tickets` | the single-use tickets of the admin page's raw-file downloads, one per link an admin asked for: its SHA-256 (never the ticket), the admin, the file, when it was minted and when it expires, a minute later. The download deletes its row as it redeems it, so a ticket works once; minting removes the expired rows ([security-posture.md](security-posture.md)) |
 | `family_analysis_gene_panels` | per analysis of a family (`analysis`: its key, `monogenic_nipt:<pregnancy>`), the diagnostic gene panel it is read and reported within (REQ-NIPT-019); one row per family and analysis, the current choice. Every change is a clinical audit event (`diagnostic_panel_set`), and a sign-out freezes the panel's version and gene list. A panel that is an analysis's diagnostic panel cannot be deleted (`RESTRICT`) |
@@ -1069,24 +1071,32 @@ order and stops at its limit: `idx_*_created_at`, `idx_*_user_email`
 (`lower(user_email), created_at DESC, id DESC`), `idx_audit_log_events_status_code` and
 `idx_ui_events_event_type`. `idx_*_path` (`path text_pattern_ops`) serves the prefix `LIKE 'x%'`.
 A method filter has no index of its own: it filters the rows of the window in order. A row takes
-the `created_at` of its transaction's start, so a row committed after a page was read can carry an
-earlier time than that page's last row; a page that is read again from its start shows it.
+the `created_at` the backend gave its event (below), so a row committed after a page was read can carry an
+earlier time than that page's last row; a page that is read again from its start shows it. Both
+tables are partitioned by month on `created_at` (below), and a list reads only the partitions of
+its window: the date window and the cursor bound `created_at`, which prunes the others.
 
 **Each event stored once.** The worker that writes `audit_log_events` and `ui_events`
 retries a batch after a failed attempt, and after its last attempt writes the batch's events
 one at a time (`services/event_pipeline.py`). A commit whose answer never reached the worker
 (the connection dropped as Postgres committed) looks like a failure, and the batch is written
-again although its rows are stored. So each event carries an id of its own, `event_id` (a unique UUID), which the
-backend gives it when it makes the event, before queuing it. A UI event's id is the one the
-browser gave it (`lib/telemetry.ts`); `routers/ui_events.py` keeps it when it spells a UUID (an
-event without one gets the backend's). So a batch the browser sends again (one in flight as its
-page closed, or a page-close keepalive whose answer it never read) also stores each
-event once. Every write of the event carries the id, and the writers' INSERT does nothing for
-an id the table holds (`ON CONFLICT (event_id) DO NOTHING`; the INSERT and SELECT that
-`coga_app` holds on the table are all it needs, and the triggers that refuse UPDATE never
-fire). An event the pipeline could not store is logged with its payload, `event_id` included: a
-row restored from that line with its `event_id` is stored once, also when the event did reach
-the table.
+again although its rows are stored. So each event carries an id of its own, `event_id` (a UUID), and a time,
+`created_at`, which the backend gives it when it makes the event (a UI event: when it receives
+it), before queuing it. Every write of the event carries both, and the writers' INSERT does
+nothing for an event the table holds (`ON CONFLICT (event_id, created_at) DO NOTHING`; a
+partitioned table's unique key holds its partition column, so the key is the pair). The INSERT
+and SELECT that `coga_app` holds on the table are all it needs, and the triggers that refuse
+UPDATE never fire. An event the pipeline could not store is logged with its payload,
+`event_id` and `created_at` included: a row restored from that line with both is stored once,
+also when the event did reach the table.
+
+A UI event's id is the one the browser gave it (`lib/telemetry.ts`); `routers/ui_events.py`
+keeps it when it spells a UUID (an event without one gets the backend's). A batch the browser
+sends again (one in flight as its page closed, or a page-close keepalive whose answer it never
+read) is received again, at another `created_at`. So the UI-event INSERT also does nothing for
+an `event_id` the table holds from the day before the event's `created_at` on, and its writers
+hold an advisory lock (`ui_events:write`) until they commit, so two writes of one event never
+both find it missing: a batch sent again within the day stores each event once.
 
 **A row naming a deleted user.** A row whose user's account was deleted while the row
 waited in the queue (only operator SQL deletes accounts) fails the foreign key on `user_id`.
@@ -1097,7 +1107,7 @@ that key; a client's own is dropped from `detail`. The log says so in one line t
 error by its kind and carries no value, and the event is not counted as lost.
 
 **A UI event's time.** `ui_events.occurred_at` is the browser's clock; `created_at` is the
-database's. The endpoint (`routers/ui_events.py`) keeps `occurred_at` when it lies between a day
+server's, when it received the event. The endpoint (`routers/ui_events.py`) keeps `occurred_at` when it lies between a day
 before and five minutes after the moment the server received the event; a value without an
 offset is read as UTC. Any other value is stored as that receive time, and
 `detail._client_occurred_at` keeps the client's value in ISO 8601 (only the endpoint sets that
@@ -1105,6 +1115,51 @@ key; a client's own is dropped). A row without it holds the browser's time, or n
 also keep out a value the database driver cannot convert to UTC (`0001-01-01T00:00:00+05:00`
 lies before the year 1 in UTC), which would fail the INSERT, in the async mode with every other
 row of its batch, and a naive `9999-12-31T23:59:59.999999`, which it would store as `infinity`.
+
+**Retention of the event logs.** `audit_log_events` and `ui_events` are partitioned by calendar
+month (UTC) on `created_at`. Each month is a partition of its own, `<table>_pYYYYMM`, with the
+table's indexes, foreign key and append-only trigger.
+
+- **Making the partitions.** `ensure_event_log_partitions()` makes the previous, the current and
+  the next month's partitions of both tables, by the database's clock, unless they exist. It runs
+  as the table owner (`SECURITY DEFINER`); the schema step calls it at every start, the event
+  writers before the first write of a month their process has not written
+  (`services/event_pipeline.py`, in a transaction of its own, since making a partition locks its
+  table), and the retention command at every run. So a month's partition is made a month ahead,
+  and an insert finds it also after downtime or with the app running as `coga_app`. The months
+  are fixed by the clock: `coga_app` may run that function and nothing else of it.
+  `event_log_partition(table, month)`, which makes one given month, is the owner's alone.
+- **Who may change a partition.** A partition is reached only through its table: `coga_app`
+  holds no privilege on one (`event_log_partition` revokes them as it makes it), and may not
+  truncate, detach or drop it, which need the owner. The `ON DELETE SET NULL` unlink still
+  reaches a partition's rows through the cloned trigger's carve-out.
+- **The terms.** `AUDIT_LOG_RETENTION_MONTHS` (default 120, ten years) and
+  `UI_EVENT_RETENTION_MONTHS` (default 6) are the owner's terms, which the DPO and QA confirm
+  (open issue SEC-6). A term below its floor, 12 and 3 months, is refused at start
+  (`core/config.py`): both floors keep the month being written and the one before it, which the
+  writers may still write, out of reach, and the request audit's spans a year of the
+  laboratory's audit cycle. A month is past its term once every row it can hold is older: its
+  end lies more than the term before now.
+- **Removing a month.** Only the retention command removes rows, a month at a time:
+  `python -m app.event_log_retention`, run as the table owner, never by the API or as
+  `coga_app` (which it refuses). For each month past its term, oldest first, it exports the
+  month to `EVENT_LOG_EXPORT_DIR/<table>/<table>_<YYYY-MM>.csv.gz` (every column, a header row,
+  the rows in `(created_at, id)` order: Postgres `COPY … CSV HEADER`, UTF-8, gzip) and
+  `<file>.sha256` beside it (`sha256sum` format), each written beside its place, synced and then
+  renamed. It verifies the export (the file on disk has that SHA-256, its header names the
+  table's columns, it holds the rows written), and then, in one transaction, detaches the
+  partition, finds it holds the exported rows, appends what it removes to the clinical audit
+  trail and drops the partition. The audit entry (chain `system:event-log-retention`, action
+  `event_log_month_removed`, actor `event-log-retention`) records the table, month, row count,
+  term, export file and its SHA-256, so a removal is itself on a hash chain
+  (`GET /admin/integrity/verify?table=clinical_audit_events&family_id=system:event-log-retention`).
+  A step that fails stops the run before that month is removed; an unset or missing
+  `EVENT_LOG_EXPORT_DIR`, or a partition of a name the command does not know, removes nothing.
+  `--dry-run` lists the months a run would export and remove, with their rows, and changes
+  nothing. Nothing is removed unless the command runs; how it is scheduled is in
+  [deployment-vm.md](deployment-vm.md#retention-of-the-event-logs). The hash-chained tables
+  (`clinical_audit_events`, `report_signouts`, `family_structure_versions`, `integrity_anchors`)
+  are not partitioned and never removed.
 
 **Records outside the user's projects.** A request for a family, sample or project that exists
 outside the user's projects is answered exactly like a request for an unknown ID (404). Its

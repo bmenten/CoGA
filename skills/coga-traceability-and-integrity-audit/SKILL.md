@@ -67,6 +67,7 @@ Anchors seal the head of every per-family hash chain with an external Ed25519 ke
 - **List stored raw source files for a family:** `GET /api/admin/data/families/{family_id}/files`
 - **Re-verify a stored file against its recorded SHA-256:** `POST /api/admin/data/files/{file_id}/verify`
 - **Inspect HTTP audit log & UI telemetry:** `GET /api/admin/audit-logs`, `GET /api/admin/ui-events` (both append-only, without hash chains).
+- **Retention of those two logs:** each is partitioned by month and kept `AUDIT_LOG_RETENTION_MONTHS` / `UI_EVENT_RETENTION_MONTHS` (defaults 120 and 6). Only the owner's `python -m app.event_log_retention` removes a month past its term, after a checksummed export to `EVENT_LOG_EXPORT_DIR`; every removal is an `event_log_month_removed` event on the clinical audit chain `system:event-log-retention` (`GET /api/admin/integrity/verify?table=clinical_audit_events&family_id=system:event-log-retention`). A gap of months in either log without such an event is a finding.
 
 ## 4. Database Privilege Separation Check (`coga_app`)
 

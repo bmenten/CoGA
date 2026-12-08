@@ -237,6 +237,9 @@ MODULE_FLOORS: dict[str, float] = {
 # job alone under-reports because real datastores exercise them.
 COMBINED_GLOBAL_FLOOR = 89.0  # (92.7, 2026-11-03)
 COMBINED_FLOORS: dict[str, float] = {
+    # (98.0 measured locally: the event logs' retention, whose export and removal the smoke
+    # job's real Postgres runs)
+    "backend/app/event_log_retention.py": 95.0,
     "backend/app/services/annotation_manifest_service.py": 95.0,  # (98.8, 2026-11-03)
     "backend/app/services/clickhouse_family_variants.py": 90.0,  # (93.9, 2026-11-03)
     "backend/app/services/clickhouse_variant_storage.py": 96.0,  # (99.2, 2026-11-03)

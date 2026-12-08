@@ -19,6 +19,11 @@ reads that set from the catalogue and requires it to equal ``_APPEND_ONLY``, so 
 append-only table cannot ship without being exercised here, and so without its REVOKE in
 ``05_grants.sql``.
 
+The monthly partitions of ``audit_log_events`` and ``ui_events`` are reached only through their
+table: coga_app holds no privilege on one and may not detach or drop it, nor run the owner's
+``event_log_partition``; it may only have the owner make the months around now
+(``ensure_event_log_partitions``).
+
 The schema-migration ledger (``alembic_version``) and the baselines' digest
 (``schema_baselines``) are not append-only, since the migration step writes them, but they are
 the owner's alone: coga_app may read them and nothing more.
@@ -352,6 +357,66 @@ def test_coga_app_can_read_the_schema_ledger_but_not_write_it() -> None:
                     assert len(rows) == 1, (table, rows)
                 for sql in statements:
                     await _denied(sm, sql, "permission denied")
+        finally:
+            await close_postgres_engine()
+
+    asyncio.run(_run())
+
+
+_EVENT_LOGS = ("audit_log_events", "ui_events")
+
+
+def test_coga_app_cannot_change_truncate_detach_or_drop_an_event_log_month() -> None:
+    from backend.app.core.postgres import (
+        close_postgres_engine,
+        get_postgres_sessionmaker,
+        init_postgres_schema,
+    )
+
+    async def _run() -> None:
+        try:
+            await init_postgres_schema()  # makes the months around now
+            sm = get_postgres_sessionmaker()
+            async with sm() as s:
+                months = {
+                    table: (
+                        await s.execute(
+                            text(
+                                "SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
+                                "WHERE i.inhparent = CAST(:t AS regclass) ORDER BY c.relname"
+                            ),
+                            {"t": table},
+                        )
+                    ).scalars().all()
+                    for table in _EVENT_LOGS
+                }
+                for table, partitions in months.items():
+                    assert len(partitions) >= 3, (table, partitions)
+                    for partition in partitions:
+                        privileges = (await s.execute(text(_PRIVILEGES_SQL), {"t": partition})).one()
+                        assert tuple(privileges) == (False,) * 5, (partition, privileges)
+                    # Through its table, as the writers do: the parent's INSERT and SELECT.
+                    privileges = (await s.execute(text(_PRIVILEGES_SQL), {"t": table})).one()
+                    assert tuple(privileges) == (True, True, False, False, False), (table, privileges)
+
+            for table, partitions in months.items():
+                partition = partitions[-1]
+                await _denied(sm, f"DELETE FROM {partition}", "permission denied")
+                await _denied(sm, f"UPDATE {partition} SET path = path", "permission denied")
+                await _denied(sm, f"TRUNCATE {partition}", "permission denied")
+                await _denied(sm, f"TRUNCATE {table}", "permission denied")
+                await _denied(sm, f"ALTER TABLE {table} DETACH PARTITION {partition}", "must be owner")
+                await _denied(sm, f"DROP TABLE {partition}", "must be owner")
+                await _denied(sm, f"ALTER TABLE {partition} DISABLE TRIGGER USER", "must be owner")
+                await _denied(
+                    sm, f"SELECT event_log_partition('{table}', DATE '2001-01-01')", "permission denied"
+                )
+
+            # coga_app may have the owner make the months around now, and nothing else.
+            async with sm() as s:
+                await s.execute(text("SET LOCAL ROLE coga_app"))
+                await s.execute(text("SELECT ensure_event_log_partitions()"))
+                await s.commit()
         finally:
             await close_postgres_engine()
 

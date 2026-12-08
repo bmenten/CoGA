@@ -37,8 +37,13 @@ CREATE TABLE schema_baselines (
 -- ---------------------------------------------------------------------------
 -- audit_log_events — HTTP access audit trail (append-only)
 -- ---------------------------------------------------------------------------
+-- Partitioned by month on created_at (event_log_partition, below), so the retention command
+-- (app/event_log_retention.py) removes a month whole, as the owner, after exporting it. A
+-- partitioned table's keys hold its partition column: the row is (id, created_at), the event
+-- (event_id, created_at).
 CREATE TABLE audit_log_events (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
+    -- The moment the backend made the event, which every write of it carries.
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     user_email TEXT,
@@ -57,12 +62,14 @@ CREATE TABLE audit_log_events (
     request_meta JSONB NOT NULL DEFAULT '{}'::jsonb,
     db_update JSONB,
     error TEXT,
-    -- The event's own id, which the backend gives it when it makes the event, before the event
-    -- is queued. Every write of the event carries it, and the writer's INSERT does nothing for
-    -- an id the table holds (ON CONFLICT (event_id) DO NOTHING): a batch written again after a
-    -- commit whose outcome was unknown stores each event once.
-    event_id UUID NOT NULL UNIQUE
-);
+    -- The event's own id, which the backend gives it with created_at when it makes the event,
+    -- before the event is queued. Every write of the event carries both, and the writer's INSERT
+    -- does nothing for an event the table holds (ON CONFLICT (event_id, created_at) DO NOTHING):
+    -- a batch written again after a commit whose outcome was unknown stores each event once.
+    event_id UUID NOT NULL,
+    CONSTRAINT audit_log_events_pkey PRIMARY KEY (id, created_at),
+    CONSTRAINT audit_log_events_event_id_key UNIQUE (event_id, created_at)
+) PARTITION BY RANGE (created_at);
 
 -- The admin list pages on (created_at, id), newest first (services/event_log_paging.py); each
 -- filter it offers has an index that ends in the same two columns, so the page reads its rows
@@ -120,8 +127,10 @@ CREATE TRIGGER audit_log_events_immutable
 -- so platform usage can be inspected and optimised. Values are masked client- and
 -- server-side (identifiers reduced to id, query strings to keys) by
 -- routers/ui_events.py before storage.
+-- Partitioned by month on created_at like audit_log_events.
 CREATE TABLE ui_events (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
+    -- The moment the backend received the event, which every write of it carries.
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
     occurred_at TIMESTAMPTZ,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -139,10 +148,15 @@ CREATE TABLE ui_events (
     detail JSONB NOT NULL DEFAULT '{}'::jsonb,
     remote_ip TEXT,
     user_agent TEXT,
-    -- The event's own id, as in audit_log_events: a batch written again after a commit whose
-    -- outcome was unknown stores each event once.
-    event_id UUID NOT NULL UNIQUE
-);
+    -- The event's own id, the browser's (routers/ui_events.py). A batch written again after a
+    -- commit whose outcome was unknown carries the same created_at and is held off by the key;
+    -- a batch the browser sends again is received again, at another created_at, so the writer
+    -- also skips an event id the table holds from the day before on, under a lock of its own
+    -- (services/ui_event_pg.py).
+    event_id UUID NOT NULL,
+    CONSTRAINT ui_events_pkey PRIMARY KEY (id, created_at),
+    CONSTRAINT ui_events_event_id_key UNIQUE (event_id, created_at)
+) PARTITION BY RANGE (created_at);
 
 -- As for audit_log_events: the admin list pages on (created_at, id) and each filter has an
 -- index that ends in the same two columns.
@@ -180,6 +194,72 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER ui_events_immutable
     BEFORE UPDATE OR DELETE ON ui_events
     FOR EACH ROW EXECUTE FUNCTION ui_events_block_mutation();
+
+-- ---------------------------------------------------------------------------
+-- Monthly partitions of audit_log_events and ui_events
+-- ---------------------------------------------------------------------------
+-- One partition per calendar month in UTC, named <table>_pYYYYMM. A partition carries its
+-- table's indexes, foreign key and append-only trigger. It is reached only through its table:
+-- coga_app holds no privilege on it, so it cannot write, change, truncate, detach or drop one
+-- (the last two need the owner anyway).
+--
+-- event_log_partition makes one month's partition, as the owner, unless it exists. Only the owner
+-- may run it (the retention tests make past months with it).
+CREATE FUNCTION event_log_partition(parent text, month date) RETURNS void
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    first_day date := date_trunc('month', month)::date;
+    next_day date := (date_trunc('month', month) + interval '1 month')::date;
+    partition_name text := parent || '_p' || to_char(first_day, 'YYYYMM');
+BEGIN
+    IF parent NOT IN ('audit_log_events', 'ui_events') THEN
+        RAISE EXCEPTION 'event_log_partition: % is not a partitioned event log', parent;
+    END IF;
+    IF to_regclass('public.' || quote_ident(partition_name)) IS NOT NULL THEN
+        RETURN;
+    END IF;
+    EXECUTE format(
+        'CREATE TABLE public.%I PARTITION OF public.%I FOR VALUES FROM (%L) TO (%L)',
+        partition_name, parent, first_day || ' 00:00:00+00', next_day || ' 00:00:00+00'
+    );
+    -- The default privileges of 05_grants.sql gave coga_app UPDATE and DELETE on the new table.
+    EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, coga_app', partition_name);
+EXCEPTION WHEN duplicate_table THEN
+    -- Another session made it between the check and the CREATE.
+    NULL;
+END;
+$$;
+
+-- ensure_event_log_partitions makes the previous, the current and the next month's partitions of
+-- both tables, by the database's clock, unless they exist. It runs as the owner (SECURITY
+-- DEFINER) for coga_app, which 05_grants.sql lets call it and nothing else of the two functions:
+-- the event writers call it before the first write of a month they have not seen
+-- (services/event_pipeline.py), the schema step at every start (core/postgres_migrations.py) and
+-- the retention command at every run. So the month's partition is made a month ahead, and an
+-- insert finds it also after downtime. Its months are fixed by the clock: coga_app cannot make
+-- any other.
+CREATE FUNCTION ensure_event_log_partitions() RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    this_month date := date_trunc('month', now() AT TIME ZONE 'UTC')::date;
+    parent text;
+    step integer;
+BEGIN
+    FOREACH parent IN ARRAY ARRAY['audit_log_events', 'ui_events'] LOOP
+        FOR step IN -1..1 LOOP
+            PERFORM event_log_partition(parent, (this_month + make_interval(months => step))::date);
+        END LOOP;
+    END LOOP;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION event_log_partition(text, date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION ensure_event_log_partitions() FROM PUBLIC;
 
 -- ---------------------------------------------------------------------------
 -- raw_import_files — raw import file provenance

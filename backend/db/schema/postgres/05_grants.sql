@@ -68,5 +68,10 @@ REVOKE UPDATE, DELETE, TRUNCATE ON
     qc_threshold_changes, family_structure_versions, ui_events
     FROM coga_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON import_delivery_revisions FROM coga_app;
+-- The monthly partitions of audit_log_events and ui_events (04_traceability.sql): coga_app holds
+-- no privilege on a partition (event_log_partition revokes them as it makes one) and may only
+-- have the owner make the partitions of the months around now. Removing a month is the owner's:
+-- the retention command (app/event_log_retention.py).
+GRANT EXECUTE ON FUNCTION ensure_event_log_partitions() TO coga_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON ancestry_reference_panels, ancestry_results, ancestry_sample_choices FROM coga_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON gene_penetrance_lists, gene_penetrance_genes FROM coga_app;

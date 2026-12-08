@@ -570,10 +570,24 @@ decision, 2026-10-28).
   nothing here writes either table.
 - ✅ **Append-only.** Triggers in `04_traceability.sql` block DELETE and UPDATE on
   `audit_log_events` and on the UI-event log `ui_events`, and `05_grants.sql` revokes
-  UPDATE, DELETE and TRUNCATE on both from the runtime role `coga_app`. The one exception is the
+  UPDATE, DELETE and TRUNCATE on both from the runtime role `coga_app`, which holds no
+  privilege at all on their monthly partitions and may not detach or drop one. The one exception is the
   `ON DELETE SET NULL` unlink when a user account is deleted; the copied `user_email` and
   `user_role` keep the actor. Neither table is hash-chained: a request row and a UI event record
   access and use, not a clinical decision, and a UI event is what the browser reports of itself.
+- ✅ **Retention.** Both tables are partitioned by calendar month (UTC). The request audit is
+  kept `AUDIT_LOG_RETENTION_MONTHS` (default 120, ten years) and the UI-event log
+  `UI_EVENT_RETENTION_MONTHS` (default 6): the owner's terms, which the DPO and QA confirm
+  (open issue SEC-6). A term below its floor (12 and 3 months) is refused at start. Only the
+  retention command removes rows, a month past its term at a time, as the table owner, never the
+  API or `coga_app`: it exports the month to a checksummed CSV file in `EVENT_LOG_EXPORT_DIR`,
+  verifies it, and in one transaction detaches and drops the month and records the removal
+  (table, month, row count, the export's SHA-256) on the hash-chained clinical audit trail. A
+  dry run lists what it would remove. Nothing is removed unless it runs, nor while the export
+  folder is unset ([database.md](database.md#04_traceabilitysql-provenance-audit-and-integrity),
+  "Retention of the event logs"; scheduling in [deployment-vm.md](deployment-vm.md#retention-of-the-event-logs)).
+  The exports hold what the tables held, user e-mail addresses and client addresses included:
+  their folder is kept with the access of the database's backups.
 - ✅ **No silent loss (S-5).**
   - A full queue applies backpressure for up to `AUDIT_LOG_BACKPRESSURE_TIMEOUT_SECONDS`, then
     writes the event directly.
@@ -597,13 +611,16 @@ decision, 2026-10-28).
     request or UI-event log at all (`core/config.py`).
 - ✅ **Each event stored once, and a deleted user's row kept.** A commit whose answer
   never reaches the worker (the connection dropped as Postgres committed) looks like a failed
-  write, and the batch is written again. So each event carries its own id, `event_id`, given
-  when the event is made, before it is queued, and the writers' INSERT does nothing for an id
-  the table holds (`ON CONFLICT (event_id) DO NOTHING`, unique in both tables).
+  write, and the batch is written again. So each event carries its own id, `event_id`, and
+  time, `created_at`, given when the event is made, before it is queued, and the writers' INSERT
+  does nothing for an event the table holds (`ON CONFLICT (event_id, created_at) DO NOTHING`,
+  unique in both tables).
   - A UI event's id is the one the browser gave it (a UUID; an event without one gets the
-    server's), so a batch the browser sends again, such as one in flight as its page closed, is
-    stored once too. An id the table holds stores and changes nothing: with one, a client can
-    keep out only its own event, as it could by not sending it (`routers/ui_events.py`).
+    server's), so a batch the browser sends again within the day, such as one in flight as its
+    page closed, is stored once too: the INSERT also skips an id the table holds from the day
+    before on, under a lock its writers share. An id the table holds stores and changes nothing:
+    with one, a client can keep out only its own event, as it could by not sending it
+    (`routers/ui_events.py`).
   - A row naming a user whose account was deleted while the row waited in the queue (operator
     SQL only) fails the foreign key on `user_id`. Written alone, it is stored without the link:
     the user's id is kept in `request_meta._deleted_user_id` (`detail._deleted_user_id` for a UI

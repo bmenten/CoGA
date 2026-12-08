@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from datetime import datetime
 import json
 from typing import Any
 
@@ -15,6 +16,7 @@ from ..schemas import AuditLogEventOut, AuditLogPageOut
 from .event_log_paging import DEFAULT_WINDOW, EventWindow, like_prefix, read_event_page, window_start
 from .event_pipeline import (
     DELETED_USER_KEY,
+    event_time,
     insert_event_rows,
     new_event_id,
     run_event_worker,
@@ -29,11 +31,12 @@ AUDIT_PIPELINE_NAME = "audit_log"
 _USER_FOREIGN_KEY = "audit_log_events_user_id_fkey"
 
 # Written again after a commit whose outcome was unknown, an event is stored once: the INSERT
-# does nothing for an event id the table holds.
+# does nothing for an event the table holds (its id and time, which every write carries).
 _INSERT_AUDIT_LOG_SQL = text(
     """
     INSERT INTO audit_log_events (
         event_id,
+        created_at,
         user_id,
         user_email,
         user_role,
@@ -54,6 +57,7 @@ _INSERT_AUDIT_LOG_SQL = text(
     )
     VALUES (
         CAST(:event_id AS uuid),
+        :created_at,
         CAST(:user_id AS uuid),
         :user_email,
         :user_role,
@@ -72,7 +76,7 @@ _INSERT_AUDIT_LOG_SQL = text(
         CAST(:db_update AS jsonb),
         :error
     )
-    ON CONFLICT (event_id) DO NOTHING
+    ON CONFLICT (event_id, created_at) DO NOTHING
     """
 )
 
@@ -100,8 +104,9 @@ class AuditLogEventPayload:
     user_id: str | None = None
     user_email: str | None = None
     user_role: str | None = None
-    # Given as the event is made, before it is queued: every write of the event carries it.
+    # Given as the event is made, before it is queued: every write of the event carries them.
     event_id: str = field(default_factory=new_event_id)
+    created_at: datetime = field(default_factory=event_time)
 
 
 def log_model_update(
@@ -137,6 +142,7 @@ def _audit_log_insert_params(
     params, escaped = storable_columns(
         {
             "event_id": payload.event_id,
+            "created_at": payload.created_at,
             "user_id": payload.user_id,
             "user_email": payload.user_email,
             "user_role": payload.user_role,
