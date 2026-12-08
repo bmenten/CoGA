@@ -5,9 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import PageState from '../../components/PageState';
 import { getErrorMessage } from '../../lib/errorMessage';
 import api from '../../lib/api';
-import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import { assemblyDisplayName, humanAssemblyOf, useFamilyReference } from '../../lib/reference';
-import { apiPath } from '../../lib/apiPath';
 import { formatDateTime } from '../../lib/format';
 import type {
   GeneAssemblyLocationOut,
@@ -18,6 +16,7 @@ import type {
   GeneTranscriptOut,
 } from '../../lib/apiSchema.generated';
 import { raw, routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // A source's answer for the gene. `not_consulted` means the source was never queried for this
 // gene, not a statement about whether it has anything; `release` is the issue of the source that
@@ -694,14 +693,7 @@ const GeneInfoPage: React.FC = () => {
     setFunctionContextExpanded(false);
   }, [geneParam]);
 
-  const { data: family } = useQuery<Pick<ApiFamilyRecord, 'projects'>>({
-    queryKey: ['family', familyId],
-    enabled: !!familyId,
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as Pick<ApiFamilyRecord, 'projects'>;
-    },
-  });
+  const { data: family } = useFamilyRecord(familyId);
 
   const familyReference = useFamilyReference(
     family?.projects as string[] | undefined,

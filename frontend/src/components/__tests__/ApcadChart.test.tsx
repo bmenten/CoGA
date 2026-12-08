@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 const chart = (props: Partial<ComponentProps<typeof ApcadChart>> = {}) => (
-  <ApcadChart apcadUrls={['http://test/apcad']} width={400} height={120} chroms={['1']} {...props} />
+  <ApcadChart familyId="F1" apcadUrls={['http://test/apcad']} width={400} height={120} chroms={['1']} {...props} />
 );
 
 const renderChart = (props: Partial<ComponentProps<typeof ApcadChart>> = {}) => {

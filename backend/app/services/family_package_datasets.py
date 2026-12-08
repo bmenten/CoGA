@@ -104,7 +104,7 @@ from .family_package_qc import (
 )
 from .family_package_registration import UNRESOLVED_SNV_SOURCE, _interval_track_count, _paraphase_count, _register_only, _repeat_expansion_count
 from .family_package_tracks import _delete_sample_interval_source, _import_apcad_track_file, _import_bigwig_interval_track, _import_ccnv_track, _import_copy_number_track, _import_pcf_segment_file, _import_segregation_table, _import_wisecondorx_track
-from .family_package_validation import _manifest_hpo_rows, _manifest_individuals, _pcf_role_path
+from .family_package_validation import _manifest_hpo_rows, _pcf_role_path
 from .structural_variant_ingest import SkippedRecords
 from .family_package_variants import ParaphaseValueError, _iter_cnv_structural_records, _iter_mito_sv_records, _iter_needlr_per_sample_records, _iter_needlr_structural_records, _merge_sv_records_by_id, _mito_sv_rows_after_import, _paraphase_rows_for_sample, _replace_sample_paraphase_rows, _update_sv_file_metadata, needlr_query_ids
 from .paraphase_pg import ParaphaseLayoutError
@@ -408,12 +408,10 @@ def dataset_carries_nothing(bundle: FamilyPackageBundle, dataset_type: str) -> b
     side, as such a dataset may lack data."""
     if dataset_type == "phenotypes":
         try:
-            rows, issues, _files, fatal_errors = _manifest_hpo_rows(
-                root=bundle.root, manifest=bundle.manifest, family_id=bundle.manifest.family_id or ""
-            )
+            rows = _manifest_hpo_rows(bundle.manifest, bundle.manifest.family_id or "")
         except Exception:  # noqa: BLE001 - the importer reads them again, and says why it cannot
             return False
-        return not rows and not issues and not fatal_errors
+        return not rows
     dataset = bundle.manifest.datasets.get(dataset_type)
     carries_nothing = _CARRIES_NOTHING.get(dataset_type)
     return dataset is not None and carries_nothing is not None and carries_nothing(dataset)
@@ -3449,18 +3447,6 @@ async def _import_pipeline_info_dataset(job: DatasetImportJob) -> FamilyImportDa
     )
 
 
-def _phenotype_files(bundle: FamilyPackageBundle, tsv_files: Sequence[str]) -> tuple[str, ...]:
-    """The package's files the phenotypes are read from: its phenotype TSV, and its manifest
-    when a member's HPO terms are written in it."""
-    individuals = _manifest_individuals(bundle.manifest)
-    inline = isinstance(individuals, Mapping) and any(
-        isinstance(entry, Mapping) and entry.get("hpo") is not None for entry in individuals.values()
-    )
-    # The manifest CoGA kept for the import's job: no file of the package.
-    manifest = [f"manifest kept in CoGA (sha256 {bundle.manifest_sha256})"] if inline else []
-    return tuple(dict.fromkeys([*tsv_files, *manifest]))
-
-
 async def _import_phenotypes_dataset(
     session: AsyncSession,
     *,
@@ -3470,23 +3456,11 @@ async def _import_phenotypes_dataset(
     sample_contexts: dict[str, SampleMetadataContext],
     phenotype_import: PhenotypeImport | None = None,
 ) -> FamilyImportDatasetSummary:
-    """Import the package's phenotypes (its phenotype TSV and the HPO terms its manifest gives
-    members). What they change is recorded on the family's clinical audit trail as made by
-    ``phenotype_import``, the import that runs this: without it nothing is written."""
-    rows, issues, tsv_files, fatal_errors = _manifest_hpo_rows(
-        root=bundle.root,
-        manifest=bundle.manifest,
-        family_id=family_context.family_id,
-    )
-    if fatal_errors:
-        return summary.model_copy(
-            update={
-                "status": "failed",
-                "message": "; ".join(error.message for error in fatal_errors),
-                "summary": {"errors": [error.model_dump() for error in fatal_errors]},
-            }
-        )
-    if not rows and not issues:
+    """Import the package's phenotypes (the HPO terms its manifest gives members). What they
+    change is recorded on the family's clinical audit trail as made by ``phenotype_import``, the
+    import that runs this: without it nothing is written."""
+    rows = _manifest_hpo_rows(bundle.manifest, family_context.family_id)
+    if not rows:
         # Nothing to import: registered, as a dataset that carries nothing is, which an
         # import counts as brought again (not skipped, as an update's skip is).
         return await _register_only(summary, "No HPO phenotype annotation rows were imported")
@@ -3503,8 +3477,8 @@ async def _import_phenotypes_dataset(
             for sample_id, sample_context in sample_contexts.items()
         },
         rows=rows,
-        issues=issues,
-        origin=replace(phenotype_import, files=_phenotype_files(bundle, tsv_files)),
+        # The manifest CoGA kept for the import's job: no file of the package.
+        origin=replace(phenotype_import, files=(f"manifest kept in CoGA (sha256 {bundle.manifest_sha256})",)),
     )
     status = "imported" if result["imported"] else "skipped"
     if result["errors"]:

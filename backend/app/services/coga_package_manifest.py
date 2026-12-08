@@ -9,9 +9,10 @@ approved import reads.
   manifest names no PED, so a PED in the folder is not read. A member's carrier fields go under
   ``family.members``, its HPO terms under ``individuals``, its assay under ``samples``.
 - A file that leaves out its members, or its datasets, leaves them to the draft Discover makes
-  of the folder (``draft``): the members from the folder's PED (or its per-sample folders), the
-  datasets from its layout. ``proposed_sections`` names what was taken from the draft, so that a
-  person checks it before approving.
+  of the folder (``proposed_package``): the members from the folder's PED (or its per-sample
+  folders), the datasets from its layout. ``proposed_sections`` names what was taken from the
+  draft, so that a person checks it before approving. A manifest is made of the package so
+  completed, never of the draft.
 - What the file gives always wins over the draft: the family ID, the analysis, the region of
   interest and the PGT details.
 - The reference genome the run used (``reference``, its FASTA's name) becomes the manifest's
@@ -28,9 +29,6 @@ from typing import Any
 
 from .coga_package import CogaPackage, PackageMember, package_document
 from .stored_values import dict_or_empty
-
-# The manifest's parts that describe the members, taken from the draft when the file names none.
-_MEMBER_SECTIONS = ("ped", "family", "samples", "individuals", "phenotypes")
 
 
 def proposed_sections(package: CogaPackage) -> list[str]:
@@ -101,30 +99,22 @@ def _member_sections(package: CogaPackage, members: list[PackageMember]) -> dict
     return sections
 
 
-def package_manifest(package: CogaPackage, draft: dict[str, Any] | None) -> dict[str, Any]:
-    """The manifest for the complete package ``package``. ``draft`` is Discover's manifest of the
-    package's folder; it is read only for what the file leaves out (``proposed_sections``), and
-    may be None when it leaves out nothing."""
-    draft = draft or {}
-    manifest: dict[str, Any] = {"schema_version": 1}
-    if package.family is not None:
-        manifest["family_id"] = package.family.family_id
-    elif draft.get("family_id"):
-        manifest["family_id"] = draft["family_id"]
+def package_manifest(package: CogaPackage) -> dict[str, Any]:
+    """The manifest for the complete package ``package``: its family, members and datasets named
+    (the delivery's check proposes what the file leaves out first, ``proposed_package``)."""
+    family, members, datasets = package.family, package.members, package.datasets
+    if family is None or members is None or datasets is None:
+        raise ValueError("A manifest is made of a complete package: its family, members and datasets named")
+    manifest: dict[str, Any] = {"schema_version": 1, "family_id": family.family_id}
     if package.analysis_type is not None:
         manifest["analysis_type"] = package.analysis_type
     if package.pregnancy_id is not None:
         manifest["pregnancy_id"] = package.pregnancy_id
     if package.reference is not None:
         manifest["reference"] = package.reference
-    roi = package.family.roi if package.family is not None else None
-    if roi is not None:
-        manifest["roi"] = roi
-    elif draft.get("roi") is not None:
-        manifest["roi"] = draft["roi"]
-
-    metadata = dict(draft.get("metadata") or {}) if isinstance(draft.get("metadata"), dict) else {}
-    pgt = package.family.pgt if package.family is not None else None
+    if family.roi is not None:
+        manifest["roi"] = family.roi
+    pgt = family.pgt
     if pgt is not None:
         given: dict[str, Any] = {}
         if pgt.inheritance_model is not None:
@@ -133,20 +123,9 @@ def package_manifest(package: CogaPackage, draft: dict[str, Any] | None) -> dict
             given["affected_parents"] = list(pgt.affected_parents)
         if pgt.indexes:
             given["indexes"] = list(pgt.indexes)
-        drafted = metadata.get("pgt")
-        metadata["pgt"] = {**(drafted if isinstance(drafted, dict) else {}), **given}
-    if metadata:
-        manifest["metadata"] = metadata
-
-    if package.members is not None:
-        manifest.update(_member_sections(package, package.members))
-    else:
-        manifest.update({name: draft[name] for name in _MEMBER_SECTIONS if draft.get(name) is not None})
-
-    if package.datasets is not None:
-        manifest["datasets"] = {name: dict(entry) for name, entry in package.datasets.items()}
-    else:
-        manifest["datasets"] = draft.get("datasets") or {}
+        manifest["metadata"] = {"pgt": given}
+    manifest.update(_member_sections(package, members))
+    manifest["datasets"] = {name: dict(entry) for name, entry in datasets.items()}
     return manifest
 
 

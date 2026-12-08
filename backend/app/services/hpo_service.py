@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-import csv
 import hashlib
 from dataclasses import asdict, dataclass, field
 from datetime import date
-import io
 import json
 import logging
 import os
@@ -1009,202 +1007,26 @@ def _row_value(row: Mapping[str, Any], key: str) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def parse_hpo_tsv_text(
-    text_value: str,
-    *,
-    expected_family_id: str | None = None,
-    default_source: str | None = None,
-) -> tuple[list[HpoAnnotationImportRow], list[HpoAnnotationImportIssue]]:
-    reader = csv.DictReader(io.StringIO(text_value), delimiter="\t")
-    required_fields = {"family_id", "individual_id", "hpo_id", "status"}
-    fieldnames = {str(field).strip().lower() for field in (reader.fieldnames or []) if field}
-    if not required_fields.issubset(fieldnames):
-        missing = ", ".join(sorted(required_fields - fieldnames))
-        return [], [
-            HpoAnnotationImportIssue(
-                line_no=1,
-                code="phenotype_header_invalid",
-                message=f"Phenotype TSV header is missing required column(s): {missing}",
-            )
-        ]
-
-    rows: list[HpoAnnotationImportRow] = []
-    issues: list[HpoAnnotationImportIssue] = []
-    for index, raw_row in enumerate(reader, start=2):
-        row = {str(key).strip().lower(): str(value or "").strip() for key, value in raw_row.items() if key}
-        family_id = _row_value(row, "family_id")
-        individual_id = _row_value(row, "individual_id")
-        hpo_id = normalize_hpo_id(_row_value(row, "hpo_id"))
-        status = normalize_annotation_status(_row_value(row, "status"))
-        if expected_family_id and family_id and family_id != expected_family_id:
-            issues.append(
-                HpoAnnotationImportIssue(
-                    line_no=index,
-                    code="phenotype_family_mismatch",
-                    message=f"Phenotype row family_id '{family_id}' does not match package family_id '{expected_family_id}'",
-                    sample_id=individual_id or None,
-                    hpo_id=hpo_id,
-                )
-            )
-            continue
-        if not individual_id:
-            issues.append(
-                HpoAnnotationImportIssue(
-                    line_no=index,
-                    code="phenotype_sample_missing",
-                    message="Phenotype row is missing individual_id",
-                    hpo_id=hpo_id,
-                )
-            )
-            continue
-        if not hpo_id:
-            issues.append(
-                HpoAnnotationImportIssue(
-                    line_no=index,
-                    code="phenotype_hpo_invalid",
-                    message="Phenotype row has an invalid HPO identifier",
-                    sample_id=individual_id,
-                )
-            )
-            continue
-        if not status:
-            issues.append(
-                HpoAnnotationImportIssue(
-                    line_no=index,
-                    code="phenotype_status_invalid",
-                    message="Phenotype row status must be present, absent, or unknown",
-                    sample_id=individual_id,
-                    hpo_id=hpo_id,
-                )
-            )
-            continue
-        rows.append(
-            HpoAnnotationImportRow(
-                family_id=family_id or expected_family_id or "",
-                individual_id=individual_id,
-                hpo_id=hpo_id,
-                label=_row_value(row, "label") or None,
-                status=status,
-                onset=_row_value(row, "onset") or None,
-                evidence=_row_value(row, "evidence") or None,
-                source=_row_value(row, "source") or default_source,
-                note=_row_value(row, "note") or None,
-                line_no=index,
-            )
-        )
-    return rows, issues
-
-
-def parse_hpo_tsv_path(
-    path: str | Path,
-    *,
-    expected_family_id: str | None = None,
-    default_source: str | None = None,
-) -> tuple[list[HpoAnnotationImportRow], list[HpoAnnotationImportIssue]]:
-    return parse_hpo_tsv_text(
-        Path(path).read_text(encoding="utf-8"),
-        expected_family_id=expected_family_id,
-        default_source=default_source,
-    )
-
-
-def _inline_term_to_row(
-    *,
-    family_id: str,
-    individual_id: str,
-    status: str,
-    value: Any,
-) -> tuple[HpoAnnotationImportRow | None, HpoAnnotationImportIssue | None]:
-    if isinstance(value, str):
-        hpo_id = normalize_hpo_id(value)
-        label = None
-        onset = evidence = note = None
-    elif isinstance(value, Mapping):
-        hpo_id = normalize_hpo_id(str(value.get("hpo_id") or value.get("id") or value.get("term") or ""))
-        label = str(value.get("label") or "").strip() or None
-        onset = str(value.get("onset") or "").strip() or None
-        evidence = str(value.get("evidence") or "").strip() or None
-        note = str(value.get("note") or "").strip() or None
-    else:
-        hpo_id = None
-        label = onset = evidence = note = None
-    if not hpo_id:
-        return None, HpoAnnotationImportIssue(
-            line_no=None,
-            code="manifest_hpo_invalid",
-            message=f"Inline HPO annotation for {individual_id} has an invalid term",
-            sample_id=individual_id,
-        )
-    return HpoAnnotationImportRow(
-        family_id=family_id,
-        individual_id=individual_id,
-        hpo_id=hpo_id,
-        label=label,
-        status=status,
-        onset=onset,
-        evidence=evidence,
-        source="manifest_inline",
-        note=note,
-    ), None
-
-
 def parse_manifest_inline_hpo(
-    individuals: Any,
+    individuals: Mapping[str, Any] | None,
     *,
     family_id: str,
-) -> tuple[list[HpoAnnotationImportRow], list[HpoAnnotationImportIssue]]:
-    if individuals in (None, {}):
-        return [], []
-    if not isinstance(individuals, Mapping):
-        return [], [
-            HpoAnnotationImportIssue(
-                line_no=None,
-                code="manifest_individuals_invalid",
-                message="Manifest individuals section must be an object keyed by individual ID",
-            )
-        ]
-    rows: list[HpoAnnotationImportRow] = []
-    issues: list[HpoAnnotationImportIssue] = []
-    for individual_id_raw, individual_payload in individuals.items():
-        individual_id = str(individual_id_raw).strip()
-        if not individual_id or not isinstance(individual_payload, Mapping):
-            continue
-        hpo_payload = individual_payload.get("hpo")
-        if hpo_payload is None:
-            continue
-        status_blocks: dict[str, Any]
-        if isinstance(hpo_payload, list):
-            status_blocks = {"present": hpo_payload}
-        elif isinstance(hpo_payload, Mapping):
-            status_blocks = {
-                status: hpo_payload.get(status)
-                for status in ("present", "absent", "unknown")
-                if hpo_payload.get(status) is not None
-            }
-        else:
-            issues.append(
-                HpoAnnotationImportIssue(
-                    line_no=None,
-                    code="manifest_hpo_invalid",
-                    message=f"Inline HPO block for {individual_id} must be a list or status object",
-                    sample_id=individual_id,
-                )
-            )
-            continue
-        for status, values in status_blocks.items():
-            term_values = values if isinstance(values, list) else [values]
-            for value in term_values:
-                row, issue = _inline_term_to_row(
-                    family_id=family_id,
-                    individual_id=individual_id,
-                    status=status,
-                    value=value,
-                )
-                if issue:
-                    issues.append(issue)
-                if row:
-                    rows.append(row)
-    return rows, issues
+) -> list[HpoAnnotationImportRow]:
+    """The HPO terms of the kept manifest's ``individuals`` section, as ``package_manifest``
+    writes it: per member ``{"hpo": {"present": [...], "absent": [...]}}``, each term an HPO ID
+    the package file's schema checked."""
+    return [
+        HpoAnnotationImportRow(
+            family_id=family_id,
+            individual_id=individual_id,
+            hpo_id=hpo_id,
+            status=status,
+            source="manifest_inline",
+        )
+        for individual_id, payload in (individuals or {}).items()
+        for status in ("present", "absent")
+        for hpo_id in payload["hpo"][status]
+    ]
 
 
 def _issue_dict(issue: HpoAnnotationImportIssue) -> dict[str, Any]:
@@ -2397,7 +2219,6 @@ async def import_family_hpo_annotations(
     family_id: str,
     sample_uuids_by_id: Mapping[str, str],
     rows: Iterable[HpoAnnotationImportRow],
-    issues: Iterable[HpoAnnotationImportIssue] = (),
     origin: PhenotypeImport,
 ) -> dict[str, Any]:
     """Write a package's phenotype rows to the family (each one added, or the member's
@@ -2406,7 +2227,7 @@ async def import_family_hpo_annotations(
     phenotype lock. A row naming another family, an unknown member or a term the HPO release
     does not hold is skipped with an issue."""
     row_list = list(rows)
-    issue_list = list(issues)
+    issue_list: list[HpoAnnotationImportIssue] = []
     existing_terms = await _existing_hpo_terms(session, [row.hpo_id for row in row_list])
     imported = 0
     skipped = 0

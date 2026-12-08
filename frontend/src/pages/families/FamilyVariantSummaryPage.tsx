@@ -1,7 +1,5 @@
 import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
-import api from '../../lib/api';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import FamilyCaseHeader from './FamilyCaseHeader';
@@ -12,8 +10,6 @@ import {
   smallVariantAnalyses,
   variantAnalysisOf,
 } from '../../lib/familyAnalyses';
-import { apiPath } from '../../lib/apiPath';
-import type { FamilyOut } from '../../lib/apiSchema.generated';
 import {
   formatResolvedReferenceLabel,
   useFamilyReference,
@@ -28,6 +24,7 @@ import {
   ParaphaseSummary,
   RepeatExpansionSummary,
 } from './VariantSummaryOtherCalls';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 /**
  * The family's variant summary: every kind of variant data the family holds, one tab each.
@@ -76,15 +73,7 @@ const FamilyVariantSummaryPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<
-    Pick<FamilyOut, 'pedigree' | 'members' | 'projects' | 'metadata'>
-  >({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data;
-    },
-  });
+  } = useFamilyRecord(familyId);
   const {
     assemblyName,
     assemblyValidated,

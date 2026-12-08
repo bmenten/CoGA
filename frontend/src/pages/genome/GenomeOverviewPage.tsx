@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useMixedHomologEmbryos } from '../../lib/useMixedHomologEmbryos';
 import api from '../../lib/api';
-import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { CcnvTrackSummaryOut, ChromosomeSizeOut, FamilyTrackAvailabilityOut } from '../../lib/apiSchema.generated';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
@@ -29,6 +28,7 @@ import {
 import { apiPath, raw } from '../../lib/apiPath';
 import { structuralVariantAnalysisOf, withAnalysisParam } from '../../lib/familyAnalyses';
 import { routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // Inter-chromosome gap in px. Module-level so it is referentially stable and
 // does not need to appear in render memo dependency arrays.
@@ -56,17 +56,7 @@ const GenomeOverviewPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { data, isLoading, isError, error, refetch } = useQuery<
-    Pick<ApiFamilyRecord, 'family_id' | 'members' | 'projects' | 'roi' | 'metadata'> &
-      Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>
-  >({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as Pick<ApiFamilyRecord, 'family_id' | 'members' | 'projects' | 'roi' | 'metadata'> &
-      Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>;
-    },
-  });
+  const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
   const orderedMembers = useMemo(() => sortFamilyMembersProbandFirst(data?.members || []), [data?.members]);
 

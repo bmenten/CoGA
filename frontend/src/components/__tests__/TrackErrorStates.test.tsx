@@ -36,7 +36,7 @@ afterEach(() => {
 describe('SvTrack', () => {
   it('shows a failure instead of "no SVs"', async () => {
     trackFetchMock.mockRejectedValue(Object.assign(new Error('HTTP 502'), { response: { status: 502 } }));
-    renderWithClient(<SvTrack url="/api/families/F1/structural-variants" layout={LAYOUT} sampleId="S1" />);
+    renderWithClient(<SvTrack familyId="F1" url="/api/families/F1/structural-variants" layout={LAYOUT} sampleId="S1" />);
 
     expect(await screen.findByText(/Could not load structural variants/)).toBeInTheDocument();
     expect(screen.queryByText(/no SVs for this region/i)).not.toBeInTheDocument();

@@ -1,8 +1,5 @@
 import React, { useMemo } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
-import api from '../../lib/api';
-import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import IgvViewer from '../../components/IgvViewer';
 import { sortFamilyMembersProbandFirst } from '../../lib/familyMembers';
 import { familyAnalysisTypes } from '../../lib/familyAnalyses';
@@ -14,8 +11,8 @@ import {
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
-import { apiPath } from '../../lib/apiPath';
 import { familyPagePath, raw, routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const FamilyIgvPage: React.FC = () => {
   const { familyId } = useParams<{ familyId: string }>();
@@ -26,18 +23,7 @@ const FamilyIgvPage: React.FC = () => {
   // Only one of the app's family pages: the link chose it.
   const backPathParam = familyPagePath(searchParams.get('back_path')) ?? undefined;
 
-  const { data, isLoading, isError, error, refetch } = useQuery<
-    Pick<ApiFamilyRecord, 'members' | 'projects' | 'metadata'> &
-      Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>
-  >({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as Pick<ApiFamilyRecord, 'members' | 'projects' | 'metadata'> &
-      Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>;
-    },
-    enabled: !!familyId,
-  });
+  const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
   const {
     speciesName,

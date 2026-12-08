@@ -19,12 +19,15 @@ import {
   svTypeLabel,
   type SvTypeKey,
 } from './svTypes';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 // The SV list in track mode leaves out every null field (WithoutNulls): an SV that changes no
 // copy number comes without `copy_change`.
 type Variant = WithoutNulls<VariantOut>;
 
 interface Props {
+  /** The family the track belongs to: its query is kept under the family's, so a re-import clears it. */
+  familyId: string;
   url: string;
   layout: GenomeLayout | null;
   sampleId: string;
@@ -49,6 +52,7 @@ const drawnWidth = (item: { x1: number; x2: number; typeKey: VariantType }) =>
   Math.max(item.x2 - item.x1, item.typeKey === 'BND' ? 3 : 1);
 
 const SvTrack: React.FC<Props> = ({
+  familyId,
   url,
   layout,
   sampleId,
@@ -65,7 +69,7 @@ const SvTrack: React.FC<Props> = ({
   // nothing again. The fetch depends on the URL alone; the per-sample filtering is a
   // cheap memo below.
   const { data, isLoading, isError, refetch } = useQuery<{ variants: Variant[]; capped: boolean }>({
-    queryKey: ['genome-sv', url],
+    queryKey: familyTrackKey(familyId, 'genome-sv', url),
     enabled: canRequest,
     staleTime: Infinity,
     queryFn: async ({ signal }) => {

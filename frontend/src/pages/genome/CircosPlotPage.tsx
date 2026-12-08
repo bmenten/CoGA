@@ -2,7 +2,7 @@ import { useState, useMemo, type FC } from 'react';
 import { useParams, useLocation, Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
-import type { ChromosomeOut, FamilyOut } from '../../lib/apiSchema.generated';
+import type { ChromosomeOut } from '../../lib/apiSchema.generated';
 import CircosPlot, { Chromosome, Variant, CHROMS } from '../../components/visualizations/CircosPlot';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
@@ -16,6 +16,7 @@ import { apiPath, raw } from '../../lib/apiPath';
 import { ANALYSIS_PARAM, structuralVariantAnalysisOf, withAnalysisParam } from '../../lib/familyAnalyses';
 import { searchWithResolvedProject } from './viewerShared';
 import { routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // A nuclear chromosome's name without "chr": a number, a number with a letter (2A) or one
 // letter (X, W). Contigs (1_KI270706v1_random, Un_GL000195v1, EBV) and the mitochondrion
@@ -60,14 +61,7 @@ const CircosPlotPage: FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<Pick<FamilyOut, 'projects' | 'metadata'> & Partial<Pick<FamilyOut, 'package_source_changes'>>>({
-    queryKey: ['family', familyId],
-    enabled: Boolean(familyId),
-    queryFn: async () => {
-      const response = await api.get<Pick<FamilyOut, 'projects' | 'metadata'> & Partial<Pick<FamilyOut, 'package_source_changes'>>>(apiPath`/families/${familyId}`);
-      return response.data;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   // The family's assembly is its project's: the plot is drawn on that assembly's
   // chromosomes, never on a default one.

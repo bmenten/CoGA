@@ -1577,7 +1577,6 @@ A short-read package, with every dataset folder optional:
 FAM001/
   coga-package.json        (the pipeline's package file; none in a folder added by hand)
   family.ped               (read by Discover for a folder added by hand)
-  phenotypes.tsv
   snv/family.annotated.vcf.gz (+ .tbi)
   needlr/family.sv.annotated.vcf.gz (+ .tbi)
   repeats/FAM001_tr.vcf
@@ -2005,10 +2004,6 @@ family:                    # optional: member states, extra members and relation
         related_to: [MOTHER]
     same_individual:       # two samples of one person
       - samples: [CFDNA1, PLASMA1]
-
-phenotypes:
-  file: phenotypes.tsv
-  format: hpo_tsv
 
 individuals:
   PROBAND:
@@ -2808,7 +2803,6 @@ Discover, dry run and import check:
   `family.relationships` entry names members. A manifest that names a PED is refused
   (`manifest_names_a_ped`). For a family that exists already, see
   [the existing family's members](#the-existing-familys-members).
-- **Phenotypes**: a phenotype file named in the manifest exists and uses `format: hpo_tsv`.
 - **Files**: every file the manifest names exists and lies in the package (a path that leads out
   of it, starts with `~` or runs through a symlink loop is refused with 400, see
   [the manifest](#the-manifest)). A compressed family VCF has its index (`.tbi`, `.csi` or `.idx`,
@@ -3050,18 +3044,14 @@ add `key=value` columns after the sixth, such as `role=embryo`, `role=relative`,
 `carrier_type=obligate` or `related_to=MOTHER1` ([The PGT family's PED](#4-package-layout-and-manifest)).
 
 The PED stays coarse. Detailed phenotypes are HPO terms per person, stored apart from the
-pedigree. A package brings them in two ways:
-
-- `phenotypes.file` with `format: hpo_tsv`: a tab-separated file with the columns `family_id`,
-  `individual_id`, `hpo_id` and `status` (`present`, `absent` or `unknown`), and optionally
-  `label`, `onset`, `evidence`, `source` and `note`;
-- `individuals.<sample>.hpo.present`, `.absent` and `.unknown` in the manifest.
+pedigree. A package brings them in through the manifest: `individuals.<sample>.hpo.present` and
+`.absent`, which the manifest takes from the member's `hpo` in the package file.
 
 A row naming an unknown person, or an HPO term that is not loaded, is skipped with a warning.
 
 What an import changes of a family's phenotypes goes on the family's clinical audit trail, as made
 by the user who ran the import: one `phenotype` event per member whose phenotypes it added or
-changed, naming the package and its phenotype file, with what it added and what it changed
+changed, naming the package and the manifest the terms were read from, with what it added and what it changed
 (before and after). An import that changes no phenotype (the same package again, say) writes
 none. A failed overwrite whose restore puts the phenotypes back records that too, as does a failed
 import that removes the family it created ([clinical-traceability.md](clinical-traceability.md)).

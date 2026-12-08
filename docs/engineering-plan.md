@@ -20,7 +20,7 @@ and each one starts with a measurement under OPS-9.
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
-| 5 | Sections 4 and 5 (legacy, redundancy) | One module per PR, no behaviour change |
+| 5 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 1. Correctness: decisions needed
 
@@ -63,12 +63,6 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Measure API replicas on the VM |
 
-## 4. Legacy
-
-| Item | Where | Approach |
-|---|---|---|
-| Read paths for hand-written manifests, although CoGA writes every manifest | `import_watcher.py`, `coga_package_manifest.py`, validation | One PR: the draft parameter, the member sections, the phenotype-file block and their parsers |
-
 ## 5. Redundancy and structure
 
 One module per PR, no behaviour change, messages and signed text byte-identical.
@@ -94,7 +88,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
-- **The family record query** is defined in 21 places with four types: one `useFamilyRecord`.
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
 - **71 hand-written API interfaces** mirror the generated types (`lib/apiTypes.ts`): replace
   them with aliases, module by module.
@@ -102,14 +95,11 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Per-family track queries** stay cached after a re-import: invalidate them with the family.
 - **Chromosome view**: repeated filter parameters (review tags, classes, region flags) do not
   reach the SV track; type the filters as `string | string[]` through the workspace.
 - **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
 - **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
 - **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
-- **CSS**: the repeat, Paraphase and mtDNA toolbars are three near-copies; status tints are
-  literals where tokens exist; the selector test's suffix exclusion hides unused rules.
 
 ### Tests
 

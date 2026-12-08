@@ -44,6 +44,7 @@ def _package(*members: dict[str, Any]) -> dict[str, Any]:
         "analysis_type": "long_read_adaptive_sampling",
         "family": {"family_id": "FAM001"},
         "members": list(members),
+        "datasets": {},
         "files": [{"path": "snv/PROBAND.vcf.gz", "size": 1}],
     }
 
@@ -81,7 +82,7 @@ def test_a_members_tissue_reaches_the_members_the_import_stores() -> None:
     )
     assert read.package is not None
 
-    manifest = package_manifest(read.package, None)
+    manifest = package_manifest(read.package)
     assert [entry.get("tissue") for entry in manifest["family"]["add_members"]] == ["blood", "muscle", None]
 
     rows, errors = _manifest_added_ped_rows(PackageManifest.model_validate(manifest), family_id="FAM001")
