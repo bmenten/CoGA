@@ -39,7 +39,7 @@ from backend.app.services import (
     admin_service,
     annotation_manifest_service,
     clickhouse_variant_storage,
-    family_package_datasets,
+    family_package_datasets_mito,
     family_package_import,
     family_package_registration,
     sv_gene_index_service,
@@ -54,6 +54,7 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.tests._family_import_fakes import no_family_import_hold, no_variant_copy
 from backend.tests._kept_manifest import kept_manifest
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 _SAMPLES = ("S1", "S2", "S3")
 _FAMILY = FamilyMetadataContext(
@@ -296,9 +297,11 @@ def stores(monkeypatch):
         async def family_context(*_args, **_kwargs):
             return _FAMILY
 
-        for module in (variant_upload_service, admin_service, family_package_datasets):
+        for module in (variant_upload_service, admin_service):
             monkeypatch.setattr(module, "fetch_family_structural_variant_rows", clickhouse.fetch)
             monkeypatch.setattr(module, "lock_family_variant_writes", nothing)
+        patch_dataset_modules(monkeypatch, "fetch_family_structural_variant_rows", clickhouse.fetch)
+        patch_dataset_modules(monkeypatch, "lock_family_variant_writes", nothing)
         monkeypatch.setattr(clickhouse_variant_storage, "delete_family_structural_variants", clickhouse.delete)
         monkeypatch.setattr(clickhouse_variant_storage, "insert_structural_variant_records", clickhouse.insert)
         monkeypatch.setattr(variant_upload_service, "_fetch_genes_for_chroms", no_genes)
@@ -664,11 +667,11 @@ def mito_update(monkeypatch, tmp_path):
     monkeypatch.setattr(family_package_import, "hold_family_import", no_family_import_hold)
     monkeypatch.setattr(family_package_import, "copy_variants_to_linked_projects", no_variant_copy)
     monkeypatch.setattr(family_package_import, "_existing_package_entity_warnings", no_warnings)
-    monkeypatch.setattr(family_package_datasets, "count_family_small_variants", none_stored)
-    monkeypatch.setattr(family_package_datasets, "known_vcf_sample_ids", known)
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", chrm_calls)
-    monkeypatch.setattr(family_package_datasets, "_record_mtdna_sample_metadata", nothing)
-    monkeypatch.setattr(family_package_datasets, "_update_sv_file_metadata", nothing)
+    patch_dataset_modules(monkeypatch, "count_family_small_variants", none_stored)
+    patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", chrm_calls)
+    monkeypatch.setattr(family_package_datasets_mito, "_record_mtdna_sample_metadata", nothing)
+    patch_dataset_modules(monkeypatch, "_update_sv_file_metadata", nothing)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
     monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
 

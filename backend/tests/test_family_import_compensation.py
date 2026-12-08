@@ -40,6 +40,7 @@ from app.services.hpo_service import PhenotypeImport
 from app.services import family_package_registration as registration
 from app.services.family_package_common import PackageManifest
 from backend.tests._family_import_fakes import no_family_import_hold
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 
 # The members of the two-sample packages below, as the manifest CoGA keeps for an import names
@@ -1717,7 +1718,7 @@ def _snv_job(tmp_path, vcf, *, scope=None, **snv):
     """The SNV importer's job for a family VCF holding ``vcf``, ``scope`` being what the
     import recorded the dataset as replacing (none: an import without its bookkeeping)."""
     from app.schemas import FamilyImportDatasetSummary
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job
     from app.services.family_package_common import ManifestDataset
 
     (tmp_path / "family.vcf").write_text(vcf, encoding="utf-8")
@@ -1725,7 +1726,7 @@ def _snv_job(tmp_path, vcf, *, scope=None, **snv):
         sample: SimpleNamespace(sample_uuid=f"uuid-{sample}", sample_id=sample) for sample in ("S1", "S2")
     }
     fields = {"scope": scope} if scope is not None else {}
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=SimpleNamespace(),
         bundle=SimpleNamespace(root=tmp_path, manifest=PackageManifest()),
         dataset=ManifestDataset(family_vcf="family.vcf", **snv),
@@ -1740,7 +1741,10 @@ def _snv_job(tmp_path, vcf, *, scope=None, **snv):
 
 @pytest.mark.asyncio
 async def test_the_snv_importer_stores_its_file_as_the_callset_its_import_recorded(monkeypatch, tmp_path) -> None:
-    from app.services import family_package_datasets
+    from app.services import (
+        family_package_dataset_job,
+        family_package_datasets_small_variants,
+    )
 
     stored: list[str] = []
     deleted: list[str] = []
@@ -1752,9 +1756,9 @@ async def test_the_snv_importer_stores_its_file_as_the_callset_its_import_record
     async def delete(_assembly, _family, *, source):
         deleted.append(source)
 
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", load)
-    monkeypatch.setattr(family_package_datasets, "delete_family_small_variants", delete)
-    importer = family_package_datasets.DATASET_IMPORTERS["snv"]
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", load)
+    monkeypatch.setattr(family_package_datasets_small_variants, "delete_family_small_variants", delete)
+    importer = family_package_dataset_job.DATASET_IMPORTERS["snv"]
 
     # The loader is told to store the file as the callset it holds, which is the one the
     # import recorded before its first write.
@@ -1767,7 +1771,7 @@ async def test_the_snv_importer_stores_its_file_as_the_callset_its_import_record
 
     # A file that no longer reads as the recorded callset changed while the import ran: it
     # is refused before anything is written, and nothing of another callset is deleted.
-    with pytest.raises(family_package_datasets.SnvCallsetChanged, match="glimpse2 callset this import recorded"):
+    with pytest.raises(family_package_datasets_small_variants.SnvCallsetChanged, match="glimpse2 callset this import recorded"):
         await importer(_snv_job(tmp_path, _DIRECT_VCF, scope=_GLIMPSE2))
     assert stored == [] and deleted == []
 
@@ -2073,7 +2077,9 @@ def _snv_store(monkeypatch, *, held=None, fail=False, refuse=False):
     each by callset."""
     from fastapi import HTTPException
 
-    from app.services import family_package_datasets
+    from app.services import (
+        family_package_datasets_small_variants,
+    )
 
     store = SimpleNamespace(counted=[], stored=[], deleted=[])
 
@@ -2098,10 +2104,10 @@ def _snv_store(monkeypatch, *, held=None, fail=False, refuse=False):
         # The haplotype blocks an update of imputed genotypes reads beside them: none here.
         return 0
 
-    monkeypatch.setattr(family_package_datasets, "count_interval_track_rows", no_blocks)
-    monkeypatch.setattr(family_package_datasets, "count_family_small_variants", count)
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", load)
-    monkeypatch.setattr(family_package_datasets, "delete_family_small_variants", delete)
+    patch_dataset_modules(monkeypatch, "count_interval_track_rows", no_blocks)
+    patch_dataset_modules(monkeypatch, "count_family_small_variants", count)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", load)
+    monkeypatch.setattr(family_package_datasets_small_variants, "delete_family_small_variants", delete)
     return store
 
 
@@ -2127,11 +2133,11 @@ async def test_an_update_of_an_auto_snv_dataset_counts_the_callset_it_stores(
 ) -> None:
     import dataclasses
 
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job
 
     store = _snv_store(monkeypatch, held=held)
     job = dataclasses.replace(_snv_job(tmp_path, vcf, scope=scope), conflict_mode="update")
-    summary = await family_package_datasets.DATASET_IMPORTERS["snv"](job)
+    summary = await family_package_dataset_job.DATASET_IMPORTERS["snv"](job)
 
     assert store.counted == [callset]
     assert summary.status == status
@@ -2156,11 +2162,11 @@ async def test_an_update_of_an_auto_snv_dataset_counts_the_callset_it_stores(
 async def test_a_failed_auto_snv_import_removes_only_the_callset_it_stores(
     monkeypatch, tmp_path, vcf, scope, declared, callset
 ) -> None:
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job
 
     store = _snv_store(monkeypatch, fail=True)
     with pytest.raises(RuntimeError, match="insert failed"):
-        await family_package_datasets.DATASET_IMPORTERS["snv"](_snv_job(tmp_path, vcf, scope=scope, **declared))
+        await family_package_dataset_job.DATASET_IMPORTERS["snv"](_snv_job(tmp_path, vcf, scope=scope, **declared))
     # The callset the file holds, never the direct calls after a failed import of imputed
     # genotypes, which its flag does not name.
     assert store.stored == [callset] and store.deleted == [callset]
@@ -2174,9 +2180,9 @@ async def test_an_snv_file_whose_callset_cannot_be_told_is_refused_before_anythi
 
     from fastapi import HTTPException
 
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job, family_package_datasets_small_variants
 
-    importer = family_package_datasets.DATASET_IMPORTERS["snv"]
+    importer = family_package_dataset_job.DATASET_IMPORTERS["snv"]
     store = _snv_store(monkeypatch, held={"clair3": 6, "glimpse2": 4})
     # A family VCF the import could not read when it began, nor now: refused as the loader
     # refuses it, before anything is counted, written or removed.
@@ -2189,8 +2195,8 @@ async def test_an_snv_file_whose_callset_cannot_be_told_is_refused_before_anythi
     # A file that read as imputed genotypes when its dataset began and as direct calls when
     # the loader reads it changed meanwhile: refused before anything is written or removed.
     reads = iter(["glimpse2", "clair3"])
-    monkeypatch.setattr(family_package_datasets, "_small_variant_callset", lambda _upload: next(reads))
-    with pytest.raises(family_package_datasets.SnvCallsetChanged, match="it read as when its dataset began"):
+    monkeypatch.setattr(family_package_datasets_small_variants, "_small_variant_callset", lambda _upload: next(reads))
+    with pytest.raises(family_package_datasets_small_variants.SnvCallsetChanged, match="it read as when its dataset began"):
         await importer(_snv_job(tmp_path, _IMPUTED_VCF, scope=_UNRESOLVED))
     assert store.stored == store.deleted == []
 
@@ -2212,13 +2218,13 @@ async def test_an_snv_file_the_loader_refuses_before_it_writes_costs_no_callset(
 
     from fastapi import HTTPException
 
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job
 
     store = _snv_store(monkeypatch, refuse=True)
     job = dataclasses.replace(_snv_job(tmp_path, _DIRECT_VCF, scope=_CLAIR3), conflict_mode=mode)
 
     with pytest.raises(HTTPException, match="missing a header row"):
-        await family_package_datasets.DATASET_IMPORTERS["snv"](job)
+        await family_package_dataset_job.DATASET_IMPORTERS["snv"](job)
     # The clean-up leaves the direct calls the family holds.
     assert store.stored == ["clair3"] and store.deleted == []
 
@@ -2229,7 +2235,7 @@ def _haplotypes_store(monkeypatch, *, refuse=False, fail=False):
     (``fail``). Records what is deleted: the glimpse2 rows, the blocks, their records."""
     from fastapi import HTTPException
 
-    from app.services import family_package_datasets
+    from app.services import family_package_datasets_small_variants
 
     deleted: list[str] = []
 
@@ -2248,20 +2254,20 @@ def _haplotypes_store(monkeypatch, *, refuse=False, fail=False):
 
         return record
 
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", load)
-    monkeypatch.setattr(family_package_datasets, "delete_family_small_variants", recorder("glimpse2 rows"))
-    monkeypatch.setattr(family_package_datasets, "delete_interval_tracks", recorder("haplotype blocks"))
-    monkeypatch.setattr(family_package_datasets, "delete_interval_track_sources", recorder("block records"))
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", load)
+    monkeypatch.setattr(family_package_datasets_small_variants, "delete_family_small_variants", recorder("glimpse2 rows"))
+    monkeypatch.setattr(family_package_datasets_small_variants, "delete_interval_tracks", recorder("haplotype blocks"))
+    monkeypatch.setattr(family_package_datasets_small_variants, "delete_interval_track_sources", recorder("block records"))
     return deleted
 
 
 def _haplotypes_job(tmp_path):
     """The haplotypes importer's job, with overwrite, for a phased family VCF."""
     from app.schemas import FamilyImportDatasetSummary
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job
 
     job = _snv_job(tmp_path, _IMPUTED_VCF)
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=job.session,
         bundle=job.bundle,
         dataset=job.dataset,
@@ -2277,24 +2283,24 @@ async def test_a_phased_vcf_the_loader_refuses_before_it_writes_costs_no_imputed
 ) -> None:
     from fastapi import HTTPException
 
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job
 
     deleted = _haplotypes_store(monkeypatch, refuse=True)
 
     with pytest.raises(HTTPException, match="not found in family"):
-        await family_package_datasets.DATASET_IMPORTERS["haplotypes"](_haplotypes_job(tmp_path))
+        await family_package_dataset_job.DATASET_IMPORTERS["haplotypes"](_haplotypes_job(tmp_path))
     # The imputed genotypes, the blocks and their records stay.
     assert deleted == []
 
 
 @pytest.mark.asyncio
 async def test_a_phased_vcf_whose_load_fails_after_it_began_is_cleaned_up(monkeypatch, tmp_path) -> None:
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job
 
     deleted = _haplotypes_store(monkeypatch, fail=True)
 
     with pytest.raises(RuntimeError, match="insert failed"):
-        await family_package_datasets.DATASET_IMPORTERS["haplotypes"](_haplotypes_job(tmp_path))
+        await family_package_dataset_job.DATASET_IMPORTERS["haplotypes"](_haplotypes_job(tmp_path))
     # What the load may have replaced or partly written goes.
     assert deleted == ["glimpse2 rows", "haplotype blocks", "block records"]
 
@@ -2488,7 +2494,7 @@ async def test_phenotypes_without_an_hpo_row_are_registered(monkeypatch) -> None
     from app.services import family_package_datasets
 
     read = {"rows": []}
-    monkeypatch.setattr(family_package_datasets, "_manifest_hpo_rows", lambda *_args: read["rows"])
+    patch_dataset_modules(monkeypatch, "_manifest_hpo_rows", lambda *_args: read["rows"])
 
     async def import_rows(_session, *, rows, **_kwargs):
         # Each row stored but the last, which is refused.

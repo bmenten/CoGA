@@ -28,14 +28,27 @@ from backend.tests._event_loop_probe import LoopProbe
 import yaml
 
 from backend.app.core.config import settings
-from backend.app.schemas import FamilyImportDatasetSummary, FamilyMemberOut, FamilyOut, FamilyPackageManifestBuildRequest
-from backend.app.services import family_package_datasets, family_package_discovery, family_package_registration
+from backend.app.schemas import (
+    FamilyImportDatasetSummary,
+    FamilyMemberOut,
+    FamilyOut,
+    FamilyPackageManifestBuildRequest,
+)
+from backend.app.services import (
+    family_package_dataset_job,
+    family_package_datasets_mito,
+    family_package_datasets_pgt_nipt,
+    family_package_datasets_qc,
+    family_package_datasets_small_variants,
+    family_package_discovery,
+    family_package_registration,
+)
 from backend.app.services import family_package_pgt, family_package_source
 from backend.app.services import family_package_tracks, family_package_validation
 from backend.app.services import metadata_service, qc_threshold_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_package_common import FamilyPackageBundle, ManifestDataset, PackageManifest, ParsedPed
-from backend.app.services.family_package_datasets import DatasetImportJob
+from backend.app.services.family_package_dataset_job import DatasetImportJob
 from backend.app.services.family_package_manifest import (
     _manifest_added_ped_rows,
     _manifest_derived_statuses,
@@ -58,6 +71,7 @@ from backend.app.services.family_package_qc import (
     parse_sample_value_csv,
 )
 from backend.app.services.qc_threshold_service import evaluate_sequencing_qc
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 
 FAMILY = "PGT01"
@@ -1373,11 +1387,11 @@ async def test_qc_import_records_each_samples_qc_and_the_familys_kinship(
     async def record_family(_session: Any, *, family_uuid: str, pipeline_qc: dict[str, Any]) -> None:
         family_qc.append(pipeline_qc)
 
-    monkeypatch.setattr(family_package_datasets, "_record_sample_qc_metadata", record_sample)
-    monkeypatch.setattr(family_package_datasets, "_record_family_pipeline_qc", record_family)
+    monkeypatch.setattr(family_package_datasets_qc, "_record_sample_qc_metadata", record_sample)
+    monkeypatch.setattr(family_package_datasets_qc, "_record_family_pipeline_qc", record_family)
     root = _write_copgtm_package(tmp_path / FAMILY)
 
-    result = await family_package_datasets._import_qc_dataset(_job(root, "qc"))
+    result = await family_package_datasets_qc._import_qc_dataset(_job(root, "qc"))
 
     assert result.status == "imported"
     assert set(recorded) == set(SAMPLES)
@@ -1424,14 +1438,14 @@ async def test_an_embryo_only_in_the_family_tables_gets_a_verdict_on_its_pgt_met
     async def record_family(_session: Any, *, family_uuid: str, pipeline_qc: dict[str, Any]) -> None:
         return None
 
-    monkeypatch.setattr(family_package_datasets, "_record_sample_qc_metadata", record_sample)
-    monkeypatch.setattr(family_package_datasets, "_record_family_pipeline_qc", record_family)
+    monkeypatch.setattr(family_package_datasets_qc, "_record_sample_qc_metadata", record_sample)
+    monkeypatch.setattr(family_package_datasets_qc, "_record_family_pipeline_qc", record_family)
     root = _write_copgtm_package(tmp_path / FAMILY)
     for per_sample in ("mean/EMB1_coverage.csv", "ngsbits/EMB1.tsv", "qualimap/EMB1/genome_results.txt"):
         (root / per_sample).unlink()
     (root / "qualimap/EMB1/qualimapReport.html").unlink()
 
-    result = await family_package_datasets._import_qc_dataset(_job(root, "qc"))
+    result = await family_package_datasets_qc._import_qc_dataset(_job(root, "qc"))
 
     assert result.status == "imported"
     assert recorded["EMB1"] == {
@@ -1793,14 +1807,14 @@ async def test_the_apcad_dataset_checks_every_segregation_table_before_it_replac
     async def no_tracks(*_args: Any, **_kwargs: Any) -> int:
         return 0
 
-    monkeypatch.setattr(family_package_datasets, "_import_apcad_track_file", fake_track_file)
-    monkeypatch.setattr(family_package_datasets, "_import_segregation_table", fake_segregation)
-    monkeypatch.setattr(family_package_datasets, "_interval_track_count", no_tracks)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "_import_apcad_track_file", fake_track_file)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "_import_segregation_table", fake_segregation)
+    monkeypatch.setattr(family_package_dataset_job, "_interval_track_count", no_tracks)
     root = _write_copgtm_package(tmp_path / FAMILY)
     _write(root / "apcad/EMB1_APCAD_parental_data.csv", _apcad_table("EMB1"))
     _write(root / "apcad/EMB1_APCAD_segregation_data.csv", _segregation_table("EMB1"))
 
-    result = await family_package_datasets._import_apcad_dataset(_job(root, "apcad"))
+    result = await family_package_datasets_pgt_nipt._import_apcad_dataset(_job(root, "apcad"))
 
     assert calls == [
         ("apcad", "EMB1_APCAD_parental_data.csv", True),
@@ -1941,11 +1955,11 @@ async def test_the_apcad_import_reads_each_embryos_trio_vcf_and_reports_progress
     async def progress(summary: FamilyImportDatasetSummary) -> None:
         reports.append(summary)
 
-    monkeypatch.setattr(family_package_datasets, "_import_apcad_track_file", fake_track_file)
-    monkeypatch.setattr(family_package_datasets, "_interval_track_count", no_tracks)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "_import_apcad_track_file", fake_track_file)
+    monkeypatch.setattr(family_package_dataset_job, "_interval_track_count", no_tracks)
     root = _write_copgtm_package(tmp_path / FAMILY)
 
-    result = await family_package_datasets._import_apcad_dataset(_job(root, "apcad", progress=progress))
+    result = await family_package_datasets_pgt_nipt._import_apcad_dataset(_job(root, "apcad", progress=progress))
 
     assert result.status == "imported"
     # Every embryo's file is checked before any embryo's track is cleared.
@@ -2140,11 +2154,11 @@ async def test_the_mito_import_reads_each_members_rows_of_the_table_as_its_chrm_
     async def record_mtdna(_session: Any, **_kwargs: Any) -> None:
         return None
 
-    monkeypatch.setattr(family_package_datasets, "known_vcf_sample_ids", known)
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", upload)
-    monkeypatch.setattr(family_package_datasets, "_record_mtdna_sample_metadata", record_mtdna)
+    patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", upload)
+    monkeypatch.setattr(family_package_datasets_mito, "_record_mtdna_sample_metadata", record_mtdna)
 
-    summary = await family_package_datasets._import_mito_dataset(job)
+    summary = await family_package_datasets_mito._import_mito_dataset(job)
 
     assert summary.status == "imported"
     assert [(item["sample_column"], item["aliases"], item["format"], item["scope"]) for item in uploads] == [
@@ -2167,10 +2181,10 @@ async def test_the_pipelines_haplotype_origin_is_recorded_on_the_family(
     async def record(_session: Any, *, family_uuid: str, haplotype_origin: dict[str, Any]) -> None:
         recorded.append(haplotype_origin)
 
-    monkeypatch.setattr(family_package_datasets, "_record_family_haplotype_origin", record)
+    monkeypatch.setattr(family_package_datasets_small_variants, "_record_family_haplotype_origin", record)
     root = _write_copgtm_package(tmp_path / FAMILY)
 
-    origin = await family_package_datasets._record_pipeline_haplotype_origin(_job(root, "haplotypes"))
+    origin = await family_package_datasets_small_variants._record_pipeline_haplotype_origin(_job(root, "haplotypes"))
 
     assert origin == {
         "parent": MOTHER,
@@ -2205,6 +2219,6 @@ async def test_a_qc_dataset_without_files_records_nothing(tmp_path: Path) -> Non
         sample_contexts={},
     )
 
-    result = await family_package_datasets._import_qc_dataset(job)
+    result = await family_package_datasets_qc._import_qc_dataset(job)
 
     assert result.status == "registered"

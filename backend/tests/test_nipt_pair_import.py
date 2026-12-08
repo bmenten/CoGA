@@ -21,7 +21,11 @@ from fastapi import UploadFile
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import clinvar_concordance, family_package_datasets, variant_upload_service
+from backend.app.services import (
+    clinvar_concordance,
+    family_package_dataset_job,
+    variant_upload_service,
+)
 from backend.app.services.clickhouse_variant_records import SmallVariantCall
 from backend.app.services.clickhouse_variant_rows import _small_variant_entry_rows
 from backend.app.services.clickhouse_variant_storage import SMALL_VARIANT_ENTRY_COLUMNS
@@ -33,7 +37,7 @@ from backend.app.services.family_package_common import (
     ParsedPed,
     PedMember,
 )
-from backend.app.services.family_package_datasets import DatasetImportJob
+from backend.app.services.family_package_dataset_job import DatasetImportJob
 from backend.app.services.family_package_manifest import _normalize_manifest_samples
 from backend.app.services.family_package_nipt import (
     _NIPT_VCF_GLOBS,
@@ -48,6 +52,7 @@ from backend.app.services.family_package_nipt import (
     scan_vcf_positions,
 )
 from backend.app.services.vcf_call_metrics import record_filter_values, single_sample_call_metrics
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 
 # --------------------------------------------------------------------------- #
@@ -520,7 +525,7 @@ async def test_the_importer_loads_the_plasma_first_and_filters_the_paternal_file
     async def no_count(*_args, **_kwargs):
         raise AssertionError("an overwrite import does not count the callset first")
 
-    monkeypatch.setattr(family_package_datasets, "count_family_small_variants", no_count)
+    patch_dataset_modules(monkeypatch, "count_family_small_variants", no_count)
 
     async def no_clinvar_release(_session: Any, _assembly: str) -> list[Any]:
         return []
@@ -534,7 +539,7 @@ async def test_the_importer_loads_the_plasma_first_and_filters_the_paternal_file
         family_context=_context(),
         sample_contexts=_sample_contexts(),
     )
-    summary = await family_package_datasets.DATASET_IMPORTERS["snv"](job)
+    summary = await family_package_dataset_job.DATASET_IMPORTERS["snv"](job)
 
     assert summary.status == "imported"
     assert list(summary.summary) == ["CFDNA1", "FATHER1"]
@@ -581,7 +586,7 @@ async def test_the_importer_reports_the_bytes_of_both_files_read(
         sample_contexts=_sample_contexts(),
         progress=progress,
     )
-    summary = await family_package_datasets.DATASET_IMPORTERS["snv"](job)
+    summary = await family_package_dataset_job.DATASET_IMPORTERS["snv"](job)
 
     plasma = (tmp_path / "CFDNA1.mutect2.vcf.gz").stat().st_size
     father = (tmp_path / "FATHER1.mutect2.vcf.gz").stat().st_size

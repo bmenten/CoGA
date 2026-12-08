@@ -34,13 +34,13 @@ import pytest
 from fastapi import HTTPException, UploadFile
 
 from backend.app.core import clickhouse as clickhouse_core
-from backend.app.services import (
-    bed_service,
-    family_package_datasets,
-    variant_upload_service,
-)
+from backend.app.services import bed_service, family_package_dataset_job, variant_upload_service
 from backend.app.services import family_package_common
-from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext, family_sample_contexts
+from backend.app.services.family_metadata_context import (
+    FamilyMetadataContext,
+    SampleMetadataContext,
+    family_sample_contexts,
+)
 from backend.app.services.family_package_common import (
     APCAD_PCF_SOURCE,
     CNV_SOURCE,
@@ -318,7 +318,7 @@ def _job(
     dataset: ManifestDataset,
     *,
     conflict_mode: str,
-) -> family_package_datasets.DatasetImportJob:
+) -> family_package_dataset_job.DatasetImportJob:
     return dataset_job(_Session(stores), root, FAMILY, dataset_type, dataset, conflict_mode=conflict_mode)
 
 

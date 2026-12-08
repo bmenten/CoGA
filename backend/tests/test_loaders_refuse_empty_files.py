@@ -59,7 +59,7 @@ from backend.app.core import clickhouse as clickhouse_core
 from backend.app.routers import repeat_expansions as trgt_router
 from backend.app.services import (
     annotation_manifest_service,
-    family_package_datasets,
+    family_package_dataset_job,
     family_package_registration as registration,
     per_sample_small_variants,
 )
@@ -80,6 +80,7 @@ from backend.app.services.nipt import MONOGENIC_NIPT_ANALYSIS_TYPE
 from backend.app.services.nipt_target_coverage import TARGET_COVERAGE_SOURCE, TARGET_COVERAGE_TRACK_TYPE
 from backend.tests._bgzf import bgzip, bgzip_cut_after
 from backend.tests._package_dataset_fakes import (
+    patch_dataset_modules,
     SAMPLES,
     dataset_job,
     family_context,
@@ -297,7 +298,7 @@ def _job(
     dataset: ManifestDataset,
     *,
     conflict_mode: str = "overwrite",
-) -> family_package_datasets.DatasetImportJob:
+) -> family_package_dataset_job.DatasetImportJob:
     return dataset_job(_Session(stores), root, FAMILY, dataset_type, dataset, conflict_mode=conflict_mode)
 
 
@@ -641,7 +642,7 @@ def cnv_stores(stores: _Stores, monkeypatch: pytest.MonkeyPatch) -> _Stores:
         "_update_sv_file_metadata",
         "_record_sample_signal_tracks",
     ):
-        monkeypatch.setattr(family_package_datasets, name, nothing)
+        patch_dataset_modules(monkeypatch, name, nothing)
     return stores
 
 
@@ -841,9 +842,9 @@ async def test_a_needlr_file_without_a_record_fails_the_dataset_before_the_calls
     async def replace(*args: Any, **kwargs: Any) -> None:
         replaced.append(args[3])
 
-    monkeypatch.setattr(family_package_datasets, "lock_family_variant_writes", nothing)
-    monkeypatch.setattr(family_package_datasets, "replace_family_structural_variants", replace)
-    monkeypatch.setattr(family_package_datasets, "_update_sv_file_metadata", nothing)
+    patch_dataset_modules(monkeypatch, "lock_family_variant_writes", nothing)
+    patch_dataset_modules(monkeypatch, "replace_family_structural_variants", replace)
+    patch_dataset_modules(monkeypatch, "_update_sv_file_metadata", nothing)
     record = "1\t1000\tsv1\tN\t<DEL>\t60\tPASS\tSVTYPE=DEL;END=2000;SVLEN=-1000;Query_ID=S1_sv_phased;Genotype=0/1\n"
     dataset = ManifestDataset(
         per_sample={
@@ -976,9 +977,9 @@ async def test_a_chrm_sv_file_without_its_header_fails_the_mito_dataset_before_a
     async def known(*_args: Any, **_kwargs: Any) -> set[str]:
         return set(SAMPLES)
 
-    monkeypatch.setattr(family_package_datasets, "known_vcf_sample_ids", known)
+    patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
     for name in ("upload_family_small_variant_file", "lock_family_variant_writes", "rewrite_family_structural_variants"):
-        monkeypatch.setattr(family_package_datasets, name, must_not_write)
+        patch_dataset_modules(monkeypatch, name, must_not_write)
     chrm = "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n"
     dataset = ManifestDataset(
         per_sample={
@@ -1136,7 +1137,7 @@ async def test_a_later_samples_pcf_table_without_a_segment_fails_the_dataset_bef
 
 def _mito_job_writing_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sv_content: str | bytes
-) -> tuple[family_package_datasets.DatasetImportJob, list[str]]:
+) -> tuple[family_package_dataset_job.DatasetImportJob, list[str]]:
     """A mito job for S1, its chrM VCF with a record and its chrM SV VCF ``sv_content``,
     whose every write fails the test; and the list of writes."""
     writes: list[str] = []
@@ -1148,9 +1149,9 @@ def _mito_job_writing_nothing(
     async def known(*_args: Any, **_kwargs: Any) -> set[str]:
         return set(SAMPLES)
 
-    monkeypatch.setattr(family_package_datasets, "known_vcf_sample_ids", known)
+    patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
     for name in ("upload_family_small_variant_file", "lock_family_variant_writes", "rewrite_family_structural_variants"):
-        monkeypatch.setattr(family_package_datasets, name, must_not_write)
+        patch_dataset_modules(monkeypatch, name, must_not_write)
     chrm = "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n"
     dataset = ManifestDataset(
         per_sample={
@@ -1202,7 +1203,7 @@ async def test_a_nipt_fathers_snv_file_without_a_record_fails_the_dataset_before
         writes.append("write")
         raise AssertionError("nothing may be written for a refused NIPT dataset")
 
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", must_not_write)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", must_not_write)
     dataset = ManifestDataset(
         per_sample={
             "S1": {"vcf": _file(tmp_path, "S1.vcf", _SNV_HEADER.format(sample="S1") + "chr1\t100\t.\tA\tG\t30\tPASS\t.\tGT\t0/1\n")},
@@ -1624,7 +1625,7 @@ async def test_a_needlr_file_whose_calls_state_no_extent_says_why_it_holds_none(
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None
 
-    monkeypatch.setattr(family_package_datasets, "lock_family_variant_writes", nothing)
+    patch_dataset_modules(monkeypatch, "lock_family_variant_writes", nothing)
     record = "1\t1000\tsv1\tN\t<DEL>\t60\tPASS\tSVTYPE=DEL;Query_ID=S1_sv_phased;Genotype=0/1\n"
     dataset = ManifestDataset(per_sample={"S1": {"vcf": _file(tmp_path, "sv/S1.needlr.vcf", _NEEDLR_HEADER + record)}})
 
@@ -1853,7 +1854,7 @@ async def test_a_nipt_fathers_snv_file_cut_where_a_bgzf_block_ends_fails_the_dat
         writes.append("write")
         raise AssertionError("nothing may be written for a refused NIPT dataset")
 
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", must_not_write)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", must_not_write)
     records = "".join(f"chr1\t{100 + index * 10}\t.\tA\tG\t30\tPASS\t.\tGT\t0/1\n" for index in range(3_000))
     father = (_SNV_HEADER.format(sample="S2") + records).encode()
     dataset = ManifestDataset(

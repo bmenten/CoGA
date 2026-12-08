@@ -93,7 +93,7 @@ SOURCE_KINDS = ("small_variants", "structural_variants", "tracks", "repeats", "p
 SOURCES_KEY = "sources"
 
 # The sources each dataset of a package writes, per kind; the ``snv`` dataset's small-variant
-# callset is read from the package (``family_package_datasets.snv_dataset_callset``).
+# callset is read from the package (``family_package_datasets_small_variants.snv_dataset_callset``).
 _DATASET_SOURCES: dict[str, dict[str, tuple[str, ...]]] = {
     "haplotypes": {"small_variants": ("glimpse2",), "tracks": ("glimpse2",)},
     "mito": {"small_variants": ("mito",), "structural_variants": ("mito_sv",)},

@@ -36,7 +36,10 @@ from backend.app.core import clickhouse as clickhouse_core
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
-    family_package_datasets,
+    family_package_dataset_job,
+    family_package_datasets_copy_number,
+    family_package_datasets_pgt_nipt,
+    family_package_datasets_small_variants,
     family_package_import as package_import,
     family_package_registration as registration,
     sv_gene_index_service,
@@ -62,6 +65,7 @@ from backend.tests._family_import_fakes import (
     two_sample_context,
 )
 from backend.tests._kept_manifest import kept_manifest
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 FAMILY = "FAM001"
 SAMPLES = ("S1", "S2")
@@ -217,10 +221,10 @@ def _job(
     root: Path,
     dataset_type: str,
     dataset: ManifestDataset,
-) -> family_package_datasets.DatasetImportJob:
+) -> family_package_dataset_job.DatasetImportJob:
     """An update of ``dataset_type``: the job the import loop hands its importer."""
     manifest = PackageManifest(family_id=FAMILY, datasets={dataset_type: dataset})
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=_Session(stores),  # type: ignore[arg-type]
         bundle=FamilyPackageBundle(
             root=root,
@@ -236,8 +240,8 @@ def _job(
     )
 
 
-async def _run(job: family_package_datasets.DatasetImportJob) -> FamilyImportDatasetSummary:
-    return await family_package_datasets.DATASET_IMPORTERS[job.summary.dataset_type](job)
+async def _run(job: family_package_dataset_job.DatasetImportJob) -> FamilyImportDatasetSummary:
+    return await family_package_dataset_job.DATASET_IMPORTERS[job.summary.dataset_type](job)
 
 
 def _coverage(root: Path, *samples: str) -> ManifestDataset:
@@ -339,7 +343,7 @@ async def test_an_update_that_skips_every_apcad_sample_ends_skipped(
     async def not_read(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         raise AssertionError("a stored APCAD track was read again")
 
-    monkeypatch.setattr(family_package_datasets, "_import_apcad_track_file", not_read)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "_import_apcad_track_file", not_read)
     for sample in SAMPLES:
         stores.track(sample, "apcad", APCAD_SOURCE, rows=6)
     dataset = ManifestDataset(per_sample={sample: {"bed": _file(tmp_path, f"apcad/{sample}.bed")} for sample in SAMPLES})
@@ -363,7 +367,7 @@ async def test_an_update_imports_an_apcad_family_vcf_whose_rows_are_gone(
         read.append(sorted(sample_contexts))
         return {sample: {"inserted": 6} for sample in sample_contexts}
 
-    monkeypatch.setattr(family_package_datasets, "_import_apcad_track_file", read_family_vcf)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "_import_apcad_track_file", read_family_vcf)
     for sample in SAMPLES:
         stores.track(sample, "apcad", APCAD_SOURCE, rows=0)  # recorded, the rows gone
     job = _job(stores, tmp_path, "apcad", ManifestDataset(family_vcf=_file(tmp_path, "apcad/family.vcf")))
@@ -383,7 +387,7 @@ async def test_an_update_reads_pcf_overlays_from_the_store(
         stores.track(sample_context.sample_id, APCAD_PCF_TRACK_TYPE, APCAD_PCF_SOURCE, rows=2)
         return {"inserted": 2}
 
-    monkeypatch.setattr(family_package_datasets, "_import_pcf_segment_file", import_segments)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "_import_pcf_segment_file", import_segments)
     stores.track("S1", APCAD_PCF_TRACK_TYPE, APCAD_PCF_SOURCE, rows=2)
     stores.track("S2", APCAD_PCF_TRACK_TYPE, APCAD_PCF_SOURCE, rows=0)  # recorded, the rows gone
     dataset = ManifestDataset(
@@ -417,7 +421,7 @@ async def test_an_update_of_wisecondorx_reads_each_track_from_the_store(
         stores.track(sample_context.sample_id, track_type, "wisecondorx", rows=4)
         return {"processed": 4, "inserted": 4, "skipped": 0}
 
-    monkeypatch.setattr(family_package_datasets, "_import_wisecondorx_track", import_track)
+    monkeypatch.setattr(family_package_datasets_copy_number, "_import_wisecondorx_track", import_track)
     stores.track("S1", "coverage", "wisecondorx", rows=9)
     stores.track("S1", "segments", "wisecondorx", rows=0)  # recorded, the rows gone
     dataset = ManifestDataset(
@@ -465,7 +469,7 @@ async def test_an_update_of_cnv_calls_leaves_out_a_sample_whose_tracks_it_skippe
         ("_update_sv_file_metadata", nothing),
         ("_record_sample_signal_tracks", nothing),
     ):
-        monkeypatch.setattr(family_package_datasets, name, fake)
+        patch_dataset_modules(monkeypatch, name, fake)
     # The calls are gone; the copy-number track is stored.
     stores.track("S1", "segments", CNV_SOURCE, rows=4)
     dataset = ManifestDataset(
@@ -508,9 +512,9 @@ def _small_variant_loader(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     async def no_origin(_job: Any) -> None:
         return None
 
-    monkeypatch.setattr(family_package_datasets, "count_family_small_variants", no_small_variants)
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", load)
-    monkeypatch.setattr(family_package_datasets, "_record_pipeline_haplotype_origin", no_origin)
+    patch_dataset_modules(monkeypatch, "count_family_small_variants", no_small_variants)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", load)
+    monkeypatch.setattr(family_package_datasets_small_variants, "_record_pipeline_haplotype_origin", no_origin)
     return loaded
 
 
@@ -591,7 +595,7 @@ async def test_a_cnv_dataset_whose_vcfs_call_no_cnv_is_imported_and_replaces_the
         ("_update_sv_file_metadata", nothing),
         ("_record_sample_signal_tracks", nothing),
     ):
-        monkeypatch.setattr(family_package_datasets, name, fake)
+        patch_dataset_modules(monkeypatch, name, fake)
     no_calls = "".join(f"{line}\n" for line in _CNV_VCF.splitlines() if line.startswith("#"))
     dataset = ManifestDataset(
         per_sample={
@@ -651,10 +655,10 @@ async def test_an_overwrite_of_a_track_clears_its_rows_no_record_names(
     async def importer(*, check_only: bool = False) -> dict[str, int]:
         return {} if check_only else {"inserted": 2}
 
-    monkeypatch.setattr(family_package_datasets, "_delete_sample_interval_source", clear)
+    patch_dataset_modules(monkeypatch, "_delete_sample_interval_source", clear)
     stores.track("S1", "segments", "wisecondorx", rows=4, recorded=False)
 
-    result = await family_package_datasets._import_interval_track_unless_present(
+    result = await family_package_dataset_job._import_interval_track_unless_present(
         _Session(stores),  # type: ignore[arg-type]
         sample_context=_samples()["S1"],
         track_type="segments",
@@ -669,7 +673,7 @@ async def test_an_overwrite_of_a_track_clears_its_rows_no_record_names(
     # Neither recorded nor stored: nothing to clear.
     cleared.clear()
     stores.rows.clear()
-    await family_package_datasets._import_interval_track_unless_present(
+    await family_package_dataset_job._import_interval_track_unless_present(
         _Session(stores),  # type: ignore[arg-type]
         sample_context=_samples()["S1"],
         track_type="segments",

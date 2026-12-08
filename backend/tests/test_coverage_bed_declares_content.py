@@ -35,7 +35,7 @@ from fastapi import HTTPException, UploadFile
 
 from backend.app.routers import bed as bed_router
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import bed_service, family_package_datasets
+from backend.app.services import bed_service, family_package_dataset_job
 from backend.app.services import family_package_registration as registration
 from backend.app.services import family_package_validation
 from backend.app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
@@ -265,9 +265,9 @@ async def test_another_track_types_record_declares_nothing(stores: _Stores, bed_
 # --- the package's coverage dataset ---------------------------------------------------------------
 
 
-def _job(stores: _Stores, root: Path, dataset: ManifestDataset) -> family_package_datasets.DatasetImportJob:
+def _job(stores: _Stores, root: Path, dataset: ManifestDataset) -> family_package_dataset_job.DatasetImportJob:
     family = _family_context()
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=_Session(stores),  # type: ignore[arg-type]
         bundle=FamilyPackageBundle(
             root=root,
@@ -302,7 +302,7 @@ async def test_a_package_coverage_bed_stores_what_its_manifest_entry_declares(
         }
     )
 
-    result = await family_package_datasets.DATASET_IMPORTERS["coverage"](_job(stores, tmp_path, dataset))
+    result = await family_package_dataset_job.DATASET_IMPORTERS["coverage"](_job(stores, tmp_path, dataset))
 
     assert result.status == "imported"
     # Each sample's result names what its BED declared, so the import's record shows it.
