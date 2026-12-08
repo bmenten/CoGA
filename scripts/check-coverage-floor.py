@@ -91,14 +91,21 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/coverage_read_depth.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_analysis_types.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_identifiers.py": 97.0,  # (100.0)
+    "backend/app/services/family_package_availability.py": 95.0,  # (98.4, measured locally)
     # (84.5 measured locally: a conventional NIPT package's ccnv entry, its checks and
     # Discover's draft)
     "backend/app/services/family_package_ccnv.py": 81.0,
+    "backend/app/services/family_package_dataset_check.py": 95.0,  # (98.3, measured locally)
+    "backend/app/services/family_package_discovery.py": 91.0,  # (94.9, measured locally)
     # (100.0 measured locally: the package fingerprint an import is queued
     # and checked with)
     "backend/app/services/family_package_fingerprint.py": 97.0,
     "backend/app/services/family_package_jobs.py": 94.0,  # (97.3, 2026-11-03; also floored combined)
+    "backend/app/services/family_package_patterns.py": 91.0,  # (94.2, measured locally)
     "backend/app/services/family_package_records.py": 97.0,  # (100.0, measured locally)
+    "backend/app/services/family_package_track_checks.py": 94.0,  # (97.7, measured locally)
+    "backend/app/services/family_package_validation.py": 92.0,  # (95.1, measured locally)
+    "backend/app/services/family_package_variant_checks.py": 95.0,  # (98.7, measured locally)
     # (100.0 measured locally: a family's variants following it between projects)
     "backend/app/services/family_project_variants.py": 97.0,
     "backend/app/services/family_structure_audit.py": 95.0,  # (98.6, 2026-11-03)
