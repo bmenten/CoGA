@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import itertools
 import logging
 import random
 import types
@@ -15,10 +16,25 @@ from backend.app.services import sample_integrity_service
 from backend.app.services.nipt_analysis import PaternalTransmissionEvidence
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.report_signout_service import _canonical_sample_qc
+from backend.app.services.signout_scope import SignoutScope
 from backend.tests._signed_record_fixture import json_of
 from backend.tests._event_loop_probe import LoopProbe, longest_stall
 
 SAMPLES = ["FATHER", "MOTHER", "CHILD"]
+
+
+@pytest.fixture(autouse=True)
+def _nothing_kept(monkeypatch):
+    """Each QC computed from its own reads: the data version reads as while a write runs (a
+    value no other read gives), so no report is kept between them
+    (``test_sample_integrity_kept_report.py`` tests the keeping)."""
+    counter = itertools.count()
+
+    async def _moving_version(assembly_name, family_uuid):
+        return f"moving-{next(counter)}"
+
+    monkeypatch.setattr(sample_integrity_service, "get_family_small_variant_data_version", _moving_version)
+    sample_integrity_service._KEPT_REPORTS.clear()
 
 
 def _context() -> FamilyMetadataContext:
@@ -234,7 +250,12 @@ def test_a_sign_out_of_one_analysis_runs_its_qc_on_its_own_callset(monkeypatch) 
             family_id="FAM1",
             user=None,
             analysis="short_read_wgs",
-            genotype_source_held=lambda source: source == "gatk",
+            signout_scope=SignoutScope(
+                analysis="short_read_wgs",
+                own={"small_variants": frozenset({"gatk"})},
+                others={"small_variants": frozenset({"clair3"})},
+                held=frozenset({"long_read_wgs", "short_read_wgs"}),
+            ),
         )
     )
     assert report.genotype_source == "gatk" and set(read) == {"gatk"}

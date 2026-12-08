@@ -118,7 +118,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
         return _context()
 
     async def _qc(
-        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
     ):
         return SampleIntegrityReport(overall_status="pass")

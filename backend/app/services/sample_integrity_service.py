@@ -13,11 +13,14 @@ sequencing QC. The QC maths is in the pure ``sample_integrity_qc`` module.
 from __future__ import annotations
 
 import asyncio
+import copy
 import functools
 import logging
 import math
 import re
-from collections.abc import Callable, Iterable, Sequence
+import secrets
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,17 +31,20 @@ from .clickhouse_family_variants import (
     fetch_family_variant_sources,
     fetch_genotype_site_sample,
 )
+from .clickhouse_variant_storage import get_family_small_variant_data_version
 from .data_scope import normalize_chromosome
 from .family_analysis_types import analysis_type_of, family_analyses
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .genotypes import NO_CALL, classify_genotype
 from .haplotype_lineage_service import build_pedigree
+from .kept_computations import KeptComputations
 from .metadata_service import get_family_record
 from .access_control import CurrentUser
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, is_maternal_plasma, nipt_analysis_in_scope, resolve_nipt_trio
 from .pgt_embryo_calls import normalize_sex
 from .family_package_records import UNSPECIFIED_ANALYSIS
 from .same_individual import persons, same_individual_pairs
+from .signout_scope import WHOLE_FAMILY, SignoutScope
 from .small_variant_callsets import callset_preference
 from .sample_integrity_qc import (
     FetalSexCheck,
@@ -46,6 +52,7 @@ from .sample_integrity_qc import (
     NiptCategoryQc,
     PaternityCheck,
     PedigreeSpec,
+    QcProfile,
     ReadSexCall,
     SampleIntegrityReport,
     SexCheck,
@@ -304,65 +311,71 @@ def _read_sex_calls(context: FamilyMetadataContext, analyses: Sequence[str]) -> 
     return calls
 
 
+async def _held_sources(context: FamilyMetadataContext, signout_scope: SignoutScope) -> list[str]:
+    """The family's callsets the QC may read genotypes from: those of the analysis signed out."""
+    return [
+        source
+        for source in await fetch_family_variant_sources(context)
+        if signout_scope.holds("small_variants", [source])
+    ]
+
+
 async def _nipt_parent_sex_checks(
-    context: FamilyMetadataContext,
-    *,
-    parents: list[str],
-    notes: list[str],
-    genotype_source_held: Callable[[str], bool] | None = None,
+    context: FamilyMetadataContext, parents: Sequence[str], signout_scope: SignoutScope
 ) -> list[SexCheck]:
     """Sex the NIPT parents from X-SNV zygosity (father hemizygous → male; the
     cfDNA maternal-plasma sample is ~all maternal so reads female-het).
 
     Without an assembly or a genotype callset there is nothing to read, and no check: the
-    cfDNA checks lack data then too, and gate sign-out themselves. When the genotypes
-    cannot be read, the error is logged by its kind, each parent's sex reads
-    "indeterminate", as for a parent without chrX calls, and ``notes`` is given the fixed
-    note. No relatedness check anchors a NIPT parent, so the sign-out gate asks for a
-    reason (report_signout_service._unverifiable_swap_checks).
-    """
-    present = [p for p in parents if p and p in context.sample_name_to_uuid]
-    if not present or not context.assembly_name:
+    cfDNA checks lack data then too, and gate sign-out themselves. A read that fails raises
+    (``_unread_parent_sex_checks`` says what the report holds then)."""
+    if not parents or not context.assembly_name:
         return []
-    recorded = {
-        str(row["sample_id"]): str(row.get("sex") or "")
-        for row in context.sample_rows
-        if row.get("sample_id")
-    }
-    try:
-        available = await fetch_family_variant_sources(context)
-        if genotype_source_held is not None:
-            available = [source for source in available if genotype_source_held(source)]
-        source = await _choose_covering_source(context, available, present)
-        if not source:
-            return []
-        x_genotypes = await _load_genotype_sample(context, "chrX", QC_X_SITES, present, source)
-    except Exception as exc:  # noqa: BLE001 — degrade to a warning, never 500 the page
-        # Named, not quoted: a failed query's text holds its parameters. The note and the
-        # checks are frozen into the signed report, so they are fixed sentences.
-        logger.warning(
-            "NIPT parents' sex could not be checked for family %s: %s",
-            context.family_uuid,
-            describe_error(exc),
-        )
-        notes.append("The NIPT parents' sex could not be checked.")
-        return [
-            SexCheck(
-                sample_id=pid,
-                recorded_sex=normalize_sex(recorded.get(pid)),
-                inferred_sex="indeterminate",
-                x_het_rate=None,
-                x_sites=0,
-                status="skip",
-                # One clause, so the gate can name the sample before it without a second
-                # colon.
-                message="The genotypes could not be loaded, so the sex could not be checked.",
-            )
-            for pid in present
-        ]
+    source = await _choose_covering_source(context, await _held_sources(context, signout_scope), list(parents))
+    if not source:
+        return []
+    x_genotypes = await _load_genotype_sample(context, "chrX", QC_X_SITES, list(parents), source)
+    recorded = _recorded_sex(context)
+    return [_evaluate_sex(pid, normalize_sex(recorded.get(pid)), x_genotypes.get(pid)) for pid in parents]
+
+
+def _unread_parent_sex_checks(context: FamilyMetadataContext, parents: Sequence[str]) -> list[SexCheck]:
+    """The NIPT parents' sex checks when their genotypes could not be read: each parent's sex
+    reads "indeterminate", as for a parent without chrX calls. No relatedness check anchors a
+    NIPT parent, so the sign-out gate asks for a reason
+    (report_signout_service._unverifiable_swap_checks)."""
+    recorded = _recorded_sex(context)
     return [
-        _evaluate_sex(pid, normalize_sex(recorded.get(pid)), x_genotypes.get(pid)) for pid in present
+        SexCheck(
+            sample_id=pid,
+            recorded_sex=normalize_sex(recorded.get(pid)),
+            inferred_sex="indeterminate",
+            x_het_rate=None,
+            x_sites=0,
+            status="skip",
+            # One clause, so the gate can name the sample before it without a second
+            # colon.
+            message="The genotypes could not be loaded, so the sex could not be checked.",
+        )
+        for pid in parents
     ]
+
+
+def _recorded_sex(context: FamilyMetadataContext) -> dict[str, str]:
+    return {str(row["sample_id"]): str(row.get("sex") or "") for row in context.sample_rows if row.get("sample_id")}
+
+
+@dataclass(frozen=True, slots=True)
+class _NiptChecks:
+    """The NIPT cfDNA checks of one pregnancy's monogenic NIPT, read from its analysis (which
+    ``nipt_service`` keeps on its own), and the parents whose sex their X genotypes tell; or the
+    note that the analysis could not run."""
+
+    paternity: PaternityCheck | None = None
+    fetal_sex: FetalSexCheck | None = None
+    category_qc: NiptCategoryQc | None = None
+    parents: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
 
 async def _nipt_checks(
@@ -373,18 +386,15 @@ async def _nipt_checks(
     user: CurrentUser,
     project_id: str | None,
     context: FamilyMetadataContext,
-    notes: list[str],
     nipt_analysis: str | None,
     shared_nipt: SharedNiptAnalysis | None = None,
-    genotype_source_held: Callable[[str], bool] | None = None,
-) -> tuple[PaternityCheck | None, FetalSexCheck | None, NiptCategoryQc | None, list[SexCheck]]:
+) -> _NiptChecks:
     """NIPT cfDNA integrity of the monogenic NIPT ``nipt_analysis`` (one pregnancy's, by its
-    key): paternity (cat 7/8), fetal sex (paternal X), category distribution QC, and germline
-    parent sex (X zygosity). ``notes`` is given the note of a parent sex check that could not
-    run."""
+    key): paternity (cat 7/8), fetal sex (paternal X) and category distribution QC; its father
+    and its cfDNA sample are the parents sexed from X zygosity."""
     trio = resolve_nipt_trio(family, nipt_analysis)
     if trio is None:
-        return None, None, None, []
+        return _NiptChecks()
     # Imported lazily: nipt_service pulls in the heavy analysis stack.
     from .nipt_service import run_family_nipt_analysis
 
@@ -399,111 +409,134 @@ async def _nipt_checks(
     # Only sites with a confident father call, where the mother does not carry the
     # allele and a transmitted allele could not have been missed, count.
     evidence = result.paternal_transmission
-    paternity = evaluate_paternity(
-        trio.father_sample_id,
-        hom_alt_transmitted=evidence.hom_alt_transmitted,
-        hom_alt_not_transmitted=evidence.hom_alt_not_transmitted,
-        het_transmitted=evidence.het_transmitted,
-        het_not_transmitted=evidence.het_not_transmitted,
-        without_plasma_depth=evidence.without_plasma_depth,
-    )
     fs = result.fetal_sex
-    fetal_sex = evaluate_fetal_sex(
-        fs.inferred, fs.x_transmitted, fs.x_not_transmitted, fs.informative_sites
-    )
-    category_qc = evaluate_nipt_category_qc(result.category_counts)
     # The cfDNA sample is the maternal-plasma (mostly maternal) — sex it as the
     # mother; there is no separate maternal germline sample in the NIPT model.
-    parent_sex = await _nipt_parent_sex_checks(
-        context,
-        parents=[trio.father_sample_id, trio.cfdna_sample_id],
-        notes=notes,
-        genotype_source_held=genotype_source_held,
+    parents = [trio.father_sample_id, trio.cfdna_sample_id]
+    return _NiptChecks(
+        paternity=evaluate_paternity(
+            trio.father_sample_id,
+            hom_alt_transmitted=evidence.hom_alt_transmitted,
+            hom_alt_not_transmitted=evidence.hom_alt_not_transmitted,
+            het_transmitted=evidence.het_transmitted,
+            het_not_transmitted=evidence.het_not_transmitted,
+            without_plasma_depth=evidence.without_plasma_depth,
+        ),
+        fetal_sex=evaluate_fetal_sex(fs.inferred, fs.x_transmitted, fs.x_not_transmitted, fs.informative_sites),
+        category_qc=evaluate_nipt_category_qc(result.category_counts),
+        parents=tuple(p for p in parents if p and p in context.sample_name_to_uuid),
     )
-    return paternity, fetal_sex, category_qc, parent_sex
 
 
-async def get_family_sample_integrity_qc(
-    session: AsyncSession,
-    *,
-    family_id: str,
-    user: CurrentUser,
-    project_id: str | None = None,
-    shared_nipt: SharedNiptAnalysis | None = None,
-    genotype_source_held: Callable[[str], bool] | None = None,
-    analysis: str | None = None,
-) -> SampleIntegrityReport:
-    """The family's sample-integrity QC. A monogenic NIPT family's NIPT checks read
-    ``shared_nipt``'s analysis when given one: a sign-out's, which its record's NIPT section
-    reads too.
+@dataclass(frozen=True, slots=True)
+class _QcPlan:
+    """What the QC checks, read from the family's context and the analyses it is run for alone:
+    the pedigree, the members checked and the application's profile."""
 
-    The QC of one of the family's analyses (``analysis``, its key: a sign-out of it, or the page
-    of one pregnancy) is that analysis's: its application is read from the analysis alone, the
-    genotypes from a callset of its own (``genotype_source_held``, ``signout_scope``), and its
-    members are checked: a member only another analysis's package lists is not
-    (``AnalysisScope.left_out_members``: another pregnancy's plasma and fetus). The NIPT checks
-    are those of one pregnancy's monogenic NIPT: ``analysis``, or the family's only one
-    (``nipt.nipt_analysis_in_scope``); a family that holds one per pregnancy of several is
-    checked one pregnancy at a time (``AnalysisNotNamed`` without one)."""
-    context = await build_family_metadata_context(
-        session, family_identifier=family_id, user=user, project_id=project_id, analysis=analysis
-    )
-    family = await get_family_record(session, family_id, user)
-    metadata = family.metadata
-    # The analyses the QC is run for, by key: the one named, else the family's.
-    analyses = sorted(family_analyses(metadata)) if analysis is None else [analysis]
-    types = {analysis_type_of(key) for key in analyses}
-    qc_analyses = sex_call_analyses(analyses)
+    spec: PedigreeSpec
+    samples: list[str]
+    profile: QcProfile
 
+
+def _qc_plan(context: FamilyMetadataContext, analyses: Sequence[str]) -> _QcPlan:
     spec = _build_pedigree_spec(context)
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
     samples = sorted(name for name in context.sample_name_to_uuid if name not in context.scope.left_out_members)
-
     application = resolve_application(
-        analysis_types=types,
+        analysis_types={analysis_type_of(key) for key in analyses},
         roles=pedigree.roles,
         parents_of=pedigree.parents_of,
         person_count=len(persons(samples, spec.same_individual)),
     )
-    profile = profile_for(application)
+    return _QcPlan(spec=spec, samples=samples, profile=profile_for(application))
+
+
+# How many families' reports a worker process keeps (``kept_computations``): one holds a check
+# per sample and per pair of samples, a few kilobytes.
+MAX_KEPT_REPORTS = 64
+
+
+@dataclass(frozen=True, slots=True)
+class _ReportKey:
+    """Whose report: the family's, on one assembly, in the projects it is read in, of one
+    analysis (None: the whole family)."""
+
+    family_uuid: str
+    assembly_name: str | None
+    project_ids: tuple[str, ...]
+    analysis: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _ReportInputs:
+    """Everything a report is computed from besides the family's genotypes, compared whole: the
+    data version of its small variants (``get_family_small_variant_data_version``, which every
+    write of them moves; None without an assembly, when nothing is read), the family's metadata
+    context (its members as the pedigree holds them, with their recorded sex, roles, maternal-
+    plasma marks and the ngs-bits sex their sequencing QC stored; its relationships and
+    same-individual links; the analysis scope, which names the members and callsets read; the
+    projects and assembly read), the analyses the QC is run for, the sign-out's scope (the
+    callsets the genotypes may be read from) and the NIPT checks. The site counts and the checks'
+    cut-offs are constants of this module and of ``sample_integrity_qc``."""
+
+    data_version: str | None
+    context: FamilyMetadataContext
+    analyses: tuple[str, ...]
+    signout_scope: SignoutScope
+    nipt: _NiptChecks
+
+
+class _ReadFailed(Exception):
+    """A report one of whose genotype reads failed: answered, as computed, and never kept."""
+
+    def __init__(self, report: SampleIntegrityReport) -> None:
+        super().__init__("A genotype read of the sample-integrity QC failed.")
+        self.report = report
+
+
+# The reports this worker process keeps.
+_KEPT_REPORTS: KeptComputations[_ReportKey, _ReportInputs, SampleIntegrityReport] = KeptComputations(
+    MAX_KEPT_REPORTS
+)
+
+
+async def _data_version(context: FamilyMetadataContext) -> str | None:
+    """The data version of the family's small variants; None without an assembly. A read that
+    fails gives a value no other read gives, as one while a write runs does, so no report
+    computed meanwhile is kept: its genotype reads fail with it, and say so in the report."""
+    if not context.assembly_name:
+        return None
+    try:
+        return await get_family_small_variant_data_version(context.assembly_name, context.family_uuid)
+    except Exception as exc:  # noqa: BLE001 — degrade to a warning, never 500 the page
+        logger.warning(
+            "The data version could not be read for family %s: %s", context.family_uuid, describe_error(exc)
+        )
+        return f"unread:{secrets.token_hex(8)}"
+
+
+async def _computed_report(inputs: _ReportInputs) -> SampleIntegrityReport:
+    """The report computed from ``inputs`` and the genotypes it reads; ``_ReadFailed`` with the
+    report when a read failed, which then holds the fixed note that says so."""
+    context = inputs.context
+    plan = _qc_plan(context, inputs.analyses)
+    spec, samples, profile = plan.spec, plan.samples, plan.profile
 
     # The notes are frozen into the signed report snapshot with the rest of the report. A
     # check that could not run says so in a fixed sentence, never with the error's text: a
     # failed query's text quotes its SQL and parameters. The warning logged beside it names
     # the error.
-    service_notes: list[str] = []
-    paternity_check: PaternityCheck | None = None
-    fetal_sex_check: FetalSexCheck | None = None
-    category_qc_check: NiptCategoryQc | None = None
-    nipt_parent_sex_checks: list[SexCheck] = []
-    if profile.run_paternity:
-        # The pregnancy whose monogenic NIPT is checked: named, or the family's only one.
-        nipt_analysis = nipt_analysis_in_scope(metadata, MONOGENIC_NIPT_ANALYSIS_TYPE, analysis)
-        try:
-            # In a savepoint: the NIPT analysis reads the family and the assay's artifact list
-            # from Postgres, and a database error there aborts the transaction, which a
-            # sign-out reads on in. Rolled back to the savepoint, it reads like the step's
-            # other failures (the note below) and the sign-out goes on.
-            async with session.begin_nested():
-                nipt_checks = await _nipt_checks(
-                    session,
-                    family=family,
-                    family_id=family_id,
-                    user=user,
-                    project_id=project_id,
-                    context=context,
-                    notes=service_notes,
-                    nipt_analysis=nipt_analysis,
-                    shared_nipt=shared_nipt,
-                    genotype_source_held=genotype_source_held,
-                )
-            paternity_check, fetal_sex_check, category_qc_check, nipt_parent_sex_checks = nipt_checks
-        except Exception as exc:  # noqa: BLE001 — degrade to a warning, never 500 the page
-            # Named, not quoted: a failed query's text holds its parameters.
-            logger.warning(
-                "NIPT cfDNA QC could not run for family %s: %s", context.family_uuid, describe_error(exc)
-            )
-            service_notes.append("NIPT cfDNA analysis could not run.")
+    notes = list(inputs.nipt.notes)
+    read_failed = False
+    try:
+        parent_sex_checks = await _nipt_parent_sex_checks(context, inputs.nipt.parents, inputs.signout_scope)
+    except Exception as exc:  # noqa: BLE001 — degrade to a warning, never 500 the page
+        logger.warning(
+            "NIPT parents' sex could not be checked for family %s: %s", context.family_uuid, describe_error(exc)
+        )
+        notes.append("The NIPT parents' sex could not be checked.")
+        parent_sex_checks = _unread_parent_sex_checks(context, inputs.nipt.parents)
+        read_failed = True
 
     autosomal: dict[str, list[Genotype | None]] = {sample: [] for sample in samples}
     x_genotypes: dict[str, list[Genotype | None]] = {sample: [] for sample in samples}
@@ -514,9 +547,7 @@ async def get_family_sample_integrity_qc(
     needs_genotypes = profile.run_sex or relatedness_read
     if needs_genotypes and context.assembly_name and samples:
         try:
-            available = await fetch_family_variant_sources(context)
-            if genotype_source_held is not None:
-                available = [source for source in available if genotype_source_held(source)]
+            available = await _held_sources(context, inputs.signout_scope)
             genotype_source = await _choose_covering_source(context, available, samples)
             if genotype_source:
                 read_as_reference: dict[str, int] = {}
@@ -531,38 +562,127 @@ async def get_family_sample_integrity_qc(
                     chromosomes=autosomes,
                 )
                 if autosomes and len(autosomes) < QC_MIN_AUTOSOMES and relatedness_read:
-                    service_notes.append(_partial_genome_note(len(autosomes)))
+                    notes.append(_partial_genome_note(len(autosomes)))
                 x_genotypes = await _load_genotype_sample(
                     context, "chrX", QC_X_SITES, samples, genotype_source
                 )
                 sites = max((len(values) for values in autosomal.values()), default=0)
                 note = _per_sample_callset_note(read_as_reference, sites)
                 if note is not None and (profile.run_relatedness or identity_pairs(spec, samples)):
-                    service_notes.append(note)
+                    notes.append(note)
         except Exception as exc:  # noqa: BLE001 — degrade to a warning, never 500 the page
             logger.warning(
                 "Genotypes could not be loaded for family %s: %s", context.family_uuid, describe_error(exc)
             )
-            service_notes.append("Genotypes could not be loaded.")
+            notes.append("Genotypes could not be loaded.")
             autosomal = {sample: [] for sample in samples}
             x_genotypes = {sample: [] for sample in samples}
+            read_failed = True
 
     # Relatedness over every pair of samples and the Mendelian checks are pure CPU work over
     # the genotypes: they run in a worker thread, so the event loop serves other requests
     # meanwhile.
-    return await asyncio.to_thread(
+    report = await asyncio.to_thread(
         evaluate_sample_integrity,
         autosomal,
         x_genotypes,
         spec,
         profile=profile,
         genotype_source=genotype_source,
-        paternity_check=paternity_check,
-        fetal_sex_check=fetal_sex_check,
-        category_qc_check=category_qc_check,
-        extra_sex_checks=nipt_parent_sex_checks,
-        extra_notes=service_notes,
+        paternity_check=inputs.nipt.paternity,
+        fetal_sex_check=inputs.nipt.fetal_sex,
+        category_qc_check=inputs.nipt.category_qc,
+        extra_sex_checks=parent_sex_checks,
+        extra_notes=notes,
         # A sample without chrX genotypes (an imputed PGT callset holds the autosomes alone)
         # is sexed from the sex the pipeline's ngs-bits read off its reads.
-        read_sex=_read_sex_calls(context, qc_analyses),
+        read_sex=_read_sex_calls(context, sex_call_analyses(inputs.analyses)),
     )
+    if read_failed:
+        raise _ReadFailed(report)
+    return report
+
+
+async def get_family_sample_integrity_qc(
+    session: AsyncSession,
+    *,
+    family_id: str,
+    user: CurrentUser,
+    project_id: str | None = None,
+    shared_nipt: SharedNiptAnalysis | None = None,
+    signout_scope: SignoutScope = WHOLE_FAMILY,
+    analysis: str | None = None,
+) -> SampleIntegrityReport:
+    """The family's sample-integrity QC. A monogenic NIPT family's NIPT checks read
+    ``shared_nipt``'s analysis when given one: a sign-out's, which its record's NIPT section
+    reads too.
+
+    The QC of one of the family's analyses (``analysis``, its key: a sign-out of it, or the page
+    of one pregnancy) is that analysis's: its application is read from the analysis alone, the
+    genotypes from a callset of its own (``signout_scope``), and its members are checked: a
+    member only another analysis's package lists is not (``AnalysisScope.left_out_members``:
+    another pregnancy's plasma and fetus). The NIPT checks are those of one pregnancy's monogenic
+    NIPT: ``analysis``, or the family's only one (``nipt.nipt_analysis_in_scope``); a family that
+    holds one per pregnancy of several is checked one pregnancy at a time (``AnalysisNotNamed``
+    without one).
+
+    A worker process keeps the reports it computed (``_KEPT_REPORTS``): one is served only to a
+    request whose every input (``_ReportInputs``) equals those it was computed from, read again
+    for each request, and a report one of whose genotype reads failed is never kept. The copy
+    served is the caller's own."""
+    context = await build_family_metadata_context(
+        session, family_identifier=family_id, user=user, project_id=project_id, analysis=analysis
+    )
+    family = await get_family_record(session, family_id, user)
+    metadata = family.metadata
+    # The analyses the QC is run for, by key: the one named, else the family's.
+    analyses = tuple(sorted(family_analyses(metadata)) if analysis is None else [analysis])
+
+    nipt = _NiptChecks()
+    if _qc_plan(context, analyses).profile.run_paternity:
+        # The pregnancy whose monogenic NIPT is checked: named, or the family's only one.
+        nipt_analysis = nipt_analysis_in_scope(metadata, MONOGENIC_NIPT_ANALYSIS_TYPE, analysis)
+        try:
+            # In a savepoint: the NIPT analysis reads the family and the assay's artifact list
+            # from Postgres, and a database error there aborts the transaction, which a
+            # sign-out reads on in. Rolled back to the savepoint, it reads like the step's
+            # other failures (the note below) and the sign-out goes on.
+            async with session.begin_nested():
+                nipt = await _nipt_checks(
+                    session,
+                    family=family,
+                    family_id=family_id,
+                    user=user,
+                    project_id=project_id,
+                    context=context,
+                    nipt_analysis=nipt_analysis,
+                    shared_nipt=shared_nipt,
+                )
+        except Exception as exc:  # noqa: BLE001 — degrade to a warning, never 500 the page
+            # Named, not quoted: a failed query's text holds its parameters.
+            logger.warning(
+                "NIPT cfDNA QC could not run for family %s: %s", context.family_uuid, describe_error(exc)
+            )
+            nipt = _NiptChecks(notes=("NIPT cfDNA analysis could not run.",))
+
+    async def data_version() -> str | None:
+        return await _data_version(context)
+
+    inputs = _ReportInputs(
+        data_version=await data_version(),
+        context=context,
+        analyses=analyses,
+        signout_scope=signout_scope,
+        nipt=nipt,
+    )
+    key = _ReportKey(
+        family_uuid=context.family_uuid,
+        assembly_name=context.assembly_name,
+        project_ids=tuple(sorted(context.project_ids)),
+        analysis=analysis,
+    )
+    try:
+        report = await _KEPT_REPORTS.result(key, inputs, lambda: _computed_report(inputs), data_version)
+    except _ReadFailed as failed:
+        report = failed.report
+    return copy.deepcopy(report)

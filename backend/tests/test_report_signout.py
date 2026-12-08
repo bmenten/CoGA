@@ -210,7 +210,7 @@ def _patch_common(
         return None
 
     async def _qc(
-        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
     ):
         # Sample QC is computed inside build_report_snapshot; stub it with a
@@ -913,7 +913,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
             return built(list[SnapshotReportedVariant], [reported_variant()])
 
         async def _qc(
-            session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+            session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
         ):
             return SampleIntegrityReport(overall_status="pass")
@@ -1053,7 +1053,7 @@ def test_sample_qc_is_bound_into_content_hash(monkeypatch) -> None:
 
 def _patch_qc_report(monkeypatch, report: SampleIntegrityReport) -> None:
     async def _qc(
-        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
     ):
         return report
@@ -4950,10 +4950,10 @@ def _scoped_patches(monkeypatch, seen: dict) -> None:
         return {"checked": 0, "drifted_count": 0, "drifted": [], "structural": _NO_STRUCTURAL_DRIFT}
 
     async def _qc(
-        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
     ):
-        seen["qc"] = (analysis, genotype_source_held)
+        seen["qc"] = (analysis, signout_scope)
         return SampleIntegrityReport(overall_status="pass")
 
     async def _sections(
@@ -4996,9 +4996,10 @@ def test_a_sign_out_of_one_analysis_freezes_and_checks_that_analysis_s_data_only
     assert seen["review_scope"].held == frozenset({"conventional_nipt", "monogenic_nipt"})
     reported, scope = seen["sections"]
     assert reported == [] and scope.analysis == "conventional_nipt" and not scope.whole
-    qc_analysis, genotype_source_held = seen["qc"]
+    qc_analysis, qc_scope = seen["qc"]
     assert qc_analysis == "conventional_nipt"
-    assert not genotype_source_held("nipt") and genotype_source_held("ccnv") and genotype_source_held("upload")
+    held = [source for source in ("nipt", "ccnv", "upload") if qc_scope.holds("small_variants", [source])]
+    assert held == ["ccnv", "upload"]
     # Its own failure alone, with its own import's time, job and imported datasets: not the
     # monogenic NIPT's, though both NIPTs may list a dataset of one type.
     assert snapshot["import_incomplete"] == {
@@ -5075,7 +5076,8 @@ def test_a_family_of_one_analysis_is_checked_whole(monkeypatch) -> None:
     _scoped_patches(monkeypatch, seen)
     _holds(monkeypatch, "monogenic_nipt", package_imports={"monogenic_nipt": _two_nipt_records()["monogenic_nipt"]})
     snapshot = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
-    assert seen["qc"] == (None, None)
+    qc_analysis, qc_scope = seen["qc"]
+    assert qc_analysis is None and qc_scope.whole
     assert seen["sections"][1].whole
     # Its reviews are the analysis's: its own, and the shared ones.
     assert seen["review_scope"].analysis == "monogenic_nipt"

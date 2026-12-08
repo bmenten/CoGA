@@ -1696,7 +1696,8 @@ the summary refresh (which ends every write of `entries`: an import or upload, a
 source-scoped delete, a project link or unlink, a snapshot restore) once they complete, and a
 write in steps also when it begins. The count and sum of the family's tokens are its
 small-variant data version, which the ranking cache puts in its key, a kept monogenic NIPT
-analysis and the kept Variant summary statistics among their inputs (`kept_computations`), and
+analysis, the kept Variant summary statistics and the kept Sample QC report among their inputs
+(`kept_computations`), and
 each API process the members without calls the family list names
 (`small_variant_called_samples`) beside. Rows are never collapsed, so the version never returns
 to an earlier value. `settled` is 1 for the row that ends a step of a write (the summary
@@ -1989,7 +1990,7 @@ the driver sends every statement as a POST. So a GET request's reads are stopped
   response, so the background tasks that run after it are not stopped either.
 - A computation that several requests share runs apart from the request that started it
   (`detach_from_request`): a result kept per worker (`kept_computations.py`: the NIPT
-  analysis, the Variant summary's statistics) serves every request that asks for it,
+  analysis, the Variant summary's statistics, the Sample QC report) serves every request that asks for it,
   whichever client goes away.
 
 The Python code of the request is not cancelled: it sees the error of its read, as of any

@@ -259,7 +259,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
         return _ctx_now()
 
     async def _qc(
-        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
     ):
         return SampleIntegrityReport(overall_status="pass")

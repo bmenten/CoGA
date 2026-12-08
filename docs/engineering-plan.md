@@ -71,7 +71,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Sample QC re-reads about 110,000 genotype sites per request | `sample_integrity_service.py` | Measure; then keep the report per data version, structure version and thresholds |
 | A filter change re-renders up to 100 cards | `FamilySmallVariantsPage.tsx` | Profile; memoise the results with stable callbacks |
 
 ### 2.12 Deployment

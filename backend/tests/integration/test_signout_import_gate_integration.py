@@ -81,7 +81,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
         }
 
     async def _qc(
-        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
     ):
         return SampleIntegrityReport(overall_status="pass")
