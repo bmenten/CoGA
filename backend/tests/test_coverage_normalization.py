@@ -14,7 +14,7 @@ from math import log2
 import pytest
 
 from app.services.family_package_bigwig import autosomal_median
-from app.services.family_package_datasets import (
+from app.services.family_package_datasets_structural_variants import (
     _MIN_LOG2_RATIO,
     _log2_copy_number_transform,
     _log2_ratio_transform,

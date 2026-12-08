@@ -694,6 +694,11 @@ describe('GlobalSmallVariantExplorerPage', () => {
       expect(link.download).toBe('variant-explorer-asm-38.csv');
       expect(link.getAttribute('href')).toBe('blob:variant-explorer');
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:variant-explorer');
+      // The file is the server's, byte for byte, saved as text/csv, from one export request.
+      const saved = (createObjectURL.mock.calls as unknown as [Blob][])[0][0];
+      expect(saved.type).toBe('text/csv');
+      expect(await saved.text()).toBe('Chromosome,Position\n13,32316461\n');
+      expect(apiGetMock.mock.calls.filter(([url]) => String(url).includes('/export'))).toHaveLength(1);
       expect(screen.getByRole('button', { name: 'Download CSV' })).toBeEnabled();
     });
 

@@ -22,7 +22,11 @@ import yaml
 
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary, FamilyPackageManifestBuildRequest
-from backend.app.services import annotation_manifest_service, family_package_datasets, family_package_tracks
+from backend.app.services import (
+    annotation_manifest_service,
+    family_package_dataset_job,
+    family_package_tracks,
+)
 from backend.app.services.ccnv_output import (
     CcnvOutputError,
     ccnv_track_rows,
@@ -31,12 +35,13 @@ from backend.app.services.ccnv_output import (
 )
 from backend.app.services.coverage_read_depth import coverage_track_content
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services.family_package_common import ManifestDataset
+from backend.app.services.family_package_common import ImportRefused, ManifestDataset
 from backend.app.services.family_package_discovery import discover_family_package_manifest
 from backend.app.services.family_package_validation import load_validated_family_package
 from backend.app.services.family_package_common import PackageManifest
 from backend.tests._ccnv_output import BINS_HEADER, SEGMENTS_HEADER, calls_vcf, qc_payload, write_ccnv_output
 from backend.tests._kept_manifest import kept_manifest
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 SAMPLE = "CFDNA1"
 
@@ -267,7 +272,7 @@ class _Session:
 
 def _job(root: Path, entries: dict[str, dict[str, str]], session: Any, *, conflict_mode: str = "overwrite") -> Any:
     samples = {name: f"uuid-{name.lower()}" for name in entries}
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=session,
         bundle=SimpleNamespace(root=root, manifest=PackageManifest()),  # type: ignore[arg-type]
         dataset=ManifestDataset(per_sample=entries),
@@ -337,14 +342,17 @@ class _Store:
             self.writes.append("qc")
             self.sample_metadata[sample_context.sample_id] = ccnv
 
+        for name, fake in (
+            ("_stored_track_rows", stored),
+            ("_interval_track_count", no_rows),
+            ("count_family_structural_variants", calls),
+            ("lock_family_variant_writes", nothing),
+            ("replace_family_structural_variants", replace),
+            ("_update_sv_file_metadata", nothing),
+            ("record_sample_ccnv_metadata", metadata),
+        ):
+            patch_dataset_modules(monkeypatch, name, fake)
         for module, name, fake in (
-            (family_package_datasets, "_stored_track_rows", stored),
-            (family_package_datasets, "_interval_track_count", no_rows),
-            (family_package_datasets, "count_family_structural_variants", calls),
-            (family_package_datasets, "lock_family_variant_writes", nothing),
-            (family_package_datasets, "replace_family_structural_variants", replace),
-            (family_package_datasets, "_update_sv_file_metadata", nothing),
-            (family_package_datasets, "record_sample_ccnv_metadata", metadata),
             (family_package_tracks, "_delete_sample_interval_source", nothing),
             (family_package_tracks, "insert_interval_track_rows", insert),
             (annotation_manifest_service, "merge_vcf_header_provenance", nothing),
@@ -359,7 +367,7 @@ async def test_the_import_stores_the_tracks_the_calls_and_the_qc(monkeypatch: py
     session = _Session()
     entry = write_ccnv_output(tmp_path)
 
-    summary = await family_package_datasets.DATASET_IMPORTERS["ccnv"](_job(tmp_path, {SAMPLE: entry}, session))
+    summary = await family_package_dataset_job.DATASET_IMPORTERS["ccnv"](_job(tmp_path, {SAMPLE: entry}, session))
 
     assert summary.status == "imported", summary
     # The bins (the masked one left out) as the coverage track, the segments as the segments
@@ -408,8 +416,8 @@ async def test_a_later_samples_refused_file_fails_the_dataset_before_any_write(
     first = write_ccnv_output(tmp_path, "CFDNA1")
     second = write_ccnv_output(tmp_path, "CFDNA2", vcf=calls_vcf("CFDNA2", fetal_sex="M"))
 
-    with pytest.raises(family_package_datasets.ImportRefused, match="another fetal sex"):
-        await family_package_datasets.DATASET_IMPORTERS["ccnv"](
+    with pytest.raises(ImportRefused, match="another fetal sex"):
+        await family_package_dataset_job.DATASET_IMPORTERS["ccnv"](
             _job(tmp_path, {"CFDNA1": first, "CFDNA2": second}, _Session())
         )
 
@@ -422,7 +430,7 @@ async def test_an_update_leaves_the_ccnv_data_a_family_holds(monkeypatch: pytest
     store.install(monkeypatch)
     entry = write_ccnv_output(tmp_path)
 
-    summary = await family_package_datasets.DATASET_IMPORTERS["ccnv"](
+    summary = await family_package_dataset_job.DATASET_IMPORTERS["ccnv"](
         _job(tmp_path, {SAMPLE: entry}, _Session(), conflict_mode="update")
     )
 

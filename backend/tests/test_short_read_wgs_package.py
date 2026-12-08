@@ -25,7 +25,7 @@ from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageManifestBuildRequest
 from backend.app.services import import_watcher as watcher
 from backend.app.services.coga_package import CogaPackage
-from backend.app.services.family_package_datasets import _small_variant_callset
+from backend.app.services.family_package_datasets_small_variants import _small_variant_callset
 from backend.app.services.family_package_discovery import discover_family_package_manifest
 from backend.app.services.family_package_source import scan_family_import_packages
 from backend.app.services.family_package_validation import load_validated_family_package

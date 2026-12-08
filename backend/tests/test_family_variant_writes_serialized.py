@@ -43,7 +43,7 @@ from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
     admin_service,
     annotation_manifest_service,
-    family_package_datasets,
+    family_package_datasets_structural_variants,
     family_package_import,
     family_package_registration,
     family_structure_service,
@@ -60,7 +60,7 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.clickhouse_variant_storage import SMALL_VARIANT_ENTRY_COLUMNS
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_package_common import ManifestDataset, PackageManifest
-from backend.app.services.family_package_datasets import DatasetImportJob
+from backend.app.services.family_package_dataset_job import DatasetImportJob
 from backend.app.services.hpo_service import PhenotypeImport
 from backend.app.services.family_variant_write_lock import (
     SMALL_VARIANTS,
@@ -78,6 +78,7 @@ from backend.app.services.family_variant_write_lock import (
 from backend.tests._deletion_mark_fakes import UnmarkedDeletion
 from backend.tests._family_structure_fakes import admin_user
 from backend.tests._kept_manifest import kept_manifest
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 _FAMILY = "family-uuid"
 _SAMPLES = {"PROBAND": "uuid-proband", "MOTHER": "uuid-mother", "FATHER": "uuid-father"}
@@ -821,8 +822,8 @@ async def _no_known_samples(_session, **_kwargs) -> set[str]:
 @pytest.mark.parametrize(
     ("importer", "dataset"),
     [
-        (family_package_datasets._import_sv_needlr_dataset, ManifestDataset(family_vcf="sv/family.needlr.vcf")),
-        (family_package_datasets._import_cnv_dataset, ManifestDataset(per_sample={"PROBAND": {"vcf": "cnv/PROBAND.vcf"}})),
+        (family_package_datasets_structural_variants._import_sv_needlr_dataset, ManifestDataset(family_vcf="sv/family.needlr.vcf")),
+        (family_package_datasets_structural_variants._import_cnv_dataset, ManifestDataset(per_sample={"PROBAND": {"vcf": "cnv/PROBAND.vcf"}})),
     ],
     ids=["sv_needlr", "cnv"],
 )
@@ -846,7 +847,7 @@ async def test_the_package_sv_datasets_hold_the_lock_until_their_sv_files_are_re
         "replace_family_structural_variants": _recorder(postgres, "replace SVs"),
         "_update_sv_file_metadata": record_files,
     }.items():
-        monkeypatch.setattr(family_package_datasets, name, fn)
+        patch_dataset_modules(monkeypatch, name, fn)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", _nothing)
     job = DatasetImportJob(
         session=postgres.session("import"),  # type: ignore[arg-type]
