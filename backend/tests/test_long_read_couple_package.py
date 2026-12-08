@@ -21,9 +21,20 @@ import pytest
 
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary, FamilyPackageManifestBuildRequest
-from backend.app.services import family_package_datasets, sample_integrity_service
+from backend.app.services import (
+    family_package_dataset_job,
+    family_package_datasets_small_variants,
+    family_package_datasets_structural_variants,
+    sample_integrity_service,
+)
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services.family_package_common import ManifestDataset, ParsedPed, PedMember, VcfSampleColumnError, PackageManifest
+from backend.app.services.family_package_common import (
+    ManifestDataset,
+    ParsedPed,
+    PedMember,
+    VcfSampleColumnError,
+    PackageManifest,
+)
 from backend.app.services.family_package_discovery import discover_family_package_manifest
 from backend.app.services.family_package_long_read import (
     long_read_family_block,
@@ -33,6 +44,7 @@ from backend.app.services.family_package_long_read import (
 from backend.app.services.family_package_source import scan_family_import_packages
 from backend.app.services.family_package_validation import _validate_dataset, load_validated_family_package
 from backend.app.services.family_package_variants import _iter_needlr_per_sample_records
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 MOTHER, FATHER = "MOTHER1", "FATHER1"
 
@@ -298,8 +310,8 @@ def test_each_needlr_file_binds_its_calls_to_its_sample() -> None:
     }
 
 
-def _job(dataset: ManifestDataset, *, dataset_type: str) -> family_package_datasets.DatasetImportJob:
-    return family_package_datasets.DatasetImportJob(
+def _job(dataset: ManifestDataset, *, dataset_type: str) -> family_package_dataset_job.DatasetImportJob:
+    return family_package_dataset_job.DatasetImportJob(
         session=SimpleNamespace(),  # type: ignore[arg-type]
         bundle=SimpleNamespace(root=Path("/package"), ped=_ped(), manifest=PackageManifest()),  # type: ignore[arg-type]
         dataset=dataset,
@@ -338,10 +350,10 @@ async def test_the_needlr_import_refuses_the_other_partners_file_before_any_writ
         "lock_family_variant_writes": must_not_write,
         "replace_family_structural_variants": must_not_write,
     }.items():
-        monkeypatch.setattr(family_package_datasets, name, fn)
+        patch_dataset_modules(monkeypatch, name, fn)
 
     with pytest.raises(RuntimeError, match=f"'{FATHER}_sv_phased' is {FATHER}"):
-        await family_package_datasets._import_sv_needlr_dataset(
+        await family_package_datasets_structural_variants._import_sv_needlr_dataset(
             _job(ManifestDataset(per_sample={MOTHER: {"vcf": "sv/x.vcf.gz"}}), dataset_type="sv_needlr")
         )
     assert writes == []
@@ -361,15 +373,15 @@ async def test_the_snv_import_refuses_the_other_partners_file_before_any_write(
         writes.append("write")
         return {}
 
-    monkeypatch.setattr(family_package_datasets, "_resolve_package_path", lambda _root, _value: father_file)
-    monkeypatch.setattr(family_package_datasets, "known_vcf_sample_ids", known)
-    monkeypatch.setattr(family_package_datasets, "upload_family_per_sample_small_variant_files", must_not_write)
+    patch_dataset_modules(monkeypatch, "_resolve_package_path", lambda _root, _value: father_file)
+    patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
+    monkeypatch.setattr(family_package_datasets_small_variants, "upload_family_per_sample_small_variant_files", must_not_write)
     dataset = ManifestDataset.model_validate(
         {"per_sample": {MOTHER: {"vcf": "snv/x.vcf.gz"}}, "source_format": "clair3"}
     )
 
     with pytest.raises(VcfSampleColumnError, match=f"'{FATHER}_3500_4000' is {FATHER}"):
-        await family_package_datasets._import_snv_dataset(_job(dataset, dataset_type="snv"))
+        await family_package_datasets_small_variants._import_snv_dataset(_job(dataset, dataset_type="snv"))
     assert writes == []
 
 

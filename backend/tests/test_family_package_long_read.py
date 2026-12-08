@@ -38,6 +38,7 @@ from app.services.family_package_qc import (
 from app.services.clickhouse_variant_ids import build_small_variant_id
 from app.services.family_package_common import ManifestDataset, PackageManifest
 from app.services.annotation_table_parser import parse_mutserve_annotation_lines, parse_mutserve_annotation_path
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 
 PACBIO_SNV_PATTERNS = DATASET_PATTERNS["snv"]
@@ -710,7 +711,7 @@ async def test_the_mothers_chrm_sv_file_under_the_childs_entry_fails_before_any_
     from types import SimpleNamespace
 
     from app.schemas import FamilyImportDatasetSummary
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job, family_package_datasets_mito
     from app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
     from app.services.family_package_common import VcfSampleColumnError
 
@@ -738,7 +739,7 @@ async def test_the_mothers_chrm_sv_file_under_the_childs_entry_fails_before_any_
         "lock_family_variant_writes": must_not_write,
         "rewrite_family_structural_variants": must_not_write,
     }.items():
-        monkeypatch.setattr(family_package_datasets, name, fn)
+        patch_dataset_modules(monkeypatch, name, fn)
     contexts = {
         name: SampleMetadataContext(
             sample_uuid=f"{name.lower()}-uuid",
@@ -752,7 +753,7 @@ async def test_the_mothers_chrm_sv_file_under_the_childs_entry_fails_before_any_
         )
         for name in ("MOTHER", "CHILD")
     }
-    job = family_package_datasets.DatasetImportJob(
+    job = family_package_dataset_job.DatasetImportJob(
         session=SimpleNamespace(),  # type: ignore[arg-type]
         bundle=SimpleNamespace(root=tmp_path, manifest=PackageManifest()),  # type: ignore[arg-type]
         dataset=ManifestDataset(per_sample={"CHILD": {"vcf": "CHILD.vcf", "sv_vcf": "MOTHER_sv.vcf"}}),
@@ -772,7 +773,7 @@ async def test_the_mothers_chrm_sv_file_under_the_childs_entry_fails_before_any_
     )
 
     with pytest.raises(VcfSampleColumnError, match="Mito SV VCF of CHILD has no sample column for CHILD: 'MOTHER' is MOTHER"):
-        await family_package_datasets._import_mito_dataset(job)
+        await family_package_datasets_mito._import_mito_dataset(job)
 
     # Refused before the child's own chrM calls were written.
     assert writes == []
@@ -921,7 +922,7 @@ async def test_the_cnv_import_refuses_another_members_file_before_any_write(
     from types import SimpleNamespace
 
     from app.schemas import FamilyImportDatasetSummary
-    from app.services import family_package_datasets
+    from app.services import family_package_dataset_job, family_package_datasets_structural_variants
     from app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
     from app.services.family_package_common import VcfSampleColumnError
 
@@ -941,7 +942,7 @@ async def test_the_cnv_import_refuses_another_members_file_before_any_write(
         "lock_family_variant_writes": must_not_write,
         "replace_family_structural_variants": must_not_write,
     }.items():
-        monkeypatch.setattr(family_package_datasets, name, fn)
+        patch_dataset_modules(monkeypatch, name, fn)
     contexts = {
         name: SampleMetadataContext(
             sample_uuid=f"{name.lower()}-uuid",
@@ -955,7 +956,7 @@ async def test_the_cnv_import_refuses_another_members_file_before_any_write(
         )
         for name in _FAMILY
     }
-    job = family_package_datasets.DatasetImportJob(
+    job = family_package_dataset_job.DatasetImportJob(
         session=SimpleNamespace(),  # type: ignore[arg-type]
         bundle=SimpleNamespace(root=Path("/package"), manifest=PackageManifest()),  # type: ignore[arg-type]
         dataset=ManifestDataset(per_sample={"CHILD": {"vcf": "cnv/CHILD.vcf"}}),
@@ -975,7 +976,7 @@ async def test_the_cnv_import_refuses_another_members_file_before_any_write(
     )
 
     with pytest.raises(VcfSampleColumnError, match="'MOTHER' is MOTHER"):
-        await family_package_datasets._import_cnv_dataset(job)
+        await family_package_datasets_structural_variants._import_cnv_dataset(job)
 
     assert writes == []
 
@@ -987,7 +988,7 @@ async def test_the_cnv_import_records_hificnvs_version_from_its_header(monkeypat
     from types import SimpleNamespace
 
     from app.schemas import FamilyImportDatasetSummary
-    from app.services import annotation_manifest_service, family_package_datasets
+    from app.services import annotation_manifest_service, family_package_dataset_job, family_package_datasets_structural_variants
     from app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 
     merged: list[dict] = []
@@ -1012,7 +1013,7 @@ async def test_the_cnv_import_records_hificnvs_version_from_its_header(monkeypat
         "replace_family_structural_variants": nothing,
         "_update_sv_file_metadata": nothing,
     }.items():
-        monkeypatch.setattr(family_package_datasets, name, fn)
+        patch_dataset_modules(monkeypatch, name, fn)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", merge)
     contexts = {
         name: SampleMetadataContext(
@@ -1027,7 +1028,7 @@ async def test_the_cnv_import_records_hificnvs_version_from_its_header(monkeypat
         )
         for name in _FAMILY
     }
-    job = family_package_datasets.DatasetImportJob(
+    job = family_package_dataset_job.DatasetImportJob(
         session=SimpleNamespace(),  # type: ignore[arg-type]
         bundle=SimpleNamespace(root=Path("/package"), manifest=PackageManifest(analysis_type="long_read_wgs")),  # type: ignore[arg-type]
         dataset=ManifestDataset(per_sample={"CHILD": {"vcf": "cnv/CHILD.vcf"}}),
@@ -1046,7 +1047,7 @@ async def test_the_cnv_import_records_hificnvs_version_from_its_header(monkeypat
         sample_contexts=contexts,
     )
 
-    summary = await family_package_datasets._import_cnv_dataset(job)
+    summary = await family_package_datasets_structural_variants._import_cnv_dataset(job)
 
     assert summary.status == "imported"
     [record] = merged
@@ -1207,7 +1208,7 @@ async def test_the_qc_import_reads_a_targeted_analysiss_depth_over_its_targets(
 ) -> None:
     # The job runs in the backend.app module tree (_package_dataset_fakes), so that tree's
     # recorder is the one replaced.
-    from backend.app.services import family_package_datasets
+    from backend.app.services import family_package_datasets_qc
     from backend.app.services.family_package_common import ManifestDataset as PackageDataset
     from backend.tests._package_dataset_fakes import dataset_job, package_file, run_dataset
 
@@ -1222,7 +1223,7 @@ async def test_the_qc_import_reads_a_targeted_analysiss_depth_over_its_targets(
     async def record_sample(_session, *, sample_context, analysis: str, metrics: dict) -> None:
         recorded[sample_context.sample_id] = (analysis, metrics)
 
-    monkeypatch.setattr(family_package_datasets, "_record_sample_qc_metadata", record_sample)
+    monkeypatch.setattr(family_package_datasets_qc, "_record_sample_qc_metadata", record_sample)
     job = dataset_job(
         None, tmp_path, TRIO_FAMILY, "qc", PackageDataset(per_sample={"S1": entry}), analysis_type=analysis_type
     )

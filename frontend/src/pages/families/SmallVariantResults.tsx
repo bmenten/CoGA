@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import api from '../../lib/api';
-import { describeCsvExport, saveCsvBlob, truncatedExportMessage } from '../../lib/csvExport';
+import ResultsToolbar, { type ResultViewMode } from '../../components/ResultsToolbar';
+import { useCsvExport, type CsvExportRequest } from '../../lib/useCsvExport';
 import {
   CARD_VIEW_THRESHOLD,
   type FamilyMember,
@@ -24,15 +24,6 @@ import { apiPath, raw } from '../../lib/apiPath';
 import type { ApiFamilyRelationship } from '../../lib/apiTypes';
 import { FamilyReadOnlyContext } from '../../lib/familyAccess';
 import type { ListSortControl, SmallVariantSortColumn } from './variantListSort';
-
-type ResultViewMode = 'table' | 'cards';
-
-export interface CsvExportTarget {
-  /** The export's API path, with the list's query string. */
-  path: string;
-  /** The saved file's name before `.csv`, marked when the export was cut. */
-  filenameStem: string;
-}
 
 // Compact "x ago" for the prioritised-ranking cache indicator.
 const formatRelativeTime = (iso: string): string => {
@@ -86,7 +77,7 @@ type SmallVariantResultsProps = {
   // What Download CSV downloads: the export endpoint with the list's query, and the stem of the
   // saved file's name. Without one, the family's small-variant export of `requestQueryString`;
   // the NIPT page names its own.
-  csvExport?: CsvExportTarget;
+  csvExport?: CsvExportRequest;
   // The caller is a reader in the family's projects: the review controls inside are
   // disabled, and the reviews stay readable.
   readOnly?: boolean;
@@ -146,9 +137,6 @@ export default function SmallVariantResults({
   const [viewMode, setViewMode] = useState<ResultViewMode | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<SmallVariant | null>(null);
   const [acmgVariant, setAcmgVariant] = useState<SmallVariant | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [exportWarning, setExportWarning] = useState<string | null>(null);
   const resultGroups = data?.variant_groups || [];
   const hasFlatVariants = Boolean(data?.variants.length);
   const hasGroups = Boolean(resultGroups.length);
@@ -157,32 +145,17 @@ export default function SmallVariantResults({
   const countNote = gnomadCountNote(requestQueryString, data);
   const resultsCount = data ? describeResultsCount(data) : null;
 
-  const handleDownloadCsv = async () => {
-    const target =
+  const csv = useCsvExport({
+    request:
       csvExport ??
       (familyId
         ? {
             path: apiPath`/families/${familyId}/small-variants/export?${raw(requestQueryString)}`,
             filenameStem: `family-${familyId}-small-variants`,
           }
-        : null);
-    if (!target) {
-      return;
-    }
-    setExportError(null);
-    setExportWarning(null);
-    setIsExporting(true);
-    try {
-      const res = await api.get(target.path, { responseType: 'blob' });
-      const info = describeCsvExport(res, target.filenameStem);
-      saveCsvBlob(res.data, info.filename);
-      if (info.truncated) setExportWarning(truncatedExportMessage(info));
-    } catch {
-      setExportError('Could not export variants. Try narrowing your filters and retry.');
-    } finally {
-      setIsExporting(false);
-    }
-  };
+        : null),
+    errorMessage: 'Could not export variants. Try narrowing your filters and retry.',
+  });
 
   const resolvedViewMode: ResultViewMode =
     viewMode ?? ((data?.total ?? 0) <= CARD_VIEW_THRESHOLD ? 'cards' : 'table');
@@ -245,59 +218,26 @@ export default function SmallVariantResults({
   return (
     <FamilyReadOnlyContext.Provider value={readOnly}>
       <section className="surface-card space-y-4">
-        <div className="variant-results-toolbar">
-          <div className="space-y-1">
-            <h2 className="section-title">
+        <ResultsToolbar
+          title={
+            <>
               Results
               {resultsCount ? <span className="variant-results-count">{resultsCount}</span> : null}
-            </h2>
-            <p className="table-subtle">
+            </>
+          }
+          description={
+            <>
               Up to {CARD_VIEW_THRESHOLD} results show as cards, more as a paginated table, until
               you pick a view. Compound-het matches and a carrier screen&rsquo;s stay grouped by gene;
               a gene counts as one result.
-            </p>
-          </div>
-          <div className="variant-results-toolbar-actions">
-            <button
-              type="button"
-              className="button-secondary variant-explorer-download"
-              onClick={handleDownloadCsv}
-              disabled={isExporting || !hasResults}
-              title="Download all filtered variants with annotation data as CSV"
-            >
-              {isExporting ? 'Preparing…' : 'Download CSV'}
-            </button>
-            <div className="variant-results-toggle" role="tablist" aria-label="Variant display mode">
-              {[
-                { value: 'table', label: 'Table' },
-                { value: 'cards', label: 'Cards' },
-              ].map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={resolvedViewMode === option.value}
-                  className={`pill-toggle ${resolvedViewMode === option.value ? 'pill-toggle--active' : ''}`}
-                  onClick={() => setViewMode(option.value as ResultViewMode)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {exportError ? (
-          <div className="variant-workspace-feedback variant-workspace-feedback--error">
-            {exportError}
-          </div>
-        ) : null}
-
-        {exportWarning ? (
-          <div className="variant-workspace-feedback variant-workspace-feedback--warning" role="alert">
-            {exportWarning}
-          </div>
-        ) : null}
+            </>
+          }
+          csv={csv}
+          csvDisabled={!hasResults}
+          viewModeLabel="Variant display mode"
+          viewMode={resolvedViewMode}
+          onViewMode={setViewMode}
+        />
 
         <CandidateCapNotice page={data} noun="variants" />
 

@@ -11,14 +11,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../../../lib/api';
 import type { ImportDeliveryOut } from '../../../lib/apiSchema.generated';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
-import DeliveryCorrectionDialog, {
-  PackageFileDialog,
+import DeliveryCorrectionDialog from '../DeliveryCorrectionDialog';
+import { PackageFileDialog } from '../DeliveryPackageFiles';
+import {
   changesBetween,
   newMember,
   packageJson,
   toForm,
   type PackageDocument,
-} from '../DeliveryCorrectionDialog';
+} from '../deliveryCorrectionModel';
 
 vi.mock('../../../lib/api', () => ({
   default: { get: vi.fn(), post: vi.fn() },

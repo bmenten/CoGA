@@ -8,20 +8,20 @@ from types import SimpleNamespace
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import family_package_datasets as datasets
+from backend.app.services import family_package_dataset_job, family_package_datasets
 from backend.app.services.family_package_common import SUPPORTED_DATASETS
 
 
 def test_every_supported_dataset_type_has_exactly_one_importer() -> None:
     # A type without an importer would validate and then import nothing; the dispatcher
     # raises for it, and this keeps it from reaching a user.
-    assert sorted(datasets.DATASET_IMPORTERS) == sorted(SUPPORTED_DATASETS)
+    assert sorted(family_package_dataset_job.DATASET_IMPORTERS) == sorted(SUPPORTED_DATASETS)
 
 
 def test_registering_a_type_twice_is_refused() -> None:
-    register = datasets._dataset_importer("snv")
+    register = family_package_dataset_job._dataset_importer("snv")
     with pytest.raises(RuntimeError, match="Two importers"):
-        register(datasets.DATASET_IMPORTERS["snv"])
+        register(family_package_dataset_job.DATASET_IMPORTERS["snv"])
 
 
 def _bundle(**enabled: bool) -> SimpleNamespace:
@@ -37,13 +37,13 @@ def _bundle(**enabled: bool) -> SimpleNamespace:
 async def test_each_type_reaches_its_importer_with_the_whole_job(
     monkeypatch: pytest.MonkeyPatch, dataset_type: str
 ) -> None:
-    seen: list[datasets.DatasetImportJob] = []
+    seen: list[family_package_dataset_job.DatasetImportJob] = []
 
-    async def importer(job: datasets.DatasetImportJob) -> FamilyImportDatasetSummary:
+    async def importer(job: family_package_dataset_job.DatasetImportJob) -> FamilyImportDatasetSummary:
         seen.append(job)
         return job.summary.model_copy(update={"status": "imported"})
 
-    monkeypatch.setitem(datasets.DATASET_IMPORTERS, dataset_type, importer)
+    monkeypatch.setitem(family_package_dataset_job.DATASET_IMPORTERS, dataset_type, importer)
     bundle = _bundle(**{dataset_type: True})
     summary = FamilyImportDatasetSummary(dataset_type=dataset_type)
     session, family_context, sample_contexts = object(), object(), {"S1": object()}
@@ -51,7 +51,7 @@ async def test_each_type_reaches_its_importer_with_the_whole_job(
     async def progress(_summary: FamilyImportDatasetSummary) -> None:
         return None
 
-    result = await datasets._import_dataset(
+    result = await family_package_datasets._import_dataset(
         session,  # type: ignore[arg-type]
         bundle=bundle,  # type: ignore[arg-type]
         summary=summary,
@@ -78,13 +78,13 @@ async def test_each_type_reaches_its_importer_with_the_whole_job(
 async def test_a_disabled_or_absent_dataset_is_not_imported(
     monkeypatch: pytest.MonkeyPatch, bundle: SimpleNamespace
 ) -> None:
-    async def importer(_job: datasets.DatasetImportJob) -> FamilyImportDatasetSummary:
+    async def importer(_job: family_package_dataset_job.DatasetImportJob) -> FamilyImportDatasetSummary:
         raise AssertionError("must not run")
 
-    monkeypatch.setitem(datasets.DATASET_IMPORTERS, "snv", importer)
+    monkeypatch.setitem(family_package_dataset_job.DATASET_IMPORTERS, "snv", importer)
     summary = FamilyImportDatasetSummary(dataset_type="snv")
 
-    result = await datasets._import_dataset(
+    result = await family_package_datasets._import_dataset(
         object(),  # type: ignore[arg-type]
         bundle=bundle,  # type: ignore[arg-type]
         summary=summary,
@@ -97,10 +97,10 @@ async def test_a_disabled_or_absent_dataset_is_not_imported(
 
 @pytest.mark.asyncio
 async def test_an_enabled_type_without_an_importer_fails_loudly(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delitem(datasets.DATASET_IMPORTERS, "qc")
+    monkeypatch.delitem(family_package_dataset_job.DATASET_IMPORTERS, "qc")
 
     with pytest.raises(RuntimeError, match="No importer is registered for dataset type 'qc'"):
-        await datasets._import_dataset(
+        await family_package_datasets._import_dataset(
             object(),  # type: ignore[arg-type]
             bundle=_bundle(qc=True),  # type: ignore[arg-type]
             summary=FamilyImportDatasetSummary(dataset_type="qc"),
@@ -117,10 +117,10 @@ async def test_phenotypes_are_imported_without_a_manifest_dataset(monkeypatch: p
         calls.append(kwargs)
         return kwargs["summary"]
 
-    monkeypatch.setattr(datasets, "_import_phenotypes_dataset", import_phenotypes)
+    monkeypatch.setattr(family_package_datasets, "_import_phenotypes_dataset", import_phenotypes)
     summary = FamilyImportDatasetSummary(dataset_type="phenotypes")
 
-    result = await datasets._import_dataset(
+    result = await family_package_datasets._import_dataset(
         object(),  # type: ignore[arg-type]
         bundle=_bundle(),  # type: ignore[arg-type]
         summary=summary,

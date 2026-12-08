@@ -3,6 +3,16 @@ import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import AdminModal from '../../components/AdminModal';
+import {
+  AddReferenceModal,
+  ManualReferenceModal,
+  UploadReferenceModal,
+  type AssemblyForm,
+  type AutoImportForm,
+  type ReferenceModal,
+  type ReferenceUploadForm,
+  type SpeciesForm,
+} from './ReferenceModals';
 import { isAdmin } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { apiPath } from '../../lib/apiPath';
@@ -25,96 +35,35 @@ import type {
   ReferenceImportSourceOrganismOut,
   SpeciesOut,
 } from '../../lib/apiSchema.generated';
-
-// What the reference page reads of the gene reference's status.
-type GeneMetadataStatus = Pick<
-  GeneReferenceAdminStatusOut,
-  'active_job' | 'human_gene_symbols' | 'total_cached_records' | 'last_completed_at'
->;
-
-const formatCatalogCount = (value: number | undefined) => (value ?? 0).toLocaleString();
-
-const formatMegabytes = (bytes: number) => `${Math.round(bytes / 1_000_000).toLocaleString()} MB`;
-
-// How far a DGV load has come: the share of the file downloaded and the variants inserted.
-const dgvLoadProgress = (job: DgvLoadJobOut) => {
-  if (job.status === 'queued') return 'queued';
-  const total = job.bytes_total ?? 0;
-  const share = total > 0 ? `${Math.min(100, Math.floor((job.bytes_read / total) * 100))} % downloaded` : 'downloading';
-  return `${share}, ${job.inserted.toLocaleString()} variants read`;
-};
-
-// The assembly table's count columns, in order: the status count each shows and the
-// dataset its refresh or upload action targets.
-const REFERENCE_COUNT_COLUMNS: Array<
-  [
-    'chromosomes' | 'genes' | 'blacklist_regions' | 'clinical_cnvs' | 'segmental_duplications' | 'dgv',
-    string,
-  ]
-> = [
-  ['chromosomes', 'cytobands'],
-  ['genes', 'genes'],
-  ['blacklist_regions', 'blacklist'],
-  ['clinical_cnvs', 'clinical_cnvs'],
-  ['segmental_duplications', 'segmental_duplications'],
-  ['dgv', 'dgv'],
-];
-
-// The catalogue table's columns: assembly, release, the counts above, last updated.
-const REFERENCE_CATALOG_COLUMN_COUNT = 3 + REFERENCE_COUNT_COLUMNS.length;
-
-// Static copy table — hoisted to module scope so it is not reallocated on every
-// render (two 3 s polling queries re-render this page while jobs run).
-const datasetCopy: Record<string, { title: string; description: string }> = {
-  cytobands: {
-    title: 'Cytobands',
-    description: 'Upload a cytoband file with chrom, start, end, band, and stain columns.',
-  },
-  genes: {
-    title: 'Genes',
-    description:
-      'Upload the tab-delimited reference gene format used by the import script, including exon and intron interval columns.',
-  },
-  blacklist: {
-    title: 'Blacklist regions',
-    description: 'Upload a BED-like file with chrom, start, end, and label columns.',
-  },
-  clinical_cnvs: {
-    title: 'Clinical CNVs',
-    description:
-      'Upload a UCSC bedDetail-style file with at least 11 columns for curated CNV syndromes.',
-  },
-  segmental_duplications: {
-    title: 'Segmental duplications/LCRs',
-    description:
-      'Upload a BED-like file with segmental duplication/LCR intervals; ClinGen recurrent CNV BED keeps black LCR bars.',
-  },
-  dgv: {
-    title: 'DGV variants',
-    description:
-      'Upload the Database of Genomic Variants TSV (variantaccession, chr, start, end, varianttype, variantsubtype, …). Large files load in the background.',
-  },
-};
+import {
+  GeneMetadataStatus,
+  REFERENCE_CATALOG_COLUMN_COUNT,
+  REFERENCE_COUNT_COLUMNS,
+  datasetCopy,
+  dgvLoadProgress,
+  formatCatalogCount,
+  formatMegabytes,
+} from './referenceCatalogConfig';
 
 const ReferenceCatalogPage: React.FC = () => {
   const userIsAdmin = isAdmin();
   const queryClient = useQueryClient();
-  const [speciesForm, setSpeciesForm] = useState({
+  const [speciesForm, setSpeciesForm] = useState<SpeciesForm>({
     name: '',
     common_name: '',
     tax_id: '',
   });
-  const [assemblyForm, setAssemblyForm] = useState({
+  const [assemblyForm, setAssemblyForm] = useState<AssemblyForm>({
     species_id: '',
     assembly_name: '',
     version: '',
     release_date: '',
   });
-  const [referenceUpload, setReferenceUpload] = useState({
+  const [referenceUpload, setReferenceUpload] = useState<ReferenceUploadForm>({
     assembly_id: '',
     dataset_type: 'cytobands',
   });
-  const [autoImportForm, setAutoImportForm] = useState({
+  const [autoImportForm, setAutoImportForm] = useState<AutoImportForm>({
     tax_id: '',
     ucsc_genome: '',
     overwrite: false,
@@ -129,7 +78,7 @@ const ReferenceCatalogPage: React.FC = () => {
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   // Opened only from admin controls (the toolbar and renderCountAction), so the modals'
   // forms need no admin check of their own.
-  const [activeModal, setActiveModal] = useState<'add' | 'manual' | 'upload' | null>(null);
+  const [activeModal, setActiveModal] = useState<ReferenceModal | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     message: string;
@@ -902,320 +851,47 @@ const ReferenceCatalogPage: React.FC = () => {
 
         <section className="space-y-4">
           {activeModal === 'add' && (
-          <AdminModal
-            title="Add organism / assembly (from UCSC)"
-            onClose={() => {
-              if (!importing) {
-                setActiveModal(null);
-              }
-            }}
-          >
-            {autoImportError && (
-              <p className="section-copy" style={{ color: 'var(--color-signature-red-dark)' }}>
-                {autoImportError}
-              </p>
-            )}
-            {autoImportSuccess && (
-              <p className="section-copy" style={{ color: 'var(--color-secondary)' }}>
-                {autoImportSuccess}
-              </p>
-            )}
-            <form onSubmit={handleReferenceImport} className="field-grid">
-              <label className="field-label">
-                Source organism
-                <select
-                  value={autoImportForm.tax_id}
-                  onChange={(e) =>
-                    setAutoImportForm({
-                      tax_id: e.target.value,
-                      ucsc_genome: '',
-                      overwrite: autoImportForm.overwrite,
-                    })
-                  }
-                  disabled={importing}
-                >
-                  <option value="">Select organism</option>
-                  {sourceOrganisms.map((entry) => (
-                    <option key={entry.tax_id} value={entry.tax_id}>
-                      {entry.scientific_name}
-                      {entry.common_name ? ` (${entry.common_name})` : ''} • {entry.assembly_count} assemblies
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                Source assembly
-                <select
-                  value={autoImportForm.ucsc_genome}
-                  onChange={(e) =>
-                    setAutoImportForm((current) => ({
-                      ...current,
-                      ucsc_genome: e.target.value,
-                    }))
-                  }
-                  disabled={!autoImportForm.tax_id || importing}
-                >
-                  <option value="">Select assembly</option>
-                  {sourceAssemblies.map((entry) => (
-                    <option key={entry.ucsc_genome} value={entry.ucsc_genome}>
-                      {entry.assembly_name} {entry.assembly_version} ({entry.ucsc_genome})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                Replace existing cytobands and genes
-                <input
-                  type="checkbox"
-                  checked={autoImportForm.overwrite}
-                  onChange={(e) =>
-                    setAutoImportForm((current) => ({
-                      ...current,
-                      overwrite: e.target.checked,
-                    }))
-                  }
-                  disabled={importing}
-                />
-              </label>
-              <button
-                type="submit"
-                className="form-button"
-                disabled={importing || !autoImportForm.ucsc_genome}
-              >
-                {importing ? 'Downloading from UCSC…' : 'Download cytobands and genes'}
-              </button>
-              {importing && (
-                <div className="reference-import-progress" aria-live="polite">
-                  <div className="reference-import-progress-shell">
-                    <div className="reference-import-progress-bar" />
-                  </div>
-                  <p className="dashboard-link-note">
-                    Fetching cytobands and gene tables from UCSC — this can take up to a minute.
-                  </p>
-                </div>
-              )}
-            </form>
-            {selectedSourceAssembly && (
-              <div className="dashboard-link-stack">
-                <p className="dashboard-link-note">
-                  <strong>{selectedSourceAssembly.assembly_name}</strong> will be stored locally as
-                  version <strong>{selectedSourceAssembly.assembly_version}</strong> and mapped to
-                  UCSC assembly <strong>{selectedSourceAssembly.ucsc_genome}</strong>.
-                </p>
-                {existingSourceAssembly && (
-                  <p className="dashboard-link-note">
-                    <strong>{existingSourceAssembly.assembly_name}</strong> already exists (version{' '}
-                    {existingSourceAssembly.version}). The import updates that assembly in place, with the
-                    version and release date UCSC states, and never adds a second one. Without{' '}
-                    <em>Replace existing cytobands and genes</em> it is refused while the assembly holds them.
-                  </p>
-                )}
-                <p className="dashboard-link-note">
-                  Release date: {selectedSourceAssembly.release_date || 'unknown'}.
-                </p>
-                <p className="dashboard-link-note">
-                  Upstream source: {selectedSourceAssembly.source_name || 'UCSC'}.
-                </p>
-                <p className="dashboard-link-note">{selectedSourceAssembly.description}</p>
-              </div>
-            )}
-          </AdminModal>
+            <AddReferenceModal
+              autoImportError={autoImportError}
+              autoImportForm={autoImportForm}
+              autoImportSuccess={autoImportSuccess}
+              existingSourceAssembly={existingSourceAssembly}
+              handleReferenceImport={handleReferenceImport}
+              importing={importing}
+              selectedSourceAssembly={selectedSourceAssembly}
+              setActiveModal={setActiveModal}
+              setAutoImportForm={setAutoImportForm}
+              sourceAssemblies={sourceAssemblies}
+              sourceOrganisms={sourceOrganisms}
+            />
           )}
 
           {activeModal === 'upload' && (
-          <AdminModal
-            title="Upload reference data"
-            onClose={() => setActiveModal(null)}
-            inactive={Boolean(confirmAction)}
-          >
-            {uploadError && (
-              <p className="section-copy" style={{ color: 'var(--color-signature-red-dark)' }}>
-                {uploadError}
-              </p>
-            )}
-            {uploadSuccess && (
-              <p className="section-copy" style={{ color: 'var(--color-secondary)' }}>
-                {uploadSuccess}
-              </p>
-            )}
-            <form onSubmit={handleReferenceUpload} className="field-grid">
-              <label className="field-label">
-                Assembly
-                <select
-                  value={referenceUpload.assembly_id}
-                  onChange={(e) =>
-                    setReferenceUpload((current) => ({
-                      ...current,
-                      assembly_id: e.target.value,
-                    }))
-                  }
-                >
-                  <option value="">Select assembly</option>
-                  {assemblies.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.assembly_name} {entry.version}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                Dataset
-                <select
-                  value={referenceUpload.dataset_type}
-                  onChange={(e) =>
-                    setReferenceUpload((current) => ({
-                      ...current,
-                      dataset_type: e.target.value,
-                    }))
-                  }
-                >
-                  <option value="cytobands">Cytobands</option>
-                  <option value="genes">Genes</option>
-                  <option value="blacklist">Blacklist</option>
-                  <option value="clinical_cnvs">Clinical CNVs</option>
-                  <option value="segmental_duplications">Segmental duplications/LCRs</option>
-                  <option value="dgv">DGV variants</option>
-                </select>
-              </label>
-              <label className="field-label">
-                Reference file
-                <input
-                  type="file"
-                  accept=".txt,.tsv,.bed,.gz"
-                  onChange={(e) => setReferenceFile(e.target.files?.[0] || null)}
-                />
-              </label>
-              <button type="submit" className="form-button">
-                Upload file
-              </button>
-            </form>
-            <div className="dashboard-link-stack">
-              <p className="dashboard-link-note">
-                <strong>{datasetCopy[referenceUpload.dataset_type]?.title ?? 'Reference data'}:</strong>{' '}
-                {datasetCopy[referenceUpload.dataset_type]?.description ?? 'Upload a reference data file for the selected assembly.'}
-              </p>
-              {selectedAssemblyStatus && (
-                <p className="dashboard-link-note">
-                  Current assembly status for <strong>{selectedAssemblyStatus.assembly_name}</strong>:
-                  {' '}cytobands {selectedAssemblyStatus.chromosomes}, genes {selectedAssemblyStatus.genes},
-                  {' '}blacklist {selectedAssemblyStatus.blacklist_regions}, clinical CNVs {selectedAssemblyStatus.clinical_cnvs},
-                  {' '}SegDup/LCR {selectedAssemblyStatus.segmental_duplications ?? 0}.
-                </p>
-              )}
-            </div>
-          </AdminModal>
+            <UploadReferenceModal
+              assemblies={assemblies}
+              inactive={Boolean(confirmAction)}
+              handleReferenceUpload={handleReferenceUpload}
+              referenceUpload={referenceUpload}
+              selectedAssemblyStatus={selectedAssemblyStatus}
+              setActiveModal={setActiveModal}
+              setReferenceFile={setReferenceFile}
+              setReferenceUpload={setReferenceUpload}
+              uploadError={uploadError}
+              uploadSuccess={uploadSuccess}
+            />
           )}
 
           {activeModal === 'manual' && (
-          <AdminModal title="Manual entry — species & assembly" onClose={() => setActiveModal(null)}>
-            <div className="space-y-4">
-            <div className="space-y-3">
-            <h3 className="section-title">Add organism manually</h3>
-            <form onSubmit={handleSpeciesSubmit} className="field-grid">
-              <label className="field-label">
-                Scientific name
-                <input
-                  value={speciesForm.name}
-                  onChange={(e) =>
-                    setSpeciesForm((current) => ({ ...current, name: e.target.value }))
-                  }
-                  placeholder="Homo sapiens"
-                />
-              </label>
-              <label className="field-label">
-                Common name
-                <input
-                  value={speciesForm.common_name}
-                  onChange={(e) =>
-                    setSpeciesForm((current) => ({ ...current, common_name: e.target.value }))
-                  }
-                  placeholder="human"
-                />
-              </label>
-              <label className="field-label">
-                Taxonomy id
-                <input
-                  value={speciesForm.tax_id}
-                  onChange={(e) =>
-                    setSpeciesForm((current) => ({ ...current, tax_id: e.target.value }))
-                  }
-                  placeholder="9606"
-                />
-              </label>
-              <button type="submit" className="form-button">
-                Add species
-              </button>
-            </form>
-            </div>
-
-            <div className="space-y-3">
-            <h3 className="section-title">Add assembly manually</h3>
-            <form onSubmit={handleAssemblySubmit} className="field-grid">
-              <label className="field-label">
-                Species
-                <select
-                  value={assemblyForm.species_id}
-                  onChange={(e) =>
-                    setAssemblyForm((current) => ({
-                      ...current,
-                      species_id: e.target.value,
-                    }))
-                  }
-                >
-                  <option value="">Select species</option>
-                  {species.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                Assembly name
-                <input
-                  value={assemblyForm.assembly_name}
-                  onChange={(e) =>
-                    setAssemblyForm((current) => ({
-                      ...current,
-                      assembly_name: e.target.value,
-                    }))
-                  }
-                  placeholder="GRCh38"
-                />
-              </label>
-              <label className="field-label">
-                Version
-                <input
-                  value={assemblyForm.version}
-                  onChange={(e) =>
-                    setAssemblyForm((current) => ({
-                      ...current,
-                      version: e.target.value,
-                    }))
-                  }
-                  placeholder="p14"
-                />
-              </label>
-              <label className="field-label">
-                Release date
-                <input
-                  type="date"
-                  value={assemblyForm.release_date}
-                  onChange={(e) =>
-                    setAssemblyForm((current) => ({
-                      ...current,
-                      release_date: e.target.value,
-                    }))
-                  }
-                />
-              </label>
-              <button type="submit" className="form-button">
-                Add assembly
-              </button>
-            </form>
-            </div>
-            </div>
-          </AdminModal>
+            <ManualReferenceModal
+              assemblyForm={assemblyForm}
+              handleAssemblySubmit={handleAssemblySubmit}
+              handleSpeciesSubmit={handleSpeciesSubmit}
+              setActiveModal={setActiveModal}
+              setAssemblyForm={setAssemblyForm}
+              setSpeciesForm={setSpeciesForm}
+              species={species}
+              speciesForm={speciesForm}
+            />
           )}
         </section>
       </section>

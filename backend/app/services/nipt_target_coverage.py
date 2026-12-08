@@ -17,7 +17,7 @@ things: the coverage QC of the targets (``summarize_target_coverage``), and the 
 depth at a position where its VCF has no call, which tells how many alt reads a fetal
 allele would have shown there (``TargetDepthLookup``).
 
-Pure: no I/O; the import and the reads live in family_package_datasets and nipt_service.
+Pure: no I/O; the import and the reads live in family_package_datasets_pgt_nipt and nipt_service.
 """
 
 from __future__ import annotations
