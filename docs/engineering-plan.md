@@ -69,10 +69,7 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | Gene and transcript views recompute the whole cohort join for every page, sort and offset | `variant_explorer_views.py` | Keep the aggregated rows per (projects, filter fingerprint, data version), or a per-gene summary beside the carrier summary; benchmark at 1,000 genomes |
-| Annotation display and the callset recurrence filter read cohort tables without the position (OPS-9) | `variant_explorer_service.py` (`_fetch_annotation_display`), `clickhouse_variant_queries.py` | Add the position to the key lookup and chunk an export's keys; a projection for the recurrence read |
-| No index on `small_variant_reviews.variant_id` | `03_assay.sql` | A partial index, if measured |
 | The admin data inventory list (`GET /admin/data`, no client calls it) counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py` (`count_family_small_variants_by_family`), `admin_service.py` (`list_data_inventory_page`) | Goes with the route's removal ("Endpoints no client calls"). The family's inventory (`GET /admin/data/families/{id}`) reads the kept summary, and shows *Import running* or *Import incomplete* instead of a count |
-| The ancestry sweep re-reads every family's version every 30 s in each worker | `ancestry_service.py` | Exclude unfinished and out-of-scope families in SQL |
 
 ### 2.9 Writes, import and the watcher
 

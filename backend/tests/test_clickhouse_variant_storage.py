@@ -982,6 +982,11 @@ async def test_every_familys_version_is_read_at_once_and_none_before_the_tables_
     assert f"GRCh38/{_SMALL_VERSION}" in versions and versions.endswith("GROUP BY family_guid")
     assert clickhouse.ensured == []  # read, never made
 
+    clickhouse.sent.clear()
+    assert await cvs.family_small_variant_data_versions("GRCh38", ["fam-1"]) == {"fam-1": "3:12345", "fam-2": "1:0"}
+    assert "WHERE family_guid IN %(families)s GROUP BY family_guid" in clickhouse.statements()[1]
+    assert clickhouse.sent[1].params == {"families": ("fam-1",)}
+
 
 @pytest.mark.asyncio
 async def test_restoring_a_family_snapshot_moves_the_sv_data_version(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -553,6 +553,10 @@ CREATE TABLE IF NOT EXISTS small_variant_reviews (
 CREATE INDEX IF NOT EXISTS idx_small_variant_reviews_family ON small_variant_reviews USING btree (family_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_small_variant_reviews_family_variant_id ON small_variant_reviews USING btree (family_id, analysis, variant_id) WHERE (variant_id IS NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_small_variant_reviews_family_variant_key ON small_variant_reviews USING btree (family_id, analysis, variant_key) WHERE (variant_key IS NOT NULL);
+-- The Variant Explorer reads a page's reviews by variant_id across the families of its projects
+-- (variant_explorer_service._review_display_map): the unique index above leads with family_id,
+-- so without this one that read scans the table.
+CREATE INDEX IF NOT EXISTS idx_small_variant_reviews_variant_id ON small_variant_reviews USING btree (variant_id) WHERE (variant_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- small_variant_filter_presets

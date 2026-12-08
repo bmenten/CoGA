@@ -78,6 +78,7 @@ from .clickhouse_variant_queries import (
     _SMALL_REGION_WINDOW_MATCH,
     IMPUTED_SMALL_VARIANT_SOURCES,
     _xpos,
+    xpos_positions,
     _chromosome_options,
     _clickhouse_sample_ids,
     _small_annotation_filter_clauses,
@@ -382,6 +383,8 @@ class ExplorerScope:
     # :func:`_variant_columns`): every filter's subquery then gathers those variants alone
     # (``_small_family_key_condition``).
     annotation_keys: tuple[int, ...] = ()
+    # Their positions in xpos, which the annotation tables' and ``entries``' sort keys are read by.
+    annotation_xpos: tuple[int, ...] = ()
 
 
 # --------------------------------------------------------------------------- #
@@ -888,7 +891,8 @@ def _sample_genotype_condition(
     if scope.annotation_keys:
         # The page's variants alone, as the annotation subqueries (``_small_family_key_condition``).
         params["annotation_keys"] = scope.annotation_keys
-        sample_rows.append("gs.key IN %(annotation_keys)s")
+        params["annotation_xpos"] = scope.annotation_xpos
+        sample_rows.append("gs.xpos IN %(annotation_xpos)s AND gs.key IN %(annotation_keys)s")
     entries_table = _small_table_name(scope.assembly_name, "entries")
     return f"e.key IN (SELECT gs.key FROM {entries_table} AS gs WHERE {' AND '.join(sample_rows)})"
 
@@ -957,7 +961,8 @@ def _region_key_condition(
     index_where = _small_annotation_scope_clauses(query_filters, params=params, alias="ai")
     if scope.annotation_keys:
         params["annotation_keys"] = scope.annotation_keys
-        index_where.append("ai.key IN %(annotation_keys)s")
+        params["annotation_positions"] = xpos_positions(scope.annotation_xpos)
+        index_where.append("ai.pos IN %(annotation_positions)s AND ai.key IN %(annotation_keys)s")
     where_sql = f" WHERE {' AND '.join(index_where)}" if index_where else ""
     return (
         f"key IN (SELECT v.key FROM (SELECT ai.key AS key, {columns}"
@@ -1310,13 +1315,22 @@ class _Search:
     windows: list[ExplorerWindow] | None = None
 
     def where(
-        self, window: ExplorerWindow | None = None, *, keys: Sequence[int] = ()
+        self, window: ExplorerWindow | None = None, *, keys: Sequence[int] = (), xpos: Sequence[int] = ()
     ) -> tuple[str, str, dict[str, Any]]:
         """The WHERE (:func:`_carriers_where`), the carrier-count bounds that follow
         ``HAVING total_samples > 0`` (:func:`_total_samples_having`) and their parameters, over
-        ``window`` (the whole locus when None) and, with ``keys``, for those variants alone."""
+        ``window`` (the whole locus when None) and, with ``keys`` (at ``xpos``), for those variants
+        alone."""
         params: dict[str, Any] = {}
-        scope = replace(self.scope, annotation_keys=tuple(int(key) for key in keys)) if keys else self.scope
+        scope = (
+            replace(
+                self.scope,
+                annotation_keys=tuple(int(key) for key in keys),
+                annotation_xpos=tuple(sorted({int(value) for value in xpos})),
+            )
+            if keys
+            else self.scope
+        )
         filters = window.filters(self.filters) if window is not None else self.filters
         clauses = _carriers_where(
             scope,
@@ -1598,9 +1612,10 @@ async def _variant_columns(search: _Search, rows: Sequence[tuple[Any, ...]]) -> 
 
 async def _variant_columns_of(search: _Search, rows: Sequence[tuple[Any, ...]]) -> dict[int, tuple[Any, ...]]:
     page_keys = tuple(int(row[0]) for row in rows)
-    where_sql, _having_sql, column_params = search.where(keys=page_keys)
+    page_xpos = tuple(sorted({int(row[1]) for row in rows}))
+    where_sql, _having_sql, column_params = search.where(keys=page_keys, xpos=page_xpos)
     column_params["page_keys"] = page_keys
-    column_params["page_xpos"] = tuple(sorted({int(row[1]) for row in rows}))
+    column_params["page_xpos"] = page_xpos
     result = await execute_clickhouse(
         f"""
         SELECT
@@ -1677,7 +1692,9 @@ async def _fetch_variant_rows(
     keys = [int(row[0]) for row in ranked]
     variant_ids = [str(columns.get(key, ("", ""))[1]) for key in keys]
 
-    annotation_map = await _fetch_annotation_display(scope.assembly_name, keys)
+    annotation_map = await _fetch_annotation_display(
+        scope.assembly_name, {key: (str(columns[key][2]), int(columns[key][3])) for key in keys if key in columns}
+    )
     review_map = await _review_display_map(
         session, project_ids=scope.project_ids, variant_ids=variant_ids
     )
@@ -1854,10 +1871,23 @@ async def export_global_small_variants(
 
 
 async def _fetch_annotation_display(
-    assembly_name: str, keys: Sequence[int]
+    assembly_name: str, loci: Mapping[int, tuple[str, int]]
 ) -> dict[int, dict[str, list[str]]]:
-    if not keys:
-        return {}
+    """The annotation each variant of ``loci`` (key to chromosome and position) shows, read
+    :data:`_COLUMN_KEYS_AT_ONCE` variants a query. The annotation tables are sorted by
+    version, chromosome and position, so a read by key alone goes through the whole table
+    (the key has a bloom filter only); the position takes it to the granules of the rows."""
+    keys = list(loci)
+    result: dict[int, dict[str, list[str]]] = {}
+    for first in range(0, len(keys), _COLUMN_KEYS_AT_ONCE):
+        chunk = keys[first : first + _COLUMN_KEYS_AT_ONCE]
+        result.update(await _annotation_display_of(assembly_name, chunk, sorted({loci[key] for key in chunk})))
+    return result
+
+
+async def _annotation_display_of(
+    assembly_name: str, keys: Sequence[int], loci: Sequence[tuple[str, int]]
+) -> dict[int, dict[str, list[str]]]:
     annotation_index = _small_table_name(assembly_name, "variants/annotation_index")
     rows = await execute_clickhouse(
         f"""
@@ -1869,10 +1899,10 @@ async def _fetch_annotation_display(
             arrayDistinct(arrayFlatten(groupArray(hgvsc_values))) AS hgvsc_values,
             arrayDistinct(arrayFlatten(groupArray(hgvsp_values))) AS hgvsp_values
         FROM {annotation_index}
-        WHERE key IN %(keys)s
+        WHERE (chrom, pos) IN %(loci)s AND key IN %(keys)s
         GROUP BY key
         """,
-        {"keys": tuple(keys)},
+        {"keys": tuple(keys), "loci": tuple(loci)},
     )
     # gene_symbols are taken from the entries side (original case); the annotation
     # index casefolds them and the row loop never reads them here, so they are not
@@ -1895,9 +1925,9 @@ async def _fetch_annotation_display(
         f"""
         SELECT key, impact, effects, hgvsc, hgvsp, mane_select, canonical
         FROM {annotations}
-        WHERE key IN %(keys)s
+        WHERE (chrom, pos) IN %(loci)s AND key IN %(keys)s
         """,
-        {"keys": tuple(keys)},
+        {"keys": tuple(keys), "loci": tuple(loci)},
     )
     shown: dict[int, tuple[tuple[int, bool, bool], list[str]]] = {}
     for key, impact, effects, hgvsc, hgvsp, mane_select, canonical in transcripts:
