@@ -33,7 +33,7 @@ from .clickhouse_interval_tracks import (
 from .clickhouse_coverage_windows import fetch_coverage_windows, requested_chromosome_by_alias
 from .data_scope import normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from .family_package_registration import (
+from .family_package_marks import (
     end_family_write_mark,
     interval_track_upload_scope,
     mark_family_upload,

@@ -14,7 +14,7 @@ each lists the storage sources its import wrote, per kind of data (``SOURCES_KEY
 datasets. An item belongs to the analysis when one of its sources is the analysis's own or is
 claimed by no other analysis the family holds. So data an upload or an analyst added, or a package
 that named no analysis, belongs to every analysis, and each sign-out freezes and checks it. An import
-mark (``family_package_registration``) records the analysis of the import that left it, and
+mark (``family_package_flags``) records the analysis of the import that left it, and
 belongs to that analysis; one an upload or a deletion left records none, and belongs to every
 analysis.
 
@@ -88,7 +88,7 @@ class SignoutScope:
     def holds_mark(self, analysis_type: str | None) -> bool:
         """Whether an import mark (an ``import_unfinished`` entry, a failure of the
         ``import_incomplete`` flag) is the analysis's, by the analysis it records
-        (``family_package_registration.MARK_ANALYSIS_KEY``): the package record of the import
+        (``family_package_flags.MARK_ANALYSIS_KEY``): the package record of the import
         that left it -- the analysis's own, or one of no analysis the family holds
         (``holds_record``) -- or none, for an upload's or a deletion's. The dataset a mark names
         cannot say whose it is: analyses share dataset types (``snv``, ``qc``…)."""

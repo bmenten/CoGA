@@ -43,7 +43,7 @@ from backend.app.services.family_package_discovery import discover_family_packag
 from backend.app.services.family_package_jobs import queue_family_import_job
 from backend.app.services.family_package_long_read import long_read_sample_ids
 from backend.app.services.family_package_manifest import _manifest_added_ped_rows, _parse_ped_text_strict
-from backend.app.services.family_package_registration import family_member_differences
+from backend.app.services.family_package_members import family_member_differences
 from backend.app.services.family_package_validation import load_validated_family_package
 from backend.tests._family_import_fakes import admin_user
 

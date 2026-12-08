@@ -44,6 +44,7 @@ from backend.app.core.config import settings
 from backend.app.services import clickhouse_variant_storage as storage
 from backend.app.services import family_package_import as package_import
 from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_members
 from backend.app.services import family_project_variants, family_structure_service, metadata_service
 from backend.app.services.family_package_common import ImportRefused, PackageExecutionResult, PackageManifest
 from backend.app.services.family_package_manifest import _parse_ped_text_strict
@@ -968,14 +969,16 @@ def _registration(monkeypatch, *, refuse: bool) -> list[str]:
 
     monkeypatch.setattr(registration.ped_service, "_resolve_accessible_project_id", resolve)
     monkeypatch.setattr(registration, "_fetch_existing_family", existing)
+    monkeypatch.setattr(family_package_members, "_fetch_existing_family", existing)
     # The family holds no other analysis: the package is the source of its pedigree.
     async def no_other_analysis(*_args, **_kwargs):
-        return registration.OtherAnalyses()
+        return family_package_members.OtherAnalyses()
 
     async def samples_available(_session, sample_ids):
         return None
 
     monkeypatch.setattr(registration, "other_analyses_of", no_other_analysis)
+    monkeypatch.setattr(family_package_members, "other_analyses_of", no_other_analysis)
     monkeypatch.setattr(registration.ped_service, "_ensure_sample_ids_are_available", samples_available)
     monkeypatch.setattr(registration.ped_service, "build_pedigree_text", stored_pedigree)
     monkeypatch.setattr(registration, "_package_family_id", lambda _validation, _bundle: "FAM001")
@@ -1036,9 +1039,9 @@ async def test_an_import_whose_members_differ_from_the_familys_is_refused_before
             import_mark=object(),  # type: ignore[arg-type]
         )
 
-    assert str(refused.value) == registration.members_differ_message(
+    assert str(refused.value) == family_package_members.members_differ_message(
         "FAM001",
-        registration.MemberDifferences(
+        family_package_members.MemberDifferences(
             added=("S3",),
             changed=(
                 ("S2", "S2 is male, father none, mother none in the package, female, father none, mother none in CoGA"),
@@ -1061,7 +1064,7 @@ async def test_an_import_of_another_analysis_that_changes_a_members_known_value_
     steps = _registration(monkeypatch, refuse=False)
 
     async def another_analysis(*_args, **_kwargs):
-        return registration.OtherAnalyses(analyses=("monogenic_nipt",), kept=frozenset({"S1", "S2"}))
+        return family_package_members.OtherAnalyses(analyses=("monogenic_nipt",), kept=frozenset({"S1", "S2"}))
 
     async def statuses(*_args, **_kwargs):
         return {
@@ -1070,7 +1073,8 @@ async def test_an_import_of_another_analysis_that_changes_a_members_known_value_
         }
 
     monkeypatch.setattr(registration, "other_analyses_of", another_analysis)
-    monkeypatch.setattr(registration, "_held_member_values", statuses)
+    monkeypatch.setattr(family_package_members, "other_analyses_of", another_analysis)
+    monkeypatch.setattr(family_package_members, "_held_member_values", statuses)
 
     with pytest.raises(ImportRefused) as refused:
         await registration._ensure_family_from_ped(

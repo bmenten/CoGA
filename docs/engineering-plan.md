@@ -49,11 +49,9 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Backend
 
-- **Import modules over the 1,000-line boundary**: `family_package_registration.py` (4,600),
-  `family_package_datasets.py` (3,600), validation, discovery, `import_watcher.py`,
-  `variant_upload_service.py`. Split registration into marks and flags, ROI, members and raw-file
-  records; datasets into one module per dataset family; turn the four flags of
-  `upload_family_small_variant_file` into a write-state object with explicit phases.
+- **Import modules over the 1,000-line boundary**: `family_package_datasets.py` (3,600),
+  validation, discovery, `import_watcher.py`, `variant_upload_service.py`. Split datasets into one
+  module per dataset family; turn the four flags of `upload_family_small_variant_file` into a write-state object with explicit phases.
 - **Discovery and validation** repeat one per-sample routine: fold the role-table validators into
   one with a per-dataset label and a registry.
 - **Six interval-track importers** repeat check, delete, store, record: one flow with a

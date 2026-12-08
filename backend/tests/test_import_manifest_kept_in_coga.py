@@ -22,7 +22,8 @@ from fastapi import HTTPException
 import pytest
 
 from backend.app.core.config import settings
-from backend.app.services import family_package_jobs, family_package_registration, raw_import_files_pg
+from backend.app.services import family_package_jobs, raw_import_files_pg
+from backend.app.services import family_package_raw_files
 from backend.app.services.family_package_validation import load_validated_family_package
 
 _KEPT = (
@@ -223,7 +224,7 @@ async def test_the_family_holds_a_managed_copy_of_the_kept_manifest(
     assert bundle is not None
     session = _RawFileSession()
 
-    await family_package_registration._record_package_raw_files(
+    await family_package_raw_files._record_package_raw_files(
         session,  # type: ignore[arg-type]
         bundle=bundle,
         family_uuid="family-uuid",

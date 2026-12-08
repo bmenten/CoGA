@@ -4,7 +4,7 @@ The state is ``flag`` (``import_incomplete``), ``unfinished`` (``import_unfinish
 where an upload marks the family before its first ClickHouse write) and ``imported``
 (``imported_scopes``). A write through the request's transaction is the transaction's until
 it commits; a rollback discards it. The upload writes its mark on a connection of its own
-(``family_package_registration.mark_family_upload``), committed at once, so the upload's
+(``family_package_marks.mark_family_upload``), committed at once, so the upload's
 transaction sees it and its rollback keeps it: ``mark_connection()``.
 
 Import as ``from backend.tests._family_import_state_fakes import FamilyImportState``. It

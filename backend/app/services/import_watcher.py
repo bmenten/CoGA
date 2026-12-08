@@ -123,28 +123,28 @@ from .family_package_manifest import (
 )
 from .family_package_nipt import NIPT_VCF_COLUMN_WARNING
 from .family_package_registration import (
-    ROI_CONFLICT,
+    SHARED_WITH_ANOTHER_ANALYSIS,
+    _existing_package_entity_warnings,
+    _package_members,
+    shared_with_another_analysis,
+)
+from .family_package_members import (
     SAME_INDIVIDUAL_NOT_MADE,
     SAME_INDIVIDUAL_OUTSIDE,
-    SHARED_WITH_ANOTHER_ANALYSIS,
     FamilySamplesHeld,
-    _existing_package_entity_warnings,
     _fetch_existing_family,
-    _package_members,
     family_member_differences,
     family_samples_held,
     member_values_conflict_message,
-    roi_conflict_message,
-    shared_with_another_analysis,
     package_same_individual_links,
     same_individual_not_made,
     same_individual_not_made_message,
     same_individual_outside,
     members_added_message,
     members_filled_message,
-    manifest_roi_issue,
     members_differ_message,
 )
+from .family_package_roi import ROI_CONFLICT, roi_conflict_message, manifest_roi_issue
 from .family_package_source import _authorized_local_roots, _listed_package_folder
 from .package_file_reads import forget_folder_reads, validated_package
 from .stored_values import dict_or_empty, list_or_empty

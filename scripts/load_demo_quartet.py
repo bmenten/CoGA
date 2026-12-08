@@ -85,7 +85,7 @@ from backend.app.core.postgres import (
 from backend.app.dependencies import get_password_hash
 from backend.app.schemas import ManualPedFamilyCreate
 from backend.app.services.bed_service import upload_bed_data
-from backend.app.services.family_package_registration import record_family_upload, repeat_upload_scope
+from backend.app.services.family_package_marks import record_family_upload, repeat_upload_scope
 from backend.app.services.family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from backend.app.services.family_metadata_context import (
     FamilyMetadataContext,

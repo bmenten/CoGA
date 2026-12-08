@@ -22,6 +22,8 @@ from typing import Any
 import pytest
 
 from backend.app.services import family_package_registration as registration
+
+from backend.app.services import family_package_flags, family_package_manifest, family_package_members, family_package_roi
 from backend.app.services import family_structure_service as structure
 from backend.app.services.family_package_records import (
     SOURCE_KINDS,
@@ -152,9 +154,9 @@ def test_an_import_into_a_family_is_refused_when_it_shares_a_source(monkeypatch:
     )
     # A callset whose caller cannot be read now is never imported unchecked beside another
     # analysis; into a family of none, or of this analysis alone, the loader reads it and says why.
-    unresolved = registration._shared_source_message(family, bundle("long_read_wgs", registration.UNRESOLVED_SNV_SOURCE))
+    unresolved = registration._shared_source_message(family, bundle("long_read_wgs", family_package_flags.UNRESOLVED_SNV_SOURCE))
     assert unresolved is not None and "could not read which caller made" in unresolved
-    assert registration._shared_source_message(family, bundle("short_read_wgs", registration.UNRESOLVED_SNV_SOURCE)) is None
+    assert registration._shared_source_message(family, bundle("short_read_wgs", family_package_flags.UNRESOLVED_SNV_SOURCE)) is None
 
 
 def test_a_record_keeps_the_sources_it_listed() -> None:
@@ -199,8 +201,8 @@ class _Family:
         return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows))
 
 
-def _others(family: _Family, analysis: str) -> registration.OtherAnalyses:
-    return asyncio.run(registration.other_analyses_of(family, family_id="F1", analysis=analysis))  # type: ignore[arg-type]
+def _others(family: _Family, analysis: str) -> family_package_members.OtherAnalyses:
+    return asyncio.run(family_package_members.other_analyses_of(family, family_id="F1", analysis=analysis))  # type: ignore[arg-type]
 
 
 def test_an_import_keeps_every_member_of_a_family_holding_another_analysis_but_its_own_analysiss() -> None:
@@ -241,11 +243,11 @@ def _differences(monkeypatch: pytest.MonkeyPatch, family: _Family, ped_text: str
     async def stored(*_args: Any, **_kwargs: Any) -> str:
         return _STORED
 
-    monkeypatch.setattr(registration, "_fetch_existing_family", existing)
-    monkeypatch.setattr(registration.ped_service, "build_pedigree_text", stored)
-    ped = registration._parse_ped_text_strict(ped_text)[0]
+    monkeypatch.setattr(family_package_members, "_fetch_existing_family", existing)
+    monkeypatch.setattr(family_package_members.ped_service, "build_pedigree_text", stored)
+    ped = family_package_manifest._parse_ped_text_strict(ped_text)[0]
     return asyncio.run(
-        registration.family_member_differences(
+        family_package_members.family_member_differences(
             family, family_id="F1", ped=ped, analysis="conventional_nipt", **kwargs  # type: ignore[arg-type]
         )
     )
@@ -284,7 +286,7 @@ def test_a_package_of_another_analysis_that_states_a_known_value_otherwise_confl
     assert differences.filled == (("FETUS1", "FETUS1's sex, unknown in CoGA, is male in the package"),)
     # With another analysis held a conflict is no change an overwrite makes: it refuses the import.
     assert differences.changed == () and differences.added == ("FATHER2",)
-    message = registration.member_values_conflict_message("F1", differences.others, differences.conflicting)
+    message = family_package_members.member_values_conflict_message("F1", differences.others, differences.conflicting)
     assert "CFDNA1's clinical status is affected in the package, unaffected in CoGA" in message
     assert "(monogenic_nipt)" in message and "members editor" in message
 
@@ -301,7 +303,7 @@ def test_a_package_of_another_analysis_that_states_a_known_value_otherwise_confl
 def test_a_member_keeps_each_known_value_and_takes_an_unknown_one() -> None:
     held = {"clinical_status": "unaffected", "carrier_status": "unknown", "carrier_type": None, "carrier_evidence": {}}
     given = {"clinical_status": "unknown", "carrier_status": "carrier", "carrier_type": "proven", "carrier_evidence": {"by": "test"}}
-    values = registration.merge_member_values("S1", given=given, held=held, fields=registration.MEMBER_STATUS_FIELDS)
+    values = family_package_members.merge_member_values("S1", given=given, held=held, fields=family_package_members.MEMBER_STATUS_FIELDS)
     assert values.merged == {
         "clinical_status": "unaffected",
         "carrier_status": "carrier",
@@ -310,7 +312,7 @@ def test_a_member_keeps_each_known_value_and_takes_an_unknown_one() -> None:
     }
     assert values.conflicts == () and len(values.filled) == 3
     # Two known values that differ: the family's is kept, and the conflict named.
-    values = registration.merge_member_values(
+    values = family_package_members.merge_member_values(
         "S1", given={"carrier_type": "obligate"}, held={"carrier_type": "proven"}, fields=("carrier_type",)
     )
     assert values.merged == {"carrier_type": "proven"}
@@ -542,7 +544,7 @@ def _cnipt_bundle(ped_text: str) -> Any:
         analysis_type="conventional_nipt",
         samples={"CFDNA1": {"assay": "cnipt_cfdna", "assay_panel": "LOWPASS"}},
     )
-    return SimpleNamespace(manifest=manifest, ped=registration._parse_ped_text_strict(ped_text)[0])
+    return SimpleNamespace(manifest=manifest, ped=family_package_manifest._parse_ped_text_strict(ped_text)[0])
 
 
 def _register_samples(session: _Samples, bundle: Any, others: Any) -> Any:
@@ -559,7 +561,7 @@ def _register_samples(session: _Samples, bundle: Any, others: Any) -> Any:
     )
 
 
-_HOLDS_A_MONOGENIC_NIPT = registration.OtherAnalyses(analyses=("monogenic_nipt",), kept=frozenset({"FETUS1"}))
+_HOLDS_A_MONOGENIC_NIPT = family_package_members.OtherAnalyses(analyses=("monogenic_nipt",), kept=frozenset({"FETUS1"}))
 
 
 def test_a_conventional_nipt_keeps_the_plasmas_status_and_its_monogenic_nipts_panel() -> None:
@@ -607,7 +609,7 @@ def test_a_conventional_nipt_that_gives_the_plasma_another_status_is_refused_bef
 def test_a_package_of_the_familys_only_analysis_gives_its_members_their_statuses() -> None:
     session = _Samples()
 
-    _register_samples(session, _cnipt_bundle("F1\tCFDNA1\t0\t0\t2\t-9\n"), registration.OtherAnalyses())
+    _register_samples(session, _cnipt_bundle("F1\tCFDNA1\t0\t0\t2\t-9\n"), family_package_members.OtherAnalyses())
 
     # The package is the pedigree's source: the plasma's status is the package's.
     assert session.statuses == {
@@ -641,7 +643,7 @@ def _with_second_plasma(session: _Samples, clinical_status: str) -> _Samples:
     [
         # The family's only analysis: the package gives the plasma a status its other sample
         # does not hold.
-        ("F1\tCFDNA1\t0\t0\t2\t2\n", registration.OtherAnalyses(), "unaffected"),
+        ("F1\tCFDNA1\t0\t0\t2\t2\n", family_package_members.OtherAnalyses(), "unaffected"),
         # Another analysis held: the package fills CNIPT1's unknown status with one CFDNA1's
         # known status contradicts (merge_member_values).
         ("F1\tCNIPT1\t0\t0\t2\t2\n", _HOLDS_A_MONOGENIC_NIPT, "unknown"),
@@ -667,12 +669,12 @@ def test_an_import_whose_statuses_the_samples_of_one_person_agree_on_is_register
     # CNIPT1's status not known: it agrees with CFDNA1's.
     session = _with_second_plasma(_Samples(), "unknown")
 
-    _register_samples(session, _cnipt_bundle("F1\tCFDNA1\t0\t0\t2\t2\n"), registration.OtherAnalyses())
+    _register_samples(session, _cnipt_bundle("F1\tCFDNA1\t0\t0\t2\t2\n"), family_package_members.OtherAnalyses())
 
     assert session.statuses == {
         "uuid-cfdna1": {"clinical_status": "affected", "carrier_status": "unknown", "carrier_type": None}
     }
-    assert registration.same_individual_statuses_message(
+    assert family_package_members.same_individual_statuses_message(
         "F1",
         {"CFDNA1": {"clinical_status": "affected"}, "CNIPT1": {"clinical_status": "unknown"}, "OTHER1": {"clinical_status": "unaffected"}},
         [("CNIPT1", "CFDNA1")],
@@ -811,7 +813,7 @@ def test_a_package_of_another_analysis_keeps_the_family_s_region_of_interest(mon
     # family that holds no other analysis takes the package's (as a member's known values,
     # the owner's decision of 2026-11-20).
     held_roi = {"roi_query": "GENEA", "roi_label": "GENEA", "roi_chr": "chr7", "roi_start": 100, "roi_end": 200}
-    state: dict[str, Any] = {"others": registration.OtherAnalyses(analyses=("monogenic_nipt",)), "roi": held_roi}
+    state: dict[str, Any] = {"others": family_package_members.OtherAnalyses(analyses=("monogenic_nipt",)), "roi": held_roi}
 
     async def others(_session: Any, *, family_id: str, analysis: str) -> Any:
         return state["others"]
@@ -829,10 +831,10 @@ def test_a_package_of_another_analysis_keeps_the_family_s_region_of_interest(mon
         chrom, start, end = loci[query]
         return {"query": query, "label": query, "chr": chrom, "start": start, "end": end}
 
-    monkeypatch.setattr(registration, "other_analyses_of", others)
-    monkeypatch.setattr(registration, "_family_roi_row", family_roi)
-    monkeypatch.setattr(registration, "_package_roi_assembly", assembly)
-    monkeypatch.setattr(registration, "resolve_roi", resolve)
+    monkeypatch.setattr(family_package_roi, "other_analyses_of", others)
+    monkeypatch.setattr(family_package_roi, "_family_roi_row", family_roi)
+    monkeypatch.setattr(family_package_roi, "_package_roi_assembly", assembly)
+    monkeypatch.setattr(family_package_roi, "resolve_roi", resolve)
 
     def package(roi: str | None) -> Any:
         manifest = SimpleNamespace(
@@ -840,11 +842,11 @@ def test_a_package_of_another_analysis_keeps_the_family_s_region_of_interest(mon
         )
         return SimpleNamespace(manifest=manifest)
 
-    monkeypatch.setattr(registration, "_manifest_roi_value", lambda manifest: manifest.roi)
+    monkeypatch.setattr(family_package_roi, "_manifest_roi_value", lambda manifest: manifest.roi)
 
     def conflict(roi: str | None) -> str | None:
         return asyncio.run(
-            registration.roi_conflict_message(None, family_id="F1", bundle=package(roi), project_id="p1")
+            family_package_roi.roi_conflict_message(None, family_id="F1", bundle=package(roi), project_id="p1")
         )
 
     refused = conflict("GENEB")
@@ -857,20 +859,20 @@ def test_a_package_of_another_analysis_keeps_the_family_s_region_of_interest(mon
     # A family without a region, or one holding no other analysis, takes the package's.
     state["roi"] = None
     assert conflict("GENEB") is None
-    state["roi"], state["others"] = held_roi, registration.OtherAnalyses()
+    state["roi"], state["others"] = held_roi, family_package_members.OtherAnalyses()
     assert conflict("GENEB") is None
 
     # A region that does not resolve: the delivery's check says what the import does with it, the
     # family's region kept when it holds another analysis, else no region.
     def warning(roi: str) -> str:
         issue = asyncio.run(
-            registration.manifest_roi_issue(None, roi_query=roi, project_id="p1", family_id="F1", bundle=package(roi))  # type: ignore[arg-type]
+            family_package_roi.manifest_roi_issue(None, roi_query=roi, project_id="p1", family_id="F1", bundle=package(roi))  # type: ignore[arg-type]
         )
         assert issue is not None
         return issue.message
 
     assert "leaves the family without a region of interest" in warning("NOT_A_GENE")
-    state["others"] = registration.OtherAnalyses(analyses=("monogenic_nipt",))
+    state["others"] = family_package_members.OtherAnalyses(analyses=("monogenic_nipt",))
     assert "keeps its region of interest" in warning("NOT_A_GENE")
 
 
