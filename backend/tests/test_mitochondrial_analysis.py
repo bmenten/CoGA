@@ -77,7 +77,7 @@ def _family_context() -> FamilyMetadataContext:
                 "sample_uuid": "sample-proband",
                 "sample_id": "PROBAND",
                 "role": "proband",
-                "affected": True,
+                "clinical_status": "affected",
                 "sex": "female",
                 "sample_metadata": {
                     "mtdna": {"haplogroup": "H1"},
@@ -88,7 +88,7 @@ def _family_context() -> FamilyMetadataContext:
                 "sample_uuid": "sample-mom",
                 "sample_id": "MOM",
                 "role": "mother",
-                "affected": False,
+                "clinical_status": "unknown",
                 "sex": "female",
                 "sample_metadata": {
                     "mtdna": {"haplogroup": "H1"},
@@ -99,7 +99,7 @@ def _family_context() -> FamilyMetadataContext:
                 "sample_uuid": "sample-dad",
                 "sample_id": "DAD",
                 "role": "father",
-                "affected": False,
+                "clinical_status": "unknown",
                 "sex": "male",
                 "sample_metadata": {"mtdna": {"haplogroup": "J1"}},
             },

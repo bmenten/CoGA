@@ -361,10 +361,10 @@ def family_manual_payload() -> Dict[str, object]:
     return {
         "family_id": FAMILY_ID,
         "members": [
-            {"sample_id": "father", "father_id": None, "mother_id": None, "sex": "male", "affected": False, "is_proband": False},
-            {"sample_id": "mother", "father_id": None, "mother_id": None, "sex": "female", "affected": False, "is_proband": False},
-            {"sample_id": "son", "father_id": "father", "mother_id": "mother", "sex": "male", "affected": True, "is_proband": True},
-            {"sample_id": "daughter", "father_id": "father", "mother_id": "mother", "sex": "female", "affected": False, "is_proband": False},
+            {"sample_id": "father", "father_id": None, "mother_id": None, "sex": "male", "clinical_status": "unaffected", "is_proband": False},
+            {"sample_id": "mother", "father_id": None, "mother_id": None, "sex": "female", "clinical_status": "unaffected", "is_proband": False},
+            {"sample_id": "son", "father_id": "father", "mother_id": "mother", "sex": "male", "clinical_status": "affected", "is_proband": True},
+            {"sample_id": "daughter", "father_id": "father", "mother_id": "mother", "sex": "female", "clinical_status": "unaffected", "is_proband": False},
         ],
     }
 

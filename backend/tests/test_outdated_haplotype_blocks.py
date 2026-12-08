@@ -27,10 +27,10 @@ from backend.app.services.haplotype_block_builder import HaplotypeBlockBuilder, 
 from backend.tests._pgt_session_fakes import AnsweringSession
 
 _MEMBERS = [
-    {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": True, "clinical_status": "affected"},
-    {"sample_id": "MOTHER", "role": "mother", "sex": "female", "affected": False, "clinical_status": "unaffected"},
-    {"sample_id": "E1", "role": "embryo", "sex": "female", "affected": False, "clinical_status": "unknown"},
-    {"sample_id": "E2", "role": "embryo", "sex": "male", "affected": False, "clinical_status": "unknown"},
+    {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+    {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected"},
+    {"sample_id": "E1", "role": "embryo", "sex": "female", "clinical_status": "unknown"},
+    {"sample_id": "E2", "role": "embryo", "sex": "male", "clinical_status": "unknown"},
 ]
 _CALLSET = ["FATHER", "MOTHER", "E1", "E2"]
 
@@ -44,7 +44,7 @@ def _context(members: list[dict[str, Any]] | None = None, children: tuple[str, .
         "sample_rows": rows,
         "sample_uuid_to_name": {f"u-{row['sample_id']}": row["sample_id"] for row in rows},
         "sample_name_to_uuid": {row["sample_id"]: f"u-{row['sample_id']}" for row in rows},
-        "affected_sample_names": [row["sample_id"] for row in rows if row.get("affected")],
+        "affected_sample_names": [row["sample_id"] for row in rows if row["clinical_status"] == "affected"],
         "assembly_id": "a1",
         "assembly_name": "GRCh38",
         "relationship_rows": [
@@ -94,7 +94,7 @@ def test_the_builder_keeps_the_basis_of_the_samples_its_file_held() -> None:
 def test_of_a_mother_sampled_twice_the_builder_reads_the_sample_its_file_holds() -> None:
     # E1 was read with MOTHER, E2 with MOTHER2, the same woman sampled again; this file holds
     # MOTHER2 and E2, so its couple is FATHER and MOTHER2, and so is its basis.
-    members = [*_MEMBERS, {"sample_id": "MOTHER2", "role": "mother", "sex": "female", "affected": False}]
+    members = [*_MEMBERS, {"sample_id": "MOTHER2", "role": "mother", "sex": "female", "clinical_status": "unknown"}]
     relationships = [
         {"relationship_type": "parent_child", "sample_id_a": "FATHER", "sample_id_b": embryo, "role_a": "father"}
         for embryo in ("E1", "E2")
@@ -160,9 +160,9 @@ def _with(member: str, **fields: Any) -> list[dict[str, Any]]:
     [
         _context(),
         # An affected status the calls read when they are made.
-        _context(_with("MOTHER", affected=True, clinical_status="affected")),
+        _context(_with("MOTHER", clinical_status="affected")),
         # A member the file did not hold, even a child of the couple.
-        _context([*_MEMBERS, {"sample_id": "E3", "role": "embryo", "sex": "male"}], children=("E1", "E2", "E3")),
+        _context([*_MEMBERS, {"sample_id": "E3", "role": "embryo", "sex": "male", "clinical_status": "unknown"}], children=("E1", "E2", "E3")),
     ],
     ids=["as built", "an affected status changed", "a member added who is not in the file"],
 )

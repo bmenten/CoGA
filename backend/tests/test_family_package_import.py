@@ -368,7 +368,7 @@ def test_pgt_ped_accepts_carrier_status_and_embryo_roles() -> None:
     assert by_sample["EMBRYO1"].role_hint == "embryo"
 
     members = family_package_manifest._ped_members_for_import(ped)
-    assert [(member["sample_id"], member["role"], member["affected"]) for member in members] == [
+    assert [(member["sample_id"], member["role"], member["clinical_status"] == "affected") for member in members] == [
         ("FATHER", "father", False),
         ("MOTHER", "mother", False),
         ("AFFECTED", "relative", True),
@@ -392,7 +392,7 @@ def test_ped_numeric_status_uses_gatk_mapping_with_separate_carrier_flags() -> N
     assert by_sample["INDEX1"].clinical_status == "affected"
     assert by_sample["MOTHER1"].clinical_status == "unaffected"
     members = family_package_manifest._ped_members_for_import(ped)
-    assert [(member["sample_id"], member["role"], member["affected"]) for member in members] == [
+    assert [(member["sample_id"], member["role"], member["clinical_status"] == "affected") for member in members] == [
         ("INDEX1", "proband", True),
         ("MOTHER1", "mother", False),
         ("FATHER1", "father", False),
@@ -436,11 +436,11 @@ def test_manifest_pgt_metadata_marks_carriers_without_changing_ped_phenotype() -
     )
 
     by_sample = {member["sample_id"]: member for member in members}
-    assert by_sample["FATHER"]["affected"] is False
+    assert by_sample["FATHER"]["clinical_status"] == "unaffected"
     assert by_sample["FATHER"]["metadata"]["carrier_status"] is True
     assert by_sample["FATHER"]["metadata"]["carrier_type"] == "obligate"
     assert by_sample["MOTHER"]["metadata"]["carrier_type"] == "proven"
-    assert by_sample["CHILD"]["affected"] is True
+    assert by_sample["CHILD"]["clinical_status"] == "affected"
 
 
 def test_pgt_manifest_validates_glimpse2_apcad_and_qdnaseq_files(tmp_path: Path) -> None:
@@ -1139,14 +1139,14 @@ async def test_successful_minimal_import_registers_family(monkeypatch: pytest.Mo
                         "sample_id": "S1",
                         "sex": "male",
                         "role": "proband",
-                        "affected": True,
+                        "clinical_status": "affected",
                     },
                     {
                         "sample_uuid": "sample-2",
                         "sample_id": "S2",
                         "sex": "female",
                         "role": "sibling",
-                        "affected": False,
+                        "clinical_status": "unknown",
                     },
                 ],
                 sample_uuid_to_name={"sample-1": "S1", "sample-2": "S2"},
@@ -1196,7 +1196,7 @@ async def test_package_import_continues_after_dataset_failure(
                         "sample_id": "S1",
                         "sex": "male",
                         "role": "proband",
-                        "affected": True,
+                        "clinical_status": "affected",
                     }
                 ],
                 sample_uuid_to_name={"sample-1": "S1"},
@@ -1340,7 +1340,7 @@ def _single_sample_context(*, family_id: str = "FAM001") -> FamilyMetadataContex
         family_id=family_id,
         project_ids=["project-uuid"],
         sample_rows=[
-            {"sample_uuid": "sample-1", "sample_id": "S1", "sex": "male", "role": "proband", "affected": True}
+            {"sample_uuid": "sample-1", "sample_id": "S1", "sex": "male", "role": "proband", "clinical_status": "affected"}
         ],
         sample_uuid_to_name={"sample-1": "S1"},
         sample_name_to_uuid={"S1": "sample-1"},

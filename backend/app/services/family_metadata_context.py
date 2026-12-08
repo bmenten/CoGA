@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import uuid_list_bindparam, uuid_values
+from .clinical_status import is_affected
 from .haplotype_phase_correction import FAMILY_METADATA_KEY as PHASE_CORRECTIONS_KEY, corrections_from_metadata
 from .analysis_scope import WHOLE_FAMILY_SCOPE, AnalysisScope, analysis_scope
 from .family_people import FamilyPeople, family_people
@@ -211,7 +212,6 @@ async def build_family_metadata_context(
                 s.tissue,
                 s.metadata AS sample_metadata,
                 fm.role,
-                fm.affected,
                 fm.clinical_status,
                 fm.carrier_status,
                 fm.carrier_type,
@@ -233,7 +233,7 @@ async def build_family_metadata_context(
     affected_sample_names = [
         row["sample_id"]
         for row in sample_rows
-        if str(row.get("clinical_status") or "").lower() == "affected"
+        if is_affected(row["clinical_status"])
     ]
     assembly_id, assembly_name = await _resolve_family_assembly(
         session,

@@ -12,6 +12,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from .clinical_status import is_affected, is_unaffected
+
 # The order the rows are written in: the parents, the proband, the siblings, then the others,
 # each group by sample ID.
 _ROLE_ORDER = {"father": 0, "mother": 1, "proband": 2, "sibling": 3}
@@ -24,9 +26,9 @@ def sex_code(sex: str | None) -> str:
 
 def phenotype_code(clinical_status: str | None) -> str:
     """PED's phenotype column: 2 affected, 1 unaffected, 0 unknown."""
-    if clinical_status == "affected":
+    if is_affected(clinical_status):
         return "2"
-    if clinical_status == "unaffected":
+    if is_unaffected(clinical_status):
         return "1"
     return "0"
 

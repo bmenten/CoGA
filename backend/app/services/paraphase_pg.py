@@ -19,6 +19,7 @@ from ..schemas import (
     ParaphaseMetricOut,
     ParaphaseSampleResultOut,
 )
+from .clinical_status import is_affected
 from .family_identifiers import visible
 from .family_metadata_context import FamilyMetadataContext
 from .stored_values import json_object as _json_object
@@ -631,7 +632,7 @@ async def get_family_paraphase_table_response(
             {
                 "sample_id": row["sample_id"],
                 "role": row.get("role", "sibling"),
-                "affected": bool(row.get("affected", False)),
+                "affected": is_affected(row.get("clinical_status")),
                 "sex": row.get("sex", "und"),
             }
         )
@@ -686,7 +687,7 @@ async def get_family_paraphase_table_response(
     member_meta = {
         row["sample_uuid"]: {
             "role": row.get("role"),
-            "affected": row.get("affected"),
+            "affected": is_affected(row.get("clinical_status")),
             "sex": row.get("sex"),
         }
         for row in context.sample_rows

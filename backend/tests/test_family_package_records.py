@@ -527,7 +527,7 @@ class _Samples:
             return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows))
         if sql.startswith("UPDATE family_members"):
             self.statuses[params["sample_uuid"]] = {
-                key: params[key] for key in ("clinical_status", "carrier_status", "carrier_type", "affected")
+                key: params[key] for key in ("clinical_status", "carrier_status", "carrier_type")
             }
         elif sql.startswith("UPDATE samples"):
             self.metadata[params["sample_uuid"]] = json.loads(params["metadata"])
@@ -573,7 +573,7 @@ def test_a_conventional_nipt_keeps_the_plasmas_status_and_its_monogenic_nipts_pa
     assert session.locked
     # The plasma keeps "unaffected"; the fetus's unknown status is filled.
     assert session.statuses == {
-        "uuid-fetus1": {"clinical_status": "affected", "carrier_status": "unknown", "carrier_type": None, "affected": True}
+        "uuid-fetus1": {"clinical_status": "affected", "carrier_status": "unknown", "carrier_type": None}
     }
     # Its assay is added, and its panel kept as the conventional NIPT's, beside the monogenic NIPT's.
     assert session.metadata == {
@@ -611,7 +611,7 @@ def test_a_package_of_the_familys_only_analysis_gives_its_members_their_statuses
 
     # The package is the pedigree's source: the plasma's status is the package's.
     assert session.statuses == {
-        "uuid-cfdna1": {"clinical_status": "unknown", "carrier_status": "unknown", "carrier_type": None, "affected": False}
+        "uuid-cfdna1": {"clinical_status": "unknown", "carrier_status": "unknown", "carrier_type": None}
     }
 
 
@@ -670,7 +670,7 @@ def test_an_import_whose_statuses_the_samples_of_one_person_agree_on_is_register
     _register_samples(session, _cnipt_bundle("F1\tCFDNA1\t0\t0\t2\t2\n"), registration.OtherAnalyses())
 
     assert session.statuses == {
-        "uuid-cfdna1": {"clinical_status": "affected", "carrier_status": "unknown", "carrier_type": None, "affected": True}
+        "uuid-cfdna1": {"clinical_status": "affected", "carrier_status": "unknown", "carrier_type": None}
     }
     assert registration.same_individual_statuses_message(
         "F1",

@@ -8,11 +8,11 @@ from ..schemas import (
     FamilyImportValidationIssue,
 )
 
+from .clinical_status import is_affected
 from .family_analysis_types import FETUS_ROLE, is_pregnancy_analysis_type
 from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue, _normalize_header_key, sample_id_issues
 from .sample_tissue import known_tissue
 from .stored_values import dict_or_empty
-
 
 _PED_SEX_CODES = {
     "0": "0",
@@ -567,7 +567,7 @@ def _manifest_derived_statuses(
             recorded = explicit.get(sample_id, {}).get("clinical_status") or (
                 member.clinical_status if member.clinical_status != "unknown" else None
             )
-            if (recorded or derived.get(sample_id, {}).get("clinical_status")) != "affected":
+            if not is_affected(recorded or derived.get(sample_id, {}).get("clinical_status")):
                 continue
             for parent_id in (member.pid, member.mid):
                 parent = members.get(parent_id)
@@ -781,7 +781,7 @@ def _manifest_added_ped_rows(
             and fetal
             and "0" not in parents
             and sex == "0"
-            and clinical_status != "affected"
+            and not is_affected(clinical_status)
             and sample_id not in named_parents
         ):
             role = FETUS_ROLE
@@ -1175,7 +1175,7 @@ def _ped_members_for_import(
             role = "mother"
         elif role is None and _is_ped_embryo(member, fathers=fathers, mothers=mothers):
             role = "embryo"
-        elif role is None and member.clinical_status == "affected" and not assigned_proband:
+        elif role is None and is_affected(member.clinical_status) and not assigned_proband:
             role = "proband"
         elif role is None and family_members:
             role = "sibling"
@@ -1208,7 +1208,6 @@ def _ped_members_for_import(
                 "carrier_status": carrier_status,
                 "carrier_type": carrier_type,
                 "carrier_evidence": override.get("carrier_evidence") or {},
-                "affected": clinical_status == "affected",
                 "tissue": known_tissue(member.extra.get("tissue")),
                 "metadata": metadata,
             }

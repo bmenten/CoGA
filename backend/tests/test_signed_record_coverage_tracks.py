@@ -72,7 +72,6 @@ def _context() -> FamilyMetadataContext:
                 "sample_id": sample,
                 "sex": "female",
                 "role": "proband",
-                "affected": True,
                 "clinical_status": "affected",
                 "tissue": None,
             }

@@ -48,6 +48,7 @@ from .clickhouse_variant_storage import (
     rewrite_family_structural_variants,
 )
 from .clickhouse_variant_records import StoredStructuralVariantRow
+from .clinical_status import is_affected
 from .small_variant_entry_rewrite import (
     rewrite_staged_family_small_variants,
     stage_family_small_variant_entries,
@@ -142,7 +143,6 @@ async def _sample_rows_by_family(
                 s.sample_id,
                 s.sex,
                 fm.role,
-                fm.affected,
                 fm.clinical_status,
                 fm.carrier_status,
                 fm.carrier_type,
@@ -178,7 +178,7 @@ async def _family_assembly_contexts(
     affected_sample_names = [
         row["sample_id"]
         for row in sample_rows
-        if str(row.get("clinical_status") or "").lower() == "affected"
+        if is_affected(row["clinical_status"])
     ]
     return [
         FamilyMetadataContext(
@@ -417,7 +417,7 @@ async def get_family_data_inventory_detail(
             SampleInventoryOut(
                 sample_id=sample_row["sample_id"],
                 role=sample_row["role"],
-                affected=bool(sample_row["affected"]),
+                affected=is_affected(sample_row["clinical_status"]),
                 sex=sample_row["sex"],
                 projects=_string_list(family_row.get("project_ids")),
                 track_counts=track_counts,

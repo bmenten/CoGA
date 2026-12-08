@@ -41,6 +41,7 @@ from .access_control import (
     user_can_sign_out_metadata_projects,
     visible_metadata_project_ids,
 )
+from .clinical_status import is_affected
 from .family_package_records import family_package_records
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .pedigree_text import PedMember, pedigree_text
@@ -113,7 +114,7 @@ def _family_member_out_from_row(row: dict[str, Any]) -> FamilyMemberOut:
     return FamilyMemberOut(
         sample_id=row["sample_id"],
         role=row["role"],
-        affected=clinical_status == "affected",
+        affected=is_affected(clinical_status),
         sex=row["sex"],
         tissue=row.get("tissue"),
         clinical_status=clinical_status,  # type: ignore[arg-type]
@@ -1278,7 +1279,6 @@ async def _fetch_family_sample_rows(
             s.sex,
             s.tissue,
             fm.role,
-            fm.affected,
             fm.clinical_status,
             fm.carrier_status,
             fm.carrier_type,

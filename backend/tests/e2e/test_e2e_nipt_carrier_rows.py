@@ -96,7 +96,7 @@ def _context():
         family_uuid=_FAMILY,
         family_id=_FAMILY,
         project_ids=[_PROJECT],
-        sample_rows=[{"sample_id": name, "id": uuid, "affected": False} for name, uuid in samples.items()],
+        sample_rows=[{"sample_id": name, "id": uuid, "clinical_status": "unknown"} for name, uuid in samples.items()],
         relationship_rows=[],
         sample_uuid_to_name={uuid: name for name, uuid in samples.items()},
         sample_name_to_uuid=dict(samples),

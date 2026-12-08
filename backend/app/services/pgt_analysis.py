@@ -45,6 +45,7 @@ from ..schemas import (
     PgtWindowOut,
 )
 from .bed_service import get_family_haplotypes_response, haplotype_source_rows
+from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
 from .family_metadata_context import FamilyMetadataContext
 from .pgt_embryo_calls import (
@@ -137,7 +138,7 @@ def _member(row: Mapping[str, Any]) -> PgtMemberOut:
         sample=str(row.get("sample_id")),
         role=text_or_none(row.get("role")),
         sex=text_or_none(row.get("sex")),
-        affected=bool(row.get("affected")),
+        affected=is_affected(row.get("clinical_status")),
         clinical_status=text_or_none(row.get("clinical_status")),
         carrier_status=text_or_none(row.get("carrier_status")),
         carrier_type=text_or_none(row.get("carrier_type")),

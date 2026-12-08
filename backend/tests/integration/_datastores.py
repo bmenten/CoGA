@@ -132,7 +132,7 @@ def proband_context(
         family_uuid=family_uuid,
         family_id=family_id,
         project_ids=[project],
-        sample_rows=[{"sample_id": sample, "role": "proband", "sex": "female", "affected": True}],
+        sample_rows=[{"sample_id": sample, "role": "proband", "sex": "female", "clinical_status": "affected"}],
         sample_uuid_to_name={sample: sample},
         sample_name_to_uuid={sample: sample},
         affected_sample_names=[sample],
@@ -266,7 +266,7 @@ def repeat_family_context(family_uuid: str, family_id: str, members: list[tuple[
                 "sample_uuid": sample.sample_uuid,
                 "sample_id": sample.sample_id,
                 "role": role,
-                "affected": affected,
+                "clinical_status": "affected" if affected else "unknown",
                 "sex": sample.sex,
             }
             for sample, role, affected in members

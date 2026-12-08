@@ -35,6 +35,7 @@ from .clickhouse_variant_records import (
 )
 from .clickhouse_interval_tracks import fetch_interval_track_rows
 from .clickhouse_variant_queries import _parent_child_links, _select_primary_annotation
+from .clinical_status import is_affected
 from .coverage_read_depth import (
     COVERAGE_TRACK_TYPE,
     SampleCoverageTracks,
@@ -53,7 +54,6 @@ from .qc_threshold_service import evaluate_metric, resolve_analysis_qc_threshold
 from .same_individual import links_per_person, same_individual_pairs
 from .small_variant_review_pg import get_small_variant_review_map
 from .stored_values import int_or_none as _int
-
 
 MT_GENOME_LENGTH = 16_569
 # chrM's names in the interval tracks (a file writes chrM or chrMT): a coverage read asks for each.
@@ -482,7 +482,7 @@ def _member_meta(context: FamilyMetadataContext) -> dict[str, dict[str, Any]]:
     return {
         str(row.get("sample_id")): {
             "role": row.get("role"),
-            "affected": bool(row.get("affected", False)),
+            "affected": is_affected(row.get("clinical_status")),
             "sex": row.get("sex"),
         }
         for row in context.sample_rows
@@ -997,7 +997,7 @@ def _sample_outs(
             MitoDNASampleOut(
                 sample_id=sample_id,
                 role=row.get("role"),
-                affected=bool(row.get("affected", False)),
+                affected=is_affected(row.get("clinical_status")),
                 sex=row.get("sex"),
                 haplogroup=_sample_haplogroup(metadata),
                 coverage=coverage,

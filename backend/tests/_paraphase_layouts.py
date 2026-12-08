@@ -130,7 +130,7 @@ def family_context() -> types.SimpleNamespace:
         family_uuid=FAMILY_UUID,
         family_id="FAM1",
         sample_uuid_to_name={SAMPLE_UUID: SAMPLE},
-        sample_rows=[{"sample_uuid": SAMPLE_UUID, "sample_id": SAMPLE, "role": "proband", "affected": True, "sex": "female"}],
+        sample_rows=[{"sample_uuid": SAMPLE_UUID, "sample_id": SAMPLE, "role": "proband", "clinical_status": "affected", "sex": "female"}],
     )
 
 

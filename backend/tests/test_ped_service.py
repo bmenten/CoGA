@@ -185,8 +185,8 @@ async def test_create_family_inserts_samples_one_by_one_for_returning_ids() -> N
         family_id="demo_family",
         pedigree="demo pedigree",
         members=[
-            {"sample_id": "father", "sex": "male", "role": "father", "affected": False},
-            {"sample_id": "proband", "sex": "female", "role": "proband", "affected": True, "tissue": "muscle"},
+            {"sample_id": "father", "sex": "male", "role": "father", "clinical_status": "unknown"},
+            {"sample_id": "proband", "sex": "female", "role": "proband", "clinical_status": "affected", "tissue": "muscle"},
         ],
         project_id="00000000-0000-0000-0000-000000000001",
     )
@@ -213,7 +213,6 @@ async def test_create_family_inserts_samples_one_by_one_for_returning_ids() -> N
             "carrier_status": "unknown",
             "carrier_type": None,
             "carrier_evidence": "{}",
-            "affected": False,
         },
         {
             "family_uuid": "family-uuid",
@@ -223,7 +222,6 @@ async def test_create_family_inserts_samples_one_by_one_for_returning_ids() -> N
             "carrier_status": "unknown",
             "carrier_type": None,
             "carrier_evidence": "{}",
-            "affected": True,
         },
     ]
     family_project_insert = next(
@@ -262,8 +260,8 @@ async def test_create_family_records_its_first_structure_version_and_pedigree_ev
         family_id="demo_family",
         pedigree="demo pedigree",
         members=[
-            {"sample_id": "father", "sex": "male", "role": "father", "affected": False},
-            {"sample_id": "proband", "sex": "female", "role": "proband", "affected": True},
+            {"sample_id": "father", "sex": "male", "role": "father", "clinical_status": "unknown"},
+            {"sample_id": "proband", "sex": "female", "role": "proband", "clinical_status": "affected"},
         ],
         project_id=None,
         created_by="00000000-0000-0000-0000-0000000000aa",
@@ -359,14 +357,13 @@ async def test_a_ped_upload_records_the_inheritance_model_and_each_carrier(monke
     assert (by_id["CHILD1"]["carrier_status"], by_id["CHILD1"]["carrier_type"]) == ("unknown", None)
     assert (by_id["FATHER1"]["role"], by_id["MOTHER1"]["role"]) == ("father", "mother")
     assert {
-        key: by_id["CHILD1"][key] for key in ("role", "father_id", "mother_id", "sex", "clinical_status", "affected")
+        key: by_id["CHILD1"][key] for key in ("role", "father_id", "mother_id", "sex", "clinical_status")
     } == {
         "role": "proband",
         "father_id": "FATHER1",
         "mother_id": "MOTHER1",
         "sex": "female",
         "clinical_status": "affected",
-        "affected": True,
     }
 
 
@@ -494,7 +491,6 @@ def test_manual_member_validation_preserves_carrier_status_separately() -> None:
         members=[
             ped_service.ManualPedMemberCreate(
                 sample_id="parent",
-                affected=False,
                 carrier_status="carrier",
                 carrier_type="obligate",
             )
@@ -504,7 +500,6 @@ def test_manual_member_validation_preserves_carrier_status_separately() -> None:
     member = ped_service._validate_manual_family(family)[0]
 
     assert member.clinical_status == "unknown"
-    assert member.affected is False
     assert member.carrier_status == "carrier"
     assert member.carrier_type == "obligate"
 

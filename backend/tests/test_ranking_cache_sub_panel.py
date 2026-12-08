@@ -104,7 +104,7 @@ def _context() -> FamilyMetadataContext:
         family_uuid="family-uuid",
         family_id="FAM_SUBPANEL",
         project_ids=["project-uuid"],
-        sample_rows=[{"sample_id": "PROBAND", "role": "proband", "affected": True, "sex": "female"}],
+        sample_rows=[{"sample_id": "PROBAND", "role": "proband", "clinical_status": "affected", "sex": "female"}],
         sample_uuid_to_name={"sample-proband": "PROBAND"},
         sample_name_to_uuid={"PROBAND": "sample-proband"},
         affected_sample_names=["PROBAND"],

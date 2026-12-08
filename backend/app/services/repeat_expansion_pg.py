@@ -27,6 +27,7 @@ from ..schemas import (
     RepeatExpansionTrackResponse,
 )
 from ..schemas.tracks import RepeatReviewReason, RepeatStatus
+from .clinical_status import is_affected
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .family_package_records import UNSPECIFIED_ANALYSIS
@@ -43,7 +44,6 @@ from .repeat_expansion_catalog import BUILTIN_REPEAT_LOCI, PREMUTATION_MIN_BY_GE
 from .sex_chromosomes import grc_build, hemizygous_chromosome, is_t2t_chm13
 from .vcf_fields import parse_format, parse_info
 from .vcf_header_provenance import extract_header_provenance
-
 
 logger = logging.getLogger(__name__)
 
@@ -1866,7 +1866,7 @@ async def get_family_repeat_expansion_table_response(
     member_meta = {
         row["sample_uuid"]: {
             "role": row.get("role"),
-            "affected": row.get("affected"),
+            "affected": is_affected(row.get("clinical_status")),
             "sex": row.get("sex"),
         }
         for row in context.sample_rows
@@ -1940,7 +1940,7 @@ async def get_family_repeat_expansion_table_response(
             {
                 "sample_id": row["sample_id"],
                 "role": row.get("role", "sibling"),
-                "affected": bool(row.get("affected", False)),
+                "affected": is_affected(row.get("clinical_status")),
                 "sex": row.get("sex", "und"),
             }
         )

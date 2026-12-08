@@ -62,8 +62,8 @@ def _family_context() -> FamilyMetadataContext:
         family_id=FAMILY,
         project_ids=["project-uuid"],
         sample_rows=[
-            {"sample_uuid": _uuid("S1"), "sample_id": "S1", "sex": "female", "role": "proband", "affected": True},
-            {"sample_uuid": _uuid("S2"), "sample_id": "S2", "sex": "male", "role": "father", "affected": False},
+            {"sample_uuid": _uuid("S1"), "sample_id": "S1", "sex": "female", "role": "proband", "clinical_status": "affected"},
+            {"sample_uuid": _uuid("S2"), "sample_id": "S2", "sex": "male", "role": "father", "clinical_status": "unknown"},
         ],
         sample_uuid_to_name={_uuid(sample): sample for sample in SAMPLES},
         sample_name_to_uuid={sample: _uuid(sample) for sample in SAMPLES},

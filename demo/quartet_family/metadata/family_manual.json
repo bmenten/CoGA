@@ -6,7 +6,7 @@
       "father_id": null,
       "mother_id": null,
       "sex": "male",
-      "affected": false,
+      "clinical_status": "unaffected",
       "is_proband": false
     },
     {
@@ -14,7 +14,7 @@
       "father_id": null,
       "mother_id": null,
       "sex": "female",
-      "affected": false,
+      "clinical_status": "unaffected",
       "is_proband": false
     },
     {
@@ -22,7 +22,7 @@
       "father_id": "father",
       "mother_id": "mother",
       "sex": "male",
-      "affected": true,
+      "clinical_status": "affected",
       "is_proband": true
     },
     {
@@ -30,7 +30,7 @@
       "father_id": "father",
       "mother_id": "mother",
       "sex": "female",
-      "affected": false,
+      "clinical_status": "unaffected",
       "is_proband": false
     }
   ]
