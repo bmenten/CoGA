@@ -32,6 +32,7 @@ from backend.app.services import family_package_discovery as discovery
 from backend.app.services import family_package_validation as validation
 from backend.app.services.family_package_common import ManifestDataset, ParsedPed
 from backend.app.services.family_package_manifest import _parse_ped_text_strict
+from backend.app.services.family_package_patterns import DATASET_PATTERNS
 from backend.tests._bgzf import bgzip
 from backend.tests._ccnv_output import write_ccnv_output
 
@@ -127,7 +128,7 @@ def _file_content(relative: str, rng: random.Random, sample_ids: tuple[str, ...]
 def _generate_folder(root: Path, seed: int, sample_ids: tuple[str, ...]) -> None:
     """A folder of the files Discover looks for, a seeded half of its roles' files present."""
     rng = random.Random(seed)
-    for dataset_type, roles in discovery.DATASET_PATTERNS.items():
+    for dataset_type, roles in DATASET_PATTERNS.items():
         for role, patterns in roles.items():
             if rng.random() < 0.45:
                 continue
@@ -527,7 +528,7 @@ def test_the_cases_reach_every_dataset_and_outcome() -> None:
         if name.startswith("generated_"):
             for item in result["availability"]:
                 found.setdefault(item["dataset_type"], set()).add(item["complete"])
-    for dataset_type in discovery.DATASET_PATTERNS:
+    for dataset_type in DATASET_PATTERNS:
         assert {"valid", "error"} <= statuses[dataset_type], (dataset_type, statuses[dataset_type])
         assert found[dataset_type] == {True, False}, (dataset_type, found[dataset_type])
     assert {

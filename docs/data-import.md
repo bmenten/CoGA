@@ -1567,7 +1567,7 @@ analysis's folder is followed against its own reference, never another's.
 ## 4. Package layout and manifest
 
 Discover recognises the layouts below and shows what it found. The exact file-name patterns are
-`DATASET_PATTERNS` in `backend/app/services/family_package_discovery.py`.
+`DATASET_PATTERNS` in `backend/app/services/family_package_patterns.py`.
 A pattern may contain `*` (the SV annotator puts its version in the file name); the saved manifest
 always holds the real path.
 

@@ -2,11 +2,8 @@ from pathlib import Path
 
 from app.services.family_metadata_context import SampleMetadataContext
 from app.services.family_package_common import APCAD_PCF_SOURCE, APCAD_PCF_TRACK_TYPE
-from app.services.family_package_discovery import (
-    DATASET_PATTERNS,
-    SAMPLE_FILES,
-    _sample_files_availability,
-)
+from app.services.family_package_availability import SAMPLE_FILES, _sample_files_availability
+from app.services.family_package_patterns import DATASET_PATTERNS
 from app.services.family_package_tracks import _parse_pcf_segment_row
 
 

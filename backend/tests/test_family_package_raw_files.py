@@ -30,7 +30,7 @@ import pytest
 
 from backend.app.core.config import settings
 from backend.app.services import family_package_registration, family_package_validation, raw_import_files_pg
-from backend.app.services import family_package_raw_files
+from backend.app.services import family_package_dataset_check, family_package_raw_files, family_package_track_checks
 from backend.app.services.family_package_common import (
     SUPPORTED_DATASETS,
     FamilyPackageBundle,
@@ -362,8 +362,12 @@ def test_every_file_validation_checks_is_one_the_import_records(
 
         return resolve_and_record
 
-    for name in ("_resolve_package_path", "_package_path_or_none"):
-        monkeypatch.setattr(family_package_validation, name, recording(getattr(family_package_validation, name)))
+    # Each patched on the module of the checks that resolve paths with it.
+    for module, name in (
+        (family_package_dataset_check, "_resolve_package_path"),
+        (family_package_track_checks, "_package_path_or_none"),
+    ):
+        monkeypatch.setattr(module, name, recording(getattr(module, name)))
 
     def keys_read(dataset_type: str, with_samples: bool, off: frozenset[str]) -> set[str]:
         read.clear()
