@@ -167,14 +167,6 @@ class ManifestDataset(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
 
-class ManifestPhenotypes(BaseModel):
-    enabled: bool = True
-    file: str | None = None
-    format: str = "hpo_tsv"
-
-    model_config = ConfigDict(extra="allow")
-
-
 class PackageManifest(BaseModel):
     schema_version: int = 1
     family_id: str | None = None
@@ -194,7 +186,6 @@ class PackageManifest(BaseModel):
     reference: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
     samples: dict[str, Any] | list[Any] | None = None
-    phenotypes: ManifestPhenotypes | None = None
     datasets: dict[str, ManifestDataset] = Field(default_factory=dict)
 
     model_config = ConfigDict(extra="allow")

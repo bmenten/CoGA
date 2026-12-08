@@ -875,7 +875,7 @@ Paraphase results are replaced.
   - The cell shows **-** only when the sample has no sequencing QC to show.
 - **Phenotypes** the package brought in are in the audit trail on the family's report: one entry per
   person whose HPO terms the import added or changed, naming who ran it and the package (*Phenotypes
-  imported for S1 by a package import of FAM1 (phenotypes.tsv): added HP:0001250 Seizure (present)*).
+  imported for S1 by a package import of FAM1 (manifest kept in CoGA (sha256 …)): added HP:0001250 Seizure (present)*).
   Importing the same phenotypes again adds no entry. A failed overwrite that puts the family back adds
   one for the phenotypes it put back.
 - **Analysis pipeline settings**: the pipeline's configuration (genome build, which caller produced
