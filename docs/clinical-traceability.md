@@ -235,7 +235,7 @@ An import that changes a family's phenotypes writes one event per changed member
 ran it, in the change's transaction and under the edit lock
 (`hpo_service.record_imported_phenotype_changes`):
 
-- a package import (*Phenotypes imported for S1 by a package import of FAM1 (phenotypes.tsv):
+- a package import (*Phenotypes imported for S1 by a package import of FAM1 (manifest kept in CoGA (sha256 …)):
   added HP:0001250 Seizure (present)*);
 - the restore of a failed overwrite (*Phenotypes put back for S1 after a failed package import of
   FAM1: …*);
@@ -249,7 +249,7 @@ Before and after hold the member and the annotations the change touched
 (`{"sample_id": …, "phenotypes": […]}`, each as an edit's event holds it): before, those altered or
 removed, as they were; after, those added or altered, as they are (none before when it only added,
 none after when it only removed). The summary names five changes at most; the metadata names the
-package (its folder) or uploaded file, the phenotype files and the import job. A family deletion
+package (its folder) or uploaded file, the manifests the terms were read from and the import job. A family deletion
 writes these events just before its `family_deleted` event; a sample deletion, before its
 `pedigree` event. A member removed from the pedigree keeps its phenotypes: its sample stays,
 inactive.

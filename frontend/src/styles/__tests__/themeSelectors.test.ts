@@ -17,7 +17,8 @@ import { THEME_DIR, THEME_ENTRY, themeModules, themeText } from './themeSource';
  * - a template literal or `+` concatenation whose interpolations have known values
  *   (`${open ? ' is-open' : ''}`) is expanded;
  * - where an interpolation's value is unknown (`repeat-status--${status}`), the word it
- *   touches becomes a prefix or suffix that any class may extend.
+ *   touches becomes a prefix that any class may extend; a word after an unknown value is no
+ *   class name, so it is dropped.
  * That errs towards keeping a rule: a word that is not a class only makes a selector look
  * used.
  */
@@ -48,7 +49,6 @@ interface SourceWords {
   whole: Set<string>;
   /** Open fragments, including the NOT_CLASS_FRAGMENTS (excluded when matching). */
   prefixes: Set<string>;
-  suffixes: Set<string>;
   /** Every string literal, for custom-property names read from code. */
   literals: Set<string>;
 }
@@ -149,7 +149,6 @@ const addWords = (
     const leftOpen = index === 0 && openLeft;
     const rightOpen = index === pieces.length - 1 && openRight;
     if (rightOpen) words.prefixes.add(piece);
-    if (leftOpen) words.suffixes.add(piece);
     if (!leftOpen && !rightOpen && WORD.test(piece)) words.whole.add(piece);
   });
 };
@@ -203,7 +202,6 @@ const readSourceWords = (): SourceWords => {
   const words: SourceWords = {
     whole: new Set(),
     prefixes: new Set(),
-    suffixes: new Set(),
     literals: new Set(),
   };
   for (const file of sourceFiles(SRC)) {
@@ -268,14 +266,10 @@ const walkCustomProperties = (
 const CLASS_PREFIXES = [...WORDS.prefixes].filter(
   (prefix) => prefix.length >= 3 && !(prefix in NOT_CLASS_FRAGMENTS)
 );
-const CLASS_SUFFIXES = [...WORDS.suffixes].filter(
-  (suffix) => suffix.length >= 3
-);
 
 const producible = (className: string): boolean =>
   WORDS.whole.has(className) ||
-  CLASS_PREFIXES.some((prefix) => className.startsWith(prefix)) ||
-  CLASS_SUFFIXES.some((suffix) => className.endsWith(suffix));
+  CLASS_PREFIXES.some((prefix) => className.startsWith(prefix));
 
 /** Other files that read the stylesheet's custom properties: Tailwind maps its colours to them. */
 const OTHER_READERS = [path.resolve(process.cwd(), 'tailwind.config.js')].map(

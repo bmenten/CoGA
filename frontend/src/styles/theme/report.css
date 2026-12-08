@@ -132,7 +132,7 @@
 }
 
 .qc-ring-swatch--warn {
-  border-color: #d97706;
+  border-color: var(--color-repeat-intermediate);
 }
 
 .qc-ring-swatch--fail {
@@ -269,7 +269,7 @@
 }
 
 .qc-matrix-cell--warn {
-  outline: 2px solid #d97706;
+  outline: 2px solid var(--color-repeat-intermediate);
   outline-offset: -2px;
 }
 
@@ -432,7 +432,7 @@
   color: #334155;
 }
 .report-signout-changed {
-  border-left-color: #d97706;
+  border-left-color: var(--color-repeat-intermediate);
   background: #fffbeb;
 }
 .report-signout-changed .report-signout-line,
@@ -441,7 +441,7 @@
 }
 /* The sign-out record itself could not be loaded: neither signed nor a draft. */
 .report-signout-unknown {
-  border-left-color: #d97706;
+  border-left-color: var(--color-repeat-intermediate);
   background: #fffbeb;
 }
 .report-signout-unknown .report-signout-line {
@@ -449,14 +449,14 @@
 }
 /* Parts of the report that could not be loaded. */
 .report-incomplete {
-  border-left: 4px solid #d97706;
+  border-left: 4px solid var(--color-repeat-intermediate);
   background: #fffbeb;
   color: #92400e;
 }
 /* A candidate list that shows fewer variants than its scope holds says so, in print too. */
 .report-incomplete-list {
   padding: 0.3125rem 0.4375rem;
-  border-left: 4px solid #d97706;
+  border-left: 4px solid var(--color-repeat-intermediate);
   background: #fffbeb;
   color: #92400e;
 }
@@ -497,7 +497,7 @@
   color: #991b1b;
 }
 .report-signed-record--superseded {
-  border-left-color: #d97706;
+  border-left-color: var(--color-repeat-intermediate);
   background: #fffbeb;
 }
 .report-signed-record--superseded .report-signout-line {
@@ -686,7 +686,7 @@
 }
 
 .report-criterion--pathogenic {
-  border-left-color: #b42318;
+  border-left-color: var(--color-repeat-pathogenic);
 }
 
 .report-criterion--benign {

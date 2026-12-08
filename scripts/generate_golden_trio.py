@@ -172,15 +172,6 @@ def _write_paraphase(root: Path) -> None:
     )
 
 
-def _write_phenotypes(root: Path) -> None:
-    cols = ["family_id", "individual_id", "hpo_id", "label", "status", "onset", "evidence", "source", "note"]
-    rows = [
-        "\t".join(cols),
-        "\t".join([FAMILY_ID, "PROBAND", "HP:0001250", "Seizure", "present", "", "", "", ""]),
-    ]
-    (root / "phenotypes.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
-
-
 def _write_ped(root: Path) -> None:
     rows = [
         "\t".join([FAMILY_ID, "FATHER", "0", "0", "1", "1"]),
@@ -203,7 +194,7 @@ def _write_manifest(root: Path) -> None:
             "coverage": {"per_sample": {s: {"bed": f"coverage/{s}.coverage.bed"} for s in SAMPLES}},
             "paraphase": {"per_sample": {"PROBAND": {"json": "paraphase/PROBAND.paraphase.json"}}},
         },
-        "phenotypes": {"file": "phenotypes.tsv", "format": "hpo_tsv"},
+        "individuals": {"PROBAND": {"hpo": {"present": ["HP:0001250"], "absent": []}}},
     }
     (root / "manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
 
@@ -266,7 +257,6 @@ def generate(target: Path) -> None:
     _write_repeats(target)
     _write_coverage(target)
     _write_paraphase(target)
-    _write_phenotypes(target)
     _write_expected(target)
     print(f"Wrote golden trio fixture to {target}")
 

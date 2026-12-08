@@ -20,7 +20,7 @@ and each one starts with a measurement under OPS-9.
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
-| 5 | Sections 4 and 5 (legacy, redundancy) | One module per PR, no behaviour change |
+| 5 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 1. Correctness: decisions needed
 
@@ -61,12 +61,6 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Measure API replicas on the VM |
-
-## 4. Legacy
-
-| Item | Where | Approach |
-|---|---|---|
-| Read paths for hand-written manifests, although CoGA writes every manifest | `import_watcher.py`, `coga_package_manifest.py`, validation | One PR: the draft parameter, the member sections, the phenotype-file block and their parsers |
 
 ## 5. Redundancy and structure
 
@@ -115,8 +109,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
 - **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
 - **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
-- **CSS**: the repeat, Paraphase and mtDNA toolbars are three near-copies; status tints are
-  literals where tokens exist; the selector test's suffix exclusion hides unused rules.
 
 ### Tests
 

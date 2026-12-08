@@ -25,6 +25,8 @@ datasets:
     per_sample:
       PROBAND:
         json: paraphase/PROBAND.paraphase.json
-phenotypes:
-  file: phenotypes.tsv
-  format: hpo_tsv
+individuals:
+  PROBAND:
+    hpo:
+      present: [HP:0001250]
+      absent: []
