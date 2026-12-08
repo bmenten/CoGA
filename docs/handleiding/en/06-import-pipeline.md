@@ -270,7 +270,7 @@ First the import registers the family and the provenance, then the datasets foll
 | `haplotypes` | In the family's metadata: the parents' phase corrections (`haplotype_phase_corrections`, replaced on every import) and the PGT pipeline's reading of the haplotype origin (`pipeline_haplotype_origin`) | Postgres |
 | `pipeline_info` | `family_annotation_manifest` and the family's metadata | Postgres |
 | Phenotypes (HPO) | `individual_hpo`; per member one `phenotype` line with what the import changed in the clinical audit trail (`clinical_audit_events`, chapter 11), in the name of whoever started the import | Postgres |
-| Family structure (PED, manifest) | `families`, `samples`, `family_members`, `family_relationships`, `family_structure_versions` (a first version), `family_projects`, `sample_projects` | Postgres |
+| Family structure (PED, manifest) | `families`, `samples`, `family_members`, `family_relationships`, `family_structure_versions` (a first version), `family_projects` | Postgres |
 | Every raw source file | `raw_import_files` | Postgres |
 | Tool and database versions | `family_annotation_manifest` | Postgres |
 | The import job itself | `family_import_jobs` | Postgres |

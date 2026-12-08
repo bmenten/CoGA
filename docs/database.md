@@ -46,8 +46,6 @@ erDiagram
     users ||--o{ project_users : "user_id (cascade)"
     projects ||--o{ family_projects : "project_id (cascade)"
     families ||--o{ family_projects : "family_id (cascade)"
-    projects ||--o{ sample_projects : "project_id (cascade)"
-    samples ||--o{ sample_projects : "sample_id (cascade)"
     families ||--o{ samples : "family_id (cascade)"
 
     species {
@@ -102,10 +100,6 @@ erDiagram
     }
     family_projects {
         uuid family_id PK, FK
-        uuid project_id PK, FK
-    }
-    sample_projects {
-        uuid sample_id PK, FK
         uuid project_id PK, FK
     }
 ```
@@ -725,7 +719,7 @@ erDiagram
 | `families` | a family: its `family_id`, PED text, region of interest, status, assignee and `metadata` (below). The PED text (`pedigree`) is the one the family's last import or Family Builder save wrote. The family response instead serves a PED text written from the stored members and parent-child relationships (`pedigree_text.py`, as the PED download does), in the stored text's member order; the pages draw that one. The stored text can disagree with the structure (a package import of an existing family replaces the text but not the relationships or sexes) |
 | `samples` | a sample: its `sample_id`, family, sex, `tissue` (the tissue its DNA was taken from, one of CoGA's list, `sample_tissue.py`, which `samples_tissue_check` holds; null for none recorded) and `metadata` (below) |
 | `family_members` | a sample's place in its family: role (`proband`, `father`, `mother`, `sibling`, `embryo`, `fetus`: a pregnancy's fetus, several in a family of several pregnancies, `relative`), clinical and carrier status, active flag |
-| `family_projects`, `sample_projects` | which projects can see a family or a sample |
+| `family_projects` | which projects can see a family; a sample is seen through its family's projects |
 | `family_relationships` | explicit links between two samples: `parent_child` (with the role at each end), `couple`, `relative` (`sample_id_b` is related through `sample_id_a` by an unknown degree, such as a PGT index known only to be on the mother's side), or `same_individual` (`sample_id_a` and `sample_id_b` are two samples of one person, such as the plasmas of a monogenic and a conventional NIPT of one pregnancy under two sample IDs, or the plasmas of two pregnancies of one woman: one person, never one pregnancy; no roles); `source` says what made it (`pedigree`: the parents a pedigree gives; `manifest`: a package manifest's `family.relationships`; `manual`: a couple typed in, or an edit), `active = false` retires it |
 | `family_structure_versions` | **append-only**, hash-chained: one row per change of a family's pedigree (its creation, a structure or member edit, a package import that changes a member's affected or carrier status, a sample deleted with its data): the version, a `structure_hash` over the members (sex, role, affected and carrier status, active) and the relationships, the full snapshot, and the family's own ID (`family_identifier`), which stays when the family is deleted (below) |
 | `family_import_jobs` | package-import jobs: status, logs, validation issues and a summary per dataset, with progress (start and end; while running, the share of its files read and the time left). `family_id` is the family a job imports, committed with status `running` before the import writes anything of it (an import that cannot record it writes nothing); the report sign-out refuses a family while a job of it is queued, validating or running. A running job writes `heartbeat_at` every minute, stamped and judged by the database's clock (`now()`). A worker claims a job whose heartbeat is ten minutes old: it runs the job again if it was still `validating`, and ends it `failed` (interrupted) if it was `running`, adding a line to its log either way. An update that names a worker applies only while the job is that worker's, so the heartbeat of an import whose job was ended this way stops the import. `requested_by_id` is the account that asked for the job: the import runs as that account. Every import route needs an admin, so a user who is no admin sees no job. `requested_by` is the e-mail address it was asked under, shown with the job (a Microsoft sign-in may later change an account's address); it decides nothing. Deleting the account keeps the job, linked to no account; it can then no longer run. A job whose account is deactivated, or is no longer an administrator, before a worker takes it up does not run either: the worker ends it `failed`, with the reason, before writing anything of the family. `manifest_text` is the manifest CoGA keeps for the job, which its validation and import read instead of the package folder's own (a folder CoGA cannot write, such as a share mounted read-only), with its SHA-256 in `manifest_sha256`; both are NULL for a job that reads the folder's manifest, and `family_import_jobs_manifest_check` holds both or neither. `package_fingerprint` is the fingerprint of the package folder when the job was queued (`family_package_fingerprint.py`: a SHA-256 over each file's path, size and modification time, each link's target, and the kept manifest's SHA-256; `family_import_jobs_package_fingerprint_check`: NULL or 64 lowercase hexadecimal digits); the job imports nothing when the folder's differs as it starts. It is NULL for a folder the queue could not read |

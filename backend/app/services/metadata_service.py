@@ -1508,24 +1508,6 @@ async def _validate_project_ids(session: AsyncSession, project_ids: list[str]) -
     return deduped
 
 
-async def _family_sample_uuid_rows(
-    session: AsyncSession,
-    family_uuid: str,
-) -> list[dict[str, Any]]:
-    result = await session.execute(
-        text(
-            """
-            SELECT id::text AS id, sample_id
-            FROM samples
-            WHERE family_id = CAST(:family_uuid AS uuid)
-            ORDER BY lower(sample_id)
-            """
-        ),
-        {"family_uuid": family_uuid},
-    )
-    return [dict(row) for row in result.mappings().all()]
-
-
 async def update_family_project_assignments(
     session: AsyncSession,
     family_identifier: str,
@@ -1564,7 +1546,6 @@ async def update_family_project_assignments(
         linked=linked,
         project_ids=validated_project_ids,
     )
-    sample_rows = await _family_sample_uuid_rows(session, family_row["id"])
 
     await session.execute(
         text("DELETE FROM family_projects WHERE family_id = CAST(:family_uuid AS uuid)"),
@@ -1581,32 +1562,6 @@ async def update_family_project_assignments(
             ),
             {"family_uuid": family_row["id"], "project_id": project_id},
         )
-
-    sample_ids = [row["id"] for row in sample_rows]
-    if sample_ids:
-        await session.execute(
-            text("DELETE FROM sample_projects WHERE sample_id IN :sample_ids").bindparams(
-                uuid_list_bindparam("sample_ids")
-            ),
-            {"sample_ids": uuid_values(sample_ids)},
-        )
-        sample_project_rows = [
-            {"sample_id": sample_id, "project_id": project_id}
-            for sample_id in sample_ids
-            for project_id in validated_project_ids
-        ]
-        if sample_project_rows:
-            # One batched (executemany) statement instead of a per-pair await loop.
-            await session.execute(
-                text(
-                    """
-                    INSERT INTO sample_projects (sample_id, project_id)
-                    VALUES (CAST(:sample_id AS uuid), CAST(:project_id AS uuid))
-                    ON CONFLICT DO NOTHING
-                    """
-                ),
-                sample_project_rows,
-            )
 
     await copy_variants_to_projects(
         family_row["id"], assemblies, linked=linked, project_ids=validated_project_ids
