@@ -129,6 +129,7 @@ def install_ranking_storage(
         *,
         family_uuid: str,
         inputs_hash: str,
+        variant_data_version: str | None,
         total: int,
         total_is_estimated: bool,
         ranking_truncated: bool,

@@ -39,7 +39,7 @@ Each row is keyed by `inputs_hash`, a SHA-256 over everything that changes the r
 | The regions the query kept to or left out, and the genes it left out | as the query resolved them: the intervals, the excluded genes' loci (from `genes`) and names |
 | The present HPO terms of the affected members | `individual_hpo` |
 | The pedigree, who is affected and each member's sex (they name a carrier screen's couple, and the sex decides a son's X-linked inheritance modes) | the loaded family the ranking is computed on: members with sex, role and status, and the relationships |
-| The family's small-variant data and, with the callset recurrence filter (`max_callset_families`, which every family preset but ClinVar review sets), the other families' finished writes on the assembly: that filter reads the other families' rows | the ClickHouse `SNV_INDEL/family_data_version` table: every insert batch, delete or re-import of a family's variants adds a token to the family's version; with the filter the key also reads the assembly's settled tokens (`get_assembly_small_variant_settled_version`), which a write adds when a step of it ends, not per insert batch (see [How fresh the recurrence is](#how-fresh-the-recurrence-is)) |
+| The family's small-variant data and, with the callset recurrence filter (`max_callset_families`, which every family preset but ClinVar review sets), the other families' finished writes on the assembly: that filter reads the other families' rows | the ClickHouse `SNV_INDEL/family_data_version` table: every write of a family's variants (a delete, an import or upload at its start and at its end, a rewrite) adds a token to the family's version, and while a write runs no ranking of the family is stored (below); with the filter the key also reads the assembly's settled tokens (`get_assembly_small_variant_settled_version`), which a write adds when a step of it ends, not per insert batch (see [How fresh the recurrence is](#how-fresh-the-recurrence-is)) |
 | The analysis the family is read for, of a family with several: its key, the other analyses' callsets it leaves out, and the members only another analysis's package lists | the request's `analysis` and the family's package records (`families.metadata`), as `analysis_scope.py` reads them |
 | The Monarch release | `monarch_gene_disease.release_version` |
 | The loaded HPO ontology: its release and import time | the most recently written `hpo_term` row (`release_version`, `updated_at`), read as the signed record reads it ([annotation-provenance.md](annotation-provenance.md#the-reference-modules)) |
@@ -54,8 +54,14 @@ it, while the panel's version and the filters stay the same.
 
 ### How fresh the recurrence is
 
-A ranking is never served on other rows of its own family: every write of the family's rows,
-each insert batch of an import included, moves the family's version and so the key.
+A ranking is never served on other rows of its own family: every write of the family's rows
+moves the family's version and so the key. A write in steps (an import's or upload's insert
+batches, a rewrite) adds a token when it begins and when it ends, none per batch, and marks the
+family as being written in between: each read of the family's version then gives a value of its
+own (`small_variant_data_version_being_written`), so no read meets a ranking computed before it,
+and `store_ranking` stores none. A ranking computed part-way through the family's own import is
+answered, never kept. A write that stops before its end leaves the mark until the family's next
+write ends.
 
 The callset recurrence filter counts the other families that carry each allele. Their writes
 move the key once a step of the write ends, not per insert batch: an import moves it when it has
@@ -482,7 +488,7 @@ index holds them now. Its ranking thus goes under the key the query's next open 
 | Event | Effect |
 | --- | --- |
 | HPO, member or structure edit | the key changes; the background task computes the new ranking |
-| The family's variants added, deleted or re-imported, by any route | the family's data version changes, so the key changes, also part-way through an import |
+| The family's variants added, deleted or re-imported, by any route | the family's data version changes, so the key changes; part-way through an import nothing is stored |
 | Another family's variants written (recurrence filter only) | the key changes once the write ends a step, not per insert batch |
 | A gene panel's genes or regions changed by an edit, a Mendeliome rebuild or a PanelApp import | the panel's version and its genes and regions change, so the key changes, and the panel's earlier rankings serve no panel any more |
 | The gene reference reloaded, moving a gene | the regions of the panels and excluded genes that hold the gene change, so their keys change |
@@ -527,4 +533,5 @@ above). "Computed N min ago" is when that broader ranking was computed.
 - Warming hooks: `backend/app/routers/families.py`, `backend/app/routers/ped.py`; one warm per
   family at a time: `one_ranking_warm_at_a_time` in `variant_ranking_cache.py`
 - The data versions: `backend/app/services/clickhouse_variant_storage.py`
-  (`bump_family_small_variant_data_version`, `get_assembly_small_variant_settled_version`)
+  (`bump_family_small_variant_data_version`, `begin_family_small_variant_write`,
+  `small_variant_data_version_being_written`, `get_assembly_small_variant_settled_version`)

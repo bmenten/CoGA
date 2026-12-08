@@ -33,7 +33,6 @@ from .clickhouse_interval_tracks import (
     interval_source_counts_by_sample,
 )
 from .clickhouse_variant_storage import (
-    SmallVariantsNotRestored,
     count_family_small_variants,
     count_family_structural_variants,
     count_family_structural_variants_by_sample,
@@ -41,17 +40,18 @@ from .clickhouse_variant_storage import (
     delete_family_structural_variants,
     check_clickhouse_variant_integrity,
     ensure_clickhouse_variant_storage_ready,
-    fetch_family_small_variant_entries,
     fetch_family_structural_variant_rows,
     get_clickhouse_variant_storage_status,
     list_clickhouse_variant_assemblies,
     optimize_clickhouse_variant_tables,
     rebuild_small_variant_gene_index,
-    rewrite_family_small_variant_entries,
     rewrite_family_structural_variants,
-    small_variant_entry_without_samples,
 )
 from .clickhouse_variant_records import StoredStructuralVariantRow
+from .small_variant_entry_rewrite import (
+    rewrite_staged_family_small_variants,
+    stage_family_small_variant_entries,
+)
 from .access_control import CurrentUser
 from .family_metadata_context import FamilyMetadataContext
 from .family_package_jobs import active_import_job
@@ -262,62 +262,23 @@ async def _structural_sample_counts(
     return counts
 
 
-async def _small_variant_entries_without_sample(
-    contexts: list[FamilyMetadataContext],
-    sample_row: dict[str, Any],
-) -> list[tuple[FamilyMetadataContext, list[dict[str, Any]], list[dict[str, Any]]]]:
-    """Every stored small-variant entry row of each family context as read, and the rows
-    minus the sample's calls.
+async def _rewrite_small_variants_without_sample(context: FamilyMetadataContext, sample_id: str) -> None:
+    """Rewrite the family's small variants (every callset's) without the sample's calls,
+    inside ClickHouse (``small_variant_entry_rewrite``).
 
-    Read from storage, not the family view, with exactly the scope of the family-wide
-    delete that follows, so every row and call that delete removes and this change does not
-    touch is written back as stored: the imputed callsets the view never reads, inactive
-    members' calls, rows under projects the family has left, and every stored field (the
-    annotation version, the genotype as stored, the allele fractions). A row left with no
-    call is dropped. The rows as read are
-    put back when the rewrite fails after its delete (``_rewrite_small_variants_without_sample``).
-    """
-    sample_ids = {str(sample_row["sample_id"])}
-    replacements: list[tuple[FamilyMetadataContext, list[dict[str, Any]], list[dict[str, Any]]]] = []
-    for context in contexts:
-        if not context.assembly_name:
-            replacements.append((context, [], []))
-            continue
-        stored = await fetch_family_small_variant_entries(context.assembly_name, context.family_uuid)
-        kept: list[dict[str, Any]] = []
-        for entry in stored:
-            remaining = small_variant_entry_without_samples(entry, sample_ids)
-            if remaining is not None:
-                kept.append(remaining)
-        replacements.append((context, stored, kept))
-    return replacements
-
-
-async def _rewrite_small_variants_without_sample(
-    context: FamilyMetadataContext,
-    *,
-    stored: list[dict[str, Any]],
-    kept: list[dict[str, Any]],
-) -> None:
-    """Rewrite the family's small variants (every source's) as ``kept``, the rows without the
-    sample's calls. ClickHouse has no transactions: a rewrite that fails after its delete, or
-    in it, writes the rows as they were read (``stored``) back and raises its own error;
-    when they cannot be put back either, ``SmallVariantsNotRestored`` is raised
-    from that error, and every small variant of the family may be partly written or
-    missing."""
+    Staged from storage, not the family view, with the scope of a family-wide delete, so every
+    row and call this change does not touch is written back as stored: the imputed callsets the
+    view never reads, inactive members' calls, rows under projects the family has left, and
+    every stored field (the annotation version, the genotype as stored, the allele fractions).
+    A row left with no call is dropped. ClickHouse has no transactions: a rewrite that fails
+    after its delete, or in it, writes the staged rows back and raises its own error; when they
+    cannot be put back either, ``SmallVariantsNotRestored`` is raised from that error, and
+    every small variant of the family may be partly written or missing."""
     assembly_name = context.assembly_name or ""
-    try:
-        await rewrite_family_small_variant_entries(assembly_name, context.family_uuid, kept)
-    except Exception as write_error:
-        try:
-            await rewrite_family_small_variant_entries(assembly_name, context.family_uuid, stored)
-        except Exception:
-            logger.warning(
-                "A failed rewrite of a family's small variants could not put back the rows it deleted",
-                exc_info=True,
-            )
-            raise SmallVariantsNotRestored(source=None) from write_error
-        raise
+    await stage_family_small_variant_entries(assembly_name, context.family_uuid)
+    await rewrite_staged_family_small_variants(
+        assembly_name, context.family_uuid, source=None, replaced={sample_id}
+    )
 
 
 async def _structural_variant_rows_without_sample(
@@ -912,14 +873,13 @@ async def _delete_sample_with_data(
         {"sample_uuid": sample_row["sample_uuid"]},
     )
 
-    small_replacements = await _small_variant_entries_without_sample(contexts, sample_row)
     structural_replacements = await _structural_variant_rows_without_sample(contexts, sample_row)
     small_before = 0
     structural_before = 0
     # Each rewrite deletes every sample's rows and writes them back without the sample's
     # calls, putting them back when it fails: until it ends, and when they cannot be put back,
     # every sample's may be missing; once it completes, the sample's.
-    for context, small_stored, entries in small_replacements:
+    for context in contexts:
         if not context.assembly_name:
             continue
         small_before += await count_family_small_variants(
@@ -930,7 +890,7 @@ async def _delete_sample_with_data(
         async with deletion.rewrite(
             failed=DataReach(SMALL_VARIANT_DATA), done=DataReach(SMALL_VARIANT_DATA, sample=sample_name)
         ):
-            await _rewrite_small_variants_without_sample(context, stored=small_stored, kept=entries)
+            await _rewrite_small_variants_without_sample(context, sample_name)
     for context, structural_stored, structural_rows in structural_replacements:
         if not context.assembly_name:
             continue

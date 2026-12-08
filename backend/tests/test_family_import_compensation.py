@@ -1124,6 +1124,7 @@ def uploads(monkeypatch):
     )
     monkeypatch.setattr(variant_upload_service, "delete_family_small_variants", recorder("delete"))
     monkeypatch.setattr(variant_upload_service, "insert_small_variant_records", recorder("insert"))
+    monkeypatch.setattr(variant_upload_service, "begin_family_small_variant_write", nothing)
     monkeypatch.setattr(variant_upload_service, "refresh_family_small_variant_summaries", nothing)
     monkeypatch.setattr(
         variant_upload_service, "get_track_presence_by_sample", recorder("haplotypes", lambda: {})

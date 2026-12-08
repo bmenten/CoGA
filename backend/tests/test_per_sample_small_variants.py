@@ -278,6 +278,7 @@ def storage(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "family_small_variant_call_samples": stored_samples,
         "insert_small_variant_records": insert,
         "delete_family_small_variants": delete,
+        "begin_family_small_variant_write": no_op,
         "refresh_family_small_variant_summaries": no_op,
         "lock_family_variant_writes": no_op,
     }.items():

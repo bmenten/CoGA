@@ -48,14 +48,14 @@ async def _deletion(family_id: str) -> dict[str, Any]:
     from httpx import ASGITransport, AsyncClient
     from sqlalchemy import text
 
-    from backend.app.core.clickhouse import init_clickhouse_schema
+    from backend.app.core.clickhouse import execute_clickhouse, init_clickhouse_schema
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.main import app
     from backend.app.services import clickhouse_variant_storage
     from backend.app.services.clickhouse_interval_tracks import count_interval_track_rows
+    from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        fetch_family_small_variant_entries,
         fetch_family_structural_variant_rows,
     )
     from backend.tests.e2e import _harness
@@ -99,15 +99,19 @@ async def _deletion(family_id: str) -> dict[str, Any]:
                 ).mappings()
             }
         uuid_role = {uuid: roles[name] for name, uuid in members.items()}
-        entries = await fetch_family_small_variant_entries(_harness.ASSEMBLY, family["family_uuid"], source="clair3")
+        entries = await execute_clickhouse(
+            f"SELECT `calls.sampleId` FROM {_small_table_name(_harness.ASSEMBLY, 'entries')} "
+            "WHERE family_guid = %(family_guid)s AND source = 'clair3' AND sign = 1",
+            {"family_guid": family["family_uuid"]},
+        )
         rows = await fetch_family_structural_variant_rows(_harness.ASSEMBLY, family["family_uuid"], source="sniffles")
         child_uuid = out.setdefault("child_uuid", members.get(names["child"]))
         return {
             "family_uuid": family["family_uuid"],
             "members": sorted(roles[name] for name in members),
             "clair3": sorted(
-                sorted(uuid_role.get(str(sample), roles.get(str(sample), str(sample))) for sample in entry["calls.sampleId"])
-                for entry in entries
+                sorted(uuid_role.get(str(sample), roles.get(str(sample), str(sample))) for sample in samples)
+                for (samples,) in entries
             ),
             "sniffles": sorted(
                 sorted(uuid_role.get(call.sample, roles.get(call.sample, call.sample)) for call in row.record.calls)

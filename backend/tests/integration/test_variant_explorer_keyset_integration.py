@@ -19,7 +19,7 @@ from uuid import uuid4
 
 import pytest
 
-from backend.tests.integration._datastores import explorer_shows, run_closing_stores
+from backend.tests.integration._datastores import explorer_shows, run_closing_stores, write_small_variants
 
 pytestmark = pytest.mark.integration
 
@@ -47,7 +47,6 @@ def test_explorer_keyset_pagination_against_clickhouse(monkeypatch) -> None:
     from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        insert_small_variant_records,
     )
 
     project = str(uuid4())
@@ -65,7 +64,7 @@ def test_explorer_keyset_pagination_against_clickhouse(monkeypatch) -> None:
     async def _run() -> None:
         await init_postgres_schema()
         await ensure_clickhouse_variant_tables(_ASSEMBLY)
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             family_uuid,
             [project],

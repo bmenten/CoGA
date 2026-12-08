@@ -20,10 +20,11 @@ two processes run them:
 * PROBAND's and MOTHER's per-sample mitochondrial uploads (``upload_family_small_variant_file``
   with ``overwrite_scope="samples"``).
 
-Each storage read is wrapped so that it waits, for a moment at most, until the other writes
-have read too: the interleaving writes started together can take, made certain. Without a
-lock every write would then write from what it had read. With one, a write reads only once the
-write before it has committed, and the earlier write's wait ends by its timeout.
+Each storage read (for a small-variant upload, the staging of the stored rows) is wrapped so
+that it waits, for a moment at most, until the other writes have read too: the interleaving
+writes started together can take, made certain. Without a lock every write would then write
+from what it had read. With one, a write reads only once the write before it has committed,
+and the earlier write's wait ends by its timeout.
 
 After each round every write answered 200, each variant is one live row holding every call,
 also after a forced part merge (``OPTIMIZE … FINAL``), and each SV entry has its details and
@@ -289,7 +290,7 @@ async def _exercise(root: Path) -> dict:
     for module, name in (
         (variant_upload_service, "fetch_family_structural_variant_rows"),
         (admin_service, "fetch_family_structural_variant_rows"),
-        (variant_upload_service, "fetch_family_small_variant_entries"),
+        (variant_upload_service, "stage_family_small_variant_entries"),
     ):
         mp.setattr(module, name, reads.wrap(getattr(module, name)))
     try:

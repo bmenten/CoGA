@@ -122,7 +122,6 @@ def deletions(monkeypatch: pytest.MonkeyPatch) -> None:
         "lock_family_variant_writes": nothing,
         "lock_family_pedigree": nothing,
         "delete_interval_track_sources": none_counted,
-        "_small_variant_entries_without_sample": no_rows,
         "_structural_variant_rows_without_sample": no_rows,
         "record_phenotypes_deleted_with_sample": none_counted,
         "record_phenotypes_deleted_with_family": none_counted,

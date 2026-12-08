@@ -99,6 +99,7 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "count_family_small_variants": count,
         "delete_family_small_variants": delete,
         "insert_small_variant_records": insert,
+        "begin_family_small_variant_write": nothing,
         "refresh_family_small_variant_summaries": nothing,
     }.items():
         monkeypatch.setattr(variant_upload_service, name, value)
@@ -223,6 +224,7 @@ async def test_a_long_read_samples_genotype_word_is_refused_before_any_write(
         "lock_family_variant_writes",
         "count_family_small_variants",
         "delete_family_small_variants",
+        "begin_family_small_variant_write",
         "insert_small_variant_records",
         "refresh_family_small_variant_summaries",
     ):

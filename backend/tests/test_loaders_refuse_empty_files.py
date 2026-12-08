@@ -892,6 +892,7 @@ async def test_a_long_read_samples_snv_file_without_a_record_is_refused_before_t
         "family_small_variant_call_samples": called_samples,
         "delete_family_small_variants": record("delete"),
         "insert_small_variant_records": record("insert"),
+        "begin_family_small_variant_write": nothing,
         "refresh_family_small_variant_summaries": nothing,
     }.items():
         monkeypatch.setattr(per_sample_small_variants, name, fake)

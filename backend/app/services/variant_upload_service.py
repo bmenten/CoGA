@@ -18,7 +18,7 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.coga_logging import error_text, scrub_log
+from ..core.coga_logging import describe_error, error_text, scrub_log
 from .annotation_table_parser import VepAnnotationLookup, _parse_vep_tsv_annotation_lines
 from .bed_service import get_track_presence_by_sample
 from .clickhouse_column_bounds import UINT32, column_float32, column_int
@@ -35,18 +35,16 @@ from .clickhouse_variant_ids import build_small_variant_id, build_structural_var
 from .clickhouse_variant_rows import _normalized_project_ids
 from .clinvar_concordance import CONCORDANCE_KEY, ClinvarConcordance
 from .clickhouse_variant_storage import (
+    SmallVariantsNotRestored,
     StructuralVariantsNotRestored,
+    begin_family_small_variant_write,
     count_family_small_variants,
     delete_family_small_variants,
-    fetch_family_small_variant_entries,
+    drop_staged_family_small_variant_entries,
     fetch_family_structural_variant_rows,
     insert_small_variant_records,
     refresh_family_small_variant_summaries,
-    rewrite_family_small_variant_entries,
     rewrite_family_structural_variants,
-    small_variant_entry_with_calls,
-    small_variant_entry_without_samples,
-    small_variant_record_entries,
 )
 from .clickhouse_interval_tracks import (
     delete_interval_track_sources,
@@ -56,6 +54,10 @@ from .clickhouse_interval_tracks import (
 )
 from .data_scope import normalize_chromosome
 from .family_identifiers import visible
+from .small_variant_entry_rewrite import (
+    rewrite_staged_family_small_variants,
+    stage_family_small_variant_entries,
+)
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .family_package_records import UNSPECIFIED_ANALYSIS
 from .family_package_common import (
@@ -159,7 +161,7 @@ _STRUCTURAL_VARIANT_VCF_LABELS: dict[str, str] = {
     "spectre": "Spectre VCF",
 }
 _SV_UPLOAD_COLUMN_REMEDY = "Upload this sample's own file."
-SMALL_VARIANT_UPLOAD_BATCH_SIZE = 1_000
+SMALL_VARIANT_UPLOAD_BATCH_SIZE = 10_000
 SMALL_VARIANT_PROGRESS_INTERVAL = 10_000
 # Upper bound on a single streamed upload line. Real VCF lines are KB-scale even with
 # thousands of samples; this only trips on a pathological un-newlined / bomb line.
@@ -567,94 +569,35 @@ def _sample_call_ids(samples: Iterable[SampleMetadataContext]) -> set[str]:
     return {sample.sample_id for sample in samples if sample.sample_id}
 
 
-def _entry_with_uploaded_calls(entry: dict[str, Any], uploaded: dict[str, Any]) -> dict[str, Any]:
-    """``entry`` with the uploaded row's calls added. Its own fields are kept, the FILTER
-    values and genes are joined, and the calls are sorted by sample."""
-    merged = small_variant_entry_with_calls(entry, uploaded)
-    merged["filters"] = list(dict.fromkeys([*(entry["filters"] or []), *(uploaded["filters"] or [])]))
-    merged["gene_symbols"] = list(
-        dict.fromkeys([*(entry["gene_symbols"] or []), *(uploaded["gene_symbols"] or [])])
-    )
-    merged["is_annotated_in_any_gene"] = bool(
-        entry["is_annotated_in_any_gene"] or uploaded["is_annotated_in_any_gene"]
-    )
-    return merged
-
-
-def _entries_with_uploaded_calls(
-    stored: Sequence[dict[str, Any]],
-    replaced: Collection[str],
-    uploaded: Sequence[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """A callset's entry rows after a per-sample upload of the ``replaced`` samples' calls.
-
-    Each stored row keeps its project, its own fields and the other samples' calls as
-    stored, and takes the uploaded calls for its variant. A stored row with no other call is
-    replaced by the uploaded row, or dropped when the upload does not have that variant; an
-    uploaded variant with no stored row in a project keeps its uploaded row. So each variant
-    stays one row per project holding every sample's call: two live rows of one variant
-    share one sort key, the family view reads one of them, and a part merge keeps only one.
-    """
-    uploaded_by_identity = {(row["project_guid"], row["key"]): row for row in uploaded}
-    rows: list[dict[str, Any]] = []
-    covered: set[tuple[Any, Any]] = set()
-    for entry in stored:
-        identity = (entry["project_guid"], entry["key"])
-        new = uploaded_by_identity.get(identity)
-        kept = small_variant_entry_without_samples(entry, replaced)
-        if new is not None:
-            covered.add(identity)
-            rows.append(new if kept is None else _entry_with_uploaded_calls(kept, new))
-        elif kept is not None:
-            rows.append(kept)
-    rows.extend(row for identity, row in uploaded_by_identity.items() if identity not in covered)
-    return rows
-
-
 async def _rewrite_with_sample_calls(
     context: FamilyMetadataContext,
     *,
     source: str,
-    stored: list[dict[str, Any]],
     replaced: Collection[str],
-    uploaded: Sequence[dict[str, Any]],
+    held: Collection[str],
 ) -> None:
-    """Write ``source``'s rows back with the ``replaced`` samples' calls swapped for the
-    uploaded ones (see :func:`_entries_with_uploaded_calls`).
+    """Write ``source``'s staged rows back with the ``replaced`` samples' calls swapped for the
+    uploaded ones (``small_variant_entry_rewrite``): each stored row keeps its project, its own
+    fields and the other samples' calls as stored, and takes the uploaded calls of its variant;
+    so each variant stays one row per project holding every sample's call.
 
     ClickHouse writes are not transactional, so when the rewrite fails after its delete the
-    rows as they were read are written back, and the original error is raised. When they
-    cannot be written back either, every sample's calls of the callset may be partly written
-    or missing, not only the file's: ``DatasetLeftMissing`` is raised from the original
-    error, naming each sample whose calls the rows held, and the import flags its dataset for
-    each of them.
+    staged rows are written back, and the original error is raised. When they cannot be
+    written back either, every sample's calls of the callset may be partly written or
+    missing, not only the file's: ``DatasetLeftMissing`` is raised from the original error,
+    naming each sample whose calls the rows held (``held``), and the import flags its dataset
+    for each of them.
     """
-    assembly_name = context.assembly_name or ""
-    rows = _entries_with_uploaded_calls(stored, replaced, uploaded)
     try:
-        await rewrite_family_small_variant_entries(
-            assembly_name, context.family_uuid, rows, source=source
+        await rewrite_staged_family_small_variants(
+            context.assembly_name or "", context.family_uuid, source=source, replaced=replaced
         )
-    except Exception as write_error:
-        try:
-            await rewrite_family_small_variant_entries(
-                assembly_name, context.family_uuid, stored, source=source
-            )
-        except Exception:
-            logger.warning(
-                "Failed to restore the %s small-variant rows of family %s after a failed rewrite",
-                scrub_log(source),
-                context.family_uuid,
-                exc_info=True,
-            )
-            raise DatasetLeftMissing(
-                f"The {source} calls could not be written, nor put back as they were: those of "
-                "every sample may be partly written or missing",
-                samples={
-                    str(sample) for entry in (*stored, *rows) for sample in entry.get("calls.sampleId") or []
-                },
-            ) from write_error
-        raise
+    except SmallVariantsNotRestored as lost:
+        raise DatasetLeftMissing(
+            f"The {source} calls could not be written, nor put back as they were: those of "
+            "every sample may be partly written or missing",
+            samples=set(held),
+        ) from lost.__cause__
 
 
 # What a file reader run off the event loop yields: the insert or progress report the event
@@ -734,10 +677,9 @@ class _SmallVariantFileRead:
     sample_names: list[str] = field(default_factory=list)
     annotation_state: AnnotationHeaderState = field(default_factory=AnnotationHeaderState)
     provenance_header_lines: list[str] = field(default_factory=list)
-    # A per-sample upload: the ids the replaced samples' calls may be stored under, and the
-    # file's own rows, merged into the stored ones at its end.
+    # A per-sample upload: the ids the replaced samples' calls may be stored under; the file's
+    # own rows are staged, and merged into the stored ones at its end.
     replaced_call_ids: set[str] = field(default_factory=set)
-    uploaded_entries: list[dict[str, Any]] = field(default_factory=list)
     inserted: int = 0
     skipped_malformed: int = 0
     skipped_filtered: int = 0
@@ -881,9 +823,10 @@ async def upload_family_small_variant_file(
     wrote = False
     cleaned_up = False
     samples_scope = overwrite_scope == "samples"
-    # A per-sample upload: the callset's rows as stored, which the rewrite at its end
-    # merges the file's rows into.
-    stored_entries: list[dict[str, Any]] = []
+    # A per-sample upload: the samples whose calls the callset's rows hold as stored, staged
+    # for the rewrite at its end, which merges the file's rows into them.
+    stored_samples: set[str] = set()
+    staged = False
     try:
         resolved_format = _detect_small_variant_format_from_upload(file, format_hint)
         # A family holds more than one small-variant callset at once (annotated
@@ -906,9 +849,10 @@ async def upload_family_small_variant_file(
             samples=[sample.sample_uuid for sample in sample_contexts.values()],
         )
         if samples_scope:
-            # Exactly the rows the rewrite at the end replaces. The conflict check reads
-            # them once the #CHROM line names the file's samples.
-            stored_entries = await fetch_family_small_variant_entries(
+            # Exactly the rows the rewrite at the end replaces, staged. The conflict check reads
+            # their samples once the #CHROM line names the file's.
+            staged = True
+            stored_samples = await stage_family_small_variant_entries(
                 context.assembly_name, context.family_uuid, source=resolved_format
             )
         existing_variants = (
@@ -1003,19 +947,9 @@ async def upload_family_small_variant_file(
                         context.project_ids,
                         variant_batch,
                         annotation_version=annotation_version,
-                        entries=not samples_scope,
+                        # A per-sample upload's rows are staged, numbered in file order.
+                        staged_from=read.inserted - len(variant_batch) if samples_scope else None,
                     )
-                    if samples_scope:
-                        read.uploaded_entries.extend(
-                            await asyncio.to_thread(
-                                small_variant_record_entries,
-                                context.assembly_name or "",
-                                context.family_uuid,
-                                context.project_ids,
-                                variant_batch,
-                                annotation_version=annotation_version,
-                            )
-                        )
                 variant_batch.clear()
 
             for line_number, line in enumerate(_iter_upload_text_lines(file, kind="VCF"), start=1):
@@ -1053,11 +987,7 @@ async def upload_family_small_variant_file(
                         read.replaced_call_ids = _sample_call_ids(
                             sample_contexts[name] for name in unique_names
                         )
-                        if not overwrite and any(
-                            str(sample) in read.replaced_call_ids
-                            for entry in stored_entries
-                            for sample in entry["calls.sampleId"] or []
-                        ):
+                        if not overwrite and stored_samples & read.replaced_call_ids:
                             raise HTTPException(
                                 status_code=409,
                                 detail="Small variants already exist for this file's samples in this callset",
@@ -1258,15 +1188,18 @@ async def upload_family_small_variant_file(
         wrote = True
         if write_state is not None:
             write_state.began = True
+        if not samples_scope:
+            # Its insert batches are one write, which the summary refresh below ends.
+            await begin_family_small_variant_write(context.assembly_name, context.family_uuid)
         read = await read_file(write=True)
         if samples_scope:
-            # The rewrite also rebuilds the family summaries.
+            # The rewrite also rebuilds the family summaries, and drops what was staged.
+            staged = False
             await _rewrite_with_sample_calls(
                 context,
                 source=resolved_format,
-                stored=stored_entries,
                 replaced=read.replaced_call_ids,
-                uploaded=read.uploaded_entries,
+                held=stored_samples | set(read.sample_names),
             )
         else:
             await refresh_family_small_variant_summaries(
@@ -1371,6 +1304,15 @@ async def upload_family_small_variant_file(
             await progress(result)
         return result
     except Exception:
+        if staged and context.assembly_name:
+            # A per-sample upload that failed before its rewrite: the stored rows were never
+            # touched, and what it staged goes.
+            try:
+                await drop_staged_family_small_variant_entries(context.assembly_name, context.family_uuid)
+            except Exception as drop_error:  # noqa: BLE001 - the upload's own error is raised
+                logger.warning(
+                    "Failed to drop a failed upload's staged small-variant rows: %s", describe_error(drop_error)
+                )
         # Any failure after rows have started flushing (a DB error mid-batch, a
         # malformed annotation, etc.) must not leave partially-flushed ClickHouse rows
         # queryable under this family — the package-import path compensates, and the

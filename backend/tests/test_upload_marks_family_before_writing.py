@@ -196,6 +196,7 @@ def stores(monkeypatch):
             "count_family_small_variants": clickhouse.count,
             "delete_family_small_variants": clickhouse.delete,
             "insert_small_variant_records": clickhouse.insert,
+            "begin_family_small_variant_write": nothing,
             "refresh_family_small_variant_summaries": nothing,
             "get_track_presence_by_sample": no_blocks,
             "_fetch_chromosome_sizes": no_blocks,
