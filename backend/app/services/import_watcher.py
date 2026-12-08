@@ -122,12 +122,12 @@ from .family_package_manifest import (
     _ped_members_for_import,
 )
 from .family_package_nipt import NIPT_VCF_COLUMN_WARNING
-from .family_package_registration import (
+from .family_package_provenance import (
     SHARED_WITH_ANOTHER_ANALYSIS,
-    _existing_package_entity_warnings,
     _package_members,
     shared_with_another_analysis,
 )
+from .family_package_registration import _existing_package_entity_warnings
 from .family_package_members import (
     SAME_INDIVIDUAL_NOT_MADE,
     SAME_INDIVIDUAL_OUTSIDE,

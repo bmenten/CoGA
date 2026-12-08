@@ -27,7 +27,7 @@ import yaml
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageManifestBuildRequest
 from backend.app.services import annotation_manifest_service
-from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_provenance as registration
 from backend.app.services import import_watcher as watcher
 from backend.app.services.annotation_manifest_service import _refresh_modules
 from backend.app.services.coga_package import PACKAGE_FILE_NAME, CogaPackage

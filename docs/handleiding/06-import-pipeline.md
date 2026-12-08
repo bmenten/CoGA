@@ -417,7 +417,7 @@ Elke datasetsoort heeft een eigen importfunctie in een register. Een soort zonde
 
 De **runparameters** van de pipeline (genoombuild, welke caller welke variantklasse maakte, welke stappen liepen) staan in de inklapbare sectie *Analysis pipeline settings* op de familiewerkruimte en in dezelfde sectie van het rapport, per analyse: een familie met kortelees- en daarna langelees-WGS heeft een sectie van elke run, met de analyse in de titel (`families.metadata.pipeline`, per analyse). In een familie met meerdere analyses noemt elke sectie haar analyse, ook als er maar één een runrecord meebracht; het rapport toont alleen het runrecord van de analyse die het aftekent. Een import van een analyse vervangt het runrecord van die analyse, en een nieuwe import zonder runrecord laat er geen. De **toolversies** verschijnen in de herkomstvoettekst en in de regel *Modules & versions* van het rapport.
 
-**Waar in de code:** `backend/app/services/family_package_datasets*.py` (de importfuncties per dataset) en `family_package_registration.py` (familie, samples en herkomst registreren); de weergave in `frontend/src/pages/families/PipelineSettingsPanel.tsx`.
+**Waar in de code:** `backend/app/services/family_package_datasets*.py` (de importfuncties per dataset) en `family_package_registration.py` (de familie registreren) en `family_package_provenance.py` (samples en herkomst); de weergave in `frontend/src/pages/families/PipelineSettingsPanel.tsx`.
 
 ## Jobs volgen en fouten afhandelen
 
@@ -542,7 +542,8 @@ De pagina *Package import* (`/package-import`) toont de leveringen en de importj
 | `backend/app/services/family_package_validation.py` | De dry-run-controles |
 | `backend/app/services/family_package_datasets*.py` | De importfunctie per dataset |
 | `backend/app/services/family_package_nipt.py` · `nipt_target_coverage.py` · `vcf_call_metrics.py` | Monogene NIPT: het paar ontdekken en in volgorde importeren met de filter op de VCF van de vader, de dekkingstabel lezen, de callermetrieken per call |
-| `backend/app/services/family_package_registration.py` | Familie en samples registreren, herkomst vastleggen |
+| `backend/app/services/family_package_registration.py` | De familie registreren |
+| `backend/app/services/family_package_provenance.py` | Samples registreren, herkomst vastleggen |
 | `backend/app/services/family_package_flags.py` | Importvlag en -merktekens lezen en samenvoegen: scopes, mislukte datasets, `ImportMark` |
 | `backend/app/services/family_package_marks.py` | Het merkteken van een upload of import schrijven en afsluiten, `record_family_upload` |
 | `backend/app/services/family_package_deletions.py` | Wat een verwijdering raakt en haar merkteken: `FamilyDeletion`, `DataReach` |
