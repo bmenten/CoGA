@@ -23,6 +23,7 @@ from uuid import uuid4
 
 import pytest
 
+from backend.tests.integration._datastores import write_small_variants
 from backend.tests.integration.test_small_variant_filter_parity_clickhouse import (
     ALL_CASES,
     _FATHER,
@@ -108,7 +109,6 @@ def test_members_without_calls_are_kept_per_data_version(
 ) -> None:
     import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services import small_variant_called_samples
-    from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
 
     contexts = _contexts(stored_family, stored_divergences)
     queries: list[str] = []
@@ -151,11 +151,11 @@ def test_members_without_calls_are_kept_per_data_version(
             # A family whose callset holds the proband alone, then the mother's calls too.
             family_uuid = str(uuid4())
             fresh_family = _context(family_uuid, stored_family["project"], stored_family["assembly_id"])
-            await insert_small_variant_records(
+            await write_small_variants(
                 _ASSEMBLY, family_uuid, [stored_family["project"]], _records(_proband_only())
             )
             out["before the write"] = await _kept(fresh_family, None)
-            await insert_small_variant_records(
+            await write_small_variants(
                 _ASSEMBLY, family_uuid, [stored_family["project"]], _records(_mother_too())
             )
             # The answer kept before the write is not served after it: the data version moved.

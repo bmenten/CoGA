@@ -461,34 +461,25 @@ async def test_insert_small_variant_records_stores_site_qual(clickhouse: _ClickH
 
 
 @pytest.mark.asyncio
-async def test_insert_small_variant_records_chunks_large_table_payloads(
-    clickhouse: _ClickHouse, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    for limit in (
-        "_SMALL_VARIANT_DETAIL_INSERT_ROWS",
-        "_SMALL_VARIANT_ENTRY_INSERT_ROWS",
-        "_SMALL_VARIANT_ANNOTATION_INSERT_ROWS",
-        "_SMALL_VARIANT_INDEX_INSERT_ROWS",
-        "_SMALL_VARIANT_GENE_INDEX_INSERT_ROWS",
-    ):
-        monkeypatch.setattr(cvs, limit, 2)
+async def test_a_batch_writes_each_table_in_one_insert_and_bumps_nothing(clickhouse: _ClickHouse) -> None:
     records = [
         _record(f"1-{100 + index}-A-G", source="glimpse2", annotations=[{"gene": f"GENE{index}"}]) for index in range(3)
     ]
 
     await cvs.insert_small_variant_records("GRCh38", "family-1", ["project-1"], records)
 
-    # Every insert sends rows.
-    assert all(sent.data for sent in clickhouse.sent if sent.query.startswith("INSERT INTO"))
-
-    def sizes_for(table_fragment: str) -> list[int]:
-        return [len(sent.data) for sent in clickhouse.sent if sent.data and table_fragment in sent.query]
-
-    assert sizes_for("variants/details") == [2, 1]
-    assert sizes_for("SNV_INDEL/entries") == [2, 1]
-    assert sizes_for("variants/annotations") == [2, 1]
-    assert sizes_for("variants/annotation_index") == [2, 1]
-    assert sizes_for("variants/gene_index") == [2, 1]
+    inserts = [sent for sent in clickhouse.sent if sent.query.lstrip().startswith("INSERT INTO")]
+    tables = [sent.query.split("`")[1].split("/", 1)[1] for sent in inserts]
+    # The shared rows first, annotation_index last of them, then the family's rows; a batch is
+    # part of a write its caller began and ends, so no data-version bump.
+    assert tables == [
+        "SNV_INDEL/variants/details",
+        "SNV_INDEL/variants/annotations",
+        "SNV_INDEL/variants/gene_index",
+        "SNV_INDEL/variants/annotation_index",
+        "SNV_INDEL/entries",
+    ]
+    assert all(len(sent.data) == 3 for sent in inserts)
 
 
 def _variant_ids(rows: list[dict[str, object]]) -> list[object]:
@@ -522,7 +513,8 @@ async def test_a_variant_whose_shared_rows_are_stored_gets_its_entries_rows_alon
     assert {(row["key"], row["annotationSetHash"]) for row in entries} == {
         (variant.key, variant.annotation_set_hash) for variant in (stored, new, other_rsid)
     }
-    assert len(_version_bumps(clickhouse, _SMALL_VERSION, "family-1")) == 1
+    # A batch moves no data version: the write it belongs to does, when it begins and ends.
+    assert _version_bumps(clickhouse, _SMALL_VERSION, "family-1") == []
 
 
 @pytest.mark.asyncio
@@ -574,16 +566,11 @@ async def test_an_insert_of_no_rows_sends_no_statement(monkeypatch: pytest.Monke
     monkeypatch.setattr(cvs, "execute_clickhouse", execute_clickhouse)
 
     assert await cvs._execute("INSERT INTO t (a) VALUES", data=[]) is None
-    await cvs._execute_insert_chunks("INSERT INTO t (a) VALUES", [], chunk_size=2)
     assert sent == []
     # Rows go as a list, a read with its parameters (none: an empty dict).
     await cvs._execute("INSERT INTO t (a) VALUES", data=((1,), (2,)))
     await cvs._execute("SELECT 1")
     assert sent == [("INSERT INTO t (a) VALUES", [(1,), (2,)]), ("SELECT 1", {})]
-    # A chunk size that would never end the insert is refused before anything is sent.
-    with pytest.raises(ValueError, match="chunk size must be positive"):
-        await cvs._execute_insert_chunks("INSERT INTO t (a) VALUES", [(1,)], chunk_size=0)
-    assert len(sent) == 2
 
 
 @pytest.mark.asyncio
@@ -811,9 +798,9 @@ async def test_delete_family_small_variants_scopes_entries_to_source(clickhouse:
 async def test_delete_family_small_variants_without_source_clears_all_tables(clickhouse: _ClickHouse) -> None:
     await cvs.delete_family_small_variants("GRCh38", "family-1")
 
-    # Unscoped: clears entries and both summary tables, with no source filter, then
-    # stamps the data version, the family's one.
-    *executed, bump = clickhouse.sent
+    # Unscoped: clears entries and both summary tables, with no source filter, and whatever a
+    # rewrite left staged, then stamps the data version, the family's one.
+    *executed, staged, bump = clickhouse.sent
     assert bump.query.startswith("INSERT INTO") and "SNV_INDEL/family_data_version" in bump.query
     assert bump.data[0][0] == "family-1"
     assert len(executed) == 3
@@ -823,6 +810,9 @@ async def test_delete_family_small_variants_without_source_clears_all_tables(cli
     assert all(_synchronous_delete(sent.query) for sent in executed)
     assert all("source = %(source)s" not in sent.query for sent in executed)
     assert all(sent.params == {"family_guid": "family-1"} for sent in executed)
+    assert staged.query.startswith("ALTER TABLE ")
+    assert staged.query.endswith(".`GRCh38/SNV_INDEL/entries_staging` DROP PARTITION %(family_guid)s")
+    assert staged.params == {"family_guid": "family-1"}
 
 
 # --- the family data versions ----------------------------------------------------------
@@ -855,14 +845,38 @@ async def test_small_variant_summary_refresh_bumps_the_family_data_version(click
 async def test_only_the_bump_that_ends_a_write_step_is_settled(
     clickhouse: _ClickHouse, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # An insert batch is part-way through a write; the refresh that ends it, and a
-    # whole-family delete, are settled: the cohort's token reads only those.
+    # The start of a write in steps marks the family as being written; its insert batches
+    # bump nothing; the refresh that ends it, and a whole-family delete, are settled: the
+    # cohort's token reads only those.
     monkeypatch.setattr(cvs, "small_variant_rows", lambda *a, **k: SmallVariantRows([], [("row",)], [], [], []))
+    await cvs.begin_family_small_variant_write("GRCh38", "fam-1")
+    await cvs.insert_small_variant_records("GRCh38", "fam-1", ["p1"], [])
     await cvs.insert_small_variant_records("GRCh38", "fam-1", ["p1"], [])
     await cvs.refresh_family_small_variant_summaries("GRCh38", "fam-1")
     await cvs.delete_family_small_variants("GRCh38", "fam-1")
 
     assert [payload[0][2] for payload in _version_bumps(clickhouse, _SMALL_VERSION)] == [0, 1, 1]
+
+
+@pytest.mark.asyncio
+async def test_a_write_takes_the_carrier_contribution_out_once_not_per_batch(
+    clickhouse: _ClickHouse, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    detached: list[str] = []
+
+    async def detach(_assembly: str, family: str) -> None:
+        detached.append(family)
+
+    monkeypatch.setattr(cvs, "detach_family_variant_carriers", detach)
+    monkeypatch.setattr(cvs, "small_variant_rows", lambda *a, **k: SmallVariantRows([], [("row",)], [], [], []))
+    await cvs.begin_family_small_variant_write("GRCh38", "fam-1")
+    for _batch in range(3):
+        await cvs.insert_small_variant_records("GRCh38", "fam-1", ["p1"], [])
+
+    assert detached == ["fam-1"]
+    # Before the bump that marks the family as being written: the contribution is taken out
+    # against the version it was computed from.
+    assert _SMALL_VERSION in clickhouse.sent[0].query
 
 
 @pytest.mark.asyncio
@@ -880,13 +894,6 @@ async def test_the_settled_version_reads_only_settled_bumps(clickhouse: _ClickHo
     ("insert", "row_builder", "no_entry", "an_entry", "version_table"),
     [
         (
-            cvs.insert_small_variant_records,
-            "small_variant_rows",
-            SmallVariantRows([], [], [], [], []),
-            SmallVariantRows([], [("row",)], [], [], []),
-            _SMALL_VERSION,
-        ),
-        (
             cvs.insert_structural_variant_records,
             "_structural_variant_entry_rows",
             ([], [], []),
@@ -894,7 +901,7 @@ async def test_the_settled_version_reads_only_settled_bumps(clickhouse: _ClickHo
             _SV_VERSION,
         ),
     ],
-    ids=["small-variants", "structural-variants"],
+    ids=["structural-variants"],
 )
 async def test_an_insert_bumps_the_version_only_when_entries_were_written(
     clickhouse: _ClickHouse,
@@ -945,10 +952,10 @@ async def test_a_per_sample_sv_replace_moves_the_sv_data_version(
 @pytest.mark.parametrize(
     ("read_version", "version_table"),
     [
-        (cvs.get_family_small_variant_data_version, _SMALL_VERSION),
+        (cvs.get_family_small_variant_written_version, _SMALL_VERSION),
         (cvs.get_family_structural_variant_data_version, _SV_VERSION),
     ],
-    ids=["small-variants", "structural-variants"],
+    ids=["small-variants-written", "structural-variants"],
 )
 @pytest.mark.parametrize(
     ("rows", "expected"),
@@ -970,6 +977,39 @@ async def test_a_family_data_version_is_the_token_count_and_sum(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [([(3, 12345, 1)], "3:12345"), ([(0, None, 0)], "0:0"), ([], "0:0")],
+    ids=["settled", "never-written", "no-row"],
+)
+async def test_a_settled_family_reads_its_token_count_and_sum(
+    clickhouse: _ClickHouse, rows: list[Any], expected: str
+) -> None:
+    clickhouse.answer = lambda _query: rows
+
+    assert await cvs.get_family_small_variant_data_version("GRCh38", "fam-1") == expected
+    assert await cvs.get_family_small_variant_data_version("GRCh38", "fam-1") == expected
+    assert not cvs.small_variant_data_version_being_written(expected)
+    query = clickhouse.statements()[0]
+    # Whether the latest bump is the unsettled one that begins a write.
+    assert "SELECT count(), sum(token), argMax(settled, (bumped_at, settled))" in query
+    assert clickhouse.sent[0].params == {"family_guid": "fam-1"}
+
+
+@pytest.mark.asyncio
+async def test_a_family_being_written_reads_a_version_of_its_own_each_time(clickhouse: _ClickHouse) -> None:
+    clickhouse.answer = lambda _query: [(3, 12345, 0)]
+
+    first = await cvs.get_family_small_variant_data_version("GRCh38", "fam-1")
+    second = await cvs.get_family_small_variant_data_version("GRCh38", "fam-1")
+
+    assert first != second and first.startswith("3:12345") and second.startswith("3:12345")
+    assert cvs.small_variant_data_version_being_written(first)
+    assert cvs.small_variant_data_version_being_written(second)
+    assert not cvs.small_variant_data_version_being_written(None)
+
+
+@pytest.mark.asyncio
 async def test_every_familys_version_is_read_at_once_and_none_before_the_tables_are_made(
     clickhouse: _ClickHouse,
 ) -> None:
@@ -977,13 +1017,13 @@ async def test_every_familys_version_is_read_at_once_and_none_before_the_tables_
         return lambda query: ([(1,)] if made else []) if "system.tables" in query else [("fam-1", 3, 12345), ("fam-2", 1, None)]
 
     clickhouse.answer = answer(made=False)
-    assert await cvs.family_small_variant_data_versions("GRCh38") == {}
+    assert await cvs.family_small_variant_written_versions("GRCh38") == {}
     [(_query, params, _data)] = clickhouse.sent
     assert params == {"database": cvs.settings.clickhouse_database, "name": "GRCh38/SNV_INDEL/family_data_version"}
 
     clickhouse.sent.clear()
     clickhouse.answer = answer(made=True)
-    assert await cvs.family_small_variant_data_versions("GRCh38") == {"fam-1": "3:12345", "fam-2": "1:0"}
+    assert await cvs.family_small_variant_written_versions("GRCh38") == {"fam-1": "3:12345", "fam-2": "1:0"}
     _tables, versions = clickhouse.statements()
     assert f"GRCh38/{_SMALL_VERSION}" in versions and versions.endswith("GROUP BY family_guid")
     assert clickhouse.ensured == []  # read, never made

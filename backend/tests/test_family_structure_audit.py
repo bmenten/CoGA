@@ -969,7 +969,6 @@ async def test_deleting_a_sample_with_its_data_records_the_pedigree_change(monke
         "_family_assembly_contexts": contexts,
         "lock_family_variant_writes": nothing,
         "delete_interval_track_sources": nothing,
-        "_small_variant_entries_without_sample": pairs,
         "_structural_variant_rows_without_sample": pairs,
         "sample_managed_files": no_files,
         "record_phenotypes_deleted_with_sample": phenotypes_deleted,

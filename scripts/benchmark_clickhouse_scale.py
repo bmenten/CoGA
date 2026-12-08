@@ -41,6 +41,9 @@ What it does, step by step:
      panel), over the carrier summary as the families' rows make it or, with
      ``--summary synthetic``, written straight from the variant pools (each common variant in
      every project, each rare one in one), the size of a cohort's without its families' rows;
+   - the Variant Explorer's gene and transcript views (``explorer_gene_view``,
+     ``explorer_transcript_view``), unfiltered and rare with HIGH/MODERATE impact: the first
+     page, the next page and the first page sorted by name, as a user pages and sorts;
    - one trio's overwrite as the import runs it (``snapshot_family_clickhouse_state``,
      ``delete_family_small_variants``, ``restore_family_clickhouse_state``,
      ``discard_family_clickhouse_snapshot``), with the parts its mutations rewrote
@@ -108,7 +111,7 @@ NAMESPACE = uuid.UUID("6f1c9a52-31f4-4b5e-9d0a-2f7c3e8b1a40")
 SERVER_DATABASES = {"system", "default", "INFORMATION_SCHEMA", "information_schema"}
 MARKER_TABLE = "coga_scale_benchmark_marker"
 # The measurements a step can run (``--operations``).
-OPERATIONS = ("family", "recurrence", "explorer", "overwrite", "integrity", "statistics")
+OPERATIONS = ("family", "recurrence", "explorer", "explorer_views", "overwrite", "integrity", "statistics")
 
 # GRCh38 chr1–22 and X, the chromosomes the synthetic variants lie on.
 CHROMOSOMES = [str(n) for n in range(1, 23)] + ["X"]
@@ -1099,6 +1102,7 @@ def stub_explorer_postgres(projects: list[str], families: list[Family], panel: A
     of every family shown, the Mendeliome-like panel (``panel``) for a search that names a
     panel, no review filter and no reviews to show. Its ClickHouse queries are the app's own."""
     from app.services import variant_explorer_service as explorer
+    from app.services import variant_explorer_views as views
 
     async def resolve_scope(_session: Any, _user: Any, _assembly_id: Any) -> Any:
         return explorer.ExplorerScope(assembly_id="bench-assembly", assembly_name=ASSEMBLY, project_ids=projects)
@@ -1127,12 +1131,42 @@ def stub_explorer_postgres(projects: list[str], families: list[Family], panel: A
     async def no_pending(*_args: Any, **_kwargs: Any) -> list[str]:
         return []
 
-    explorer.resolve_scope = resolve_scope  # type: ignore[assignment]
-    explorer._pending_families = no_pending  # type: ignore[assignment]
-    explorer._panel_constraints = no_panel  # type: ignore[assignment]
-    explorer._review_filter_variant_ids = no_review_filter  # type: ignore[assignment]
-    explorer._review_display_map = no_reviews  # type: ignore[assignment]
-    explorer._shown_members = shown_members  # type: ignore[assignment]
+    class PostgresDigest:
+        """The Postgres half of the cohort fingerprint the kept views read
+        (``cohort_fingerprint``): one digest, as nothing changes in Postgres. Its ClickHouse
+        half is the app's own."""
+
+        async def __aenter__(self) -> "PostgresDigest":
+            return self
+
+        async def __aexit__(self, *_exc: Any) -> None:
+            return None
+
+        async def execute(self, *_args: Any, **_kwargs: Any) -> "PostgresDigest":
+            return self
+
+        def scalar_one(self) -> str:
+            return "benchmark"
+
+    async def stored_symbols(*_args: Any, **_kwargs: Any) -> dict[str, str]:
+        return {}
+
+    stubs = {
+        "resolve_scope": resolve_scope,
+        "_pending_families": no_pending,
+        "_panel_constraints": no_panel,
+        "_review_filter_variant_ids": no_review_filter,
+        "_review_display_map": no_reviews,
+        "_shown_members": shown_members,
+        "_reference_symbols": stored_symbols,
+    }
+    # The views import these by name: stubbed in each module that holds them.
+    for module in (explorer, views):
+        for name, stub in stubs.items():
+            if hasattr(module, name):
+                setattr(module, name, stub)
+    if hasattr(views, "get_postgres_sessionmaker"):
+        views.get_postgres_sessionmaker = lambda: PostgresDigest  # type: ignore[assignment]
 
 
 def stub_carrier_summary_postgres(families: list[Family]) -> None:
@@ -1309,6 +1343,8 @@ async def measure_step(
             if result is not None:
                 recorder.operations[-1].detail = {"total": result[0], "page_rows": result[1]}
 
+    if "explorer_views" in operations:
+        await measure_explorer_views(recorder, step, repeat)
     if "overwrite" in operations:
         await measure_overwrite(recorder, admin, step, overwritten)
     if "integrity" in operations:
@@ -1320,6 +1356,54 @@ async def measure_step(
             }
     if "statistics" in operations:
         await measure_statistics(recorder, step, (trio, singleton), repeat)
+
+
+async def measure_explorer_views(recorder: Recorder, step: int, repeat: int) -> None:
+    """The Explorer's gene and transcript views as a user reads them: the first page (by
+    variants), the next page, then the first page sorted by name. Each run starts with no
+    view kept (``forget_kept_explorer_views``, where the code keeps views)."""
+    from app.services import variant_explorer_service as explorer
+    from app.services import variant_explorer_views as views
+
+    filters = {
+        "unfiltered": explorer.GlobalVariantFilters(),
+        "rare_impact": explorer.GlobalVariantFilters(max_gnomad_af=0.01, impacts=["HIGH", "MODERATE"]),
+    }
+    pages = (
+        ("first_page", "variants", "desc", 0),
+        ("next_page", "variants", "desc", 100),
+        ("by_name", None, "asc", 0),
+    )
+    forget = getattr(views, "forget_kept_explorer_views", lambda: None)
+    for view, read, name_sort in (
+        ("gene", views.explorer_gene_view, "gene"),
+        ("transcript", views.explorer_transcript_view, "transcript"),
+    ):
+        for filter_name, global_filters in filters.items():
+            for run in range(1, repeat + 1):
+                forget()
+                for page_name, sort, order, offset in pages:
+
+                    async def page(
+                        read: Any = read, global_filters: Any = global_filters, sort: str = sort or name_sort,
+                        order: str = order, offset: int = offset,
+                    ) -> Any:
+                        result = await read(
+                            None,  # type: ignore[arg-type]
+                            user=None,  # type: ignore[arg-type]
+                            filters=global_filters,
+                            assembly_id="bench-assembly",
+                            sort=sort,
+                            order=order,
+                            offset=offset,
+                            page_size=100,
+                        )
+                        return result.total
+
+                    total = await recorder.measure(
+                        step, f"views.{view}.{filter_name}.{page_name}", page, run=run
+                    )
+                    recorder.operations[-1].detail = {"total": total}
 
 
 async def measure_statistics(recorder: Recorder, step: int, families: tuple[Family, ...], repeat: int) -> None:
