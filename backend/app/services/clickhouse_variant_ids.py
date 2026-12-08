@@ -40,6 +40,9 @@ def _expected_clickhouse_variant_tables(assembly_name: str) -> list[tuple[str, s
         ("structural_variants", "table", f"{dataset}/SV/key_lookup"),
         ("structural_variants", "table", f"{dataset}/SV/entries"),
         ("structural_variants", "table", f"{dataset}/SV/cohort_sites"),
+        ("small_variants", "table", f"{dataset}/SNV_INDEL/family_data_version"),
+        ("structural_variants", "table", f"{dataset}/SV/family_data_version"),
+        ("interval_tracks", "table", f"{dataset}/INTERVAL/entries"),
     ]
 
 

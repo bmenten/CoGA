@@ -19,6 +19,7 @@ from .clickhouse_variant_records import (
     StructuralVariantCall,
     StructuralVariantRecord,
 )
+from .clickhouse_interval_tracks import interval_table_ddl
 from .clickhouse_variant_ids import (
     _expected_clickhouse_variant_tables,
     _require_clickhouse_identifier,
@@ -488,6 +489,7 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         ENGINE = MergeTree
         ORDER BY (family_guid, bumped_at)
         """,
+        interval_table_ddl(f"{database}.`{dataset}/INTERVAL/entries`"),
     ]
     async with _ensure_variant_tables_lock:
         if dataset in _ensured_variant_table_assemblies:

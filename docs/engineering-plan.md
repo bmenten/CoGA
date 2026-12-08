@@ -36,7 +36,6 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | The position bound on the filter-transcript lookup, the `xpos` bounds of the X-linked mode and the intervals filter, and the narrowed call arrays of a sample filter are row-identical in the parity tests; their gain is unmeasured | `clickhouse_variant_queries.py`, `clickhouse_family_variants.py` | `EXPLAIN indexes = 1` and timings on a loaded instance (OPS-9) |
-| The chain-head reads of the audit, sign-out and pedigree chains compare with `=`; index use is unconfirmed | `clinical_audit_service.py`, `report_signout_service.py`, `family_structure_audit.py` | An integration check with `enable_seqscan = off` |
 | Four skip indexes on `SNV_INDEL/entries` serve no reader | `clickhouse_variant_storage.py` | Drop after `EXPLAIN indexes = 1` on a loaded instance |
 
 ### 2.7 NIPT
@@ -67,7 +66,6 @@ and each one starts with a measurement under OPS-9.
 | The audit tables grow with every request and are never trimmed (SEC-6) | `04_traceability.sql` | Retention and monthly partitions of `audit_log_events` and `ui_events` (SEC-6) |
 | `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Only with a cache keyed on every input of the snapshot |
 | The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Remaining: an `analysis_type` column on `report_signouts` (a traceability baseline change, owner decision: not now) if the list proves slow; the list now reads only the paths it uses of the latest versions' snapshots, and no unused review columns |
-| The integrity sweep and storage status skip the interval and data-version tables | `clickhouse_variant_ids.py` | Add them |
 
 ### 2.11 Other reads
 

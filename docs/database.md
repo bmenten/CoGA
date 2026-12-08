@@ -1241,6 +1241,12 @@ the worker that ends its job drops them, and every start drops a backup whose jo
 one made outside a job, a day after it was made). See
 [clickhouse_family_snapshot.py](../backend/app/services/clickhouse_family_snapshot.py).
 
+Every table of the lists above, the two `family_data_version` tables and `INTERVAL/entries`
+included, is one an assembly's storage status reports (existence, rows, bytes, pending
+mutations) and the 6-hourly integrity check judges part by part (`CHECK TABLE`, detached broken
+parts). `ensure_clickhouse_variant_tables` creates them all together, so a table that is missing
+is one that was dropped.
+
 ### Entity-relationship diagrams
 
 The diagrams read as the Postgres ones ([Entity-relationship diagrams](#entity-relationship-diagrams)),
