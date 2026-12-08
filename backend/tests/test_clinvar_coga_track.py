@@ -19,7 +19,6 @@ from typing import Any
 
 import pytest
 
-from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.services.clickhouse_variant_queries import (
     _clinvar_benign,
     _clinvar_diamond,
@@ -27,29 +26,15 @@ from backend.app.services.clickhouse_variant_queries import (
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+from backend.tests._family_contexts import proband_context
 
 RELEASE = date(2026, 11, 22)
-
-
-def _context() -> FamilyMetadataContext:
-    return FamilyMetadataContext(
-        family_uuid="family-uuid",
-        family_id="F1",
-        project_ids=["project-uuid"],
-        sample_rows=[{"sample_uuid": "uuid-S1", "sample_id": "S1", "role": "proband", "clinical_status": "affected"}],
-        sample_uuid_to_name={"uuid-S1": "S1"},
-        sample_name_to_uuid={"S1": "uuid-S1"},
-        affected_sample_names=["S1"],
-        assembly_id="assembly-uuid",
-        assembly_name="GRCh38",
-        scope=WHOLE_FAMILY_SCOPE,
-    )
 
 
 def _clauses(**values: Any) -> tuple[list[str], dict[str, Any]]:
     params: dict[str, Any] = {}
     filters = SmallVariantQueryFilters(page=1, page_size=10, **values)
-    return _small_annotation_filter_clauses(_context(), filters, params=params), params
+    return _small_annotation_filter_clauses(proband_context(), filters, params=params), params
 
 
 _IMPACT = "arrayExists(a -> (a.impact IN %(salient_impacts)s), e.transcripts)"
@@ -104,7 +89,7 @@ def test_the_list_and_the_track_are_served_each_variants_clinvar(
     calls: list[str] = []
 
     async def context(_session: Any, **_kwargs: Any) -> FamilyMetadataContext:
-        return _context()
+        return proband_context()
 
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None

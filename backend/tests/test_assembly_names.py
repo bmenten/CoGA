@@ -25,6 +25,7 @@ import asyncio
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.core.clickhouse import clickhouse_dataset_key
 from backend.app.services import gene_info_jobs_pg, sex_chromosomes
 from backend.app.services import panel_metadata_service as pms
@@ -292,20 +293,6 @@ ORDER_CASES = [
 ]
 
 
-class _Result:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return self
-
-    def first(self):
-        return self._rows[0] if self._rows else None
-
-    def all(self):
-        return self._rows
-
-
 class _HumanAssembliesSession:
     """Answers ``_get_human_context``: the human species, then its assemblies in table order."""
 
@@ -318,9 +305,9 @@ class _HumanAssembliesSession:
     async def execute(self, statement, params=None):
         sql = str(statement)
         if "FROM species" in sql:
-            return _Result([{"id": "species-1", "name": "Homo sapiens", "common_name": "human"}])
+            return MappingRows([{"id": "species-1", "name": "Homo sapiens", "common_name": "human"}])
         if "FROM assemblies" in sql:
-            return _Result(self.assemblies)
+            return MappingRows(self.assemblies)
         raise AssertionError(f"unexpected SQL: {sql}")
 
 
@@ -342,7 +329,7 @@ class _GeneRegionsSession:
 
     async def execute(self, statement, params=None):
         assert "FROM genes g" in str(statement)
-        return _Result(self.rows)
+        return MappingRows(self.rows)
 
 
 @pytest.mark.parametrize(("in_table", "listed"), ORDER_CASES)

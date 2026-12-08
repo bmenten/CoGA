@@ -16,25 +16,9 @@ import pytest
 
 from backend.app.schemas import GenePenetranceGeneOut
 from backend.app.services import clickhouse_family_variants as cfv
-from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
-from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.variant_prioritization import MODE_DOMINANT_INCOMPLETE_PENETRANCE
-
-
-def _context() -> FamilyMetadataContext:
-    return FamilyMetadataContext(
-        family_uuid="family-uuid",
-        family_id="F1",
-        project_ids=["project-uuid"],
-        sample_rows=[{"sample_uuid": "uuid-S1", "sample_id": "S1", "role": "proband", "clinical_status": "affected"}],
-        sample_uuid_to_name={"uuid-S1": "S1"},
-        sample_name_to_uuid={"S1": "uuid-S1"},
-        affected_sample_names=["S1"],
-        assembly_id="assembly-uuid",
-        assembly_name="GRCh38",
-        scope=WHOLE_FAMILY_SCOPE,
-    )
+from backend.tests._family_contexts import proband_context
 
 
 def _record(variant_id: str, gene: str) -> SmallVariantRecord:
@@ -73,7 +57,7 @@ def test_a_gene_on_the_list_weighs_an_unaffected_carrier_as_dominant(monkeypatch
     ranked = asyncio.run(
         cfv._rank_small_variants(
             object(),  # type: ignore[arg-type]
-            context=_context(),
+            context=proband_context(),
             records=[_record("1-100-G-A", "Pena"), _record("1-200-G-A", "OTHERA")],
             segregation_modes={"1-100-G-A": both, "1-200-G-A": both},
             patient_terms=[],

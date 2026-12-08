@@ -2,15 +2,8 @@ import random
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import variant_upload_service as vus
-
-
-class _FakeResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def all(self):
-        return self._rows
 
 
 class _RecordingSession:
@@ -20,7 +13,7 @@ class _RecordingSession:
 
     async def execute(self, statement, params=None):
         self.calls.append((str(statement), params))
-        return _FakeResult(self.rows)
+        return MappingRows(self.rows)
 
 
 def test_gene_symbols_for_window_returns_distinct_sorted_overlaps() -> None:

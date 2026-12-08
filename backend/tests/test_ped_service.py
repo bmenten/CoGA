@@ -31,6 +31,7 @@ import io
 import pytest
 from fastapi import HTTPException, UploadFile
 
+from backend.tests._query_results import MappingRows
 from backend.app.schemas import FamilyStructureCoupleUpdate, ManualPedFamilyCreate, ManualPedMemberCreate
 from backend.app.services import ped_service
 from backend.app.services.nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, NIPT_CFDNA_ASSAY
@@ -689,17 +690,6 @@ async def test_the_family_builder_refuses_a_pedigree_it_cannot_store_before_anyt
 # --------------------------------------------------------------------------- #
 
 
-class _FakeResult:
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
-
-    def mappings(self):  # mimics SQLAlchemy Result.mappings()
-        return self
-
-    def all(self):
-        return self._rows
-
-
 class _QueuedSession:
     """Returns canned results for successive execute() calls."""
 
@@ -709,7 +699,7 @@ class _QueuedSession:
 
     async def execute(self, *_args, **_kwargs):
         self.statements += 1
-        return _FakeResult(self._queue.pop(0))
+        return MappingRows(self._queue.pop(0))
 
 
 @pytest.mark.asyncio

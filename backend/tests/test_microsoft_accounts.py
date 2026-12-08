@@ -29,6 +29,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
+from backend.tests._query_results import SingleRow
 from backend.app import db_migrate
 from backend.app.core.azure import AzureIdentity
 from backend.app.core.config import settings
@@ -374,16 +375,7 @@ class _SeedConnection:
     async def execute(self, statement: Any, params: dict[str, Any] | None = None):
         sql = " ".join(str(statement).split())
         self.statements.append((sql, params or {}))
-        account = self.account
-
-        class _Rows:
-            def mappings(self):
-                return self
-
-            def first(self):
-                return account
-
-        return _Rows()
+        return SingleRow(self.account)
 
 
 class _SeedEngine:
