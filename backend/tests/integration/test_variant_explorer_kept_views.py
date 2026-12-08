@@ -1,5 +1,5 @@
 """The Variant Explorer's gene and transcript views kept between requests
-(``variant_explorer_kept``), on real ClickHouse and Postgres.
+(``variant_explorer_views``, on ``kept_computations``), on real ClickHouse and Postgres.
 
 On the cohort of ``test_variant_carrier_summary_clickhouse`` (written again here, apart, in two
 fresh projects P1 and P2), every page and sort a kept view serves is the page its own sum gives,

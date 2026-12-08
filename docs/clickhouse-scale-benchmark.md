@@ -152,7 +152,8 @@ family search only. The query code measured:
   step measured again with the family searches, before and after each project's parts were
   merged into one (`OPTIMIZE TABLE … FINAL`).
 - pass I: the gene and transcript views with the code at `ee7f15d5`, which sums the cohort for
-  every page and sort, and with the code that keeps the sums (`variant_explorer_kept`).
+  every page and sort, and with the code at `6879d900`, which keeps the sums and checks them
+  current against the summary's markers and the settled data versions.
 
 A 500-genome step of pass B was dropped: with every broad query passing the time limit on the
 overloaded machine, it would have measured the machine, not the code. Pass C was cut to one step
@@ -427,16 +428,19 @@ filter is read (71 windows at 1,000 genomes), before it sorts and pages its rows
 user does: its first page by variants, the next page, then the first page sorted by name, each
 run starting with no view kept. Median of three runs; rows read are ClickHouse's for one page:
 
-| View at 1,000 genomes (tenth) | Rows | Summed for every page (`ee7f15d5`): first page, next page, by name | Kept: first page | Kept: next page, by name |
+| View at 1,000 genomes (tenth) | Rows | Summed for every page (`ee7f15d5`): first page, next page, by name | Kept (`6879d900`): first page | Kept: next page, by name |
 | --- | ---: | --- | --- | --- |
 | Genes, unfiltered | 40,000 | 6.8 s, 6.0 s, 5.4 s; 54 MiB, 60 M rows each | 2.7 s, 53 MiB, 60 M rows | 0.07 s, 0.03 s; 6 rows |
 | Genes, rare and HIGH/MODERATE | 16,633 | 3.8 s, 3.6 s, 3.3 s; 13 MiB, 101 M rows each | 1.6 s, 11 MiB, 101 M rows | 0.01 s, 0.04 s; 6 rows |
 | Transcripts, rare and HIGH/MODERATE | 224,350 | 7.2 s, 7.5 s, 5.1 s; 15 MiB, 101 M rows each | 3.7 s, 14 MiB, 101 M rows | 0.34 s, 0.34 s; 6 rows |
 | Transcripts, unfiltered | 1,118,087 | 58 s, 45 s, 43 s; 340 MiB, 60 M rows each | 20 s, 342 MiB, 60 M rows | 21 s, 20 s: past the rows a worker keeps, summed again |
 
-- **A page of a kept view** reads the cohort's version alone: the summary's markers and the
-  settled data versions, 6 rows, then sorts the kept rows in Python and builds the page's models.
-  For 224,350 transcripts that takes a third of a second, the sort.
+- **A page of a kept view** reads only what tells it the sums are current, then sorts the kept
+  rows in Python and builds the page's models. At `6879d900` that was the summary's markers and
+  the settled data versions, 6 rows; the carrier summary's cohort fingerprint the views read
+  (`cohort_fingerprint`) is one Postgres digest and one ClickHouse digest over the families'
+  data-version rows and the summary's marker rows. For 224,350 transcripts the page takes a
+  third of a second, the sort.
 - **The first page** reads what it read before. It builds only its own page's response models,
   where every page built one per row: 1.1 M models take about 4.4 s on this machine. The rest of
   the difference is the machine's load, which moved between the runs.
@@ -497,7 +501,8 @@ failed here, but it reads the whole data disk four times a day.
 
 Pass G, the trio (6.3 M `entries` rows) and the singleton (4.8 M): the variant summary's
 small-variant statistics, the per-variant counts, the call histograms and the trio's Mendelian
-table, as one visit of the page reads them. Rows read are the per-variant counts query's, at 10
+table, as a family's first visit of the page reads them (each run forgets the statistics the
+worker process keeps for later visits). Rows read are the per-variant counts query's, at 10
 genomes (9.1 M distinct variants) and 50 (14.5 M); memory is the largest of the queries (that
 one) and time the median of five runs, at 50 genomes:
 

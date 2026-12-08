@@ -467,16 +467,12 @@ class DgvTrackOut(BaseModel):
     bins: List[DgvDensityBin] = Field(default_factory=list)
 
 
-class GenePanelOut(ApiDocumentModel):
+class GenePanelBase(ApiDocumentModel):
+    """What a panel is, apart from its content: the list and the detail both carry it."""
+
     name: str
     version: int = 1
-    # Each gene as the panel names it: an HGNC symbol or an Ensembl gene ID.
-    genes: List[str] = Field(default_factory=list)
-    # The HGNC symbol of each Ensembl gene ID in ``genes`` that has one, by the ID: the gene
-    # reference's symbol for it, or the source panel's for an ID no loaded assembly knows.
-    gene_symbols: Dict[str, str] = Field(default_factory=dict)
     gene_count: int = 0
-    regions: List[GeneLocation] = Field(default_factory=list)
     created_by: ApiId
     created_by_email: Optional[EmailStr] = None
     created_at: datetime
@@ -491,6 +487,41 @@ class GenePanelOut(ApiDocumentModel):
     external_url: Optional[str] = None
     source_updated_at: Optional[datetime] = None
     source_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class GenePanelRegionSpan(BaseModel):
+    """The bases a panel's regions cover in one assembly (regions are stored per assembly)."""
+
+    assembly: str
+    bases: int
+
+
+class GenePanelSummaryOut(GenePanelBase):
+    """A panel as a list shows it: counts and spans, no genes or regions (``GET /panels/{id}``)."""
+
+    region_count: int = 0
+    # One entry per assembly the regions are in, in the display order of the assemblies.
+    region_spans: List[GenePanelRegionSpan] = Field(default_factory=list)
+
+
+class GenePanelOut(GenePanelBase):
+    # Each gene as the panel names it: an HGNC symbol or an Ensembl gene ID.
+    genes: List[str] = Field(default_factory=list)
+    # The HGNC symbol of each Ensembl gene ID in ``genes`` that has one, by the ID: the gene
+    # reference's symbol for it, or the source panel's for an ID no loaded assembly knows.
+    gene_symbols: Dict[str, str] = Field(default_factory=dict)
+    regions: List[GeneLocation] = Field(default_factory=list)
+
+
+class GenePanelsByGeneRequest(BaseModel):
+    # HGNC symbols, as a gene track names its genes.
+    genes: List[str] = Field(default_factory=list, max_length=20000)
+
+
+class GenePanelsByGeneOut(BaseModel):
+    # The names of the panels each asked gene is in, by the gene as asked; a gene in no panel
+    # is left out.
+    panels_by_gene: Dict[str, List[str]] = Field(default_factory=dict)
 
 
 class GenePanelCreate(BaseModel):

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { usePanels } from '../../lib/panels';
 import { apiPath } from '../../lib/apiPath';
 import { getErrorMessage } from '../../lib/errorMessage';
 import type { GenePanel } from '../../lib/apiTypes';
@@ -147,10 +148,7 @@ const AncestryChoices: React.FC<{
   data: FamilyAncestryOut;
   queryKey: unknown[];
 }> = ({ familyId, projectId, data, queryKey }) => {
-  const panels = useQuery({
-    queryKey: ['panels'],
-    queryFn: async () => (await api.get<GenePanel[]>(apiPath`/panels`)).data,
-  });
+  const panels = usePanels();
   // An individual with a callset to choose: a cfDNA mixture has none.
   const samples = (data.analysis?.samples ?? []).filter(
     (sample) => (sample.candidates?.length ?? 0) > 0

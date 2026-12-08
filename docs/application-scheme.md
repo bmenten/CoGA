@@ -310,10 +310,9 @@ once, with no connection checked out, and answer.
 
 A gene or transcript view sums every variant its filters keep in the carrier summary, joined to
 the variants' own annotation window by window, before it sorts and pages. Each worker process
-keeps the sums of its last views (`variant_explorer_kept`, [database.md](database.md#the-variant-carrier-summary)),
-each for exactly the projects in scope and the inputs it was read with, while the summary's
-contributions and the assembly's settled data version are unchanged: the next page and another
-sort read the kept sums.
+keeps the sums of its last views (`kept_computations`, [database.md](database.md#the-variant-carrier-summary)),
+each for exactly the projects in scope and the inputs it was read with, while the carrier
+summary's cohort fingerprint is unchanged: the next page and another sort read the kept sums.
 
 ### Monogenic NIPT analysis
 

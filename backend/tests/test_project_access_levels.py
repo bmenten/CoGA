@@ -428,6 +428,8 @@ OWN_DATA_ROUTES = {
     ("POST", "/api/families/{family_id}/structural-variant-filter-presets"),
     ("DELETE", "/api/families/{family_id}/structural-variant-filter-presets/{preset_id}"),
     ("POST", "/api/ui-events"),
+    # A read sent as a POST (the genes can be many): it changes nothing, so a reader may call it.
+    ("POST", "/api/panels/by-gene"),
     # The logout ends the caller's own sessions.
     ("POST", "/api/auth/logout"),
 }

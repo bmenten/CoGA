@@ -22,9 +22,20 @@ filtered by ``variant_explorer_service._carriers_where``. What the owner chose (
 A view joins the summary's rows to their own annotation (key and annotation set) one genomic
 window at a time (``variant_explorer_service.ExplorerWindow``), as the variant view reads a
 broad filter: each window's query holds that window's variants alone, whatever the cohort's
-size, and the windows' rows are summed, a variant lying in one window. The gene and transcript
-views sum every row before they sort and page, so the sums are kept for the next page and the
-next sort (``variant_explorer_kept``).
+size, and the windows' rows are summed, a variant lying in one window.
+
+**Kept sums.** The gene and transcript views sum every row before they sort and page, so each
+API worker keeps a view's sums for the next page and the next sort (``kept_computations``). A
+kept view is named by the view, the assembly and the user's exact set of projects (the scope
+first: a user whose projects differ is never served another's sums), and served only from equal
+inputs: a digest of what the view reads beside the summary (the filters, the panel's genes and
+regions, the review filter's variants and the ClinVar release) and the carrier summary's cohort
+fingerprint (``variant_carrier_state.cohort_fingerprint``). That fingerprint moves with every
+write of a family's variants (each insert batch too), every attached or detached contribution,
+every link of a family to a project and every member or same-individual link taken in or out,
+so a view is never served once any of them changed. A worker keeps up to
+:data:`MAX_KEPT_VIEWS` views of up to :data:`MAX_KEPT_ROWS` rows (genes or transcripts) in all,
+about 250 B each; a view larger than that alone is answered but not kept.
 """
 
 from __future__ import annotations
@@ -38,6 +49,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
+from ..core.postgres import get_postgres_sessionmaker
 from ..core.sql import canonical_uuid
 from ..schemas import (
     ExplorerFrequencyCellOut,
@@ -50,8 +62,9 @@ from ..schemas import (
 from .access_control import CurrentUser
 from .clickhouse_variant_ids import _small_table_name
 from .clickhouse_variant_records import PanelFilterConstraints
-from .variant_carrier_summary import same_individual_links
-from .variant_explorer_kept import KeptExplorerViews, KeptViewKey, kept_view_version
+from .clickhouse_variant_storage import ensure_clickhouse_variant_tables
+from .kept_computations import KeptComputations, SizeLimit
+from .variant_carrier_state import cohort_fingerprint
 from .variant_explorer_service import (
     _VARIANT_COUNTS,
     GNOMAD_AF_CLASS_CONDITIONS,
@@ -117,12 +130,14 @@ _Joined = Callable[[ExplorerScope, ExplorerWindow, dict[str, Any]], str]
 
 @dataclass(slots=True)
 class _ViewInputs:
-    """What a view reads, as Postgres resolved it: the scope, the families pending, the
-    filters, the gene panel, the review filter's variants and the members the families show.
-    Nothing can be kept (a panel without genes or regions, a review filter that matched
-    nothing, no member shown) when ``keeps_nothing``."""
+    """What a view reads, as Postgres resolved it: the scope, the cohort's carrier fingerprint
+    when they were read (``cohort_version``), the families pending, the filters, the gene
+    panel, the review filter's variants and the members the families show. Nothing can be kept
+    (a panel without genes or regions, a review filter that matched nothing, no member shown)
+    when ``keeps_nothing``."""
 
     scope: ExplorerScope
+    cohort_version: str
     pending: int
     filters: GlobalVariantFilters
     panel_constraints: PanelFilterConstraints | None
@@ -168,12 +183,16 @@ async def _view_inputs(
     scope = await resolve_scope(session, user, assembly_id)
     if scope is None:
         return None
+    # Read before the members and the summary's rows: a change after it moves the fingerprint
+    # read again once the view is summed, and the view is then not kept.
+    cohort_version = await _cohort_version(scope)
     pending = len(await _pending_families(session, scope))
     panel_constraints = await _panel_constraints(session, scope, filters)
     tag_variant_ids, _capped = await _review_filter_variant_ids(session, scope, filters)
     shown_members = await _shown_members(session, scope.project_ids)
     return _ViewInputs(
         scope=scope,
+        cohort_version=cohort_version,
         pending=pending,
         filters=filters,
         panel_constraints=panel_constraints,
@@ -182,8 +201,34 @@ async def _view_inputs(
     )
 
 
-# The gene and transcript views each worker process keeps (``variant_explorer_kept``).
-_KEPT_VIEWS: KeptExplorerViews[dict[str, tuple[Any, ...]]] = KeptExplorerViews()
+# How many gene and transcript views a worker process keeps, and how many rows in all.
+MAX_KEPT_VIEWS = 16
+MAX_KEPT_ROWS = 500_000
+
+_KeptTotals = dict[str, tuple[Any, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class _KeptViewKey:
+    """A kept view: which view, of which assembly, over exactly which projects."""
+
+    project_ids: tuple[str, ...]
+    assembly_id: str
+    view: str
+
+
+@dataclass(frozen=True, slots=True)
+class _KeptViewInputs:
+    """What a kept view was summed from: a digest of what it reads beside the summary, and
+    the cohort's carrier fingerprint (``data_version``)."""
+
+    read_with: str
+    data_version: str
+
+
+_KEPT_VIEWS: KeptComputations[_KeptViewKey, _KeptViewInputs, _KeptTotals] = KeptComputations(
+    MAX_KEPT_VIEWS, SizeLimit(len, MAX_KEPT_ROWS)
+)
 
 
 def forget_kept_explorer_views() -> None:
@@ -191,35 +236,32 @@ def forget_kept_explorer_views() -> None:
     _KEPT_VIEWS.clear()
 
 
-async def _kept_totals(
-    session: AsyncSession,
-    inputs: _ViewInputs,
-    view: str,
-    compute: Callable[[], Awaitable[dict[str, tuple[Any, ...]]]],
-) -> dict[str, tuple[Any, ...]]:
-    """The view's sums (``compute``'s), as kept for the same view of exactly the same projects,
-    read with the same inputs, while the cohort's variants have not changed
-    (``variant_explorer_kept``)."""
+async def _cohort_version(scope: ExplorerScope) -> str:
+    """The carrier summary's cohort fingerprint now, read on a session of its own: the sum that
+    reads it again may outlive the request."""
+    await ensure_clickhouse_variant_tables(scope.assembly_name)
+    async with get_postgres_sessionmaker()() as session:
+        fingerprint, rebuild = await cohort_fingerprint(session, scope.assembly_id, scope.assembly_name)
+    return json.dumps([*fingerprint, rebuild])
+
+
+async def _kept_totals(inputs: _ViewInputs, view: str, compute: Callable[[], Awaitable[_KeptTotals]]) -> _KeptTotals:
+    """The view's sums (``compute``'s), as kept for the same view of exactly the same projects
+    from equal inputs (the module's docstring, "Kept sums")."""
     scope = inputs.scope
     read_with = json.dumps(
         {
             "filters": asdict(inputs.filters),
             "panel": panel_members_digest(inputs.panel_constraints),
             "reviewed": None if inputs.tag_variant_ids is None else sorted(inputs.tag_variant_ids),
-            "shown": sorted((member.family_uuid, member.sample_id) for member in inputs.shown_members),
-            "persons": sorted(await same_individual_links(session, scope.assembly_id)),
             "clinvar": asdict(scope.clinvar_coga),
         },
         sort_keys=True,
         default=str,
     )
-    key = KeptViewKey(
-        view=view,
-        assembly_id=scope.assembly_id,
-        project_ids=tuple(sorted(scope.project_ids)),
-        inputs=hashlib.sha256(read_with.encode()).hexdigest(),
-    )
-    return await _KEPT_VIEWS.view(key, lambda: kept_view_version(scope.assembly_name), compute)
+    key = _KeptViewKey(project_ids=tuple(sorted(scope.project_ids)), assembly_id=scope.assembly_id, view=view)
+    kept_inputs = _KeptViewInputs(hashlib.sha256(read_with.encode()).hexdigest(), inputs.cohort_version)
+    return await _KEPT_VIEWS.result(key, kept_inputs, compute, lambda: _cohort_version(scope))
 
 
 def _window_scope(window: ExplorerWindow, params: dict[str, Any], alias: str) -> str:
@@ -362,7 +404,7 @@ async def explorer_gene_view(
                 sums[index] += int(value or 0)
         return {gene: tuple(sums) for gene, sums in totals.items()}
 
-    totals = await _kept_totals(session, inputs, "genes", summed)
+    totals = await _kept_totals(inputs, "genes", summed)
     symbols = await _reference_symbols(session, inputs.scope.assembly_id, set(totals))
     rows = [_GeneRow(symbols.get(gene, gene), *counts) for gene, counts in totals.items()]
     sort = sort if sort in GENE_SORTS else "variants"
@@ -448,7 +490,7 @@ async def explorer_transcript_view(
             for transcript, entry in totals.items()
         }
 
-    totals = await _kept_totals(session, inputs, f"transcripts:{selection}", summed)
+    totals = await _kept_totals(inputs, f"transcripts:{selection}", summed)
     symbols = await _reference_symbols(session, inputs.scope.assembly_id, {gene for gene, *_ in totals.values() if gene})
     rows = [
         _TranscriptRow(transcript, symbols.get(gene, gene) or None, *flags_and_counts)

@@ -99,12 +99,12 @@ export const jobProgressText = (datasets: TimedDataset[], now: number): string |
   return `${parts.join('. ')}.`;
 };
 
-/** The running dataset's progress in a few words, for a table cell; null when none runs. */
-export const runningDatasetText = (datasets: TimedDataset[], now: number): string | null => {
-  const running = datasets.find((dataset) => dataset.status === 'running');
-  if (!running) return null;
-  return `${running.dataset_type}: ${datasetProgressText(running, now) ?? 'running'}`;
-};
+/** A running job's dataset as the job list carries it: its name and progress. */
+export type RunningDataset = { dataset_type: string; progress?: DatasetProgress | null };
+
+/** The running dataset's progress in a few words, for a table cell. */
+export const runningDatasetText = (running: RunningDataset, now: number): string =>
+  `${running.dataset_type}: ${datasetProgressText({ ...running, enabled: true, status: 'running' }, now) ?? 'running'}`;
 
 /** The time now, moved on every `intervalMs` while `active`: a running import's time left
  * counts down between the job's reports. */

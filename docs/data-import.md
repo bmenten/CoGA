@@ -682,7 +682,8 @@ The API behind the page:
 | `POST /family-imports/deliveries/{id}/approve` | queues the import, or a dry run, of a delivery that is ready or whose family exists (`revision`, `dry_run`, `conflict_mode`, `acknowledge_warnings`) |
 | `POST /family-imports/deliveries/{id}/refuse` | refuses an open delivery, with a `reason` |
 | `POST /family-imports/deliveries/{id}/archive` | confirms an imported delivery's gone package folder as deliberately gone (archived), with a `reason` ([below](#after-the-import-a-package-folder-that-changes)) |
-| `GET /family-imports`, `GET /family-imports/{job_id}` | job status, logs, validation errors and warnings, and a summary per dataset |
+| `GET /family-imports` | the latest jobs as summaries (at most 100): status, family, timestamps, requester, and a running job's dataset with its progress; no log or dataset reports |
+| `GET /family-imports/{job_id}` | one job in full: status, logs, validation errors and warnings, and a summary per dataset |
 
 #### A manifest kept in CoGA
 

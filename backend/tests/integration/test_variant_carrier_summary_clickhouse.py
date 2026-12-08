@@ -383,7 +383,7 @@ def test_the_cohort_holds_each_kind_of_row(cohort: dict[str, Any]) -> None:
     # The cases the module docstring names are in the summary: aggregate rows, the carrier
     # rows of a variant of two classes and of a sample two families show, and imputed rows.
     from backend.app.core.clickhouse import execute_clickhouse
-    from backend.app.services.variant_carrier_summary import CARRIERS_SUFFIX
+    from backend.app.services.variant_carrier_state import CARRIERS_SUFFIX
     from backend.app.services.clickhouse_variant_ids import _small_table_name
 
     families = cohort["families"]
@@ -478,18 +478,16 @@ def test_a_change_is_pending_until_the_summary_is_brought_up_to_date(cohort: dic
 def test_a_writer_takes_the_family_out_before_its_first_write(cohort: dict[str, Any]) -> None:
     # Taken out, the family is counted by no row: its markers sum to nothing, and its
     # contribution's rows cancel. The reconciler adds it again.
-    from backend.app.services.variant_carrier_summary import (
-        _applied_generations,
-        detach_family_variant_carriers,
-    )
+    from backend.app.services.variant_carrier_state import applied_generations
+    from backend.app.services.variant_carrier_summary import detach_family_variant_carriers
 
     family = cohort["families"]["C"]
 
     async def _run() -> tuple[dict[int, int], dict[int, int]]:
         await _up_to_date(cohort)
-        before = (await _applied_generations(_ASSEMBLY, [family])).get(family, {})
+        before = (await applied_generations(_ASSEMBLY, [family])).get(family, {})
         await detach_family_variant_carriers(_ASSEMBLY, family)
-        after = (await _applied_generations(_ASSEMBLY, [family])).get(family, {})
+        after = (await applied_generations(_ASSEMBLY, [family])).get(family, {})
         return before, after
 
     before, after = run_closing_stores(_run)

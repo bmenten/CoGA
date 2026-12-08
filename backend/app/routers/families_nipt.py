@@ -1,4 +1,5 @@
 
+import asyncio
 from functools import partial
 from typing import Any
 
@@ -388,7 +389,10 @@ async def get_family_nipt_statistics(
         analysis=analysis,
     )
     result = summary.analysis
-    statistics = nipt_variant_statistics(result, NiptQualityThresholds())
+    # A pass over every site of the analysis, which a plasma's every low-level call makes tens
+    # of thousands: pure CPU work, so it runs in a worker thread and other requests are served
+    # meanwhile.
+    statistics = await asyncio.to_thread(nipt_variant_statistics, result, NiptQualityThresholds())
     return NiptVariantStatisticsOut(
         family_id=family_id,
         fetal_fraction=_nipt_fetal_fraction_out(result.fetal_fraction),

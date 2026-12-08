@@ -15,7 +15,6 @@ from clickhouse_connect.driver.binding import bind_query
 
 from backend.app.services import variant_explorer_service as explorer
 from backend.app.services import variant_explorer_views as views
-from backend.app.services.variant_explorer_kept import KeptViewVersion
 from backend.app.services.variant_explorer_service import ExplorerScope, GlobalVariantFilters
 
 _SCOPE = ExplorerScope(assembly_id="a1", assembly_name="GRCh38", project_ids=["p1"])
@@ -34,8 +33,8 @@ class _ClickHouse:
         self.extent = extent
         self.by_window = by_window
         self.queries: list[tuple[str, dict[str, Any]]] = []
-        # The cohort's variants as the kept views read them (``kept_view_version``).
-        self.version = KeptViewVersion(contributions=(("f1", 1, 1),), settled="1:1")
+        # The carrier summary's cohort fingerprint as the kept views read it (``_cohort_version``).
+        self.version = "fingerprint-1"
 
     async def execute(self, query: str, params: Any = None, **_kwargs: Any) -> Any:
         self.queries.append((" ".join(query.split()), dict(params or {})))
@@ -78,15 +77,12 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> Any:
         monkeypatch.setattr(views, "_panel_constraints", nothing)
         monkeypatch.setattr(views, "_review_filter_variant_ids", no_review_filter)
         monkeypatch.setattr(views, "_shown_members", members)
-        async def no_links(*_args: Any) -> list[tuple[str, str]]:
-            return []
 
-        async def version(_assembly: str) -> KeptViewVersion:
+        async def version(_scope: ExplorerScope) -> str:
             return fake.version
 
         monkeypatch.setattr(views, "_pending_families", pending)
-        monkeypatch.setattr(views, "same_individual_links", no_links)
-        monkeypatch.setattr(views, "kept_view_version", version)
+        monkeypatch.setattr(views, "_cohort_version", version)
         return fake
 
     return install
@@ -379,28 +375,11 @@ def test_a_change_of_what_a_view_reads_sums_it_again(stores: Any, monkeypatch: p
     # Another transcript selection, other filters: another view.
     assert _summed_again(fake, lambda: _transcript_page(transcripts="mane"))
     assert _summed_again(fake, lambda: _gene_page(max_gnomad_af=0.01))
-    # A write of a family in scope: the contributions the summary holds moved.
-    fake.version = KeptViewVersion(contributions=(("f1", 2, 1),), settled="1:1")
-    assert _summed_again(fake, _gene_page)
-    # A write step of any family of the assembly ended.
-    fake.version = KeptViewVersion(contributions=(("f1", 2, 1),), settled="2:5")
+    # A write of any family of the assembly, a contribution added or taken out, a member or a
+    # same-individual link taken in or out: the cohort's carrier fingerprint moved.
+    fake.version = "fingerprint-2"
     assert _summed_again(fake, _gene_page)
     assert not _summed_again(fake, _gene_page)
-
-    async def other_members(*_args: Any) -> list[Any]:
-        return [
-            explorer._ShownMember(family_uuid="f1", sample_id="PROBAND", sample_uuid="u1"),
-            explorer._ShownMember(family_uuid="f1", sample_id="MOTHER", sample_uuid="u2"),
-        ]
-
-    monkeypatch.setattr(views, "_shown_members", other_members)
-    assert _summed_again(fake, _gene_page)
-
-    async def linked(*_args: Any) -> list[tuple[str, str]]:
-        return [("MOTHER", "MOTHER2")]
-
-    monkeypatch.setattr(views, "same_individual_links", linked)
-    assert _summed_again(fake, _gene_page)
 
     async def reviewed(*_args: Any) -> tuple[list[str], bool]:
         return ["1-100-A-T"], False
@@ -416,3 +395,21 @@ def test_a_change_of_what_a_view_reads_sums_it_again(stores: Any, monkeypatch: p
     monkeypatch.setattr(views, "_panel_constraints", panel)
     assert _summed_again(fake, _gene_page)
     assert not _summed_again(fake, _gene_page)
+
+
+def test_a_view_summed_while_the_fingerprint_moved_is_answered_but_not_kept(
+    stores: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Read before the members and again once summed: a change in between is never kept.
+    fake = stores([(1, ["1"], 1, 10)], {("1", None): _GENES})
+    window_query = fake.execute
+
+    async def moving(query: str, params: Any = None, **kwargs: Any) -> Any:
+        if "window_chromosomes" in (params or {}):
+            fake.version += "+"
+        return await window_query(query, params, **kwargs)
+
+    monkeypatch.setattr(views, "execute_clickhouse", moving)
+    monkeypatch.setattr(explorer, "execute_clickhouse", moving)
+    assert _gene_page().genes
+    assert _summed_again(fake, _gene_page)

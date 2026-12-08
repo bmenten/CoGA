@@ -1131,8 +1131,22 @@ def stub_explorer_postgres(projects: list[str], families: list[Family], panel: A
     async def no_pending(*_args: Any, **_kwargs: Any) -> list[str]:
         return []
 
-    async def no_links(*_args: Any, **_kwargs: Any) -> list[tuple[str, str]]:
-        return []
+    class PostgresDigest:
+        """The Postgres half of the cohort fingerprint the kept views read
+        (``cohort_fingerprint``): one digest, as nothing changes in Postgres. Its ClickHouse
+        half is the app's own."""
+
+        async def __aenter__(self) -> "PostgresDigest":
+            return self
+
+        async def __aexit__(self, *_exc: Any) -> None:
+            return None
+
+        async def execute(self, *_args: Any, **_kwargs: Any) -> "PostgresDigest":
+            return self
+
+        def scalar_one(self) -> str:
+            return "benchmark"
 
     async def stored_symbols(*_args: Any, **_kwargs: Any) -> dict[str, str]:
         return {}
@@ -1144,7 +1158,6 @@ def stub_explorer_postgres(projects: list[str], families: list[Family], panel: A
         "_review_filter_variant_ids": no_review_filter,
         "_review_display_map": no_reviews,
         "_shown_members": shown_members,
-        "same_individual_links": no_links,
         "_reference_symbols": stored_symbols,
     }
     # The views import these by name: stubbed in each module that holds them.
@@ -1152,6 +1165,8 @@ def stub_explorer_postgres(projects: list[str], families: list[Family], panel: A
         for name, stub in stubs.items():
             if hasattr(module, name):
                 setattr(module, name, stub)
+    if hasattr(views, "get_postgres_sessionmaker"):
+        views.get_postgres_sessionmaker = lambda: PostgresDigest  # type: ignore[assignment]
 
 
 def stub_carrier_summary_postgres(families: list[Family]) -> None:
@@ -1392,16 +1407,19 @@ async def measure_explorer_views(recorder: Recorder, step: int, repeat: int) -> 
 
 
 async def measure_statistics(recorder: Recorder, step: int, families: tuple[Family, ...], repeat: int) -> None:
-    """The variant summary's small-variant statistics, as its page asks for them: the counts,
-    the histograms and, for a trio, the Mendelian table, read at once."""
-    from app.services.family_variant_statistics import get_family_small_variant_statistics
+    """The variant summary's small-variant statistics, as its page asks for them on a family's
+    first visit: the counts, the histograms and, for a trio, the Mendelian table, read at once.
+    The statistics a worker process keeps are forgotten before each run, so each run computes
+    them."""
+    from app.services import family_variant_statistics
 
     for family in families:
         context = family_context(family, pedigree=True)
         for run in range(1, repeat + 1):
 
             async def summarise(context: Any = context) -> Any:
-                statistics_out = await get_family_small_variant_statistics(context)
+                family_variant_statistics._KEPT_STATISTICS.clear()
+                statistics_out = await family_variant_statistics.get_family_small_variant_statistics(context)
                 return statistics_out.total_variants, [
                     (sample.sample_id, sample.non_ref_count, [(row.consequence, row.count) for row in sample.consequences])
                     for sample in statistics_out.samples
