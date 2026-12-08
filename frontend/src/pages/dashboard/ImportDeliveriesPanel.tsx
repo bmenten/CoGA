@@ -1,17 +1,10 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-
 import api from '../../lib/api';
 import { pollInterval, VISIBLE_TAB_POLLING } from '../../lib/polling';
 import { apiPath } from '../../lib/apiPath';
-import type {
-  ImportDeliveryIssue,
-  ImportDeliveryOut,
-} from '../../lib/apiSchema.generated';
-import { isAdmin } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatTimestamp } from '../../lib/format';
-import ModalDialog from '../../components/ModalDialog';
 import {
   PackageSourceChangePaths,
   describeArchiving,
@@ -22,62 +15,28 @@ import AddDeliveryForm from './AddDeliveryForm';
 import { analysisTypeLabel } from './analysisTypes';
 import DeliveryCorrectionDialog from './DeliveryCorrectionDialog';
 import { PackageFileDialog } from './DeliveryPackageFiles';
-
-type Delivery = ImportDeliveryOut;
-type ConflictMode = 'cancel' | 'update' | 'overwrite';
-
-// The deliveries still waiting for someone, or for their import, and the imported ones whose
-// folder changed, or went, after their import, until a delivery of the family is imported with
-// overwrite, the folder's new delivery is refused, the folder is as imported again, or a gone
-// folder is confirmed as archived.
-const OPEN_STATES = new Set([
-  'incomplete',
-  'ready',
-  'needs_attention',
-  'queued',
-  'changed_after_import',
-]);
-// A delivery being copied or imported now: the list follows it at the fast interval.
-const ACTIVE_STATES = new Set(['incomplete', 'queued']);
-const REFUSABLE_STATES = new Set(['incomplete', 'ready', 'needs_attention']);
-// The states whose issues stand in the way now; a decided delivery's are those of its last check,
-// kept folded.
-const ISSUES_OPEN = REFUSABLE_STATES;
-// The deliveries whose package is corrected before approval: open, and their package read.
-const CORRECTABLE_STATES = new Set(['ready', 'needs_attention']);
-// The issues an approver resolves by choosing update or overwrite: the family exists.
-const RESOLVED_BY_A_CHOICE = new Set(['existing_family', 'existing_samples']);
-// The issue an approver resolves only by choosing overwrite: the package's members differ from
-// the family's beyond the members it adds, and an overwrite makes them the family's pedigree.
-const MEMBERS_DIFFER = 'package_members_differ_from_family';
-
-const STATE_LABELS: Record<string, string> = {
-  incomplete: 'Still copying',
-  ready: 'Ready',
-  needs_attention: 'Needs attention',
-  queued: 'Import queued',
-  imported: 'Imported',
-  failed: 'Import failed',
-  refused: 'Refused',
-  superseded: 'Superseded',
-  changed_after_import: 'Changed after import',
-  archived: 'Archived',
-  gone: 'Gone',
-};
-
-/** An imported delivery whose folder is gone since its import: a superuser confirms it as
- * deliberately gone (archived), with a reason. */
-export const isArchivable = (delivery: Delivery) =>
-  delivery.state === 'changed_after_import' && delivery.source_change?.kind === 'gone';
-
-const stateClass = (state: string) =>
-  state === 'ready' || state === 'imported'
-    ? 'badge-chip badge-chip--success'
-    : state === 'needs_attention' ||
-        state === 'failed' ||
-        state === 'changed_after_import'
-      ? 'badge-chip badge-chip--danger'
-      : 'badge-chip';
+import {
+  ApproveDialog,
+  ArchiveDialog,
+  Decision,
+  IssueList,
+  RefuseDialog,
+} from './ImportDeliveryDialogs';
+import {
+  ACTIVE_STATES,
+  CORRECTABLE_STATES,
+  ConflictMode,
+  Delivery,
+  ISSUES_OPEN,
+  OPEN_STATES,
+  REFUSABLE_STATES,
+  STATE_LABELS,
+  approvableAgainToOverwrite,
+  changedImportsOf,
+  isApprovable,
+  isArchivable,
+  stateClass,
+} from './importDeliveryState';
 
 /**
  * What changed of an imported delivery's folder after its import, as its row says it: what the
@@ -121,21 +80,6 @@ const SourceChange: React.FC<{ delivery: Delivery }> = ({ delivery }) => {
     </div>
   );
 };
-
-/**
- * The imported deliveries whose folder changed after their import into the folder state
- * `delivery` is (its package fingerprint): `delivery` is that folder's new delivery, whose import
- * with overwrite, or refusal, ends their family's notice. Empty for any other delivery.
- */
-export const changedImportsOf = (delivery: Delivery, deliveries: Delivery[]) =>
-  deliveries.filter(
-    (other) =>
-      other.id !== delivery.id &&
-      other.state === 'changed_after_import' &&
-      other.source_change?.kind === 'changed' &&
-      Boolean(other.source_change.fingerprint) &&
-      other.source_change.fingerprint === delivery.package_fingerprint
-  );
 
 /** What the new delivery of a folder that changed after its import says of that change: what
  * changed since the import, and what ends the family's notice. Its imported delivery is not listed
@@ -199,337 +143,6 @@ const FailedImport: React.FC<{ delivery: Delivery }> = ({ delivery }) => {
       under Recent family imports says why. CoGA checked it again and offers it
       again: approve it once the cause is fixed, or refuse it.
     </div>
-  );
-};
-
-/** A delivery whose only issue is that its family exists: approved with update or overwrite
- * (only overwrite when its package's members differ from the family's, `needsAnOverwrite`). */
-export const needsAChoice = (delivery: Delivery) =>
-  delivery.state === 'needs_attention' &&
-  delivery.issues.some((issue) => issue.code === 'existing_family') &&
-  delivery.issues.every(
-    (issue) => RESOLVED_BY_A_CHOICE.has(issue.code) || issue.code === MEMBERS_DIFFER
-  );
-
-/** A delivery whose package's members differ from its family's beyond the members it adds:
- * an update changes none the family holds, so it is approved only with overwrite. */
-export const needsAnOverwrite = (delivery: Delivery) =>
-  needsAChoice(delivery) &&
-  delivery.issues.some((issue) => issue.code === MEMBERS_DIFFER);
-
-/** An imported delivery an administrator may approve again, with overwrite only: its family's
- * record names it as its last import, made with update, while the family's package folder still
- * warns of a change since its last import as a new family or with overwrite. */
-export const approvableAgainToOverwrite = (delivery: Delivery) =>
-  delivery.state === 'imported' && delivery.overwrite_approvable === true;
-
-export const isApprovable = (delivery: Delivery) =>
-  delivery.state === 'ready' ||
-  needsAChoice(delivery) ||
-  approvableAgainToOverwrite(delivery);
-
-const IssueList: React.FC<{
-  issues: ImportDeliveryIssue[];
-  tone: 'issue' | 'warning';
-}> = ({ issues, tone }) => (
-  <ul
-    className={`space-y-1 text-xs ${tone === 'issue' ? 'text-(--color-variant-del)' : 'text-(--color-text-muted)'}`}
-  >
-    {issues.map((issue, index) => (
-      <li key={`${issue.code}-${index}`}>
-        {issue.message}
-        {issue.path ? <code className="ml-1">{issue.path}</code> : null}
-      </li>
-    ))}
-  </ul>
-);
-
-type Decision =
-  | { kind: 'approve'; deliveries: Delivery[]; dryRun: boolean }
-  | { kind: 'refuse'; delivery: Delivery }
-  | { kind: 'archive'; delivery: Delivery }
-  | { kind: 'correct'; delivery: Delivery }
-  | { kind: 'package'; delivery: Delivery };
-
-interface ApproveDialogProps {
-  deliveries: Delivery[];
-  dryRun: boolean;
-  // The delivery is the new state of a package folder that changed after its import: only an
-  // overwrite ends the family's notice.
-  changedFolder?: boolean;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: (choice: {
-    conflictMode: ConflictMode;
-    acknowledged: boolean;
-  }) => void;
-}
-
-/** Asks before deliveries are approved: what each is, its warnings, and for one whose family
- * exists, update or overwrite (an administrator's). Nothing is sent before the confirming
- * button is pressed. */
-const ApproveDialog: React.FC<ApproveDialogProps> = ({
-  deliveries,
-  dryRun,
-  changedFolder = false,
-  busy,
-  onCancel,
-  onConfirm,
-}) => {
-  const headingId = useId();
-  const again =
-    deliveries.length === 1 && approvableAgainToOverwrite(deliveries[0]);
-  const existing =
-    deliveries.length === 1 && (needsAChoice(deliveries[0]) || again);
-  const overwriteOnly =
-    existing && (again || needsAnOverwrite(deliveries[0]));
-  const [conflictMode, setConflictMode] = useState<ConflictMode>(
-    overwriteOnly ? 'overwrite' : existing ? 'update' : 'cancel'
-  );
-  const [acknowledged, setAcknowledged] = useState(false);
-  const warned = deliveries.filter((delivery) => delivery.warnings.length > 0);
-  const overwriteRefused =
-    conflictMode === 'overwrite' && !dryRun && !isAdmin();
-  const canConfirm =
-    !busy && (warned.length === 0 || acknowledged) && !overwriteRefused;
-  return (
-    <ModalDialog
-      onClose={() => {
-        if (!busy) onCancel();
-      }}
-      labelledBy={headingId}
-      className="modal-surface surface-card confirm-delete-modal import-approve-modal"
-      closeOnBackdrop={false}
-      confirmDiscard={false}
-    >
-      <div className="space-y-2">
-        <p className="page-kicker">
-          {dryRun ? 'Dry run' : 'Approve for import'}
-        </p>
-        <h2 id={headingId} className="section-title">
-          {dryRun
-            ? `Dry-run ${deliveries.length === 1 ? deliveries[0].folder_name : `${deliveries.length} deliveries`}?`
-            : `Import ${deliveries.length === 1 ? deliveries[0].folder_name : `${deliveries.length} deliveries`}?`}
-        </h2>
-        {warned.length > 0 && deliveries.length > 1 ? (
-          <p className="text-sm">
-            {warned.length} of {deliveries.length} deliveries have warnings.
-          </p>
-        ) : null}
-      </div>
-      {/* The deliveries and their warnings scroll; the heading, the check and the buttons
-          stay in view however many families are approved at once. */}
-      <ul
-        className="import-approve-list space-y-2 text-sm"
-        aria-label="Deliveries to approve"
-      >
-        {deliveries.map((delivery) => (
-          <li key={delivery.id}>
-            <strong>{delivery.family_id || delivery.folder_name}</strong> into{' '}
-            {delivery.project || 'no project'}
-            {delivery.run_id ? ` · run ${delivery.run_id}` : ''}
-            {delivery.warnings.length > 0 ? (
-              <IssueList issues={delivery.warnings} tone="warning" />
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {existing ? (
-        <label className="field-label">
-          The family exists already
-          <select
-            aria-label="Existing data policy"
-            value={conflictMode}
-            onChange={(event) =>
-              setConflictMode(event.target.value as ConflictMode)
-            }
-          >
-            <option value="update" disabled={overwriteOnly}>
-              Update: add the missing datasets and members
-            </option>
-            <option value="overwrite">
-              Overwrite: replace its datasets and pedigree (administrators)
-            </option>
-          </select>
-        </label>
-      ) : null}
-      {again ? (
-        <p className="status-note">
-          This delivery was imported with update, and its family&apos;s package
-          folder still warns of a change since its last import as a new family
-          or with overwrite. Approve it again with overwrite to end the notice.
-        </p>
-      ) : overwriteOnly ? (
-        <p className="status-note">
-          The package&apos;s members differ from the family in CoGA: an update
-          changes none of the family&apos;s members. Correct the package, or
-          overwrite, which makes its members the family&apos;s pedigree.
-        </p>
-      ) : null}
-      {existing && changedFolder && !again ? (
-        <p className="status-note">
-          This is the new state of a package folder that changed after its
-          import. Only an overwrite ends the family&apos;s notice: an update
-          skips the datasets the family holds, so the changed files are not the
-          ones imported, and the notice and the sign-out warning stay.
-        </p>
-      ) : null}
-      {overwriteRefused ? (
-        <p className="status-note status-note--error">
-          Only an administrator overwrites an existing family.
-        </p>
-      ) : null}
-      {warned.length > 0 ? (
-        <label className="inline-flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={acknowledged}
-            onChange={(event) => setAcknowledged(event.target.checked)}
-          />
-          I checked the warnings
-        </label>
-      ) : null}
-      <div className="inline-actions modal-actions">
-        <button
-          type="button"
-          className="button-secondary"
-          onClick={onCancel}
-          disabled={busy}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="form-button"
-          disabled={!canConfirm}
-          onClick={() => onConfirm({ conflictMode, acknowledged })}
-        >
-          {busy ? 'Starting…' : dryRun ? 'Start dry run' : 'Approve and import'}
-        </button>
-      </div>
-    </ModalDialog>
-  );
-};
-
-const RefuseDialog: React.FC<{
-  delivery: Delivery;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: (reason: string) => void;
-}> = ({ delivery, busy, onCancel, onConfirm }) => {
-  const headingId = useId();
-  const [reason, setReason] = useState('');
-  return (
-    <ModalDialog
-      onClose={() => {
-        if (!busy) onCancel();
-      }}
-      labelledBy={headingId}
-      className="modal-surface surface-card confirm-delete-modal"
-      closeOnBackdrop={false}
-      isDirty={() => reason.trim().length > 0}
-    >
-      <div className="space-y-2">
-        <p className="page-kicker">Refuse the delivery</p>
-        <h2 id={headingId} className="section-title">
-          Refuse {delivery.folder_name}?
-        </h2>
-      </div>
-      <p className="text-sm">
-        CoGA leaves the folder as it is until it changes; a new delivery of it
-        is checked again. The reason is on the audit trail.
-      </p>
-      <label className="field-label">
-        Reason
-        <textarea
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          rows={3}
-        />
-      </label>
-      <div className="inline-actions modal-actions">
-        <button
-          type="button"
-          className="button-secondary"
-          onClick={onCancel}
-          disabled={busy}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="form-button"
-          disabled={busy || reason.trim().length === 0}
-          onClick={() => onConfirm(reason.trim())}
-        >
-          {busy ? 'Saving…' : 'Refuse'}
-        </button>
-      </div>
-    </ModalDialog>
-  );
-};
-
-/** Asks for the reason a gone package folder is confirmed as deliberately gone (archived). */
-const ArchiveDialog: React.FC<{
-  delivery: Delivery;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: (reason: string) => void;
-}> = ({ delivery, busy, onCancel, onConfirm }) => {
-  const headingId = useId();
-  const [reason, setReason] = useState('');
-  return (
-    <ModalDialog
-      onClose={() => {
-        if (!busy) onCancel();
-      }}
-      labelledBy={headingId}
-      className="modal-surface surface-card confirm-delete-modal"
-      closeOnBackdrop={false}
-      isDirty={() => reason.trim().length > 0}
-    >
-      <div className="space-y-2">
-        <p className="page-kicker">Confirm archived</p>
-        <h2 id={headingId} className="section-title">
-          Confirm {delivery.folder_name} as archived?
-        </h2>
-      </div>
-      <p className="text-sm">
-        The package folder is gone since its import. Confirm it only if it was
-        archived on purpose: signing out no longer asks for a reason, but the
-        family page says its source files (the read files in IGV, the signal
-        tracks and the QC report) are archived and no longer available, and a
-        signed record says so too. If the folder comes back changed, it is a
-        change again. The reason is on the audit trail.
-      </p>
-      <label className="field-label">
-        Reason
-        <textarea
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          rows={3}
-          maxLength={2000}
-        />
-      </label>
-      <div className="inline-actions modal-actions">
-        <button
-          type="button"
-          className="button-secondary"
-          onClick={onCancel}
-          disabled={busy}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="form-button"
-          disabled={busy || reason.trim().length === 0}
-          onClick={() => onConfirm(reason.trim())}
-        >
-          {busy ? 'Saving…' : 'Confirm archived'}
-        </button>
-      </div>
-    </ModalDialog>
   );
 };
 
