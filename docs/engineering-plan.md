@@ -62,9 +62,8 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
-- **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
 - **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
-  `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
-  `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
+  `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
+  `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`.
 
