@@ -6,12 +6,14 @@ These tests check, on synthetic families:
 
 * that the rows they store are the rows a reference model in Python makes of the stored rows
   (below: the stored rows read, a variant's rows of one project and callset joined into one,
-  the sample's calls taken out, the uploaded rows merged in), column for column; the family also holds a variant stored twice, the other callset, a second project,
-  calls with caller metrics, per-call filters and phase sets, and an upload naming one variant
-  twice;
+  the sample's calls taken out, the uploaded rows merged in), column for column; the family
+  also holds a variant stored twice, the other callset, a second project, calls with caller
+  metrics, per-call filters and phase sets, and an upload naming one variant twice, across two
+  batches;
 * that a rewrite whose ``INSERT … SELECT`` fails puts the stored rows back exactly as they were
-  stored, ends the write and drops its staging partition, and that one whose rows cannot be put
-  back raises ``SmallVariantsNotRestored`` and keeps the staging partition;
+  stored (the variant stored twice as two rows), ends the write and drops its staging
+  partition, and that one whose rows cannot be put back raises ``SmallVariantsNotRestored`` and
+  keeps the staging partition;
 * the storage invariants: no ``sign = -1`` row, no mutation left running, the family marked as
   being written from the start of a write in steps until its end, insert batches bumping
   nothing, and the cohort's settled version moving only when a write ends.
@@ -22,7 +24,8 @@ job sets it.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
 from uuid import uuid4
@@ -35,6 +38,27 @@ pytestmark = pytest.mark.integration
 
 _ASSEMBLY = "GRCh38"
 _SIB = "SIB"
+
+
+@asynccontextmanager
+async def _entries_unmerged() -> AsyncIterator[None]:
+    """``entries`` unmerged meanwhile: a merge folds the rows of one identity into the last (a
+    collapsing merge keeps one ``sign = 1`` row), and the family's variant stored twice is to
+    stay two rows until the test has read and staged them. Never around a delete: a mutation
+    runs where merges run, and waits while they are stopped."""
+    await _merges("STOP")
+    try:
+        yield
+    finally:
+        await _merges("START")
+
+
+async def _merges(action: str) -> None:
+    from backend.app.core.clickhouse import execute_clickhouse
+    from backend.app.services import clickhouse_variant_storage as cvs
+
+    await cvs.ensure_clickhouse_variant_tables(_ASSEMBLY)
+    await execute_clickhouse(f"SYSTEM {action} MERGES {_table('entries')}")
 
 
 def _call(sample: str, gt: str, *, af: float = 0.5, ps: int | None = None, filters=(), metrics=None) -> Any:
@@ -272,13 +296,13 @@ def test_a_sample_deletion_stores_the_rows_the_reference_model_makes() -> None:
     family = str(uuid4())
 
     async def _run() -> None:
-        await _write_family(family)
-        stored = await _entries(family)
-        # The fixture holds what the rewrite must join: a variant stored twice in P1.
-        assert len(stored) == len({(row["project_guid"], row["source"], row["key"]) for row in stored}) + 1
-        expected = await _as_stored(family, _reference(stored, {_SIB}))
-
-        held = await rw.stage_family_small_variant_entries(_ASSEMBLY, family)
+        async with _entries_unmerged():
+            await _write_family(family)
+            stored = await _entries(family)
+            # The fixture holds what the rewrite must join: a variant stored twice in P1.
+            assert len(stored) == len({(row["project_guid"], row["source"], row["key"]) for row in stored}) + 1
+            expected = await _as_stored(family, _reference(stored, {_SIB}))
+            held = await rw.stage_family_small_variant_entries(_ASSEMBLY, family)
         assert held == {"PROBAND", "MOTHER", "FATHER1", _SIB}
         await rw.rewrite_staged_family_small_variants(_ASSEMBLY, family, source=None, replaced={_SIB})
 
@@ -299,12 +323,12 @@ def test_a_per_sample_upload_stores_the_rows_the_reference_model_makes() -> None
     family = str(uuid4())
 
     async def _run() -> None:
-        await _write_family(family)
-        stored = await _entries(family, source="clair3")
-        others = await _stored(family)
-        expected = await _as_stored(family, _reference(stored, {_SIB}, _uploaded_rows(family)))
-
-        held = await rw.stage_family_small_variant_entries(_ASSEMBLY, family, source="clair3")
+        async with _entries_unmerged():
+            await _write_family(family)
+            stored = await _entries(family, source="clair3")
+            others = await _stored(family)
+            expected = await _as_stored(family, _reference(stored, {_SIB}, _uploaded_rows(family)))
+            held = await rw.stage_family_small_variant_entries(_ASSEMBLY, family, source="clair3")
         assert held == {"PROBAND", "MOTHER", "FATHER1", _SIB}
         # Two batches, numbered on in file order, as the upload stages them.
         records = _uploaded()
@@ -338,19 +362,28 @@ def test_a_rewrite_whose_insert_fails_puts_the_stored_rows_back(monkeypatch: pyt
     async def fail_the_merge(query: str, *args: Any, **kwargs: Any) -> Any:
         if "groupArrayIf" in query:
             raise RuntimeError("ClickHouse went away")
+        if query.startswith(f"INSERT INTO {_table('entries')} "):
+            # The write-back, after the deletes: merges wait from here until the rows are read.
+            await _merges("STOP")
         return await execute(query, *args, **kwargs)
 
     async def _run() -> None:
-        await _write_family(family)
-        before = await _stored(family)
-        await rw.stage_family_small_variant_entries(_ASSEMBLY, family)
-        with monkeypatch.context() as patch:
-            patch.setattr(rw, "_execute", fail_the_merge)
-            with pytest.raises(RuntimeError, match="ClickHouse went away"):
-                await rw.rewrite_staged_family_small_variants(_ASSEMBLY, family, source=None, replaced={_SIB})
+        async with _entries_unmerged():
+            await _write_family(family)
+            before = await _stored(family)
+            await rw.stage_family_small_variant_entries(_ASSEMBLY, family)
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(rw, "_execute", fail_the_merge)
+                with pytest.raises(RuntimeError, match="ClickHouse went away"):
+                    await rw.rewrite_staged_family_small_variants(_ASSEMBLY, family, source=None, replaced={_SIB})
+            # Exactly as stored, the variant stored twice as two rows.
+            restored = await _stored(family)
+        finally:
+            await _merges("START")
 
-        # Exactly as stored, the row stored twice included; the write ended, nothing staged.
-        assert await _stored(family) == before
+        assert restored == before
+        # The write ended, nothing staged.
         assert (await _version_rows(family))[-1][1] == 1
         assert await _rows(f"SELECT 1 FROM {_table('entries_staging')} WHERE family_guid = %(family)s", {"family": family}) == []
         await _invariants_hold(family)
@@ -371,9 +404,10 @@ def test_a_rewrite_whose_rows_cannot_be_put_back_keeps_them_staged(monkeypatch: 
         return await execute(query, *args, **kwargs)
 
     async def _run() -> None:
-        await _write_family(family)
-        stored = await _entries(family)
-        await rw.stage_family_small_variant_entries(_ASSEMBLY, family)
+        async with _entries_unmerged():
+            await _write_family(family)
+            stored = await _entries(family)
+            await rw.stage_family_small_variant_entries(_ASSEMBLY, family)
         with monkeypatch.context() as patch:
             patch.setattr(rw, "_execute", fail_every_insert)
             with pytest.raises(cvs.SmallVariantsNotRestored) as raised:

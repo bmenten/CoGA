@@ -18,6 +18,7 @@ it whatever happens.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 import tempfile
@@ -284,6 +285,37 @@ async def test_entry_columns_are_the_columns_the_insert_writes(monkeypatch: pyte
     assert staged == (*row, "uploaded", 5)
     entry = dict(zip(SMALL_VARIANT_ENTRY_COLUMNS, row))
     assert (entry["source"], entry["pos"], entry["calls.sampleId"], entry["qual"]) == ("mito", 73, ["PROBAND"], 30.0)
+
+
+@pytest.mark.asyncio
+async def test_a_staged_row_is_numbered_by_its_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A variant has a row in each project: numbered by record, the later record of an identity
+    # is numbered higher than the earlier one, in the same batch or the next.
+    staged: list[tuple[Any, ...]] = []
+
+    async def fake_execute(query, params=None, data=None):
+        if "SNV_INDEL/entries_staging" in query:
+            staged.extend(data)
+        return []
+
+    async def fake_ensure(_assembly):
+        return None
+
+    monkeypatch.setattr(clickhouse_variant_storage, "_execute", fake_execute)
+    monkeypatch.setattr(clickhouse_variant_storage, "ensure_clickhouse_variant_tables", fake_ensure)
+    later = replace(_mito_record(), variant_id="M-150-C-T", start=150, end=150, ref="C", alt="T")
+    projects = ["p1", "p2"]
+    await clickhouse_variant_storage.insert_small_variant_records(
+        "GRCh38", "family-uuid", projects, [_mito_record(), later], staged_from=5
+    )
+    await clickhouse_variant_storage.insert_small_variant_records(
+        "GRCh38", "family-uuid", projects, [_mito_record()], staged_from=7
+    )
+
+    project, pos = SMALL_VARIANT_ENTRY_COLUMNS.index("project_guid"), SMALL_VARIANT_ENTRY_COLUMNS.index("pos")
+    assert [(row[project], row[pos], row[-1]) for row in staged] == [
+        ("p1", 73, 5), ("p2", 73, 5), ("p1", 150, 6), ("p2", 150, 6), ("p1", 73, 7), ("p2", 73, 7),
+    ]
 
 
 # mutserve's annotation of the proband's two chrM variants. Each row lists the haplogroups

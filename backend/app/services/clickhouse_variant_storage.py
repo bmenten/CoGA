@@ -921,10 +921,15 @@ async def insert_small_variant_records(
             data=rows.entries,
         )
     else:
+        # Each variant has a row for every project in turn: a row is numbered by its record, so
+        # that of one identity's rows the later record's is numbered higher, in this batch or the next.
+        rows_per_variant = len(rows.entries) // len(variants)
         await _execute(
             f"INSERT INTO {_small_table_name(assembly_name, 'entries_staging')} "
             f"({_SMALL_VARIANT_ENTRY_COLUMN_LIST}, staged, seq) VALUES",
-            data=[(*row, "uploaded", staged_from + index) for index, row in enumerate(rows.entries)],
+            data=[
+                (*row, "uploaded", staged_from + index // rows_per_variant) for index, row in enumerate(rows.entries)
+            ],
         )
 
 

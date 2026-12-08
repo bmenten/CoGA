@@ -10,7 +10,7 @@ import asyncio
 import base64
 import json
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 from typing import Any, TypeVar
 from uuid import uuid4
@@ -79,6 +79,25 @@ def small_variant(
         calls=[SmallVariantCall(sample=sample, gt="0/1", gq=99.0, dp=30, af=[0.5], ad=[15, 15], ps=None)],
         qual=100.0,
     )
+
+
+async def write_small_variants(
+    assembly: str, family_uuid: str, project_ids: Sequence[str], records: Sequence[Any], **options: Any
+) -> None:
+    """One whole write of a family's small variants, as an import makes it: begun (the family's
+    carrier contribution taken out, its data version moved), ``records`` inserted in one batch,
+    and ended (the summaries refreshed, the version settled). A bare
+    ``insert_small_variant_records`` is a batch of a write the caller has begun, and moves
+    neither."""
+    from backend.app.services.clickhouse_variant_storage import (
+        begin_family_small_variant_write,
+        insert_small_variant_records,
+        refresh_family_small_variant_summaries,
+    )
+
+    await begin_family_small_variant_write(assembly, family_uuid)
+    await insert_small_variant_records(assembly, family_uuid, project_ids, records, **options)
+    await refresh_family_small_variant_summaries(assembly, family_uuid)
 
 
 def proband_context(

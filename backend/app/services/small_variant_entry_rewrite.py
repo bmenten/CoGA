@@ -175,6 +175,16 @@ async def stage_family_small_variant_entries(
     return {str(sample) for (sample,) in rows or []}
 
 
+def _stored_rows(staging: str) -> str:
+    """The staged rows as stored, unmerged: ``entries`` collapses the rows of one identity in an
+    insert block to the last (``optimize_on_insert``), so a row stored twice would come back once,
+    without the other's calls."""
+    return (
+        f"SELECT {_COLUMN_LIST} FROM {staging} WHERE family_guid = %(family_guid)s AND staged = 'stored' "
+        "SETTINGS optimize_on_insert = 0"
+    )
+
+
 async def _write_scope(
     assembly_name: str, family_uuid: str, source: str | None, select: str, params: dict[str, object]
 ) -> None:
@@ -221,7 +231,7 @@ async def rewrite_staged_family_small_variants(
                 assembly_name,
                 family_uuid,
                 source,
-                f"SELECT {_COLUMN_LIST} FROM {staging} WHERE family_guid = %(family_guid)s AND staged = 'stored'",
+                _stored_rows(staging),
                 {},
             )
         except Exception as restore_error:  # noqa: BLE001 - raised as SmallVariantsNotRestored

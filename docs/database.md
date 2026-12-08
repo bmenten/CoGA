@@ -1624,7 +1624,8 @@ the application. Under the family's write lock:
    upload) are copied, every column as stored, to the family's partition of
    `SNV_INDEL/entries_staging` (`staged = 'stored'`), after dropping whatever an earlier rewrite
    left there. An upload then stages its file's rows as it reads them, a batch at a time
-   (`staged = 'uploaded'`, numbered in file order).
+   (`staged = 'uploaded'`, each row numbered by its record in the file, so that of one
+   identity's rows the later record's is numbered higher, in its batch or a later one).
 2. The rewrite begins a write in steps (below), deletes the scope's `entries` rows
    (`mutations_sync = 1`) and writes the merged rows with one `INSERT … SELECT` from the
    staging partition, grouped by the row identity in the partition's sort order
@@ -1638,7 +1639,10 @@ the application. Under the family's write lock:
 3. The staging partition is dropped.
 
 When a step of 2 fails, the rewrite deletes the scope's rows again and writes the stored rows
-back from the staging partition, exactly as they were stored, and raises the step's error.
+back from the staging partition, exactly as they were stored, and raises the step's error. They
+are written back with `optimize_on_insert = 0`: `entries` would otherwise collapse the rows of
+one identity in the insert to the last, and a variant stored twice would come back as one row,
+without the other's calls.
 When they cannot be written back either, it raises `SmallVariantsNotRestored` and keeps the
 staging partition, with the only copy of the rows, until the family's next rewrite or its
 deletion; the family stays marked as being written.

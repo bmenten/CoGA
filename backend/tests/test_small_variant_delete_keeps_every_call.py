@@ -131,8 +131,10 @@ async def test_a_failed_rewrite_puts_the_staged_rows_back_and_raises_its_error(s
         "drop_staged_family_small_variant_entries",
     ]
     restore = storage["steps"][4][1]
+    # Unmerged: a row stored twice comes back as two rows, each with its own calls.
     assert restore.endswith(
-        f"FROM {_STAGING} WHERE family_guid = %(family_guid)s AND staged = 'stored'"
+        f"FROM {_STAGING} WHERE family_guid = %(family_guid)s AND staged = 'stored' "
+        "SETTINGS optimize_on_insert = 0"
     )
     assert "source = %(source)s" in storage["steps"][3][1]
 
