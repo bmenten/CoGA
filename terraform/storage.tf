@@ -76,6 +76,14 @@ resource "google_storage_bucket_iam_member" "backend_phi_reader" {
   member = "serviceAccount:${local.backend_sa_email}"
 }
 
+# The import worker mounts the same imports/ folder, read-only, as the import reads the packages
+# there. It needs no other bucket: reference data is the API's.
+resource "google_storage_bucket_iam_member" "import_worker_phi_reader" {
+  bucket = google_storage_bucket.phi.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${local.import_worker_sa_email}"
+}
+
 # Refdata bucket: the backend mounts it read-only (cloudrun.tf) and the files are
 # loaded into it out of band, so the app only READS reference data. Viewer only.
 resource "google_storage_bucket_iam_member" "backend_refdata_reader" {

@@ -24,6 +24,60 @@ locals {
     CORS_ORIGINS      = jsonencode(["https://${var.app_domain}"])
     CORS_ORIGIN_REGEX = ""
   }
+
+  # What the API and the import worker (import-worker.tf) both read: the backend image's
+  # settings for the folders the packages lie in, Postgres, ClickHouse and the admin bootstrap
+  # user. The import worker is a process of the same image and loads the same settings, which in
+  # production refuse the placeholder ones.
+  backend_runtime_env = {
+    # The folder package import may read, and the watched import folder: the mounted imports/
+    # folder of the import bucket.
+    FAMILY_IMPORT_ROOTS       = local.import_mount_path
+    FAMILY_IMPORT_WATCH_ROOTS = local.import_mount_path
+
+    # Postgres. DB privilege separation, var.db_runtime_role. "owner" (default): the app
+    # connects as the table owner and applies the schema on startup. "coga_app": it connects as
+    # the restricted role, never runs DDL, and the db-migrate job applies the schema first
+    # (migrate.tf). See docs/db-runtime-role-runbook.md (change-controlled). The import worker
+    # never migrates: it checks the schema revision at its start.
+    POSTGRES_HOST                             = google_sql_database_instance.postgres.private_ip_address
+    POSTGRES_PORT                             = "5432"
+    POSTGRES_DB                               = google_sql_database.coga.name
+    POSTGRES_USER                             = local.app_db_user
+    POSTGRES_RUN_SCHEMA_MIGRATIONS_ON_STARTUP = tostring(local.app_runs_migrations)
+    POSTGRES_SSLMODE                          = "require"
+    # Connect via the Cloud SQL Python Connector: mTLS + full server-identity verification
+    # (verify-full grade) over private IP, with automatic cert rotation. Supersedes
+    # POSTGRES_HOST/SSLMODE above. Uses the runtime account's roles/cloudsql.client and the
+    # Cloud SQL Admin API.
+    POSTGRES_USE_CLOUD_SQL_CONNECTOR  = "true"
+    POSTGRES_INSTANCE_CONNECTION_NAME = google_sql_database_instance.postgres.connection_name
+    CLOUD_SQL_IP_TYPE                 = "PRIVATE"
+
+    # ClickHouse over TLS, connected by IP and verified against the certificate's DNS SAN with
+    # the private CA (public material).
+    CLICKHOUSE_HOST             = google_compute_address.clickhouse.address
+    CLICKHOUSE_HTTP_PORT        = "8443"
+    CLICKHOUSE_DATABASE         = "coga"
+    CLICKHOUSE_USER             = "clickhouse_admin"
+    CLICKHOUSE_SECURE           = "true"
+    CLICKHOUSE_VERIFY           = "true"
+    CLICKHOUSE_SERVER_HOST_NAME = local.clickhouse_tls_dns
+    CLICKHOUSE_CA_CERT          = tls_self_signed_cert.ca.cert_pem
+
+    ADMIN_USERNAME = "coga-admin"
+    ADMIN_EMAIL    = "admin@${var.app_domain}"
+  }
+
+  # The settings read from Secret Manager, each as the secret_ids key holding it (secrets.tf).
+  # The same set for the API and the import worker; the access grants follow it.
+  backend_runtime_secrets = {
+    POSTGRES_PASSWORD            = local.app_db_password_secret
+    CLICKHOUSE_PASSWORD          = "clickhouse_password"
+    SECRET_KEY                   = "secret_key"
+    INTEGRITY_ANCHOR_SIGNING_KEY = "integrity_anchor"
+    ADMIN_PASSWORD               = "admin_password"
+  }
 }
 
 # ---- Backend API ----------------------------------------------------------
@@ -126,156 +180,33 @@ resource "google_cloud_run_v2_service" "backend" {
         value = tostring(var.trusted_proxy_hops)
       }
 
-      # --- Package import (the imports volume) ---
-      # The folder package import may read, and the watched import folder: the mounted
-      # imports/ folder of the import bucket. This service runs the imports and the watcher
-      # (FAMILY_IMPORT_WORKER_COUNT defaults to 1), so it alone mounts the bucket.
-      env {
-        name  = "FAMILY_IMPORT_ROOTS"
-        value = local.import_mount_path
+      # --- Shared with the import worker (local.backend_runtime_env, backend_runtime_secrets) ---
+      # The folder package import may read and the watched import folder, Postgres and
+      # ClickHouse (TLS, TF-13 S-2), the app secrets and the admin bootstrap user.
+      dynamic "env" {
+        for_each = local.backend_runtime_env
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
-      env {
-        name  = "FAMILY_IMPORT_WATCH_ROOTS"
-        value = local.import_mount_path
-      }
-
-      # --- Postgres ---
-      env {
-        name  = "POSTGRES_HOST"
-        value = google_sql_database_instance.postgres.private_ip_address
-      }
-      env {
-        name  = "POSTGRES_PORT"
-        value = "5432"
-      }
-      env {
-        name  = "POSTGRES_DB"
-        value = google_sql_database.coga.name
-      }
-      # DB privilege separation, var.db_runtime_role. "owner" (default): the
-      # app connects as the table owner and applies the schema on startup. "coga_app": it
-      # connects as the restricted role, never runs DDL, and the db-migrate job applies the
-      # schema first (migrate.tf). See docs/db-runtime-role-runbook.md (change-controlled).
-      env {
-        name  = "POSTGRES_USER"
-        value = local.app_db_user
-      }
-      env {
-        name  = "POSTGRES_RUN_SCHEMA_MIGRATIONS_ON_STARTUP"
-        value = tostring(local.app_runs_migrations)
-      }
-      env {
-        name  = "POSTGRES_SSLMODE"
-        value = "require"
-      }
-      # Connect via the Cloud SQL Python Connector: mTLS + full server-identity
-      # verification (verify-full grade) over private IP, with automatic cert
-      # rotation. Supersedes POSTGRES_HOST/SSLMODE above when enabled. Uses the
-      # backend SA's roles/cloudsql.client + the Cloud SQL Admin API.
-      env {
-        name  = "POSTGRES_USE_CLOUD_SQL_CONNECTOR"
-        value = "true"
-      }
-      env {
-        name  = "POSTGRES_INSTANCE_CONNECTION_NAME"
-        value = google_sql_database_instance.postgres.connection_name
-      }
-      env {
-        name  = "CLOUD_SQL_IP_TYPE"
-        value = "PRIVATE"
-      }
-      env {
-        name = "POSTGRES_PASSWORD"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.app[local.app_db_password_secret].secret_id
-            version = "latest"
+      dynamic "env" {
+        for_each = local.backend_runtime_secrets
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app[env.value].secret_id
+              version = "latest"
+            }
           }
         }
       }
-
-      # --- ClickHouse (TLS, TF-13 S-2) ---
+      # The imports run in the import-worker pool (import-worker.tf), not in this service: the
+      # jobs wait, queued, until a worker takes them, and this service's one core serves requests.
       env {
-        name  = "CLICKHOUSE_HOST"
-        value = google_compute_address.clickhouse.address
-      }
-      env {
-        name  = "CLICKHOUSE_HTTP_PORT"
-        value = "8443"
-      }
-      env {
-        name  = "CLICKHOUSE_DATABASE"
-        value = "coga"
-      }
-      env {
-        name  = "CLICKHOUSE_USER"
-        value = "clickhouse_admin"
-      }
-      env {
-        name  = "CLICKHOUSE_SECURE"
-        value = "true"
-      }
-      env {
-        name  = "CLICKHOUSE_VERIFY"
-        value = "true"
-      }
-      # Connect by IP but verify against the cert's DNS SAN.
-      env {
-        name  = "CLICKHOUSE_SERVER_HOST_NAME"
-        value = local.clickhouse_tls_dns
-      }
-      # Private CA (public material) so verification of the server cert succeeds.
-      env {
-        name  = "CLICKHOUSE_CA_CERT"
-        value = tls_self_signed_cert.ca.cert_pem
-      }
-      env {
-        name = "CLICKHOUSE_PASSWORD"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.app["clickhouse_password"].secret_id
-            version = "latest"
-          }
-        }
-      }
-
-      # --- App secrets ---
-      env {
-        name = "SECRET_KEY"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.app["secret_key"].secret_id
-            version = "latest"
-          }
-        }
-      }
-      env {
-        name = "INTEGRITY_ANCHOR_SIGNING_KEY"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.app["integrity_anchor"].secret_id
-            version = "latest"
-          }
-        }
-      }
-
-      # --- Admin bootstrap user ---
-      env {
-        name  = "ADMIN_USERNAME"
-        value = "coga-admin"
-      }
-      env {
-        name  = "ADMIN_EMAIL"
-        value = "admin@${var.app_domain}"
-      }
-      env {
-        name = "ADMIN_PASSWORD"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.app["admin_password"].secret_id
-            version = "latest"
-          }
-        }
+        name  = "FAMILY_IMPORT_WORKER_COUNT"
+        value = "0"
       }
 
       # --- Web / auth (CORS_ORIGINS and CORS_ORIGIN_REGEX: local.backend_production_env) ---

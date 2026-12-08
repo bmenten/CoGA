@@ -55,6 +55,12 @@ variable "backend_service_account_email" {
   default     = ""
 }
 
+variable "import_worker_service_account_email" {
+  description = "Email of the service account the import-worker Cloud Run worker pool runs as. Its own account, so the API's account holds no more than the API needs. Created and IAM-granted (roles/cloudsql.client, roles/logging.logWriter) in the central infra repo. Empty = derive the default name coga-import-worker@<project>.iam.gserviceaccount.com."
+  type        = string
+  default     = ""
+}
+
 variable "frontend_service_account_email" {
   description = "Email of the frontend Cloud Run runtime service account. Created and IAM-granted in the central infra repo. Empty = derive the default name coga-frontend-run@<project>.iam.gserviceaccount.com."
   type        = string
@@ -154,6 +160,40 @@ variable "backend_max_instances" {
   description = "Max backend instances. Job workers use FOR UPDATE SKIP LOCKED, so multiple instances are safe."
   type        = number
   default     = 4
+}
+
+variable "import_worker_instances" {
+  description = "Instances of the import-worker pool, each one process on its own CPUs importing FAMILY_IMPORT_WORKER_COUNT families at a time. The pool does not scale on load (manual scaling): raise it for a backfill of many families, and lower it to 0 to hold every import (the jobs wait, queued). Jobs are claimed with FOR UPDATE SKIP LOCKED, so any number is safe."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.import_worker_instances >= 0 && floor(var.import_worker_instances) == var.import_worker_instances
+    error_message = "import_worker_instances must be a whole number, 0 or more."
+  }
+}
+
+variable "import_worker_concurrency" {
+  description = "FAMILY_IMPORT_WORKER_COUNT of each import-worker instance: the imports it runs at once. A Python process uses one core however many it runs (docs/application-scheme.md, \"Performance\"), so more instances beat more concurrency; each import needs its memory (see import_worker_memory)."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.import_worker_concurrency >= 1 && var.import_worker_concurrency <= 8 && floor(var.import_worker_concurrency) == var.import_worker_concurrency
+    error_message = "import_worker_concurrency must be a whole number from 1 to 8 (the process refuses 0)."
+  }
+}
+
+variable "import_worker_cpu" {
+  description = "CPU limit of an import-worker instance. Cloud Run worker pools always allocate CPU."
+  type        = string
+  default     = "2"
+}
+
+variable "import_worker_memory" {
+  description = "Memory limit of an import-worker instance. The import parses the VEP table into a SQLite database in /tmp, which Cloud Run holds in memory, and reads each SV and TRGT file: size it for every import that runs at once (docs/deployment-gcp.md, section 11)."
+  type        = string
+  default     = "8Gi"
 }
 
 variable "frontend_max_instances" {
