@@ -20,9 +20,8 @@ import {
 import QueryFailure from '../../components/QueryFailure';
 import AddDeliveryForm from './AddDeliveryForm';
 import { analysisTypeLabel } from './analysisTypes';
-import DeliveryCorrectionDialog, {
-  PackageFileDialog,
-} from './DeliveryCorrectionDialog';
+import DeliveryCorrectionDialog from './DeliveryCorrectionDialog';
+import { PackageFileDialog } from './DeliveryPackageFiles';
 
 type Delivery = ImportDeliveryOut;
 type ConflictMode = 'cancel' | 'update' | 'overwrite';
