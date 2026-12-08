@@ -135,7 +135,8 @@ def _parse_float_list(value: str | None) -> list[float]:
     if value in (None, ".", ""):
         return []
     parsed = [field_float(item) for item in value.split(",")]
-    return [] if None in parsed else parsed
+    numbers = [number for number in parsed if number is not None]
+    return numbers if len(numbers) == len(parsed) else []
 
 
 def _parse_int_list(value: str | None) -> list[int]:

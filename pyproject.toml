@@ -96,6 +96,7 @@ files = [
     "backend/app/services/gene_penetrance_jobs.py",
     "backend/app/services/gene_penetrance_sources.py",
     "backend/app/services/genotypes.py",
+    "backend/app/services/haplotype_block_storage.py",
     "backend/app/services/haplotype_lineage_service.py",
     "backend/app/services/hash_chain.py",
     "backend/app/services/import_delivery_review.py",
@@ -148,6 +149,7 @@ files = [
     "backend/app/services/structural_variant_evidence.py",
     "backend/app/services/structural_variant_inheritance.py",
     "backend/app/services/structural_variant_review_pg.py",
+    "backend/app/services/structural_variant_upload.py",
     "backend/app/services/sv_annotation_info.py",
     "backend/app/services/sv_cohort_recurrence.py",
     "backend/app/services/sv_copy_change.py",
@@ -159,6 +161,8 @@ files = [
     "backend/app/services/variant_carrier_summary.py",
     "backend/app/services/variant_list_sort.py",
     "backend/app/services/variant_ranking_cache.py",
+    "backend/app/services/variant_upload_files.py",
+    "backend/app/services/variant_upload_service.py",
     "backend/app/services/worker_tasks.py",
 ]
 plugins = ["pydantic.mypy"]
