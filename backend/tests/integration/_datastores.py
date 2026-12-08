@@ -44,6 +44,20 @@ def run_closing_stores(make_coro: Callable[[], Awaitable[_T]], *, init_schema: b
     return asyncio.run(_wrapped())
 
 
+async def drop_assembly_tables(assembly: str) -> None:
+    """Drop every ClickHouse table of ``assembly``: the dataset a test made for itself."""
+    from backend.app.core.clickhouse import execute_clickhouse
+    from backend.app.core.config import settings
+    from backend.app.services.clickhouse_variant_ids import _require_clickhouse_identifier
+
+    tables = await execute_clickhouse(
+        "SELECT name FROM system.tables WHERE database = %(database)s AND startsWith(name, %(prefix)s)",
+        {"database": settings.clickhouse_database, "prefix": f"{_require_clickhouse_identifier(assembly)}/"},
+    )
+    for (name,) in tables or []:
+        await execute_clickhouse(f"DROP TABLE IF EXISTS {settings.clickhouse_database}.`{name}`")
+
+
 def vep_annotations(csq_fields: str, entries: list[str]) -> list[dict[str, Any]]:
     """What the import parses from VEP CSQ ``entries`` (one per transcript, ``|``-separated)
     under a CSQ header whose ``Format:`` lists ``csq_fields`` (``Allele|Consequence|...``)."""

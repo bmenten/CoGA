@@ -21,6 +21,7 @@ from .clickhouse_variant_records import (
 )
 from .clickhouse_interval_tracks import interval_table_ddl
 from .clickhouse_variant_ids import (
+    FAMILY_BUCKET_PARTITION,
     _expected_clickhouse_variant_tables,
     _require_clickhouse_identifier,
     _small_table_name,
@@ -382,6 +383,8 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         ENGINE = MergeTree
         ORDER BY (family_guid, bumped_at)
         """,
+        # The family-scoped SV tables below are partitioned by a bucket of families
+        # (``FAMILY_BUCKET_PARTITION``), as ``INTERVAL/entries`` is.
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SV/variants/details`
         (
@@ -402,6 +405,7 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
             `updatedAt` DateTime DEFAULT now()
         )
         ENGINE = ReplacingMergeTree(updatedAt)
+        PARTITION BY {FAMILY_BUCKET_PARTITION}
         PRIMARY KEY ({', '.join(_STRUCTURAL_VARIANT_DETAILS_SORT_KEY)})
         ORDER BY ({', '.join(_STRUCTURAL_VARIANT_DETAILS_SORT_KEY)})
         """,
@@ -414,6 +418,7 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
             `key` UInt64
         )
         ENGINE = ReplacingMergeTree
+        PARTITION BY {FAMILY_BUCKET_PARTITION}
         PRIMARY KEY ({', '.join(_STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY)})
         ORDER BY ({', '.join(_STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY)})
         """,
@@ -452,7 +457,7 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
             `sign` Int8
         )
         ENGINE = CollapsingMergeTree(sign)
-        PARTITION BY project_guid
+        PARTITION BY {FAMILY_BUCKET_PARTITION}
         ORDER BY ({', '.join(_STRUCTURAL_VARIANT_ENTRY_SORT_KEY)})
         """,
         # Every family's SVs by position, for the "In CoGA" count (``sv_cohort_recurrence``):

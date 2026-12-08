@@ -13,7 +13,7 @@ from ..core.clickhouse import execute_clickhouse
 from ..core.config import settings
 from ..core.sql import uuid_list_bindparam, uuid_values
 from .clickhouse_column_bounds import UINT64, column_int
-from .clickhouse_variant_ids import _require_clickhouse_identifier
+from .clickhouse_variant_ids import FAMILY_BUCKET_PARTITION, _require_clickhouse_identifier
 from .coverage_content import COVERAGE_CONTENT_KEY
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .family_metadata_context import SampleMetadataContext
@@ -65,7 +65,8 @@ async def _ensure_clickhouse_interval_table_ddl(table_name: str) -> None:
 
 def interval_table_ddl(table_name: str) -> str:
     """The statement that creates the interval table ``table_name`` (database-qualified), also
-    among the tables ``ensure_clickhouse_variant_tables`` creates for an assembly."""
+    among the tables ``ensure_clickhouse_variant_tables`` creates for an assembly. Partitioned by a
+    bucket of families (``FAMILY_BUCKET_PARTITION``), as the family-scoped SV tables are."""
     return f"""
         CREATE TABLE IF NOT EXISTS {table_name}
         (
@@ -87,7 +88,7 @@ def interval_table_ddl(table_name: str) -> str:
             `uploaded_at` DateTime DEFAULT now()
         )
         ENGINE = MergeTree
-        PARTITION BY track_type
+        PARTITION BY {FAMILY_BUCKET_PARTITION}
         ORDER BY (family_guid, sample_guid, track_type, chrom, start, end, source)
         """
 

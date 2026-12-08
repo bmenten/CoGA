@@ -48,6 +48,7 @@ CoGA is in development with test data only; every instance starts from an empty 
 2. **Deletes are synchronous — never write `sign = -1` rows.**
    - Even though `entries` tables use `CollapsingMergeTree(sign)`, CoGA never stores cancel rows because readers filter `sign = 1` without `FINAL`.
    - Every delete or rewrite MUST run `ALTER TABLE … DELETE … SETTINGS mutations_sync = 1` before inserting replacement rows.
+   - The family-scoped SV tables (`SV/entries`, `SV/variants/details`, `SV/key_lookup`) and `INTERVAL/entries` are partitioned by a bucket of families (`FAMILY_BUCKET_PARTITION` in `clickhouse_variant_ids.py`), so such a delete rewrites the parts of the family's bucket alone. A new family-scoped table does the same, with `family_guid` in its sort key; never one partition per family (a part or more per family slows every read and mutation).
 3. **Inserts are synchronous.**
    - Route inserts through `core/clickhouse.insert_clickhouse` (which defaults to `async_insert = 0`). Do not bypass it or enable `async_insert = 1` without documenting the writer and rationale in `docs/database.md`.
 4. **Maintain derived state and upload safety marks:**

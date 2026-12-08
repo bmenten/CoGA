@@ -36,7 +36,7 @@ from uuid import uuid4
 
 import pytest
 
-from backend.tests.integration._datastores import run_closing_stores
+from backend.tests.integration._datastores import drop_assembly_tables, run_closing_stores
 from backend.tests.integration._query_log import measured, projections_read, read_rows
 
 pytestmark = pytest.mark.integration
@@ -124,19 +124,6 @@ def _context(assembly: str, family_uuid: str, project: str) -> Any:
     )
 
 
-async def _drop_assembly_tables(assembly: str) -> None:
-    from backend.app.core.clickhouse import execute_clickhouse
-    from backend.app.core.config import settings
-    from backend.app.services.clickhouse_variant_ids import _require_clickhouse_identifier
-
-    tables = await execute_clickhouse(
-        "SELECT name FROM system.tables WHERE database = %(database)s AND startsWith(name, %(prefix)s)",
-        {"database": settings.clickhouse_database, "prefix": f"{_require_clickhouse_identifier(assembly)}/"},
-    )
-    for (name,) in tables or []:
-        await execute_clickhouse(f"DROP TABLE IF EXISTS {settings.clickhouse_database}.`{name}`")
-
-
 async def _fill_other_families(assembly: str) -> None:
     """``_FILL_FAMILIES`` families of a project of their own, ``_FILL_ROWS`` rows each, written
     in SQL; then every partition of ``entries`` merged to one part, its projection rebuilt."""
@@ -206,7 +193,7 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
             answers["private once carried"] = await kept(max_callset_families=0)
             return answers
         finally:
-            await _drop_assembly_tables(assembly)
+            await drop_assembly_tables(assembly)
 
     answers = run_closing_stores(_run)
     expected = {
@@ -278,7 +265,7 @@ def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writ
             seen["own batch, read again"] = await keys()
             return seen
         finally:
-            await _drop_assembly_tables(assembly)
+            await drop_assembly_tables(assembly)
 
     seen = run_closing_stores(_run)
     assert seen["other family's batch"] == seen["start"]
@@ -336,7 +323,7 @@ def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:
                 )
             return {maximum: await kept(maximum) for maximum in (2, 1, 0)}
         finally:
-            await _drop_assembly_tables(assembly)
+            await drop_assembly_tables(assembly)
 
     assert run_closing_stores(_run) == {
         2: frozenset({in_two, in_one}),
@@ -390,7 +377,7 @@ def test_the_filter_reads_the_other_families_by_position_and_allele() -> None:
             }
             return kept, reads, f"{_small_table_name(assembly, 'entries')}.{_SMALL_VARIANT_RECURRENCE_PROJECTION}"
         finally:
-            await _drop_assembly_tables(assembly)
+            await drop_assembly_tables(assembly)
 
     kept, reads, projection = run_closing_stores(_run)
     # The same answer both ways: the two other families carry RECURRENT.
