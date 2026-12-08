@@ -94,7 +94,7 @@ async def _collect_api_responses(root: Path) -> dict:
             await ac.get(f"/api/families/{FAMILY}/structural-variants", params={"remote_chr": "7"})
         )
         r["sv_track"] = capture(await ac.get(f"/api/families/{FAMILY}/structural-variants", params={"track_mode": "true"}))
-        r["sv_lengths"] = capture(await ac.get(f"/api/families/{FAMILY}/structural-variant-lengths"))
+        r["sv_summary"] = capture(await ac.get(f"/api/families/{FAMILY}/structural-variant-summary"))
         r["shared"] = capture(await ac.get(f"/api/families/{FAMILY}/shared-structural-variant-counts"))
         r["sv_sample_counts"] = capture(await ac.get(f"/api/families/{FAMILY}/structural-variant-sample-counts"))
         r["small_stats"] = capture(await ac.get(f"/api/families/{FAMILY}/small-variant-statistics"))
@@ -256,10 +256,13 @@ def test_structural_variants_track_mode_omits_nulls(api):
     assert all(value is not None for row in rows for value in row.values()), rows[0]
 
 
-def test_structural_variant_lengths(api):
-    resp = _resp(api, "sv_lengths")
+def test_structural_variant_summary(api):
+    resp = _resp(api, "sv_summary")
     assert resp["status"] == 200, resp["text"]
-    assert any(item["length"] == -5000 for item in resp["json"]), resp["json"]
+    body = resp["json"]
+    assert body["total"] == sum(cell["count"] for cell in body["cells"]), body
+    # The 5,000 bp deletion lands in the 1k-9,999 bin (index 4).
+    assert any(cell["type"] == "DEL" and cell["length_bin"] == 4 for cell in body["cells"]), body
 
 
 def test_shared_structural_variant_counts_symmetric(api):

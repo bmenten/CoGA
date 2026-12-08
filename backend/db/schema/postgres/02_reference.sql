@@ -23,11 +23,40 @@ CREATE TABLE IF NOT EXISTS genes (
     CONSTRAINT genes_assembly_id_fkey FOREIGN KEY (assembly_id) REFERENCES assemblies(id) ON DELETE CASCADE
 );
 
+-- The names a gene is looked up by, in lower case: its symbol, its gene ID, its Ensembl transcript
+-- and gene IDs, and each RefSeq accession with and without its version. `gene_lookup_sql.py`
+-- reads it as `gene_lookup_keys(...) && candidates`, which `idx_genes_lookup_keys` serves.
+CREATE OR REPLACE FUNCTION gene_lookup_keys(symbol text, gene_id text, extra jsonb) RETURNS text[]
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT array_remove(
+        ARRAY[
+            lower(symbol),
+            lower(gene_id),
+            lower(extra ->> 'ensembl_transcript_id'),
+            lower(extra ->> 'ensembl_gene_id')
+        ] || COALESCE(
+            (
+                SELECT array_agg(key)
+                FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(extra -> 'refseq_accessions') = 'array'
+                         THEN extra -> 'refseq_accessions' ELSE '[]'::jsonb END
+                ) AS accession
+                CROSS JOIN LATERAL unnest(
+                    ARRAY[lower(accession), lower(split_part(accession, '.', 1))]
+                ) AS key
+            ),
+            ARRAY[]::text[]
+        ),
+        NULL
+    )
+$$;
+
 CREATE INDEX IF NOT EXISTS idx_genes_assembly_region ON genes USING btree (assembly_id, chr, start, "end");
 CREATE INDEX IF NOT EXISTS idx_genes_assembly_symbol_prefix ON genes USING btree (assembly_id, upper(hgnc_symbol) text_pattern_ops);
 -- A gene panel names a gene by its Ensembl gene ID, which a GENCODE row keeps in `extra`
 -- (gencode_import.py); a RefSeq-derived reference has none.
 CREATE INDEX IF NOT EXISTS idx_genes_ensembl_gene_id ON genes USING btree (((extra ->> 'ensembl_gene_id'::text)));
+CREATE INDEX IF NOT EXISTS idx_genes_lookup_keys ON genes USING gin (gene_lookup_keys(hgnc_symbol, gene_id, extra));
 CREATE INDEX IF NOT EXISTS idx_genes_lower_gene_id ON genes USING btree (lower(gene_id));
 CREATE INDEX IF NOT EXISTS idx_genes_lower_symbol ON genes USING btree (lower(hgnc_symbol));
 CREATE INDEX IF NOT EXISTS idx_genes_lower_transcript_id ON genes USING btree (lower(COALESCE((extra ->> 'transcript_id'::text), ''::text)));

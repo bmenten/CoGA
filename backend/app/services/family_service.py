@@ -18,7 +18,7 @@ from ..schemas import (
     PhasedMarkerResponse,
     StructuralVariantSampleCountsOut,
     TrackAvailabilityOut,
-    VariantLengthOut,
+    StructuralVariantSummaryOut,
 )
 from .bed_service import (
     get_family_haplotypes_batch_response,
@@ -41,10 +41,10 @@ from .clickhouse_variant_queries import _StructuralPanelMatch, _family_pedigree,
 from .data_scope import normalize_chromosome
 from .family_metadata_context import build_family_metadata_context
 from .phased_marker_service import get_family_phased_markers_response
+from .structural_variant_summary import summarize_structural_variants
 from .family_variant_filters import (
     SmallVariantQueryFilters,
     StructuralVariantQueryFilters,
-    structural_variant_length,
 )
 from .genotypes import genotype_has_alt
 from .metadata_service import get_family_record, update_family_roi_record
@@ -410,7 +410,7 @@ async def get_family_track_availability_for_user(
     )
     # Structural presence: when no Python-side SV filter is active (the common, and most
     # expensive, unfiltered workspace-load case), use the cheap per-sample aggregate instead
-    # of materialising + JSON-decoding the entire family SV set. Any active Python-side
+    # of materialising the entire family SV set. Any active Python-side
     # filter (type/source/length/remote/panel/sample) falls back to the exact
     # row-fetch + per-sample matching — those queries return far less data anyway.
     # Must cover EVERY filter _structural_record_matches applies Python-side. This endpoint
@@ -508,33 +508,24 @@ async def get_family_track_availability_for_user(
     return FamilyTrackAvailabilityOut(samples=availability)
 
 
-async def get_family_structural_variant_lengths_for_user(
+async def get_family_structural_variant_summary_for_user(
     session: AsyncSession,
     *,
     family_id: str,
     user: CurrentUser,
-    limit: int,
-) -> list[VariantLengthOut]:
+) -> StructuralVariantSummaryOut:
+    """Every SV of the family's view counted by chromosome, type, caller and size bin."""
     context = await build_family_metadata_context(
         session,
         family_identifier=family_id,
         user=user,
     )
-    # The summaries read position, type, source and calls: no annotation is fetched.
+    # The summary reads position, type, source and length: no annotation is fetched.
     records = await _fetch_structural_variant_rows(
         context,
-        StructuralVariantQueryFilters(page=1, page_size=limit),
-        limit=limit,
+        StructuralVariantQueryFilters(page=1, page_size=1),
     )
-    return [
-        VariantLengthOut(
-            length=int(structural_variant_length(sv_len=record.sv_len, start=record.start, end=record.end)),
-            type=record.sv_type,
-            source=record.source,
-            chr=record.chr,
-        )
-        for record in records[:limit]
-    ]
+    return summarize_structural_variants(records)
 
 
 async def get_family_structural_variant_sample_counts_for_user(

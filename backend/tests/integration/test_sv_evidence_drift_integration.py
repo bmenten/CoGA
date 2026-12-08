@@ -145,7 +145,10 @@ def _sniffles_upload(*, variant_id: str = _SV_ID, sample: str = "PROBAND"):
 
 def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
     from backend.app.core.clickhouse import close_clickhouse_client
-    from backend.app.services.clickhouse_family_variants import _fetch_structural_variant_rows
+    from backend.app.services.clickhouse_family_variants import (
+        _fetch_structural_variant_rows,
+        _with_structural_annotations,
+    )
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,
@@ -174,8 +177,8 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
             [fetched] = await fetch_structural_variant_records(ctx, _SV_ID, source="needlr")
             page = {
                 (record.variant_id, record.source): record
-                for record in await _fetch_structural_variant_rows(
-                    ctx, StructuralVariantQueryFilters(page=1, page_size=10)
+                for record in await _with_structural_annotations(
+                    ctx, await _fetch_structural_variant_rows(ctx, StructuralVariantQueryFilters(page=1, page_size=10))
                 )
             }
             # What is frozen is what the page gives the classification dialog, row by row,

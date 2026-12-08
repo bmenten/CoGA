@@ -129,6 +129,7 @@ files = [
     "backend/app/services/signout_scope.py",
     "backend/app/services/small_variant_callsets.py",
     "backend/app/services/small_variant_review_tags.py",
+    "backend/app/services/small_variant_rows.py",
     "backend/app/services/stored_values.py",
     "backend/app/services/structural_variant_evidence.py",
     "backend/app/services/structural_variant_inheritance.py",
