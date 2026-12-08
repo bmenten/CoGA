@@ -33,8 +33,8 @@ from typing import Generic, TypeVar
 from .clickhouse_variant_storage import get_assembly_small_variant_settled_version
 from .variant_carrier_summary import _applied_generations
 
-# How many views a worker process keeps, how many rows (genes or transcripts) in all, and for
-# how long.
+# How many views a worker process keeps, how many rows (genes or transcripts) in all, about
+# 250 B each, and for how long.
 MAX_KEPT_VIEWS = 16
 MAX_KEPT_ROWS = 500_000
 KEPT_SECONDS = 600.0

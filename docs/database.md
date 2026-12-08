@@ -1711,7 +1711,7 @@ synchronously once the next one is in.
 
 **The gene and transcript views kept.** A gene or transcript view sums every variant its filters
 keep before it sorts and pages, so each API process keeps the sums of its last 16 views, of at
-most 500,000 rows in all, each for 10 minutes
+most 500,000 rows in all (about 125 MB), each for 10 minutes
 ([variant_explorer_kept.py](../backend/app/services/variant_explorer_kept.py)), and their next
 page or another sort reads no variant. A kept view serves only the same view over exactly the
 same projects, read with the same filters, gene panel (its genes and regions), review filter
