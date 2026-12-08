@@ -159,7 +159,7 @@ def test_the_comparison_is_read_again_exactly_when_an_input_changed(monkeypatch:
 
         async def fingerprint() -> tuple[tuple[str, ...], bool]:
             async with get_postgres_sessionmaker()() as session:
-                return await state._fingerprint(session, assembly_id, assembly_name)
+                return await state.cohort_fingerprint(session, assembly_id, assembly_name)
 
         async def pending() -> tuple[list[str], int]:
             """The families the explorer names pending, and how many Postgres statements it read
