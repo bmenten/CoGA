@@ -32,8 +32,8 @@ from backend.app.services import clinvar_coga as coga
 from backend.app.services.clickhouse_variant_queries import (
     _clinvar_override,
     _small_annotation_filter_clauses,
-    _small_annotation_filter_condition,
 )
+from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._family_contexts import proband_context
 from backend.tests._clinvar_release_fakes import READ, RELEASE, stored_allele, wire_clinvar_alleles

@@ -21,7 +21,7 @@ from backend.app.services.analysis_scope import (
     analysis_scope,
     review_belongs,
 )
-from backend.app.services.clickhouse_variant_queries import _small_variant_where_clauses
+from backend.app.services.small_variant_locus_filters import _small_variant_where_clauses
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_package_records import package_sources
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
@@ -230,7 +230,7 @@ def test_the_sample_qc_reads_the_callset_that_covers_most_of_its_members(monkeyp
 
 
 def test_the_sv_list_of_a_named_analysis_leaves_out_the_other_s_sv_sources() -> None:
-    from backend.app.services.clickhouse_variant_queries import _structural_variant_scope_clauses
+    from backend.app.services.structural_variant_sql_filters import _structural_variant_scope_clauses
 
     filters = StructuralVariantQueryFilters(page=1, page_size=10)
     clauses, params = _structural_variant_scope_clauses(_context(analysis_scope(_TWO_WGS, "short_read_wgs")), filters)
@@ -266,7 +266,7 @@ _TWO_PREGNANCIES = {
 
 
 def test_the_sv_list_of_a_family_with_several_conventional_nipts_names_one() -> None:
-    from backend.app.services.clickhouse_variant_queries import _structural_variant_scope_clauses
+    from backend.app.services.structural_variant_sql_filters import _structural_variant_scope_clauses
 
     filters = StructuralVariantQueryFilters(page=1, page_size=10)
     sv = "structural_variants"

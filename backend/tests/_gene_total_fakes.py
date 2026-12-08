@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from typing import Any, Awaitable, Callable
 
-from backend.app.services.clickhouse_variant_queries import _SMALL_COUNT_LIMIT, _gene_count, _gene_match_keys
+from backend.app.services.small_variant_gene_keys import _gene_count, _gene_match_keys
+from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 
 
 def gene_total_from(fetch_rows: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[int]]:

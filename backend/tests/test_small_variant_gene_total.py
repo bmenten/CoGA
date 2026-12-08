@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 from clickhouse_connect.driver.binding import bind_query
 
-from backend.app.services.clickhouse_variant_queries import _SMALL_COUNT_LIMIT, _gene_count, _gene_match_keys
+from backend.app.services.small_variant_gene_keys import _gene_count, _gene_match_keys
+from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters

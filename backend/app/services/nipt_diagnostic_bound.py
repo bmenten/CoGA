@@ -39,7 +39,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .clickhouse_variant_queries import _small_annotation_row_membership_condition
+from .small_variant_annotation_filters import _small_annotation_row_membership_condition
 from .clinvar_coga import ClinvarCogaRead
 from .clinvar_release_store import clinvar_allele_where_condition
 from .family_metadata_context import FamilyMetadataContext

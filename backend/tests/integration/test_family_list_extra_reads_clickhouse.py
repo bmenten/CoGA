@@ -64,12 +64,9 @@ def _contexts(stored_family: dict[str, str], stored_divergences: dict[str, str])
 def test_the_gene_total_is_the_genes_of_the_records_the_list_reads(
     stored_family: dict[str, str], stored_divergences: dict[str, str]
 ) -> None:
-    from backend.app.services.clickhouse_variant_queries import (
-        _SMALL_COUNT_LIMIT,
-        _gene_count,
-        _gene_match_keys,
-        _normalize_small_variant_inheritance,
-    )
+    from backend.app.services.small_variant_gene_keys import _gene_count, _gene_match_keys
+    from backend.app.services.small_variant_inheritance_pairs import _normalize_small_variant_inheritance
+    from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     contexts = _contexts(stored_family, stored_divergences)

@@ -32,7 +32,7 @@ from backend.app.services.clickhouse_family_variants import (
 )
 from backend.app.services.clickhouse_family_annotations import _annotation_set_identity
 from backend.app.services.clickhouse_family_ranking import _serve_subpanel_from_superset
-from backend.app.services.clickhouse_variant_queries import _small_variant_out
+from backend.app.services.variant_record_builders import _small_variant_out
 from backend.app.services.clickhouse_variant_rows import _annotation_payload_hash
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,

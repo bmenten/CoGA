@@ -19,11 +19,9 @@ from .clickhouse_variant_records import (
     annotation_set_identity,
     SmallVariantRecord,
 )
-from .clickhouse_variant_queries import (
-    _small_annotation_filter_condition,
-    _small_variant_out,
-    _stored_set_annotations,
-)
+from .small_variant_annotation_filters import _small_annotation_filter_condition
+from .variant_query_common import _stored_set_annotations
+from .variant_record_builders import _small_variant_out
 from .clickhouse_variant_ids import _small_table_name
 from .genotypes import ALT_CLASSES, HOM_ALT, clickhouse_genotype_condition
 from .vcf_fields import field_int

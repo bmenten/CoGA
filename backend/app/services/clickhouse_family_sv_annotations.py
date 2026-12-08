@@ -25,14 +25,10 @@ from .sv_gene_index_service import (
 )
 from .structural_variant_review_pg import get_structural_variant_review_map
 from .clickhouse_variant_records import StructuralVariantRecord, _coerce_float
-from .clickhouse_variant_queries import (
-    _collect_annotations,
-    _decode_json_payload,
-    _family_pedigree,
-    _structural_variant_out,
-    _structural_variant_scope_clauses,
-    _variant_gene_keys,
-)
+from .small_variant_inheritance_pairs import _family_pedigree
+from .structural_variant_sql_filters import _structural_variant_scope_clauses
+from .variant_query_common import _collect_annotations, _decode_json_payload
+from .variant_record_builders import _structural_variant_out, _variant_gene_keys
 from .clickhouse_variant_ids import _structural_table_name
 from .compound_het_phase import FamilyPedigree
 from .clickhouse_variant_storage import (

@@ -34,7 +34,7 @@ from backend.app.services.clickhouse_family_variants import (
     export_family_structural_variants,
     get_family_structural_variants_page,
 )
-from backend.app.services.clickhouse_variant_queries import _structural_record_matches
+from backend.app.services.structural_variant_record_matching import _structural_record_matches
 from backend.app.services.clickhouse_variant_records import (
     StructuralVariantCall,
     StructuralVariantRecord,

@@ -112,7 +112,7 @@ def reads(
     stored_family: dict[str, str], stored_divergences: dict[str, str], stored_in_two_projects: dict[str, str]
 ) -> dict[Any, Any]:
     """Every request's pages read both ways, and its unpaged read page by page, in one loop."""
-    from backend.app.services.clickhouse_variant_queries import _normalize_small_variant_inheritance
+    from backend.app.services.small_variant_inheritance_pairs import _normalize_small_variant_inheritance
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     two_projects = replace(

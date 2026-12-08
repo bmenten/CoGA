@@ -13,18 +13,17 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_package_records import source_base
 from .family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
 from .clickhouse_variant_records import PanelFilterConstraints
-from .clickhouse_variant_queries import (
+from .clickhouse_variant_queries import _small_query_filter_parts
+from .clickhouse_variant_ids import _xpos, _small_table_name, _structural_table_name
+from .small_variant_inheritance_conditions import _small_hemizygous_position_condition
+from .structural_variant_sql_filters import _structural_variant_where_clauses
+from .variant_query_common import (
     PER_SAMPLE_SMALL_VARIANT_SOURCES,
     vaf_genotype,
-    _small_hemizygous_position_condition,
-    _small_query_filter_parts,
     _stored_sample_id,
-    _structural_variant_where_clauses,
     _visible_clickhouse_sample_ids,
     _XPOS_LAST_POSITION,
-    _xpos,
 )
-from .clickhouse_variant_ids import _small_table_name, _structural_table_name
 from .small_variant_called_samples import (
     MEMBERS_WITHOUT_CALLS_SITES,
     CalledSamples,

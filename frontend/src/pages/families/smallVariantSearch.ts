@@ -417,7 +417,7 @@ export const COMPOUND_HET_PHASE_STATUS_LABELS: Record<string, string> = {
 
 /**
  * The inheritance modes of the family small-variant list: the only inheritance it reads
- * (`_SUPPORTED_SMALL_INHERITANCE` in clickhouse_variant_queries.py), with the other spellings it
+ * (`_SUPPORTED_SMALL_INHERITANCE` in variant_query_common.py), with the other spellings it
  * reads as one of them (`_SMALL_INHERITANCE_ALIASES`). The server refuses any other value, and
  * with it the whole search (400 "Unsupported small-variant inheritance filter");
  * `test_small_variant_page_sends_what_the_list_reads.py` fails when the lists differ. A search

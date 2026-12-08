@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 from backend.app.services import variant_ranking_cache as vrc
-from backend.app.services.clickhouse_variant_queries import _split_gene_terms, _variant_overlaps_regions
+from backend.app.services.variant_query_common import _split_gene_terms, _variant_overlaps_regions
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region, SmallVariantRecord
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._gene_penetrance_fakes import no_penetrance_list

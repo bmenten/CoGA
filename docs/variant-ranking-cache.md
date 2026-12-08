@@ -524,13 +524,14 @@ above). "Computed N min ago" is when that broader ranking was computed.
 - Resolving a panel and keeping its resolution: `backend/app/services/clickhouse_family_panels.py` (`_fetch_panel_constraints`,
   `_read_panel_constraints`, `_panel_resolution_token`, `_PANEL_RESOLUTION_TOKEN_SQL`,
   `_panel_members`, `_fetch_gene_loci_for_terms`)
-- The panel filter: `backend/app/services/clickhouse_variant_queries.py`
+- The panel filter: `backend/app/services/small_variant_locus_filters.py`
   (`_small_panel_filter_condition`); its regions, merged where they share a base
   (`_small_region_bounds`), joined to the family's rows (`_small_family_region_condition`), see
   [Applying a panel](#applying-a-panel); for structural variants
-  `_structural_panel_filter_condition`, its regions with those inside another left out
-  (`_structural_region_bounds`), joined to the family's SV rows
-  (`_structural_family_region_condition`), and `_StructuralPanelMatch`, see
+  `_structural_panel_filter_condition` in `structural_variant_sql_filters.py`, its regions with those
+  inside another left out (`_structural_region_bounds`), joined to the family's SV rows
+  (`_structural_family_region_condition`), and `_StructuralPanelMatch` in
+  `structural_variant_record_matching.py`, see
   [Structural variants](#structural-variants)
 - Warming hooks: `backend/app/routers/families.py`, `backend/app/routers/ped.py`; one warm per
   family at a time: `one_ranking_warm_at_a_time` in `variant_ranking_cache.py`

@@ -31,7 +31,8 @@ from .clickhouse_variant_records import (
     StructuralVariantRecord,
 )
 from .clickhouse_interval_tracks import fetch_interval_track_rows
-from .clickhouse_variant_queries import _parent_child_links, _select_primary_annotation
+from .small_variant_inheritance_pairs import _parent_child_links
+from .variant_query_common import _select_primary_annotation
 from .clinical_status import is_affected
 from .coverage_read_depth import (
     COVERAGE_TRACK_TYPE,

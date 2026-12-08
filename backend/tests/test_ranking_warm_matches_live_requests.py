@@ -28,7 +28,7 @@ from backend.app.services.variant_ranking_cache import canonical_filters
 from backend.tests._family_contexts import proband_context
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_family_small_prioritized
-from backend.app.services import clickhouse_variant_queries
+from backend.app.services import variant_query_common
 
 
 # The gene the query leaves out, where the gene reference places it.
@@ -121,8 +121,8 @@ async def test_the_warm_ranks_within_the_query_s_intervals_and_without_its_exclu
     ranked = await warm(stored)
 
     # Each resolved as a live request resolves it.
-    assert ranked["include_regions"] == clickhouse_variant_queries._parse_interval_regions("chr1:1000-2000")
-    assert ranked["exclude_regions"] == clickhouse_variant_queries._parse_interval_regions("chr2:3000-4000", label="Excluded interval")
+    assert ranked["include_regions"] == variant_query_common._parse_interval_regions("chr1:1000-2000")
+    assert ranked["exclude_regions"] == variant_query_common._parse_interval_regions("chr2:3000-4000", label="Excluded interval")
     assert ranked["exclude_gene_regions"] == [_EXCLUDED_GENE_LOCUS]
     assert ranked["exclude_gene_terms"] == ["GENEX"]
     # The no-review default view.

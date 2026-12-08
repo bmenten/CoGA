@@ -28,19 +28,15 @@ from .clickhouse_variant_records import (
     SmallVariantCompoundHetPair,
     SmallVariantRecord,
 )
-from .clickhouse_variant_queries import (
-    _RECESSIVE_INHERITANCE,
-    _SEGREGATION_FLAG_MODES,
+from .clickhouse_variant_queries import _inheritance_result_items, _small_search_keeps_by_pairing
+from .small_variant_inheritance_conditions import _SEGREGATION_FLAG_MODES
+from .small_variant_inheritance_pairs import (
     _carrier_screening_genes,
     _family_pedigree,
     _filter_expanded_carrier_screening,
-    _group_review_for_pair,
-    _inheritance_result_items,
-    _parse_interval_regions,
-    _small_search_keeps_by_pairing,
-    _small_variant_out,
-    _split_gene_terms,
 )
+from .variant_query_common import _RECESSIVE_INHERITANCE, _parse_interval_regions, _split_gene_terms
+from .variant_record_builders import _group_review_for_pair, _small_variant_out
 from .clickhouse_family_annotations import (
     _filter_transcript_matches,
     _hydrate_small_variant_outs,

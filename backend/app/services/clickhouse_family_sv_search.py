@@ -18,18 +18,20 @@ from .variant_list_sort import structural_variant_order_by
 from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy, priority_order_key
 from .structural_variant_review_pg import list_matching_structural_variant_review_ids
 from .clickhouse_variant_records import PanelFilterConstraints, StructuralVariantRecord
-from .clickhouse_variant_queries import (
+from .clickhouse_variant_queries import _append_limit_offset
+from .small_variant_inheritance_pairs import _family_pedigree
+from .structural_variant_record_matching import (
     _StructuralPanelMatch,
-    _append_limit_offset,
-    _clickhouse_sample_ids,
-    _family_pedigree,
     _structural_record,
     _structural_record_columns,
     _structural_record_matches,
+)
+from .structural_variant_sql_filters import (
     _structural_row_details,
     _structural_variant_filter_clauses,
     _structural_variant_scope_clauses,
 )
+from .variant_query_common import _clickhouse_sample_ids
 from .clickhouse_variant_ids import _structural_table_name
 from .compound_het_phase import FamilyPedigree
 from .clickhouse_family_panels import _fetch_structural_gene_filter, _structural_search_panel

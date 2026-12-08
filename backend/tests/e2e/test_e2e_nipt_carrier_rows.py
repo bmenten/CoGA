@@ -62,7 +62,7 @@ _KEPT = {"7-1000-A-G", "7-2000-C-T", "7-4000-A-C", "7-4000-A-T", "7-5000-T-C", "
 
 
 def _record(variant_id: str, gene: str, calls: list[tuple[str, str, list[int]]]):
-    from backend.app.services.clickhouse_variant_queries import NIPT_SMALL_VARIANT_SOURCE
+    from backend.app.services.variant_query_common import NIPT_SMALL_VARIANT_SOURCE
     from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 
     chrom, pos, ref, alt = variant_id.split("-")

@@ -17,11 +17,10 @@ from .clickhouse_variant_queries import (
     _can_use_small_native_page,
     _can_use_structural_native_page,
     _clamp_small_variant_page,
-    _family_pedigree,
-    _normalize_small_variant_inheritance,
     _page_offset,
     _selected_structural_samples,
 )
+from .small_variant_inheritance_pairs import _family_pedigree, _normalize_small_variant_inheritance
 from .clickhouse_variant_storage import small_variant_data_version_being_written
 from .clickhouse_family_shared import (
     _family_small_variant_data_version,

@@ -11,17 +11,15 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters
 from .variant_list_sort import in_list_order
 from .clickhouse_variant_queries import (
-    _SMALL_COUNT_LIMIT,
     _append_limit_offset,
     _can_use_small_native_page,
-    _gene_count,
-    _gene_match_keys,
     _page_offset,
-    _sample_small_track_records,
     _small_pair_inheritance_candidate_limit,
     _small_query_filter_parts,
     _small_track_limit_response,
 )
+from .small_variant_gene_keys import _gene_count, _gene_match_keys, _sample_small_track_records
+from .variant_query_common import _SMALL_COUNT_LIMIT
 from .clickhouse_variant_ids import _small_table_name
 from .small_variant_gene_total import gene_key_rows, gene_key_rows_query, gene_total
 from .clickhouse_family_annotations import (

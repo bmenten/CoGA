@@ -38,6 +38,7 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._segregation_flags import flag, members_of
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_variant_queries
+from backend.app.services import small_variant_gene_keys
 
 
 @pytest.fixture(autouse=True)
@@ -301,7 +302,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
 
     async def gene_total(*args, **kwargs):
         record("_fetch_small_variant_gene_total", *args, **kwargs)
-        return clickhouse_variant_queries._gene_count(map(clickhouse_variant_queries._gene_match_keys, rows[: clickhouse_variant_queries._SMALL_COUNT_LIMIT]))
+        return small_variant_gene_keys._gene_count(map(small_variant_gene_keys._gene_match_keys, rows[: clickhouse_variant_queries._SMALL_COUNT_LIMIT]))
 
     async def hydrate(*args, **kwargs):
         record("_hydrate_small_variant_outs", *args, variants=[str(v.id) for v in kwargs.get("variants", [])])

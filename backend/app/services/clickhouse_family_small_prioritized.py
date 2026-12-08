@@ -24,11 +24,11 @@ from .variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from .clickhouse_variant_records import PanelFilterConstraints, Region
 from .clinvar_coga import clinvar_coga_read
 from .clickhouse_variant_queries import (
-    _SMALL_COUNT_LIMIT,
-    _gene_match_keys,
     _segregation_modes_by_variant,
     _small_search_keeps_by_pairing,
 )
+from .small_variant_gene_keys import _gene_match_keys
+from .variant_query_common import _SMALL_COUNT_LIMIT
 from .clickhouse_family_panels import _panel_members
 from .clickhouse_family_phenotype import _affected_present_hpo, _PRIORITIZE_CANDIDATE_LIMIT
 from .clickhouse_family_ranking import (

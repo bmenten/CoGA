@@ -287,7 +287,7 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
     from backend.app.core.clickhouse import init_clickhouse_schema
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.main import app
-    from backend.app.services import clickhouse_variant_queries
+    from backend.app.services import clickhouse_variant_queries, small_variant_locus_filters
     from backend.tests._family_variant_patching import patch_family_variant_name
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
     from backend.tests.e2e import _harness
@@ -318,7 +318,7 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
         return await execute(query, params)
 
     def per_row_condition(context: Any, filters: Any) -> Any:
-        return clickhouse_variant_queries._small_region_filter_condition
+        return small_variant_locus_filters._small_region_filter_condition
 
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://e2e", timeout=120) as ac:

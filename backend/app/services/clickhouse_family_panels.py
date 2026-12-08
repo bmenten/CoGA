@@ -16,7 +16,8 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .variant_ranking_cache import panel_members_digest
 from .clickhouse_variant_records import PanelFilterConstraints, Region
-from .clickhouse_variant_queries import _dedupe_regions, _split_gene_terms
+from .variant_query_common import _split_gene_terms
+from .variant_record_builders import _dedupe_regions
 
 
 async def _fetch_gene_regions(

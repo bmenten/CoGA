@@ -626,7 +626,7 @@ async def structural_variant_record_ids(family_uuid: str, source: str = "needlr"
     annotations keeps (the caller's ID), read from the details as stored."""
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.services.clickhouse_variant_ids import _structural_table_name
-    from backend.app.services.clickhouse_variant_queries import _collect_annotations, _decode_json_payload
+    from backend.app.services.variant_query_common import _collect_annotations, _decode_json_payload
 
     rows = await execute_clickhouse(
         f"SELECT variantId, annotationsJson FROM {_structural_table_name(ASSEMBLY, 'variants/details')} FINAL "

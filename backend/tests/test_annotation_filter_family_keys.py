@@ -46,11 +46,13 @@ from typing import Any
 
 import pytest
 
-from backend.app.services.clickhouse_variant_queries import (
+from backend.app.services.clickhouse_variant_queries import _small_query_filter_parts
+from backend.app.services.small_variant_annotation_filters import (
     _SALIENT_IMPACT,
     _small_annotation_filter_condition,
+)
+from backend.app.services.small_variant_locus_filters import (
     _small_panel_filter_condition,
-    _small_query_filter_parts,
     _small_variant_where_clauses,
 )
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints

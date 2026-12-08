@@ -22,20 +22,22 @@ from .clickhouse_variant_records import (
     _call_metrics,
     _coerce_float,
 )
-from .clickhouse_variant_queries import (
-    IMPUTED_SMALL_VARIANT_SOURCES,
+from .clickhouse_variant_queries import _small_query_filter_parts
+from .small_variant_inheritance_conditions import (
     _SEGREGATION_FLAG_MODES,
+    _small_segregation_flag_columns,
+)
+from .structural_variant_sql_filters import _structural_variant_where_clauses
+from .variant_query_common import (
+    IMPUTED_SMALL_VARIANT_SOURCES,
     _SMALL_COUNT_LIMIT,
     _float_list,
     _indexed,
     _int_list,
     _listify,
     _normalize_gt,
-    _small_query_filter_parts,
-    _small_segregation_flag_columns,
     _stored_sample_id,
     _string_list,
-    _structural_variant_where_clauses,
 )
 from .clickhouse_variant_ids import _small_table_name, _structural_table_name
 from .clickhouse_variant_rows import _normalized_project_ids

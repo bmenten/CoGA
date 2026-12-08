@@ -26,12 +26,10 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import clickhouse_variant_queries as queries
-from backend.app.services.clickhouse_variant_queries import (
-    _small_query_filter_parts,
-    _small_variant_where_clauses,
-    _variant_overlaps_regions,
-)
+from backend.app.services import small_variant_locus_filters, variant_query_common
+from backend.app.services.clickhouse_variant_queries import _small_query_filter_parts
+from backend.app.services.small_variant_locus_filters import _small_variant_where_clauses
+from backend.app.services.variant_query_common import _variant_overlaps_regions
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -55,7 +53,7 @@ _ENTRIES = "coga.`GRCh38/SNV_INDEL/entries`"
 
 
 def test_the_region_lookup_answers_what_testing_every_region_answers() -> None:
-    from backend.app.services.clickhouse_variant_queries import _RegionLookup
+    from backend.app.services.structural_variant_record_matching import _RegionLookup
 
     rng = random.Random(15)
     chromosomes = ["1", "chr1", "2", "X", "chrM", "MT", ""]
@@ -102,7 +100,7 @@ def test_the_family_page_joins_the_panel_s_regions_to_its_own_rows() -> None:
     assert "(e.chrom, e.pos, length(e.ref)) IN (SELECT v.chrom, v.pos, v.ref_length FROM (" in clause
     assert "arrayExists((region_chrom" not in clause
     assert "AS v INNER JOIN (SELECT region.1 AS region_chrom" in clause
-    assert queries._SMALL_REGION_WINDOW_MATCH in clause
+    assert small_variant_locus_filters._SMALL_REGION_WINDOW_MATCH in clause
     # The regions as the per-row test reads them.
     assert params["panel_region_chromosomes"] == ["17", "9"]
     assert params["panel_region_starts"] == [43_044_295, 1]
@@ -166,7 +164,7 @@ def test_a_family_without_projects_reads_its_rows_in_every_project() -> None:
 def test_without_an_assembly_the_rule_is_tested_per_row() -> None:
     # No entries table to join without an assembly (no search reaches the condition then):
     # the regions fall back to the rule itself, tested against each row.
-    from backend.app.services.clickhouse_variant_queries import (
+    from backend.app.services.small_variant_locus_filters import (
         _small_family_region_condition,
         _small_region_filter_condition,
     )
@@ -235,7 +233,7 @@ def _rule_on_bounds(chrom: str, pos: int, ref_length: int, bounds: tuple[list[st
     """The SQL overlap rule (``_small_region_filter_condition``) on bound regions: the same
     chromosome by match key, the REF's first base at or before a region's end and its last
     (``pos + length(ref) - 1``) at or after its start."""
-    key = queries._chromosome_match_key(chrom)
+    key = variant_query_common._chromosome_match_key(chrom)
     ref_end = pos + ref_length - 1
     return any(key == c and pos <= e and ref_end >= s for c, s, e in zip(*bounds))
 
@@ -243,15 +241,15 @@ def _rule_on_bounds(chrom: str, pos: int, ref_length: int, bounds: tuple[list[st
 def _unmerged_bounds(regions: list[Region]) -> tuple[list[str], list[int], list[int]]:
     """The regions as given, each read on its own (match key, start and end in order)."""
     kept = [
-        (queries._chromosome_match_key(region.chr), min(region.start, region.end), max(region.start, region.end))
+        (variant_query_common._chromosome_match_key(region.chr), min(region.start, region.end), max(region.start, region.end))
         for region in regions
-        if queries._chromosome_match_key(region.chr)
+        if variant_query_common._chromosome_match_key(region.chr)
     ]
     return [c for c, _s, _e in kept], [s for _c, s, _e in kept], [e for _c, _s, e in kept]
 
 
 def test_regions_that_share_a_base_are_merged_and_keep_what_each_kept() -> None:
-    from backend.app.services.clickhouse_variant_queries import _small_region_bounds
+    from backend.app.services.small_variant_locus_filters import _small_region_bounds
 
     # Nested, overlapping in a chain, and repeated: one region. Touching only: two.
     assert _small_region_bounds(

@@ -26,16 +26,18 @@ from backend.app.services.clickhouse_family_genotypes import (
     family_members_without_calls,
     fetch_genotype_site_sample,
 )
-from backend.app.services.clickhouse_variant_queries import (
-    _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS,
+from backend.app.services.clickhouse_variant_queries import _inheritance_result_items
+from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
+from backend.app.services.small_variant_inheritance_pairs import (
     _compound_het_pairs,
-    _chromosome_options,
-    _inheritance_result_items,
-    _small_annotation_filter_condition,
-    _small_variant_where_clauses,
-    _small_variant_out,
     _normalize_small_variant_inheritance,
 )
+from backend.app.services.small_variant_locus_filters import _small_variant_where_clauses
+from backend.app.services.variant_query_common import (
+    _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS,
+    _chromosome_options,
+)
+from backend.app.services.variant_record_builders import _small_variant_out
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -71,8 +73,9 @@ from backend.tests._gene_total_fakes import gene_total_from
 from backend.tests._sv_fakes import place_svs_in_genes
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_family_ranking
-from backend.app.services import clickhouse_variant_queries
 from backend.app.services import small_variant_called_samples
+from backend.app.services import variant_query_common
+from backend.app.services import small_variant_gene_keys
 
 
 @pytest.fixture(autouse=True)
@@ -714,7 +717,7 @@ async def test_a_small_variant_read_that_asks_for_every_row_is_bounded(
 ) -> None:
     # A list on one page and a track without a result limit read the candidates in Python:
     # the read carries the count limit, and one that fills it is reported as an estimate.
-    from backend.app.services.clickhouse_variant_queries import _SMALL_COUNT_LIMIT
+    from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 
     limits: list[int | None] = []
 
@@ -2270,7 +2273,7 @@ def test_small_panel_filter_keeps_the_regions_of_large_gene_panels():
     well as one annotated with one of its genes (owner decision 2026-10-14): it was matched
     on gene symbols alone above 1,000 regions. Its regions go in as one array per bound,
     bound once, not one parameter or condition per region."""
-    from backend.app.services.clickhouse_variant_queries import _small_panel_filter_condition
+    from backend.app.services.small_variant_locus_filters import _small_panel_filter_condition
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 
     context = _family_context()
@@ -2292,7 +2295,7 @@ def test_small_panel_filter_keeps_the_regions_of_large_gene_panels():
 
 
 def test_small_panel_filter_keeps_regions_for_normal_panels():
-    from backend.app.services.clickhouse_variant_queries import _small_panel_filter_condition
+    from backend.app.services.small_variant_locus_filters import _small_panel_filter_condition
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 
     context = _family_context()
@@ -2995,11 +2998,8 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
 
 
 def test_clamp_small_variant_page_bounds_deep_offset() -> None:
-    from backend.app.services.clickhouse_variant_queries import (
-        _SMALL_COUNT_LIMIT,
-        _clamp_small_variant_page,
-        _page_offset,
-    )
+    from backend.app.services.clickhouse_variant_queries import _clamp_small_variant_page, _page_offset
+    from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 
     # A huge page is clamped so the resulting OFFSET stays bounded (no deep scan+skip);
     # the total is capped at _SMALL_COUNT_LIMIT, so nothing real is lost.
@@ -3135,8 +3135,8 @@ def test_the_gene_count_counts_each_variant_toward_its_cards_gene() -> None:
         _small_variant("d", "GENE2", calls=calls),
         _small_variant("e", "", calls=calls),
     ]
-    assert clickhouse_variant_queries._gene_count(map(clickhouse_variant_queries._gene_match_keys, records)) == 2
-    assert clickhouse_variant_queries._gene_count([]) == 0
+    assert small_variant_gene_keys._gene_count(map(small_variant_gene_keys._gene_match_keys, records)) == 2
+    assert small_variant_gene_keys._gene_count([]) == 0
 
 
 @pytest.mark.asyncio
@@ -3664,7 +3664,7 @@ async def test_genotype_site_sample_reads_its_rows_off_the_event_loop(
 
     patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     probe = LoopProbe()
-    patch_family_variant_name(monkeypatch, "vaf_genotype", probe.wrap(clickhouse_variant_queries.vaf_genotype)
+    patch_family_variant_name(monkeypatch, "vaf_genotype", probe.wrap(variant_query_common.vaf_genotype)
     )
 
     rows = await probe.run(

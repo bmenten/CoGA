@@ -38,11 +38,9 @@ from backend.app.services.clickhouse_family_variants import (
     export_family_structural_variants,
     get_family_structural_variants_page,
 )
-from backend.app.services.clickhouse_variant_queries import (
-    _chromosome_match_key,
-    _small_region_bounds,
-    _structural_record_matches,
-)
+from backend.app.services.small_variant_locus_filters import _small_region_bounds
+from backend.app.services.structural_variant_record_matching import _structural_record_matches
+from backend.app.services.variant_query_common import _chromosome_match_key
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -229,7 +227,7 @@ async def test_the_sql_holds_the_panels_regions_and_genes_whatever_its_size(
     assert "arrayExists(gene -> lower(gene) IN %(sv_panel_gene_terms)s, e.gene_symbols)" in query
     assert set(params["sv_panel_gene_terms"]) == {gene.casefold() for gene in _PANELS[panel].genes}
     # Each region inside no other, bound once as an array parameter.
-    from backend.app.services.clickhouse_variant_queries import _structural_region_bounds
+    from backend.app.services.structural_variant_record_matching import _structural_region_bounds
 
     expected = _structural_region_bounds(_PANELS[panel].regions)
     assert (params["sv_panel_region_chromosomes"], params["sv_panel_region_starts"], params["sv_panel_region_ends"]) == expected
@@ -352,7 +350,7 @@ async def test_the_track_availability_applies_the_panel_as_the_track_does(
 
 
 def _kept(panel: PanelFilterConstraints, records: list[StructuralVariantRecord]) -> set[str]:
-    from backend.app.services.clickhouse_variant_queries import _StructuralPanelMatch
+    from backend.app.services.structural_variant_record_matching import _StructuralPanelMatch
 
     query = StructuralVariantQueryFilters(page=1, page_size=100)
     match = _StructuralPanelMatch(panel)
@@ -391,7 +389,7 @@ def test_a_panel_without_genes_or_regions_keeps_none() -> None:
 
 def _gene_panel(*genes: str):
     """A gene panel without regions: it keeps the SVs whose annotation names one of its genes."""
-    from backend.app.services.clickhouse_variant_queries import _StructuralPanelMatch
+    from backend.app.services.structural_variant_record_matching import _StructuralPanelMatch
 
     return _StructuralPanelMatch(PanelFilterConstraints(genes=genes))
 
@@ -417,7 +415,7 @@ def test_no_panel_is_unconstrained_by_gene() -> None:
 
 
 def test_the_bound_regions_leave_out_those_inside_another() -> None:
-    from backend.app.services.clickhouse_variant_queries import _structural_region_bounds
+    from backend.app.services.structural_variant_record_matching import _structural_region_bounds
 
     regions = [
         Region(chr="chr1", start=900, end=1_200),
@@ -452,7 +450,7 @@ def test_the_record_filter_answers_what_each_region_answers_on_its_own() -> None
     # Regions in nests and chains, as a gene's transcript loci lie, touching and reversed
     # ones, on several spellings of a chromosome; SVs of every span, an END before its POS
     # included.
-    from backend.app.services.clickhouse_variant_queries import _StructuralPanelMatch
+    from backend.app.services.structural_variant_record_matching import _StructuralPanelMatch
 
     rng = random.Random(20261020)
     regions: list[Region] = []
@@ -494,10 +492,8 @@ async def test_without_an_assembly_the_regions_are_tested_row_by_row(monkeypatch
     # No entries table to join: the read answers nothing (no SV table), and the condition it
     # would send tests each region on its own.
     from backend.app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
-    from backend.app.services.clickhouse_variant_queries import (
-        _structural_region_bounds,
-        _structural_variant_where_clauses,
-    )
+    from backend.app.services.structural_variant_record_matching import _structural_region_bounds
+    from backend.app.services.structural_variant_sql_filters import _structural_variant_where_clauses
 
     context = _family()
     context.assembly_name = None
