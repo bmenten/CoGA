@@ -197,6 +197,11 @@ _X_CHROMOSOME_NAMES: Final[tuple[str, ...]] = ("X", "chrX", "23", "chr23")
 _XPOS_LAST_POSITION: Final = 999_999_999
 
 
+def xpos_positions(xpos_values: Iterable[int]) -> tuple[int, ...]:
+    """The distinct positions, sorted, of variants given by ``xpos`` (rank × 10⁹ + position)."""
+    return tuple(sorted({int(xpos) % (_XPOS_LAST_POSITION + 1) for xpos in xpos_values}))
+
+
 _COMPOUND_HET_INHERITANCE = "compound_het"
 
 
@@ -3235,6 +3240,13 @@ def _small_family_key_condition(
     page_keys = tuple(getattr(context, "annotation_keys", None) or ())
     if page_keys:
         params["annotation_keys"] = page_keys
+        # The annotation tables are sorted by version, chromosome and position: the page's
+        # positions take the read to the granules of its rows, which the key alone (a bloom
+        # filter, passing every granule at a few hundred keys) does not.
+        page_positions = xpos_positions(getattr(context, "annotation_xpos", None) or ())
+        if page_positions:
+            params["annotation_positions"] = page_positions
+            return f"{alias}.pos IN %(annotation_positions)s AND {alias}.key IN %(annotation_keys)s"
         return f"{alias}.key IN %(annotation_keys)s"
     if narrow or not isinstance(context, FamilyMetadataContext) or not context.assembly_name:
         return None

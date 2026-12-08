@@ -605,10 +605,13 @@ async def get_assembly_small_variant_settled_version(assembly_name: str) -> str:
     return _data_version(*rows[0]) if rows else "0:0"
 
 
-async def family_small_variant_written_versions(assembly_name: str) -> dict[str, str]:
+async def family_small_variant_written_versions(
+    assembly_name: str, family_uuids: Sequence[str] | None = None
+) -> dict[str, str]:
     """Each written family's :func:`get_family_small_variant_written_version` on
-    ``assembly_name``, by family UUID, in one read. An assembly whose tables were never made
-    has none: they are not made here."""
+    ``assembly_name``, by family UUID, in one read; with ``family_uuids``, of those families
+    alone, which the table's sort key (``family_guid``) reads without the rest. An assembly
+    whose tables were never made has none: they are not made here."""
     dataset = _require_clickhouse_identifier(assembly_name)
     made = await _execute(
         "SELECT 1 FROM system.tables WHERE database = %(database)s AND name = %(name)s",
@@ -616,9 +619,11 @@ async def family_small_variant_written_versions(assembly_name: str) -> dict[str,
     )
     if not made:
         return {}
+    only = "" if family_uuids is None else "WHERE family_guid IN %(families)s "
     rows = await _execute(
         f"SELECT family_guid, count(), sum(token) FROM {_small_table_name(assembly_name, 'family_data_version')} "
-        "GROUP BY family_guid"
+        f"{only}GROUP BY family_guid",
+        None if family_uuids is None else {"families": tuple(family_uuids)},
     )
     return {str(family): _data_version(count, total) for family, count, total in rows or []}
 

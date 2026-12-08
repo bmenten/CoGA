@@ -96,6 +96,26 @@ _IMPORT_RUNNING = """
       AND (family_id = :family OR metadata->>'requested_family_id' = :family)
     LIMIT 1
 """
+# The families a sweep reads the data version of: those :func:`family_state` can still call
+# ``ready`` (no import unfinished or incomplete, none queued or running), and no run queued or
+# running in any of their projects. Whether the family is GRCh38 is settled per candidate.
+_SWEEP_SCOPE = """
+    SELECT f.id::text
+    FROM families f
+    WHERE (CAST(:only AS text[]) IS NULL OR f.id::text = ANY(CAST(:only AS text[])))
+      AND EXISTS (SELECT 1 FROM family_projects fp WHERE fp.family_id = f.id)
+      AND COALESCE(jsonb_typeof(f.metadata -> 'import_incomplete'), 'null') = 'null'
+      AND COALESCE(jsonb_typeof(f.metadata -> 'import_unfinished'), 'null') = 'null'
+      AND NOT EXISTS (
+        SELECT 1 FROM family_import_jobs j
+        WHERE j.status IN ('queued', 'validating', 'running')
+          AND (j.family_id = f.family_id OR j.metadata ->> 'requested_family_id' = f.family_id))
+      AND EXISTS (
+        SELECT 1 FROM family_projects fp WHERE fp.family_id = f.id
+          AND NOT EXISTS (
+            SELECT 1 FROM ancestry_runs r WHERE r.family_uuid = f.id AND r.project_id = fp.project_id
+              AND r.status IN ('queued', 'running')))
+"""
 _MEMBERS = """
     SELECT s.sample_id, s.metadata AS sample_metadata, fm.role
     FROM family_members fm JOIN samples s ON s.id = fm.sample_id
@@ -332,9 +352,11 @@ async def queue_changed_families(session: AsyncSession, family_uuids: list[str] 
         reference = (await asyncio.to_thread(configured_reference)).public
     except AncestryInputError:
         return 0
-    versions = await family_small_variant_written_versions("GRCh38")
-    if family_uuids is not None:
-        versions = {family: version for family, version in versions.items() if family in set(family_uuids)}
+    # Only the families that could be queued: the data versions of the rest are not read.
+    in_scope = (await session.execute(text(_SWEEP_SCOPE), {"only": None if family_uuids is None else sorted(family_uuids)})).scalars().all()
+    if not in_scope:
+        return 0
+    versions = await family_small_variant_written_versions("GRCh38", in_scope)
     if not versions:
         return 0
     # One sweep at a time across the worker processes: two would queue the same runs.
