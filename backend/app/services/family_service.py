@@ -410,7 +410,7 @@ async def get_family_track_availability_for_user(
     )
     # Structural presence: when no Python-side SV filter is active (the common, and most
     # expensive, unfiltered workspace-load case), use the cheap per-sample aggregate instead
-    # of materialising + JSON-decoding the entire family SV set. Any active Python-side
+    # of materialising the entire family SV set. Any active Python-side
     # filter (type/source/length/remote/panel/sample) falls back to the exact
     # row-fetch + per-sample matching — those queries return far less data anyway.
     # Must cover EVERY filter _structural_record_matches applies Python-side. This endpoint
@@ -524,7 +524,6 @@ async def get_family_structural_variant_summary_for_user(
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=1),
-        track_mode=True,
     )
     return summarize_structural_variants(records)
 
@@ -548,7 +547,6 @@ async def get_family_structural_variant_sample_counts_for_user(
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=1),
-        track_mode=True,
     )
     for record in records:
         carriers = {call.sample for call in record.calls if call.sample in by_type and genotype_has_alt(call.gt)}
@@ -584,7 +582,6 @@ async def get_shared_family_structural_variant_counts_for_user(
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=1),
-        track_mode=True,
     )
     for record in records:
         present_names = [

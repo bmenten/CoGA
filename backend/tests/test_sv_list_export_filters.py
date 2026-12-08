@@ -54,7 +54,7 @@ from backend.app.services.family_variant_filters import StructuralVariantQueryFi
 from backend.app.services.structural_variant_review_pg import list_matching_structural_variant_review_ids
 from backend.app.schemas.variants import SvGeneLocationKind
 from backend.app.services.sv_gene_location import SvGeneLocation
-from backend.tests._sv_fakes import place_svs_in_genes
+from backend.tests._sv_fakes import annotation_columns_keep, place_svs_in_genes, serve_record_annotations
 
 _LIST_ROUTE = "/{family_id}/structural-variants"
 _EXPORT_ROUTE = "/{family_id}/structural-variants/export"
@@ -535,6 +535,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
             record
             for record in _CALLSET
             if _structural_record_matches(record, filters, [], pedigree=pedigree, gene=gene_match)
+            and annotation_columns_keep(record, filters)
             and record.variant_key not in recurrent_keys
         ]
         rows = rows[offset:]
@@ -605,6 +606,7 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     monkeypatch.setattr(_M + "_fetch_structural_recurrence_map", nothing)
     monkeypatch.setattr(_M + "_recurrent_structural_variant_keys", recurrent_keys)
     monkeypatch.setattr(_M + "_affected_present_hpo", no_phenotypes)
+    serve_record_annotations(monkeypatch)
     place_svs_in_genes(
         monkeypatch,
         {

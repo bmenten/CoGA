@@ -47,7 +47,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.clickhouse import execute_clickhouse
 from .annotation_manifest_service import call_annotation_manifest
 from .clickhouse_variant_queries import (
-    _structural_pli,
     _structural_record,
     _structural_record_columns,
     _structural_row_details,
@@ -59,6 +58,7 @@ from .compound_het_phase import FamilyPedigree
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .hash_chain import canonical_hash, canonical_json, jsonb_float
+from .sv_annotation_info import _structural_pli
 from .structural_variant_inheritance import structural_inheritance_text
 
 # The evidence fields grouped under the name a drift reports when they change, in the

@@ -93,6 +93,7 @@ class _RecordingSession:
     def __init__(self, rows=()) -> None:
         self.rows = list(rows)
         self.calls: list[tuple[object, dict]] = []
+        self.info: dict = {}
 
     async def execute(self, statement, params=None):
         self.calls.append((statement, dict(params or {})))

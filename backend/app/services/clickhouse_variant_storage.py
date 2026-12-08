@@ -36,6 +36,7 @@ from .clickhouse_variant_rows import (
     small_variant_rows,
 )
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, clickhouse_genotype_condition
+from .sv_annotation_info import SV_ANNOTATION_FILTER_COLUMNS
 from .sv_cohort_recurrence import COHORT_SITE_COLUMNS, cohort_site_rows
 from .variant_carrier_summary import (
     carrier_generations_table_ddl,
@@ -413,6 +414,9 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         PRIMARY KEY ({', '.join(_STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY)})
         ORDER BY ({', '.join(_STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY)})
         """,
+        # The columns from ``phenotypeText`` to ``pli`` hold what the SV search's annotation
+        # filters and ranking read, from the annotation (``sv_annotation_info``): no search
+        # decodes the annotation JSON to filter.
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SV/entries`
         (
@@ -433,6 +437,15 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
             `calls.filter` Array(Nullable(String)),
             `calls.ps` Array(Nullable(UInt64)),
             `calls.cn` Array(Nullable(UInt16)),
+            `phenotypeText` String,
+            `hpoText` String,
+            `moiText` String,
+            `genccSupportText` String,
+            `regionFlags` Array(LowCardinality(String)),
+            `controlAf` Nullable(Float64),
+            `populationAf` Nullable(Float64),
+            `maxPopulationAf` Nullable(Float64),
+            `pli` Nullable(Float64),
             `sign` Int8
         )
         ENGINE = CollapsingMergeTree(sign)
@@ -605,10 +618,13 @@ async def get_assembly_small_variant_settled_version(assembly_name: str) -> str:
     return _data_version(*rows[0]) if rows else "0:0"
 
 
-async def family_small_variant_written_versions(assembly_name: str) -> dict[str, str]:
+async def family_small_variant_written_versions(
+    assembly_name: str, family_uuids: Sequence[str] | None = None
+) -> dict[str, str]:
     """Each written family's :func:`get_family_small_variant_written_version` on
-    ``assembly_name``, by family UUID, in one read. An assembly whose tables were never made
-    has none: they are not made here."""
+    ``assembly_name``, by family UUID, in one read; with ``family_uuids``, of those families
+    alone, which the table's sort key (``family_guid``) reads without the rest. An assembly
+    whose tables were never made has none: they are not made here."""
     dataset = _require_clickhouse_identifier(assembly_name)
     made = await _execute(
         "SELECT 1 FROM system.tables WHERE database = %(database)s AND name = %(name)s",
@@ -616,9 +632,11 @@ async def family_small_variant_written_versions(assembly_name: str) -> dict[str,
     )
     if not made:
         return {}
+    only = "" if family_uuids is None else "WHERE family_guid IN %(families)s "
     rows = await _execute(
         f"SELECT family_guid, count(), sum(token) FROM {_small_table_name(assembly_name, 'family_data_version')} "
-        "GROUP BY family_guid"
+        f"{only}GROUP BY family_guid",
+        None if family_uuids is None else {"families": tuple(family_uuids)},
     )
     return {str(family): _data_version(count, total) for family, count, total in rows or []}
 
@@ -1112,6 +1130,7 @@ async def insert_structural_variant_records(
                 `calls.filter`,
                 `calls.ps`,
                 `calls.cn`,
+                {', '.join(SV_ANNOTATION_FILTER_COLUMNS)},
                 sign
             ) VALUES
             """,
@@ -1398,6 +1417,7 @@ STRUCTURAL_VARIANT_ENTRY_COLUMNS: tuple[str, ...] = (
     "calls.filter",
     "calls.ps",
     "calls.cn",
+    *SV_ANNOTATION_FILTER_COLUMNS,
     "sign",
 )
 _SMALL = "small"

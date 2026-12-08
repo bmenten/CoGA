@@ -16,7 +16,9 @@ its sequencing QC (with the QC report) are keyed by analysis (``samples.metadata
 ``samples.metadata.sequencing_qc``), and each signal track names its analysis (``PACKAGE_KEY``).
 
 SQL that reads every record of a family joins ``PACKAGE_RECORDS_OF_A_FAMILY``: one row per record,
-``r.analysis`` its key and ``r.record`` the record.
+``r.analysis`` its key and ``r.record`` the record. The deliveries a record names are also kept in
+``family_package_deliveries`` (``link_package_record_deliveries``), which SQL that joins records to
+deliveries reads, by ``uuid``.
 """
 
 from __future__ import annotations
@@ -25,6 +27,9 @@ import hashlib
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .family_analysis_types import analysis_key, analysis_type_of, pregnancy_of
 
@@ -300,3 +305,32 @@ def package_folder_of(package_records: Any, file_record: Mapping[str, Any] | Non
     the family's ``package_records`` (``families.metadata.package_imports``). None when it names
     none, or a record the family does not hold."""
     return analysis_folder(package_records, (file_record or {}).get(PACKAGE_KEY))
+
+
+# The record of the analysis ``:key`` of the family ``:family_uuid`` as stored, written to its row
+# of ``family_package_deliveries`` when it names a delivery; the row removed first.
+_UNLINK_RECORD = text(
+    "DELETE FROM family_package_deliveries WHERE family_id = CAST(:family_uuid AS uuid) AND analysis = :key"
+)
+_LINK_RECORD = text(
+    """
+    INSERT INTO family_package_deliveries (family_id, analysis, delivery_id, reference_delivery_id, import_mode)
+    SELECT f.id, CAST(:key AS text),
+           CAST(f.metadata -> 'package_imports' -> CAST(:key AS text) -> 'delivery' ->> 'id' AS uuid),
+           CAST(f.metadata -> 'package_imports' -> CAST(:key AS text) -> 'reference_delivery' ->> 'id' AS uuid),
+           f.metadata -> 'package_imports' -> CAST(:key AS text) ->> 'import_mode'
+    FROM families f
+    WHERE f.id = CAST(:family_uuid AS uuid)
+      AND f.metadata -> 'package_imports' -> CAST(:key AS text) -> 'delivery' ->> 'id' IS NOT NULL
+    """
+)
+
+
+async def link_package_record_deliveries(session: AsyncSession, family_uuid: str, record_key: str) -> None:
+    """Write the deliveries the family's package record of the analysis ``record_key`` names, as
+    stored now, to ``family_package_deliveries``, in the caller's transaction: the row of a record
+    that names a delivery, none for one that names none or is gone. Called by each writer of a
+    record, after it wrote it."""
+    params = {"family_uuid": family_uuid, "key": record_key}
+    await session.execute(_UNLINK_RECORD, params)
+    await session.execute(_LINK_RECORD, params)

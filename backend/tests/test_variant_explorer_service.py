@@ -1522,7 +1522,7 @@ async def test_fetch_annotation_display_maps_columns_without_gene_symbols(monkey
     monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
     monkeypatch.setattr(ves, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
 
-    result = await ves._fetch_annotation_display("GRCh38", [1])
+    result = await ves._fetch_annotation_display("GRCh38", {1: ("1", 100)})
 
     # The gene_symbols aggregate, which nothing reads, is not selected, nor the annotation's
     # ClinVar, which no row shows, and the remaining columns map to their indices.
@@ -1605,6 +1605,30 @@ def test_a_rows_clinvar_is_its_alts_classifications_in_the_scopes_release(
 
 
 @pytest.mark.asyncio
+async def test_annotation_display_is_read_by_position_and_key_in_chunks(monkeypatch) -> None:
+    # The annotation tables are sorted by chromosome and position: both reads bound the key by
+    # the variants' loci, and an export's keys go a chunk at a time.
+    queries: list[tuple[str, dict]] = []
+
+    async def fake_execute(query, params):
+        queries.append((query, params))
+        return []
+
+    monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(ves, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
+    monkeypatch.setattr(ves, "_COLUMN_KEYS_AT_ONCE", 2)
+
+    await ves._fetch_annotation_display("GRCh38", {1: ("1", 100), 2: ("1", 100), 3: ("X", 7)})
+
+    assert len(queries) == 4  # two chunks, the index and the transcripts of each
+    for query, _params in queries:
+        assert "(chrom, pos) IN %(loci)s AND key IN %(keys)s" in query
+    assert [(p["keys"], p["loci"]) for _q, p in queries[::2]] == [((1, 2), (("1", 100),)), ((3,), (("X", 7),))]
+    assert await ves._fetch_annotation_display("GRCh38", {}) == {}
+    assert len(queries) == 4
+
+
+@pytest.mark.asyncio
 async def test_a_rows_consequence_and_hgvs_come_from_the_transcript_whose_impact_it_shows(monkeypatch) -> None:
     # The row shows the consequence and HGVS of the transcript whose impact, the most severe,
     # it shows: never one transcript's consequence with another's HGVS (CLIN-50).
@@ -1624,7 +1648,7 @@ async def test_a_rows_consequence_and_hgvs_come_from_the_transcript_whose_impact
     monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
     monkeypatch.setattr(ves, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
 
-    result = await ves._fetch_annotation_display("GRCh38", [1])
+    result = await ves._fetch_annotation_display("GRCh38", {1: ("1", 100)})
 
     # Of the two HIGH transcripts the canonical one, with its own consequence and HGVS.
     assert result[1]["shown"] == ["stop_gained", "ENST3:c.9C>T", "ENSP3:p.Gln3*"]
@@ -1808,6 +1832,12 @@ def test_a_pages_columns_gather_its_variants_alone(monkeypatch: pytest.MonkeyPat
     asyncio.run(ves._variant_columns(search, rows))
     ((query, params),) = queries
     assert params["annotation_keys"] == params["page_keys"] == (11, 12)
+    # And at the page's positions, which the annotation tables and ``entries`` are sorted by.
+    assert params["annotation_xpos"] == params["page_xpos"] == (1_000_000_100, 1_000_000_200)
+    assert params["annotation_positions"] == (100, 200)
+    for bound in ("a.pos IN %(annotation_positions)s AND a.key", "ai.pos IN %(annotation_positions)s AND ai.key",
+                  "gi.pos IN %(annotation_positions)s AND gi.key", "gs.xpos IN %(annotation_xpos)s AND gs.key"):
+        assert bound in query
     for bound in ("a.key IN %(annotation_keys)s", "ai.key IN %(annotation_keys)s", "gi.key IN %(annotation_keys)s",
                   "gs.key IN %(annotation_keys)s"):
         assert bound in query

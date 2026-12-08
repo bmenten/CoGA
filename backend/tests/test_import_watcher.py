@@ -266,7 +266,7 @@ def _factory(store: list[str]) -> Any:
 
 def _patch_fingerprints(monkeypatch: pytest.MonkeyPatch, fingerprint: Any) -> None:
     """Take the folder's fingerprints from ``fingerprint``, an async function of the folder: the
-    first one, which ``look_at_folder`` takes with the folder's listing (``_listing``), and each
+    first one, which ``walk_folder`` takes with the folder's listing (``_listing``), and each
     one after it (``_fingerprint``)."""
 
     async def listing(folder: Path) -> Any:
@@ -681,12 +681,16 @@ async def test_a_round_counts_the_deliveries_superseded_by_a_run(tmp_path: Path,
     async def look(*_args: Any, **_kwargs: Any) -> tuple[str, str]:
         return next(looks)
 
+    async def see(_factory: Any, _walked: Any) -> dict[str, Any]:
+        return {}
+
     async def mark_missing(*_args: Any, **_kwargs: Any) -> int:
         return 0
 
     monkeypatch.setattr(import_delivery_review, "sync_delivery_jobs", no_jobs)
     monkeypatch.setattr(import_delivery_review, "offer_failed_deliveries_again", _nothing_failed)
-    monkeypatch.setattr(watcher, "look_at_folder", look)
+    monkeypatch.setattr(watcher, "look_at_walked", look)
+    monkeypatch.setattr(watcher, "see_folders", see)
     monkeypatch.setattr(watcher, "mark_missing", mark_missing)
     monkeypatch.setattr(package_changed_after_import, "follow_imported_deliveries", _follow_nothing)
 
@@ -905,10 +909,13 @@ async def test_a_round_hands_its_new_deliveries_to_the_watchers_checks_and_does_
 
     stored: list[str] = []
 
-    async def look(_factory: Any, root: Path, folder: Path, _seen: Any = None, *, checks: Any = None) -> None:
-        # A delivery stored is seen again, not new (look_at_folder).
-        if folder.name not in stored:
-            checks.submit(_new(root, folder.name, 10))
+    async def look(_factory: Any, root: Path, walked: Any, _seen: Any, *, checks: Any = None) -> None:
+        # A delivery stored is seen again, not new (look_at_walked).
+        if walked.folder.name not in stored:
+            checks.submit(_new(root, walked.folder.name, 10))
+
+    async def see(_factory: Any, _walked: Any) -> dict[str, Any]:
+        return {}
 
     async def fingerprint(folder: Path) -> str:
         return _new(tmp_path, folder.name, 10).fingerprint
@@ -920,7 +927,8 @@ async def test_a_round_hands_its_new_deliveries_to_the_watchers_checks_and_does_
 
     monkeypatch.setattr(import_delivery_review, "sync_delivery_jobs", no_jobs)
     monkeypatch.setattr(import_delivery_review, "offer_failed_deliveries_again", _nothing_failed)
-    monkeypatch.setattr(watcher, "look_at_folder", look)
+    monkeypatch.setattr(watcher, "look_at_walked", look)
+    monkeypatch.setattr(watcher, "see_folders", see)
     monkeypatch.setattr(watcher, "mark_missing", mark_missing)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
@@ -966,10 +974,13 @@ async def test_a_round_hands_over_every_new_delivery_before_any_check_starts(
     async def mark_missing(*_args: Any, **_kwargs: Any) -> int:
         return 0
 
-    async def look(_factory: Any, root: Path, folder: Path, _seen: Any = None, *, checks: Any = None) -> None:
-        checks.submit(_new(root, folder.name, sizes[folder.name]))
+    async def look(_factory: Any, root: Path, walked: Any, _seen: Any, *, checks: Any = None) -> None:
+        checks.submit(_new(root, walked.folder.name, sizes[walked.folder.name]))
         # The round awaits between folders: a check could start meanwhile.
         await _settle()
+
+    async def see(_factory: Any, _walked: Any) -> dict[str, Any]:
+        return {}
 
     async def fingerprint(folder: Path) -> str:
         return _new(tmp_path, folder.name, sizes[folder.name]).fingerprint
@@ -980,7 +991,8 @@ async def test_a_round_hands_over_every_new_delivery_before_any_check_starts(
 
     monkeypatch.setattr(import_delivery_review, "sync_delivery_jobs", no_jobs)
     monkeypatch.setattr(import_delivery_review, "offer_failed_deliveries_again", _nothing_failed)
-    monkeypatch.setattr(watcher, "look_at_folder", look)
+    monkeypatch.setattr(watcher, "look_at_walked", look)
+    monkeypatch.setattr(watcher, "see_folders", see)
     monkeypatch.setattr(watcher, "mark_missing", mark_missing)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
@@ -1166,10 +1178,20 @@ class _SeenSession(_Session):
         super().__init__(store)
         self.row = row
 
-    async def execute(self, statement: Any, _params: Any = None) -> Any:
-        self.store.append(str(statement))
-        row = self.row if "SET last_seen_at" in str(statement) else None
-        return SimpleNamespace(first=lambda: row, mappings=lambda: SimpleNamespace(first=lambda: row, all=lambda: []), all=lambda: [])
+    async def execute(self, statement: Any, params: Any = None) -> Any:
+        sql = str(statement)
+        self.store.append(sql)
+        row: dict[str, Any] | None = None
+        if "SET last_seen_at" in sql:
+            # The round's one statement that sees its folders: the delivery, by its folder.
+            row = {"id": self.row["id"], "state": self.row["state"], "folder_path": params["folders"][0]}
+        elif "package_check" in sql and "WHERE id = CAST(:id AS uuid)" in sql:
+            # Its stored check, read only for one that may be checked again.
+            row = self.row
+        rows = [row] if row is not None else []
+        return SimpleNamespace(
+            first=lambda: row, mappings=lambda: SimpleNamespace(first=lambda: row, all=lambda: rows), all=lambda: []
+        )
 
 
 @pytest.mark.asyncio
@@ -1320,7 +1342,9 @@ async def test_a_round_skips_only_a_watched_folder_that_lists_nothing_while_deli
     monkeypatch.setattr(watcher, "mark_missing", mark_missing)
     followed: list[set[str]] = []
 
-    async def follow(_factory: Any, *, skipped_roots: set[str], seen_fingerprints: dict[str, str]) -> Any:
+    async def follow(
+        _factory: Any, *, skipped_roots: set[str], seen_fingerprints: dict[str, str], imported_folders: bool
+    ) -> Any:
         followed.append(set(skipped_roots))
         return package_changed_after_import.FollowRound()
 
@@ -1394,8 +1418,11 @@ async def test_the_watcher_looks_only_while_it_leads_and_logs_a_failed_round_wit
         async def stop(self) -> None:
             self.stopped += 1
 
-    async def round_(_factory: Any, roots: list[Path], *, checks: Any) -> watcher.WatchRound:
+    cadence: list[bool] = []
+
+    async def round_(_factory: Any, roots: list[Path], *, checks: Any, imported_folders: bool) -> watcher.WatchRound:
         rounds.append(checks)
+        cadence.append(imported_folders)
         if len(rounds) == 1:
             raise RuntimeError(f"a value of {roots[0]}")
         if len(rounds) == 3:
@@ -1418,6 +1445,9 @@ async def test_the_watcher_looks_only_while_it_leads_and_logs_a_failed_round_wit
     # they are dropped (another watcher finds their folders again), and so when it stops.
     assert rounds[0] is not rounds[1] and rounds[1] is rounds[2]
     assert [checks.stopped for checks in made] == [1, 1]
+    # The imported folders are looked at by the first round that runs through, then every
+    # IMPORTED_FOLDERS_EVERY_SECONDS: the failed round does not count.
+    assert cadence == [True, True, False]
 
 
 @pytest.mark.asyncio
@@ -1616,8 +1646,8 @@ async def test_the_list_gives_the_deliveries_that_wait_first() -> None:
     assert await watcher.list_import_deliveries(_ListSession(), states=None, limit=500) == []  # type: ignore[arg-type]
 
     ((sql, params),) = store
-    # The families' package records are read once for the whole list, not per delivery.
-    assert sql.count("FROM families f") == 1 and sql.index("approvable AS MATERIALIZED") < sql.index("FROM import_deliveries d")
+    # An update import under a change is found by its records' links, by uuid: no family's metadata is read.
+    assert "families" not in sql and "l.delivery_id = d.id" in sql and "::text = " not in sql
     order = sql[sql.index("ORDER BY") :]
     assert order.index("d.state = ANY(CAST(:first AS text[]))") < order.index("d.state_changed_at DESC")
     assert set(params["first"]) == {"incomplete", "ready", "needs_attention", "queued", "changed_after_import", "failed"}
@@ -1808,3 +1838,169 @@ def test_the_warnings_digest_follows_each_warning_and_their_order() -> None:
     assert watcher.warnings_sha256([one]) != watcher.warnings_sha256([{**one, "message": "Another."}])
     assert watcher._delivery_out(_listed_row(warnings=[one])).warnings_sha256 == watcher.warnings_sha256([one])
 
+
+
+# --- what a round costs: one statement to see a watched folder's deliveries -------------------
+
+
+class _RecordingSession(_Session):
+    """Keeps each statement with its parameters, and answers the round's statement that sees its
+    folders with the deliveries ``seen`` (by folder)."""
+
+    def __init__(self, store: list[tuple[str, dict[str, Any]]], seen: dict[str, str] | None = None) -> None:
+        super().__init__([])
+        self.calls = store
+        self.seen = seen or {}
+
+    async def execute(self, statement: Any, params: Any = None) -> Any:
+        sql = str(statement)
+        self.calls.append((sql, dict(params or {})))
+        rows = (
+            [{"id": f"d{i}", "folder_path": folder, "state": state} for i, (folder, state) in enumerate(self.seen.items())]
+            if "SET last_seen_at" in sql
+            else []
+        )
+        return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows), all=lambda: [])
+
+
+def _walked(folder: Path, fingerprint: str | None = None, *, offered: bool = True) -> watcher.WalkedFolder:
+    listing = PackageListing(PackageFingerprint(sha256=fingerprint, files=0), {}) if fingerprint else None
+    return watcher.WalkedFolder(folder, SimpleNamespace(offered=offered), listing)  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_a_round_sees_the_deliveries_of_all_its_folders_in_one_statement_without_their_checks(
+    tmp_path: Path,
+) -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []
+    folders = [tmp_path / f"FAM{i}" for i in range(5)]
+    walked = [_walked(folder, f"{i}" * 64) for i, folder in enumerate(folders)]
+    # A run under way, and a folder that could not be listed, offer nothing to see.
+    walked += [_walked(tmp_path / "RUN", offered=False), _walked(tmp_path / "UNREAD")]
+
+    seen = await watcher.see_folders(
+        lambda: _RecordingSession(calls, {str(folders[0]): "imported"}), walked  # type: ignore[arg-type,return-value]
+    )
+
+    ((sql, params),) = calls
+    assert "unnest(CAST(:folders AS text[]), CAST(:fingerprints AS text[]))" in sql
+    returning = sql.split("RETURNING")[1]
+    assert all(column not in returning for column in ("issues", "warnings", "marker", "validation", "package"))
+    assert params == {"folders": [str(folder) for folder in folders], "fingerprints": [f"{i}" * 64 for i in range(5)]}
+    assert seen == {str(folders[0]): {"id": "d0", "folder_path": str(folders[0]), "state": "imported"}}
+    # Nothing to see: no statement.
+    assert await watcher.see_folders(None, [_walked(tmp_path / "RUN", offered=False)]) == {}  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["imported", "queued", "refused", "failed", "changed_after_import"])
+async def test_a_delivery_seen_again_that_is_not_checked_again_reads_nothing_more(tmp_path: Path, state: str) -> None:
+    def no_session() -> Any:
+        raise AssertionError("a delivery decided on is never read again")
+
+    looked = await watcher.look_at_walked(
+        no_session,  # type: ignore[arg-type]
+        tmp_path,
+        _walked(tmp_path / "FAM1", "a" * 64),
+        {"id": "d1", "state": state},
+    )
+
+    assert looked is None
+
+
+@pytest.mark.asyncio
+async def test_folders_are_walked_a_few_at_a_time_and_kept_in_their_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walking = {"now": 0, "most": 0}
+
+    async def walk(folder: Path) -> Any:
+        walking["now"] += 1
+        walking["most"] = max(walking["most"], walking["now"])
+        await _settle()
+        walking["now"] -= 1
+        return _walked(folder, "a" * 64)
+
+    monkeypatch.setattr(watcher, "walk_folder", walk)
+    folders = [tmp_path / f"FAM{i:02}" for i in range(12)]
+
+    walked = await watcher.walk_folders(folders)
+
+    assert [item.folder for item in walked] == folders
+    assert walking["most"] == watcher.WALKS_AT_A_TIME
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("imported_folders", [True, False])
+async def test_a_round_that_leaves_the_imported_folders_walks_only_the_others_and_misses_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, imported_folders: bool
+) -> None:
+    from backend.app.services import import_delivery_review
+
+    monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path)])
+    settled, open_ = _package(tmp_path, "SETTLED").resolve(), _package(tmp_path, "OPEN").resolve()
+    walked: list[list[Path]] = []
+    missing: list[set[str]] = []
+    followed: list[bool] = []
+
+    async def no_jobs(_factory: Any) -> int:
+        return 0
+
+    async def settled_folders(_factory: Any, _root: Path) -> set[str]:
+        return {str(settled)}
+
+    async def walk(folders: list[Path]) -> list[Any]:
+        walked.append(list(folders))
+        return []
+
+    async def see(_factory: Any, _walked: Any) -> dict[str, Any]:
+        return {}
+
+    async def mark_missing(_factory: Any, _root: Path, seen: set[str], *, unreadable: Any = ()) -> int:
+        missing.append(seen)
+        return 0
+
+    async def follow(_factory: Any, *, skipped_roots: Any, seen_fingerprints: Any, imported_folders: bool) -> Any:
+        followed.append(imported_folders)
+        return package_changed_after_import.FollowRound()
+
+    monkeypatch.setattr(import_delivery_review, "sync_delivery_jobs", no_jobs)
+    monkeypatch.setattr(import_delivery_review, "offer_failed_deliveries_again", _nothing_failed)
+    monkeypatch.setattr(watcher, "_settled_folders", settled_folders)
+    monkeypatch.setattr(watcher, "walk_folders", walk)
+    monkeypatch.setattr(watcher, "see_folders", see)
+    monkeypatch.setattr(watcher, "mark_missing", mark_missing)
+    monkeypatch.setattr(package_changed_after_import, "follow_imported_deliveries", follow)
+
+    await watcher.run_watch_round(None, [tmp_path], imported_folders=imported_folders)  # type: ignore[arg-type]
+
+    assert walked == ([sorted([open_, settled])] if imported_folders else [[open_]])
+    # A settled folder left is listed: its deliveries are not missing.
+    assert missing == [{str(open_), str(settled)}]
+    assert followed == [imported_folders]
+
+
+@pytest.mark.asyncio
+async def test_a_delivery_gone_forgets_the_reads_remembered_of_its_folder(tmp_path: Path) -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []
+    gone, counted = tmp_path / "GONE", tmp_path / "COUNTED"
+
+    class _Missing(_RecordingSession):
+        async def execute(self, statement: Any, params: Any = None) -> Any:
+            await super().execute(statement, params)
+            rows = (
+                [("d1", str(gone), "GONE", "a" * 64, watcher.GONE_AFTER_ROUNDS), ("d2", str(counted), "COUNTED", "b" * 64, 1)]
+                if "SET missing_rounds" in str(statement)
+                else []
+            )
+            return SimpleNamespace(all=lambda: rows)
+
+    async def record(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(watcher, "_record", record)
+        assert await watcher.mark_missing(lambda: _Missing(calls), tmp_path, set()) == 1  # type: ignore[arg-type,return-value]
+
+    forget = [params for sql, params in calls if "DELETE FROM package_file_reads" in sql]
+    assert forget == [{"prefixes": [str(gone) + "/"]}]

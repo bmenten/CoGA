@@ -75,6 +75,7 @@ Authenticate to obtain a bearer token (`POST /api/auth/login`), and send `Author
 - **Poll import job until terminal state:** `GET /api/family-imports/{job_id}` (the full job: log, validation issues, dataset reports). `GET /api/family-imports?limit=25` lists recent jobs as summaries (id, family, status, timestamps, requester, the running dataset's progress) without those; read a job's own route for its log and reports.
 - **Refuse an open delivery:** `POST /api/family-imports/deliveries/{delivery_id}/refuse` with `{ "reason": "..." }`.
 - **Confirm an archived (gone) package folder** after import: `POST /api/family-imports/deliveries/{delivery_id}/archive` with `{ "reason": "..." }` (clears the gone-folder warning on sign-out).
+- **After an import:** a package folder that is settled with an import (a delivery imported, none open) is looked at every 30 minutes, not each watch round: its change after import (`changed_after_import`) or a new delivery of it can take that long to be listed. A sign-out checks the folder itself.
 
 ## 3. Admin Single-File Uploads
 

@@ -56,6 +56,7 @@ CoGA is in development with test data only; every instance starts from an empty 
    - Never read a family's `entries` rows into Python to write them back: a rewrite (a sample's deletion, a per-sample upload) stages them in `SNV_INDEL/entries_staging` and writes the merged rows with one `INSERT … SELECT` (`backend/app/services/small_variant_entry_rewrite.py`), which is also its restore source.
    - Single-file uploads and data deletions write `families.metadata.import_unfinished` on a separate committed connection while holding the write locks, before locking the family row in the main transaction.
 5. **Parameterized queries only.** Never interpolate values into ClickHouse SQL; allowlist `ORDER BY` and int-coerce `LIMIT`/`OFFSET`.
+6. **Columns derived from the annotation are written with the row.** `SV/entries` holds what the SV search's annotation filters and ranking read (`SV_ANNOTATION_FILTER_COLUMNS`, filled by `sv_annotation_filter_values` in `backend/app/services/sv_annotation_info.py`), so no search decodes the annotation JSON to filter. A new SV writer goes through `insert_structural_variant_records`, or fills those columns the same way; a filter on another annotation field becomes such a column, not a Python filter over decoded JSON.
 
 ## Documentation & Verification
 

@@ -365,6 +365,47 @@ async def test_a_folder_found_as_it_was_imported_with_no_round_counted_opens_no_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("imported_folders", [True, False])
+async def test_a_round_that_leaves_the_imported_folders_reads_only_the_references_with_something_pending(
+    imported_folders: bool,
+) -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    class _Recorded(_Rows):
+        async def execute(self, statement: Any, params: Any = None) -> Any:
+            calls.append((str(statement), dict(params or {})))
+            return await super().execute(statement, params)
+
+    async def nothing_ended(_factory: Any) -> int:
+        return 0
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(followed, "end_changes_no_family_names", nothing_ended)
+        await followed.follow_imported_deliveries(lambda: _Recorded([]), imported_folders=imported_folders)  # type: ignore[arg-type,return-value]
+
+    ((sql, params),) = calls
+    # An imported reference as it was is left to the round that looks at imported folders; one
+    # with a change, or with a round its folder was missing, is followed each round.
+    assert "(CAST(:imported_folders AS boolean) OR d.state <> 'imported' OR d.missing_rounds > 0)" in sql
+    assert params["imported_folders"] is imported_folders
+
+
+@pytest.mark.asyncio
+async def test_a_followed_folder_found_gone_forgets_the_reads_remembered_of_its_files(
+    tmp_path: Path, recorded: list[dict[str, Any]]
+) -> None:
+    gone = tmp_path / "WGS" / "FAM1"
+    session = _Locked(_locked(missing_rounds=followed.GONE_AFTER_ROUNDS - 1))
+    row = _row(tmp_path, gone)
+
+    step = await followed._follow_one(lambda: session, row, FolderNow(gone=True))  # type: ignore[arg-type,return-value]
+
+    assert step is not None and step.action == "raise"
+    forget = next(params for sql, params in session.statements if "DELETE FROM package_file_reads" in sql)
+    assert forget == {"prefixes": [str(gone) + "/"]}
+
+
+@pytest.mark.asyncio
 async def test_one_folder_that_fails_never_stops_the_round(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -642,8 +683,8 @@ class _Unnamed:
         if "NOT EXISTS" in sql:
             rows = self.rows
             return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows))
-        if "JOIN (families" in sql:
-            assert "r.analysis = :analysis" in sql
+        if "JOIN (family_package_deliveries" in sql:
+            assert "l.analysis = :analysis" in sql
             named = self.named.get((str((params or {}).get("folder")), (params or {}).get("analysis")))
             return SimpleNamespace(first=lambda: named)
         return SimpleNamespace()
@@ -1261,9 +1302,11 @@ def test_the_followed_deliveries_are_the_references_and_a_change_waits_for_the_n
 
     follow = inspect.getsource(followed.follow_imported_deliveries)
     ended = inspect.getsource(followed.end_changes_no_family_names)
-    # Followed: each family's reference, in the folder of the delivery its record names.
-    assert "_REFERENCE_OF_A_FAMILY" in follow and "_NAMED_BY_THE_RECORD" in follow
-    assert "'reference_delivery'" in followed._REFERENCE_OF_A_FAMILY
+    # Followed: each family's reference, in the folder of the delivery its record names, read from
+    # the records' links by uuid (``family_package_deliveries``), never from the metadata's text.
+    assert "_FAMILY_LINKS" in follow and "d.id = l.reference_delivery_id" in follow and "n.id = l.delivery_id" in follow
+    assert "family_package_deliveries" in followed._FAMILY_LINKS
+    assert "::text" not in follow.split("FROM {_FAMILY_LINKS}")[1].split("ORDER BY")[0]
     # A change no family's record names as its reference ends, unless the family's new reference
     # is still being imported (a failed import that puts the family back puts its record back).
     assert "q.state = 'queued'" in ended

@@ -18,7 +18,7 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
-| 3 | 2.4 family search, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
+| 3 | 2.4 family search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
 
@@ -39,13 +39,6 @@ and each one starts with a measurement under OPS-9.
 | The chain-head reads of the audit, sign-out and pedigree chains compare with `=`; index use is unconfirmed | `clinical_audit_service.py`, `report_signout_service.py`, `family_structure_audit.py` | An integration check with `enable_seqscan = off` |
 | Four skip indexes on `SNV_INDEL/entries` serve no reader | `clickhouse_variant_storage.py` | Drop after `EXPLAIN indexes = 1` on a loaded instance |
 
-### 2.6 Structural variants
-
-| Item | Where | Approach |
-|---|---|---|
-| Any filtered search reads and decodes the annotation JSON of up to 50,001 SVs on every page | `clickhouse_family_variants.py` (`_can_use_structural_native_page` and the candidate read) | Filter in SQL first, read annotations for the page only; the values filters read become columns (baseline edit) |
-| The longest-transcript read repeats per SV gene lookup across the filter, the gene read and the page | `sv_gene_location.py`, `sv_prioritization.py` | One read per request, or a per-assembly cache keyed by the gene reference load |
-
 ### 2.7 NIPT
 
 | Item | Where | Approach |
@@ -56,10 +49,8 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Annotation display and the callset recurrence filter read cohort tables without the position (OPS-9) | `variant_explorer_service.py` (`_fetch_annotation_display`), `clickhouse_variant_queries.py` | Add the position to the key lookup and chunk an export's keys; a projection for the recurrence read |
-| No index on `small_variant_reviews.variant_id` | `03_assay.sql` | A partial index, if measured |
+| Gene and transcript views recompute the whole cohort join for every page, sort and offset | `variant_explorer_views.py` | Keep the aggregated rows per (projects, filter fingerprint, data version), or a per-gene summary beside the carrier summary; benchmark at 1,000 genomes |
 | The admin data inventory list (`GET /admin/data`, no client calls it) counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py` (`count_family_small_variants_by_family`), `admin_service.py` (`list_data_inventory_page`) | Goes with the route's removal ("Endpoints no client calls"). The family's inventory (`GET /admin/data/families/{id}`) reads the kept summary, and shows *Import running* or *Import incomplete* instead of a count |
-| The ancestry sweep re-reads every family's version every 30 s in each worker | `ancestry_service.py` | Exclude unfinished and out-of-scope families in SQL |
 
 ### 2.9 Writes, import and the watcher
 
@@ -67,9 +58,6 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | Family deletes rewrite cohort-wide parts of the interval and SV tables (OPS-9) | `clickhouse_interval_tracks.py`, `clickhouse_variant_storage.py` | Measure first; then a finer partition. A lightweight delete leaves patient rows on disk until a merge |
 | Track batches are built on the event loop | `family_package_tracks.py` | Build them in a worker thread, as the small-variant loader does |
-| Each watch round walks and rewrites every delivered folder, one after another | `import_watcher.py`, `package_changed_after_import.py` | One batched update per root; heavy JSON only for rows that need a re-check; bounded parallel walks; imported folders on a slower cadence |
-| The delivery-to-family link lives only in `families.metadata` JSONB and is joined by text casts | `package_changed_after_import.py`, `import_watcher.py` | Compare as `uuid`; then a link column or table (baseline edit) so the delivery list no longer scans every family |
-| `package_file_reads` keeps rows of folders that are gone | `package_file_reads.py` | Prune with the delivery |
 
 ### 2.10 Audit and traceability tables
 

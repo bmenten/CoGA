@@ -12,7 +12,9 @@ package file is no delivery. One whose file says the run
 is under way, or failed, is no delivery either, and an open delivery of that folder before it is
 superseded: the pipeline is writing the folder again. A folder whose file says it is complete is
 a delivery per package fingerprint (``family_package_fingerprint``): a folder that changes is a
-new delivery, and an open one before it of the same folder is superseded. A new delivery is
+new delivery, and an open one before it of the same folder is superseded. A folder settled with
+an import (a delivery imported, none open) is looked at every ``IMPORTED_FOLDERS_EVERY_SECONDS``
+instead of each round. A new delivery is
 checked once, and its state stored (``import_deliveries``, whose ``marker`` columns hold the
 package file). A check reads the folder's files whole (their SHA-256, each VCF to its end), which
 for a genome's package takes minutes to an hour, so a round does not wait for it: the round finds
@@ -73,6 +75,7 @@ import json
 import logging
 import math
 import os
+import time
 from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -143,7 +146,7 @@ from .family_package_registration import (
     members_differ_message,
 )
 from .family_package_source import _authorized_local_roots, _listed_package_folder
-from .package_file_reads import validated_package
+from .package_file_reads import forget_folder_reads, validated_package
 from .stored_values import dict_or_empty
 from .sex_chromosomes import same_assembly
 from .worker_tasks import stop_worker
@@ -163,11 +166,21 @@ _CHECKED_AGAIN_STATES = ("ready", "needs_attention")
 # The deliveries a round set aside, not a person, that are offered again when their folder is as
 # they were checked again: superseded by a newer state of the folder, or gone.
 _REOPENED_STATES = ("superseded", "gone")
+# The states of a delivery seen again whose stored check a round reads: it may be checked again.
+_LOOKED_AGAIN_STATES = (*_CHECKED_AGAIN_STATES, *_REOPENED_STATES)
 # The issues a check takes from what CoGA holds, not from the folder: the project the package
 # file names, and the family and samples the package holds.
 _PROJECT_ISSUES = frozenset({"package_project_unknown", "package_assembly_differs"})
 _EXISTING_ISSUES = frozenset({"existing_family", "existing_samples"})
 GONE_AFTER_ROUNDS = 2
+# The package folders a round walks at a time (reads its package file, lists it): a share answers
+# several at once faster than one after another.
+WALKS_AT_A_TIME = 4
+# The states of the deliveries of a folder that is settled: imported, and nothing open. A round
+# walks such a folder only when it looks at imported folders (``run_watch_round``,
+# ``imported_folders``), every ``IMPORTED_FOLDERS_EVERY_SECONDS`` in the watcher.
+_SETTLED_STATES = ("imported", "superseded", "refused", "gone", "archived")
+IMPORTED_FOLDERS_EVERY_SECONDS = 1800
 # How many unlisted files, or members, a warning names.
 _UNLISTED_NAMED = 5
 # The issue of a file the import reads that the package file does not list.
@@ -1286,86 +1299,147 @@ class DeliveryChecks:
         self._running.clear()
 
 
+@dataclass(frozen=True, slots=True)
+class WalkedFolder:
+    """A package folder as a round walked it: its package file as read (``read``) and, for one
+    that offers a delivery, its listing (``listing``: None when it cannot be read whole)."""
+
+    folder: Path
+    read: PackageRead
+    listing: PackageListing | None = None
+
+
+async def walk_folder(folder: Path) -> WalkedFolder:
+    """Read the folder's package file and, when it offers a delivery, list the folder."""
+    read = await asyncio.to_thread(read_package_file, folder)
+    return WalkedFolder(folder, read, await _listing(folder) if read.offered else None)
+
+
+async def walk_folders(folders: list[Path]) -> list[WalkedFolder]:
+    """``walk_folder`` of each of ``folders``, ``WALKS_AT_A_TIME`` at a time, in their order."""
+    walks = asyncio.Semaphore(WALKS_AT_A_TIME)
+
+    async def walk(folder: Path) -> WalkedFolder:
+        async with walks:
+            return await walk_folder(folder)
+
+    return list(await asyncio.gather(*(walk(folder) for folder in folders)))
+
+
+async def see_folders(
+    session_factory: async_sessionmaker[AsyncSession], walked: list[WalkedFolder]
+) -> dict[str, dict[str, Any]]:
+    """Mark the delivery of each folder in ``walked`` that offers one, under the fingerprint it was
+    listed with, as seen (``last_seen_at``, ``missing_rounds`` back to 0), in one statement.
+    Returns each delivery seen (its ``id`` and ``state``) by its folder's path; a folder whose state
+    no delivery holds is not in it."""
+    listed = [(str(w.folder), w.listing.fingerprint.sha256) for w in walked if w.read.offered and w.listing is not None]
+    if not listed:
+        return {}
+    async with session_factory() as session:
+        rows = (
+            await session.execute(
+                text(
+                    """
+                    UPDATE import_deliveries d
+                    SET last_seen_at = now(), missing_rounds = 0
+                    FROM unnest(CAST(:folders AS text[]), CAST(:fingerprints AS text[])) AS s(folder, fingerprint)
+                    WHERE d.folder_path = s.folder AND d.package_fingerprint = s.fingerprint AND d.origin = 'watched'
+                    RETURNING d.id::text AS id, d.folder_path, d.state
+                    """
+                ),
+                {"folders": [folder for folder, _ in listed], "fingerprints": [sha for _, sha in listed]},
+            )
+        ).mappings().all()
+        await session.commit()
+    return {str(row["folder_path"]): dict(row) for row in rows}
+
+
 async def look_at_folder(
     session_factory: async_sessionmaker[AsyncSession],
     root: Path,
     folder: Path,
-    seen_fingerprints: dict[str, str] | None = None,
     *,
     checks: DeliveryChecks | None = None,
 ) -> tuple[str, str] | None:
-    """Look at one package folder: one whose package file says its run is under way, or failed, is
-    no delivery, and the open deliveries of the folder before it are superseded
-    (``_supersede_for_run``). Otherwise a new delivery is checked and stored, and an open one
-    before it of the folder superseded; a delivery seen before is seen again, and checked again
-    when it is open (``ready`` or ``needs_attention``) and what CoGA holds has changed in what its
-    check read (``_coga_side_changed``). One a round set aside (``superseded`` by a newer state of
-    the folder, or ``gone``) whose folder is as it was checked again, a lock file come and gone, is
-    reopened: checked again, and the open ones of the folder superseded (``FOLDER_AS_BEFORE``).
-    Returns ``("new", state)``, ``("checked_again", state)``, ``("reopened", state)`` or
-    ``("superseded", count)`` with the number superseded for a run, or None when the delivery was
-    only seen again or the folder changed while it was checked (the next round takes it).
-    The fingerprint taken is put in ``seen_fingerprints`` by the folder's path: the round's
-    following of imported deliveries does not list a folder seen as it was imported again
-    (``package_changed_after_import``). A new delivery keeps the listing its fingerprint was
-    taken over (``file_listing``). With ``checks``, a new delivery is handed to them
-    (``DeliveryChecks``) and None returned: the round does not wait for its check."""
-    read = await asyncio.to_thread(read_package_file, folder)
+    """``look_at_walked`` of one folder, walked and seen on its own (a round walks and sees all the
+    folders of a watched folder at once)."""
+    walked = await walk_folder(folder)
+    seen = await see_folders(session_factory, [walked])
+    return await look_at_walked(session_factory, root, walked, seen.get(str(folder)), checks=checks)
+
+
+async def look_at_walked(
+    session_factory: async_sessionmaker[AsyncSession],
+    root: Path,
+    walked: WalkedFolder,
+    seen: Mapping[str, Any] | None,
+    *,
+    checks: DeliveryChecks | None = None,
+) -> tuple[str, str] | None:
+    """Look at one package folder of the watched folder ``root``, as walked (``walked``), with the
+    delivery that holds its state, ``seen`` (``see_folders``): one whose package file says its run
+    is under way, or failed, is no delivery, and the open deliveries of the folder before it are
+    superseded (``_supersede_for_run``). Otherwise a new delivery is checked and stored, and an
+    open one before it of the folder superseded; a delivery seen before is checked again when it
+    is open (``ready`` or ``needs_attention``) and what CoGA holds has changed in what its check
+    read (``_coga_side_changed``): its stored check is read only then. One a round set aside
+    (``superseded`` by a newer state of the folder, or ``gone``) whose folder is as it was checked
+    again, a lock file come and gone, is reopened: checked again, and the open ones of the folder
+    superseded (``FOLDER_AS_BEFORE``). Returns ``("new", state)``, ``("checked_again", state)``,
+    ``("reopened", state)`` or ``("superseded", count)`` with the number superseded for a run, or
+    None when the delivery was only seen again or the folder changed while it was checked (the next
+    round takes it). A new delivery keeps the listing its fingerprint was taken over
+    (``file_listing``). With ``checks``, a new delivery is handed to them (``DeliveryChecks``) and
+    None returned: the round does not wait for its check."""
+    folder, read, listing = walked.folder, walked.read, walked.listing
     if not read.offered:
         superseded = await _supersede_for_run(session_factory, folder, read)
         return ("superseded", str(superseded)) if superseded else None
-    listing = await _listing(folder)
     if listing is None:
         return None
     fingerprint = listing.fingerprint.sha256
-    if seen_fingerprints is not None:
-        seen_fingerprints[str(folder)] = fingerprint
+    if seen is None:
+        new = NewDelivery(root=root, folder=folder, read=read, listing=listing)
+        if checks is not None:
+            checks.submit(new)
+            return None
+        stored = await check_new_delivery(session_factory, new)
+        return ("new", stored) if stored is not None else None
+    if seen["state"] not in _LOOKED_AGAIN_STATES:
+        return None
     async with session_factory() as session:
         found = (
             await session.execute(
                 text(
                     """
-                    UPDATE import_deliveries
-                    SET last_seen_at = now(), missing_rounds = 0
-                    WHERE folder_path = :folder AND package_fingerprint = :fingerprint AND origin = 'watched'
-                    RETURNING id::text AS id, state, issues, warnings, project_id::text AS project_id, marker,
-                              validation, marker_sha256, run_id, family_id, package, package_check
+                    SELECT id::text AS id, state, issues, warnings, project_id::text AS project_id, marker,
+                           validation, marker_sha256, run_id, family_id, package, package_check
+                    FROM import_deliveries
+                    WHERE id = CAST(:id AS uuid)
                     """
                 ),
-                {"folder": str(folder), "fingerprint": fingerprint},
+                {"id": seen["id"]},
             )
         ).mappings().first()
-        seen: dict[str, Any] | None = dict(found) if found is not None else None
-        revision = 0
-        why = COGA_CHANGED
-        if seen is not None:
-            check_again = False
-            if seen["state"] in (*_CHECKED_AGAIN_STATES, *_REOPENED_STATES):
-                # The package as corrected in CoGA, if it was: its project is the one compared.
-                revision, revised = await latest_revision(session, str(seen["id"]))
-                seen = {**seen, "effective": revised or seen.get("package")}
-                if seen["state"] in _REOPENED_STATES:
-                    check_again, why = True, FOLDER_AS_BEFORE
-                else:
-                    check_again = await _coga_side_changed(session, seen)
-            await session.commit()
-            if not check_again:
-                return None
-    if seen is not None:
-        assessment = await _assess_again(session_factory, folder, seen, watched_in=root)
-        if await _fingerprint(folder) != fingerprint:
+        if found is None or found["state"] not in _LOOKED_AGAIN_STATES:
             return None
-        state = await _store_check_again(
-            session_factory, folder, str(seen["id"]), fingerprint, assessment, why, revision=revision
-        )
-        kind = "reopened" if why is FOLDER_AS_BEFORE else "checked_again"
-        return (kind, state) if state is not None else None
-    new = NewDelivery(root=root, folder=folder, read=read, listing=listing)
-    if checks is not None:
-        checks.submit(new)
+        # The package as corrected in CoGA, if it was: its project is the one compared.
+        revision, revised = await latest_revision(session, str(found["id"]))
+        delivery = {**found, "effective": revised or found.get("package")}
+        why = FOLDER_AS_BEFORE if found["state"] in _REOPENED_STATES else COGA_CHANGED
+        check_again = why is FOLDER_AS_BEFORE or await _coga_side_changed(session, delivery)
+        await session.commit()
+    if not check_again:
         return None
-    stored = await check_new_delivery(session_factory, new)
-    return ("new", stored) if stored is not None else None
+    assessment = await _assess_again(session_factory, folder, delivery, watched_in=root)
+    if await _fingerprint(folder) != fingerprint:
+        return None
+    state = await _store_check_again(
+        session_factory, folder, str(delivery["id"]), fingerprint, assessment, why, revision=revision
+    )
+    kind = "reopened" if why is FOLDER_AS_BEFORE else "checked_again"
+    return (kind, state) if state is not None else None
 
 
 async def _supersede_for_run(
@@ -1717,8 +1791,8 @@ async def mark_missing(
 ) -> int:
     """Count a round against each open delivery of the watched folder ``root`` whose folder, or
     package file, was not seen, but those in a project folder that could not be listed
-    (``unreadable``); one missing for ``GONE_AFTER_ROUNDS`` rounds is gone. Returns how many went."""
-    gone = 0
+    (``unreadable``); one missing for ``GONE_AFTER_ROUNDS`` rounds is gone, and the reads remembered
+    of its folder's files forgotten (``forget_folder_reads``). Returns how many went."""
     async with session_factory() as session:
         rows = (
             await session.execute(
@@ -1732,7 +1806,7 @@ async def mark_missing(
                           SELECT 1 FROM unnest(CAST(:unreadable AS text[])) AS u(prefix)
                           WHERE starts_with(folder_path, u.prefix || '/')
                       )
-                    RETURNING id::text, folder_name, package_fingerprint, missing_rounds
+                    RETURNING id::text, folder_path, folder_name, package_fingerprint, missing_rounds
                     """
                 ),
                 {
@@ -1743,7 +1817,8 @@ async def mark_missing(
                 },
             )
         ).all()
-        for delivery_id, name, fingerprint, missing in rows:
+        went: list[str] = []
+        for delivery_id, folder_path, name, fingerprint, missing in rows:
             if missing < GONE_AFTER_ROUNDS:
                 continue
             await session.execute(
@@ -1757,9 +1832,10 @@ async def mark_missing(
                 after={"folder": name, "package_fingerprint": fingerprint},
                 summary=f"Delivery {name}: gone, its folder or package file is no longer there",
             )
-            gone += 1
+            went.append(str(folder_path))
+        await forget_folder_reads(session, went)
         await session.commit()
-    return gone
+    return len(went)
 
 
 @dataclass(slots=True)
@@ -1805,11 +1881,32 @@ async def _open_deliveries(session_factory: async_sessionmaker[AsyncSession], ro
         )
 
 
+async def _settled_folders(session_factory: async_sessionmaker[AsyncSession], root: Path) -> set[str]:
+    """The package folders of the watched folder ``root`` with a delivery imported and every one
+    settled (``_SETTLED_STATES``): a round that does not look at imported folders leaves them."""
+    async with session_factory() as session:
+        rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT folder_path FROM import_deliveries
+                    WHERE watch_root = :root AND origin = 'watched'
+                    GROUP BY folder_path
+                    HAVING bool_or(state = 'imported') AND bool_and(state = ANY(CAST(:settled AS text[])))
+                    """
+                ),
+                {"root": str(root), "settled": list(_SETTLED_STATES)},
+            )
+        ).all()
+    return {str(row[0]) for row in rows}
+
+
 async def run_watch_round(
     session_factory: async_sessionmaker[AsyncSession],
     roots: list[Path],
     *,
     checks: DeliveryChecks | None = None,
+    imported_folders: bool = True,
 ) -> WatchRound:
     """One round over the watched folders ``roots`` (see the module's docstring), none or more. It
     first records the end of each queued delivery's import job
@@ -1819,15 +1916,22 @@ async def run_watch_round(
     (``package_changed_after_import.follow_imported_deliveries``): those hold for a folder added by
     hand too, so they run with no folder watched.
 
+    Each watched folder's package folders are walked ``WALKS_AT_A_TIME`` at a time
+    (``walk_folders``) and their deliveries seen in one statement (``see_folders``). Without
+    ``imported_folders`` the round leaves the folders that are settled with an import
+    (``_settled_folders``), which are then not missing, and follows only the imported deliveries
+    with a change or a missing round: the watcher looks at imported folders every
+    ``IMPORTED_FOLDERS_EVERY_SECONDS``.
+
     The new deliveries it finds are handed to ``checks``, which the watcher keeps from round to
     round: the round does not wait for them, and counts those stored since the last round. With
     none given, the round checks them itself (in the same order, as many at a time) and waits for
     them, each watched folder's before its deliveries are counted missing."""
     if checks is not None:
-        return await _watch_round(session_factory, roots, checks, own_checks=False)
+        return await _watch_round(session_factory, roots, checks, own_checks=False, imported_folders=imported_folders)
     checks = DeliveryChecks(session_factory)
     try:
-        return await _watch_round(session_factory, roots, checks, own_checks=True)
+        return await _watch_round(session_factory, roots, checks, own_checks=True, imported_folders=imported_folders)
     finally:
         # A round that failed leaves no check of its own running.
         await checks.stop()
@@ -1839,6 +1943,7 @@ async def _watch_round(
     checks: DeliveryChecks,
     *,
     own_checks: bool,
+    imported_folders: bool,
 ) -> WatchRound:
     # Imported here: the review module and the following of imported deliveries read this one's
     # chain and list.
@@ -1863,10 +1968,15 @@ async def _watch_round(
             continue
         folders = listing.folders
         result.roots_watched += 1
+        settled = set() if imported_folders else await _settled_folders(session_factory, root)
+        walked = await walk_folders([folder for folder in folders if str(folder) not in settled])
+        seen = await see_folders(session_factory, walked)
         # Every new delivery of the watched folder is handed over before any is checked.
         with checks.gathering():
-            for folder in folders:
-                looked = await look_at_folder(session_factory, root, folder, seen_fingerprints, checks=checks)
+            for folder in walked:
+                if folder.listing is not None:
+                    seen_fingerprints[str(folder.folder)] = folder.listing.fingerprint.sha256
+                looked = await look_at_walked(session_factory, root, folder, seen.get(str(folder.folder)), checks=checks)
                 if looked is None:
                     continue
                 kind, state = looked
@@ -1881,7 +1991,10 @@ async def _watch_round(
             session_factory, root, {str(folder) for folder in folders}, unreadable=listing.unreadable
         )
     followed = await follow_imported_deliveries(
-        session_factory, skipped_roots=skipped, seen_fingerprints=seen_fingerprints
+        session_factory,
+        skipped_roots=skipped,
+        seen_fingerprints=seen_fingerprints,
+        imported_folders=imported_folders,
     )
     result.changed_after_import = followed.changed
     result.gone_after_import = followed.gone
@@ -1945,7 +2058,8 @@ class WatcherLeadership:
 
 async def import_watcher(stop: asyncio.Event) -> None:
     """Run a round (``run_watch_round``) every FAMILY_IMPORT_WATCH_INTERVAL_SECONDS until ``stop``
-    is set, while this watcher holds the leadership. It runs wherever import workers run, also
+    is set, while this watcher holds the leadership: one that looks at the imported folders too
+    when ``IMPORTED_FOLDERS_EVERY_SECONDS`` have passed since the last that did, or none did. It runs wherever import workers run, also
     with no folder watched: a folder added by hand is a delivery too, whose import job's end a
     round records, and whose folder it follows after its import. A round that fails is logged,
     without its values, and the next one runs.
@@ -1956,6 +2070,8 @@ async def import_watcher(stop: asyncio.Event) -> None:
     roots = watch_roots()
     leadership = WatcherLeadership()
     checks: DeliveryChecks | None = None
+    # When a round last looked at the imported folders (``time.monotonic``); None: none did yet.
+    imported_looked_at: float | None = None
     logger.info("Import watcher watching %d import folder(s)", len(roots))
     try:
         while not stop.is_set():
@@ -1964,7 +2080,13 @@ async def import_watcher(stop: asyncio.Event) -> None:
                     session_factory = get_postgres_sessionmaker()
                     if checks is None:
                         checks = DeliveryChecks(session_factory)
-                    done = await run_watch_round(session_factory, roots, checks=checks)
+                    started = time.monotonic()
+                    imported = (
+                        imported_looked_at is None or started - imported_looked_at >= IMPORTED_FOLDERS_EVERY_SECONDS
+                    )
+                    done = await run_watch_round(session_factory, roots, checks=checks, imported_folders=imported)
+                    if imported:
+                        imported_looked_at = started
                     if (
                         done.deliveries
                         or done.checked_again
@@ -2031,32 +2153,15 @@ DELIVERY_LIST_LIMIT = 200
 # import, made with update, while that record's reference delivery (the analysis's data's last
 # import as a new family or with overwrite) is ``changed_after_import``: an administrator may then
 # approve it again, to overwrite (the owner's decision of 2026-11-11;
-# ``import_delivery_review.approve_delivery``). One record per analysis (family_package_records).
-_UPDATE_IMPORTS_UNDER_A_CHANGE = """
-        FROM families f
-        CROSS JOIN LATERAL jsonb_each(
-            CASE WHEN jsonb_typeof(f.metadata -> 'package_imports') = 'object'
-                 THEN f.metadata -> 'package_imports' ELSE '{}'::jsonb END
-        ) AS pr(analysis, record)
-        JOIN import_deliveries r
-          ON r.id::text = pr.record -> 'reference_delivery' ->> 'id'
-        WHERE pr.record ->> 'import_mode' = 'update'
-          AND r.state = 'changed_after_import'
-"""
-UPDATE_IMPORT_UNDER_A_CHANGE = f"""
+# ``import_delivery_review.approve_delivery``). Read from the records' links
+# (``family_package_deliveries``, one per analysis), by the delivery's id.
+UPDATE_IMPORT_UNDER_A_CHANGE = """
     EXISTS (
-        SELECT 1 {_UPDATE_IMPORTS_UNDER_A_CHANGE}
-          AND pr.record -> 'delivery' ->> 'id' = d.id::text
+        SELECT 1 FROM family_package_deliveries l
+        JOIN import_deliveries r ON r.id = l.reference_delivery_id
+        WHERE l.delivery_id = d.id AND l.import_mode = 'update' AND r.state = 'changed_after_import'
     )
 """
-# The same for a statement that reads many deliveries: the ids of every such delivery, read from
-# the families once (a WITH clause), and whether ``d`` is one of them.
-_APPROVABLE_DELIVERIES = f"""
-    approvable AS MATERIALIZED (
-        SELECT DISTINCT pr.record -> 'delivery' ->> 'id' AS id {_UPDATE_IMPORTS_UNDER_A_CHANGE}
-    )
-"""
-_IS_APPROVABLE = "EXISTS (SELECT 1 FROM approvable a WHERE a.id = d.id::text)"
 
 # The deliveries the list gives first, before the decided ones: those that wait for a person or
 # for their import, an imported one whose folder changed since, a failed one until it is offered
@@ -2064,10 +2169,9 @@ _IS_APPROVABLE = "EXISTS (SELECT 1 FROM approvable a WHERE a.id = d.id::text)"
 # latest changes behind the superseded deliveries of a slow copy.
 LISTED_FIRST_STATES = ("incomplete", "ready", "needs_attention", "queued", "changed_after_import", "failed")
 
-# A fixed column list (never input), with the delivery's import job's status. A statement that
-# selects it starts with ``WITH`` and ``_APPROVABLE_DELIVERIES``.
+# A fixed column list (never input), with the delivery's import job's status.
 _DELIVERY_COLUMNS = f"""
-    (d.state = 'imported' AND {_IS_APPROVABLE}) AS overwrite_approvable,
+    (d.state = 'imported' AND {UPDATE_IMPORT_UNDER_A_CHANGE}) AS overwrite_approvable,
     (SELECT r.package FROM import_delivery_revisions r WHERE r.delivery_id = d.id
      ORDER BY r.revision DESC LIMIT 1) AS revised_package,
     d.id::text AS id, d.watch_root, d.folder_path, d.folder_name, d.state, d.package_fingerprint,
@@ -2143,13 +2247,12 @@ async def list_import_deliveries(
         await session.execute(
             text(
                 f"""
-                WITH {_APPROVABLE_DELIVERIES}
                 SELECT {_DELIVERY_COLUMNS}
                 FROM import_deliveries d
                 LEFT JOIN family_import_jobs j ON j.id = d.job_id
                 WHERE CAST(:states AS text[]) IS NULL OR d.state = ANY(CAST(:states AS text[]))
                 ORDER BY (
-                    d.state = ANY(CAST(:first AS text[])) OR (d.state = 'imported' AND {_IS_APPROVABLE})
+                    d.state = ANY(CAST(:first AS text[])) OR (d.state = 'imported' AND {UPDATE_IMPORT_UNDER_A_CHANGE})
                 ) DESC, d.state_changed_at DESC, d.id
                 LIMIT :limit
                 """
@@ -2170,7 +2273,6 @@ async def get_import_delivery(session: AsyncSession, delivery_id: str) -> Import
         await session.execute(
             text(
                 f"""
-                WITH {_APPROVABLE_DELIVERIES}
                 SELECT {_DELIVERY_COLUMNS}
                 FROM import_deliveries d
                 LEFT JOIN family_import_jobs j ON j.id = d.job_id

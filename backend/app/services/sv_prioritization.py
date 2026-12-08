@@ -49,7 +49,6 @@ from .sv_gene_location import (
     SvGeneLocation,
     fetch_flanking_genes,
     fetch_sv_gene_locations,
-    longest_transcript,
 )
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
 from .variant_prioritization import (
@@ -172,12 +171,8 @@ async def read_sv_genes(
     session: AsyncSession, *, assembly_id: str | None, records: Sequence[StructuralVariantRecord]
 ) -> SvGenes:
     """The genes the ranking reads for ``records``: where each lies, the gene reference's facts
-    on the genes they lie in, and the genes beside those outside every gene. The assembly's
-    longest transcript, which bounds both reads by locus, is read once."""
-    longest = await longest_transcript(session, assembly_id) if assembly_id and records else None
-    locations = await fetch_sv_gene_locations(
-        session, assembly_id=assembly_id, records=records, longest=longest
-    )
+    on the genes they lie in, and the genes beside those outside every gene."""
+    locations = await fetch_sv_gene_locations(session, assembly_id=assembly_id, records=records)
     references = await fetch_gene_references(
         session,
         assembly_id=assembly_id,
@@ -188,9 +183,7 @@ async def read_sv_genes(
         for record in records
         if record.variant_id in locations and locations[record.variant_id].location == "intergenic"
     ]
-    flanking = await fetch_flanking_genes(
-        session, assembly_id=assembly_id, records=intergenic, longest=longest
-    )
+    flanking = await fetch_flanking_genes(session, assembly_id=assembly_id, records=intergenic)
     return SvGenes(locations=locations, references=references, flanking=flanking)
 
 
