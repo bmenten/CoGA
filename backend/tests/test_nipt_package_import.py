@@ -14,7 +14,7 @@ from backend.app.services.coga_package_manifest import proposed_sections
 from backend.app.services.family_package_common import ManifestDataset, PackageManifest
 from backend.app.services.family_package_manifest import _normalize_manifest_samples
 from backend.app.services.family_package_validation import (
-    _validate_coverage_dataset,
+    _validate_dataset,
     load_validated_family_package,
 )
 from backend.app.services.family_package_discovery import discover_family_package_manifest
@@ -91,8 +91,8 @@ def test_family_import_roots_default_is_data_families() -> None:
 
 def test_coverage_dataset_requires_per_sample() -> None:
     errors: list = []
-    summary = _validate_coverage_dataset(
-        root=Path("/tmp"), dataset=ManifestDataset(), ped_sample_ids=set(), errors=errors
+    summary = _validate_dataset(
+        root=Path("/tmp"), dataset_type="coverage", dataset=ManifestDataset(), ped_sample_ids=set(), errors=errors
     )
     assert summary.status == "error"
     assert any(issue.code == "dataset_per_sample_missing" for issue in errors)

@@ -183,8 +183,13 @@ def _dataset_cases(root: Path) -> dict[str, dict[str, Any]]:
     """Each case: the dataset type, its block, the PED's members, and the analysis type."""
     trio = ["PROBAND", "MOTHER", "FATHER1"]
     pgt = ["EMB1", "MOTHER", "FATHER1"]
-    w = lambda relative, text: _write(root, relative, text) and relative  # noqa: E731
-    vcf = lambda relative, columns, **kw: _write_vcf(root, relative, columns, **kw)  # noqa: E731
+
+    def w(relative: str, text: str) -> str:
+        _write(root, relative, text)
+        return relative
+
+    def vcf(relative: str, columns: list[str], **kw: Any) -> str:
+        return _write_vcf(root, relative, columns, **kw)
 
     cases: dict[str, dict[str, Any]] = {}
 

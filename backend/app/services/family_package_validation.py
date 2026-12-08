@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import suppress
 import csv
+from dataclasses import dataclass, field
+from functools import partial
 import json
 from pathlib import Path
 from typing import Any
@@ -230,25 +233,15 @@ _SAMPLE_VCF_LABELS = {
 }
 
 
-def _validate_family_vcf_dataset(
-    *,
-    root: Path,
-    dataset_type: str,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-    warnings: list[FamilyImportValidationIssue] | None = None,
-) -> FamilyImportDatasetSummary:
-    files: list[str] = []
-    before = len(errors)
-    vcf_path = _require_file(
-        root=root,
-        dataset_type=dataset_type,
-        value=dataset.family_vcf,
-        field_name="family_vcf",
-        errors=errors,
-        files=files,
-    )
+def _validate_family_vcf_dataset(check: DatasetCheck) -> FamilyImportDatasetSummary | None:
+    """The family VCF of ``snv``, ``sv_needlr`` and ``repeats_trgt``; None when the dataset is
+    given as entries per sample and no family VCF: the long-read pipeline writes
+    repeats/<sample>/<sample>_tr.vcf.gz and one annotated SV VCF per sample, and a per-sample SNV
+    callset is read as one."""
+    dataset, dataset_type, root, errors = check.dataset, check.dataset_type, check.root, check.errors
+    if dataset.per_sample and not dataset.family_vcf:
+        return None
+    vcf_path = check.require(dataset.family_vcf, "family_vcf")
     # Read whole as the import reads it, before anything is written: one it cannot read whole
     # is refused by name. Every dataset read through here (snv, sv_needlr, repeats_trgt)
     # refuses a family VCF without a record.
@@ -257,7 +250,7 @@ def _validate_family_vcf_dataset(
     )
     if read is not None:
         _warn_file_without_a_record(
-            root=root, dataset_type=dataset_type, path=vcf_path, warnings=warnings, read=read
+            root=root, dataset_type=dataset_type, path=vcf_path, warnings=check.warnings, read=read
         )
     # An uncompressed .vcf without a declared index is accepted for every
     # family-VCF dataset (the small-variant loader reads plain text and needs no
@@ -274,27 +267,15 @@ def _validate_family_vcf_dataset(
             vcf_path=vcf_path,
             index_value=dataset.index,
             errors=errors,
-            files=files,
+            files=check.files,
         )
     if dataset_type == "snv" and dataset.annotation_tsv:
-        _require_file(
-            root=root,
-            dataset_type=dataset_type,
-            value=dataset.annotation_tsv,
-            field_name="annotation_tsv",
-            errors=errors,
-            files=files,
-        )
+        check.require(dataset.annotation_tsv, "annotation_tsv")
     if dataset_type == "snv":
         _check_snv_callset_named(dataset, vcf_path, errors)
         if read is not None:
-            _check_snv_columns_one_sample_each(dataset, read.columns, ped_sample_ids, errors)
-    return FamilyImportDatasetSummary(
-        dataset_type=dataset_type,
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-    )
+            _check_snv_columns_one_sample_each(dataset, read.columns, check.ped_sample_ids, errors)
+    return check.summary()
 
 
 def _check_snv_columns_one_sample_each(
@@ -441,64 +422,115 @@ def _validate_per_sample_id(
         )
 
 
-def _validate_wisecondorx_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-) -> FamilyImportDatasetSummary:
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    if not dataset.per_sample:
-        errors.append(
-            _issue(
-                "dataset_per_sample_missing",
-                "WisecondorX dataset must define per_sample entries",
-                dataset="wisecondorx",
-            )
-        )
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type="wisecondorx",
+@dataclass
+class DatasetCheck:
+    """One dataset of a package as the validation reads it (``_validate_dataset``), and what the
+    check found: the files the dataset names (``files``), the samples it has entries for
+    (``samples``), and the errors and warnings it adds to the package's."""
+
+    root: Path
+    dataset_type: str
+    dataset: ManifestDataset
+    ped_sample_ids: set[str]
+    errors: list[FamilyImportValidationIssue]
+    warnings: list[FamilyImportValidationIssue] | None
+    ped: ParsedPed | None
+    analysis_type: str | None
+    files: list[str] = field(default_factory=list)
+    samples: list[str] = field(default_factory=list)
+    # An mtDNA-Server table holds every sample's rows: it is read once for all the mito entries.
+    mito_tables: dict[Path, MitoTable] = field(default_factory=dict)
+    errors_before: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.errors_before = len(self.errors)
+
+    def require(self, value: str | None, field_name: str, sample_id: str | None = None) -> Path | None:
+        """The dataset's file ``value``, required (``_require_file``)."""
+        return _require_file(
+            root=self.root,
+            dataset_type=self.dataset_type,
+            value=value,
+            field_name=field_name,
+            errors=self.errors,
+            files=self.files,
             sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
+        )
+
+    def summary(self) -> FamilyImportDatasetSummary:
+        """The dataset's row in the report: an error when the check added one."""
+        return FamilyImportDatasetSummary(
+            dataset_type=self.dataset_type,
+            enabled=True,
+            status="error" if len(self.errors) > self.errors_before else "valid",
+            files=list(dict.fromkeys(self.files)),
+            samples=self.samples,
+        )
+
+
+# What is checked of one sample's entry: (the dataset's check, the sample, its entry).
+EntryCheck = Callable[[DatasetCheck, str, dict[str, Any]], None]
+
+
+def _names_no_files_of_its_own(check: DatasetCheck) -> bool:
+    return False
+
+
+def _given_as_entries(check: DatasetCheck) -> FamilyImportDatasetSummary | None:
+    return None
+
+
+@dataclass(frozen=True)
+class PerSampleRule:
+    """How a dataset given as one entry per sample (``per_sample: {<sample>: {<role>: <path>}}``)
+    is validated (``_validate_per_sample_dataset``). Every entry's sample must be a member and
+    its entry an object; what else differs between the datasets, the rule says:
+
+    - ``check_entry``: what is checked of each sample's entry;
+    - ``per_sample_missing``: the error for a dataset without an entry, in the dataset's own
+      words; None where the dataset is validated as entries only when it has them;
+    - ``check_dataset``: what is checked of the dataset before its entries (its analysis type,
+      its caller, files of its own); it says whether the dataset names files of its own beside its
+      entries, which make a dataset without an entry whole (the PGT pipeline's family QC tables);
+    - ``family_level``: for a dataset that may be given as family files instead (a family VCF,
+      an APCAD BED), their validation and its summary; None when the dataset is given as entries.
+    """
+
+    check_entry: EntryCheck
+    per_sample_missing: str | None = None
+    check_dataset: Callable[[DatasetCheck], bool] = _names_no_files_of_its_own
+    family_level: Callable[[DatasetCheck], FamilyImportDatasetSummary | None] = _given_as_entries
+
+
+def _validate_per_sample_dataset(check: DatasetCheck, rule: PerSampleRule) -> FamilyImportDatasetSummary:
+    """A dataset's entries per sample validated by its ``rule``, one sample after the other."""
+    family_summary = rule.family_level(check)
+    if family_summary is not None:
+        return family_summary
+    names_files_of_its_own = rule.check_dataset(check)
+    if rule.per_sample_missing is not None and not check.dataset.per_sample and not names_files_of_its_own:
+        check.errors.append(_issue("dataset_per_sample_missing", rule.per_sample_missing, dataset=check.dataset_type))
+    for sample_id, raw_entry in check.dataset.per_sample.items():
+        check.samples.append(sample_id)
+        _validate_per_sample_id(
+            dataset_type=check.dataset_type,
+            sample_id=sample_id,
+            ped_sample_ids=check.ped_sample_ids,
+            errors=check.errors,
         )
         entry = _sample_entry_mapping(
-            dataset_type="wisecondorx",
+            dataset_type=check.dataset_type,
             sample_id=sample_id,
             entry=raw_entry,
-            errors=errors,
+            errors=check.errors,
         )
-        _require_file(
-            root=root,
-            dataset_type="wisecondorx",
-            value=entry.get("bins"),
-            field_name="bins",
-            errors=errors,
-            files=files,
-            sample_id=sample_id,
-        )
-        _require_file(
-            root=root,
-            dataset_type="wisecondorx",
-            value=entry.get("segments"),
-            field_name="segments",
-            errors=errors,
-            files=files,
-            sample_id=sample_id,
-        )
-    return FamilyImportDatasetSummary(
-        dataset_type="wisecondorx",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
-    )
+        rule.check_entry(check, sample_id, entry)
+    return check.summary()
 
+
+def _check_wisecondorx_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    check.require(entry.get("bins"), "bins", sample_id)
+    check.require(entry.get("segments"), "segments", sample_id)
 
 
 def manifest_pregnancy_issues(manifest: PackageManifest) -> list[FamilyImportValidationIssue]:
@@ -536,26 +568,11 @@ def manifest_pregnancy_issues(manifest: PackageManifest) -> list[FamilyImportVal
     return []
 
 
-def _validate_ccnv_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-    warnings: list[FamilyImportValidationIssue] | None,
-    analysis_type: str | None,
-) -> FamilyImportDatasetSummary:
+def _check_ccnv_analysis_type(check: DatasetCheck) -> bool:
     """A ccnv dataset (family_package_ccnv.py): ccnv's prenatal output, read for a conventional
-    NIPT only. Each sample's entry names its bins, segments, calls VCF and QC file. The QC file is
-    read whole and the other files' headers: a file that is no ccnv prenatal output, a calls VCF
-    whose header states another result than its QC file, and two files that name different
-    samples are errors; a sample named otherwise than its member is a warning. Whether the bins
-    and segments hold a row is the import's check, made before it replaces anything."""
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    if (analysis_type or "").strip() != CONVENTIONAL_NIPT_ANALYSIS_TYPE:
-        errors.append(
+    NIPT only."""
+    if (check.analysis_type or "").strip() != CONVENTIONAL_NIPT_ANALYSIS_TYPE:
+        check.errors.append(
             _issue(
                 "ccnv_analysis_type",
                 "The ccnv dataset is ccnv's prenatal output: it is read for a conventional NIPT "
@@ -563,106 +580,69 @@ def _validate_ccnv_dataset(
                 dataset=CCNV_DATASET,
             )
         )
-    if not dataset.per_sample:
-        errors.append(
-            _issue(
-                "dataset_per_sample_missing",
-                "The ccnv dataset must define per_sample entries",
-                dataset=CCNV_DATASET,
-            )
-        )
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type=CCNV_DATASET,
-            sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-        entry = _sample_entry_mapping(
-            dataset_type=CCNV_DATASET,
-            sample_id=sample_id,
-            entry=raw_entry,
-            errors=errors,
-        )
-        paths = {
-            role: _require_file(
-                root=root,
-                dataset_type=CCNV_DATASET,
-                value=value,
-                field_name=role,
-                errors=errors,
-                files=files,
-                sample_id=sample_id,
-            )
-            for role, value in ccnv_entry_paths(entry).items()
-        }
-        for role, track_type in (("bins", "coverage"), ("segments", "segments")):
-            path = paths[role]
-            if path is None or not path.is_file():
-                continue
-            try:
-                check_ccnv_track_header(path, track_type=track_type, file=_display_path(root, path))
-            except CcnvOutputError as exc:
-                errors.append(
-                    _issue("ccnv_file_invalid", error_text(exc), dataset=CCNV_DATASET, sample_id=sample_id, path=path)
-                )
-        qc_path, calls_path = paths["qc"], paths["calls"]
-        if qc_path is None or not qc_path.is_file():
-            continue
-        qc_file = _display_path(root, qc_path)
-        try:
-            qc = read_ccnv_qc_file(qc_path, file=qc_file)
-        except CcnvOutputError as exc:
-            errors.append(
-                _issue("ccnv_qc_invalid", error_text(exc), dataset=CCNV_DATASET, sample_id=sample_id, path=qc_path)
-            )
-            continue
-        if calls_path is None or not calls_path.is_file():
-            continue
-        vcf_file = _display_path(root, calls_path)
-        try:
-            meta_lines, columns = read_ccnv_vcf_header(calls_path, file=vcf_file)
-        except CcnvOutputError as exc:
-            errors.append(
-                _issue("ccnv_file_invalid", error_text(exc), dataset=CCNV_DATASET, sample_id=sample_id, path=calls_path)
-            )
-            continue
-        for problem in ccnv_vcf_header_problems(meta_lines, qc, file=vcf_file):
-            errors.append(
-                _issue("ccnv_results_disagree", problem, dataset=CCNV_DATASET, sample_id=sample_id, path=calls_path)
-            )
-        name_errors, name_warnings = ccnv_sample_issues(
-            sample_id=sample_id,
-            entry=entry,
-            qc=qc,
-            vcf_columns=columns,
-            family_sample_ids=ped_sample_ids,
-            qc_file=qc_file,
-            vcf_file=vcf_file,
-            path=calls_path,
-        )
-        errors.extend(name_errors)
-        if warnings is not None:
-            warnings.extend(name_warnings)
-    return FamilyImportDatasetSummary(
-        dataset_type=CCNV_DATASET,
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
-    )
+    return False
 
-def _validate_per_sample_snv_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-    analysis_type: str | None,
-    warnings: list[FamilyImportValidationIssue] | None = None,
-) -> FamilyImportDatasetSummary:
-    """Validate ``snv.per_sample``: an SNV callset of one file per sample.
+
+def _check_ccnv_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    """Each sample's entry names its bins, segments, calls VCF and QC file. The QC file is
+    read whole and the other files' headers: a file that is no ccnv prenatal output, a calls VCF
+    whose header states another result than its QC file, and two files that name different
+    samples are errors; a sample named otherwise than its member is a warning. Whether the bins
+    and segments hold a row is the import's check, made before it replaces anything."""
+    root, errors = check.root, check.errors
+    paths = {role: check.require(value, role, sample_id) for role, value in ccnv_entry_paths(entry).items()}
+    for role, track_type in (("bins", "coverage"), ("segments", "segments")):
+        path = paths[role]
+        if path is None or not path.is_file():
+            continue
+        try:
+            check_ccnv_track_header(path, track_type=track_type, file=_display_path(root, path))
+        except CcnvOutputError as exc:
+            errors.append(
+                _issue("ccnv_file_invalid", error_text(exc), dataset=CCNV_DATASET, sample_id=sample_id, path=path)
+            )
+    qc_path, calls_path = paths["qc"], paths["calls"]
+    if qc_path is None or not qc_path.is_file():
+        return
+    qc_file = _display_path(root, qc_path)
+    try:
+        qc = read_ccnv_qc_file(qc_path, file=qc_file)
+    except CcnvOutputError as exc:
+        errors.append(
+            _issue("ccnv_qc_invalid", error_text(exc), dataset=CCNV_DATASET, sample_id=sample_id, path=qc_path)
+        )
+        return
+    if calls_path is None or not calls_path.is_file():
+        return
+    vcf_file = _display_path(root, calls_path)
+    try:
+        meta_lines, columns = read_ccnv_vcf_header(calls_path, file=vcf_file)
+    except CcnvOutputError as exc:
+        errors.append(
+            _issue("ccnv_file_invalid", error_text(exc), dataset=CCNV_DATASET, sample_id=sample_id, path=calls_path)
+        )
+        return
+    for problem in ccnv_vcf_header_problems(meta_lines, qc, file=vcf_file):
+        errors.append(
+            _issue("ccnv_results_disagree", problem, dataset=CCNV_DATASET, sample_id=sample_id, path=calls_path)
+        )
+    name_errors, name_warnings = ccnv_sample_issues(
+        sample_id=sample_id,
+        entry=entry,
+        qc=qc,
+        vcf_columns=columns,
+        family_sample_ids=check.ped_sample_ids,
+        qc_file=qc_file,
+        vcf_file=vcf_file,
+        path=calls_path,
+    )
+    errors.extend(name_errors)
+    if check.warnings is not None:
+        check.warnings.extend(name_warnings)
+
+
+def _check_per_sample_snv_caller(check: DatasetCheck) -> bool:
+    """``snv.per_sample``: an SNV callset of one file per sample.
 
     Two kinds are read. A monogenic NIPT's files (the plasma and the father, Mutect2
     tumour-only calls whose GT says nothing of the genotype), and a callset of germline calls
@@ -670,14 +650,10 @@ def _validate_per_sample_snv_dataset(
     caller (``source_format: deepvariant``, ``clair3``…: a direct callset's name,
     small_variant_callsets.py). Anything else is refused: a NIPT pair's files read as germline
     calls would give every call the genotype Mutect2 wrote.
-    Each file must hold exactly one sample (it is bound to its entry's sample).
     """
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    source_format = str((dataset.model_extra or {}).get("source_format") or "").strip()
-    if analysis_type != MONOGENIC_NIPT_ANALYSIS_TYPE and not is_direct_callset(source_format):
-        errors.append(
+    source_format = str((check.dataset.model_extra or {}).get("source_format") or "").strip()
+    if check.analysis_type != MONOGENIC_NIPT_ANALYSIS_TYPE and not is_direct_callset(source_format):
+        check.errors.append(
             _issue(
                 "dataset_per_sample_unsupported",
                 "A per-sample SNV callset (snv.per_sample) is read for a monogenic NIPT family "
@@ -687,293 +663,149 @@ def _validate_per_sample_snv_dataset(
                 dataset="snv",
             )
         )
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type="snv",
-            sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-        entry = _sample_entry_mapping(
-            dataset_type="snv",
-            sample_id=sample_id,
-            entry=raw_entry,
-            errors=errors,
-        )
-        vcf_path = _require_file(
-            root=root,
-            dataset_type="snv",
-            value=entry.get("vcf") or entry.get("file"),
-            field_name="vcf",
-            errors=errors,
-            files=files,
-            sample_id=sample_id,
-        )
-        # Read whole as the import reads it: one it cannot read whole (a BGZF file cut in its
-        # records included) is refused by name, before anything is written.
-        read = _whole_vcf_or_refusal(
-            root, vcf_path, dataset="snv", label=f"The SNV file of {sample_id}", errors=errors, sample_id=sample_id
-        )
-        if read is not None:
-            _warn_file_without_a_record(
-                root=root, dataset_type="snv", path=vcf_path, warnings=warnings, sample_id=sample_id, read=read
-            )
-            columns = read.columns
-            if len(columns) != 1:
-                errors.append(
-                    _issue(
-                        "dataset_vcf_not_single_sample",
-                        f"The SNV file of {sample_id} must hold exactly one sample; it has {len(columns)}",
-                        dataset="snv",
-                        sample_id=sample_id,
-                        path=vcf_path,
-                    )
-                )
-            elif analysis_type == MONOGENIC_NIPT_ANALYSIS_TYPE and warnings is not None:
-                # The import reads a NIPT file's one column as the entry's sample whatever its
-                # name: a column named otherwise is warned of, not refused.
-                column_issue = nipt_vcf_column_issue(
-                    root,
-                    sample_id,
-                    entry,
-                    vcf_path=vcf_path,
-                    column=columns[0],
-                    family_sample_ids=ped_sample_ids,
-                )
-                if column_issue is not None:
-                    warnings.append(column_issue)
-    return FamilyImportDatasetSummary(
-        dataset_type="snv",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
+    return False
+
+
+def _check_per_sample_snv_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    """Each file of a per-sample SNV callset must hold exactly one sample (it is bound to its
+    entry's sample)."""
+    root, errors, warnings = check.root, check.errors, check.warnings
+    vcf_path = check.require(entry.get("vcf") or entry.get("file"), "vcf", sample_id)
+    # Read whole as the import reads it: one it cannot read whole (a BGZF file cut in its
+    # records included) is refused by name, before anything is written.
+    read = _whole_vcf_or_refusal(
+        root, vcf_path, dataset="snv", label=f"The SNV file of {sample_id}", errors=errors, sample_id=sample_id
     )
+    if read is None or vcf_path is None:
+        return
+    _warn_file_without_a_record(
+        root=root, dataset_type="snv", path=vcf_path, warnings=warnings, sample_id=sample_id, read=read
+    )
+    columns = read.columns
+    if len(columns) != 1:
+        errors.append(
+            _issue(
+                "dataset_vcf_not_single_sample",
+                f"The SNV file of {sample_id} must hold exactly one sample; it has {len(columns)}",
+                dataset="snv",
+                sample_id=sample_id,
+                path=vcf_path,
+            )
+        )
+    elif check.analysis_type == MONOGENIC_NIPT_ANALYSIS_TYPE and warnings is not None:
+        # The import reads a NIPT file's one column as the entry's sample whatever its
+        # name: a column named otherwise is warned of, not refused.
+        column_issue = nipt_vcf_column_issue(
+            root,
+            sample_id,
+            entry,
+            vcf_path=vcf_path,
+            column=columns[0],
+            family_sample_ids=check.ped_sample_ids,
+        )
+        if column_issue is not None:
+            warnings.append(column_issue)
 
 
-def _validate_coverage_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-    warnings: list[FamilyImportValidationIssue] | None = None,
-) -> FamilyImportDatasetSummary:
+def _check_coverage_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
     """A coverage entry names a BED (``bed``) with what it holds (``content``: ``read_depth``
     or ``log2_ratio``), or a per-target table (``target_table``). A ``content`` that
     is neither is an error: a misspelt declaration must not import as unknown without a word.
     A BED without one is imported as ``unknown`` -- drawn without a depth or log2-ratio axis,
     never read as depth -- and validation says so (``coverage_content_undeclared``)."""
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    if not dataset.per_sample:
-        errors.append(
-            _issue(
-                "dataset_per_sample_missing",
-                "Coverage dataset must define per_sample entries",
-                dataset="coverage",
-            )
-        )
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type="coverage",
-            sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-        entry = _sample_entry_mapping(
-            dataset_type="coverage",
-            sample_id=sample_id,
-            entry=raw_entry,
-            errors=errors,
-        )
-        if entry.get("target_table"):
-            # A capture panel's per-target coverage table (monogenic NIPT); its header
-            # must name the columns the parser reads.
-            table_path = _require_file(
-                root=root,
-                dataset_type="coverage",
-                value=entry.get("target_table"),
-                field_name="target_table",
-                errors=errors,
-                files=files,
-                sample_id=sample_id,
-            )
-            if table_path is not None and table_path.is_file():
-                try:
-                    missing = target_table_missing_columns(table_path)
-                except UNREADABLE_FILE_ERRORS:
-                    errors.append(
-                        _issue(
-                            "dataset_table_unreadable",
-                            f"The coverage table of {sample_id} ({_display_path(root, table_path)}) could not be"
-                            f" read{_unreadable_reason(table_path)}. Copy it again from where the pipeline wrote it.",
-                            dataset="coverage",
-                            sample_id=sample_id,
-                            path=table_path,
-                        )
-                    )
-                    continue
-                if missing:
-                    errors.append(
-                        _issue(
-                            "coverage_target_table_columns",
-                            f"The coverage table of {sample_id} has no column {', '.join(missing)}",
-                            dataset="coverage",
-                            sample_id=sample_id,
-                            path=table_path,
-                        )
-                    )
-            continue
-        bed_path = _require_file(
-            root=root,
-            dataset_type="coverage",
-            value=entry.get("bed") or entry.get("file"),
-            field_name="bed",
-            errors=errors,
-            files=files,
-            sample_id=sample_id,
-        )
-        # The import refuses a BED without a record. A per-target table is not checked so:
-        # its first line is its header, which this check would take for a record.
-        _warn_file_without_a_record(
-            root=root, dataset_type="coverage", path=bed_path, warnings=warnings, sample_id=sample_id
-        )
-        content = entry.get(COVERAGE_CONTENT_KEY)
-        if content is None:
-            if warnings is not None:
-                warnings.append(
+    root, errors, warnings = check.root, check.errors, check.warnings
+    if entry.get("target_table"):
+        # A capture panel's per-target coverage table (monogenic NIPT); its header
+        # must name the columns the parser reads.
+        table_path = check.require(entry.get("target_table"), "target_table", sample_id)
+        if table_path is not None and table_path.is_file():
+            try:
+                missing = target_table_missing_columns(table_path)
+            except UNREADABLE_FILE_ERRORS:
+                errors.append(
                     _issue(
-                        "coverage_content_undeclared",
-                        f"The coverage BED of {sample_id} does not declare what it holds "
-                        "(content: read_depth or log2_ratio): it is imported as unknown, drawn "
-                        "without a depth or log2-ratio axis and never read as depth",
+                        "dataset_table_unreadable",
+                        f"The coverage table of {sample_id} ({_display_path(root, table_path)}) could not be"
+                        f" read{_unreadable_reason(table_path)}. Copy it again from where the pipeline wrote it.",
                         dataset="coverage",
                         sample_id=sample_id,
+                        path=table_path,
                     )
                 )
-        elif content not in DECLARED_COVERAGE_CONTENTS:
-            errors.append(
+                return
+            if missing:
+                errors.append(
+                    _issue(
+                        "coverage_target_table_columns",
+                        f"The coverage table of {sample_id} has no column {', '.join(missing)}",
+                        dataset="coverage",
+                        sample_id=sample_id,
+                        path=table_path,
+                    )
+                )
+        return
+    bed_path = check.require(entry.get("bed") or entry.get("file"), "bed", sample_id)
+    # The import refuses a BED without a record. A per-target table is not checked so:
+    # its first line is its header, which this check would take for a record.
+    _warn_file_without_a_record(
+        root=root, dataset_type="coverage", path=bed_path, warnings=warnings, sample_id=sample_id
+    )
+    content = entry.get(COVERAGE_CONTENT_KEY)
+    if content is None:
+        if warnings is not None:
+            warnings.append(
                 _issue(
-                    "coverage_content_invalid",
-                    f"The coverage BED of {sample_id} declares content {content!r}: it must be "
-                    "read_depth or log2_ratio",
+                    "coverage_content_undeclared",
+                    f"The coverage BED of {sample_id} does not declare what it holds "
+                    "(content: read_depth or log2_ratio): it is imported as unknown, drawn "
+                    "without a depth or log2-ratio axis and never read as depth",
                     dataset="coverage",
                     sample_id=sample_id,
                 )
             )
-    return FamilyImportDatasetSummary(
-        dataset_type="coverage",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
-    )
-
-
-def _validate_qdnaseq_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-) -> FamilyImportDatasetSummary:
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    if not dataset.per_sample:
+    elif content not in DECLARED_COVERAGE_CONTENTS:
         errors.append(
             _issue(
-                "dataset_per_sample_missing",
-                "QDNAseq dataset must define per_sample entries",
+                "coverage_content_invalid",
+                f"The coverage BED of {sample_id} declares content {content!r}: it must be "
+                "read_depth or log2_ratio",
+                dataset="coverage",
+                sample_id=sample_id,
+            )
+        )
+
+
+def _check_qdnaseq_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    bins_value = entry.get("bins") or entry.get("file")
+    if bins_value is None:
+        check.errors.append(
+            _issue(
+                "dataset_missing_path",
+                "QDNAseq sample entries must define bins or file",
                 dataset="qdnaseq",
-            )
-        )
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type="qdnaseq",
-            sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-        entry = _sample_entry_mapping(
-            dataset_type="qdnaseq",
-            sample_id=sample_id,
-            entry=raw_entry,
-            errors=errors,
-        )
-        bins_value = entry.get("bins") or entry.get("file")
-        if bins_value is None:
-            errors.append(
-                _issue(
-                    "dataset_missing_path",
-                    "QDNAseq sample entries must define bins or file",
-                    dataset="qdnaseq",
-                    sample_id=sample_id,
-                )
-            )
-        else:
-            _require_file(
-                root=root,
-                dataset_type="qdnaseq",
-                value=bins_value,
-                field_name="bins",
-                errors=errors,
-                files=files,
                 sample_id=sample_id,
             )
-        if entry.get("segments"):
-            _require_file(
-                root=root,
-                dataset_type="qdnaseq",
-                value=entry.get("segments"),
-                field_name="segments",
-                errors=errors,
-                files=files,
-                sample_id=sample_id,
-            )
-    return FamilyImportDatasetSummary(
-        dataset_type="qdnaseq",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
-    )
+        )
+    else:
+        check.require(bins_value, "bins", sample_id)
+    if entry.get("segments"):
+        check.require(entry.get("segments"), "segments", sample_id)
 
 
-def _validate_apcad_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-    warnings: list[FamilyImportValidationIssue] | None = None,
-    ped: ParsedPed | None = None,
-) -> FamilyImportDatasetSummary:
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    # The import refuses an APCAD file without a record, the family VCF and each embryo's file.
+def _validate_apcad_family_files(check: DatasetCheck) -> FamilyImportDatasetSummary | None:
+    """An APCAD dataset given as the family's APCAD VCF or one BED; None when it is given as
+    entries per embryo. The import refuses an APCAD file without a record, the family VCF and
+    each embryo's file."""
+    dataset, root, errors = check.dataset, check.root, check.errors
     if dataset.family_vcf:
-        family_vcf_path = _require_file(
-            root=root,
-            dataset_type="apcad",
-            value=dataset.family_vcf,
-            field_name="family_vcf",
-            errors=errors,
-            files=files,
-        )
+        family_vcf_path = check.require(dataset.family_vcf, "family_vcf")
         # Read whole as the import reads it: one it cannot read whole is refused by name.
         read = _whole_vcf_or_refusal(
             root, family_vcf_path, dataset="apcad", label="The family APCAD VCF", errors=errors
         )
         if read is not None:
             _warn_file_without_a_record(
-                root=root, dataset_type="apcad", path=family_vcf_path, warnings=warnings, read=read
+                root=root, dataset_type="apcad", path=family_vcf_path, warnings=check.warnings, read=read
             )
         _note_family_vcf_index(
             root=root,
@@ -981,83 +813,40 @@ def _validate_apcad_dataset(
             vcf_path=family_vcf_path,
             index_value=dataset.index,
             errors=errors,
-            files=files,
+            files=check.files,
         )
     elif dataset.per_sample:
-        for sample_id, raw_entry in dataset.per_sample.items():
-            samples.append(sample_id)
-            _validate_per_sample_id(
-                dataset_type="apcad",
-                sample_id=sample_id,
-                ped_sample_ids=ped_sample_ids,
-                errors=errors,
-            )
-            entry = _sample_entry_mapping(
-                dataset_type="apcad",
-                sample_id=sample_id,
-                entry=raw_entry,
-                errors=errors,
-            )
-            sample_path = _require_file(
-                root=root,
-                dataset_type="apcad",
-                value=entry.get("bed") or entry.get("file") or entry.get("vcf"),
-                field_name="vcf" if entry.get("vcf") and not entry.get("bed") else "bed",
-                errors=errors,
-                files=files,
-                sample_id=sample_id,
-            )
-            _warn_file_without_a_record(
-                root=root, dataset_type="apcad", path=sample_path, warnings=warnings, sample_id=sample_id
-            )
-            if entry.get("index"):
-                _require_file(
-                    root=root,
-                    dataset_type="apcad",
-                    value=entry.get("index"),
-                    field_name="index",
-                    errors=errors,
-                    files=files,
-                    sample_id=sample_id,
-                )
-            # The embryo's segregation table (nf-cmgg/copgtm), read beside its APCAD.
-            if entry.get("segregation"):
-                _require_file(
-                    root=root,
-                    dataset_type="apcad",
-                    value=entry.get("segregation"),
-                    field_name="segregation",
-                    errors=errors,
-                    files=files,
-                    sample_id=sample_id,
-                )
-            _check_apcad_sample_vcf_columns(
-                root=root,
-                sample_id=sample_id,
-                entry=entry,
-                ped=ped,
-                errors=errors,
-                warnings=warnings,
-            )
-            _check_apcad_table_sample(root=root, sample_id=sample_id, entry=entry, errors=errors)
+        return None
     elif dataset.bed:
-        _require_file(
-            root=root,
-            dataset_type="apcad",
-            value=dataset.bed,
-            field_name="bed",
-            errors=errors,
-            files=files,
-        )
+        check.require(dataset.bed, "bed")
     else:
         errors.append(_issue("dataset_missing_path", "APCAD dataset must define bed or per_sample entries", dataset="apcad"))
-    return FamilyImportDatasetSummary(
-        dataset_type="apcad",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
+    return check.summary()
+
+
+def _check_apcad_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    sample_path = check.require(
+        entry.get("bed") or entry.get("file") or entry.get("vcf"),
+        "vcf" if entry.get("vcf") and not entry.get("bed") else "bed",
+        sample_id,
     )
+    _warn_file_without_a_record(
+        root=check.root, dataset_type="apcad", path=sample_path, warnings=check.warnings, sample_id=sample_id
+    )
+    if entry.get("index"):
+        check.require(entry.get("index"), "index", sample_id)
+    # The embryo's segregation table (nf-cmgg/copgtm), read beside its APCAD.
+    if entry.get("segregation"):
+        check.require(entry.get("segregation"), "segregation", sample_id)
+    _check_apcad_sample_vcf_columns(
+        root=check.root,
+        sample_id=sample_id,
+        entry=entry,
+        ped=check.ped,
+        errors=check.errors,
+        warnings=check.warnings,
+    )
+    _check_apcad_table_sample(root=check.root, sample_id=sample_id, entry=entry, errors=check.errors)
 
 
 def _check_apcad_sample_vcf_columns(
@@ -1209,261 +998,130 @@ def _pcf_role_path(entry: dict[str, Any], role: str) -> Any:
     return value
 
 
-def _validate_pcf_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-) -> FamilyImportDatasetSummary:
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    for sample_id, raw_entry in dataset.per_sample.items():
+def _validate_pcf_dataset(check: DatasetCheck) -> FamilyImportDatasetSummary:
+    """The PCF segment tables, per embryo one per parent. Not a per-sample rule's dataset: an
+    entry is read as an object before its sample is checked to be a member, only an embryo whose
+    entry names a table is listed, a dataset naming no table is skipped, and one without entries
+    is no error."""
+    for sample_id, raw_entry in check.dataset.per_sample.items():
         entry = _sample_entry_mapping(
             dataset_type="pcf",
             sample_id=sample_id,
             entry=raw_entry,
-            errors=errors,
+            errors=check.errors,
         )
         sample_files = 0
         _validate_per_sample_id(
             dataset_type="pcf",
             sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
+            ped_sample_ids=check.ped_sample_ids,
+            errors=check.errors,
         )
         for role in ("maternal", "paternal"):
             value = _pcf_role_path(entry, role)
             if value is None:
                 continue
             sample_files += 1
-            _require_file(
-                root=root,
-                dataset_type="pcf",
-                value=value,
-                field_name=role,
-                errors=errors,
-                files=files,
-                sample_id=sample_id,
-            )
+            check.require(value, role, sample_id)
         if sample_files:
-            samples.append(sample_id)
-    if not samples:
+            check.samples.append(sample_id)
+    if not check.samples:
         return FamilyImportDatasetSummary(
             dataset_type="pcf",
             enabled=True,
             status="skipped",
             message="No PCF files were provided",
         )
-    return FamilyImportDatasetSummary(
-        dataset_type="pcf",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
+    return check.summary()
+
+
+def _validate_haplotype_family_vcf(check: DatasetCheck) -> FamilyImportDatasetSummary | None:
+    """The phased family VCF of the ``haplotypes`` dataset; None when the dataset names none."""
+    dataset, root, errors = check.dataset, check.root, check.errors
+    if not dataset.family_vcf:
+        return None
+    family_vcf_path = check.require(dataset.family_vcf, "family_vcf")
+    _note_family_vcf_index(
+        root=root,
+        dataset_type="haplotypes",
+        vcf_path=family_vcf_path,
+        index_value=dataset.index,
+        errors=errors,
+        files=check.files,
     )
-
-
-def _validate_haplotypes_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-) -> FamilyImportDatasetSummary:
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    if dataset.family_vcf:
-        family_vcf_path = _require_file(
-            root=root,
-            dataset_type="haplotypes",
-            value=dataset.family_vcf,
-            field_name="family_vcf",
-            errors=errors,
-            files=files,
-        )
-        _note_family_vcf_index(
-            root=root,
-            dataset_type="haplotypes",
-            vcf_path=family_vcf_path,
-            index_value=dataset.index,
-            errors=errors,
-            files=files,
-        )
-        # Read whole as the import reads it: one it cannot read whole is refused by name.
-        read = _whole_vcf_or_refusal(
-            root, family_vcf_path, dataset="haplotypes", label="The phased family VCF", errors=errors
-        )
-        columns = read.columns if read is not None else None
-        if columns == [] and family_vcf_path is not None:
-            # The import reads each member's genotypes from the member's own column: from a
-            # file naming none it could give no member one.
-            errors.append(
-                _issue(
-                    "dataset_vcf_no_sample_columns",
-                    f"The phased family VCF ({_display_path(root, family_vcf_path)}) has no #CHROM line "
-                    "naming its samples, so the import could give no member a genotype from it. Copy it "
-                    "again from where the pipeline wrote it.",
-                    dataset="haplotypes",
-                    path=family_vcf_path,
-                )
-            )
-        # The loader binds every column to a member and stops at the first it cannot: a PGT
-        # index the members lack would otherwise fail the import after the other datasets were
-        # written. One issue per column, naming it: Deliveries offers each as a member to add.
-        errors.extend(
+    # Read whole as the import reads it: one it cannot read whole is refused by name.
+    read = _whole_vcf_or_refusal(
+        root, family_vcf_path, dataset="haplotypes", label="The phased family VCF", errors=errors
+    )
+    columns = read.columns if read is not None else None
+    if columns == [] and family_vcf_path is not None:
+        # The import reads each member's genotypes from the member's own column: from a
+        # file naming none it could give no member one.
+        errors.append(
             _issue(
-                "dataset_vcf_sample_unknown",
-                f"The phased family VCF has a sample column {column} that is no member of the "
-                "family: add it as a member (Correct… in Deliveries), or leave the haplotypes out "
-                "of the import",
+                "dataset_vcf_no_sample_columns",
+                f"The phased family VCF ({_display_path(root, family_vcf_path)}) has no #CHROM line "
+                "naming its samples, so the import could give no member a genotype from it. Copy it "
+                "again from where the pipeline wrote it.",
                 dataset="haplotypes",
-                sample_id=column,
                 path=family_vcf_path,
             )
-            for column in dict.fromkeys(columns or [])
-            if column not in ped_sample_ids
         )
-        extra = dataset.model_extra or {}
-        for role in HAPLOTYPE_ORIGIN_ROLES:
-            if extra.get(role):
-                _require_file(
-                    root=root,
-                    dataset_type="haplotypes",
-                    value=extra.get(role),
-                    field_name=role,
-                    errors=errors,
-                    files=files,
-                )
-        return FamilyImportDatasetSummary(
-            dataset_type="haplotypes",
-            enabled=True,
-            status="error" if len(errors) > before else "valid",
-            files=list(dict.fromkeys(files)),
+    # The loader binds every column to a member and stops at the first it cannot: a PGT
+    # index the members lack would otherwise fail the import after the other datasets were
+    # written. One issue per column, naming it: Deliveries offers each as a member to add.
+    errors.extend(
+        _issue(
+            "dataset_vcf_sample_unknown",
+            f"The phased family VCF has a sample column {column} that is no member of the "
+            "family: add it as a member (Correct… in Deliveries), or leave the haplotypes out "
+            "of the import",
+            dataset="haplotypes",
+            sample_id=column,
+            path=family_vcf_path,
         )
-    if not dataset.per_sample:
-        errors.append(
-            _issue(
-                "dataset_per_sample_missing",
-                "Haplotype dataset must define family_vcf or per_sample entries",
-                dataset="haplotypes",
-            )
-        )
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type="haplotypes",
-            sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-        entry = _sample_entry_mapping(
-            dataset_type="haplotypes",
-            sample_id=sample_id,
-            entry=raw_entry,
-            errors=errors,
-        )
-        _require_file(
-            root=root,
-            dataset_type="haplotypes",
-            value=entry.get("file"),
-            field_name="file",
-            errors=errors,
-            files=files,
-            sample_id=sample_id,
-        )
-        _require_file(
-            root=root,
-            dataset_type="haplotypes",
-            value=entry.get("index") or entry.get("bcf_index"),
-            field_name="index",
-            errors=errors,
-            files=files,
-            sample_id=sample_id,
-        )
-    return FamilyImportDatasetSummary(
-        dataset_type="haplotypes",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
+        for column in dict.fromkeys(columns or [])
+        if column not in check.ped_sample_ids
     )
+    extra = dataset.model_extra or {}
+    for role in HAPLOTYPE_ORIGIN_ROLES:
+        if extra.get(role):
+            check.require(extra.get(role), role)
+    return check.summary()
 
 
-def _validate_paraphase_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-) -> FamilyImportDatasetSummary:
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    if not dataset.per_sample:
-        errors.append(
+def _check_haplotype_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    check.require(entry.get("file"), "file", sample_id)
+    check.require(entry.get("index") or entry.get("bcf_index"), "index", sample_id)
+
+
+def _check_paraphase_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    json_path = check.require(entry.get("json"), "json", sample_id)
+    if json_path is None or not json_path.is_file():
+        return
+    try:
+        json.loads(json_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        check.errors.append(
             _issue(
-                "dataset_per_sample_missing",
-                "Paraphase dataset must define per_sample entries",
+                "dataset_json_invalid",
+                f"Paraphase JSON for sample '{sample_id}' does not parse: {exc.msg}",
                 dataset="paraphase",
+                sample_id=sample_id,
+                path=json_path,
             )
         )
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type="paraphase",
-            sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
+    except UNREADABLE_FILE_ERRORS + (UnicodeDecodeError,):
+        check.errors.append(
+            _issue(
+                "dataset_json_invalid",
+                f"Paraphase JSON for sample '{sample_id}' ({_display_path(check.root, json_path)}) could not be"
+                f" read as UTF-8 text. Copy it again from where the pipeline wrote it.",
+                dataset="paraphase",
+                sample_id=sample_id,
+                path=json_path,
+            )
         )
-        entry = _sample_entry_mapping(
-            dataset_type="paraphase",
-            sample_id=sample_id,
-            entry=raw_entry,
-            errors=errors,
-        )
-        json_path = _require_file(
-            root=root,
-            dataset_type="paraphase",
-            value=entry.get("json"),
-            field_name="json",
-            errors=errors,
-            files=files,
-            sample_id=sample_id,
-        )
-        if json_path is not None and json_path.is_file():
-            try:
-                json.loads(json_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
-                errors.append(
-                    _issue(
-                        "dataset_json_invalid",
-                        f"Paraphase JSON for sample '{sample_id}' does not parse: {exc.msg}",
-                        dataset="paraphase",
-                        sample_id=sample_id,
-                        path=json_path,
-                    )
-                )
-            except UNREADABLE_FILE_ERRORS + (UnicodeDecodeError,):
-                errors.append(
-                    _issue(
-                        "dataset_json_invalid",
-                        f"Paraphase JSON for sample '{sample_id}' ({_display_path(root, json_path)}) could not be"
-                        f" read as UTF-8 text. Copy it again from where the pipeline wrote it.",
-                        dataset="paraphase",
-                        sample_id=sample_id,
-                        path=json_path,
-                    )
-                )
-    return FamilyImportDatasetSummary(
-        dataset_type="paraphase",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
-    )
 
 
 # Per-sample roles each per-sample dataset expects: (required roles, optional roles). The
@@ -1479,117 +1137,84 @@ _PER_SAMPLE_DATASET_ROLES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = 
 }
 
 
-def _validate_per_sample_file_dataset(
+def _check_role_entry(
+    check: DatasetCheck,
+    sample_id: str,
+    entry: dict[str, Any],
     *,
-    root: Path,
-    dataset_type: str,
-    dataset: ManifestDataset,
-    ped_sample_ids: set[str],
-    errors: list[FamilyImportValidationIssue],
-    warnings: list[FamilyImportValidationIssue] | None = None,
-) -> FamilyImportDatasetSummary:
-    """Validate a dataset declared as ``per_sample: {<sample_id>: {<role>: <path>}}``.
+    required_roles: tuple[str, ...],
+    optional_roles: tuple[str, ...],
+) -> None:
+    """An entry of a dataset the pipeline writes per sample (the long-read datasets, and TRGT
+    and NeedlR given per sample): its required roles must resolve to an existing file; its
+    optional roles are checked only when declared, so a package that ran without (say) mosdepth
+    still validates."""
+    for role in required_roles:
+        path = check.require(entry.get(role), role, sample_id)
+        read = _read_sample_vcf(
+            check.root, path, dataset_type=check.dataset_type, role=role, sample_id=sample_id, errors=check.errors
+        )
+        if check.dataset_type in _RECORD_REQUIRED_DATASETS and read is not None:
+            _warn_file_without_a_record(
+                root=check.root,
+                dataset_type=check.dataset_type,
+                path=path,
+                warnings=check.warnings,
+                sample_id=sample_id,
+                read=read,
+            )
+    for role in optional_roles:
+        if entry.get(role):
+            path = check.require(entry.get(role), role, sample_id)
+            _read_sample_vcf(
+                check.root, path, dataset_type=check.dataset_type, role=role, sample_id=sample_id, errors=check.errors
+            )
 
-    Shared by the long-read datasets (cnv, mito, alignments, qc), which the pipeline
-    all writes per sample. Required roles must resolve to an existing file; optional
-    roles are only checked when declared, so a package that ran without (say) mosdepth
-    still validates.
-    """
+
+def _role_entry(dataset_type: str) -> EntryCheck:
+    """The entry check of a dataset whose entries name its ``_PER_SAMPLE_DATASET_ROLES``."""
     required_roles, optional_roles = _PER_SAMPLE_DATASET_ROLES[dataset_type]
-    files: list[str] = []
-    samples: list[str] = []
-    before = len(errors)
-    # The PGT pipeline writes part of its QC per family (one ADO/ADI table, one KING
-    # table for all samples), so a qc dataset may declare those files beside, or
-    # instead of, its per-sample entries.
-    family_roles = QC_FAMILY_ROLES if dataset_type == "qc" else ()
-    extra = dataset.model_extra or {}
-    declared_family_roles = [role for role in family_roles if extra.get(role)]
+    return partial(_check_role_entry, required_roles=required_roles, optional_roles=optional_roles)
+
+
+def _check_mito_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    """A mito entry names its chrM VCF, or its sample's rows of one mtDNA-Server table for all
+    samples (family_package_mito_table), which take the place of the VCF's required role."""
+    required_roles, optional_roles = _PER_SAMPLE_DATASET_ROLES["mito"]
+    from_table = bool(entry.get("table")) and not (entry.get("vcf") or entry.get("file"))
+    if from_table:
+        _check_mito_table_entry(
+            root=check.root, sample_id=sample_id, entry=entry, errors=check.errors, files=check.files, tables=check.mito_tables
+        )
+    _check_role_entry(
+        check, sample_id, entry, required_roles=() if from_table else required_roles, optional_roles=optional_roles
+    )
+
+
+def _check_qc_family_tables(check: DatasetCheck) -> bool:
+    """The PGT pipeline writes part of its QC per family (one ADO/ADI table, one KING table for
+    all samples), so a qc dataset may declare those files beside, or instead of, its per-sample
+    entries."""
+    extra = check.dataset.model_extra or {}
+    declared_family_roles = [role for role in QC_FAMILY_ROLES if extra.get(role)]
     for role in declared_family_roles:
-        _require_file(
-            root=root,
-            dataset_type=dataset_type,
-            value=extra.get(role),
-            field_name=role,
-            errors=errors,
-            files=files,
-        )
-    if not dataset.per_sample and not declared_family_roles:
-        errors.append(
+        check.require(extra.get(role), role)
+    return bool(declared_family_roles)
+
+
+def _check_qc_entry(check: DatasetCheck, sample_id: str, entry: dict[str, Any]) -> None:
+    """A qc entry names one QC artefact at least: none is required, each is read when named."""
+    required_roles, optional_roles = _PER_SAMPLE_DATASET_ROLES["qc"]
+    _check_role_entry(check, sample_id, entry, required_roles=required_roles, optional_roles=optional_roles)
+    if not any(entry.get(role) for role in optional_roles):
+        check.errors.append(
             _issue(
-                "dataset_per_sample_missing",
-                f"Dataset '{dataset_type}' must define per_sample entries",
-                dataset=dataset_type,
-            )
-        )
-    # An mtDNA-Server table holds every sample's rows: it is read once for all its entries.
-    mito_tables: dict[Path, MitoTable] = {}
-    for sample_id, raw_entry in dataset.per_sample.items():
-        samples.append(sample_id)
-        _validate_per_sample_id(
-            dataset_type=dataset_type,
-            sample_id=sample_id,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-        entry = _sample_entry_mapping(
-            dataset_type=dataset_type,
-            sample_id=sample_id,
-            entry=raw_entry,
-            errors=errors,
-        )
-        # A mito entry may read its sample's rows of one mtDNA-Server table for all samples
-        # instead of a chrM VCF (family_package_mito_table).
-        from_table = dataset_type == "mito" and bool(entry.get("table")) and not (entry.get("vcf") or entry.get("file"))
-        if from_table:
-            _check_mito_table_entry(
-                root=root, sample_id=sample_id, entry=entry, errors=errors, files=files, tables=mito_tables
-            )
-        for role in () if from_table else required_roles:
-            path = _require_file(
-                root=root,
-                dataset_type=dataset_type,
-                value=entry.get(role),
-                field_name=role,
-                errors=errors,
-                files=files,
+                "dataset_missing_path",
+                f"QC dataset for sample '{sample_id}' declares no QC artefact",
+                dataset="qc",
                 sample_id=sample_id,
             )
-            read = _read_sample_vcf(
-                root, path, dataset_type=dataset_type, role=role, sample_id=sample_id, errors=errors
-            )
-            if dataset_type in _RECORD_REQUIRED_DATASETS and read is not None:
-                _warn_file_without_a_record(
-                    root=root, dataset_type=dataset_type, path=path, warnings=warnings, sample_id=sample_id, read=read
-                )
-        for role in optional_roles:
-            if entry.get(role):
-                path = _require_file(
-                    root=root,
-                    dataset_type=dataset_type,
-                    value=entry.get(role),
-                    field_name=role,
-                    errors=errors,
-                    files=files,
-                    sample_id=sample_id,
-                )
-                _read_sample_vcf(root, path, dataset_type=dataset_type, role=role, sample_id=sample_id, errors=errors)
-        if dataset_type == "qc" and not any(entry.get(role) for role in optional_roles):
-            errors.append(
-                _issue(
-                    "dataset_missing_path",
-                    f"QC dataset for sample '{sample_id}' declares no QC artefact",
-                    dataset=dataset_type,
-                    sample_id=sample_id,
-                )
-            )
-    return FamilyImportDatasetSummary(
-        dataset_type=dataset_type,
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-        samples=samples,
-    )
+        )
 
 
 def _read_sample_vcf(
@@ -1667,26 +1292,19 @@ def _check_mito_table_entry(
         )
 
 
-def _validate_pipeline_info_dataset(
-    *,
-    root: Path,
-    dataset: ManifestDataset,
-    errors: list[FamilyImportValidationIssue],
-) -> FamilyImportDatasetSummary:
+def _validate_pipeline_info_dataset(check: DatasetCheck) -> FamilyImportDatasetSummary:
     """Validate the family-level ``pipeline_info`` block (Nextflow run record).
 
     Both artefacts are optional individually, but declaring the dataset with neither
     is a manifest mistake worth reporting rather than a silent no-op.
     """
-    files: list[str] = []
-    before = len(errors)
-    extra = dataset.model_extra or {}
+    extra = check.dataset.model_extra or {}
     declared = {
         role: extra.get(role)
         for role in ("params", "versions", "execution_trace", "execution_report")
     }
     if not any(declared.values()):
-        errors.append(
+        check.errors.append(
             _issue(
                 "dataset_missing_path",
                 "Dataset 'pipeline_info' declares neither params nor versions",
@@ -1695,20 +1313,77 @@ def _validate_pipeline_info_dataset(
         )
     for role, value in declared.items():
         if value:
-            _require_file(
-                root=root,
-                dataset_type="pipeline_info",
-                value=value,
-                field_name=role,
-                errors=errors,
-                files=files,
-            )
-    return FamilyImportDatasetSummary(
-        dataset_type="pipeline_info",
-        enabled=True,
-        status="error" if len(errors) > before else "valid",
-        files=list(dict.fromkeys(files)),
-    )
+            check.require(value, role)
+    return check.summary()
+
+
+def _per_sample_missing(dataset_type: str) -> str:
+    return f"Dataset '{dataset_type}' must define per_sample entries"
+
+
+# The datasets given as one entry per sample, each validated by its rule
+# (``_validate_per_sample_dataset``). The rules keep each dataset's own words for a dataset
+# without an entry, and the checks some make first (``PerSampleRule``).
+_PER_SAMPLE_RULES: dict[str, PerSampleRule] = {
+    "snv": PerSampleRule(
+        check_entry=_check_per_sample_snv_entry,
+        check_dataset=_check_per_sample_snv_caller,
+        family_level=_validate_family_vcf_dataset,
+    ),
+    "sv_needlr": PerSampleRule(
+        check_entry=_role_entry("sv_needlr"),
+        per_sample_missing=_per_sample_missing("sv_needlr"),
+        family_level=_validate_family_vcf_dataset,
+    ),
+    "repeats_trgt": PerSampleRule(
+        check_entry=_role_entry("repeats_trgt"),
+        per_sample_missing=_per_sample_missing("repeats_trgt"),
+        family_level=_validate_family_vcf_dataset,
+    ),
+    "wisecondorx": PerSampleRule(
+        check_entry=_check_wisecondorx_entry,
+        per_sample_missing="WisecondorX dataset must define per_sample entries",
+    ),
+    "qdnaseq": PerSampleRule(
+        check_entry=_check_qdnaseq_entry,
+        per_sample_missing="QDNAseq dataset must define per_sample entries",
+    ),
+    CCNV_DATASET: PerSampleRule(
+        check_entry=_check_ccnv_entry,
+        per_sample_missing="The ccnv dataset must define per_sample entries",
+        check_dataset=_check_ccnv_analysis_type,
+    ),
+    "apcad": PerSampleRule(check_entry=_check_apcad_entry, family_level=_validate_apcad_family_files),
+    "haplotypes": PerSampleRule(
+        check_entry=_check_haplotype_entry,
+        per_sample_missing="Haplotype dataset must define family_vcf or per_sample entries",
+        family_level=_validate_haplotype_family_vcf,
+    ),
+    "paraphase": PerSampleRule(
+        check_entry=_check_paraphase_entry,
+        per_sample_missing="Paraphase dataset must define per_sample entries",
+    ),
+    "coverage": PerSampleRule(
+        check_entry=_check_coverage_entry,
+        per_sample_missing="Coverage dataset must define per_sample entries",
+    ),
+    "cnv": PerSampleRule(check_entry=_role_entry("cnv"), per_sample_missing=_per_sample_missing("cnv")),
+    "mito": PerSampleRule(check_entry=_check_mito_entry, per_sample_missing=_per_sample_missing("mito")),
+    "alignments": PerSampleRule(
+        check_entry=_role_entry("alignments"), per_sample_missing=_per_sample_missing("alignments")
+    ),
+    "qc": PerSampleRule(
+        check_entry=_check_qc_entry,
+        per_sample_missing=_per_sample_missing("qc"),
+        check_dataset=_check_qc_family_tables,
+    ),
+}
+
+# The datasets of a shape of their own.
+_DATASET_VALIDATORS: dict[str, Callable[[DatasetCheck], FamilyImportDatasetSummary]] = {
+    "pipeline_info": _validate_pipeline_info_dataset,
+    "pcf": _validate_pcf_dataset,
+}
 
 
 def _validate_dataset(
@@ -1729,108 +1404,22 @@ def _validate_dataset(
             status="disabled",
             message="Dataset disabled in manifest",
         )
-    if dataset_type == "snv" and dataset.per_sample and not dataset.family_vcf:
-        return _validate_per_sample_snv_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-            analysis_type=analysis_type,
-            warnings=warnings,
-        )
-    if dataset_type in {"snv", "sv_needlr", "repeats_trgt"}:
-        # TRGT and NeedlR are family-level when a joint VCF exists and per-sample
-        # otherwise (the long-read pipeline writes repeats/<sample>/<sample>_tr.vcf.gz and
-        # one annotated SV VCF per sample).
-        if dataset_type in {"repeats_trgt", "sv_needlr"} and not dataset.family_vcf and dataset.per_sample:
-            return _validate_per_sample_file_dataset(
-                root=root,
-                dataset_type=dataset_type,
-                dataset=dataset,
-                ped_sample_ids=ped_sample_ids,
-                errors=errors,
-                warnings=warnings,
-            )
-        return _validate_family_vcf_dataset(
-            root=root,
-            dataset_type=dataset_type,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-            warnings=warnings,
-        )
-    if dataset_type in _PER_SAMPLE_DATASET_ROLES:
-        return _validate_per_sample_file_dataset(
-            root=root,
-            dataset_type=dataset_type,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-            warnings=warnings,
-        )
-    if dataset_type == "pipeline_info":
-        return _validate_pipeline_info_dataset(root=root, dataset=dataset, errors=errors)
-    if dataset_type == "wisecondorx":
-        return _validate_wisecondorx_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-    if dataset_type == CCNV_DATASET:
-        return _validate_ccnv_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-            warnings=warnings,
-            analysis_type=analysis_type,
-        )
-    if dataset_type == "coverage":
-        return _validate_coverage_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-            warnings=warnings,
-        )
-    if dataset_type == "qdnaseq":
-        return _validate_qdnaseq_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-    if dataset_type == "apcad":
-        return _validate_apcad_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-            warnings=warnings,
-            ped=ped,
-        )
-    if dataset_type == "pcf":
-        return _validate_pcf_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-    if dataset_type == "haplotypes":
-        return _validate_haplotypes_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
-    if dataset_type == "paraphase":
-        return _validate_paraphase_dataset(
-            root=root,
-            dataset=dataset,
-            ped_sample_ids=ped_sample_ids,
-            errors=errors,
-        )
+    check = DatasetCheck(
+        root=root,
+        dataset_type=dataset_type,
+        dataset=dataset,
+        ped_sample_ids=ped_sample_ids,
+        errors=errors,
+        warnings=warnings,
+        ped=ped,
+        analysis_type=analysis_type,
+    )
+    validate = _DATASET_VALIDATORS.get(dataset_type)
+    if validate is not None:
+        return validate(check)
+    rule = _PER_SAMPLE_RULES.get(dataset_type)
+    if rule is not None:
+        return _validate_per_sample_dataset(check, rule)
     # A dataset listed in SUPPORTED_DATASETS but with no validator branch: report it
     # as an error instead of returning status="error" with nothing in `errors`, which
     # would leave the package "valid" while its dataset row says otherwise.

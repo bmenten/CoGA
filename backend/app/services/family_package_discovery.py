@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import glob
 from pathlib import Path
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, Literal
 
 from fastapi import HTTPException
 import yaml
@@ -861,107 +862,101 @@ def _family_dataset_availability(
     )
 
 
-def _per_sample_dataset_availability(
-    *,
-    root: Path,
-    family_id: str,
-    sample_ids: list[str],
-    dataset_type: str,
-    patterns: dict[str, list[str]],
-    required_roles: list[str],
-) -> tuple[FamilyManifestDatasetAvailability, dict[str, Any]]:
-    files: list[FamilyManifestFileAvailability] = []
-    per_sample: dict[str, dict[str, str]] = {}
-    # Every sample's resolved role->path entry, kept so the incomplete-dataset
-    # display below can reuse it instead of re-stat'ing each candidate path.
-    all_sample_entries: dict[str, dict[str, str]] = {}
-    complete_samples: list[str] = []
-    for sample_id in sample_ids:
-        sample_entry: dict[str, str] = {}
-        sample_complete = True
-        for role in required_roles:
-            path_value, exists = _choose_candidate_path(
-                root,
-                patterns[role],
-                family_id=family_id,
-                sample_id=sample_id,
-            )
-            files.append(
-                _availability_file(
-                    root=root,
-                    role=role,
-                    path_value=path_value,
-                    sample_id=sample_id,
-                    exists=exists,
-                )
-            )
-            sample_complete = sample_complete and exists
-            sample_entry[role] = path_value
-        all_sample_entries[sample_id] = sample_entry
-        if sample_complete:
-            complete_samples.append(sample_id)
-            per_sample[sample_id] = sample_entry
+@dataclass(frozen=True)
+class SampleFiles:
+    """What Discover looks for of a dataset given as files per sample
+    (``_sample_files_availability``), and how it proposes what it found. Where the datasets
+    differ, the rule says so:
 
-    complete = bool(complete_samples)
-    display_entry: dict[str, Any] = {
-        "enabled": complete,
-        "per_sample": per_sample if complete else all_sample_entries,
-    }
-    return (
-        FamilyManifestDatasetAvailability(
-            dataset_type=dataset_type,
-            enabled=complete,
-            complete=complete,
-            files=files,
-            samples=complete_samples,
-            message=(
-                f"Available for {len(complete_samples)} sample(s)"
-                if complete
-                else "No complete per-sample file set found"
-            ),
-        ),
-        display_entry,
-    )
-
-
-def _optional_role_dataset_availability(
-    *,
-    root: Path,
-    family_id: str,
-    sample_ids: list[str],
-    dataset_type: str,
-    patterns: dict[str, list[str]],
-    required_roles: tuple[str, ...],
-    optional_roles: tuple[str, ...],
-) -> tuple[FamilyManifestDatasetAvailability, dict[str, Any]]:
-    """Per-sample availability where only some roles are required.
-
-    The long-read datasets pair a primary artefact with optional companions (an index,
-    an annotation TSV, a coverage bedgraph). ``_per_sample_dataset_availability``
-    treats every role as required and drops a sample entirely if one is missing, which
-    would discard a whole CNV callset just because the bigwig was not produced. Here a
-    sample counts as available once its required roles resolve, and each optional role
-    is recorded only when it actually exists.
+    - ``required``: the roles a sample's entry needs, all found, for the sample to be proposed;
+      with none, any optional role found proposes the sample;
+    - ``optional``: the roles proposed when found (an index, an annotation, a coverage bedgraph),
+      so a CNV callset is not dropped because its bigwig was not produced;
+    - ``list_missing_optional``: whether an optional file not found is listed all the same, as
+      expected (QDNAseq's segments, PCF's tables), rather than left out;
+    - ``unfound_entries``: what the drafted block holds of a sample whose files were not found:
+      nothing (``drop``), every sample's expected files when no sample has its files
+      (``when_none_found``, shown to be completed by hand), or always (``keep``);
+    - ``none_found``: the message when no sample has its files; None for
+      "No <dataset> files were found".
     """
-    files: list[FamilyManifestFileAvailability] = []
+
+    required: tuple[str, ...]
+    optional: tuple[str, ...] = ()
+    list_missing_optional: bool = False
+    unfound_entries: Literal["drop", "when_none_found", "keep"] = "drop"
+    none_found: str | None = None
+
+
+def _every_file_required(*roles: str) -> SampleFiles:
+    """A dataset whose files per sample are all required, its expected files drafted when no
+    sample has them."""
+    return SampleFiles(required=roles, unfound_entries="when_none_found", none_found="No complete per-sample file set found")
+
+
+# A VCF per sample with its index beside it, when found.
+_VCF_PER_SAMPLE = SampleFiles(required=("vcf",), optional=("index",))
+
+# The datasets Discover proposes as files per sample, by dataset.
+SAMPLE_FILES: dict[str, SampleFiles] = {
+    "wisecondorx": _every_file_required("bins", "segments"),
+    "ccnv": _every_file_required(*CCNV_ROLES),
+    "paraphase": _every_file_required("json"),
+    # Long-read datasets: primary artefact required, companions recorded when present.
+    **{
+        dataset_type: SampleFiles(required=required_roles, optional=optional_roles)
+        for dataset_type, (required_roles, optional_roles) in LONG_READ_DATASET_ROLES.items()
+    },
+    "qdnaseq": SampleFiles(
+        required=("bins",),
+        optional=("segments",),
+        list_missing_optional=True,
+        unfound_entries="keep",
+        none_found="No QDNAseq bin CSV files were found",
+    ),
+    "pcf": SampleFiles(
+        required=(),
+        optional=("maternal", "paternal"),
+        list_missing_optional=True,
+        none_found="No PCF segment CSV files were found",
+    ),
+}
+
+
+def _sample_files_availability(
+    *,
+    root: Path,
+    family_id: str,
+    sample_ids: list[str],
+    dataset_type: str,
+    patterns: dict[str, list[str]],
+    files: SampleFiles,
+) -> tuple[FamilyManifestDatasetAvailability, dict[str, Any]]:
+    """A dataset given as files per sample, looked up by ``patterns`` for each sample as
+    ``files`` says: each file listed, each sample with its files proposed."""
+    listed: list[FamilyManifestFileAvailability] = []
     per_sample: dict[str, dict[str, str]] = {}
+    # Every sample's expected files, found or not, for the rule's unfound entries.
+    every_entry: dict[str, dict[str, str]] = {}
     complete_samples: list[str] = []
     for sample_id in sample_ids:
         entry: dict[str, str] = {}
+        expected: dict[str, str] = {}
         sample_complete = True
-        for role in required_roles:
+        for role in files.required:
             path_value, exists = _choose_candidate_path(
                 root,
                 patterns[role],
                 family_id=family_id,
                 sample_id=sample_id,
             )
-            files.append(
+            listed.append(
                 _availability_file(root=root, role=role, path_value=path_value, sample_id=sample_id, exists=exists)
             )
             sample_complete = sample_complete and exists
             entry[role] = path_value
-        for role in optional_roles:
+            expected[role] = path_value
+        for role in files.optional:
             if role not in patterns:
                 continue
             path_value, exists = _choose_candidate_path(
@@ -970,30 +965,36 @@ def _optional_role_dataset_availability(
                 family_id=family_id,
                 sample_id=sample_id,
             )
-            if not exists:
-                continue
-            files.append(
-                _availability_file(root=root, role=role, path_value=path_value, sample_id=sample_id, exists=exists)
-            )
-            entry[role] = path_value
-        # With no required roles (qc), any optional artefact makes the sample usable.
-        if not required_roles:
+            expected[role] = path_value
+            if exists or files.list_missing_optional:
+                listed.append(
+                    _availability_file(root=root, role=role, path_value=path_value, sample_id=sample_id, exists=exists)
+                )
+            if exists:
+                entry[role] = path_value
+        # With no required roles (qc, pcf), any optional artefact makes the sample usable.
+        if not files.required:
             sample_complete = bool(entry)
+        every_entry[sample_id] = expected
         if sample_complete and entry:
             complete_samples.append(sample_id)
             per_sample[sample_id] = entry
+        elif files.unfound_entries == "keep":
+            per_sample[sample_id] = expected
     complete = bool(complete_samples)
+    if not complete and files.unfound_entries == "when_none_found":
+        per_sample = every_entry
     return (
         FamilyManifestDatasetAvailability(
             dataset_type=dataset_type,
             enabled=complete,
             complete=complete,
-            files=files,
+            files=listed,
             samples=complete_samples,
             message=(
                 f"Available for {len(complete_samples)} sample(s)"
                 if complete
-                else f"No {dataset_type} files were found"
+                else files.none_found or f"No {dataset_type} files were found"
             ),
         ),
         {"enabled": complete, "per_sample": per_sample},
@@ -1096,14 +1097,13 @@ def _per_sample_callset_availability(
     samples have one (the long-read pipeline's ``sample_vcf`` files); else ``fallback``, the
     family VCF's availability. A sample without a file is named in the message: the import
     reads it as having no calls at all."""
-    item, block = _optional_role_dataset_availability(
+    item, block = _sample_files_availability(
         root=root,
         family_id=family_id,
         sample_ids=sample_ids,
         dataset_type=dataset_type,
         patterns={"vcf": patterns["sample_vcf"], "index": patterns["sample_index"]},
-        required_roles=("vcf",),
-        optional_roles=("index",),
+        files=_VCF_PER_SAMPLE,
     )
     if not item.complete:
         return fallback
@@ -1334,61 +1334,6 @@ def _completed_nextflow_run(root: Path) -> tuple[dict[str, str], str | None]:
     return chosen, f"the records of the run started {stamp}, the last that completed"
 
 
-def _qdnaseq_dataset_availability(
-    *,
-    root: Path,
-    family_id: str,
-    sample_ids: list[str],
-    patterns: dict[str, list[str]],
-) -> tuple[FamilyManifestDatasetAvailability, dict[str, Any]]:
-    files: list[FamilyManifestFileAvailability] = []
-    per_sample: dict[str, dict[str, str]] = {}
-    complete_samples: list[str] = []
-    for sample_id in sample_ids:
-        bins_value, bins_exists = _choose_candidate_path(
-            root,
-            patterns["bins"],
-            family_id=family_id,
-            sample_id=sample_id,
-        )
-        files.append(_availability_file(root=root, role="bins", path_value=bins_value, sample_id=sample_id, exists=bins_exists))
-        segments_value, segments_exists = _choose_candidate_path(
-            root,
-            patterns["segments"],
-            family_id=family_id,
-            sample_id=sample_id,
-        )
-        files.append(
-            _availability_file(
-                root=root, role="segments", path_value=segments_value, sample_id=sample_id, exists=segments_exists
-            )
-        )
-        entry = {"bins": bins_value}
-        if segments_exists:
-            entry["segments"] = segments_value
-        if bins_exists:
-            complete_samples.append(sample_id)
-            per_sample[sample_id] = entry
-        else:
-            per_sample[sample_id] = {"bins": bins_value, "segments": segments_value}
-    complete = bool(complete_samples)
-    return (
-        FamilyManifestDatasetAvailability(
-            dataset_type="qdnaseq",
-            enabled=complete,
-            complete=complete,
-            files=files,
-            samples=complete_samples,
-            message=(
-                f"Available for {len(complete_samples)} sample(s)"
-                if complete
-                else "No QDNAseq bin CSV files were found"
-            ),
-        ),
-        {"enabled": complete, "per_sample": per_sample},
-    )
-
-
 def _apcad_dataset_availability(
     *,
     root: Path,
@@ -1423,23 +1368,21 @@ def _apcad_dataset_availability(
             ),
             block,
         )
-    trio_item, trio_block = _optional_role_dataset_availability(
+    trio_item, trio_block = _sample_files_availability(
         root=root,
         family_id=family_id,
         sample_ids=sample_ids,
         dataset_type="apcad",
         patterns={"vcf": patterns["vcf"], "index": patterns["sample_index"]},
-        required_roles=("vcf",),
-        optional_roles=("index",),
+        files=_VCF_PER_SAMPLE,
     )
-    table_item, table_block = _optional_role_dataset_availability(
+    table_item, table_block = _sample_files_availability(
         root=root,
         family_id=family_id,
         sample_ids=sample_ids,
         dataset_type="apcad",
         patterns={"file": patterns["parental_table"], "segregation": patterns.get("segregation_table", [])},
-        required_roles=("file",),
-        optional_roles=("segregation",),
+        files=SampleFiles(required=("file",), optional=("segregation",)),
     )
     if table_item.complete or trio_item.complete:
         # One file per embryo (nf-cmgg/copgtm). The pipeline's table of the sites its APCAD
@@ -1472,65 +1415,13 @@ def _apcad_dataset_availability(
             message="Available as " + " and ".join(part for part in read_as if part),
         )
         return item, {"enabled": True, "per_sample": per_sample}
-    return _per_sample_dataset_availability(
+    return _sample_files_availability(
         root=root,
         family_id=family_id,
         sample_ids=sample_ids,
         dataset_type="apcad",
         patterns=patterns,
-        required_roles=["bed"],
-    )
-
-
-def _pcf_dataset_availability(
-    *,
-    root: Path,
-    family_id: str,
-    sample_ids: list[str],
-    patterns: dict[str, list[str]],
-) -> tuple[FamilyManifestDatasetAvailability, dict[str, Any]]:
-    files: list[FamilyManifestFileAvailability] = []
-    per_sample: dict[str, dict[str, str]] = {}
-    complete_samples: list[str] = []
-    for sample_id in sample_ids:
-        entry: dict[str, str] = {}
-        for role in ("maternal", "paternal"):
-            path_value, exists = _choose_candidate_path(
-                root,
-                patterns[role],
-                family_id=family_id,
-                sample_id=sample_id,
-            )
-            files.append(
-                _availability_file(
-                    root=root,
-                    role=role,
-                    path_value=path_value,
-                    sample_id=sample_id,
-                    exists=exists,
-                )
-            )
-            if exists:
-                entry[role] = path_value
-        if entry:
-            complete_samples.append(sample_id)
-            per_sample[sample_id] = entry
-
-    complete = bool(complete_samples)
-    return (
-        FamilyManifestDatasetAvailability(
-            dataset_type="pcf",
-            enabled=complete,
-            complete=complete,
-            files=files,
-            samples=complete_samples,
-            message=(
-                f"Available for {len(complete_samples)} sample(s)"
-                if complete
-                else "No PCF segment CSV files were found"
-            ),
-        ),
-        {"enabled": complete, "per_sample": per_sample},
+        files=_every_file_required("bed"),
     )
 
 
@@ -1577,13 +1468,13 @@ def _haplotypes_dataset_availability(
             ),
             block,
         )
-    return _per_sample_dataset_availability(
+    return _sample_files_availability(
         root=root,
         family_id=family_id,
         sample_ids=sample_ids,
         dataset_type="haplotypes",
         patterns=patterns,
-        required_roles=["file", "bcf_index"],
+        files=_every_file_required("file", "bcf_index"),
     )
 
 
@@ -1669,7 +1560,7 @@ def _build_manifest_payload(
             )
         if not item.complete and dataset_type == "repeats_trgt":
             # No joint TRGT VCF: fall back to the pipeline's per-sample repeat calls.
-            sample_item, sample_block = _optional_role_dataset_availability(
+            sample_item, sample_block = _sample_files_availability(
                 root=root,
                 family_id=family_id,
                 sample_ids=sample_ids,
@@ -1678,41 +1569,21 @@ def _build_manifest_payload(
                     "file": scheme[dataset_type]["file"],
                     "index": scheme[dataset_type]["sample_index"],
                 },
-                required_roles=("file",),
-                optional_roles=("index",),
+                files=SampleFiles(required=("file",), optional=("index",)),
             )
             if sample_item.complete:
                 item, block = sample_item, sample_block
         availability.append(item)
         datasets[dataset_type] = block
 
-    per_sample_roles = {
-        "wisecondorx": ["bins", "segments"],
-        "ccnv": list(CCNV_ROLES),
-        "paraphase": ["json"],
-    }
-    for dataset_type, roles in per_sample_roles.items():
-        item, block = _per_sample_dataset_availability(
+    for dataset_type in ("wisecondorx", "ccnv", "paraphase", *LONG_READ_DATASET_ROLES):
+        item, block = _sample_files_availability(
             root=root,
             family_id=family_id,
             sample_ids=sample_ids,
             dataset_type=dataset_type,
             patterns=scheme[dataset_type],
-            required_roles=roles,
-        )
-        availability.append(item)
-        datasets[dataset_type] = block
-
-    # Long-read datasets: primary artefact required, companions recorded when present.
-    for dataset_type, (required_roles, optional_roles) in LONG_READ_DATASET_ROLES.items():
-        item, block = _optional_role_dataset_availability(
-            root=root,
-            family_id=family_id,
-            sample_ids=sample_ids,
-            dataset_type=dataset_type,
-            patterns=scheme[dataset_type],
-            required_roles=required_roles,
-            optional_roles=optional_roles,
+            files=SAMPLE_FILES[dataset_type],
         )
         if dataset_type == "qc":
             item, block = _with_family_qc_files(
@@ -1735,11 +1606,13 @@ def _build_manifest_payload(
     availability.append(item)
     datasets["pipeline_info"] = block
 
-    item, block = _qdnaseq_dataset_availability(
+    item, block = _sample_files_availability(
         root=root,
         family_id=family_id,
         sample_ids=sample_ids,
+        dataset_type="qdnaseq",
         patterns=scheme["qdnaseq"],
+        files=SAMPLE_FILES["qdnaseq"],
     )
     availability.append(item)
     datasets["qdnaseq"] = block
@@ -1753,11 +1626,13 @@ def _build_manifest_payload(
     availability.append(item)
     datasets["apcad"] = block
 
-    item, block = _pcf_dataset_availability(
+    item, block = _sample_files_availability(
         root=root,
         family_id=family_id,
         sample_ids=sample_ids,
+        dataset_type="pcf",
         patterns=scheme["pcf"],
+        files=SAMPLE_FILES["pcf"],
     )
     availability.append(item)
     datasets["pcf"] = block
