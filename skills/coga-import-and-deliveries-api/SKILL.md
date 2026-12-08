@@ -72,7 +72,7 @@ Authenticate to obtain a bearer token (`POST /api/auth/login`), and send `Author
   ```
   - `conflict_mode`: `"cancel"` (new family), `"update"` (existing family: add/update without destructive overwrite), or `"overwrite"` (admin-only full replacement for non-dry-run).
   - If the delivery has warnings, both `acknowledge_warnings: true` and the exact `warnings_sha256` from the delivery are required; if warnings changed since inspection, CoGA refuses approval.
-- **Poll import job until terminal state:** `GET /api/family-imports/{job_id}` (or list recent jobs via `GET /api/family-imports?limit=25`).
+- **Poll import job until terminal state:** `GET /api/family-imports/{job_id}` (the full job: log, validation issues, dataset reports). `GET /api/family-imports?limit=25` lists recent jobs as summaries (id, family, status, timestamps, requester, the running dataset's progress) without those; read a job's own route for its log and reports.
 - **Refuse an open delivery:** `POST /api/family-imports/deliveries/{delivery_id}/refuse` with `{ "reason": "..." }`.
 - **Confirm an archived (gone) package folder** after import: `POST /api/family-imports/deliveries/{delivery_id}/archive` with `{ "reason": "..." }` (clears the gone-folder warning on sign-out).
 

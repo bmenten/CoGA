@@ -135,13 +135,29 @@ describe('PackageImportPage', () => {
       ],
     };
     get.mockImplementation((url, config) => {
-      if (url === '/family-imports') return Promise.resolve({ data: [job] });
+      // The list holds the summary: no log, issue or dataset report.
+      if (url === '/family-imports') {
+        const summary = {
+          id: job.id,
+          submitted_path: job.submitted_path,
+          family_id: job.family_id,
+          status: job.status,
+          dry_run: job.dry_run,
+          requested_by: job.requested_by,
+          requested_at: job.requested_at,
+          heartbeat_at: job.heartbeat_at,
+        };
+        return Promise.resolve({ data: [summary] });
+      }
       if (url === '/family-imports/job-1') return Promise.resolve({ data: job });
       return factory(url, config);
     });
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'View' }));
+    const view = await screen.findByRole('button', { name: 'View' });
+    expect(screen.queryByText('Import completed.')).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith('/family-imports/job-1');
+    fireEvent.click(view);
 
     expect(await screen.findByText('Import completed.')).toBeInTheDocument();
     expect(screen.getByText(/Manifest kept in CoGA/)).toHaveTextContent('aaaaaaaaaaaa');
@@ -164,11 +180,6 @@ describe('PackageImportPage', () => {
         requested_by: 'admin@example.com',
         requested_at: '2026-04-29T12:00:00Z',
         heartbeat_at: '2026-04-29T12:00:01Z',
-        validation_errors: [],
-        validation_warnings: [],
-        logs: [],
-        metadata: {},
-        datasets: [],
       }));
     get.mockImplementation((url, config) => {
       if (url === '/family-imports') {
@@ -209,10 +220,6 @@ describe('PackageImportPage', () => {
             status: 'completed',
             dry_run: true,
             requested_at: '2026-04-29T12:00:00Z',
-            validation_errors: [],
-            validation_warnings: [],
-            logs: [],
-            datasets: [],
           })),
         });
       }
@@ -282,7 +289,18 @@ describe('PackageImportPage', () => {
       ],
     };
     get.mockImplementation((url, config) => {
-      if (url === '/family-imports') return Promise.resolve({ data: [runningJob] });
+      if (url === '/family-imports') {
+        const { datasets, ...summary } = runningJob;
+        const snv = datasets.find((dataset) => dataset.status === 'running');
+        return Promise.resolve({
+          data: [
+            {
+              ...summary,
+              running_dataset: { dataset_type: snv?.dataset_type, progress: snv?.progress },
+            },
+          ],
+        });
+      }
       if (url === '/family-imports/job-run') return Promise.resolve({ data: runningJob });
       return factory(url, config);
     });

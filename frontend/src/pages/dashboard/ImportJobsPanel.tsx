@@ -8,6 +8,7 @@ import { apiPath } from '../../lib/apiPath';
 import type {
   FamilyImportValidationIssue,
   FamilyPackageImportJobOut,
+  FamilyPackageImportJobSummaryOut,
 } from '../../lib/apiSchema.generated';
 import { getErrorMessage } from '../../lib/errorMessage';
 import ClinvarConcordanceReport from './ClinvarConcordanceReport';
@@ -21,6 +22,7 @@ import {
 } from './importProgress';
 
 type ImportJob = FamilyPackageImportJobOut;
+type ImportJobSummary = FamilyPackageImportJobSummaryOut;
 
 const activeStatuses = new Set<ImportJob['status']>(['queued', 'validating', 'running']);
 
@@ -35,10 +37,10 @@ const issueLabel = (issue: FamilyImportValidationIssue) =>
   [issue.dataset, issue.sample_id, issue.path].filter(Boolean).join(' · ');
 
 /** A running job's dataset in the jobs table: its share read and its time left. */
-const RunningDatasetNote: React.FC<{ job: ImportJob; now: number }> = ({ job, now }) => {
-  const text = job.status === 'running' ? runningDatasetText(job.datasets, now) : null;
-  return text ? <div className="table-subtle">{text}</div> : null;
-};
+const RunningDatasetNote: React.FC<{ job: ImportJobSummary; now: number }> = ({ job, now }) =>
+  job.running_dataset ? (
+    <div className="table-subtle">{runningDatasetText(job.running_dataset, now)}</div>
+  ) : null;
 
 const IssueList: React.FC<{
   title: string;
@@ -190,10 +192,10 @@ const ImportJobsPanel: React.FC = () => {
   const [showAll, setShowAll] = useState(false);
   const limit = showAll ? ALL_JOBS_LIMIT : RECENT_JOBS_LIMIT;
 
-  const recentJobsQuery = useQuery<ImportJob[]>({
+  const recentJobsQuery = useQuery<ImportJobSummary[]>({
     queryKey: ['family-import-jobs', limit],
     queryFn: async () =>
-      (await api.get('/family-imports', { params: { limit } })).data as ImportJob[],
+      (await api.get('/family-imports', { params: { limit } })).data as ImportJobSummary[],
     // The list stays while "Show all" loads the longer one.
     placeholderData: keepPreviousData,
     refetchInterval: (query) =>

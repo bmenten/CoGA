@@ -222,6 +222,30 @@ class FamilyPackageImportJobOut(ApiDocumentModel):
     package_fingerprint: Optional[str] = None
 
 
+class FamilyImportRunningDataset(BaseModel):
+    """The dataset a running job is importing, as the job list shows it: its name and progress."""
+
+    dataset_type: str
+    progress: Optional[FamilyImportDatasetProgress] = None
+
+
+class FamilyPackageImportJobSummaryOut(ApiDocumentModel):
+    """A job as the job list shows it: no log, validation issues or dataset reports (the job's
+    own route holds them), only the running dataset's progress."""
+
+    submitted_path: str
+    family_id: Optional[str] = None
+    project_id: Optional[ApiId] = None
+    status: Literal["queued", "validating", "running", "completed", "failed"]
+    dry_run: bool = False
+    requested_by: str
+    requested_at: datetime
+    started_at: Optional[datetime] = None
+    heartbeat_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    running_dataset: Optional[FamilyImportRunningDataset] = None
+
+
 ImportDeliveryState = Literal[
     "incomplete",
     "ready",

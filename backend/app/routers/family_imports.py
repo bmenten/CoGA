@@ -9,6 +9,7 @@ from ..dependencies import get_current_superuser
 from ..schemas import (
     FamilyPackageCandidateOut,
     FamilyPackageImportJobOut,
+    FamilyPackageImportJobSummaryOut,
     ImportDeliveryAdd,
     ImportDeliveryApprove,
     ImportDeliveryApproveOut,
@@ -44,12 +45,12 @@ OVERWRITE_ADMIN_ONLY_DETAIL = (
 )
 
 
-@router.get("", response_model=list[FamilyPackageImportJobOut])
+@router.get("", response_model=list[FamilyPackageImportJobSummaryOut])
 async def list_family_package_import_jobs(
     limit: int = 25,
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_superuser),
-) -> list[FamilyPackageImportJobOut]:
+) -> list[FamilyPackageImportJobSummaryOut]:
     return await list_family_import_jobs(
         session,
         user=user,

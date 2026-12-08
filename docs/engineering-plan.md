@@ -87,7 +87,6 @@ and each one starts with a measurement under OPS-9.
 | Track batches are built on the event loop | `family_package_tracks.py` | Build them in a worker thread, as the small-variant loader does |
 | Each watch round walks and rewrites every delivered folder, one after another | `import_watcher.py`, `package_changed_after_import.py` | One batched update per root; heavy JSON only for rows that need a re-check; bounded parallel walks; imported folders on a slower cadence |
 | The delivery-to-family link lives only in `families.metadata` JSONB and is joined by text casts | `package_changed_after_import.py`, `import_watcher.py` | Compare as `uuid`; then a link column or table (baseline edit) so the delivery list no longer scans every family |
-| The job list polled every 5 s carries full logs and dataset reports for up to 100 jobs | `ImportJobsPanel.tsx`, the jobs route | A summary model for the list, the full job on the detail route |
 | `package_file_reads` keeps rows of folders that are gone | `package_file_reads.py` | Prune with the delivery |
 
 ### 2.10 Audit and traceability tables
