@@ -102,6 +102,20 @@ Mutect2 callset holds every low-level call, a million rows or more, so:
   the QC gate's bound and the per-target coverage, all read again for each request. Concurrent
   requests share one computation; one during which the data version moved is answered but not
   kept.
+- The variant list's classified variants, before its page, are kept too: each worker process keeps
+  its last 8 lists, holding at most 10,000 classified variants together (`nipt_kept_list`), so the
+  next page, another page size and the CSV export read the list without loading and classifying it
+  again. A list is served only for the same analysis and search (`NiptListKey`) from inputs equal to
+  those it was computed from (`NiptListInputs`): the family's small-variant data version and the
+  assembly's settled one (`get_assembly_small_variant_settled_version`, which the other families'
+  rows that the recurrence counts and the callset recurrence filter read move when a write of them
+  ends), the analysis's inputs, the review selection, the gene panel's genes and regions, the
+  excluded genes' loci and the assay's other cfDNA samples, fathers and their families, all read
+  again for each request. While the family's own rows are written no list is kept; while another
+  family's are, a kept list is served and its recurrence counts may lag that import until it ends
+  (the owner's decision of 2026-12-08). Each page's review, cohort and ClinVar payload is read for
+  its request. The sign-out never reads a kept list: the record snapshot of a sign-out and of its
+  drift check is built within `fresh_nipt_reads`, which refuses one.
 - The variant list, the report's candidates and the signed record classify their own variants
   against the summary's fetal fraction, each observed with the family's counterparts. The report's
   candidates and the signed record read their variants with their annotation; the selected and

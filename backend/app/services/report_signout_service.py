@@ -98,6 +98,7 @@ from .family_variant_write_lock import try_share_family_variant_writes
 from .hash_chain import ChainVerification, canonical_hash, canonical_json, chain_row_hash, verify_chain
 from .access_control import CurrentUser, RecordNotVisible, require_sign_out_authority
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE
+from .nipt_kept_list import fresh_nipt_reads
 from .nipt_service import SharedNiptAnalysis
 from .package_changed_after_import import (
     check_family_package_folders,
@@ -1153,7 +1154,22 @@ async def build_report_snapshot(
 ) -> ReportSnapshotBody:
     """Assemble (but do not persist) the frozen report snapshot of one of the family's
     analyses (``analysis_type``, ``resolve_signout_analysis``; none for a family that holds
-    none), as a sign-out of it freezes it: the record names its analysis."""
+    none), as a sign-out of it freezes it: the record names its analysis. The sign-out and its
+    drift check both read it within ``fresh_nipt_reads``: never from a kept NIPT list."""
+    with fresh_nipt_reads():
+        return await _report_snapshot(
+            session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
+        )
+
+
+async def _report_snapshot(
+    session: AsyncSession,
+    *,
+    family_id: str,
+    user: CurrentUser,
+    project_id: str | None,
+    analysis_type: str | None,
+) -> ReportSnapshotBody:
     # One ClinVar release for the whole record: its manifest, drift check, NIPT analysis and
     # reference data each read the current release, and a load makes a newer one current only
     # once this transaction has ended (clinvar_releases).

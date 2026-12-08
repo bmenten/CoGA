@@ -21,7 +21,7 @@ See docs/monogenic-nipt.md.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import astuple, dataclass, field
+from dataclasses import asdict, astuple, dataclass, field, replace
 from datetime import date
 
 from fastapi import HTTPException
@@ -44,6 +44,7 @@ from .clickhouse_family_variants import (
     CarrierCallRows,
     CfdnaRecurrence,
     CfdnaRecurrenceRules,
+    ReviewSelection,
     annotate_small_variant_records,
     count_cfdna_recurrence,
     count_other_cfdna_samples,
@@ -58,6 +59,7 @@ from .clickhouse_variant_queries import (
 )
 from .clickhouse_variant_records import (
     PanelFilterConstraints,
+    Region,
     SmallVariantCall,
     SmallVariantRecord,
     _annotation_population_frequencies,
@@ -67,6 +69,8 @@ from .clickhouse_variant_records import (
 if TYPE_CHECKING:
     from ..schemas import FamilyOut, VariantOut
 from .clickhouse_interval_tracks import fetch_interval_track_rows
+from .clickhouse_variant_storage import get_assembly_small_variant_settled_version
+from .hash_chain import canonical_json
 from .coverage_read_depth import (
     COVERAGE_TRACK_TYPE,
     SampleCoverageTracks,
@@ -90,8 +94,15 @@ from .nipt import (
     nipt_assay_key,
     resolve_nipt_trio,
 )
-from .kept_computations import KeptComputations
+from .kept_computations import KeptComputations, SizeLimit
 from .nipt_analysis_cache import MAX_KEPT_ANALYSES, NiptAnalysisInputs, NiptAnalysisKey
+from .nipt_kept_list import (
+    MAX_KEPT_LIST_VARIANTS,
+    MAX_KEPT_LISTS,
+    NiptListInputs,
+    NiptListKey,
+    refuse_kept_list,
+)
 from .nipt_artifact_pg import (
     assay_cfdna_carrier_samples,
     assay_father_samples,
@@ -1801,30 +1812,182 @@ async def get_family_nipt_variants(
     # The ClinVar filters, their exclusion and the P/LP override read CoGA's release the analysis
     # reads, as on the family page.
     filters.clinvar_coga_release = family.inputs.clinvar_coga.release
-
-    # The selected variants no list can show, whatever the other filters: the analysis
-    # does not classify them. Read as the signed record reads the reported ones.
-    not_classified: dict[str, str] = {}
-    if review.include:
-        _selected, not_classified = await _classify_selected(
-            context, review.include - review.exclude, family, trio, qc
-        )
     if review.matches_nothing:
         return NiptVariantsResult(fetal_fraction=ff_estimate, total=0, variants=[], trio=trio)
 
     panel_constraints = PanelFilterConstraints()
     if filters.panel_id:
-        # On the family's clinical audit trail before it is applied (REQ-CARR-003).
+        # On the family's clinical audit trail before it is applied (REQ-CARR-003), by every
+        # request, whether its list is kept or not.
         await record_family_panel_use(
             session, context=context, panel_id=filters.panel_id, user=user, search=panel_search
         )
         panel_constraints = await _fetch_panel_constraints(
             session, filters.panel_id, assembly_id=context.assembly_id
         )
-        if not panel_constraints.genes and not panel_constraints.regions:
-            return NiptVariantsResult(
-                fetal_fraction=ff_estimate, total=0, variants=[], trio=trio, not_classified=not_classified
-            )
+    recurrence_scope = await _recurrence_scope(session, context, assay_key, qc)
+    search = _ListSearch(
+        filters=filters,
+        include_regions=include_regions,
+        exclude_regions=exclude_regions,
+        exclude_gene_regions=exclude_gene_regions,
+        review=review,
+        panel=panel_constraints,
+        wanted=wanted,
+        min_confidence=min_confidence,
+        inheritance=inheritance,
+        include_not_inherited=include_not_inherited,
+        de_novo_priority=de_novo_priority,
+        max_unexplained_recurrence=max_unexplained_recurrence,
+    )
+    kept = await _kept_list(context, trio, assay_key, qc, family, search, recurrence_scope)
+
+    # The page: copies of the kept variants, given their annotation, recurrence and payload for
+    # this request alone.
+    annotation = ListAnnotation(context, annotated=kept.annotated)
+    page_genes = [
+        replace(gene, variants=[replace(item) for item in gene.variants])
+        for gene in _page_of(kept.recessive_genes, page, page_size)
+    ]
+    listed = [replace(item) for item in _page_of(kept.variants, page, page_size)]
+    page_items = [*listed, *(item for gene in page_genes for item in gene.variants)]
+    await annotation.items(page_items)
+    await _attach_recurrence(page_items, recurrence_scope)
+    await _serve_variant_outs(session, context, filters, page_items, family.inputs.clinvar_coga)
+
+    recessive = inheritance == RECESSIVE_AT_RISK
+    return NiptVariantsResult(
+        fetal_fraction=ff_estimate,
+        total=len(kept.recessive_genes) if recessive else len(kept.variants),
+        variants=listed,
+        trio=trio,
+        total_is_estimated=kept.capped,
+        count_limit=NIPT_VARIANT_FETCH_LIMIT if kept.capped else None,
+        recessive_genes=page_genes,
+        gene_total=len(kept.recessive_genes) if recessive else None,
+        variant_total=sum(len(gene.variants) for gene in kept.recessive_genes) if recessive else None,
+        not_classified=kept.not_classified,
+        clinvar_coga_release=family.inputs.clinvar_coga.release,
+    )
+
+
+@dataclass(slots=True)
+class _ListSearch:
+    """A NIPT list's search, resolved: its filters and the regions they read, the review
+    selection, the gene panel's genes and regions, and what the classification keeps."""
+
+    filters: SmallVariantQueryFilters
+    include_regions: list[Region]
+    exclude_regions: list[Region]
+    exclude_gene_regions: list[Region]
+    review: ReviewSelection
+    panel: PanelFilterConstraints
+    wanted: set[int]
+    min_confidence: float | None
+    inheritance: str | None
+    include_not_inherited: bool
+    de_novo_priority: str
+    max_unexplained_recurrence: int | None
+
+    def canonical(self) -> str:
+        """What names the list besides its analysis (``NiptListKey.search``): the search the
+        request sent. The review selection and the panel it resolves to are inputs."""
+        return canonical_json(
+            {
+                "filters": asdict(self.filters),
+                "categories": sorted(self.wanted),
+                "min_confidence": self.min_confidence,
+                "inheritance": self.inheritance,
+                "include_not_inherited": self.include_not_inherited,
+                "de_novo_priority": self.de_novo_priority,
+                "max_unexplained_recurrence": self.max_unexplained_recurrence,
+            }
+        )
+
+
+@dataclass(slots=True)
+class _ClassifiedList:
+    """A NIPT list before its page: the variants of its view (``variants``), or the recessive
+    view's genes (``recessive_genes``), in order; whether the search matched more rows than the
+    list classifies; the selected variants it does not classify and why; and the variant ids
+    whose record holds its annotation."""
+
+    variants: list[NiptClassifiedVariant]
+    recessive_genes: list[NiptRecessiveGene]
+    capped: bool
+    not_classified: dict[str, str]
+    annotated: frozenset[str]
+
+    @property
+    def size(self) -> int:
+        """The classified variants it holds: the kept lists' bound (``MAX_KEPT_LIST_VARIANTS``)."""
+        return len(self.variants) + sum(len(gene.variants) for gene in self.recessive_genes)
+
+
+# The lists this worker process keeps (nipt_kept_list).
+_KEPT_LISTS: KeptComputations[NiptListKey, NiptListInputs, _ClassifiedList] = KeptComputations(
+    MAX_KEPT_LISTS, SizeLimit(lambda kept: kept.size, MAX_KEPT_LIST_VARIANTS)
+)
+
+
+async def _list_data_version(context: FamilyMetadataContext) -> str | None:
+    """The small-variant data a NIPT list reads: the family's version, then the assembly's
+    settled one, which the other families' rows its recurrence counts read move once a write of
+    them ends (nipt_kept_list)."""
+    family = await _family_small_variant_data_version(context)
+    if not context.assembly_name:
+        return family
+    return f"{family}|{await get_assembly_small_variant_settled_version(context.assembly_name)}"
+
+
+async def _kept_list(
+    context: FamilyMetadataContext,
+    trio: NiptTrio,
+    assay_key: str,
+    qc: NiptQualityThresholds,
+    family: _FamilyAnalysis,
+    search: _ListSearch,
+    scope: _RecurrenceScope,
+) -> _ClassifiedList:
+    """The classified list of ``search``, kept by this worker process from equal inputs or
+    computed (``_classified_list``); never within a sign-out (``refuse_kept_list``)."""
+    refuse_kept_list()
+    inputs = NiptListInputs(
+        # The data version first: a write of the rows after it moves it.
+        data_version=await _list_data_version(context),
+        analysis=family.inputs,
+        review=search.review,
+        panel=search.panel,
+        excluded_gene_regions=tuple(search.exclude_gene_regions),
+        recurrence_samples=(tuple(scope.carrier_samples), tuple(scope.father_samples), tuple(scope.families)),
+    )
+    return await _KEPT_LISTS.result(
+        NiptListKey(analysis=_analysis_key(context, trio, assay_key, qc), search=search.canonical()),
+        inputs,
+        lambda: _classified_list(context, trio, qc, family, search, scope),
+        lambda: _list_data_version(context),
+    )
+
+
+async def _classified_list(
+    context: FamilyMetadataContext,
+    trio: NiptTrio,
+    qc: NiptQualityThresholds,
+    family: _FamilyAnalysis,
+    search: _ListSearch,
+    scope: _RecurrenceScope,
+) -> _ClassifiedList:
+    """The search's variants classified against the family's analysis, in its view, less those
+    the categories and the recurrence filter leave out: every page of the list."""
+    review = search.review
+    # The selected variants no list can show, whatever the other filters: the analysis
+    # does not classify them. Read as the signed record reads the reported ones.
+    not_classified: dict[str, str] = {}
+    if review.include:
+        _selected, not_classified = await _classify_selected(context, review.include - review.exclude, family, trio, qc)
+    panel = search.panel
+    if search.filters.panel_id and not panel.genes and not panel.regions:
+        return _ClassifiedList([], [], False, not_classified, frozenset())
 
     # One row past the limit tells a cut list from a complete one: a list stopped at the
     # limit with a total that looked exact would have the page and the report read as
@@ -1836,19 +1999,19 @@ async def get_family_nipt_variants(
             father_sample_id=trio.father_sample_id,
             maternal_vaf=MATERNAL_ALLELE_VAF_BOUNDARY,
         )
-        if inheritance in _CARRIER_ROW_VIEWS
+        if search.inheritance in _CARRIER_ROW_VIEWS
         else None
     )
     records = await _fetch_small_variant_rows(
         context,
-        filters,
-        panel_constraints=panel_constraints,
+        search.filters,
+        panel_constraints=panel,
         include_variant_ids=sorted(review.include) if review.include is not None else None,
         exclude_variant_ids=sorted(review.exclude),
-        include_regions=include_regions,
-        exclude_regions=exclude_regions,
-        exclude_gene_regions=exclude_gene_regions,
-        exclude_gene_terms=_split_gene_terms(filters.exclude_gene),
+        include_regions=search.include_regions,
+        exclude_regions=search.exclude_regions,
+        exclude_gene_regions=search.exclude_gene_regions,
+        exclude_gene_terms=_split_gene_terms(search.filters.exclude_gene),
         limit=fetch_limit + 1,
         carrier_calls=carrier_calls,
         annotated=False,
@@ -1860,11 +2023,11 @@ async def get_family_nipt_variants(
     # first (nipt_list_annotation), the listed artefacts' protection here.
     annotation = ListAnnotation(context)
     records = await annotation.records(records, family.inputs.listed)
-    classified = await family.classify(records, trio, qc, min_confidence=min_confidence)
+    classified = await family.classify(records, trio, qc, min_confidence=search.min_confidence)
 
-    recurrence_scope = await _recurrence_scope(session, context, assay_key, qc)
-    gene_total: int | None = None
-    variant_total: int | None = None
+    inheritance = search.inheritance
+    max_unexplained = search.max_unexplained_recurrence
+    genes: list[NiptRecessiveGene] = []
     if inheritance == RECESSIVE_AT_RISK:
         # The pairing reads every carrier variant of the search, as the report and the signed
         # record pair them; the categories and the recurrence filter choose the genes listed,
@@ -1874,45 +2037,25 @@ async def get_family_nipt_variants(
         carriers = [item for gene in genes for item in gene.variants]
         shown = {
             item.record.variant_id
-            for item in await _shown(carriers, wanted, max_unexplained_recurrence, recurrence_scope, annotation)
+            for item in await _shown(carriers, search.wanted, max_unexplained, scope, annotation)
         }
         genes = [gene for gene in genes if any(item.record.variant_id in shown for item in gene.variants)]
-        page_genes = _page_of(genes, page, page_size)
-        listed: list[NiptClassifiedVariant] = []
-        page_items = [item for gene in page_genes for item in gene.variants]
-        total = gene_total = len(genes)
-        variant_total = sum(len(gene.variants) for gene in genes)
+        classified = []
     else:
         if inheritance == PATERNAL_INHERITED:
-            classified = _paternal_view(classified, qc, include_not_inherited=include_not_inherited)
+            classified = _paternal_view(classified, qc, include_not_inherited=search.include_not_inherited)
         elif inheritance == MATERNAL_INHERITED:
-            classified = _maternal_view(classified, include_not_inherited=include_not_inherited)
+            classified = _maternal_view(classified, include_not_inherited=search.include_not_inherited)
         elif inheritance == DE_NOVO:
             await annotation.items(_de_novo_candidates(classified))
             classified = await _de_novo_view(
-                classified, ff_estimate, scope=recurrence_scope, min_priority=de_novo_priority
+                classified,
+                family.summary.analysis.fetal_fraction,
+                scope=scope,
+                min_priority=search.de_novo_priority,
             )
-        classified = await _shown(classified, wanted, max_unexplained_recurrence, recurrence_scope, annotation)
-        page_genes = []
-        listed = page_items = _page_of(classified, page, page_size)
-        total = len(classified)
-    await annotation.items(page_items)
-    await _attach_recurrence(page_items, recurrence_scope)
-    await _serve_variant_outs(session, context, filters, page_items, family.inputs.clinvar_coga)
-
-    return NiptVariantsResult(
-        fetal_fraction=ff_estimate,
-        total=total,
-        variants=listed,
-        trio=trio,
-        total_is_estimated=capped,
-        count_limit=fetch_limit if capped else None,
-        recessive_genes=page_genes,
-        gene_total=gene_total,
-        variant_total=variant_total,
-        not_classified=not_classified,
-        clinvar_coga_release=family.inputs.clinvar_coga.release,
-    )
+        classified = await _shown(classified, search.wanted, max_unexplained, scope, annotation)
+    return _ClassifiedList(classified, genes, capped, not_classified, annotation.annotated)
 
 
 async def _shown(
