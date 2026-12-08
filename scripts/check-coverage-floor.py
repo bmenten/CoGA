@@ -192,6 +192,9 @@ MODULE_FLOORS: dict[str, float] = {
     # its steps and its restore)
     "backend/app/services/small_variant_entry_rewrite.py": 97.0,
     "backend/app/services/small_variant_review_tags.py": 90.0,  # (93.8, 2026-11-03)
+    # (100.0 measured locally: the family's small-variant rows a list reads, a page named
+    # and then read by the table's sort key)
+    "backend/app/services/small_variant_rows.py": 97.0,
     # (100.0 measured locally: the stored-value readers the
     # mitochondrial, repeat and annotation-manifest services share)
     "backend/app/services/stored_values.py": 97.0,

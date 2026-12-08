@@ -884,13 +884,24 @@ class ExplorerFrequencyOut(BaseModel):
     cells: List[ExplorerFrequencyCellOut] = Field(default_factory=list)
 
 
-class VariantLengthOut(BaseModel):
-    """Length of a variant with optional type and source annotations."""
+class StructuralVariantSummaryCellOut(BaseModel):
+    """How many of the family's SVs share a chromosome, type, caller and size bin."""
 
-    length: int
-    type: str
-    source: Optional[str] = None
     chr: str
+    type: str
+    source: str
+    # Index into the summary's size bins (``structural_variant_summary.LENGTH_BIN_UPPER_EDGES``):
+    # 0 bp, 1-10, 11-99, 100-999, 1k-9,999, 10k-99,999, 100k-999,999, 1M and longer.
+    length_bin: int
+    count: int
+
+
+class StructuralVariantSummaryOut(BaseModel):
+    """Every SV of the family's view counted by chromosome, type, caller and size bin, with no
+    row cap: ``total`` is the sum of the cells."""
+
+    total: int
+    cells: List[StructuralVariantSummaryCellOut] = Field(default_factory=list)
 
 
 class SharedStructuralVariantCountsOut(RootModel[Dict[str, Dict[str, int]]]):

@@ -35,7 +35,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| The list groups every matching row's 23-column tuple before taking one page | `_fetch_small_variant_rows` | A two-stage read when a limit is given: keys first, wide columns for the page |
 | The position bound on the filter-transcript lookup, the `xpos` bounds of the X-linked mode and the intervals filter, and the narrowed call arrays of a sample filter are row-identical in the parity tests; their gain is unmeasured | `clickhouse_variant_queries.py`, `clickhouse_family_variants.py` | `EXPLAIN indexes = 1` and timings on a loaded instance (OPS-9) |
 | The chain-head reads of the audit, sign-out and pedigree chains compare with `=`; index use is unconfirmed | `clinical_audit_service.py`, `report_signout_service.py`, `family_structure_audit.py` | An integration check with `enable_seqscan = off` |
 | Four skip indexes on `SNV_INDEL/entries` serve no reader | `clickhouse_variant_storage.py` | Drop after `EXPLAIN indexes = 1` on a loaded instance |
@@ -45,7 +44,6 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | Any filtered search reads and decodes the annotation JSON of up to 50,001 SVs on every page | `clickhouse_family_variants.py` (`_can_use_structural_native_page` and the candidate read) | Filter in SQL first, read annotations for the page only; the values filters read become columns (baseline edit) |
-| The SV summary downloads up to 100,000 rows to count them in the browser and truncates silently | `VariantSummaryStructuralVariants.tsx` | A server-side aggregate (chrom, type, source, size bin) with the true total |
 | The longest-transcript read repeats per SV gene lookup across the filter, the gene read and the page | `sv_gene_location.py`, `sv_prioritization.py` | One read per request, or a per-assembly cache keyed by the gene reference load |
 
 ### 2.7 NIPT

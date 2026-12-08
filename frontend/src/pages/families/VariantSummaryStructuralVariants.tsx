@@ -7,7 +7,7 @@ import { compareChromosomes } from '../../lib/chromosomes';
 import type {
   SharedStructuralVariantCountsOut,
   StructuralVariantSampleCountsOut,
-  VariantLengthOut,
+  StructuralVariantSummaryOut,
 } from '../../lib/apiSchema.generated';
 import { VariantSummarySectionState } from './VariantSummarySectionState';
 
@@ -17,21 +17,7 @@ import { VariantSummarySectionState } from './VariantSummarySectionState';
  * their sizes.
  */
 
-export const VARIANT_LIMIT = 100000;
-
-// Static histogram bins — hoisted out of the component so they are not
-// re-allocated on every render.
-const variantBinEdges = [
-  -0.5,
-  0.5,
-  10.5,
-  100,
-  1000,
-  10000,
-  100000,
-  1000000,
-  Number.POSITIVE_INFINITY,
-];
+// The size bins, in the order of the server's `length_bin` index.
 const variantBinLabels = [
   '0',
   '1-10',
@@ -46,16 +32,13 @@ const variantBinLabels = [
 const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
   familyId,
 }) => {
-  const lengths = useQuery<VariantLengthOut[]>({
-    queryKey: ['family', familyId, 'structural-variant-lengths'],
+  const counts = useQuery<StructuralVariantSummaryOut>({
+    queryKey: ['family', familyId, 'structural-variant-summary'],
     queryFn: async () => {
       const res = await api.get(
-        apiPath`/families/${familyId}/structural-variant-lengths`,
-        {
-          params: { limit: VARIANT_LIMIT },
-        }
+        apiPath`/families/${familyId}/structural-variant-summary`
       );
-      return res.data as VariantLengthOut[];
+      return res.data as StructuralVariantSummaryOut;
     },
   });
   const shared = useQuery<SharedStructuralVariantCountsOut>({
@@ -77,47 +60,38 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
     },
   });
   const [logScale, setLogScale] = React.useState(true);
-  const data = lengths.data;
+  const data = counts.data;
   const sharedCounts = shared.data;
   const sampleCounts = perSample.data;
 
-  // The O(n) aggregation over up to VARIANT_LIMIT (100k) rows runs once per data
-  // load — not on every render. logScale only affects histogram rendering, so it
-  // is intentionally not a dependency here.
+  // The server counts every SV by chromosome, type, caller and size bin; the tables and
+  // histograms below are sums of those cells, made once per data load.
   const summary = React.useMemo(() => {
-    const rows = data ?? [];
-    const allLengths = rows.map((v) => Math.abs(v.length));
+    const cells = data?.cells ?? [];
+    const emptyBins = () => Array<number>(variantBinLabels.length).fill(0);
+    const allBins = emptyBins();
     const byType: Record<string, number[]> = {};
     const bySource: Record<string, number[]> = {};
     const byChromType: Record<string, Record<string, number>> = {};
-    const chromosomes = Array.from(
-      new Set(rows.map((v) => v.chr || 'unknown'))
-    ).sort(compareChromosomes);
-    rows.forEach((v) => {
-      const t = v.type || 'unknown';
-      const c = v.chr || 'unknown';
-      byType[t] = byType[t] || [];
-      byType[t].push(Math.abs(v.length));
-      bySource[v.source || 'unknown'] = bySource[v.source || 'unknown'] || [];
-      bySource[v.source || 'unknown'].push(Math.abs(v.length));
-      byChromType[c] = byChromType[c] || {};
-      byChromType[c][t] = (byChromType[c][t] || 0) + 1;
-    });
-    const variantTypes = Object.keys(byType).sort();
     const totalsByChrom: Record<string, number> = {};
-    chromosomes.forEach((chr) => {
-      totalsByChrom[chr] = Object.values(byChromType[chr] || {}).reduce(
-        (sum, v) => sum + v,
-        0
-      );
+    cells.forEach((cell) => {
+      allBins[cell.length_bin] += cell.count;
+      byType[cell.type] = byType[cell.type] ?? emptyBins();
+      byType[cell.type][cell.length_bin] += cell.count;
+      bySource[cell.source] = bySource[cell.source] ?? emptyBins();
+      bySource[cell.source][cell.length_bin] += cell.count;
+      byChromType[cell.chr] = byChromType[cell.chr] ?? {};
+      byChromType[cell.chr][cell.type] =
+        (byChromType[cell.chr][cell.type] ?? 0) + cell.count;
+      totalsByChrom[cell.chr] = (totalsByChrom[cell.chr] ?? 0) + cell.count;
     });
     return {
-      allLengths,
+      allBins,
       byType,
       bySource,
       byChromType,
-      chromosomes,
-      variantTypes,
+      chromosomes: Object.keys(byChromType).sort(compareChromosomes),
+      variantTypes: Object.keys(byType).sort(),
       totalsByChrom,
     };
   }, [data]);
@@ -138,17 +112,17 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
   );
 
   // Half a summary is not shown: the counts wait for every request of the section.
-  const failed = lengths.error ?? shared.error ?? perSample.error;
+  const failed = counts.error ?? shared.error ?? perSample.error;
   if (!data || !sharedCounts || !sampleCounts || failed) {
     return (
       <section id="structural-variants" className="analysis-panel space-y-4">
         <h2 className="section-title">Structural variants</h2>
         <VariantSummarySectionState
           what="structural-variant summary"
-          loading={lengths.isLoading || shared.isLoading || perSample.isLoading}
+          loading={counts.isLoading || shared.isLoading || perSample.isLoading}
           error={failed}
           onRetry={() => {
-            if (lengths.error) void lengths.refetch();
+            if (counts.error) void counts.refetch();
             if (shared.error) void shared.refetch();
             if (perSample.error) void perSample.refetch();
           }}
@@ -158,7 +132,7 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
   }
 
   const {
-    allLengths,
+    allBins,
     byType,
     bySource,
     byChromType,
@@ -171,9 +145,8 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
     <section id="structural-variants" className="analysis-panel space-y-4">
       <h2 className="section-title">Structural variants</h2>
       <p className="analysis-count">
-        Total variants: {data.length}
-        {data.length === VARIANT_LIMIT && ` (showing first ${VARIANT_LIMIT})`}.
-        From every SV caller, HiFiCNV’s copy-number calls included.
+        Total variants: {data.total}. From every SV caller, HiFiCNV’s
+        copy-number calls included.
       </p>
 
       <h3 className="font-semibold">Per sample and type</h3>
@@ -296,8 +269,8 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
         <h3 className="font-semibold">All lengths</h3>
         <Histogram
           subject="SV lengths"
-          data={allLengths}
-          binEdges={variantBinEdges}
+          data={[]}
+          counts={allBins}
           binLabels={variantBinLabels}
           logScale={logScale}
         />
@@ -305,7 +278,7 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
 
       <h3 className="font-semibold">Lengths by type</h3>
       <div className="variant-summary-grid">
-        {Object.entries(byType).map(([type, typeLengths]) => (
+        {Object.entries(byType).map(([type, typeBins]) => (
           <div
             key={type}
             className="viz-panel space-y-2"
@@ -314,8 +287,8 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
             <h4 className="font-semibold">{type}</h4>
             <Histogram
               subject={`${type} lengths`}
-              data={typeLengths}
-              binEdges={variantBinEdges}
+              data={[]}
+              counts={typeBins}
               binLabels={variantBinLabels}
               logScale={logScale}
             />
@@ -325,7 +298,7 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
 
       <h3 className="font-semibold">Lengths by caller</h3>
       <div className="variant-summary-grid">
-        {Object.entries(bySource).map(([source, sourceLengths]) => (
+        {Object.entries(bySource).map(([source, sourceBins]) => (
           <div
             key={source}
             className="viz-panel space-y-2"
@@ -334,8 +307,8 @@ const VariantSummaryStructuralVariants: React.FC<{ familyId: string }> = ({
             <h4 className="font-semibold">{source}</h4>
             <Histogram
               subject={`SV lengths from ${source}`}
-              data={sourceLengths}
-              binEdges={variantBinEdges}
+              data={[]}
+              counts={sourceBins}
               binLabels={variantBinLabels}
               logScale={logScale}
             />
