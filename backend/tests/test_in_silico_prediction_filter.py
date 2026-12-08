@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.services.clickhouse_variant_queries import _small_annotation_filter_condition
+from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
 from backend.app.services.clickhouse_variant_records import (
     SmallVariantRecord,
 )
@@ -227,7 +227,7 @@ def test_one_predictor_is_enough() -> None:
 def test_the_variant_explorer_applies_the_same_condition() -> None:
     # The explorer builds its per-transcript condition with the family search's function
     #, so it reads SIFT and PolyPhen by the same rule.
-    from backend.app.services.clickhouse_variant_queries import _small_annotation_filter_condition
+    from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
     from backend.app.services.variant_explorer_service import (
         ExplorerScope,
         GlobalVariantFilters,

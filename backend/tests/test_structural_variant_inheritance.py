@@ -15,11 +15,9 @@ from dataclasses import replace
 import pytest
 
 from backend.app.services import family_package_manifest, family_package_variants
-from backend.app.services.clickhouse_variant_queries import (
-    _family_pedigree,
-    _structural_record_matches,
-    _structural_variant_out,
-)
+from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
+from backend.app.services.structural_variant_record_matching import _structural_record_matches
+from backend.app.services.variant_record_builders import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext

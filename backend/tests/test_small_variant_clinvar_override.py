@@ -22,10 +22,8 @@ from datetime import date
 from typing import Any
 
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
-from backend.app.services.clickhouse_variant_queries import (
-    _small_annotation_filter_clauses,
-    _small_annotation_filter_condition,
-)
+from backend.app.services.clickhouse_variant_queries import _small_annotation_filter_clauses
+from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
 from backend.app.services.clickhouse_variant_records import (
     CLINVAR_OVERRIDE_TERMS,
     _status_filter_terms,

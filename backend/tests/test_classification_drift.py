@@ -377,7 +377,7 @@ def test_the_snapshot_freezes_the_primary_transcripts_frequencies_and_in_silico_
 def test_the_frozen_values_are_the_ones_the_acmg_dialog_is_given() -> None:
     # The dialog reads the variant as the API serves it: its primary transcript's fields
     # (_small_variant_out). The snapshot freezes exactly those.
-    from backend.app.services.clickhouse_variant_queries import _small_variant_out
+    from backend.app.services.variant_record_builders import _small_variant_out
     from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 
     annotations = _annotations(_OTHER, _MANE)
@@ -604,7 +604,7 @@ _EARLIER = datetime(2026, 1, 5, tzinfo=timezone.utc)
 
 def _served(annotations: list[dict], gene_symbols: list[str] | None = None):
     """The variant as the API serves it to the ACMG dialog (_small_variant_out)."""
-    from backend.app.services.clickhouse_variant_queries import _small_variant_out
+    from backend.app.services.variant_record_builders import _small_variant_out
     from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 
     return _small_variant_out(

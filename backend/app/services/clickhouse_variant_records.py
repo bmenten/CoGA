@@ -283,7 +283,7 @@ def _normalized_status_term(value: Any) -> str:
 
 # The ClinVar significances that keep a variant past the consequence, in-silico and frequency
 # filters when the search asks for it (``clinvar_pathogenic_override``), as the ClickHouse filter
-# reads them (``clickhouse_variant_queries._small_annotation_filter_condition``).
+# reads them (``small_variant_annotation_filters._small_annotation_filter_condition``).
 CLINVAR_OVERRIDE_TERMS: tuple[str, ...] = ("Pathogenic", "Likely_pathogenic")
 
 # ClinVar's conflict as the import stores it (``_status_terms``), in either wording ClinVar uses.

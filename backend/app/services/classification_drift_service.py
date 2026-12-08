@@ -41,7 +41,7 @@ from .analysis_reviews import read_scoped_reviews
 from .clickhouse_small_variants import get_small_variant_family_record
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .access_control import CurrentUser
-from .clickhouse_variant_queries import _family_pedigree
+from .small_variant_inheritance_pairs import _family_pedigree
 from .clickhouse_variant_records import _status_terms
 from .clinvar_coga import clinvar_coga_by_id, clinvar_coga_read
 from .hash_chain import canonical_json

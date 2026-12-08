@@ -13,14 +13,14 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from backend.app.services.clickhouse_variant_queries import (
+from backend.app.services.clickhouse_variant_queries import _small_query_filter_parts
+from backend.app.services.clickhouse_variant_ids import _xpos
+from backend.app.services.small_variant_annotation_filters import (
     _small_annotation_filter_condition,
     _small_annotation_scope_clauses,
-    _small_query_filter_parts,
-    _small_variant_where_clauses,
-    _variant_overlaps_regions,
-    _xpos,
 )
+from backend.app.services.small_variant_locus_filters import _small_variant_where_clauses
+from backend.app.services.variant_query_common import _variant_overlaps_regions
 from backend.app.services.clickhouse_variant_records import Region
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
@@ -391,7 +391,7 @@ def _trio_context() -> FamilyMetadataContext:
 def test_each_flag_is_the_inheritance_filters_own_sql() -> None:
     # One definition: the column that says a variant fits a mode is the WHERE the mode's
     # filter applies, its parameters named apart.
-    from backend.app.services.clickhouse_variant_queries import (
+    from backend.app.services.small_variant_inheritance_conditions import (
         _small_native_inheritance_clauses,
         _small_segregation_flag_columns,
     )
@@ -412,7 +412,7 @@ def test_each_flag_is_the_inheritance_filters_own_sql() -> None:
 
 
 def test_x_linked_binds_the_sort_key_to_chromosome_x() -> None:
-    from backend.app.services.clickhouse_variant_queries import _small_native_inheritance_clauses
+    from backend.app.services.small_variant_inheritance_conditions import _small_native_inheritance_clauses
 
     clauses, params = _small_native_inheritance_clauses(
         _trio_context(), SmallVariantQueryFilters(page=1, page_size=100, inheritance="x_linked")
@@ -430,7 +430,7 @@ def test_incomplete_penetrance_asks_of_the_affected_what_dominant_asks_and_nothi
     # Dominant with incomplete penetrance is de novo / dominant without its unaffected members'
     # clauses: the same one copy in every affected member (a son's hemizygous chrX call too),
     # whatever a parent who does not show the disorder carries.
-    from backend.app.services.clickhouse_variant_queries import _small_native_inheritance_clauses
+    from backend.app.services.small_variant_inheritance_conditions import _small_native_inheritance_clauses
 
     context = _trio_context()
     dominant, dominant_params = _small_native_inheritance_clauses(
@@ -450,7 +450,7 @@ def test_incomplete_penetrance_asks_of_the_affected_what_dominant_asks_and_nothi
 def test_without_an_affected_member_no_variant_fits_a_mode() -> None:
     from dataclasses import replace
 
-    from backend.app.services.clickhouse_variant_queries import _small_segregation_flag_columns
+    from backend.app.services.small_variant_inheritance_conditions import _small_segregation_flag_columns
 
     columns, params = _small_segregation_flag_columns(replace(_trio_context(), affected_sample_names=[]))
     assert columns == [f"max(0) AS segregation_{mode}" for mode in _SINGLE_VARIANT_MODES]
@@ -462,7 +462,7 @@ def test_the_grouped_view_keeps_what_no_mode_keeps_with_or_without_an_affected_m
     # clause, and a family without an affected member keeps its variants, unlike every mode.
     from dataclasses import replace
 
-    from backend.app.services.clickhouse_variant_queries import _small_native_inheritance_clauses
+    from backend.app.services.small_variant_inheritance_conditions import _small_native_inheritance_clauses
 
     grouped = SmallVariantQueryFilters(page=1, page_size=100, inheritance="all_compound_het_grouped")
     for context in (_trio_context(), replace(_trio_context(), affected_sample_names=[])):
@@ -477,10 +477,8 @@ def test_the_flags_bind_no_parameter_the_search_binds() -> None:
     # A search with every part of the WHERE that binds parameters, an inheritance mode and
     # carrier screening among them: the flags' parameters are named apart from each.
     from backend.app.services.clickhouse_family_variants import _merge_params
-    from backend.app.services.clickhouse_variant_queries import (
-        _small_query_filter_parts,
-        _small_segregation_flag_columns,
-    )
+    from backend.app.services.clickhouse_variant_queries import _small_query_filter_parts
+    from backend.app.services.small_variant_inheritance_conditions import _small_segregation_flag_columns
 
     context = _trio_context()
     for mode in (*_SINGLE_VARIANT_MODES, "compound_het", "recessive"):

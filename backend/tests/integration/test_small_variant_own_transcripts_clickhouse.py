@@ -284,9 +284,10 @@ def _shared_table_formulation(monkeypatch: pytest.MonkeyPatch) -> None:
     per-transcript condition in a subquery over ``variants/annotations``, and every subquery,
     the gene index's included, narrowed to the family's keys."""
     from backend.app.services import clickhouse_variant_queries as queries
+    from backend.app.services import small_variant_annotation_filters as annotation_filters
 
-    row_membership = queries._small_annotation_row_membership_condition
-    family_keys = queries._small_family_key_condition
+    row_membership = annotation_filters._small_annotation_row_membership_condition
+    family_keys = annotation_filters._small_family_key_condition
 
     def on_the_shared_table(*args: Any, **kwargs: Any) -> str:
         return row_membership(*args, **{**kwargs, "reads_text": True})
@@ -294,14 +295,16 @@ def _shared_table_formulation(monkeypatch: pytest.MonkeyPatch) -> None:
     def with_the_family_s_keys(*args: Any, **kwargs: Any) -> str | None:
         return family_keys(*args, **{**kwargs, "narrow": False})
 
+    # Each module reads the names it imported: the filters' own calls, and the search's.
+    monkeypatch.setattr(annotation_filters, "_small_annotation_row_membership_condition", on_the_shared_table)
     monkeypatch.setattr(queries, "_small_annotation_row_membership_condition", on_the_shared_table)
-    monkeypatch.setattr(queries, "_small_family_key_condition", with_the_family_s_keys)
+    monkeypatch.setattr(annotation_filters, "_small_family_key_condition", with_the_family_s_keys)
 
 
 async def _answer(context: Any, filters: dict[str, Any], panel: tuple[str, ...] | None) -> tuple[frozenset[str], int]:
     import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints
-    from backend.app.services.clickhouse_variant_queries import _split_gene_terms
+    from backend.app.services.variant_query_common import _split_gene_terms
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     search = SmallVariantQueryFilters(page=1, page_size=1_000, **filters)
@@ -430,7 +433,10 @@ def test_the_cases_keep_some_variants_and_leave_out_others(
 
 
 def test_the_cases_cover_every_field_the_transcripts_serve() -> None:
-    from backend.app.services.clickhouse_variant_queries import _SALIENT_IMPACT, _small_annotation_filter_condition
+    from backend.app.services.small_variant_annotation_filters import (
+        _SALIENT_IMPACT,
+        _small_annotation_filter_condition,
+    )
     from backend.app.services.clickhouse_variant_rows import ENTRY_TRANSCRIPT_FIELDS
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 

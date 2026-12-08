@@ -13,7 +13,7 @@ import pytest
 
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.services import genotypes as g
-from backend.app.services.clickhouse_variant_queries import _small_native_inheritance_clauses
+from backend.app.services.small_variant_inheritance_conditions import _small_native_inheritance_clauses
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters, parse_small_variant_sample_filter
 

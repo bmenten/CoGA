@@ -159,7 +159,7 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
         structural_evidence,
     )
 
-    from backend.app.services.clickhouse_variant_queries import _family_pedigree
+    from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
 
     family_uuid, project = str(uuid4()), str(uuid4())
     ctx = _context(family_uuid, "FAM-SV-EVIDENCE", project)
@@ -541,7 +541,7 @@ def test_a_classification_freezes_the_row_of_the_caller_it_was_made_on(monkeypat
     from backend.app.schemas import CnvAcmgClassificationPayload, CnvAcmgCriterion, StructuralVariantReviewUpdate
     from backend.app.services import annotation_manifest_service as ams
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
-    from backend.app.services.clickhouse_variant_queries import _family_pedigree
+    from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
     from backend.app.services.structural_variant_evidence import structural_evidence
     from backend.app.services.structural_variant_review_pg import upsert_structural_variant_review
 
@@ -632,7 +632,7 @@ def test_the_drift_check_compares_the_evidence_with_the_row_it_was_frozen_from(m
         ensure_clickhouse_variant_tables,
         replace_family_structural_variants,
     )
-    from backend.app.services.clickhouse_variant_queries import _family_pedigree
+    from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
     from backend.app.services.structural_variant_evidence import build_structural_evidence_snapshot
 
     family_uuid, project = _upload_keyed_lower(), str(uuid4())
