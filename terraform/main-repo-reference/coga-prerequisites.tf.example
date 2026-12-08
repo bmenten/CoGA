@@ -77,6 +77,15 @@ resource "google_service_account" "frontend" {
   display_name = "CoGA frontend (Cloud Run)"
 }
 
+# Runs the import-worker Cloud Run worker pool (CoGA terraform/import-worker.tf): the package
+# imports, in the backend image. Its own account, so the API's holds no more than the API needs.
+# The CoGA config grants it the secrets it reads and read access to the imports/ folder.
+resource "google_service_account" "import_worker" {
+  project      = var.project_id
+  account_id   = "${local.name_prefix}-import-worker"
+  display_name = "CoGA import worker (Cloud Run worker pool)"
+}
+
 resource "google_service_account" "clickhouse_vm" {
   project      = var.project_id
   account_id   = "${local.name_prefix}-clickhouse-vm"
@@ -115,6 +124,19 @@ resource "google_project_iam_member" "backend_metric_writer" {
   member  = "serviceAccount:${google_service_account.backend.email}"
 }
 
+# Import worker: Cloud SQL client and logs. It writes no metrics: it runs no collector.
+resource "google_project_iam_member" "import_worker_sql_client" {
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.import_worker.email}"
+}
+
+resource "google_project_iam_member" "import_worker_log_writer" {
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.import_worker.email}"
+}
+
 # Schema migration job: Cloud SQL client only (logs from a Cloud Run job need no role).
 resource "google_project_iam_member" "db_migrate_sql_client" {
   project = var.project_id
@@ -125,7 +147,8 @@ resource "google_project_iam_member" "db_migrate_sql_client" {
 # The CoGA deploy pipeline's service account must be able to deploy the job as this
 # account and run it: roles/iam.serviceAccountUser on google_service_account.db_migrate,
 # like the actAs grants on the other runtime accounts (rollout-checklist.md, Part C), and a
-# Cloud Run role that includes run.jobs.run (roles/run.developer or roles/run.admin).
+# Cloud Run role that includes run.jobs.run (roles/run.developer or roles/run.admin), which also
+# deploys the import-worker pool; it needs actAs on the import-worker account too.
 
 # Deploy pipeline: before each schema migration it starts, the CoGA apply takes an on-demand
 # backup of the Cloud SQL instance and waits for it (CoGA terraform/migrate.tf). A role with

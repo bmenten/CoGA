@@ -25,9 +25,9 @@ DEPLOY_SA   = coga-<env>-<region_short>-gh-actions@${PROJECT_ID}.iam.gserviceacc
 > pipeline holds no project-IAM-admin or service-account-admin rights, so it cannot grant
 > itself privileges. Lifted from CoGA `terraform/main-repo-reference/coga-prerequisites.tf.example`.
 >
-> Creates on the CoGA runtime project (`PROJECT_ID`): the APIs CoGA needs; four runtime
+> Creates on the CoGA runtime project (`PROJECT_ID`): the APIs CoGA needs; five runtime
 > service accounts (`coga-backend-run`, `coga-frontend-run`, `coga-clickhouse-vm`,
-> `coga-db-migrate`) with least-privilege project roles; a custom role that lets the CoGA
+> `coga-db-migrate`, `coga-import-worker`) with least-privilege project roles; a custom role that lets the CoGA
 > deploy pipeline's account take an on-demand Cloud SQL backup before each schema migration;
 > the CMEK grants on `KMS_KEY` for the Cloud SQL, Compute and GCS service agents; and
 > project-wide GCS data-access logging (S-4).
@@ -50,7 +50,7 @@ CoGA refers to them, so a failed apply is safe to retry.
 gcloud services list --enabled --project PROJECT_ID \
   | grep -E 'run|sqladmin|cloudkms|secretmanager|storage|dns'
 gcloud iam service-accounts list --project PROJECT_ID \
-  | grep -E 'coga-backend-run|coga-frontend-run|coga-clickhouse-vm|coga-db-migrate'
+  | grep -E 'coga-backend-run|coga-frontend-run|coga-clickhouse-vm|coga-db-migrate|coga-import-worker'
 gcloud projects get-iam-policy PROJECT_ID --flatten='bindings[].members' \
   --filter='bindings.members:coga-backend-run@PROJECT_ID.iam.gserviceaccount.com' \
   --format='value(bindings.role)'    # expect cloudsql.client, logging.logWriter, monitoring.metricWriter
@@ -64,11 +64,11 @@ gcloud projects get-iam-policy PROJECT_ID --flatten='bindings[].members' \
 ```
 
 **The deploy pipeline must be able to act as the runtime accounts** (the CoGA apply sets
-each Cloud Run service's and job's `service_account`, and `DEPLOY_SA` needs
+each Cloud Run service's, job's and worker pool's `service_account`, and `DEPLOY_SA` needs
 `iam.serviceAccounts.actAs` on each):
 
 ```bash
-for sa in coga-backend-run coga-frontend-run coga-clickhouse-vm coga-db-migrate; do
+for sa in coga-backend-run coga-frontend-run coga-clickhouse-vm coga-db-migrate coga-import-worker; do
   gcloud iam service-accounts get-iam-policy $sa@PROJECT_ID.iam.gserviceaccount.com \
     --format='value(bindings.members)' | grep -q "$DEPLOY_SA" \
     && echo "OK actAs: $sa" || echo "MISSING actAs on $sa — grant it (see below)"
@@ -84,7 +84,7 @@ resource "google_service_account_iam_member" "deploy_actas_backend" {
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${var.deploy_sa_email}"   # add a var for DEPLOY_SA
 }
-# ...repeat for frontend, clickhouse_vm and db_migrate
+# ...repeat for frontend, clickhouse_vm, db_migrate and import_worker
 ```
 
 Also give `DEPLOY_SA` a Cloud Run role that includes `run.jobs.run` (`roles/run.developer`
@@ -105,7 +105,20 @@ another project (the shared registry), give Cloud Run's service agent,
       added, `coga-metrics-token` included ([deployment-gcp.md §5.5](../../docs/deployment-gcp.md)).
 - [ ] `alert_notification_emails` set to who answers CoGA's alerts
       ([docs/monitoring.md](../../docs/monitoring.md)).
-- [ ] The deploy job's `terraform plan` shows only creates, and no destroys.
+- [ ] The deploy job's `terraform plan` shows only creates, and no destroys. The first apply that
+      adds the import worker changes the backend service: a new revision that sets
+      `FAMILY_IMPORT_WORKER_COUNT=0` and reads the shared settings.
+- [ ] **Import worker** (the `coga-import-worker` account exists with `roles/cloudsql.client` and
+      `roles/logging.logWriter`; `DEPLOY_SA` can act as it and deploy a worker pool, which
+      `roles/run.developer` covers). After the apply: the pool shows one ready instance
+      (`gcloud beta run worker-pools describe coga-import-worker --region REGION`), its log
+      reads "Import worker process started", and a delivery imports end to end with the
+      API's log reading "No package-import workers in the API". Nothing was applied from the
+      repository's validation: the worker pool resource has not run against a real project
+      yet, so read the plan of this first apply for it.
+- [ ] Postgres connections: each worker instance opens its own pool beside the API's, so
+      check the Cloud SQL `max_connections` against `backend_max_instances` plus
+      `import_worker_instances` before raising either.
 - [ ] Approve the `gcp-deploy` environment; the apply succeeds; the backend and frontend come
       up healthy under their runtime accounts
       ([deployment-gcp.md §9](../../docs/deployment-gcp.md)).

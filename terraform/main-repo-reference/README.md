@@ -19,10 +19,12 @@ the go-live switches.
    - `coga-frontend-run`
    - `coga-clickhouse-vm`
    - `coga-db-migrate` (the schema-migration job, used with the restricted database role)
+   - `coga-import-worker` (the import-worker Cloud Run worker pool)
 
    If you use different names, pass the emails to the CoGA configuration through
    `backend_service_account_email`, `frontend_service_account_email`,
-   `clickhouse_vm_service_account_email` and `db_migrate_service_account_email`.
+   `clickhouse_vm_service_account_email`, `db_migrate_service_account_email` and
+   `import_worker_service_account_email`.
 3. **Project-level role grants** to those accounts (least privilege; see the template), and
    to the deploy pipeline's account the custom role `cogaPreMigrationBackup`
    (`cloudsql.backupRuns.create`, `cloudsql.instances.get`): the CoGA apply takes an

@@ -26,6 +26,11 @@ regexes = [
   # in a list after one with "key" in it, which the default generic-api-key rule reads as a
   # key's value. Letters, `_` and `/` only: not a credential.
   '''^(?:SNV_INDEL|SV|INTERVAL)/[a-z_/]+$''',
+  # False positive: the Secret Manager secret ids `clickhouse_password` and `admin_password`,
+  # the values of the `CLICKHOUSE_PASSWORD` and `ADMIN_PASSWORD` entries of
+  # `backend_runtime_secrets` (terraform/cloudrun.tf): the name of a secret the container reads
+  # at start, which the hashicorp-tf-password rule flags on the `*_PASSWORD = "..."` shape.
+  '''"(?:clickhouse|admin)_password"''',
 ]
 paths = [
   # .env.example ships placeholder values (e.g. change-me) by design; it is the

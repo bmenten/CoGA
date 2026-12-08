@@ -38,6 +38,11 @@ output "refdata_bucket" {
   value       = google_storage_bucket.refdata.name
 }
 
+output "import_worker_service_account" {
+  description = "Service account the import-worker pool runs as."
+  value       = local.import_worker_sa_email
+}
+
 output "backend_service_account" {
   description = "Backend runtime service account email (created in the central infra repo; referenced here)."
   value       = local.backend_sa_email
