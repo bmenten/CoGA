@@ -37,7 +37,7 @@ from .family_package_tracks import (
     _import_pcf_segment_file,
     _import_segregation_table,
 )
-from .family_package_validation import _pcf_role_path
+from .family_package_track_checks import _pcf_role_path
 from .import_progress import FilesReadInTurn
 from .family_package_dataset_job import (
     DatasetImportJob,

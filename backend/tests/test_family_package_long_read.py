@@ -20,9 +20,9 @@ from app.services.family_package_common import (
     resolve_vcf_sample_id,
     vcf_sample_alias_map,
 )
-from app.services.family_package_discovery import (
+from app.services.family_package_discovery import _build_manifest_payload
+from app.services.family_package_patterns import (
     DATASET_PATTERNS,
-    _build_manifest_payload,
     _choose_candidate_path,
     _glob_candidate_paths,
     _natural_sort_key,
@@ -217,7 +217,7 @@ def test_a_declared_sample_on_a_multi_column_vcf_is_refused() -> None:
 
 def test_package_validation_refuses_a_trio_snv_vcf_with_a_declared_sample(tmp_path: Path) -> None:
     from app.services.family_package_common import ManifestDataset
-    from app.services.family_package_validation import _check_snv_columns_one_sample_each
+    from app.services.family_package_variant_checks import _check_snv_columns_one_sample_each
 
     family = {"PROBAND", "MOTHER", "FATHER1"}
     columns = ["PROBAND", "MOTHER", "FATHER1"]
