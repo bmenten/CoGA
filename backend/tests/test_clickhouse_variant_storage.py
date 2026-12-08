@@ -242,8 +242,8 @@ async def test_get_clickhouse_variant_storage_status_reports_missing_tables_and_
     assert status["assembly_name"] == "GRCh38"
     assert status["health"] == "missing"
     # The small-variant tables (with the Variant Explorer's carrier summary and its
-    # generations) and the SV tables.
-    assert status["expected_table_count"] == 12
+    # generations) and the SV tables (with the cohort sites).
+    assert status["expected_table_count"] == 13
     assert status["existing_table_count"] == 3
     assert status["small_variant_rows"] == 5000
     assert status["structural_variant_rows"] == 1200
@@ -268,7 +268,7 @@ async def test_optimize_clickhouse_variant_tables_skips_materialized_views(
 
     assert status["assembly_name"] == "GRCh38"
     queries = [sent.query for sent in clickhouse.sent]
-    assert len(queries) == 12
+    assert len(queries) == 13
     assert all("OPTIMIZE TABLE" in query for query in queries)
     assert all("FINAL" in query for query in queries)
     assert not any("_mv" in query for query in queries)
@@ -1021,5 +1021,5 @@ async def test_restoring_a_family_snapshot_moves_the_sv_data_version(monkeypatch
     # A re-insert whose answer was lost may have taken effect, and a second run would store
     # the family's rows twice: the re-inserts alone are sent without a retry.
     reinserts = [sql for sql in executed if sql.startswith("INSERT INTO")]
-    assert len(reinserts) == 5
+    assert len(reinserts) == len(snapshot_module._FAMILY_TABLE_RELS)
     assert sent_once == reinserts

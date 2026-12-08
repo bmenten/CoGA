@@ -14,8 +14,9 @@ Over a fake ClickHouse (the storage module's ``_execute``) and a fake Postgres s
   rows as the origin: no write has kept them current;
 * a linked project's rows are never deleted by the copy; a linked project without a callset
   gets it (a project an import added);
-* the copy refreshes the small-variant summaries or moves the SV data version only for what
-  it wrote; the prune deletes only rows outside the kept projects;
+* the copy refreshes the small-variant summaries, or moves the SV data version and writes
+  the family's SV cohort sites again, only for what it wrote; the prune deletes only rows
+  outside the kept projects;
 * a family without a project keeps its rows under ``unassigned``, as the writers store them;
 * a project on another assembly is refused with 409 before anything is written, and the
   change runs copy, commit, then prune, in its own transaction;
@@ -65,6 +66,7 @@ class _FakeClickHouse:
         self.sent_once: list[str] = []
         self.refreshed = 0
         self.bumped = 0
+        self.sites_rebuilt = 0
 
     @staticmethod
     def _kind(query: str) -> str:
@@ -110,10 +112,14 @@ def clickhouse(monkeypatch):
         async def bump(_assembly: str, _family: str) -> None:
             fake.bumped += 1
 
+        async def rebuild_sites(_assembly: str, _family: str) -> None:
+            fake.sites_rebuilt += 1
+
         monkeypatch.setattr(storage, "_execute", fake.execute)
         monkeypatch.setattr(storage, "ensure_clickhouse_variant_tables", ensure)
         monkeypatch.setattr(storage, "refresh_family_small_variant_summaries", refresh)
         monkeypatch.setattr(storage, "bump_family_structural_variant_data_version", bump)
+        monkeypatch.setattr(storage, "_rebuild_family_cohort_sites", rebuild_sites)
         return fake
 
     return make
@@ -136,7 +142,7 @@ async def test_a_project_the_family_is_added_to_gets_every_callsets_rows(clickho
         ("SNV_INDEL", "INSERT", "glimpse2", A, B),
         ("SV", "INSERT", "needlr", A, B),
     ]
-    assert (fake.refreshed, fake.bumped) == (1, 1)
+    assert (fake.refreshed, fake.bumped, fake.sites_rebuilt) == (1, 1, 1)
 
 
 @pytest.mark.asyncio
@@ -210,7 +216,7 @@ async def test_nothing_to_copy_writes_nothing(clickhouse) -> None:
     assert await _copy([A], [A]) is False
 
     assert fake.writes() == []
-    assert (fake.refreshed, fake.bumped) == (0, 0)
+    assert (fake.refreshed, fake.bumped, fake.sites_rebuilt) == (0, 0, 0)
 
 
 @pytest.mark.asyncio
@@ -220,7 +226,7 @@ async def test_only_what_was_written_is_refreshed(clickhouse) -> None:
     await _copy([A, B], [A, B])
 
     assert [(kind, verb) for kind, verb, _params in fake.writes()] == [("SV", "INSERT")]
-    assert (fake.refreshed, fake.bumped) == (0, 1)
+    assert (fake.refreshed, fake.bumped, fake.sites_rebuilt) == (0, 1, 1)
 
 
 @pytest.mark.asyncio
@@ -248,7 +254,7 @@ async def test_the_prune_deletes_only_rows_outside_the_kept_projects(clickhouse)
     assert await storage.prune_family_variant_projects(ASSEMBLY, FAMILY, project_ids=[B]) is True
 
     assert [(kind, verb, params["keep"]) for kind, verb, params in fake.writes()] == [("SNV_INDEL", "DELETE", (B,))]
-    assert (fake.refreshed, fake.bumped) == (1, 0)
+    assert (fake.refreshed, fake.bumped, fake.sites_rebuilt) == (1, 0, 0)
 
 
 @pytest.mark.asyncio
@@ -258,7 +264,7 @@ async def test_the_prune_moves_the_sv_data_version_when_it_deletes_svs(clickhous
     assert await storage.prune_family_variant_projects(ASSEMBLY, FAMILY, project_ids=[B]) is True
 
     assert [(kind, verb) for kind, verb, _params in fake.writes()] == [("SV", "DELETE")]
-    assert (fake.refreshed, fake.bumped) == (0, 1)
+    assert (fake.refreshed, fake.bumped, fake.sites_rebuilt) == (0, 1, 1)
 
 
 @pytest.mark.asyncio
@@ -693,7 +699,7 @@ async def test_a_failed_copy_removes_what_it_may_have_written_and_raises(clickho
         ("SV", "DELETE", B, "needlr"),
     ]
     # The small variants copied before the failure are counted, the SVs left as they were.
-    assert (fake.refreshed, fake.bumped) == (1, 0)
+    assert (fake.refreshed, fake.bumped, fake.sites_rebuilt) == (1, 0, 0)
 
 
 @pytest.mark.asyncio
@@ -719,7 +725,7 @@ async def test_a_removal_that_fails_after_a_failed_copy_is_logged_by_its_kind(cl
     assert "Could not remove what a failed copy of a family's callset to a project wrote" in caplog.text
     # Named by its kind, never quoted: its text can carry query values.
     assert "PROBAND" not in caplog.text
-    assert (fake.refreshed, fake.bumped) == (0, 0)
+    assert (fake.refreshed, fake.bumped, fake.sites_rebuilt) == (0, 0, 0)
 
 
 @pytest.mark.asyncio

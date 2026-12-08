@@ -82,7 +82,7 @@ async def test_a_backup_is_named_after_the_import_that_owns_it(clickhouse) -> No
 
     assert snapshot.token == JOB
     created = [sql for sql, _ in clickhouse.statements if sql.startswith("CREATE TABLE")]
-    assert len(created) == 5
+    assert len(created) == len(snapshots._FAMILY_TABLE_RELS)
     db = settings.clickhouse_database
     assert created[0] == f"CREATE TABLE {db}.`GRCh38/SNAPSHOT/{JOB}/SNV_INDEL/entries` AS {db}.`GRCh38/SNV_INDEL/entries`"
 
@@ -94,7 +94,7 @@ async def test_a_backups_fill_is_never_sent_a_second_time(clickhouse) -> None:
     await snapshots.snapshot_family_clickhouse_state("GRCh38", "family-uuid", owner=JOB)
 
     fills = [sql for sql, _ in clickhouse.statements if sql.startswith("INSERT INTO")]
-    assert len(fills) == 5
+    assert len(fills) == len(snapshots._FAMILY_TABLE_RELS)
     assert clickhouse.sent_once == fills
 
 
