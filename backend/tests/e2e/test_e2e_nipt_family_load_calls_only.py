@@ -121,6 +121,9 @@ def _family_read_whole() -> Iterator[None]:
     async def as_read(_context: Any, records: Any) -> list:
         return list(records)
 
+    # Its lists are computed from the reads patched here, never served from those the worker
+    # kept for the same search read without their annotation (nipt_kept_list).
+    nipt_service._KEPT_LISTS.clear()
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(nipt_service, "_load_family_records", whole)
         patch.setattr(nipt_service, "_fetch_small_variant_rows", read_whole)

@@ -91,7 +91,9 @@ its data, reviews and sign-out are its own.
   that the fetus inherited the paternal or maternal allele or is homozygous, a de novo candidate's
   priority, any flags and **Other cfDNA samples**: in how many other cfDNA samples of the assay, in
   every project, its allele is called, and how (maternal, the father's allele, or an *unexplained
-  low-VAF* call that no parent explains, the mark of a recurrent artefact). This sits next to the usual
+  low-VAF* call that no parent explains, the mark of a recurrent artefact); while another pregnancy
+  on the assembly is being imported, the count may be the one from before that import, until it ends.
+  This sits next to the usual
   annotation, tags and ACMG classification. Its **ClinVar** is, as on the small-variant page, the
   classification in the ClinVar release CoGA loads, the one release the analysis read: the value
   its triage, protections, candidates, ClinVar filters and the ACMG classification's PP5 and BP6

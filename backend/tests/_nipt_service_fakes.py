@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
+from itertools import count
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -96,14 +97,25 @@ def wire_clinvar_release(
         wire_clinvar_alleles(monkeypatch, held, read=read)
 
 
-def wire_data_version(monkeypatch: pytest.MonkeyPatch, version: str = "1:1") -> None:
-    """The family's small-variant data version (``get_family_small_variant_data_version``), as
-    ClickHouse answers it while nothing writes the family's variants."""
+# Each wiring's data version: data wired anew is another state of the family's rows.
+_WIRINGS = count(1)
+
+
+def wire_data_version(monkeypatch: pytest.MonkeyPatch, version: str | None = None, settled: str = "1:1") -> None:
+    """The family's small-variant data version (``get_family_small_variant_data_version``), one
+    of its own for each wiring unless ``version`` is given, and the assembly's settled one
+    (``get_assembly_small_variant_settled_version``), as ClickHouse answers them while nothing
+    writes the family's variants."""
+    version = version or f"{next(_WIRINGS)}:1"
 
     async def data_version(_context: Any) -> str:
         return version
 
+    async def settled_version(_assembly_name: str) -> str:
+        return settled
+
     monkeypatch.setattr(nipt_service, "_family_small_variant_data_version", data_version)
+    monkeypatch.setattr(nipt_service, "get_assembly_small_variant_settled_version", settled_version)
 
 
 def nipt_family(

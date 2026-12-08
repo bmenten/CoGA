@@ -127,6 +127,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/nipt_analysis_cache.py": 97.0,
     # (the locked NIPT criteria's outer bound in SQL: every line runs in the unit tests)
     "backend/app/services/nipt_diagnostic_bound.py": 97.0,
+    # (what names a kept NIPT list, what it is computed from, and the sign-out's refusal of one)
+    "backend/app/services/nipt_kept_list.py": 97.0,
     # (the NIPT list's records annotated where a step reads their annotation)
     "backend/app/services/nipt_list_annotation.py": 97.0,
     # (the NIPT list's search filters)

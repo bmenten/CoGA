@@ -57,3 +57,14 @@ def _no_kept_called_samples() -> None:
     ]
     for module in modules:
         module.forget_called_samples()
+
+
+@pytest.fixture(autouse=True)
+def _no_kept_nipt_lists() -> None:
+    """Every test starts with no NIPT list kept from another (``nipt_service._KEPT_LISTS``):
+    tests share a family, a search and a data version."""
+    from backend.app.services import nipt_service
+
+    modules = [nipt_service] + [sys.modules[name] for name in ("app.services.nipt_service",) if name in sys.modules]
+    for module in modules:
+        module._KEPT_LISTS.clear()
