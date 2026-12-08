@@ -292,16 +292,18 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         PRIMARY KEY (annotation_version, gene_term, chrom, pos, key, annotationSetHash)
         ORDER BY (annotation_version, gene_term, chrom, pos, key, annotationSetHash)
         """,
+        # The skip indexes of ``entries``, each for readers the sort key does not narrow
+        # (docs/database.md, "The skip indexes of entries"): the variant ID for a variant's rows
+        # (its detail, the counts of other families by variant), the annotation set for a
+        # transcript or HGVS text filter, the source for one callset's rows (the mitochondrial
+        # callset), the sample IDs for a family's rows read without its projects.
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SNV_INDEL/entries`
         (
 {_SMALL_VARIANT_ENTRY_COLUMNS_DDL},
             INDEX idx_entry_variant variantId TYPE bloom_filter(0.01) GRANULARITY 4,
-            INDEX idx_entry_annotation_version annotation_version TYPE set(32) GRANULARITY 4,
             INDEX idx_entry_annotation_set annotationSetHash TYPE bloom_filter(0.01) GRANULARITY 4,
             INDEX idx_entry_source source TYPE set(64) GRANULARITY 4,
-            INDEX idx_entry_rsid ifNull(rsid, '') TYPE bloom_filter(0.01) GRANULARITY 4,
-            INDEX idx_entry_gene_symbols gene_symbols TYPE bloom_filter(0.01) GRANULARITY 4,
             INDEX idx_entry_sample_ids `calls.sampleId` TYPE bloom_filter(0.01) GRANULARITY 4,
             PROJECTION {_SMALL_VARIANT_RECURRENCE_PROJECTION}
             (

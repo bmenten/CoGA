@@ -18,7 +18,7 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
-| 3 | 2.4 family search, 2.7 NIPT | The pages analysts wait on |
+| 3 | 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
 
@@ -31,18 +31,11 @@ and each one starts with a measurement under OPS-9.
 
 ## 2. Scale
 
-### 2.4 Family small-variant search
-
-| Item | Where | Approach |
-|---|---|---|
-| The position bound on the filter-transcript lookup, the `xpos` bounds of the X-linked mode and the intervals filter, and the narrowed call arrays of a sample filter are row-identical in the parity tests; their gain is unmeasured | `clickhouse_variant_queries.py`, `clickhouse_family_variants.py` | `EXPLAIN indexes = 1` and timings on a loaded instance (OPS-9) |
-| Four skip indexes on `SNV_INDEL/entries` serve no reader | `clickhouse_variant_storage.py` | Drop after `EXPLAIN indexes = 1` on a loaded instance |
-
 ### 2.7 NIPT
 
 | Item | Where | Approach |
 |---|---|---|
-| The list re-reads its search's up to 5,001 entries rows (grouped per key over every row of the scope) and re-classifies them for every page, sort and export; it annotates only the records a step reads | `nipt_service.py` (`get_family_nipt_variants`), `clickhouse_family_variants.py` (`_fetch_small_variant_rows`) | The two-stage read of 2.4 serves this read too. A kept list would be keyed on the family's analysis inputs, the search, the resolved review selection, the panel's content and the assay's other families, whose rows the recurrence counts read; the assembly's settled version lags another family's running import, so serving a kept list during one is the owner's decision |
+| The list re-reads its search's up to 5,001 entries rows (grouped per key over every row of the scope) and re-classifies them for every page, sort and export; it annotates only the records a step reads | `nipt_service.py` (`get_family_nipt_variants`), `clickhouse_family_variants.py` (`_fetch_small_variant_rows`) | The family search's two-stage read serves this read too. A kept list would be keyed on the family's analysis inputs, the search, the resolved review selection, the panel's content and the assay's other families, whose rows the recurrence counts read; the assembly's settled version lags another family's running import, so serving a kept list during one is the owner's decision |
 
 ### 2.8 Variant Explorer and cohort reads
 
