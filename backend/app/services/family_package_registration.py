@@ -63,6 +63,7 @@ from .family_package_records import (
     PackageRecordShapeError,
     analysis_label,
     family_package_records,
+    link_package_record_deliveries,
     merged_sources,
     package_sources,
     record_members,
@@ -558,6 +559,7 @@ async def put_back_family_package_record(session: AsyncSession, family_uuid: str
         ),
         {"family_uuid": family_uuid, "key": record_key},
     )
+    await link_package_record_deliveries(session, family_uuid, record_key)
     remaining = {analysis: record for analysis, record in records.items() if analysis != record_key}
     if isinstance(undone.get(PREVIOUS_IMPORT_KEY), dict):
         remaining[record_key] = undone[PREVIOUS_IMPORT_KEY]
@@ -896,6 +898,7 @@ async def _register_package_provenance(
             "pedigree": None if others else bundle.ped.text,
         },
     )
+    await link_package_record_deliveries(session, family_uuid, record_key)
     await record_structure_change(
         session,
         family_uuid=family_uuid,

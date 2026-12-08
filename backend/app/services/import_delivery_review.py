@@ -69,6 +69,7 @@ from .clinical_audit_service import audit_actor, record_clinical_event
 from .family_package_common import _json_list
 from .family_package_fingerprint import PackageFolderTooLarge, package_fingerprint
 from .family_package_jobs import queue_family_import_job
+from .package_file_reads import forget_folder_reads
 from .coga_package import package_document_sha256
 from .import_watcher import (
     GONE_AFTER_ROUNDS,
@@ -583,6 +584,7 @@ async def _count_failed_missing(
                 summary=f"Delivery {delivery['folder_name']}: gone, its folder is no longer there after its import failed",
                 after={"state": "gone", "failed_job_id": delivery["job_id"]},
             )
+            await forget_folder_reads(session, [str(folder)])
         await session.commit()
     return 1 if went else 0
 

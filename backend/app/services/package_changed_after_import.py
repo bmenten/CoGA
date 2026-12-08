@@ -79,6 +79,7 @@ from .family_package_fingerprint import PackageFolderTooLarge, PackageListing, p
 from .family_package_records import PACKAGE_RECORDS_OF_A_FAMILY, package_record_key
 from .family_package_source import local_family_package_folder
 from .import_watcher import GONE_AFTER_ROUNDS, IMPORT_INBOX_CHAIN, WATCHER_ACTOR, _json_object, _names_in, get_import_delivery
+from .package_file_reads import forget_folder_reads
 
 logger = logging.getLogger(__name__)
 
@@ -108,14 +109,11 @@ WHOLE_IMPORT_MODES = frozenset({"new_family", "overwrite"})
 ChangeKind = Literal["changed", "gone"]
 Resolution = Literal["as_imported", "refused", "overwritten", "not_named"]
 
-# The reference delivery ``d`` a package record ``r`` of a family ``f`` names (joined with
-# ``PACKAGE_RECORDS_OF_A_FAMILY``: one record per analysis the family was imported for).
-_REFERENCE_OF_A_FAMILY = "r.record -> 'reference_delivery' ->> 'id' = d.id::text"
-# The delivery ``n`` a package record ``r`` names as the one its analysis's last import read: CoGA
-# serves that analysis's source files from its folder.
-_NAMED_BY_THE_RECORD = "n.id::text = r.record -> 'delivery' ->> 'id'"
-# A family ``f`` with each of its package records ``r``.
-_FAMILY_RECORDS = f"families f {PACKAGE_RECORDS_OF_A_FAMILY}"
+# Each family ``f``'s link ``l`` to the deliveries its package record of an analysis names
+# (``family_package_deliveries``: one per analysis it was imported for from a delivery): the
+# delivery its analysis's last import read (``l.delivery_id``; CoGA serves that analysis's source
+# files from its folder) and its reference delivery (``l.reference_delivery_id``).
+_FAMILY_LINKS = "family_package_deliveries l JOIN families f ON f.id = l.family_id"
 
 
 def reference_delivery(
@@ -348,11 +346,10 @@ async def end_changes_no_family_names(session_factory: async_sessionmaker[AsyncS
                         LIMIT 1
                     ) latest ON TRUE
                     WHERE d.state = ANY(CAST(:raised AS text[]))
-                      AND NOT EXISTS (SELECT 1 FROM {_FAMILY_RECORDS} WHERE {_REFERENCE_OF_A_FAMILY})
+                      AND NOT EXISTS (SELECT 1 FROM family_package_deliveries l WHERE l.reference_delivery_id = d.id)
                       AND NOT EXISTS (
-                          SELECT 1 FROM {_FAMILY_RECORDS}
-                          JOIN import_deliveries q
-                            ON q.id::text = r.record -> 'reference_delivery' ->> 'id'
+                          SELECT 1 FROM {_FAMILY_LINKS}
+                          JOIN import_deliveries q ON q.id = l.reference_delivery_id
                           WHERE q.state = 'queued' AND (q.folder_path = d.folder_path OR f.family_id = d.family_id)
                       )
                     FOR UPDATE OF d SKIP LOCKED
@@ -367,9 +364,9 @@ async def end_changes_no_family_names(session_factory: async_sessionmaker[AsyncS
                     text(
                         f"""
                         SELECT d.id::text, f.family_id FROM import_deliveries d
-                        JOIN ({_FAMILY_RECORDS}) ON {_REFERENCE_OF_A_FAMILY}
+                        JOIN ({_FAMILY_LINKS}) ON l.reference_delivery_id = d.id
                         WHERE (d.folder_path = :folder OR f.family_id = :family_id) AND d.id <> CAST(:id AS uuid)
-                          AND r.analysis = :analysis
+                          AND l.analysis = :analysis
                         ORDER BY d.state_changed_at DESC
                         LIMIT 1
                         """
@@ -428,12 +425,15 @@ async def follow_imported_deliveries(
     *,
     skipped_roots: set[str] | frozenset[str] = frozenset(),
     seen_fingerprints: Mapping[str, str] | None = None,
+    imported_folders: bool = True,
 ) -> FollowRound:
     """Follow, for each family's reference delivery, the folder of the delivery the family's
     record names (see the module's docstring). ``skipped_roots`` are the watched folders the round
     skipped (not mounted): nothing is decided on a folder under one of them. ``seen_fingerprints``
     are the fingerprints the round took of the folders it looked at, by path: a folder seen as
-    the reference was imported is not listed again."""
+    the reference was imported is not listed again. Without ``imported_folders`` (a round that
+    leaves the settled imported folders, ``import_watcher.run_watch_round``) only the references
+    with a change, or a round their folder was missing, are followed."""
     result = FollowRound()
     ended = await end_changes_no_family_names(session_factory)
     if ended:
@@ -444,18 +444,16 @@ async def follow_imported_deliveries(
                 text(
                     f"""
                     SELECT d.id::text AS id, d.folder_name, d.package_fingerprint, d.state, d.source_change,
-                           d.missing_rounds, f.family_id,
-                           COALESCE(n.watch_root, d.watch_root) AS watch_root,
-                           COALESCE(n.folder_path, d.folder_path) AS folder_path,
-                           COALESCE(n.folder_name, d.folder_name) AS followed_name
-                    FROM {_FAMILY_RECORDS}
-                    JOIN import_deliveries d ON {_REFERENCE_OF_A_FAMILY}
-                    LEFT JOIN import_deliveries n ON {_NAMED_BY_THE_RECORD}
+                           d.missing_rounds, f.family_id, n.watch_root, n.folder_path, n.folder_name AS followed_name
+                    FROM {_FAMILY_LINKS}
+                    JOIN import_deliveries d ON d.id = l.reference_delivery_id
+                    JOIN import_deliveries n ON n.id = l.delivery_id
                     WHERE d.state = ANY(CAST(:followed AS text[]))
-                    ORDER BY COALESCE(n.folder_path, d.folder_path), d.id
+                      AND (CAST(:imported_folders AS boolean) OR d.state <> 'imported' OR d.missing_rounds > 0)
+                    ORDER BY n.folder_path, d.id
                     """
                 ),
-                {"followed": list(FOLLOWED_STATES)},
+                {"followed": list(FOLLOWED_STATES), "imported_folders": imported_folders},
             )
         ).mappings().all()
     readable: dict[str, bool] = {}
@@ -589,6 +587,8 @@ async def _follow_one(
                 },
                 summary=f"Delivery {row['folder_name']}: changed after its import, {_describe(raised)}",
             )
+            if raised.get("kind") == "gone":
+                await forget_folder_reads(session, [folder])
         else:
             await session.execute(
                 text(
@@ -755,18 +755,18 @@ async def archive_gone_delivery(
 # The change of each of the family's reference deliveries (one per analysis it was imported for)
 # that is changed after its import or archived, by analysis.
 _FAMILY_SOURCE_CHANGES = text(
-    f"""
-    SELECT r.analysis,
+    """
+    SELECT l.analysis,
            jsonb_build_object(
                'delivery_id', d.id::text,
                'folder', d.folder_name,
                'imported_fingerprint', d.package_fingerprint
            ) || d.source_change AS change
-    FROM {_FAMILY_RECORDS}
-    JOIN import_deliveries d ON {_REFERENCE_OF_A_FAMILY}
-    WHERE f.id = CAST(:family_uuid AS uuid) AND d.state = ANY(CAST(:raised AS text[]))
+    FROM family_package_deliveries l
+    JOIN import_deliveries d ON d.id = l.reference_delivery_id
+    WHERE l.family_id = CAST(:family_uuid AS uuid) AND d.state = ANY(CAST(:raised AS text[]))
       AND d.source_change IS NOT NULL
-    ORDER BY r.analysis
+    ORDER BY l.analysis
     """
 )
 
@@ -879,8 +879,9 @@ _FAMILY_PACKAGE_RECORDS = text(
            r.record -> 'reference_delivery' AS reference,
            r.record ->> 'folder_path' AS folder_path,
            d.file_listing
-    FROM {_FAMILY_RECORDS}
-    LEFT JOIN import_deliveries d ON {_REFERENCE_OF_A_FAMILY}
+    FROM families f {PACKAGE_RECORDS_OF_A_FAMILY}
+    LEFT JOIN family_package_deliveries l ON l.family_id = f.id AND l.analysis = r.analysis
+    LEFT JOIN import_deliveries d ON d.id = l.reference_delivery_id
     WHERE f.id = CAST(:family_uuid AS uuid)
     ORDER BY r.analysis
     """

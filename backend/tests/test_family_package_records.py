@@ -872,3 +872,26 @@ def test_a_package_of_another_analysis_keeps_the_family_s_region_of_interest(mon
     assert "leaves the family without a region of interest" in warning("NOT_A_GENE")
     state["others"] = registration.OtherAnalyses(analyses=("monogenic_nipt",))
     assert "keeps its region of interest" in warning("NOT_A_GENE")
+
+
+@pytest.mark.asyncio
+async def test_the_deliveries_a_record_names_are_linked_from_the_record_as_stored() -> None:
+    # The link (family_package_deliveries) is written from the record as stored, in the writer's
+    # transaction: the row removed, and written again when the record names a delivery.
+    from backend.app.services.family_package_records import link_package_record_deliveries
+
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    class _Session:
+        async def execute(self, statement: Any, params: Any = None) -> Any:
+            calls.append((str(statement), dict(params or {})))
+            return SimpleNamespace()
+
+    await link_package_record_deliveries(_Session(), "family-uuid", "monogenic_nipt:ZW1")  # type: ignore[arg-type]
+
+    (unlink, unlink_params), (link, link_params) = calls
+    assert unlink.startswith("DELETE FROM family_package_deliveries")
+    assert "INSERT INTO family_package_deliveries" in link
+    assert "CAST(f.metadata -> 'package_imports' -> CAST(:key AS text) -> 'delivery' ->> 'id' AS uuid)" in link
+    assert "-> 'delivery' ->> 'id' IS NOT NULL" in link
+    assert unlink_params == link_params == {"family_uuid": "family-uuid", "key": "monogenic_nipt:ZW1"}
