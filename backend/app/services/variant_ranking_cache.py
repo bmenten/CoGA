@@ -7,7 +7,9 @@ inputs that change the ranking:
 
 - the family's small-variant data, as the storage-level data version the caller reads
   from ClickHouse (``get_family_small_variant_data_version``) — every insert, delete or
-  re-import of the family's variants changes it, whatever code path made the change. A
+  re-import of the family's variants changes it, whatever code path made the change. While a
+  write of the family's rows runs, no ranking is stored (``store_ranking``): the version then
+  marks the family as being written, and a ranking of part of its rows is not kept. A
   search with the callset recurrence filter reads every family's rows, and so also the
   assembly's settled version (``get_assembly_small_variant_settled_version``), which
   another family's write moves when a step of it ends, not per insert batch;
@@ -53,6 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.postgres import get_postgres_sessionmaker
 from ..core.sql import canonical_uuid
+from .clickhouse_variant_storage import small_variant_data_version_being_written
 from .gene_penetrance import current_gene_penetrance_list
 from .hpo_service import get_loaded_hpo_release
 
@@ -300,6 +303,7 @@ async def store_ranking(
     *,
     family_uuid: str,
     inputs_hash: str,
+    variant_data_version: str | None,
     total: int,
     total_is_estimated: bool,
     ranking_truncated: bool,
@@ -308,6 +312,11 @@ async def store_ranking(
     base_hash: str | None = None,
     panel_id: str | None = None,
 ) -> None:
+    """Cache a ranking under ``inputs_hash``; not one computed while the family's rows were
+    being written (``variant_data_version``, as :func:`compute_ranking_hashes` took it), whose
+    key no later read gives anyway."""
+    if small_variant_data_version_being_written(variant_data_version):
+        return
     await session.execute(
         text(
             """

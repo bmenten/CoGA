@@ -228,12 +228,13 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
 
 def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writes() -> None:
     """The prioritised ranking's cache key with the filter (``_ranked_small_variant_data_version``):
-    an insert batch of another family's running import leaves it, so the family's cached ranking
-    stays served; that import's end (its summary refresh) moves it; a write to the family's own
-    rows moves it at once, insert batch included. Without the filter the key is the family's own
-    version alone."""
+    another family's running import (begun, an insert batch written) leaves it, so the family's
+    cached ranking stays served; that import's end (its summary refresh) moves it; a write of the
+    family's own rows moves it as it begins, and until it ends each read is a key of its own.
+    Without the filter the key is the family's own version alone."""
     import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_storage import (
+        begin_family_small_variant_write,
         delete_family_small_variants,
         ensure_clickhouse_variant_tables,
         insert_small_variant_records,
@@ -260,7 +261,8 @@ def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writ
             await insert_small_variant_records(assembly, family_uuid, [project], [_record(PRIVATE, "clair3", _PROBAND, "0/1")])
             await refresh_family_small_variant_summaries(assembly, family_uuid)
             seen = {"start": await keys()}
-            # Another family's import, part-way: one insert batch written.
+            # Another family's import, part-way: begun, one insert batch written.
+            await begin_family_small_variant_write(assembly, other_family)
             await insert_small_variant_records(assembly, other_family, [other_project], [_record(PRIVATE, "clair3", "OTHER1", "0/1")])
             seen["other family's batch"] = await keys()
             # It ends with the summary refresh.
@@ -269,9 +271,11 @@ def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writ
             # A delete of the other family moves it too.
             await delete_family_small_variants(assembly, other_family)
             seen["other family deleted"] = await keys()
-            # An insert batch of the family's own rows moves its key before its write ends.
+            # A write of the family's own rows moves its key before it ends, to a key of each read.
+            await begin_family_small_variant_write(assembly, family_uuid)
             await insert_small_variant_records(assembly, family_uuid, [project], [_record(RECURRENT, "clair3", _PROBAND, "0/1")])
             seen["own batch"] = await keys()
+            seen["own batch, read again"] = await keys()
             return seen
         finally:
             await _drop_assembly_tables(assembly)
@@ -285,6 +289,7 @@ def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writ
     assert seen["other family deleted"][0] != ended[0]
     assert seen["own batch"][0] != seen["other family deleted"][0]
     assert seen["own batch"][1] != seen["other family deleted"][1]
+    assert all(again != read for again, read in zip(seen["own batch, read again"], seen["own batch"]))
 
 
 def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:

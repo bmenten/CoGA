@@ -7,13 +7,15 @@ it reads do. So each worker process keeps the last few results it computed.
 
 A kept result is served only to a request that names the same result (its key) and reads inputs
 equal to those it was computed from: a data version that every write of what it reads moves
-(the family's small-variant data version, ``get_family_small_variant_data_version``; for the
-Explorer's views the carrier summary's cohort fingerprint, ``cohort_fingerprint``), and every
-other input the result depends on, read again for each request. A result is therefore
-never served once any of them changed. One computation of a result from given inputs runs at a
-time, and the requests that ask for it meanwhile share it; it runs on when they go away. A
-computation during which the data version moved is answered, as each request would
-have read it without the keeping, but not kept, and a failed one is not kept either.
+(the family's small-variant data version, ``get_family_small_variant_data_version``, of which,
+while a write of the family's variants runs, each read gives a value of its own, so nothing
+computed meanwhile is kept; for the Explorer's views the carrier summary's cohort fingerprint,
+``cohort_fingerprint``), and every other input the result depends on, read again for each
+request. A result is therefore never served once any of them changed. One computation of a
+result from given inputs runs at a time, and the requests that ask for it meanwhile share it; it
+runs on when they go away. A computation during which the data version moved is answered, as
+each request would have read it without the keeping, but not kept, and a failed one is not kept
+either.
 
 A worker keeps at most a number of results, the least recently read let go first, and, with a
 :class:`SizeLimit`, results whose sizes add up to at most its bound (a result larger than the

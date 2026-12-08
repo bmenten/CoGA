@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from backend.tests.integration._datastores import run_closing_stores
+from backend.tests.integration._datastores import run_closing_stores, write_small_variants
 from backend.tests.integration.test_variant_carrier_summary_clickhouse import (
     _ASSEMBLY,
     _record,
@@ -172,7 +172,6 @@ def test_a_write_a_member_taken_out_or_a_link_sums_the_view_again(
     from sqlalchemy import text
 
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
     from backend.app.services.family_variant_write_lock import SMALL_VARIANTS, lock_family_variant_writes
     from backend.app.services.variant_explorer_service import GlobalVariantFilters
 
@@ -184,7 +183,7 @@ def test_a_write_a_member_taken_out_or_a_link_sums_the_view_again(
         async with get_postgres_sessionmaker()() as session:
             async with session.begin():
                 await lock_family_variant_writes(session, families["D"], [SMALL_VARIANTS])
-                await insert_small_variant_records(
+                await write_small_variants(
                     _ASSEMBLY,
                     families["D"],
                     [cohort["projects"]["P1"]],

@@ -549,7 +549,10 @@ async def detach_family_variant_carriers(assembly_name: str, family_uuid: str) -
 
     It never stops the write: when the contribution cannot be taken out exactly, the summary
     is emptied and rebuilt (:func:`_request_rebuild`), and a failure is logged."""
-    from .clickhouse_variant_storage import ensure_clickhouse_variant_tables, get_family_small_variant_data_version
+    from .clickhouse_variant_storage import (
+        ensure_clickhouse_variant_tables,
+        get_family_small_variant_written_version,
+    )
 
     try:
         await ensure_clickhouse_variant_tables(assembly_name)
@@ -559,7 +562,7 @@ async def detach_family_variant_carriers(assembly_name: str, family_uuid: str) -
             applied = (await applied_contributions(assembly_name, [family_uuid])).get(family_uuid)
             if applied is None:
                 return
-            version = await get_family_small_variant_data_version(assembly_name, family_uuid)
+            version = await get_family_small_variant_written_version(assembly_name, family_uuid)
             await _detach(assembly_name, family_uuid, applied, version)
     except Exception as exc:  # noqa: BLE001 - the write goes on; the summary is rebuilt
         try:
@@ -629,7 +632,7 @@ async def _refresh_family(
 ) -> bool:
     """Bring the family's contribution up to date, holding its write lock; False when a writer
     holds it."""
-    from .clickhouse_variant_storage import get_family_small_variant_data_version
+    from .clickhouse_variant_storage import get_family_small_variant_written_version
 
     async with _summary_session(assembly_name) as (session, _granted):
         if not await _try_lock_family(session, family_uuid):
@@ -639,7 +642,7 @@ async def _refresh_family(
         if not _stale(desired, applied):
             return True
         if applied is not None:
-            version = await get_family_small_variant_data_version(assembly_name, family_uuid)
+            version = await get_family_small_variant_written_version(assembly_name, family_uuid)
             await _detach(assembly_name, family_uuid, applied, version)
         if desired is not None and desired.data_version != DATA_VERSION_NEVER_WRITTEN:
             await _attach(assembly_name, family_uuid, desired)

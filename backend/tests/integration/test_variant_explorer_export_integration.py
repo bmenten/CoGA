@@ -29,7 +29,13 @@ from uuid import uuid4
 
 import pytest
 
-from backend.tests.integration._datastores import explorer_shows, fresh_assembly, fresh_species, run_closing_stores
+from backend.tests.integration._datastores import (
+    explorer_shows,
+    fresh_assembly,
+    fresh_species,
+    run_closing_stores,
+    write_small_variants,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -64,8 +70,6 @@ async def _seed(session_factory) -> tuple[str, str, str]:
     """A project with one family, its reviews (two variants tagged report, one other) and
     its five variants in ClickHouse; returns (project id, assembly id, family UUID)."""
     from sqlalchemy import text
-
-    from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
 
     tag = uuid4().hex[:12]
     async with session_factory() as session:
@@ -103,7 +107,7 @@ async def _seed(session_factory) -> tuple[str, str, str]:
             )
         await session.commit()
 
-    await insert_small_variant_records(
+    await write_small_variants(
         _ASSEMBLY,
         family,
         [project],
@@ -401,13 +405,12 @@ def test_the_classification_filters_keep_a_variant_by_the_class_its_review_shows
     from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.services.analysis_scope import AnalysisScope
     from backend.app.services.clickhouse_family_variants import resolve_review_selection
-    from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
 
     async def _scenario() -> None:
         await init_postgres_schema()
         session_factory = get_postgres_sessionmaker()
         project, assembly_id, base_family = await _seed(session_factory)
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             base_family,
             [project],

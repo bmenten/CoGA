@@ -90,16 +90,16 @@ def _record(variant_id: str, source: str, gene: str, calls: dict[str, list[int]]
 
 
 async def _write(context: Any, project_id: str, records: list) -> None:
-    """``records`` added to the family's callsets by the importer's own writer, under the
-    family's write lock."""
+    """``records`` added to the family's callsets by the importer's own writer, as one whole
+    write under the family's write lock."""
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
     from backend.app.services.family_variant_write_lock import SMALL_VARIANTS, lock_family_variant_writes
     from backend.tests.e2e import _harness
+    from backend.tests.integration._datastores import write_small_variants
 
     async with get_postgres_sessionmaker()() as session:
         await lock_family_variant_writes(session, context.family_uuid, [SMALL_VARIANTS])
-        await insert_small_variant_records(_harness.ASSEMBLY, context.family_uuid, [project_id], records)
+        await write_small_variants(_harness.ASSEMBLY, context.family_uuid, [project_id], records)
         await session.commit()
 
 

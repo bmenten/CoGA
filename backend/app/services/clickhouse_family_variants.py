@@ -189,6 +189,7 @@ from .clickhouse_variant_storage import (
     ensure_clickhouse_variant_tables,
     get_assembly_small_variant_settled_version,
     get_family_small_variant_data_version,
+    small_variant_data_version_being_written,
     get_family_structural_variant_data_version,
 )
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, HOM_REF, clickhouse_genotype_condition
@@ -3051,11 +3052,12 @@ async def _ranked_small_variant_data_version(
     context: FamilyMetadataContext, filters: SmallVariantQueryFilters
 ) -> str | None:
     """The small-variant data a ranking reads, as its cache key holds it: the family's version,
-    which every write of its rows moves, insert batches included. With the callset recurrence
-    filter, which reads every family's rows, also the assembly's settled version, which a write
-    of another family moves once a step of it ends, not per insert batch: the recurrence a
-    cached ranking applies may lag another family's running import, never the family's own
-    rows."""
+    which every write of its rows moves when it begins and when it ends. With the callset
+    recurrence filter, which reads every family's rows, also the assembly's settled version,
+    which a write of another family moves once a step of it ends, not when it begins: the
+    recurrence a cached ranking applies may lag another family's running import, never the
+    family's own rows. While a write of the family's own rows runs, its version is one no other
+    read gives, and no ranking is stored (``store_ranking``)."""
     family = await _family_small_variant_data_version(context)
     if filters.max_callset_families is None or not context.assembly_name:
         return family
@@ -3409,6 +3411,7 @@ async def _prioritized_small_variants_page(
             session,
             family_uuid=context.family_uuid,
             inputs_hash=inputs_hash,
+            variant_data_version=variant_data_version,
             base_hash=base_hash,
             panel_id=filters.panel_id,
             total=0,
@@ -3471,6 +3474,7 @@ async def _prioritized_small_variants_page(
         session,
         family_uuid=context.family_uuid,
         inputs_hash=inputs_hash,
+        variant_data_version=variant_data_version,
         base_hash=base_hash,
         panel_id=filters.panel_id,
         total=min(total, _SMALL_COUNT_LIMIT),
@@ -4440,7 +4444,13 @@ async def get_family_small_variants_page(
     )
     before = await _family_small_variant_data_version(context)
     result = await search()
-    if before is not None and await _family_small_variant_data_version(context) != before:
+    # Read again when a write moved the version meanwhile; not while one runs, whose every
+    # read gives a version of its own.
+    if (
+        before is not None
+        and not small_variant_data_version_being_written(before)
+        and await _family_small_variant_data_version(context) != before
+    ):
         result = await search()
     return result
 
