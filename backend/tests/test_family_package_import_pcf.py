@@ -6,7 +6,7 @@ from app.services.family_package_discovery import (
     DATASET_PATTERNS,
     _pcf_dataset_availability,
 )
-from app.services.family_package_tracks import _parse_pcf_segment_row
+from app.services.family_package_track_readers import _parse_pcf_segment_row
 
 
 def test_pcf_availability_detects_verified_dataset_naming(tmp_path: Path) -> None:

@@ -44,7 +44,12 @@ from backend.app.services import (
 )
 from backend.app.services import family_package_raw_files
 from backend.app.services import family_package_pgt, family_package_source
-from backend.app.services import family_package_tracks, family_package_validation
+from backend.app.services import (
+    family_package_apcad,
+    family_package_track_readers,
+    family_package_tracks,
+    family_package_validation,
+)
 from backend.app.services import metadata_service, qc_threshold_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_package_common import FamilyPackageBundle, ManifestDataset, PackageManifest, ParsedPed
@@ -1510,11 +1515,11 @@ async def test_a_trio_vcf_gives_the_embryos_allele_fraction_and_its_parental_ori
     async def capture(_session: Any, rows: list[dict[str, Any]]) -> None:
         inserted.extend(rows)
 
-    monkeypatch.setattr(family_package_tracks, "_insert_interval_track_rows", capture)
+    monkeypatch.setattr(family_package_apcad, "_insert_interval_track_rows", capture)
     root = _write_copgtm_package(tmp_path / FAMILY)
     job = _job(root, "apcad")
 
-    results = await family_package_tracks._import_apcad_vcf_file(
+    results = await family_package_apcad._import_apcad_vcf_file(
         object(),  # type: ignore[arg-type]
         path=root / "split_trio/filter_trio/EMB1.trio_filtered.vcf.gz",
         sample_contexts=job.sample_contexts,
@@ -1539,13 +1544,13 @@ async def test_a_vcfs_rows_are_built_in_a_worker_thread(monkeypatch: pytest.Monk
         return None
 
     probe = LoopProbe()
-    monkeypatch.setattr(family_package_tracks, "_insert_interval_track_rows", capture)
-    monkeypatch.setattr(family_package_tracks, "_apcad_row", probe.wrap(family_package_tracks._apcad_row))
+    monkeypatch.setattr(family_package_apcad, "_insert_interval_track_rows", capture)
+    monkeypatch.setattr(family_package_apcad, "_apcad_row", probe.wrap(family_package_apcad._apcad_row))
     root = _write_copgtm_package(tmp_path / FAMILY)
     job = _job(root, "apcad")
 
     await probe.run(
-        family_package_tracks._import_apcad_vcf_file(
+        family_package_apcad._import_apcad_vcf_file(
             object(),  # type: ignore[arg-type]
             path=root / "split_trio/filter_trio/EMB1.trio_filtered.vcf.gz",
             sample_contexts=job.sample_contexts,
@@ -1650,7 +1655,7 @@ async def test_the_pipelines_apcad_table_gives_the_embryos_allele_fraction_and_i
     monkeypatch.setattr(family_package_tracks, "_insert_interval_track_rows", capture)
     path = _write(tmp_path / "EMB1_APCAD_parental_data.csv", _apcad_table("EMB1"))
 
-    await family_package_tracks._import_apcad_interval_file(object(), sample_context=_sample_context("EMB1"), path=path)  # type: ignore[arg-type]
+    await family_package_apcad._import_apcad_interval_file(object(), sample_context=_sample_context("EMB1"), path=path)  # type: ignore[arg-type]
 
     # The embryo's raw_AF, never the cohort's AF; `source` gives the parent.
     assert [(row["chr"], row["end"], row["value"], row["origin"]) for row in inserted] == [
@@ -1662,7 +1667,7 @@ async def test_the_pipelines_apcad_table_gives_the_embryos_allele_fraction_and_i
     # Another table keeps its AF and its origin column, and has no `source` read.
     other = _write(tmp_path / "other.tsv", "chrom\tpos\tAF\torigin\tsource\nchr1\t300\t0.33\tpat\tmat\n")
     inserted.clear()
-    await family_package_tracks._import_apcad_interval_file(object(), sample_context=_sample_context("EMB1"), path=other)  # type: ignore[arg-type]
+    await family_package_apcad._import_apcad_interval_file(object(), sample_context=_sample_context("EMB1"), path=other)  # type: ignore[arg-type]
     assert [(row["value"], row["origin"]) for row in inserted] == [(0.33, "paternal")]
 
 
@@ -1727,7 +1732,7 @@ def test_a_segregation_site_reads_as_the_fraction_of_the_allele_the_homozygous_p
     with path.open() as handle:
         rows = [
             row
-            for row in family_package_tracks._segregation_rows(handle, sample_context=_sample_context("EMB1"), path=path)
+            for row in family_package_track_readers._segregation_rows(handle, sample_context=_sample_context("EMB1"), path=path)
             if row is not None
         ]
 
@@ -1859,7 +1864,7 @@ async def test_a_large_trio_vcf_goes_in_as_few_large_inserts(
     async def capture(_session: Any, rows: list[dict[str, Any]]) -> None:
         batches.append(len(rows))
 
-    monkeypatch.setattr(family_package_tracks, "_insert_interval_track_rows", capture)
+    monkeypatch.setattr(family_package_apcad, "_insert_interval_track_rows", capture)
     root = _write_copgtm_package(tmp_path / FAMILY)
     job = _job(root, "apcad")
     sites = 2 * family_package_tracks.INTERVAL_INSERT_BATCH_ROWS + 7
@@ -1871,7 +1876,7 @@ async def test_a_large_trio_vcf_goes_in_as_few_large_inserts(
         "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tFATHER1\tMOTHER1\tEMB1\n" + body,
     )
 
-    results = await family_package_tracks._import_apcad_vcf_file(
+    results = await family_package_apcad._import_apcad_vcf_file(
         object(),  # type: ignore[arg-type]
         path=vcf,
         sample_contexts=job.sample_contexts,
@@ -1893,8 +1898,8 @@ async def test_an_apcad_vcf_reports_the_bytes_of_it_read(
     async def discard(_session: Any, _rows: list[dict[str, Any]]) -> None:
         return None
 
-    monkeypatch.setattr(family_package_tracks, "_insert_interval_track_rows", discard)
-    monkeypatch.setattr(family_package_tracks, "APCAD_PROGRESS_RECORDS", 1_000)
+    monkeypatch.setattr(family_package_apcad, "_insert_interval_track_rows", discard)
+    monkeypatch.setattr(family_package_apcad, "APCAD_PROGRESS_RECORDS", 1_000)
     root = _write_copgtm_package(tmp_path / FAMILY)
     job = _job(root, "apcad")
     body = "".join(
@@ -1909,7 +1914,7 @@ async def test_an_apcad_vcf_reports_the_bytes_of_it_read(
     async def progress(stats: dict[str, Any]) -> None:
         reports.append(stats)
 
-    await family_package_tracks._import_apcad_vcf_file(
+    await family_package_apcad._import_apcad_vcf_file(
         object(),  # type: ignore[arg-type]
         path=vcf,
         sample_contexts=job.sample_contexts,

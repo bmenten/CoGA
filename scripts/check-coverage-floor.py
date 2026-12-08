@@ -91,6 +91,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/coverage_read_depth.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_analysis_types.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_identifiers.py": 97.0,  # (100.0)
+    # (95.2 measured locally: a package's APCAD files stored as the samples' apcad tracks)
+    "backend/app/services/family_package_apcad.py": 92.0,
     # (84.5 measured locally: a conventional NIPT package's ccnv entry, its checks and
     # Discover's draft)
     "backend/app/services/family_package_ccnv.py": 81.0,
@@ -99,6 +101,10 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/family_package_fingerprint.py": 97.0,
     "backend/app/services/family_package_jobs.py": 94.0,  # (97.3, 2026-11-03; also floored combined)
     "backend/app/services/family_package_records.py": 97.0,  # (100.0, measured locally)
+    # (97.8 and 98.6 measured locally: the readers of a package's interval-track files, and the
+    # one flow that replaces a sample's track from one of them)
+    "backend/app/services/family_package_track_readers.py": 94.0,
+    "backend/app/services/family_package_tracks.py": 95.0,
     # (100.0 measured locally: a family's variants following it between projects)
     "backend/app/services/family_project_variants.py": 97.0,
     "backend/app/services/family_structure_audit.py": 95.0,  # (98.6, 2026-11-03)
