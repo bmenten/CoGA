@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 
 /**
  * The caret before a variant card's heading that folds the card to that heading and opens it
@@ -38,7 +38,9 @@ export const useCollapsedCards = () => {
       return next;
     });
   }, []);
-  return { isCollapsed: (id: string) => collapsed.has(id), toggle };
+  // One object until a card is folded or opened, so the cards of a list that did not change are
+  // not rendered again.
+  return useMemo(() => ({ isCollapsed: (id: string) => collapsed.has(id), toggle }), [collapsed, toggle]);
 };
 
 export default CardCollapseToggle;
