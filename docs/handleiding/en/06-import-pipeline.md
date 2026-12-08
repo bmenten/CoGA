@@ -417,7 +417,7 @@ Every dataset kind has its own import function in a registry. A kind without an 
 
 The pipeline's **run parameters** (genome build, which caller made which variant class, which steps ran) are in the collapsible section *Analysis pipeline settings* on the family workspace and in the same section of the report, per analysis: a family with short-read and then long-read WGS has a section of each run, with the analysis in its title (`families.metadata.pipeline`, per analysis). In a family of several analyses every section names its analysis, also when only one carried a run record; the report shows only the run record of the analysis it signs out. An import of an analysis replaces that analysis's run record, and a re-import without one leaves none. The **tool versions** appear in the provenance footer and in the line *Modules & versions* of the report.
 
-**Where in the code:** `backend/app/services/family_package_datasets.py` (the import functions per dataset) and `family_package_registration.py` (registering the family, samples and provenance); the display in `frontend/src/pages/families/PipelineSettingsPanel.tsx`.
+**Where in the code:** `backend/app/services/family_package_datasets*.py` (the import functions per dataset) and `family_package_registration.py` (registering the family, samples and provenance); the display in `frontend/src/pages/families/PipelineSettingsPanel.tsx`.
 
 ## Following jobs and handling errors
 
@@ -477,7 +477,7 @@ The error handling is built so that a half-imported family is never left behind 
     - The import stores the file as that callset. If the file reads as another callset when its dataset's turn comes, it changed while the import was running; it is refused before anything of it is written.
     - A registration whose callset reads `auto` names no callset, and no import or upload completes it, whatever callset that import or upload stores. Such a registration comes from an import that could not read its family VCF when it began (that import then fails on the file, or only registers it). A family that is marked like that stays marked, and its sign-out requires the acknowledgement.
 
-    **Where in the code:** `family_package_datasets.py` (`snv_dataset_callset`, and the SNV importer) and `family_package_flags.py` (`dataset_scopes`, `_scope_covers`).
+    **Where in the code:** `family_package_datasets_small_variants.py` (`snv_dataset_callset`, and the SNV importer) and `family_package_flags.py` (`dataset_scopes`, `_scope_covers`).
 
 - On every error the job ends `failed`, never a silent `completed`.
 - A failed SNV import cleans up only the rows of the callset it stores, the callset that the flag then names: with `auto` the one from its family VCF (see above). A failed import of imputed genotypes leaves the direct calls in place, and vice versa.
@@ -540,7 +540,7 @@ The page *Package import* (`/package-import`) shows the deliveries and the impor
 | `backend/app/import_worker.py` | The import workers in a process of their own, without the API (`python -m app.import_worker`) |
 | `backend/app/services/family_package_source.py` | Allowlist and local folder |
 | `backend/app/services/family_package_validation.py` | The dry-run checks |
-| `backend/app/services/family_package_datasets.py` | The import function per dataset |
+| `backend/app/services/family_package_datasets*.py` | The import function per dataset |
 | `backend/app/services/family_package_nipt.py` · `nipt_target_coverage.py` · `vcf_call_metrics.py` | Monogenic NIPT: discovering the pair and importing it in order with the filter on the father's VCF, reading the coverage table, the caller metrics per call |
 | `backend/app/services/family_package_registration.py` | Registering the family and samples, recording provenance |
 | `backend/app/services/family_package_flags.py` | Reading and merging the import flag and marks: scopes, failed datasets, `ImportMark` |
