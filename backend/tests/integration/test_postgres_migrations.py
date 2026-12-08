@@ -171,7 +171,8 @@ async def _drop_database(name: str) -> None:
 
 
 async def _apply_baseline_files(database: str) -> None:
-    """What the five baseline files alone create: each statement, in name order, once."""
+    """What the five baseline files alone create: each statement, in name order, once; then the
+    event logs' partitions of the months around now, which every start makes."""
 
     from backend.app.core.postgres import _schema_files, _split_sql_script
 
@@ -181,6 +182,7 @@ async def _apply_baseline_files(database: str) -> None:
             for path in _schema_files():
                 for statement in _split_sql_script(path.read_text()):
                     await conn.exec_driver_sql(statement)
+            await conn.exec_driver_sql("SELECT ensure_event_log_partitions()")
     finally:
         await engine.dispose()
 

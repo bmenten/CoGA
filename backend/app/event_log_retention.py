@@ -44,6 +44,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .core.coga_logging import error_text
 from .core.config import settings
 from .core.postgres import close_postgres_engine, get_postgres_sessionmaker, wait_for_postgres
 from .core.postgres_migrations import APP_ROLE
@@ -322,7 +323,7 @@ async def _main(dry_run: bool) -> int:
         await wait_for_postgres()
         steps = await run_retention(dry_run=dry_run)
     except RetentionRefused as exc:
-        print(f"event-log retention refused: {exc}", file=sys.stderr)
+        print(f"event-log retention refused: {error_text(exc)}", file=sys.stderr)
         return 1
     finally:
         await close_postgres_engine()
