@@ -47,7 +47,7 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Backend
 
-- **Import modules over the 1,000-line boundary**: validation, discovery, `import_watcher.py`,
+- **Import modules over the 1,000-line boundary**: validation, discovery,
   `variant_upload_service.py`; turn the four flags of `upload_family_small_variant_file` into a
   write-state object with explicit phases.
 - **Discovery and validation** repeat one per-sample routine: fold the role-table validators into

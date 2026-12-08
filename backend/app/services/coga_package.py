@@ -29,7 +29,7 @@ information goes under ``extra``, which CoGA keeps and never reads.
   of its size (else the copy runs still) and, when the file gives one, its checksum (else the copy
   is not what the pipeline made; without one CoGA computes the SHA-256 and the copy is unchecked),
   and the files the folder holds that it does not list. ``read_unlisted_files`` reads such files
-  that the import reads, so that CoGA lists them itself (``import_watcher.assess_delivery``).
+  that the import reads, so that CoGA lists them itself (``import_watcher_assess.assess_delivery``).
 
 What the package says against CoGA (the project, the family) is checked by the import watcher
 (``import_watcher``).

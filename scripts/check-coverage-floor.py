@@ -293,6 +293,12 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/import_delivery_revisions.py": 96.0,
     # (94.4 measured locally: the import watcher, whose rounds the e2e tests run)
     "backend/app/services/import_watcher.py": 91.0,
+    "backend/app/services/import_watcher_assess.py": 91.0,
+    "backend/app/services/import_watcher_checks.py": 91.0,
+    "backend/app/services/import_watcher_common.py": 91.0,
+    "backend/app/services/import_watcher_deliveries.py": 91.0,
+    "backend/app/services/import_watcher_folders.py": 91.0,
+    "backend/app/services/import_watcher_store.py": 91.0,
     "backend/app/services/integrity_anchor_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/report_signout_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/small_variant_review_tags.py": 94.0,  # (97.9, 2026-11-03)

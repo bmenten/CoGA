@@ -741,7 +741,7 @@ def _detect_ped_path(
     only ``*.ped``. A PED in the ``ped/`` folder is the PGT pipeline's working copy (it lacks
     the index and does not mark the embryos), which Discover does not read; with
     ``pipeline_ped_folder`` it is found when the top holds none, to compare the package file's
-    members with what the pipeline read (``import_watcher._folder_ped_differences``)."""
+    members with what the pipeline read (``import_watcher_assess._folder_ped_differences``)."""
     errors: list[FamilyImportValidationIssue] = []
     warnings: list[FamilyImportValidationIssue] = []
     preferred = _package_ped(root, f"{family_id}.ped")
@@ -1936,7 +1936,7 @@ def discover_family_package_manifest(request: FamilyPackageManifestBuildRequest)
     members from the PED at the top of the folder (or from a long-read package's per-sample
     folders), the datasets from its layout, for the family ``request.family_id`` (the folder's
     name when None). It proposes what a delivery's package file leaves out
-    (``import_watcher._proposal``); it reads no manifest in the folder and writes nothing."""
+    (``import_watcher_assess._proposal``); it reads no manifest in the folder and writes nothing."""
     try:
         root = _ensure_authorized_package_path(Path(request.folder_path))
     except HTTPException as exc:
