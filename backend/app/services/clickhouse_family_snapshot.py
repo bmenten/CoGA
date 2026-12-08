@@ -68,6 +68,7 @@ _FAMILY_TABLE_RELS: tuple[str, ...] = (
     "SV/entries",
     "SV/variants/details",
     "SV/key_lookup",
+    "SV/cohort_sites",
     "INTERVAL/entries",
 )
 

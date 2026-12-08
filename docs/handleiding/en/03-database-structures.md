@@ -40,9 +40,10 @@ The ClickHouse schema file `backend/db/schema/clickhouse/001_coga_variant_storag
 | `SNV_INDEL/carriers`, `…/carrier_generations` | The carrier summary of the Variant Explorer: per variant the carriers each family contributes, and what each family's contribution was computed from (below) |
 | `SNV_INDEL/clinvar` | The ClinVar releases CoGA loaded itself (chapter 15): one partition per release, one row per allele with the key of the allele in minimal form and ClinVar's values as published. Only the current and the previous release are kept; Postgres says which is current |
 | `SV/variants/details`, `SV/key_lookup`, `SV/entries`, `…/family_data_version` | The same for structural variants, with a version of their own that changes with every change to a family's SVs (the SV index for the second hit uses it, chapter 8) |
+| `SV/cohort_sites` | Every family's SVs as the *In CoGA* count reads them (chapter 8): per family, SV and source a row of each SV a sample of the family carries, with the samples that carry it and a breakend's mate, sorted by chromosome, kind and a bin of the start. Every write of a family's SVs keeps the table |
 | `INTERVAL/entries` | Interval tracks: coverage, CNV segments, APCAD, PCF segments, haplotype blocks, the genome-wide haplotype lineage (`haplotype_lineage`) and the coverage per capture target of a NIPT panel (`target_coverage`), with the source and the file name on each row |
 
-An `overwrite` import of an existing family also creates temporary backup tables `<assembly>/SNAPSHOT/<import>/<table>`. They hold a copy of that family's rows in `SNV_INDEL/entries`, `SV/entries`, `SV/variants/details`, `SV/key_lookup` and `INTERVAL/entries`, to restore the family on failure. The import removes them when it ends. For a stopped import, the worker that ends its job does so, and otherwise the next start (chapter 6).
+An `overwrite` import of an existing family also creates temporary backup tables `<assembly>/SNAPSHOT/<import>/<table>`. They hold a copy of that family's rows in `SNV_INDEL/entries`, `SV/entries`, `SV/variants/details`, `SV/key_lookup`, `SV/cohort_sites` and `INTERVAL/entries`, to restore the family on failure. The import removes them when it ends. For a stopped import, the worker that ends its job does so, and otherwise the next start (chapter 6).
 
 For a reviewer, six things matter:
 

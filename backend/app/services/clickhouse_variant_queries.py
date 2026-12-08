@@ -63,7 +63,6 @@ from .sex_chromosomes import (
     pseudoautosomal_regions,
 )
 from .sv_copy_change import copy_change
-from .sv_cohort_recurrence import recurrent_structural_variant_clause
 from .family_variant_filters import (
     SmallVariantQueryFilters,
     SmallVariantSampleFilter,
@@ -3704,6 +3703,7 @@ def _structural_variant_where_clauses(
     include_variant_ids: Collection[str] | None = None,
     exclude_variant_ids: Collection[str] = (),
     panel: PanelFilterConstraints | None = None,
+    recurrent_keys: Collection[int] = (),
 ) -> tuple[list[str], dict[str, Any]]:
     """The WHERE of the family's SV rows (alias ``e``): its scope
     (``_structural_variant_scope_clauses``), then its gene filter, panel and in-house
@@ -3712,9 +3712,7 @@ def _structural_variant_where_clauses(
         context, filters, include_variant_ids=include_variant_ids, exclude_variant_ids=exclude_variant_ids
     )
     where_clauses.extend(
-        _structural_variant_filter_clauses(
-            context, filters, gene, panel, scope_clauses=where_clauses, params=params
-        )
+        _structural_variant_filter_clauses(context, filters, gene, panel, recurrent_keys=recurrent_keys, params=params)
     )
     return where_clauses, params
 
@@ -3725,12 +3723,14 @@ def _structural_variant_filter_clauses(
     gene: PanelFilterConstraints | None,
     panel: PanelFilterConstraints | None,
     *,
-    scope_clauses: Sequence[str],
+    recurrent_keys: Collection[int],
     params: dict[str, Any],
 ) -> list[str]:
     """The clauses of a search's gene filter and gene panel, each by the panel rule
-    (``_structural_panel_filter_condition``), and of its in-house recurrence (``max_other_families``, read over the rows of ``scope_clauses``), on the rows
-    of its scope (alias ``e``), binding their values in ``params``.
+    (``_structural_panel_filter_condition``), and of its in-house recurrence: the SVs
+    ``recurrent_keys`` names, which more other families carry than ``max_other_families``
+    allows (read once per search, ``clickhouse_family_variants._recurrent_structural_variant_keys``),
+    left out. On the rows of its scope (alias ``e``), binding their values in ``params``.
 
     These filters are applied in SQL. Pushing them into SQL is what makes a candidate cap
     safe: the cap then bounds the ranking of an already-narrowed set rather than deciding,
@@ -3740,12 +3740,9 @@ def _structural_variant_filter_clauses(
         for prefix, constraints in (("sv_gene", gene), ("sv_panel", panel))
         if constraints is not None
     ]
-    if filters.max_other_families is not None and context.assembly_name:
-        where_clauses.append(
-            recurrent_structural_variant_clause(
-                context.assembly_name, list(scope_clauses), filters.max_other_families, params=params
-            )
-        )
+    if recurrent_keys:
+        where_clauses.append("e.key NOT IN %(sv_recurrent_keys)s")
+        params["sv_recurrent_keys"] = tuple(sorted(recurrent_keys))
     return where_clauses
 
 
