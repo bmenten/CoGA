@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.sql.elements import TextClause
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import require_uuid
@@ -469,6 +470,19 @@ def _chain_rows(family_identifier: str | None) -> tuple[str, dict[str, Any]]:
     return "family_identifier = :family_identifier", {"family_identifier": family_identifier}
 
 
+def chain_head_statement(family_identifier: str | None) -> tuple[TextClause, dict[str, Any]]:
+    """The statement that reads the newest event of a chain, and its parameters."""
+    chain_filter, chain_params = _chain_rows(family_identifier)
+    return (
+        text(
+            "SELECT created_at, row_hash FROM clinical_audit_events "
+            f"WHERE {chain_filter} "
+            "ORDER BY created_at DESC, id DESC LIMIT 1"
+        ),
+        chain_params,
+    )
+
+
 async def record_clinical_event(
     session: AsyncSession,
     *,
@@ -493,17 +507,7 @@ async def record_clinical_event(
     # (an ON DELETE SET NULL cascade nulls family_id, which would otherwise fold a
     # deleted family's chain into the orphan partition and break verification).
     await lock_clinical_audit_chain(session, family_identifier)
-    chain_filter, chain_params = _chain_rows(family_identifier)
-    head = (
-        await session.execute(
-            text(
-                "SELECT created_at, row_hash FROM clinical_audit_events "
-                f"WHERE {chain_filter} "
-                "ORDER BY created_at DESC, id DESC LIMIT 1"
-            ),
-            chain_params,
-        )
-    ).mappings().first()
+    head = (await session.execute(*chain_head_statement(family_identifier))).mappings().first()
 
     now = datetime.now(timezone.utc)
     # Strictly-monotonic per family so the chain order is unambiguous even for events
