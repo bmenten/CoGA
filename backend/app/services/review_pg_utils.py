@@ -108,15 +108,15 @@ def _holds_note(reading: ReviewReading) -> bool:
 def summarize_reviews(
     reviews: Mapping[str, dict[str, Any]],
     readings: Callable[[dict[str, Any]], Sequence[ReviewReading]],
-    counts_as_reviewed: Callable[[dict[str, Any]], bool],
 ) -> SmallVariantReviewSummaryOut:
     """The review summary of a family's effective reviews (by variant ID, the empty ones left
-    out: ``analysis_reviews``): the variants ``counts_as_reviewed`` counts, the variants with a
-    note in any reading, and per tag the variants that hold it in any reading."""
+    out: ``analysis_reviews``): every one of them is a reviewed variant, whatever it holds (an
+    ACMG record or a CNV scoring alone too); the variants with a note in any reading; and per
+    tag the variants that hold it in any reading."""
     held = [readings(document) for document in reviews.values()]
     tag_counts = Counter(tag for review in held for tag in {t for r in review for t in _normalize_tags(r.tags)})
     return SmallVariantReviewSummaryOut(
-        reviewed_variant_count=sum(1 for document in reviews.values() if counts_as_reviewed(document)),
+        reviewed_variant_count=len(reviews),
         note_count=sum(1 for review in held if any(_holds_note(r) for r in review)),
         tag_counts=dict(sorted(tag_counts.items())),
     )
