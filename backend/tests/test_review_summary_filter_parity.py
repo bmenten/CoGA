@@ -28,6 +28,7 @@ from backend.app.services.analysis_reviews import effective_reviews_with_content
 from backend.app.services.analysis_scope import NO_ANALYSIS, AnalysisScope
 from backend.app.services.review_pg_utils import _normalize_tags, review_class_filter, review_shows_class
 from backend.app.services.small_variant_review_repository import _review_document_has_any_content
+from backend.tests._query_results import FragmentSession
 
 _CLASSIFICATIONS = (
     None,
@@ -185,25 +186,8 @@ def _kept(
 # --- the services over a session that serves the synthetic rows ----------------------------------
 
 
-class _Result:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> _Result:
-        return self
-
-    def all(self) -> list[dict[str, Any]]:
-        return self._rows
-
-
-class _Session:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self.rows = rows
-        self.reads = 0
-
-    async def execute(self, statement: Any, params: Any = None) -> _Result:
-        self.reads += 1
-        return _Result([dict(row) for row in self.rows])
+def _session(rows: list[dict[str, Any]]) -> FragmentSession:
+    return FragmentSession({"variant_reviews": rows})
 
 
 _FILTERS = list(itertools.product(_FILTER_CLASSES, _FILTER_TAGS, (False, True)))
@@ -234,7 +218,7 @@ def test_the_summary_counts_by_each_lists_rule(kind: str, scope: AnalysisScope) 
     make_rows, _, _, rule_summary, summarize, _ = _KINDS[kind]
     rows = make_rows()
 
-    summary = asyncio.run(summarize(_Session(rows), family_uuid="family-uuid", scope=scope))
+    summary = asyncio.run(summarize(_session(rows), family_uuid="family-uuid", scope=scope))
 
     assert summary.model_dump() == rule_summary(rows, scope)
     assert summary.reviewed_variant_count > 0 and summary.note_count > 0 and summary.tag_counts
@@ -248,7 +232,7 @@ def test_the_filters_keep_by_each_lists_rule(kind: str, scope: AnalysisScope) ->
     reviews = rule(rows, scope)
     kept_any = False
     for classifications, tags, has_notes in _FILTERS:
-        session = _Session(rows)
+        session = _session(rows)
         kept = asyncio.run(
             matching(
                 session,
@@ -263,7 +247,7 @@ def test_the_filters_keep_by_each_lists_rule(kind: str, scope: AnalysisScope) ->
         kept_any = kept_any or bool(kept)
         # No filter set keeps none, without reading the reviews.
         if not review_class_filter(classifications) and not any((t or "").strip() for t in tags or []) and not has_notes:
-            assert session.reads == 0
+            assert session.executed == []
     assert kept_any
 
 
@@ -279,14 +263,14 @@ def test_the_lists_differ_only_where_named() -> None:
     sv = [{**base, "variant_id": "DEL_1", "cnv_acmg": {"criteria": [{"code": "1A"}]}}]
 
     small_summary = asyncio.run(
-        small_variant_review_pg.get_small_variant_review_summary(_Session(small), family_uuid="f", scope=scope)
+        small_variant_review_pg.get_small_variant_review_summary(_session(small), family_uuid="f", scope=scope)
     )
     sv_summary = asyncio.run(
-        structural_variant_review_pg.get_structural_variant_review_summary(_Session(sv), family_uuid="f", scope=scope)
+        structural_variant_review_pg.get_structural_variant_review_summary(_session(sv), family_uuid="f", scope=scope)
     )
     noted = asyncio.run(
         small_variant_review_pg.list_matching_small_variant_review_ids(
-            _Session(small), family_uuid="f", scope=scope, has_notes=True
+            _session(small), family_uuid="f", scope=scope, has_notes=True
         )
     )
 
