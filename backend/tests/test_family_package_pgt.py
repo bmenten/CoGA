@@ -23,6 +23,8 @@ from typing import Any
 
 import pysam
 import pytest
+
+from backend.tests._event_loop_probe import LoopProbe
 import yaml
 
 from backend.app.core.config import settings
@@ -1513,6 +1515,73 @@ async def test_a_trio_vcf_gives_the_embryos_allele_fraction_and_its_parental_ori
         ("1", 300, 1.0, "und"),
     ]
     assert {row["sample_id"] for row in inserted} == {"uuid-EMB1"}
+
+
+@pytest.mark.asyncio
+async def test_a_vcfs_rows_are_built_in_a_worker_thread(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # The first row's build waits for another coroutine to run on the loop meanwhile: it can
+    # only when the rows are built in a worker thread (OPS-9).
+    async def capture(_session: Any, _rows: list[dict[str, Any]]) -> None:
+        return None
+
+    probe = LoopProbe()
+    monkeypatch.setattr(family_package_tracks, "_insert_interval_track_rows", capture)
+    monkeypatch.setattr(family_package_tracks, "_apcad_row", probe.wrap(family_package_tracks._apcad_row))
+    root = _write_copgtm_package(tmp_path / FAMILY)
+    job = _job(root, "apcad")
+
+    await probe.run(
+        family_package_tracks._import_apcad_vcf_file(
+            object(),  # type: ignore[arg-type]
+            path=root / "split_trio/filter_trio/EMB1.trio_filtered.vcf.gz",
+            sample_contexts=job.sample_contexts,
+            ped=job.bundle.ped,
+            selected_sample_id="EMB1",
+        )
+    )
+
+    assert not probe.held, "the VCF's rows were built on the event loop"
+
+
+@pytest.mark.asyncio
+async def test_track_batches_are_built_in_a_worker_thread_and_stored_as_read_inline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Rows, batch boundaries, left-out counts, the value transform and the progress reports
+    # are those of building the batches inline: lines left out after the last full batch
+    # still count.
+    monkeypatch.setattr(family_package_tracks, "INTERVAL_INSERT_BATCH_ROWS", 3)
+    probe = LoopProbe()
+    stored: list[list[int]] = []
+    reports: list[dict[str, int]] = []
+
+    async def capture(_session: Any, rows: list[dict[str, Any]]) -> None:
+        stored.append([row["end"] for row in rows])
+
+    async def report(stats: dict[str, int]) -> None:
+        reports.append(stats)
+
+    def lines() -> Any:
+        probe.wrap(lambda: None)()
+        for number in range(1, 11):
+            yield None if number in {2, 10} else {"end": number, "value": float(number)}
+
+    monkeypatch.setattr(family_package_tracks, "_insert_interval_track_rows", capture)
+    monkeypatch.setattr(family_package_tracks, "TRACK_PROGRESS_LINES", 1)
+    result = await probe.run(
+        family_package_tracks._store_track_rows(
+            object(),  # type: ignore[arg-type]
+            lines(),
+            left_out=1,
+            value_transform=lambda value: value * 2,
+            progress=report,
+        )
+    )
+
+    assert not probe.held
+    assert stored == [[1, 3, 4], [5, 6, 7], [8, 9]]
+    assert result == {"processed": 11, "inserted": 8, "skipped": 3}
+    assert reports[-1] == result
 
 
 # Newer runs write, per embryo, the sites their APCAD read (the parents homozygous for opposite

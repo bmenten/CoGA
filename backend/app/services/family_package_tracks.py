@@ -6,7 +6,7 @@ from itertools import chain
 import json
 from pathlib import Path
 import re
-from typing import Any, Awaitable, Callable, Iterable, Iterator
+from typing import Any, Awaitable, Callable, Iterable, Iterator, NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,6 +95,8 @@ async def _delete_sample_interval_source(
 # while it merged them, until the client's read of the socket timed out and the dataset
 # failed. A batch of this size is a few tens of megabytes in Python.
 INTERVAL_INSERT_BATCH_ROWS = 50_000
+# Lines read between two progress reports of a track file's import.
+TRACK_PROGRESS_LINES = 50_000
 # How often an APCAD VCF's import reports the bytes it has read, in records.
 APCAD_PROGRESS_RECORDS = 50_000
 
@@ -340,23 +342,27 @@ def _parse_wisecondorx_interval_row(
     }
 
 
-async def _store_track_rows(
-    session: AsyncSession,
+class _TrackBatch(NamedTuple):
+    """A batch of ``_track_batches``, with the lines read and left out up to its last."""
+
+    rows: list[dict[str, Any]]
+    processed: int
+    skipped: int
+
+
+def _track_batches(
     rows: Iterable[dict[str, Any] | None],
     *,
-    left_out: int = 0,
-    value_transform: Callable[[float], float] | None = None,
-    progress: Callable[[dict[str, int]], Awaitable[None]] | None = None,
-) -> dict[str, int]:
-    """Insert ``rows`` (a reader's row for each line, None for a line it leaves out) in
-    batches, each value through ``value_transform`` when given, reporting ``progress``
-    after a batch every 50,000 lines. ``left_out`` counts the lines left out before the
-    first of ``rows`` (``_first_stored_row``). Returns the lines read (``processed``), the
-    rows stored and the lines left out (``skipped``)."""
+    left_out: int,
+    value_transform: Callable[[float], float] | None,
+) -> Iterator[_TrackBatch]:
+    """``rows`` (a reader's row for each line, None for a line it leaves out) in batches of
+    ``INTERVAL_INSERT_BATCH_ROWS``, each value through ``value_transform`` when given, the
+    last batch the remainder (possibly empty: it carries the lines read after the previous one). ``left_out`` counts the lines left out before the first of
+    ``rows``. Runs in a worker thread (``_store_track_rows``): the reader's parsing is the
+    work."""
     processed = left_out
     skipped = left_out
-    inserted = 0
-    last_reported = 0
     batch: list[dict[str, Any]] = []
     for row in rows:
         processed += 1
@@ -367,16 +373,39 @@ async def _store_track_rows(
             row["value"] = value_transform(float(row["value"]))
         batch.append(row)
         if len(batch) >= INTERVAL_INSERT_BATCH_ROWS:
-            await _insert_interval_track_rows(session, batch)
-            inserted += len(batch)
+            yield _TrackBatch(batch, processed, skipped)
             batch = []
-            if progress is not None and processed - last_reported >= 50000:
-                last_reported = processed
-                await progress({"processed": processed, "inserted": inserted, "skipped": skipped})
-    if batch:
-        await _insert_interval_track_rows(session, batch)
-        inserted += len(batch)
-    return {"processed": processed, "inserted": inserted, "skipped": skipped}
+    yield _TrackBatch(batch, processed, skipped)
+
+
+async def _store_track_rows(
+    session: AsyncSession,
+    rows: Iterable[dict[str, Any] | None],
+    *,
+    left_out: int = 0,
+    value_transform: Callable[[float], float] | None = None,
+    progress: Callable[[dict[str, int]], Awaitable[None]] | None = None,
+) -> dict[str, int]:
+    """Insert ``rows`` (a reader's row for each line, None for a line it leaves out) in
+    batches built in a worker thread, so the event loop stays free for the progress and the
+    cancel; each value goes through ``value_transform`` when given. ``progress`` is told
+    after a batch every ``TRACK_PROGRESS_LINES`` lines. ``left_out`` counts the lines left out before the
+    first of ``rows`` (``_first_stored_row``). Returns the lines read (``processed``), the
+    rows stored and the lines left out (``skipped``)."""
+    result = {"processed": left_out, "inserted": 0, "skipped": left_out}
+    last_reported = 0
+    batches = _track_batches(rows, left_out=left_out, value_transform=value_transform)
+    while (batch := await asyncio.to_thread(next, batches, None)) is not None:
+        await _insert_interval_track_rows(session, batch.rows)
+        result = {
+            "processed": batch.processed,
+            "inserted": result["inserted"] + len(batch.rows),
+            "skipped": batch.skipped,
+        }
+        if progress is not None and batch.processed - last_reported >= TRACK_PROGRESS_LINES:
+            last_reported = batch.processed
+            await progress(result)
+    return result
 
 
 def _wisecondorx_rows(
@@ -1161,22 +1190,26 @@ def _apcad_interval_file_holds_a_row(path: Path, *, sample_context: SampleMetada
     return first is not None
 
 
-async def _import_apcad_vcf_file(
-    session: AsyncSession,
+
+def _apcad_vcf_steps(
+    handle: Iterable[str],
     *,
     path: Path,
     sample_contexts: dict[str, SampleMetadataContext],
-    ped: ParsedPed | None = None,
-    selected_sample_id: str | None = None,
-    selected_vcf_sample: str | None = None,
-    progress: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
-) -> dict[str, Any]:
-    """Store the APCAD of a VCF's sites as the samples' ``apcad`` track. ``progress`` is
-    told the bytes of the file read (``bytes_read`` of ``bytes_total``) every
-    ``APCAD_PROGRESS_RECORDS`` records: millions per embryo, minutes per file."""
+    sample_results: dict[str, dict[str, int]],
+    ped: ParsedPed | None,
+    selected_sample_id: str | None,
+    selected_vcf_sample: str | None,
+    bytes_total: int | None,
+    reports_progress: bool,
+) -> Iterator[_ApcadBatch | dict[str, int]]:
+    """Read a VCF's sites into the rows of the samples' ``apcad`` track, a step at a time:
+    a full batch of one sample's rows (``_ApcadBatch``), a report of the bytes read every
+    ``APCAD_PROGRESS_RECORDS`` records, and last the batch each sample still holds. Fills
+    ``sample_results`` with the records read and left out per sample. Runs in a worker
+    thread (``_import_apcad_vcf_file``): millions of records per embryo."""
     sample_names: list[str] = []
     sample_index_by_name: dict[str, int] = {}
-    sample_results: dict[str, dict[str, int]] = {}
     batches: dict[str, list[dict[str, Any]]] = {}
     parent_ids_by_sample = (
         {
@@ -1190,101 +1223,135 @@ async def _import_apcad_vcf_file(
         else {}
     )
 
-    async def flush_sample(sample_id: str) -> None:
-        batch = batches.get(sample_id) or []
-        if not batch:
-            return
-        await _insert_interval_track_rows(session, batch)
-        sample_results.setdefault(sample_id, {"processed": 0, "inserted": 0, "skipped": 0})
-        sample_results[sample_id]["inserted"] += len(batch)
-        batches[sample_id] = []
-
-    bytes_total = file_size(path) if progress is not None else None
     records_read = 0
-    async with _open_package_text(path) as handle:
-        for line_no, line in enumerate(handle, start=1):
-            if line.startswith("#CHROM"):
-                header = line.strip().split("\t")
-                sample_names = header[9:]
-                sample_index_by_name = {name: index for index, name in enumerate(sample_names)}
-                continue
-            if not line or line.startswith("#"):
-                continue
-            records_read += 1
-            if progress is not None and records_read % APCAD_PROGRESS_RECORDS == 0:
-                await progress(read_stats(bytes_read_on_disk(handle), bytes_total))
-            fields = line.rstrip("\n\r").split("\t")
-            if len(fields) < 8:
-                continue
-            chrom, pos_raw, record_id, ref, alt, qual, filt, info_raw = fields[:8]
-            pos = _coordinate(pos_raw)
-            if pos is None:
-                continue
-            info = parse_info(info_raw, flags=True)
-            fmt_keys = fields[8].split(":") if len(fields) > 8 else []
-            sample_fields = fields[9:] if len(fields) > 9 else []
-            targets = _apcad_vcf_targets(
-                fields,
-                sample_names=sample_names,
-                sample_index_by_name=sample_index_by_name,
-                sample_contexts=sample_contexts,
-                selected_sample_id=selected_sample_id,
-                selected_vcf_sample=selected_vcf_sample,
-            )
+    for line_no, line in enumerate(handle, start=1):
+        if line.startswith("#CHROM"):
+            header = line.strip().split("\t")
+            sample_names = header[9:]
+            sample_index_by_name = {name: index for index, name in enumerate(sample_names)}
+            continue
+        if not line or line.startswith("#"):
+            continue
+        records_read += 1
+        if reports_progress and records_read % APCAD_PROGRESS_RECORDS == 0:
+            yield read_stats(bytes_read_on_disk(handle), bytes_total)
+        fields = line.rstrip("\n\r").split("\t")
+        if len(fields) < 8:
+            continue
+        chrom, pos_raw, record_id, ref, alt, qual, filt, info_raw = fields[:8]
+        pos = _coordinate(pos_raw)
+        if pos is None:
+            continue
+        info = parse_info(info_raw, flags=True)
+        fmt_keys = fields[8].split(":") if len(fields) > 8 else []
+        sample_fields = fields[9:] if len(fields) > 9 else []
+        targets = _apcad_vcf_targets(
+            fields,
+            sample_names=sample_names,
+            sample_index_by_name=sample_index_by_name,
+            sample_contexts=sample_contexts,
+            selected_sample_id=selected_sample_id,
+            selected_vcf_sample=selected_vcf_sample,
+        )
 
-            for sample_id, sample_context, fmt_vals in targets:
-                sample_results.setdefault(sample_id, {"processed": 0, "inserted": 0, "skipped": 0})
-                sample_results[sample_id]["processed"] += 1
-                value = _apcad_value(
-                    info,
-                    fmt_vals,
-                    allow_info_fallback=not bool(sample_names),
+        for sample_id, sample_context, fmt_vals in targets:
+            sample_results.setdefault(sample_id, {"processed": 0, "inserted": 0, "skipped": 0})
+            sample_results[sample_id]["processed"] += 1
+            value = _apcad_value(
+                info,
+                fmt_vals,
+                allow_info_fallback=not bool(sample_names),
+            )
+            if value is None:
+                sample_results[sample_id]["skipped"] += 1
+                continue
+            origin = _apcad_origin(info, fmt_vals)
+            if origin == "und" and sample_names:
+                parent_ids = parent_ids_by_sample.get(sample_id) or {}
+                father_fmt: dict[str, str] | None = None
+                mother_fmt: dict[str, str] | None = None
+                father_id = parent_ids.get("father")
+                if father_id:
+                    father_index = sample_index_by_name.get(father_id)
+                    if father_index is not None and father_index < len(sample_fields):
+                        father_fmt = parse_format(":".join(fmt_keys), sample_fields[father_index])
+                mother_id = parent_ids.get("mother")
+                if mother_id:
+                    mother_index = sample_index_by_name.get(mother_id)
+                    if mother_index is not None and mother_index < len(sample_fields):
+                        mother_fmt = parse_format(":".join(fmt_keys), sample_fields[mother_index])
+                origin = _infer_apcad_origin_from_parent_genotypes(
+                    father_fmt=father_fmt,
+                    mother_fmt=mother_fmt,
                 )
-                if value is None:
-                    sample_results[sample_id]["skipped"] += 1
-                    continue
-                origin = _apcad_origin(info, fmt_vals)
-                if origin == "und" and sample_names:
-                    parent_ids = parent_ids_by_sample.get(sample_id) or {}
-                    father_fmt: dict[str, str] | None = None
-                    mother_fmt: dict[str, str] | None = None
-                    father_id = parent_ids.get("father")
-                    if father_id:
-                        father_index = sample_index_by_name.get(father_id)
-                        if father_index is not None and father_index < len(sample_fields):
-                            father_fmt = parse_format(":".join(fmt_keys), sample_fields[father_index])
-                    mother_id = parent_ids.get("mother")
-                    if mother_id:
-                        mother_index = sample_index_by_name.get(mother_id)
-                        if mother_index is not None and mother_index < len(sample_fields):
-                            mother_fmt = parse_format(":".join(fmt_keys), sample_fields[mother_index])
-                    origin = _infer_apcad_origin_from_parent_genotypes(
-                        father_fmt=father_fmt,
-                        mother_fmt=mother_fmt,
-                    )
-                row = _apcad_row(
-                    sample_context=sample_context,
-                    path=path,
-                    line_no=line_no,
-                    chrom=chrom,
-                    start=max(0, pos - 1),
-                    end=pos,
-                    record_id=None if record_id in {"", "."} else record_id,
-                    value=value,
-                    origin=origin,
-                    extra_metadata={
-                        "ref": ref,
-                        "alt": alt,
-                        "qual": qual,
-                        "filter": filt,
-                        "vcf_sample": selected_vcf_sample or sample_id,
-                    },
-                )
-                batches.setdefault(sample_id, []).append(row)
-                if len(batches[sample_id]) >= INTERVAL_INSERT_BATCH_ROWS:
-                    await flush_sample(sample_id)
-    for sample_id in list(batches):
-        await flush_sample(sample_id)
+            row = _apcad_row(
+                sample_context=sample_context,
+                path=path,
+                line_no=line_no,
+                chrom=chrom,
+                start=max(0, pos - 1),
+                end=pos,
+                record_id=None if record_id in {"", "."} else record_id,
+                value=value,
+                origin=origin,
+                extra_metadata={
+                    "ref": ref,
+                    "alt": alt,
+                    "qual": qual,
+                    "filter": filt,
+                    "vcf_sample": selected_vcf_sample or sample_id,
+                },
+            )
+            batches.setdefault(sample_id, []).append(row)
+            if len(batches[sample_id]) >= INTERVAL_INSERT_BATCH_ROWS:
+                yield _ApcadBatch(sample_id, batches.pop(sample_id))
+    for sample_id, rows in batches.items():
+        if rows:
+            yield _ApcadBatch(sample_id, rows)
+
+
+class _ApcadBatch(NamedTuple):
+    """A batch of one sample's rows, a step of ``_apcad_vcf_steps``."""
+
+    sample_id: str
+    rows: list[dict[str, Any]]
+
+
+async def _import_apcad_vcf_file(
+    session: AsyncSession,
+    *,
+    path: Path,
+    sample_contexts: dict[str, SampleMetadataContext],
+    ped: ParsedPed | None = None,
+    selected_sample_id: str | None = None,
+    selected_vcf_sample: str | None = None,
+    progress: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+) -> dict[str, Any]:
+    """Store the APCAD of a VCF's sites as the samples' ``apcad`` track. ``progress`` is
+    told the bytes of the file read (``bytes_read`` of ``bytes_total``) every
+    ``APCAD_PROGRESS_RECORDS`` records: millions per embryo, minutes per file. The file is
+    read and its rows built in a worker thread, a step at a time, so the event loop stays
+    free for the progress and the cancel."""
+    sample_results: dict[str, dict[str, int]] = {}
+    async with _open_package_text(path) as handle:
+        steps = _apcad_vcf_steps(
+            handle,
+            path=path,
+            sample_contexts=sample_contexts,
+            sample_results=sample_results,
+            ped=ped,
+            selected_sample_id=selected_sample_id,
+            selected_vcf_sample=selected_vcf_sample,
+            bytes_total=file_size(path) if progress is not None else None,
+            reports_progress=progress is not None,
+        )
+        while (step := await asyncio.to_thread(next, steps, None)) is not None:
+            if isinstance(step, dict):
+                if progress is not None:
+                    await progress(step)
+                continue
+            await _insert_interval_track_rows(session, step.rows)
+            sample_results[step.sample_id]["inserted"] += len(step.rows)
     return sample_results
 
 
