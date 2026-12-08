@@ -9,6 +9,7 @@ autouse fixture in the root conftest.) The HPO table-probe caching is tested in
 
 import pytest
 
+from backend.app.core import clickhouse as clickhouse_core
 from backend.app.services import clickhouse_interval_tracks as cit
 
 
@@ -16,11 +17,11 @@ from backend.app.services import clickhouse_interval_tracks as cit
 async def test_ensure_interval_table_runs_ddl_once(monkeypatch):
     calls: list[str] = []
 
-    async def fake_execute(query, params=None):
+    async def fake_execute(query, params=None, **_kwargs):
         calls.append(query)
         return []
 
-    monkeypatch.setattr(cit, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(clickhouse_core, "execute_clickhouse", fake_execute)
 
     await cit.ensure_clickhouse_interval_table("GRCh38")
     await cit.ensure_clickhouse_interval_table("GRCh38")

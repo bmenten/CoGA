@@ -4,12 +4,13 @@ One parser of each, for every reader that splits a record itself: the TRGT repea
 (``repeat_expansion_pg``), the structural-variant uploads (``structural_variant_ingest``), the
 small-variant uploads and per-sample callsets (``variant_upload_service``,
 ``per_sample_small_variants``) and the family-package readers (``family_package_variants``,
-``family_package_tracks``). And ``field_int``, a whole number from such a field's text, for
-the structural-variant uploads and the VEP table parser (``annotation_table_parser``).
+``family_package_tracks``). And ``field_int`` and ``field_float``, a whole or a finite number from such a field's
+text, for those readers and the VEP table parser (``annotation_table_parser``).
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -40,6 +41,21 @@ def field_int(value: Any) -> int | None:
             return int(float(text))
         except (ValueError, OverflowError):
             return None
+
+
+def field_float(value: Any) -> float | None:
+    """A value read as a finite number, the one reading of every file and stored value CoGA
+    reads: its text, with surrounding spaces. None for a missing value (``None``, ``""``,
+    ``"."``) and for one that reads as no finite number (``"junk"``, ``"inf"``, ``"nan"``), so
+    that a malformed record is skipped rather than ending the whole read."""
+    text = "" if value is None else str(value).strip()
+    if text in {"", "."}:
+        return None
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def parse_info(info_field: str, *, flags: bool = False) -> dict[str, str]:

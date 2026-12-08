@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import math
 import re
 from typing import Any, Dict, Iterable, Iterator, Literal, Optional
 
 from .clickhouse_column_bounds import UINT32, column_int
 from .data_scope import normalize_chromosome
-from .vcf_fields import field_int, parse_format, parse_info
+from .vcf_fields import field_float, field_int, parse_format, parse_info
 
 StructuralVariantRecordFormat = Literal["manual", "sniffles", "spectre"]
 
@@ -105,21 +104,6 @@ def parse_end(end_val: str) -> int:
     if "-" in end_val:
         _, end_val = end_val.split("-", 1)
     return int(end_val)
-
-
-def parse_svlen(value: str | None) -> int | None:
-    if value is None:
-        return None
-    value = value.strip()
-    if value in {"", "."}:
-        return None
-    try:
-        return int(value)
-    except ValueError:
-        try:
-            return int(float(value))
-        except (ValueError, OverflowError):
-            return None
 
 
 def info_value(info: Dict[str, str], key: str) -> str | None:
@@ -276,17 +260,6 @@ def _position(value: Any) -> int | None:
     return column_int(field_int(value), UINT32)
 
 
-def _coerce_qual(value: Any) -> float | None:
-    """Parse the optional QUAL column; None (not an error) when missing/non-finite."""
-    if value is None or str(value).strip() in {"", "."}:
-        return None
-    try:
-        number = float(str(value).strip())
-    except (TypeError, ValueError):
-        return None
-    return number if math.isfinite(number) else None
-
-
 def _iter_manual_records(lines: Iterable[str]) -> Iterator[ParsedStructuralVariant]:
     for line in lines:
         if not line or line.startswith("#"):
@@ -335,7 +308,7 @@ def _iter_sniffles_records(
         info = parse_info(info_f)
         fmt_vals = parse_format(fmt, sample_f)
         svtype = record_sv_type(info, ref, alt)
-        svlen = parse_svlen(info.get("SVLEN"))
+        svlen = field_int(info.get("SVLEN"))
 
         start = _position(pos)
         if start is None:
@@ -359,7 +332,7 @@ def _iter_sniffles_records(
             svtype=svtype,
             gt=fmt_vals.get("GT", "./."),
             info=info,
-            qual=_coerce_qual(qual),
+            qual=field_float(qual),
             filter=filt or None,
             svlen=record_sv_len(sv_len=svlen, ref=ref, alt=alt),
             remote_chr=remote_chr,
@@ -384,7 +357,7 @@ def _iter_spectre_records(
         sample_f = parts[9 + sample_column]
         info = parse_info(info_f)
         fmt_vals = parse_format(fmt, sample_f)
-        svlen = parse_svlen(info.get("SVLEN"))
+        svlen = field_int(info.get("SVLEN"))
         end_value = info_value(info, "END")
         range_end = pos.split(":", 1)[-1] if "-" in pos.split(":", 1)[-1] else None
         if extent_not_stated(alt=alt, sv_len=svlen, end=end_value or range_end):
@@ -416,7 +389,7 @@ def _iter_spectre_records(
             svtype=record_sv_type(info, ref, alt),
             gt=fmt_vals.get("GT", "./."),
             info=info,
-            qual=_coerce_qual(qual),
+            qual=field_float(qual),
             filter=filt or None,
             svlen=record_sv_len(sv_len=svlen, ref=ref, alt=alt),
             phase_set=parse_phase_set(fmt_vals.get("PS")),

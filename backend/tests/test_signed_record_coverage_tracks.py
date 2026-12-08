@@ -451,9 +451,9 @@ def test_the_coverage_tracks_are_bound_into_the_content_hash() -> None:
     signed = _body(_SIGNED_TRACKS)
     redeclared = copy.deepcopy(_SIGNED_TRACKS)
     redeclared["tracks"][0]["content"] = "log2_ratio"
-    assert rss._canonical_hash(signed) != rss._canonical_hash(_body(redeclared))
+    assert rss.canonical_hash(signed) != rss.canonical_hash(_body(redeclared))
     # Through the JSONB round trip the section hashes as it was frozen.
-    assert rss._canonical_hash(json.loads(json.dumps(signed))) == rss._canonical_hash(signed)
+    assert rss.canonical_hash(json.loads(json.dumps(signed))) == rss.canonical_hash(signed)
 
 
 def test_the_check_matches_the_coverage_tracks_as_signed(monkeypatch) -> None:

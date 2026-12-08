@@ -14,11 +14,10 @@ A manual TSV row of type BND reads its remote breakend partner from its brackete
 import pytest
 
 from backend.app.services.structural_variant_ingest import (
-    _coerce_qual,
     iter_structural_variant_records,
     parse_phase_set,
 )
-from backend.app.services.vcf_fields import field_int
+from backend.app.services.vcf_fields import field_float, field_int
 
 
 def test_field_int_and_qual_are_tolerant() -> None:
@@ -26,10 +25,10 @@ def test_field_int_and_qual_are_tolerant() -> None:
     assert field_int("100.0") == 100
     assert field_int("junk") is None
     assert field_int(".") is None
-    assert _coerce_qual("60") == 60.0
-    assert _coerce_qual(".") is None
-    assert _coerce_qual("nan") is None
-    assert _coerce_qual("junk") is None
+    assert field_float("60") == 60.0
+    assert field_float(".") is None
+    assert field_float("nan") is None
+    assert field_float("junk") is None
 
 
 def test_a_phase_set_that_is_no_number_is_read_as_missing() -> None:

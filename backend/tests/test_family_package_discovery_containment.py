@@ -32,7 +32,7 @@ import yaml
 
 from backend.app.schemas import FamilyPackageManifestBuildOut, FamilyPackageManifestBuildRequest
 from backend.app.services.family_identifiers import IDENTIFIER_RULE
-from backend.app.services.family_package_discovery import NAMING_SCHEMES, discover_family_package_manifest
+from backend.app.services.family_package_discovery import DATASET_PATTERNS, discover_family_package_manifest
 from backend.tests._family_import_fakes import authorize_import_root
 
 FAMILY = "FAM1"
@@ -498,7 +498,7 @@ def _id_templates() -> list[str]:
 
     templates = [
         template
-        for roles in NAMING_SCHEMES["standard_v1"]["datasets"].values()
+        for roles in DATASET_PATTERNS.values()
         for candidates in roles.values()
         for template in candidates
     ]

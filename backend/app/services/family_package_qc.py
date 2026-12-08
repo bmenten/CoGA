@@ -23,9 +23,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .family_metadata_context import SampleMetadataContext
-from .family_package_common import _coerce_finite_float, _jsonb_safe
+from .family_package_common import _jsonb_safe
 from .stored_values import dict_or_empty
-from .vcf_fields import field_int
+from .vcf_fields import field_float, field_int
 
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ def parse_nanostats_text(text_value: str) -> dict[str, Any]:
         if cutoff:
             quality_cutoffs[f"q{cutoff.group(1)}"] = {
                 "reads": field_int(cutoff.group(2)),
-                "percent": _coerce_finite_float(cutoff.group(3)),
+                "percent": field_float(cutoff.group(3)),
             }
             continue
         if ":" not in stripped:
@@ -77,7 +77,7 @@ def parse_nanostats_text(text_value: str) -> dict[str, Any]:
         key = _NANOSTATS_METRICS.get(label.strip().lower())
         if key is None:
             continue
-        value = _coerce_finite_float(raw_value.replace(",", "").strip())
+        value = field_float(raw_value.replace(",", "").strip())
         if value is None:
             continue
         metrics[key] = value
@@ -114,7 +114,7 @@ def parse_mosdepth_summary_text(text_value: str, *, over_targets: bool) -> dict[
         if parts[0].endswith("_region") != over_targets:
             continue
         chrom = parts[0].removesuffix("_region")
-        length, bases, mean_depth = field_int(parts[1]), field_int(parts[2]), _coerce_finite_float(parts[3])
+        length, bases, mean_depth = field_int(parts[1]), field_int(parts[2]), field_float(parts[3])
         if length is None or bases is None or mean_depth is None:
             continue
         if chrom == "total":
@@ -157,7 +157,7 @@ def parse_sample_value_csv(text_value: str) -> dict[str, float]:
     for row in _csv_rows(text_value):
         if len(row) < 2 or not row[0]:
             continue
-        value = _coerce_finite_float(row[1])
+        value = field_float(row[1])
         if value is None:
             continue
         values[row[0]] = value
@@ -184,8 +184,8 @@ def parse_ado_adi_text(text_value: str) -> dict[str, dict[str, float]]:
         if len(row) <= max(offspring_index, ado_index, adi_index) or not row[offspring_index]:
             continue
         rates: dict[str, float] = {}
-        ado = _coerce_finite_float(row[ado_index])
-        adi = _coerce_finite_float(row[adi_index])
+        ado = field_float(row[ado_index])
+        adi = field_float(row[adi_index])
         if ado is not None:
             rates["allele_dropout_rate"] = ado
         if adi is not None:
@@ -214,7 +214,7 @@ def parse_king_kin0_text(text_value: str) -> list[dict[str, Any]]:
         cells = line.split()
         if len(cells) < len(header):
             continue
-        kinship = _coerce_finite_float(cells[columns["kinship"]])
+        kinship = field_float(cells[columns["kinship"]])
         if kinship is None:
             continue
         pair: dict[str, Any] = {
@@ -225,9 +225,9 @@ def parse_king_kin0_text(text_value: str) -> list[dict[str, Any]]:
         if "n_snp" in columns:
             pair["n_snp"] = field_int(cells[columns["n_snp"]])
         if "hethet" in columns:
-            pair["het_het"] = _coerce_finite_float(cells[columns["hethet"]])
+            pair["het_het"] = field_float(cells[columns["hethet"]])
         if "ibs0" in columns:
-            pair["ibs0"] = _coerce_finite_float(cells[columns["ibs0"]])
+            pair["ibs0"] = field_float(cells[columns["ibs0"]])
         pairs.append(pair)
     return pairs
 
@@ -256,7 +256,7 @@ def parse_ngsbits_sample_gender_text(text_value: str) -> dict[str, Any]:
         value = field_int(row.get(key))
         if value is not None:
             result[key] = value
-    ratio = _coerce_finite_float(row.get("ratio_chry_chrx"))
+    ratio = field_float(row.get("ratio_chry_chrx"))
     if ratio is not None:
         result["ratio_chry_chrx"] = ratio
     return result
@@ -298,12 +298,12 @@ def parse_qualimap_genome_results_text(text_value: str) -> dict[str, Any]:
                 metrics[_QUALIMAP_COUNT_LABELS[key]] = count
             percent = _QUALIMAP_PERCENT.search(value_text)
             if key == "number of mapped reads" and percent:
-                mapped_percent = _coerce_finite_float(percent.group(1))
+                mapped_percent = field_float(percent.group(1))
                 if mapped_percent is not None:
                     metrics["mapped_reads_percent"] = mapped_percent
         elif key in _QUALIMAP_VALUE_LABELS:
             number = _QUALIMAP_NUMBER.search(value_text)
-            value = _coerce_finite_float(number.group(0).replace(",", "")) if number else None
+            value = field_float(number.group(0).replace(",", "")) if number else None
             if value is not None:
                 metrics[_QUALIMAP_VALUE_LABELS[key]] = value
     read_count = metrics.get("read_count")

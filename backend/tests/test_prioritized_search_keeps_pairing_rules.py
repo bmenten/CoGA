@@ -35,12 +35,12 @@ from backend.app.services.clickhouse_family_variants import (
     export_family_small_variants,
     get_family_small_variants_page,
 )
+from backend.app.services.data_scope import is_mitochondrial_chromosome
 from backend.app.services.clickhouse_variant_queries import (
     _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS,
     _call_has_alt,
     _call_is_het,
     _carrier_partners,
-    _is_mitochondrial_chromosome,
     _small_call_map,
 )
 from backend.app.services.clickhouse_variant_records import (
@@ -193,7 +193,7 @@ def _sql_prefilter(record: SmallVariantRecord, filters, context: FamilyMetadataC
             _call_has_alt(calls.get(sample)) for samples in partners for sample in samples
         ):
             return False
-        if not record.gene_symbols or _is_mitochondrial_chromosome(record.chr):
+        if not record.gene_symbols or is_mitochondrial_chromosome(record.chr):
             return False
     mode = filters.inheritance
     if mode in (None, "all_compound_het_grouped"):

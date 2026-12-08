@@ -1125,7 +1125,7 @@ async def _import_ccnv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumm
     await merge_vcf_header_provenance(
         session,
         family_uuid=family_context.family_uuid,
-        assembly_id=getattr(family_context, "assembly_id", None),
+        assembly_id=family_context.assembly_id,
         modules=modules,
         analysis=job.analysis,
         modality="cnv",
@@ -1242,7 +1242,7 @@ async def _import_sv_needlr_dataset(job: DatasetImportJob) -> FamilyImportDatase
     await merge_vcf_header_provenance(
         session,
         family_uuid=family_context.family_uuid,
-        assembly_id=getattr(family_context, "assembly_id", None),
+        assembly_id=family_context.assembly_id,
         modules=sv_modules,
         analysis=job.analysis,
         modality="sv",
@@ -2669,7 +2669,7 @@ async def _import_cnv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
     await merge_vcf_header_provenance(
         session,
         family_uuid=family_context.family_uuid,
-        assembly_id=getattr(family_context, "assembly_id", None),
+        assembly_id=family_context.assembly_id,
         modules=cnv_modules,
         analysis=job.analysis,
         modality="cnv",
@@ -3160,7 +3160,7 @@ async def _import_mito_structural_variants(
     await merge_vcf_header_provenance(
         session,
         family_uuid=family_context.family_uuid,
-        assembly_id=getattr(family_context, "assembly_id", None),
+        assembly_id=family_context.assembly_id,
         modules=extract_header_provenance(sv_lines, modality="sv").as_modules(),
         analysis=job.analysis,
         modality="sv",
@@ -3426,7 +3426,7 @@ async def _import_pipeline_info_dataset(job: DatasetImportJob) -> FamilyImportDa
         await merge_vcf_header_provenance(
             session,
             family_uuid=family_context.family_uuid,
-            assembly_id=getattr(family_context, "assembly_id", None),
+            assembly_id=family_context.assembly_id,
             modules=modules,
             analysis=job.analysis,
             modality="pipeline",

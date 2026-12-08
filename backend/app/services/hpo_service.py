@@ -30,7 +30,7 @@ from ..core.config import (
     settings,
 )
 from ..core.sql import canonical_uuid, require_uuid, rows_matched
-from .access_control import CurrentUser
+from .access_control import CurrentUser, unique_strings
 from . import hpo_release_download
 from .bounded_download import DownloadTooLargeError
 from .clinical_audit_service import audit_actor, record_clinical_event
@@ -187,18 +187,6 @@ def normalize_annotation_status(value: str | None) -> str | None:
     return None
 
 
-def _dedupe_preserve_order(values: Iterable[str | None]) -> list[str]:
-    seen: set[str] = set()
-    deduped: list[str] = []
-    for value in values:
-        cleaned = (value or "").strip()
-        if not cleaned or cleaned in seen:
-            continue
-        seen.add(cleaned)
-        deduped.append(cleaned)
-    return deduped
-
-
 def _quoted_value(line: str) -> str | None:
     match = re.search(r'"((?:\\"|[^"])*)"', line)
     if not match:
@@ -220,8 +208,8 @@ def parse_hpo_obo_text(text_value: str) -> ParsedHpoOntology:
         if not hpo_id or not label:
             current = None
             return
-        synonyms = _dedupe_preserve_order(
-            [*current.get("synonyms", []), *current.get("alt_ids", [])]
+        synonyms = unique_strings(
+            [*current.get("synonyms", []), *current.get("alt_ids", [])], strip=True
         )
         term = ParsedHpoTerm(
             hpo_id=hpo_id,
@@ -319,7 +307,7 @@ def _json_synonyms(meta: Mapping[str, Any]) -> list[str]:
                 values.append(str(value))
         elif isinstance(synonym, str):
             values.append(synonym)
-    return _dedupe_preserve_order(values)
+    return unique_strings(values, strip=True)
 
 
 def _json_replaced_by(meta: Mapping[str, Any]) -> str | None:

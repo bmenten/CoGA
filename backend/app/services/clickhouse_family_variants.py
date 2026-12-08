@@ -39,6 +39,7 @@ from ..schemas import (
     VariantPage,
     VariantPriorityOut,
 )
+from .access_control import unique_strings
 from .cytoband_labels import fetch_cytoband_labels
 from .data_scope import normalize_chromosome
 from .ensembl_gene_ids import ensembl_gene_id
@@ -419,7 +420,7 @@ async def _fetch_structural_gene_filter(
         session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id
     )
     return PanelFilterConstraints(
-        genes=tuple(_unique_texts([symbol for _region, symbol in loci])),
+        genes=tuple(unique_strings([symbol for _region, symbol in loci], strip=True)),
         regions=_dedupe_regions([region for region, _symbol in loci]),
     )
 
@@ -483,18 +484,6 @@ async def _fetch_gene_loci_for_terms(
         (Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"])), row.get("hgnc_symbol"))
         for row in result.mappings().all()
     ]
-
-
-def _unique_texts(*values: Sequence[Any]) -> dict[str, None]:
-    """Each value's stripped text once, in the order first read, without empty ones: what
-    ``_append_unique`` keeps, as the keys of a dict."""
-    unique: dict[str, None] = {}
-    for sequence in values:
-        for value in sequence:
-            text_value = str(value or "").strip()
-            if text_value:
-                unique.setdefault(text_value, None)
-    return unique
 
 
 # A panel's genes and regions as one assembly resolves them, kept per panel and assembly
@@ -683,22 +672,23 @@ async def _read_panel_constraints(
     id_symbols = [str(row["symbol"]) for row in gene_rows if row.get("symbol")]
     # Each gene once, in the order first read: the panel's genes, its Ensembl gene IDs'
     # symbols, then its regions' genes. A dict keeps that order and finds a gene in constant
-    # time; a list scan (_append_unique) makes the Mendeliome's 5,300 genes cost about 0.2 s.
-    named = _unique_texts(
-        [row.get("gene") for row in gene_rows],
-        [row.get("gene") for row in region_rows],
+    # time; a list scan makes the Mendeliome's 5,300 genes cost about 0.2 s.
+    named = unique_strings(
+        [*(row.get("gene") for row in gene_rows), *(row.get("gene") for row in region_rows)],
+        strip=True,
     )
-    genes = list(
-        _unique_texts(
-            [row.get("gene") for row in gene_rows],
-            id_symbols,
-            [row.get("gene") for row in region_rows],
-        )
+    genes = unique_strings(
+        [
+            *(row.get("gene") for row in gene_rows),
+            *id_symbols,
+            *(row.get("gene") for row in region_rows),
+        ],
+        strip=True,
     )
     if assembly_id and genes:
         loci = await _fetch_gene_loci_for_terms(
             session,
-            terms=list(named),
+            terms=named,
             assembly_id=assembly_id,
             stand_in_symbols=id_symbols,
         )

@@ -9,10 +9,15 @@ head, each at the first row it broke. The end-to-end chain integrity against rea
 
 from __future__ import annotations
 
+import datetime
+import hashlib
+import json
+
 import pytest
 
 from backend.app.services.hash_chain import (
     GENESIS,
+    canonical_hash,
     canonical_json,
     chain_row_hash,
     jsonb_float,
@@ -123,3 +128,38 @@ def test_verify_chain_names_the_first_row_a_tampering_broke(tamper, rows_checked
         first_bad_row,
         reason,
     )
+
+
+# The bytes the clinical audit, the sign-out record and the pedigree structure hash: fixed
+# synthetic payloads with the canonical text and SHA-256 they must keep, so that no change
+# of the one encoder moves a stored hash.
+_CANONICAL_CASES = [
+    (
+        {"b": [1, 2.5, {"y": None, "x": True}], "a": "é\u2028", "c": {}},
+        '{"a":"\\u00e9\\u2028","b":[1,2.5,{"x":true,"y":null}],"c":{}}',
+        "730af9f0973915e9dd0ac194fc9e47238df666da3e275edba320369971c26bac",
+    ),
+    (
+        {"signed": datetime.date(2026, 12, 8), "n": -0.0},
+        '{"n":-0.0,"signed":"2026-12-08"}',
+        "d435a8e9b730a76a61b6b04ba1e984196fa1232d9c3f9d8babca348353da0818",
+    ),
+    (
+        {"v": float(2**60), "w": float(2**52)},
+        '{"v":1152921504606846976,"w":4503599627370496.0}',
+        "b999f1ad7a0d15883351066a784259e460325ce7a48b116b771aed4514d4a593",
+    ),
+    ([], "[]", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"),
+]
+
+
+@pytest.mark.parametrize(("payload", "text", "digest"), _CANONICAL_CASES)
+def test_canonical_json_and_hash_keep_their_bytes(payload: object, text: str, digest: str) -> None:
+    assert canonical_json(payload) == text
+    assert canonical_hash(payload) == digest
+    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == digest
+
+
+def test_canonical_json_is_the_sorted_compact_encoding_up_to_the_float_rule() -> None:
+    payload = {"z": [3, {"b": "x", "a": 1}], "y": "é", "x": None}
+    assert canonical_json(payload) == json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)

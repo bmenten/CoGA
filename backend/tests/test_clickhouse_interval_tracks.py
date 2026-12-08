@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend.app.core import clickhouse as clickhouse_core
 from backend.app.services import clickhouse_interval_tracks
 
 
@@ -119,12 +120,12 @@ async def test_no_track_rows_send_no_insert_and_a_row_without_a_position_is_left
 ) -> None:
     inserted: list[list[tuple[object, ...]]] = []
 
-    async def execute_clickhouse(query: str, payload=None):
+    async def execute_clickhouse(query: str, payload=None, **_kwargs):
         if isinstance(payload, list):
             inserted.append(payload)
         return None
 
-    monkeypatch.setattr(clickhouse_interval_tracks, "execute_clickhouse", execute_clickhouse)
+    monkeypatch.setattr(clickhouse_core, "execute_clickhouse", execute_clickhouse)
 
     await clickhouse_interval_tracks.insert_interval_track_rows("GRCh38", [])
     assert inserted == []

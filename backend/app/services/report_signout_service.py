@@ -184,11 +184,6 @@ _UNREADABLE_RECORD = (
 )
 
 
-def _canonical_hash(snapshot: dict[str, Any]) -> str:
-    """SHA-256 over a canonical (sorted-key) JSON encoding — stable + tamper-evident."""
-    return canonical_hash(snapshot)
-
-
 def _signout_chain_payload(row: dict[str, Any]) -> dict[str, Any]:
     """Immutable identity a report_signouts row's hash chain binds. Excludes the FK
     columns the SET-NULL carve-out may null (family_id/signed_out_by_id); content_hash
@@ -1508,7 +1503,7 @@ async def sign_out_report(
     # Off-scope gate (TF-06 H12), first and not overridable: a report on an assembly the
     # device is not validated on must not become a signed clinical record. The
     # structured detail keeps the report page from offering the drift override for it.
-    assembly_name = getattr(context, "assembly_name", None)
+    assembly_name = context.assembly_name
     if not is_validated_assembly(assembly_name):
         raise HTTPException(
             status_code=409,
@@ -1761,7 +1756,7 @@ async def sign_out_report(
     )
     for _attempt in range(_REPORT_CODE_ATTEMPTS):
         snapshot = _snapshot_at(now).model_dump(mode="json")
-        content_hash = _canonical_hash(snapshot)
+        content_hash = canonical_hash(snapshot)
         code = report_code(context.family_id, version, content_hash)
         if code is not None and not await _report_code_taken(session, code):
             break
@@ -2043,7 +2038,7 @@ async def get_report_signout(
     # Re-verify the stored content hash against the snapshot on read (tamper-evidence).
     # A mismatch means the immutable snapshot was altered out-of-band; surface it as a
     # non-fatal flag — the record must still be returned so an auditor can inspect it.
-    recomputed = _canonical_hash(record["snapshot"])
+    recomputed = canonical_hash(record["snapshot"])
     record["verified"] = recomputed == record["content_hash"]
     if not record["verified"]:
         # Every field names the stored record, never the request: the version is the row's.
@@ -2167,7 +2162,7 @@ def _section_json(record: ReportSnapshotBody, section: str) -> Any:
 def _section_fingerprint(value: Any) -> str:
     # Normalise through the JSON encoding the stored snapshot went through, so a value
     # read back from JSONB and a freshly built one compare equal when unchanged.
-    return _canonical_hash(json.loads(json.dumps(value, default=str)))
+    return canonical_hash(json.loads(json.dumps(value, default=str)))
 
 
 # The keys of a package folder's change that say who found it and when, not what changed: a
@@ -2314,7 +2309,7 @@ async def verify_report_signout_chain(
     if not result.verified:
         return result
     for position, row in enumerate(rows, start=1):
-        if _canonical_hash(row["snapshot"]) != row["content_hash"]:
+        if canonical_hash(row["snapshot"]) != row["content_hash"]:
             return ChainVerification(
                 False,
                 position,

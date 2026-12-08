@@ -38,13 +38,6 @@ _MIN_CHANCE_SPREAD = 100_000
 
 FAMILY_METADATA_KEY = "haplotype_phase_corrections"
 
-_AUTOSOMES = frozenset(str(number) for number in range(1, 23))
-
-
-def is_autosome(chrom: str) -> bool:
-    return normalize_chromosome(chrom) in _AUTOSOMES
-
-
 @dataclass(slots=True, frozen=True)
 class PhaseCorrection:
     """The parent ``parent``'s homolog labels are swapped from ``position`` on ``chrom``:

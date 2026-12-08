@@ -43,7 +43,6 @@ records is done by the caller (clickhouse_family_variants) which holds those hel
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import asdict, is_dataclass
@@ -56,7 +55,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.postgres import get_postgres_sessionmaker
 from ..core.sql import canonical_uuid
 from .clickhouse_variant_storage import small_variant_data_version_being_written
+from .family_metadata_context import FamilyMetadataContext
 from .gene_penetrance import current_gene_penetrance_list
+from .hash_chain import canonical_hash
 from .hpo_service import get_loaded_hpo_release
 
 # Bump when the scoring or ranking logic changes, which variants a filter keeps, or what a
@@ -83,7 +84,7 @@ def canonical_filters(filters: Any) -> dict[str, Any]:
     return {key: value.isoformat() if isinstance(value, date) else value for key, value in data.items()}
 
 
-async def _pedigree_signature(session: AsyncSession, context: Any) -> Any:
+async def _pedigree_signature(session: AsyncSession, context: FamilyMetadataContext) -> Any:
     """The pedigree the ranking is computed on, as the loaded context holds it: each
     member's role, sex (the X-linked rules read it, in the segregation and in what a carrier
     screen keeps), affected and clinical status, and the relationships.
@@ -136,7 +137,7 @@ async def _monarch_release(session: AsyncSession) -> str | None:
     return str(release) if release else None
 
 
-async def _reference_versions(session: AsyncSession, context: Any) -> dict[str, Any]:
+async def _reference_versions(session: AsyncSession, context: FamilyMetadataContext) -> dict[str, Any]:
     """The reference data the scores read, beyond Monarch.
 
     Phenotype similarity uses the HPO ontology (information content, ancestors), the variant
@@ -156,7 +157,7 @@ async def _reference_versions(session: AsyncSession, context: Any) -> dict[str, 
             text(
                 "SELECT max(updated_at) FROM gene_info WHERE assembly_id = CAST(:assembly_id AS uuid)"
             ),
-            {"assembly_id": getattr(context, "assembly_id", None)},
+            {"assembly_id": context.assembly_id},
         )
     ).scalar()
     penetrance_list = await current_gene_penetrance_list(session)
@@ -166,11 +167,6 @@ async def _reference_versions(session: AsyncSession, context: Any) -> dict[str, 
         "gene_info_updated_at": gene_info_updated_at,
         "gene_penetrance_list": penetrance_list["id"] if penetrance_list is not None else None,
     }
-
-
-def _digest(payload: dict[str, Any]) -> str:
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def _region_keys(regions: Iterable[Any] | None) -> list[list[Any]]:
@@ -193,13 +189,13 @@ def panel_members_digest(constraints: Any) -> str | None:
     regions = _region_keys(getattr(constraints, "regions", None))
     if not genes and not regions:
         return None
-    return _digest({"genes": genes, "regions": regions})
+    return canonical_hash({"genes": genes, "regions": regions})
 
 
 async def compute_ranking_hashes(
     session: AsyncSession,
     *,
-    context: Any,
+    context: FamilyMetadataContext,
     filters: Any,
     patient_terms: Any,
     variant_data_version: str | None = None,
@@ -251,7 +247,7 @@ async def compute_ranking_hashes(
             "left_out_sources": sorted(scope.left_out_sources("small_variants")),
             "left_out_members": sorted(scope.left_out_members),
         },
-        "assembly": getattr(context, "assembly_name", None),
+        "assembly": context.assembly_name,
         "variant_data": variant_data_version,
         "review": review_signature,
         "hpo": sorted({str(term) for term in (patient_terms or [])}),
@@ -266,7 +262,7 @@ async def compute_ranking_hashes(
         },
     }
     panel_version = await _panel_version(session, getattr(filters, "panel_id", None))
-    inputs_hash = _digest(
+    inputs_hash = canonical_hash(
         {
             **common,
             "filters": canonical,
@@ -274,7 +270,7 @@ async def compute_ranking_hashes(
             "panel_members": panel_members,
         }
     )
-    base_hash = _digest({**common, "filters": panel_agnostic_filters})
+    base_hash = canonical_hash({**common, "filters": panel_agnostic_filters})
     return inputs_hash, base_hash
 
 

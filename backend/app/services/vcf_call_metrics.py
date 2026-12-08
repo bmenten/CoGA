@@ -13,7 +13,8 @@ and their own strand-bias and repeat metrics. The names are the callers' own INF
 
 from __future__ import annotations
 
-import math
+from .vcf_fields import field_float
+
 
 # INFO keys kept under their own name, with one value per record or per ALT allele (the
 # first ALT's value is kept: CoGA stores the first ALT's depth as the call's alt reads).
@@ -44,16 +45,6 @@ _SINGLE_VALUE_KEYS: tuple[str, ...] = (
 _PER_ALLELE_KEYS: tuple[str, ...] = ("MMQ", "MBQ", "MFRL", "RPA")
 
 
-def _number(value: str | None) -> float | None:
-    if value in (None, "", "."):
-        return None
-    try:
-        number = float(value)
-    except ValueError:
-        return None
-    return number if math.isfinite(number) else None
-
-
 def single_sample_call_metrics(info_field: str, qual: str | None) -> dict[str, float]:
     """The caller metrics of the one call of a per-sample VCF record.
 
@@ -63,7 +54,7 @@ def single_sample_call_metrics(info_field: str, qual: str | None) -> dict[str, f
     ``RU_LEN``. A value that is missing or not a number is left out.
     """
     metrics: dict[str, float] = {}
-    record_qual = _number(qual)
+    record_qual = field_float(qual)
     if record_qual is not None:
         metrics["QUAL"] = record_qual
     if not info_field or info_field == ".":
@@ -78,12 +69,12 @@ def single_sample_call_metrics(info_field: str, qual: str | None) -> dict[str, f
             continue
         values = raw.split(",")
         if key in _SINGLE_VALUE_KEYS:
-            number = _number(values[0])
+            number = field_float(values[0])
             if number is not None:
                 metrics[key] = number
         elif key in _PER_ALLELE_KEYS:
-            reference = _number(values[0])
-            alternate = _number(values[1]) if len(values) > 1 else None
+            reference = field_float(values[0])
+            alternate = field_float(values[1]) if len(values) > 1 else None
             if reference is not None:
                 metrics[f"{key}_REF"] = reference
             if alternate is not None:

@@ -10,7 +10,6 @@ import io
 import itertools
 import json
 import logging
-import math
 from typing import Any, Awaitable, Callable, Collection, Final, Generator, Iterable, Iterator, Literal, Sequence, TypeVar, cast
 import zlib
 
@@ -107,7 +106,7 @@ from .small_variant_callsets import (
 )
 from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
 # Under the names this module's readers, per_sample_small_variants and the tests use.
-from .vcf_fields import field_int, parse_format as _parse_format, parse_info as _parse_info
+from .vcf_fields import field_float, field_int, parse_format as _parse_format, parse_info as _parse_info
 from .vcf_header_provenance import (
     extract_header_provenance,
     extract_info_description_provenance,
@@ -267,16 +266,8 @@ def _parse_float_list(value: str | None) -> list[float]:
     fail the ingest."""
     if value in (None, ".", ""):
         return []
-    parsed: list[float] = []
-    for item in value.split(","):
-        try:
-            number = float(item)
-        except (TypeError, ValueError):
-            return []
-        if not math.isfinite(number):
-            return []
-        parsed.append(number)
-    return parsed
+    parsed = [field_float(item) for item in value.split(",")]
+    return [] if None in parsed else parsed
 
 
 def _parse_int_list(value: str | None) -> list[int]:
@@ -436,14 +427,8 @@ def _first_present_float(mapping: dict[str, str], *keys: str) -> float | None:
     """The first of ``keys`` whose value is a finite number; a value that is not one
     (``abc``, ``inf``, ``nan``) is passed over as a missing one is."""
     for key in keys:
-        value = mapping.get(key)
-        if value in (None, "", "."):
-            continue
-        try:
-            number = float(value)
-        except ValueError:
-            continue
-        if math.isfinite(number):
+        number = field_float(mapping.get(key))
+        if number is not None:
             return number
     return None
 
@@ -1263,7 +1248,7 @@ async def upload_family_small_variant_file(
         await merge_vcf_header_provenance(
             session,
             family_uuid=context.family_uuid,
-            assembly_id=getattr(context, "assembly_id", None),
+            assembly_id=context.assembly_id,
             modules=annotation_provenance,
             analysis=analysis,
             modality="snv",

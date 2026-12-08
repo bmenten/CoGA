@@ -33,7 +33,7 @@ from backend.tests._query_results import SingleRow
 FAMILY = "00000000-0000-0000-0000-00000000f001"
 # A family that holds no analysis: its reviews are stored, and read, under none.
 WHOLE = AnalysisScope()
-CONTEXT = types.SimpleNamespace(family_uuid=FAMILY, family_id="FAM1", project_ids=["p1"], scope=WHOLE)
+CONTEXT = types.SimpleNamespace(family_uuid=FAMILY, family_id="FAM1", project_ids=["p1"], scope=WHOLE, assembly_id=None, assembly_name=None)
 USER = CurrentUser(
     id="u1",
     username="reviewer",
