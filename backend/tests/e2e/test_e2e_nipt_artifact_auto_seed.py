@@ -135,16 +135,18 @@ def _record(variant_id: str, calls: list[tuple[str, list[int], dict[str, float]]
     )
 
 
-async def _seed_postgres() -> str:
+async def _seed_postgres() -> tuple[str, dict[int, str]]:
     """The assembly, and the six families' plasmas (their mothers) and fathers, the plasmas
     tagged with the assay panel; family 6 also has a former father, no longer active, and a
-    seventh family's plasma is of another panel. The assembly's UUID."""
+    seventh family's plasma is of another panel. The assembly's UUID and each family's, by
+    index."""
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.tests.integration._datastores import fresh_assembly, fresh_species
 
     async with get_postgres_sessionmaker()() as session:
         species = await fresh_species(session, f"e2e nipt seed {_TAG}")
         assembly_id = await fresh_assembly(session, species, _ASSEMBLY)
+        families: dict[int, str] = {}
         for index in range(1, 8):
             family = (
                 await session.execute(
@@ -152,6 +154,7 @@ async def _seed_postgres() -> str:
                     {"f": f"E2ESEED{index}-{_TAG}"},
                 )
             ).scalar_one()
+            families[index] = family
             panel = _PANEL if index < 7 else "OTHER-PANEL"
             members = [
                 (_sample("CFDNA", index), "female", {"assays": ["nipt_cfdna"], "assay_panels": {"monogenic_nipt": panel}}, "mother", True),
@@ -177,7 +180,7 @@ async def _seed_postgres() -> str:
                     {"f": family, "s": sample_uuid, "role": role, "active": active},
                 )
         await session.commit()
-    return assembly_id
+    return assembly_id, families
 
 
 async def _exercise() -> dict[str, Any]:
@@ -198,11 +201,12 @@ async def _exercise() -> dict[str, Any]:
         list_nipt_artifacts,
         preview_auto_seed_nipt_artifacts,
         recurrence_rules,
+        sample_families,
     )
     from backend.tests.e2e._harness import ensure_postgres_schema
 
     await ensure_postgres_schema()
-    assembly_id = await _seed_postgres()
+    assembly_id, families = await _seed_postgres()
     await cvs.ensure_clickhouse_variant_tables(_ASSEMBLY)
     database = settings.clickhouse_database
     rules = recurrence_rules(NiptQualityThresholds())
@@ -211,7 +215,7 @@ async def _exercise() -> dict[str, Any]:
         for index in range(1, 7):
             records = [_record(variant, rows[index]) for variant, rows in _ROWS.items() if index in rows]
             projects = [_PROJECT, _OTHER_PROJECT] if index == 1 else [_PROJECT]
-            await cvs.insert_small_variant_records(_ASSEMBLY, f"e2e-nipt-seed-{index}", projects, records)
+            await cvs.insert_small_variant_records(_ASSEMBLY, families[index], projects, records)
 
         scope = {"assembly_id": assembly_id, "assay_key": _PANEL, "min_unexplained_samples": _THRESHOLD}
         read = ClinvarCogaRead(_ASSEMBLY, _RELEASE, True)
@@ -219,6 +223,7 @@ async def _exercise() -> dict[str, Any]:
             async with get_postgres_sessionmaker()() as session:
                 carriers = await assay_cfdna_carrier_samples(session, assay_key=_PANEL)
                 fathers = await assay_father_samples(session, cfdna_samples=carriers)
+                carrier_families = await sample_families(session, sample_ids=carriers)
                 preview = await preview_auto_seed_nipt_artifacts(session, **scope)
                 listed_after_preview = await list_nipt_artifacts(session, assembly_id=assembly_id, assay_key=_PANEL)
                 seeded = await auto_seed_nipt_artifacts(session, **scope)
@@ -226,22 +231,35 @@ async def _exercise() -> dict[str, Any]:
                 preview_after_seed = await preview_auto_seed_nipt_artifacts(session, **scope)
             # The list's count, outside a family none of these is in.
             recurrence = await count_cfdna_recurrence(
-                _ASSEMBLY, list(_ROWS), carrier_samples=carriers, exclude_family_uuid="none", rules=rules
+                _ASSEMBLY,
+                list(_ROWS),
+                carrier_samples=carriers,
+                families=carrier_families,
+                exclude_family_uuid="none",
+                rules=rules,
             )
             await execute_clickhouse(f"OPTIMIZE TABLE {_small_table_name(_ASSEMBLY, 'entries')} FINAL")
             merged = await fetch_recurrent_artifact_candidates(
                 _ASSEMBLY,
                 clinvar_coga=read,
                 carrier_samples=carriers,
+                families=carrier_families,
                 rules=rules,
                 min_unexplained_samples=_THRESHOLD,
             )
             unprotected = await fetch_recurrent_artifact_candidates(
-                _ASSEMBLY, clinvar_coga=read, carrier_samples=carriers, rules=rules, min_unexplained_samples=2
+                _ASSEMBLY,
+                clinvar_coga=read,
+                carrier_samples=carriers,
+                families=carrier_families,
+                rules=rules,
+                min_unexplained_samples=2,
             )
         return {
             "carriers": sorted(carriers),
             "fathers": fathers,
+            "families": carrier_families,
+            "family_uuids": families,
             "preview": preview,
             "listed_after_preview": listed_after_preview,
             "preview_after_seed": preview_after_seed,
@@ -275,6 +293,11 @@ def test_the_assays_fathers_are_the_active_fathers_of_its_plasmas_families(run) 
     # Of families 1-6, whose plasmas the assay holds: not family 6's former father, nor the
     # father of family 7, whose plasma is of another panel.
     assert run["fathers"] == sorted(_sample("FATHER", index) for index in range(1, 7))
+
+
+def test_the_rows_read_are_those_of_the_families_that_own_the_plasmas(run) -> None:
+    # Families 1-6; not family 7, whose plasma is of another panel.
+    assert run["families"] == sorted(run["family_uuids"][index] for index in range(1, 7))
 
 
 def test_only_the_unexplained_low_vaf_artefact_is_seeded(run) -> None:

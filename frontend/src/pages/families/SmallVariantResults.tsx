@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import api from '../../lib/api';
 import { describeCsvExport, saveCsvBlob, truncatedExportMessage } from '../../lib/csvExport';
 import {
@@ -183,29 +183,59 @@ export default function SmallVariantResults({
     viewMode ?? ((data?.total ?? 0) <= CARD_VIEW_THRESHOLD ? 'cards' : 'table');
 
   // What every card and row takes, the single variants' and the groups' alike.
-  const cardProps: SmallVariantCardListProps = {
-    members,
-    familyId,
-    listPage,
-    projectId,
-    locationSearch,
-    speciesName,
-    assemblyName,
-    assemblyVersion,
-    tags,
-    reviewIsPending,
-    onEditReview: (variant) => {
+  const onEditReview = useCallback(
+    (variant: SmallVariant) => {
       onOpenReview?.();
       setSelectedVariant(variant);
     },
-    onAcmgClassify: (variant) => {
+    [onOpenReview],
+  );
+  const onAcmgClassify = useCallback(
+    (variant: SmallVariant) => {
       onOpenReview?.();
       setAcmgVariant(variant);
     },
-    onToggleReviewTag,
-    rankedBy: data?.ranked_by,
-    niptTrio: data?.trio,
-  };
+    [onOpenReview],
+  );
+  const rankedBy = data?.ranked_by;
+  const niptTrio = data?.trio;
+  // One object while nothing a card reads changed: the cards are memoised on these props.
+  const cardProps: SmallVariantCardListProps = useMemo(
+    () => ({
+      members,
+      familyId,
+      listPage,
+      projectId,
+      locationSearch,
+      speciesName,
+      assemblyName,
+      assemblyVersion,
+      tags,
+      reviewIsPending,
+      onEditReview,
+      onAcmgClassify,
+      onToggleReviewTag,
+      rankedBy,
+      niptTrio,
+    }),
+    [
+      members,
+      familyId,
+      listPage,
+      projectId,
+      locationSearch,
+      speciesName,
+      assemblyName,
+      assemblyVersion,
+      tags,
+      reviewIsPending,
+      onEditReview,
+      onAcmgClassify,
+      onToggleReviewTag,
+      rankedBy,
+      niptTrio,
+    ],
+  );
 
   return (
     <FamilyReadOnlyContext.Provider value={readOnly}>

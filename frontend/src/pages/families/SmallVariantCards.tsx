@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import ClinvarQualifierChips from './ClinvarQualifierChips';
 import { clinvarValueText, formatClinvarStars } from '../../lib/clinvar';
@@ -280,13 +280,16 @@ export const useSmallVariantCardList = (
 ) => {
   const list = useVariantCardList(genes, tags);
   const [transcriptPopupVariant, setTranscriptPopupVariant] = useState<SmallVariant | null>(null);
-  return {
-    ...list,
-    openTranscripts: setTranscriptPopupVariant,
-    transcriptPopup: transcriptPopupVariant ? (
-      <TranscriptPopup variant={transcriptPopupVariant} onClose={() => setTranscriptPopupVariant(null)} />
-    ) : null,
-  };
+  return useMemo(
+    () => ({
+      ...list,
+      openTranscripts: setTranscriptPopupVariant,
+      transcriptPopup: transcriptPopupVariant ? (
+        <TranscriptPopup variant={transcriptPopupVariant} onClose={() => setTranscriptPopupVariant(null)} />
+      ) : null,
+    }),
+    [list, transcriptPopupVariant],
+  );
 };
 
 export type SmallVariantCardList = ReturnType<typeof useSmallVariantCardList>;
@@ -314,9 +317,12 @@ interface SmallVariantCardProps extends SmallVariantCardListProps {
 /**
  * One small variant's card: the variant, its genotypes, frequencies and predictions, the
  * review actions and the further detail. On its own in a list it is headed by its gene; in a
- * group, by its place in the group and its change.
+ * group, by its place in the group and its change. A card renders again only when its variant,
+ * the list's shared state or a prop changed.
  */
-export function SmallVariantCard({
+export const SmallVariantCard = memo(SmallVariantCardView);
+
+function SmallVariantCardView({
   variant,
   list,
   cardKey,

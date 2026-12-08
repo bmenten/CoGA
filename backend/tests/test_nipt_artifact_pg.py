@@ -105,6 +105,7 @@ async def _candidates(**kwargs):
         **{
             "clinvar_coga": NO_CLINVAR_COGA,
             "carrier_samples": ["CF2", "CF1"],
+            "families": ["FAMILY2", "FAMILY1"],
             "rules": _RULES,
             "min_unexplained_samples": 3,
             **kwargs,
@@ -148,8 +149,9 @@ async def test_artifact_candidates_count_unexplained_low_vaf_calls_of_the_given_
     ) == (20, 5, 0.2, 20.0)
     # Every common variant recurs: the import-time > 5% population-frequency flag excludes it.
     assert "NOT is_gnomad_gt_5_percent" in query
-    # Every family's calls count: none is left out.
-    assert "family_guid" not in query
+    # Every family's calls count, read in the rows of the families that own the samples.
+    assert "family_guid IN %(families)s" in query
+    assert params["families"] == ("FAMILY1", "FAMILY2")
 
 
 @pytest.mark.asyncio
@@ -202,8 +204,8 @@ async def test_artifact_candidates_never_hold_a_clinvar_pathogenic_variant(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "kwargs",
-    [{"carrier_samples": []}, {"min_unexplained_samples": 0}],
-    ids=["no cfDNA sample in scope", "no threshold"],
+    [{"carrier_samples": []}, {"families": []}, {"min_unexplained_samples": 0}],
+    ids=["no cfDNA sample in scope", "no family", "no threshold"],
 )
 async def test_artifact_candidates_without_samples_or_threshold_read_nothing(
     monkeypatch: pytest.MonkeyPatch, kwargs: dict
@@ -214,8 +216,39 @@ async def test_artifact_candidates_without_samples_or_threshold_read_nothing(
     monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", no_query)
     assert await _candidates(**kwargs) == []
     assert await clickhouse_family_variants.fetch_recurrent_artifact_candidates(
-        "", clinvar_coga=NO_CLINVAR_COGA, carrier_samples=["CF1"], rules=_RULES, min_unexplained_samples=3
+        "",
+        clinvar_coga=NO_CLINVAR_COGA,
+        carrier_samples=["CF1"],
+        families=["FAMILY1"],
+        rules=_RULES,
+        min_unexplained_samples=3,
     ) == []
+
+
+@pytest.mark.asyncio
+async def test_the_recurrence_count_reads_the_other_families_that_own_the_samples(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queries: list[tuple[str, dict]] = []
+
+    async def fake_execute(query, params):
+        queries.append((query, params))
+        return []
+
+    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", fake_execute)
+    count = clickhouse_family_variants.count_cfdna_recurrence
+    arguments = {"carrier_samples": ["CF1", "CF2"], "father_samples": ["FA1"], "rules": _RULES}
+
+    await count("GRCh38", ["1-100-A-G"], families=["INDEX", "FAMILY2", "FAMILY1"], exclude_family_uuid="INDEX", **arguments)
+    # The plasma calls and the fathers' calls, each in the rows of the other families alone.
+    assert len(queries) == 2
+    for query, params in queries:
+        assert "family_guid IN %(families)s" in query
+        assert params["families"] == ("FAMILY1", "FAMILY2")
+    # Only the index family owns the samples: nothing to read.
+    queries.clear()
+    assert await count("GRCh38", ["1-100-A-G"], families=["INDEX"], exclude_family_uuid="INDEX", **arguments) == {}
+    assert queries == []
 
 
 class _AutoSeedResult:
@@ -237,6 +270,7 @@ class _AutoSeedSession:
         # (variant ID, source) of the entries the scope's list holds already.
         self._listed = listed or []
         self.sample_queries: list = []
+        self.family_queries: list = []
         self.listed_queries: list = []
         self.bulk_rows = None
         self.commits = 0
@@ -244,6 +278,10 @@ class _AutoSeedSession:
     async def execute(self, statement, params=None):
         if "FROM assemblies" in str(statement):
             return _AutoSeedResult((self._assembly_name,) if self._assembly_name else None)
+        if "family_id::text FROM samples" in str(statement):
+            # Each sample's family: the families the auto-seed reads the rows of.
+            self.family_queries.append(params)
+            return _FakeResult([(f"FAMILY-{sample_id}",) for sample_id in params["sample_ids"]])
         if "FROM samples" in str(statement):
             self.sample_queries.append(params)
             return _FakeResult(self._cfdna_samples)
@@ -261,7 +299,7 @@ class _AutoSeedSession:
 async def test_auto_seed_nipt_artifacts_upserts_the_unexplained_recurrent_alleles(
     monkeypatch: pytest.MonkeyPatch, audit_events: list[dict]
 ) -> None:
-    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, rules, min_unexplained_samples):
+    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
         assert assembly_name == "GRCh38"
         assert (rules, min_unexplained_samples) == (_RULES, 4)
         return [("1-100-A-G", 12), ("2-200-C-T", 7)]
@@ -335,8 +373,8 @@ async def test_auto_seed_counts_recurrence_among_the_assays_own_cfdna_samples(
     # artefacts and the germline calls of every other application.
     seen: dict = {}
 
-    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, rules, min_unexplained_samples):
-        seen.update(carrier_samples=carrier_samples)
+    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
+        seen.update(carrier_samples=carrier_samples, families=families)
         return [("1-100-A-G", 3)]
 
     monkeypatch.setattr(nipt_artifact_pg, "fetch_recurrent_artifact_candidates", fake_candidates)
@@ -355,6 +393,9 @@ async def test_auto_seed_counts_recurrence_among_the_assays_own_cfdna_samples(
     )
     assert session.sample_queries == [{"assays": "[\"nipt_cfdna\"]", "separator": ":", "analysis_type": "monogenic_nipt"}]
     assert seen["carrier_samples"] == ["CF1", "CF3"]
+    # Read in the rows of the families that own those samples alone.
+    assert session.family_queries == [{"sample_ids": ["CF1", "CF3"]}]
+    assert seen["families"] == ["FAMILY-CF1", "FAMILY-CF3"]
     assert (result["seeded"], result["cfdna_samples"]) == (1, 2)
 
     await auto_seed_nipt_artifacts(
@@ -387,8 +428,8 @@ def test_a_cfdna_samples_scope_is_read_from_the_monogenic_nipts_panel() -> None:
 async def test_auto_seed_without_cfdna_samples_for_the_assay_seeds_nothing(
     monkeypatch: pytest.MonkeyPatch, audit_events: list[dict]
 ) -> None:
-    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, rules, min_unexplained_samples):
-        assert carrier_samples == []
+    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
+        assert (carrier_samples, families) == ([], [])
         return []
 
     monkeypatch.setattr(nipt_artifact_pg, "fetch_recurrent_artifact_candidates", fake_candidates)

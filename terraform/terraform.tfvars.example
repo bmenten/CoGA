@@ -58,6 +58,13 @@ azure_ad_client_id = ""
 # Cloud"): needs a version in coga-postgres-app-password and the coga-db-migrate account.
 # db_runtime_role = "coga_app"
 
+# The import-worker pool (import-worker.tf) runs the package imports: instances (imports run in
+# parallel, one process each), imports per instance, and the size of an instance.
+# import_worker_instances   = 1
+# import_worker_concurrency = 1
+# import_worker_cpu         = "2"
+# import_worker_memory      = "8Gi"
+
 # ClickHouse VM may reach only Google APIs (egress.tf). Needs the image in Artifact Registry.
 # clickhouse_restrict_egress = true
 # clickhouse_image           = "europe-west1-docker.pkg.dev/my-registry-project/coga/clickhouse-server:26.8@sha256:<digest>"

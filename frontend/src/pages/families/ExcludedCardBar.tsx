@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { READ_ONLY_HINT } from '../../lib/familyAccess';
 import { ReviewAuthorship } from './ReviewAnnotations';
 import { COLLABORATION_QUICK_TAGS, type SmallVariantReviewTagMetadata } from './smallVariantSearch';
@@ -59,7 +59,7 @@ export const useUnfoldedExcludedCards = () => {
       return next;
     });
   }, []);
-  return { isUnfolded: (id: string) => unfolded.has(id), toggle };
+  return useMemo(() => ({ isUnfolded: (id: string) => unfolded.has(id), toggle }), [unfolded, toggle]);
 };
 
 export default ExcludedCardBar;

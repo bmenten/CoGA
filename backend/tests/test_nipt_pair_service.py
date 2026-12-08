@@ -792,6 +792,7 @@ async def test_a_de_novo_allele_on_a_sons_x_beside_his_fathers_call_is_a_low_con
         assembly_name=None,
         carrier_samples=[],
         father_samples=[],
+        families=[],
         family_uuid="family-uuid",
         rules=recurrence_rules(qc),
         qc=qc,
