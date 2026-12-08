@@ -393,11 +393,15 @@ def _small_detail_row(
     )
 
 
-def _gene_key_rows(entry_rows: list[tuple[object, ...]]) -> list[tuple[object, ...]]:
-    """The gene total's narrow rows (``gene_key_rows_query``) of entry rows: key, annotation
-    version, set hash, gene symbols, calls' samples."""
-    return [(row[0], row[2], row[3], row[11], row[12]) for row in entry_rows]
-
+def _entries_read(query: str, entry_rows: list[tuple[object, ...]]) -> list[tuple[object, ...]]:
+    """What a read of the entries table answers of entry rows: the gene total's narrow rows
+    (``gene_key_rows_query``: key, annotation version, set hash, gene symbols, calls' samples),
+    a page's rows named (``read_small_variant_rows``: position, key, callset), or the rows."""
+    if "SELECT key, untuple(picked)" in query:
+        return [(row[0], row[2], row[3], row[11], row[12]) for row in entry_rows]
+    if "AS stored_source" in query:
+        return [(row[5], row[0], row[8]) for row in entry_rows]
+    return entry_rows
 
 
 @pytest.mark.asyncio
@@ -416,7 +420,7 @@ async def test_get_family_small_variants_page_uses_clickhouse_pagination(
             _small_entry_row(),
             _small_entry_row(key=3, variant_id="v3", start=102),
         ]
-        return _gene_key_rows(entries) if "SELECT key, untuple(picked)" in query else entries
+        return _entries_read(query, entries)
 
     async def fake_get_review_map(*_args, **_kwargs):
         return {}
@@ -462,8 +466,8 @@ async def test_get_family_small_variants_page_uses_clickhouse_pagination(
     # The variants the count counts, and the genes of the rows it counts: GENE2 and GENE3.
     assert page.variant_total == 3
     assert page.gene_total == 2
-    # The page with its details, the count, and the counted rows' genes: their narrow rows and their sets' details.
-    assert len(queries) == 6
+    # The page (two reads) with its details, the count, and the counted rows' genes: narrow rows, sets' details.
+    assert len(queries) == 7
     gene_read = next(params for query, params in queries if params.get("limit") == 10001)
     assert gene_read.get("offset", 0) == 0
     assert "hasAny(e.calls.sampleId, %(visible_sample_ids)s)" in queries[0][0]
@@ -501,7 +505,7 @@ async def test_get_family_small_variants_page_filters_simple_sample_gt_in_clickh
             return [(1,)]
         if "variants/details" in query:
             return [_small_detail_row()]
-        return _gene_key_rows([_small_entry_row()]) if "SELECT key, untuple(picked)" in query else [_small_entry_row()]
+        return _entries_read(query, [_small_entry_row()])
 
     async def fake_get_review_map(*_args, **_kwargs):
         return {}
@@ -535,8 +539,8 @@ async def test_get_family_small_variants_page_filters_simple_sample_gt_in_clickh
     assert page.total == 1
     assert page.total_is_estimated is False
     assert [str(variant.id) for variant in page.variants] == ["v2"]
-    # The page with its details, the count, and the counted rows' narrow rows with their sets' details.
-    assert len(queries) == 6
+    # The page (two reads) with its details, the count, and the counted rows' narrow rows with sets' details.
+    assert len(queries) == 7
     assert "arrayExists((sample_id, gt, gq, dp, ab, af, ad) -> sample_id IN %(sample_filter_0_samples)s" in queries[0][0]
     assert "arrayMax(af) >= toFloat32(%(sample_filter_0_min_af)s)" in queries[0][0]
     assert "ad[2] >= %(sample_filter_0_min_ad_alt)s" in queries[0][0]
@@ -571,7 +575,7 @@ async def test_get_family_small_variants_page_uses_bounded_total_without_countin
             _small_entry_row(),
             _small_entry_row(key=3, variant_id="v3", start=102),
         ]
-        return _gene_key_rows(entries) if "SELECT key, untuple(picked)" in query else entries
+        return _entries_read(query, entries)
 
     async def fake_get_review_map(*_args, **_kwargs):
         return {}
@@ -614,8 +618,8 @@ async def test_get_family_small_variants_page_uses_bounded_total_without_countin
     assert page.unfiltered_total == 1001
     assert page.unfiltered_total_is_estimated is False
     assert [str(variant.id) for variant in page.variants] == ["v2"]
-    # The page with its details, the count, and the counted rows' narrow rows with their sets' details.
-    assert len(queries) == 6
+    # The page (two reads) with its details, the count, and the counted rows' narrow rows with sets' details.
+    assert len(queries) == 7
     assert "LIMIT %(count_limit)s" in "\n".join(queries)
     assert "LIMIT %(limit)s OFFSET %(offset)s" in queries[0]
 
@@ -799,12 +803,8 @@ async def test_get_family_small_variants_page_filters_vep_annotations_in_clickho
                     gene="GENE2",
                 )
             ]
-        if "SELECT key, untuple(picked)" in query:
-            return _gene_key_rows([_small_entry_row()])
         if "FROM coga.`GRCh38/SNV_INDEL/entries`" in query:
-            return [
-                _small_entry_row()
-            ]
+            return _entries_read(query, [_small_entry_row()])
         return []
 
     async def fake_get_review_map(*_args, **_kwargs):
@@ -844,10 +844,10 @@ async def test_get_family_small_variants_page_filters_vep_annotations_in_clickho
 
     assert page.total == 1
     assert [str(variant.id) for variant in page.variants] == ["v2"]
-    # The page, its count, its details, which of its transcripts the annotation filters held
-    # on (the transcript it names, decided by the same SQL condition), and the counted rows
-    # read for their genes, with their details.
-    assert len(queries) == 7
+    # The page (two reads), its count, its details, which of its transcripts the annotation filters held
+    # on (the transcript it names, decided by the same SQL condition), and the counted rows read for
+    # their genes, with their details.
+    assert len(queries) == 8
     assert [q for q, _p in queries if "groupUniqArray(a.annotationHash)" in q and "variants/annotations" in q]
     query, params = queries[0]
     assert "INNER JOIN" not in query
@@ -1518,7 +1518,7 @@ async def test_fetch_small_variant_rows_pushes_panel_and_review_filters_to_click
         queries.append((query, dict(params)))
         if "variants/details" in query:
             return [_small_detail_row()]
-        return [_small_entry_row()]
+        return _entries_read(query, [_small_entry_row()])
 
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._execute_clickhouse",
@@ -1602,7 +1602,7 @@ async def test_fetch_small_variant_rows_pushes_simple_inheritance_to_clickhouse(
         queries.append((query, dict(params)))
         if "variants/details" in query:
             return [_small_detail_row()]
-        return [_small_entry_row()]
+        return _entries_read(query, [_small_entry_row()])
 
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._execute_clickhouse",
@@ -1633,7 +1633,7 @@ async def test_fetch_small_variant_rows_prefilters_expanded_carrier_candidates(
         queries.append((query, dict(params)))
         if "variants/details" in query:
             return [_small_detail_row()]
-        return [_small_entry_row(["MOM"])]
+        return _entries_read(query, [_small_entry_row(["MOM"])])
 
     monkeypatch.setattr(
         "backend.app.services.clickhouse_family_variants._execute_clickhouse",
