@@ -180,6 +180,10 @@ def wire_nipt_reads(
         assert list(cfdna_samples) == list(carrier_samples or [])
         return list(father_samples or [])
 
+    async def owning_families(_session: Any, *, sample_ids: Any) -> list[str]:
+        assert list(sample_ids) == [*(carrier_samples or []), *(father_samples or [])]
+        return ["assay-family-uuid"]
+
     monkeypatch.setattr(nipt_service, "get_family_record", family_record)
     monkeypatch.setattr(nipt_service, "build_family_metadata_context", metadata_context)
     monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", fetch)
@@ -191,6 +195,7 @@ def wire_nipt_reads(
     monkeypatch.setattr(nipt_service, "_hydrate_small_variant_outs", no_hydration)
     monkeypatch.setattr(nipt_service, "assay_cfdna_carrier_samples", assay_carriers)
     monkeypatch.setattr(nipt_service, "assay_father_samples", assay_fathers)
+    monkeypatch.setattr(nipt_service, "sample_families", owning_families)
     counts: list[list[str]] = []
 
     async def count_recurrence(
@@ -199,9 +204,11 @@ def wire_nipt_reads(
         *,
         carrier_samples: Any,
         father_samples: Any,
+        families: Any,
         exclude_family_uuid: str,
         rules: Any,
     ) -> dict[str, CfdnaRecurrence]:
+        assert families == ["assay-family-uuid"]
         assert exclude_family_uuid == "family-uuid"
         assert rules == recurrence_rules(nipt_service.NiptQualityThresholds())
         counts.append(list(variant_ids))

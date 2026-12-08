@@ -526,7 +526,9 @@ event, with the actor and the variants, on a chain of its own
 
 Auto-seed (`auto_seed_nipt_artifacts` → `fetch_recurrent_artifact_candidates`) reads the calls of
 the samples tagged `assay: nipt_cfdna` whose monogenic NIPT panel resolves to the scope
-(`assay_cfdna_carrier_samples`), in every family and project.
+(`assay_cfdna_carrier_samples`), in every family and project. It reads the `entries` rows of the
+families that own those samples alone (`sample_families`, `family_guid IN` that list): a sample ID
+is unique across families, and a family's rows hold calls of its own samples only.
 
 - It counts the mark of a recurrent artefact, not the carriers: an allele is listed when it is an
   unexplained low-VAF call in at least `min_unexplained_samples` of them (3 by default, for a start
@@ -585,7 +587,8 @@ Recurrent artefacts sit at a low allele fraction in many plasmas. Every listed v
 recurrence in the other cfDNA samples of the family's assay, every project's
 (`nipt_service.NiptRecurrence`, served as `nipt.recurrence`): counts only, never which family.
 `count_cfdna_recurrence` (`clickhouse_family_variants.py`) reads them over
-`assay_cfdna_carrier_samples`, outside the family, by `recurrence_rules`:
+`assay_cfdna_carrier_samples`, outside the family, by `recurrence_rules`, in the `entries` rows of
+the families that own those samples and the assay's fathers alone (`sample_families`):
 
 - `carriers`: the samples with a call of the allele of at least 5 alt reads and 1% of the reads (the
   quality filter's floors), or, without allele depths, an alt genotype;
