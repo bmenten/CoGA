@@ -6,9 +6,9 @@ phenotypes (HPO terms). Through the real package import (``execute_family_packag
 the entry the import job runs), the real PED upload and Postgres:
 
 * a package brings a member's phenotypes in: one event per member, as the user who ran the
-  import, naming the package and its phenotype file, with what was added;
-* the same package again changes nothing and writes nothing; one that changes a note and adds
-  a term writes one event naming both;
+  import, naming the package and the manifest its terms were read from, with what was added;
+* the same package again changes nothing and writes nothing; one that adds a term writes one
+  event naming it;
 * an overwrite that fails after its phenotypes were written is restored: the import's event
   and the restore's, which puts them back, and the family holds what it held before;
 * a PED upload that replaces the family records the phenotypes it goes with as removed, before
@@ -34,7 +34,9 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+import yaml
 
+from backend.app.services.family_package_common import manifest_text_sha256
 from backend.tests._kept_manifest import kept_manifest
 from backend.tests.e2e._harness import ensure_postgres_schema
 
@@ -44,21 +46,21 @@ SEIZURE, DELAY, MICRO = "HP:0001250", "HP:0001263", "HP:0000252"
 _TERMS = {SEIZURE: "Seizure", DELAY: "Global developmental delay", MICRO: "Microcephaly"}
 
 
-def _write_pkg(root: Path, *, family_id: str, phenotypes: list[tuple[str, str, str]]) -> Path:
-    """A one-member package whose phenotypes.tsv gives the member ``phenotypes``, each
-    (term, status, note)."""
+def _write_pkg(root: Path, *, family_id: str, phenotypes: list[tuple[str, str]]) -> Path:
+    """A one-member package whose manifest gives the member ``phenotypes``, each (term, status)."""
     root.mkdir(parents=True, exist_ok=True)
     sample = f"{family_id}_S1"
     (root / "family.ped").write_text(f"{family_id}\t{sample}\t0\t0\t2\t2\n", encoding="utf-8")
-    (root / "manifest.yaml").write_text(
-        f"schema_version: 1\nfamily_id: {family_id}\nped: family.ped\n"
-        "phenotypes:\n  file: phenotypes.tsv\n  format: hpo_tsv\n",
-        encoding="utf-8",
-    )
-    lines = ["family_id\tindividual_id\thpo_id\tstatus\tnote"]
-    lines += [f"{family_id}\t{sample}\t{term}\t{status}\t{note}" for term, status, note in phenotypes]
-    (root / "phenotypes.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    hpo = {status: [term for term, given in phenotypes if given == status] for status in ("present", "absent")}
+    manifest = {"schema_version": 1, "family_id": family_id, "ped": "family.ped", "individuals": {sample: {"hpo": hpo}}}
+    (root / "manifest.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
     return root
+
+
+def _source(root: Path) -> str:
+    """What an import's events name as the file its phenotypes were read from: the manifest CoGA
+    keeps for the job."""
+    return f"manifest kept in CoGA (sha256 {manifest_text_sha256(kept_manifest(root))})"
 
 
 async def _exercise(base: Path) -> dict[str, Any]:
@@ -143,7 +145,7 @@ async def _exercise(base: Path) -> dict[str, Any]:
                 ).mappings()
             ]
 
-    async def stored_phenotypes(family_id: str) -> list[tuple[str, str, str | None]]:
+    async def stored_phenotypes(family_id: str) -> list[tuple[str, str]]:
         async with sessionmaker() as session:
             return [
                 tuple(row)
@@ -151,7 +153,7 @@ async def _exercise(base: Path) -> dict[str, Any]:
                     await session.execute(
                         text(
                             """
-                            SELECT ih.hpo_id, ih.status, ih.note
+                            SELECT ih.hpo_id, ih.status
                             FROM individual_hpo ih JOIN families f ON f.id = ih.family_id
                             WHERE f.family_id = :f ORDER BY ih.hpo_id
                             """
@@ -163,18 +165,21 @@ async def _exercise(base: Path) -> dict[str, Any]:
 
     out: dict[str, Any] = {"admin": (admin.username, admin.id), "labels": labels, "ids": (replaced_id, rolled_back_id)}
     try:
-        v1 = [(SEIZURE, "present", "since birth")]
-        v2 = [(SEIZURE, "present", "since age 2"), (DELAY, "absent", "")]
-        v3 = [*v2, (MICRO, "present", "")]
+        v1 = [(SEIZURE, "present")]
+        v2 = [*v1, (DELAY, "absent")]
+        v3 = [*v2, (MICRO, "present")]
         out["v1"] = (await run_import(_write_pkg(base / "v1", family_id=replaced_id, phenotypes=v1), "cancel")).completed
+        out["source"] = {"v1": _source(base / "v1")}
         out["after_v1"] = await phenotype_events(replaced_id)
         out["v1_again"] = (await run_import(base / "v1", "overwrite")).completed
         out["after_v1_again"] = await phenotype_events(replaced_id)
         out["v2"] = (await run_import(_write_pkg(base / "v2", family_id=replaced_id, phenotypes=v2), "overwrite")).completed
+        out["source"]["v2"] = _source(base / "v2")
         out["held_after_v2"] = await stored_phenotypes(replaced_id)
         failed = await run_import(
             _write_pkg(base / "v3", family_id=replaced_id, phenotypes=v3), "overwrite", fail_after_phenotypes=True
         )
+        out["source"]["v3"] = _source(base / "v3")
         out["v3"] = (failed.completed, failed.error, any("restored" in line for line in failed.logs))
         out["held_after_v3"] = await stored_phenotypes(replaced_id)
         out["before_ped"] = await phenotype_events(replaced_id)
@@ -235,19 +240,17 @@ def test_a_package_brings_a_members_phenotypes_in_as_one_event(ran: dict[str, An
     assert ran["v1"] is True
     [event] = ran["after_v1"]
     assert event["summary"] == (
-        f"Phenotypes imported for {family_id}_S1 by a package import of v1 (phenotypes.tsv): "
+        f"Phenotypes imported for {family_id}_S1 by a package import of v1 ({ran['source']['v1']}): "
         f"added {_term(ran, SEIZURE)} (present)"
     )
     assert (event["actor"], event["actor_id"]) == ran["admin"]
     assert event["before"] is None
     assert event["after"]["sample_id"] == f"{family_id}_S1"
-    assert [(state["hpo_id"], state["status"], state["note"]) for state in event["after"]["phenotypes"]] == [
-        (SEIZURE, "present", "since birth")
-    ]
+    assert [(state["hpo_id"], state["status"]) for state in event["after"]["phenotypes"]] == [(SEIZURE, "present")]
     assert event["metadata"]["source"] == "package_import"
     assert event["metadata"]["change"] == "imported"
     assert event["metadata"]["package"].endswith("/v1")
-    assert event["metadata"]["files"] == ["phenotypes.tsv"]
+    assert event["metadata"]["files"] == [ran["source"]["v1"]]
 
 
 def test_the_same_package_again_writes_nothing(ran: dict[str, Any]) -> None:
@@ -255,20 +258,18 @@ def test_the_same_package_again_writes_nothing(ran: dict[str, Any]) -> None:
     assert ran["after_v1_again"] == ran["after_v1"]
 
 
-def test_a_package_that_changes_a_note_and_adds_a_term_names_both(ran: dict[str, Any]) -> None:
+def test_a_package_that_adds_a_term_names_it(ran: dict[str, Any]) -> None:
     family_id = ran["ids"][0]
     assert ran["v2"] is True
     v2 = ran["before_ped"][1]
     assert v2["summary"] == (
-        f"Phenotypes imported for {family_id}_S1 by a package import of v2 (phenotypes.tsv): "
-        f"changed {_term(ran, SEIZURE)} (present): note edited; added {_term(ran, DELAY)} (absent)"
+        f"Phenotypes imported for {family_id}_S1 by a package import of v2 ({ran['source']['v2']}): "
+        f"added {_term(ran, DELAY)} (absent)"
     )
-    assert [state["note"] for state in v2["before"]["phenotypes"]] == ["since birth"]
-    assert [(state["hpo_id"], state["note"]) for state in v2["after"]["phenotypes"]] == [
-        (SEIZURE, "since age 2"),
-        (DELAY, None),
-    ]
-    assert ran["held_after_v2"] == [(SEIZURE, "present", "since age 2"), (DELAY, "absent", None)]
+    # The seizure the family held is as the package gives it: only the added term is on the event.
+    assert v2["before"] is None
+    assert [state["hpo_id"] for state in v2["after"]["phenotypes"]] == [DELAY]
+    assert ran["held_after_v2"] == [(SEIZURE, "present"), (DELAY, "absent")]
 
 
 def test_a_failed_overwrite_is_put_back_and_both_changes_are_on_the_trail(ran: dict[str, Any]) -> None:
@@ -278,7 +279,7 @@ def test_a_failed_overwrite_is_put_back_and_both_changes_are_on_the_trail(ran: d
     assert ran["held_after_v3"] == ran["held_after_v2"]
     imported, put_back = ran["before_ped"][2:]
     assert imported["summary"] == (
-        f"Phenotypes imported for {family_id}_S1 by a package import of v3 (phenotypes.tsv): "
+        f"Phenotypes imported for {family_id}_S1 by a package import of v3 ({ran['source']['v3']}): "
         f"added {_term(ran, MICRO)} (present)"
     )
     assert put_back["summary"] == (

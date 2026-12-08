@@ -566,7 +566,7 @@ async def assess_content(
     if pedigree_changed is not None:
         issues.append(pedigree_changed)
     # JSON, read as YAML: every ID stays text.
-    assessment.manifest_text = json.dumps(package_manifest(effective, None), indent=2, ensure_ascii=False)
+    assessment.manifest_text = json.dumps(package_manifest(effective), indent=2, ensure_ascii=False)
     ped_differs = await asyncio.to_thread(_folder_ped_differences, folder, effective)
     if ped_differs is not None:
         warnings.append(ped_differs)
