@@ -164,6 +164,11 @@ export type ReviewSavePayload = { classification?: string | null; tags: string[]
 export type VariantReviewMutationOptions<V extends ReviewedVariant, Page, Payload extends ReviewSavePayload> = {
   /** The cache key of every list the page's variants are cached under. */
   queryKey: QueryKey;
+  /**
+   * The cache key of the family's review summary of these variants (its counts of the tags),
+   * which a save changes: it is marked stale, and read again where it is shown.
+   */
+  summaryKey: QueryKey;
   /** The review endpoint of a variant; null while the family is not known. */
   reviewPath: ((variant: V) => string) | null;
   projectId: string | undefined;
@@ -185,10 +190,11 @@ export type VariantReviewMutationOptions<V extends ReviewedVariant, Page, Payloa
  * server's review replaces it, and a failure rolls the lists back. A review conflict (someone
  * else saved meanwhile) searches the list again to show theirs. After a save the list is
  * searched again only when `readsReviews`; other cached searches are marked stale and searched
- * again when next shown.
+ * again when next shown; so is the family's review summary.
  */
 export const useVariantReviewMutation = <V extends ReviewedVariant, Page, Payload extends ReviewSavePayload>({
   queryKey,
+  summaryKey,
   reviewPath,
   projectId,
   updatePage,
@@ -230,6 +236,7 @@ export const useVariantReviewMutation = <V extends ReviewedVariant, Page, Payloa
         queryKey,
         refetchType: readsReviews(payload) ? 'active' : 'none',
       });
+      void queryClient.invalidateQueries({ queryKey: summaryKey });
       onSaved?.();
     },
     onError: (error, _variables, context) => {
