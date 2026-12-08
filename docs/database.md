@@ -1209,7 +1209,8 @@ names start with the assembly, for example `GRCh38/SNV_INDEL/entries`.
 | `SNV_INDEL/variants/gene_index` | per gene term (symbol or gene id) and variant, for gene searches and the gene panel filter of the family page and the Variant Explorer |
 | `SNV_INDEL/entries` | the calls: per family and variant, each sample's genotype and call fields (`calls.*`), and `transcripts`: the values of the row's own annotation (its annotation set) that the per-transcript filters test, as its `variants/annotations` rows hold them under the same names and types, each distinct tuple once, without the transcript and HGVS text (`ENTRY_TRANSCRIPT_FIELDS`). The writer builds them from the annotations it writes those rows from; a rewrite keeps them with the row's annotation set. `allele_keys` holds the allele key of each of the row's ALTs, its minimal form hashed with the assembly (`clickhouse_variant_ids.record_allele_keys`; a multi-allelic row one per ALT, an ALT that names no allele none): it joins the row to a ClinVar release (`SNV_INDEL/clinvar`), the one ClinVar a small variant has: the *ClinVar status* filter, the excluded statuses, the P/LP override and the salient variants read it there, and an import reads it for its concordance ([data-import.md](data-import.md#clinvar)). The family search tests its per-transcript filters and the salient variants' impact there (`arrayExists`), so it reads the family's own rows alone, whatever the cohort's size. The variant summary's small-variant statistics read each row's most severe consequence from its transcripts' `effects`, whose terms together are its annotation set's `annotation_index.effects`, so they too read the family's rows alone. The family page also reads a family's own rows here: by position, to apply a gene panel's regions (a join on 64-kb windows); and by key, so that a panel's genes, the rsID filter and a transcript or HGVS text gather the family's own variants into their set, not every family's (`_small_family_key_condition`). The callset recurrence filter reads every family's rows of an allele, by position and allele, from the table's projection (below, "The callset recurrence projection") |
 | `SNV_INDEL/family_variant_summary`, `SNV_INDEL/family_sample_variant_summary` | variant counts per family and per sample, per project, without the imputed callsets: rebuilt from `entries` for every project of the family after each write and each delete of its rows (`refresh_family_small_variant_summaries`). The family page reads them over the projects it shows the family in and takes the largest of each count, as each project holds the same rows; only a family with no summary row there is counted from its `entries` (`_fetch_small_variant_summary`). The admin data inventory of a family reads its count the same way and never from `entries`: none for a family with no summary row, and none while an import of it is running or it is marked import-incomplete (`kept_family_small_variant_total`) |
-| `SNV_INDEL/family_data_version` | one token per change to a family's small variants (below) |
+| `SNV_INDEL/entries_staging` | a family's `entries` rows while a rewrite of them runs (a sample's deletion, a per-sample upload): its stored rows, which are also what a failed rewrite puts back, and an upload's rows (`staged = 'uploaded'`, numbered in file order by `seq`). One partition per family, dropped when the rewrite has written its rows or put them back (below, "A rewrite of a family's small variants") |
+| `SNV_INDEL/family_data_version` | one token per write of a family's small variants (below) |
 | `SNV_INDEL/carriers` | the Variant Explorer's carrier summary: per variant, the carriers each family adds, kept as the families' rows are written (below, "The variant carrier summary"). Each row also holds the variant's `allele_keys`, as its `entries` rows do, which the Explorer's ClinVar filters and P/LP override read |
 | `SNV_INDEL/carrier_generations` | what each family's contribution to the carrier summary was computed from |
 | `SNV_INDEL/clinvar` | the ClinVar releases CoGA loaded (`clinvar_release_store.py`): one row per allele of a release, `PARTITION BY release`, `ORDER BY allele_key`, the key of the allele in its minimal form (`clickhouse_variant_ids.small_allele_key`). Each row holds ClinVar's values as published: the classification (CLNSIG) with its terms as the import stores the annotated ClinVar's (`classification_terms`, by `_status_terms`), the conflicting classifications, the review status as words, the conditions, the genes, VariationID and AlleleID, and `included_only` for a variant classified only as part of a combination. Created by the first ClinVar load of the assembly. A release is written into its own partition and removed by dropping it, never by a mutation; the current release and the one before it are kept, and Postgres says which is current ([data-import.md](data-import.md#clinvar)) |
@@ -1240,7 +1241,8 @@ with three differences:
 - `PK` marks the columns of a table's sort key (`ORDER BY`), not a unique key. In a
   `ReplacingMergeTree` or `CollapsingMergeTree` table a merge keeps one row per sort key
   ([Row identity](#row-identity)); in the `SummingMergeTree` `carriers` it sums them. The plain
-  `MergeTree` tables (`family_data_version`, `SV/cohort_sites`, `INTERVAL/entries`) keep every row.
+  `MergeTree` tables (`family_data_version`, `entries_staging`, `SV/cohort_sites`, `INTERVAL/entries`)
+  keep every row.
 
 The small variants. The four `variants` tables hold one variant's annotation and serve every
 family; `entries` holds each family's calls:
@@ -1254,6 +1256,7 @@ erDiagram
     SNV_entries }o..o| SNV_family_summary : "counted per family_guid and project_guid"
     SNV_entries }o..o{ SNV_sample_summary : "counted per family_guid, project_guid and sample"
     SNV_entries }o..o{ SNV_data_version : "family_guid: one token per write"
+    SNV_entries ||..o{ SNV_staging : "a rewrite's copy of the family's rows"
     SNV_entries }o..o{ SNV_clinvar : "allele_keys: one per ALT, read in one release's partition"
 
     SNV_details["SNV_INDEL/variants/details"] {
@@ -1304,6 +1307,16 @@ erDiagram
         Array transcripts "the filtered values of its annotation's transcripts"
         Nested calls "calls.sampleId, calls.gt and the other call fields, one per sample"
         Int8 sign "always 1"
+    }
+    SNV_staging["SNV_INDEL/entries_staging"] {
+        String family_guid "the partition"
+        String project_guid PK
+        UInt64 xpos PK
+        UInt64 key PK
+        String source PK
+        Nested calls "every column of entries"
+        Enum8 staged "stored or uploaded"
+        UInt64 seq "an upload's file order"
     }
     SNV_clinvar["SNV_INDEL/clinvar"] {
         Date release "the partition"
@@ -1601,6 +1614,35 @@ Deleting a sample (`DELETE /admin/samples/{sample_id}`) rewrites the family's
 stored, minus that sample's calls. The shared `SNV_INDEL/variants/*` tables are left alone, so
 each row keeps its annotation version and annotation-set hash.
 
+#### A rewrite of a family's small variants
+
+A sample's deletion and a per-sample upload (a package's chrM or NIPT files) rewrite the
+family's `entries` rows inside ClickHouse (`small_variant_entry_rewrite`); no row passes through
+the application. Under the family's write lock:
+
+1. The rows of the rewrite's scope (every callset for a deletion, the upload's callset for an
+   upload) are copied, every column as stored, to the family's partition of
+   `SNV_INDEL/entries_staging` (`staged = 'stored'`), after dropping whatever an earlier rewrite
+   left there. An upload then stages its file's rows as it reads them, a batch at a time
+   (`staged = 'uploaded'`, numbered in file order).
+2. The rewrite begins a write in steps (below), deletes the scope's `entries` rows
+   (`mutations_sync = 1`) and writes the merged rows with one `INSERT … SELECT` from the
+   staging partition, grouped by the row identity in the partition's sort order
+   (`optimize_aggregation_in_order`), so one identity's rows are held at a time. Per identity:
+   the stored rows are one row (the row with the most calls, with each other row's calls of
+   samples it has none of, as a merge of `entries` parts keeps one); the replaced samples'
+   calls are taken out; an uploaded row (the last in file order) joins a stored row left with
+   calls (its own values, the calls sorted by sample, the FILTER values and genes of both, its
+   own first) or takes the place of one left with none; a stored row left with no call and no
+   uploaded row is dropped. The family summaries are then rebuilt, which ends the write.
+3. The staging partition is dropped.
+
+When a step of 2 fails, the rewrite deletes the scope's rows again and writes the stored rows
+back from the staging partition, exactly as they were stored, and raises the step's error.
+When they cannot be written back either, it raises `SmallVariantsNotRestored` and keeps the
+staging partition, with the only copy of the rows, until the family's next rewrite or its
+deletion; the family stays marked as being written.
+
 An SV delete (`delete_family_structural_variants`) covers a family, or one source of it: the
 delete half of a per-sample upload's rewrite and of a package dataset's re-import. It deletes the
 scope's `SV/entries` rows first, then the scope's `SV/variants/details`, `SV/key_lookup` and
@@ -1619,30 +1661,45 @@ writes the rows again. It is handed the rows it deletes, as read under the famil
   writes those rows back. One that cannot put them back raises `StructuralVariantsNotRestored`,
   and the caller marks the family for what may be missing
   ([data-import.md](data-import.md#the-mark-of-an-upload-that-did-not-finish)).
-- The rewrites of the small-variant rows put back what they deleted the same way: the admin
-  delete of a sample (`SmallVariantsNotRestored` when it cannot) and a per-sample upload of a
-  package's chrM or NIPT files (`DatasetLeftMissing`, naming each sample whose calls the rows
-  held, when it cannot).
+- The rewrites of the small-variant rows put back what they deleted from their staging
+  partition (above): the admin delete of a sample (`SmallVariantsNotRestored` when it cannot)
+  and a per-sample upload of a package's chrM or NIPT files (`DatasetLeftMissing`, naming each
+  sample whose calls the rows held, when it cannot).
 - Other sources' and other families' rows are never touched.
 
-`SNV_INDEL/family_data_version` (plain `MergeTree`) is not variant data. Every change to a
-family's small variants (an insert, a full or source-scoped delete, and the summary refresh
-that also follows a snapshot restore) appends one row with a random token once the write
-completes. The count and sum of the family's tokens are its small-variant data version, which
-the ranking cache puts in its key, a kept monogenic NIPT analysis and the kept Variant summary
-statistics among their inputs (`kept_computations`), and each API process the members without calls the family list names
-(`small_variant_called_samples`) beside. Rows are never collapsed, so the version never returns to an earlier
-value. `settled` is 0 for the row an insert batch appends, part-way through a write, and 1 for
-the row that ends a step of one: the summary refresh (which ends every write of `entries`: an
-insert, a rewrite, a source-scoped delete, a project link or unlink, a snapshot restore) and the
-whole-family delete. The count and sum of every family's settled tokens on the assembly
+`SNV_INDEL/family_data_version` (plain `MergeTree`) is not variant data. Every write of a
+family's small variants appends a row with a random token: a full or source-scoped delete and
+the summary refresh (which ends every write of `entries`: an import or upload, a rewrite, a
+source-scoped delete, a project link or unlink, a snapshot restore) once they complete, and a
+write in steps also when it begins. The count and sum of the family's tokens are its
+small-variant data version, which the ranking cache puts in its key, a kept monogenic NIPT
+analysis and the kept Variant summary statistics among their inputs (`kept_computations`), and
+each API process the members without calls the family list names
+(`small_variant_called_samples`) beside. Rows are never collapsed, so the version never returns
+to an earlier value. `settled` is 1 for the row that ends a step of a write (the summary
+refresh, the whole-family delete) and 0 for the row that begins a write in steps
+(`begin_family_small_variant_write`: an import's or upload's insert batches, a rewrite). Its
+insert batches append none: a batch of 20,000 records writes each table once and nothing else.
+
+A write in steps marks the family as being written from its first row until the settled row
+that ends it: while the family's latest row (by `bumped_at`, in microseconds) is unsettled,
+each read of its data version (`get_family_small_variant_data_version`) is a value no other
+read gives (`small_variant_data_version_being_written`). So nothing computed from part of the
+family's rows is served later: the ranking cache stores no ranking then, and a kept result is
+answered but not kept. A write that stops before its end leaves the mark until the family's
+next write ends: its rows are partly written. What a step of a write compares with what it
+recorded (the carrier summary's contribution, an ancestry run) reads the token count and sum
+alone (`get_family_small_variant_written_version`).
+
+The count and sum of every family's settled tokens on the assembly
 (`get_assembly_small_variant_settled_version`) are the cohort's version, which a ranking with
 the callset recurrence filter puts in its key beside the family's own: another family's
-running import does not move it per batch
+running import does not move it until a step of it ends
 ([variant-ranking-cache.md](variant-ranking-cache.md#the-cache-key)). The family page's search
-reads the family's version before and after it runs, and runs once more when it moved. Reason: its subqueries (a panel's window join, the annotation and sample
-subqueries) read the family's rows apart from its main read, so a write landing between two of
-them could make the answer miss a row.
+reads the family's version before and after it runs, and runs once more when it moved (not
+while the family is being written, when every read differs). Reason: its subqueries (a panel's
+window join, the annotation and sample subqueries) read the family's rows apart from its main
+read, so a write landing between two of them could make the answer miss a row.
 
 `SV/family_data_version` does the same for structural variants: every SV insert and delete, and
 a snapshot restore, appends a token. The SV→gene index stores the version it was built from in
@@ -1854,14 +1911,14 @@ batch would wait for that timer:
 
 | Writer | What it inserts |
 | --- | --- |
-| `clickhouse_variant_storage` | the small-variant and SV tables, a batch of a thousand records to each of five tables; the family's data version, one row per write; the family summaries; a per-sample upload's rewrite of `entries` |
+| `clickhouse_variant_storage` | the small-variant and SV tables, a batch of 20,000 small-variant records to each of five tables (a per-sample upload's `entries` rows to `entries_staging`), one insert per table; the family's data version, a row at the start and at the end of a write; the family summaries |
 | `clickhouse_interval_tracks.insert_interval_track_rows` | the interval tracks: a package's coverage, segments, APCAD, PCF and segregation tracks 50,000 rows at a time (`family_package_tracks.INTERVAL_INSERT_BATCH_ROWS`); a BED upload, a capture panel's target coverage, the haplotype blocks and the lineage, each in one insert |
 
 The rows stored are the same either way, and so are the parts: a single client's insert that
 waits for the buffer is flushed in a part of its own. Two kinds of insert never use the
 buffer: one whose rows exceed `async_insert_max_data_size` (10 MiB), and an `INSERT … SELECT`
 (an import's snapshot and its restore, the gene-index rebuild, the copy of a family's rows
-to a project it is added to).
+to a project it is added to, a rewrite's staging and its merged rows).
 
 A writer's own `settings` override the default. `{"async_insert": 1}` would suit tiny inserts
 sent by many requests at once, which ClickHouse can gather into one part. No writer passes it:

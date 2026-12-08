@@ -59,7 +59,7 @@ class FamilyCarrierState:
     """A family as its contribution reads it: the projects it is linked to on the assembly
     (sorted), the sample IDs of the members it shows (sorted), the persons among them another
     family of the assembly shows too (by person, sorted), its data version
-    (``get_family_small_variant_data_version``), and the person each shown sample linked as the
+    (``get_family_small_variant_written_version``), and the person each shown sample linked as the
     same individual as another is (``persons``, sorted ``(sample, person)`` pairs).
 
     A person is named by the first of their sample IDs (``same_individual.person_of``), over the
@@ -230,7 +230,7 @@ def _data_version(count: Any, total: Any) -> str:
 
 
 def _version_rows(assembly_name: str, where: str = "") -> str:
-    """Each written family's data version as ``get_family_small_variant_data_version`` reads it
+    """Each written family's data version as ``get_family_small_variant_written_version`` reads it
     (``count:sum`` of its tokens), as ``(family_guid, n, total)`` rows."""
     table = _small_table_name(assembly_name, "family_data_version")
     return f"SELECT family_guid, count() AS n, sum(token) AS total FROM {table} {where} GROUP BY family_guid"

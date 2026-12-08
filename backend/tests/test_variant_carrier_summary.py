@@ -270,7 +270,7 @@ def _detach_fakes(monkeypatch: pytest.MonkeyPatch, *, version: str, applied: dic
         seen["rebuild"].append(reason)
 
     monkeypatch.setattr(storage, "ensure_clickhouse_variant_tables", ensure)
-    monkeypatch.setattr(storage, "get_family_small_variant_data_version", data_version)
+    monkeypatch.setattr(storage, "get_family_small_variant_written_version", data_version)
     monkeypatch.setattr(summary, "applied_generations", applied_generations)
     monkeypatch.setattr(summary, "applied_contributions", applied_records)
     monkeypatch.setattr(summary, "_write_contribution", write)
@@ -370,7 +370,7 @@ def _reconcile_fakes(
         seen["rebuild"].append(reason)
 
     monkeypatch.setattr(storage, "ensure_clickhouse_variant_tables", ensure)
-    monkeypatch.setattr(storage, "get_family_small_variant_data_version", data_version)
+    monkeypatch.setattr(storage, "get_family_small_variant_written_version", data_version)
     monkeypatch.setattr(summary, "_compare", compare)
     monkeypatch.setattr(summary, "cohort_comparison", cohort)
     monkeypatch.setattr(summary, "family_states", family_states)
@@ -576,20 +576,27 @@ def test_a_delete_takes_the_family_out_first(writes: list[str], source: str | No
     _first_write_after_detach(writes)
 
 
-def test_an_insert_of_entries_takes_the_family_out_first(writes: list[str]) -> None:
+def test_a_write_in_steps_takes_the_family_out_at_its_begin_not_per_insert(writes: list[str]) -> None:
     from backend.app.services import clickhouse_variant_storage as storage
     from backend.tests.integration._datastores import small_variant
 
-    asyncio.run(storage.insert_small_variant_records("GRCh38", "f1", ["p1"], [small_variant("1-100-A-T", [])]))
+    async def write() -> None:
+        await storage.begin_family_small_variant_write("GRCh38", "f1")
+        for position in (100, 200):
+            await storage.insert_small_variant_records("GRCh38", "f1", ["p1"], [small_variant(f"1-{position}-A-T", [])])
+
+    asyncio.run(write())
     _first_write_after_detach(writes)
+    assert writes.count("detach f1") == 1
 
 
-def test_an_insert_of_the_shared_rows_alone_leaves_the_family_in(writes: list[str]) -> None:
+def test_rows_staged_for_a_rewrite_leave_the_family_in(writes: list[str]) -> None:
     from backend.app.services import clickhouse_variant_storage as storage
     from backend.tests.integration._datastores import small_variant
 
+    # The rewrite that writes them into ``entries`` takes the family out when it begins.
     asyncio.run(
-        storage.insert_small_variant_records("GRCh38", "f1", ["p1"], [small_variant("1-100-A-T", [])], entries=False)
+        storage.insert_small_variant_records("GRCh38", "f1", ["p1"], [small_variant("1-100-A-T", [])], staged_from=0)
     )
     assert "detach f1" not in writes
 

@@ -188,6 +188,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/signout_reviews.py": 97.0,
     # (100.0 measured locally: each small-variant callset named by its caller)
     "backend/app/services/small_variant_callsets.py": 97.0,
+    # (100.0 measured locally: a rewrite of a family's small-variant rows inside ClickHouse,
+    # its steps and its restore)
+    "backend/app/services/small_variant_entry_rewrite.py": 97.0,
     "backend/app/services/small_variant_review_tags.py": 90.0,  # (93.8, 2026-11-03)
     # (100.0 measured locally: the stored-value readers the
     # mitochondrial, repeat and annotation-manifest services share)

@@ -52,6 +52,8 @@ CoGA is in development with test data only; every instance starts from an empty 
    - Route inserts through `core/clickhouse.insert_clickhouse` (which defaults to `async_insert = 0`). Do not bypass it or enable `async_insert = 1` without documenting the writer and rationale in `docs/database.md`.
 4. **Maintain derived state and upload safety marks:**
    - Remove the family's contribution from the variant carrier summary before writing `entries` so the carrier worker reconciles cleanly under the same lock.
+   - A small-variant write in steps (an import's or upload's insert batches) calls `begin_family_small_variant_write` before its first write (it takes the carrier contribution out and adds the unsettled data-version token, so nothing computed meanwhile is cached) and ends with `refresh_family_small_variant_summaries`; `insert_small_variant_records` itself moves neither.
+   - Never read a family's `entries` rows into Python to write them back: a rewrite (a sample's deletion, a per-sample upload) stages them in `SNV_INDEL/entries_staging` and writes the merged rows with one `INSERT … SELECT` (`backend/app/services/small_variant_entry_rewrite.py`), which is also its restore source.
    - Single-file uploads and data deletions write `families.metadata.import_unfinished` on a separate committed connection while holding the write locks, before locking the family row in the main transaction.
 5. **Parameterized queries only.** Never interpolate values into ClickHouse SQL; allowlist `ORDER BY` and int-coerce `LIMIT`/`OFFSET`.
 

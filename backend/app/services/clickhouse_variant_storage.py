@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
-from typing import Any, Collection, Iterable, Sequence
+from typing import Any, Collection, Sequence
 
 from ..core.clickhouse import execute_clickhouse
 from ..core.coga_logging import describe_error
@@ -31,7 +31,6 @@ from .clickhouse_variant_rows import (
     SharedRowsIdentity,
     _normalized_project_ids,
     _small_annotation_version,
-    _small_variant_entry_rows,
     _structural_variant_entry_rows,
     prepare_small_variants,
     small_variant_rows,
@@ -46,11 +45,6 @@ from .variant_carrier_summary import (
 
 logger = logging.getLogger(__name__)
 
-_SMALL_VARIANT_DETAIL_INSERT_ROWS = 1_000
-_SMALL_VARIANT_ENTRY_INSERT_ROWS = 2_000
-_SMALL_VARIANT_ANNOTATION_INSERT_ROWS = 5_000
-_SMALL_VARIANT_INDEX_INSERT_ROWS = 2_000
-_SMALL_VARIANT_GENE_INDEX_INSERT_ROWS = 10_000
 _ensured_variant_table_assemblies: set[str] = set()
 _ensure_variant_tables_lock = asyncio.Lock()
 
@@ -88,6 +82,41 @@ _STRUCTURAL_VARIANT_DETAILS_SORT_KEY: tuple[str, ...] = ("family_guid", "key")
 # only with ``deduplicate_merge_projection_mode`` set: ``rebuild`` builds the projection of a
 # merged part again from its rows.
 _SMALL_VARIANT_RECURRENCE_PROJECTION = "callset_recurrence"
+
+# The columns of ``SNV_INDEL/entries``, which ``SNV_INDEL/entries_staging`` holds too.
+_SMALL_VARIANT_ENTRY_COLUMNS_DDL = f"""
+            `key` UInt64,
+            `variantId` String,
+            `annotation_version` LowCardinality(String),
+            `annotationSetHash` UInt64,
+            `project_guid` LowCardinality(String),
+            `family_guid` String,
+            `xpos` UInt64,
+            `chrom` LowCardinality(String),
+            `pos` UInt32,
+            `ref` String,
+            `alt` String,
+            `allele_keys` Array(UInt64),
+            `source` LowCardinality(String),
+            `rsid` Nullable(String),
+            `is_gnomad_gt_5_percent` Bool DEFAULT false,
+            `is_annotated_in_any_gene` Bool DEFAULT false,
+            `gene_symbols` Array(String),
+            `transcripts` {ENTRY_TRANSCRIPTS_TYPE} CODEC(ZSTD(1)),
+            `filters` Array(LowCardinality(String)),
+            `qual` Nullable(Float32),
+            `calls.sampleId` Array(String),
+            `calls.gt` Array(LowCardinality(String)),
+            `calls.gq` Array(Nullable(UInt16)),
+            `calls.dp` Array(Nullable(UInt32)),
+            `calls.ab` Array(Nullable(Float32)),
+            `calls.af` Array(Array(Nullable(Float32))),
+            `calls.ad` Array(Array(Nullable(UInt32))),
+            `calls.ps` Array(Nullable(UInt64)),
+            `calls.filters` Array(Array(LowCardinality(String))),
+            `calls.metrics` Array(Map(LowCardinality(String), Float32)),
+            `sign` Int8"""
+
 # The granules of ``SV/cohort_sites``: its rows are narrow, and a page's SVs each read the
 # granules of a few bins, so a granule an eighth of the default's reads an eighth of the rows.
 _COHORT_SITES_GRANULARITY = 1024
@@ -107,23 +136,6 @@ async def _execute(
             return None
         return await execute_clickhouse(query, list(data))
     return await execute_clickhouse(query, params or {}, retry=retry)
-
-
-def _row_chunks(rows: Sequence[tuple[Any, ...]], size: int) -> Iterable[Sequence[tuple[Any, ...]]]:
-    if size <= 0:
-        raise ValueError("ClickHouse insert chunk size must be positive")
-    for offset in range(0, len(rows), size):
-        yield rows[offset : offset + size]
-
-
-async def _execute_insert_chunks(
-    query: str,
-    rows: Sequence[tuple[Any, ...]],
-    *,
-    chunk_size: int,
-) -> None:
-    for chunk in _row_chunks(rows, chunk_size):
-        await _execute(query, data=chunk)
 
 
 async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
@@ -281,37 +293,7 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SNV_INDEL/entries`
         (
-            `key` UInt64,
-            `variantId` String,
-            `annotation_version` LowCardinality(String),
-            `annotationSetHash` UInt64,
-            `project_guid` LowCardinality(String),
-            `family_guid` String,
-            `xpos` UInt64,
-            `chrom` LowCardinality(String),
-            `pos` UInt32,
-            `ref` String,
-            `alt` String,
-            `allele_keys` Array(UInt64),
-            `source` LowCardinality(String),
-            `rsid` Nullable(String),
-            `is_gnomad_gt_5_percent` Bool DEFAULT false,
-            `is_annotated_in_any_gene` Bool DEFAULT false,
-            `gene_symbols` Array(String),
-            `transcripts` {ENTRY_TRANSCRIPTS_TYPE} CODEC(ZSTD(1)),
-            `filters` Array(LowCardinality(String)),
-            `qual` Nullable(Float32),
-            `calls.sampleId` Array(String),
-            `calls.gt` Array(LowCardinality(String)),
-            `calls.gq` Array(Nullable(UInt16)),
-            `calls.dp` Array(Nullable(UInt32)),
-            `calls.ab` Array(Nullable(Float32)),
-            `calls.af` Array(Array(Nullable(Float32))),
-            `calls.ad` Array(Array(Nullable(UInt32))),
-            `calls.ps` Array(Nullable(UInt64)),
-            `calls.filters` Array(Array(LowCardinality(String))),
-            `calls.metrics` Array(Map(LowCardinality(String), Float32)),
-            `sign` Int8,
+{_SMALL_VARIANT_ENTRY_COLUMNS_DDL},
             INDEX idx_entry_variant variantId TYPE bloom_filter(0.01) GRANULARITY 4,
             INDEX idx_entry_annotation_version annotation_version TYPE set(32) GRANULARITY 4,
             INDEX idx_entry_annotation_set annotationSetHash TYPE bloom_filter(0.01) GRANULARITY 4,
@@ -329,6 +311,21 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         PARTITION BY project_guid
         ORDER BY ({', '.join(_SMALL_VARIANT_ENTRY_SORT_KEY)})
         SETTINGS deduplicate_merge_projection_mode = 'rebuild'
+        """,
+        # A family's ``entries`` rows while a rewrite of them runs (small_variant_entry_rewrite):
+        # its stored rows, which are also what a failed rewrite puts back, and the rows a
+        # per-sample upload brings, numbered in file order (``seq``). One partition per family,
+        # dropped once the rewrite has written its rows or put them back; a plain MergeTree,
+        # so that no merge joins two rows of one variant.
+        f"""
+        CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SNV_INDEL/entries_staging`
+        ({_SMALL_VARIANT_ENTRY_COLUMNS_DDL},
+            `staged` Enum8('stored' = 1, 'uploaded' = 2),
+            `seq` UInt64
+        )
+        ENGINE = MergeTree
+        PARTITION BY family_guid
+        ORDER BY (project_guid, xpos, key, source)
         """,
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SNV_INDEL/family_variant_summary`
@@ -367,14 +364,16 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         # bump_family_small_variant_data_version). Plain MergeTree on purpose: the rows are
         # never collapsed, so the (count, sum) fingerprint changes on every write. `settled`
         # marks a row that ends a step of a write (the cohort's token,
-        # get_assembly_small_variant_settled_version, reads only those).
+        # get_assembly_small_variant_settled_version, reads only those); an unsettled one
+        # begins a write in steps, and the family is being written while its latest row is one
+        # (begin_family_small_variant_write). Microseconds, so that two bumps never share a time.
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SNV_INDEL/family_data_version`
         (
             `family_guid` String,
             `token` UInt64,
             `settled` UInt8,
-            `bumped_at` DateTime64(3) DEFAULT now64(3)
+            `bumped_at` DateTime64(6) DEFAULT now64(6)
         )
         ENGINE = MergeTree
         ORDER BY (family_guid, bumped_at)
@@ -488,8 +487,8 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
 async def _before_entries_write(assembly_name: str, family_uuid: str) -> None:
     """Take the family's contribution out of the variant carrier summary before its
     ``entries`` rows change (``variant_carrier_summary``): every function below that writes
-    them calls this first, as does the snapshot restore. The caller holds the family's
-    small-variant write lock."""
+    them calls this first (a write in steps once, in :func:`begin_family_small_variant_write`),
+    as does the snapshot restore. The caller holds the family's small-variant write lock."""
     await detach_family_variant_carriers(assembly_name, family_uuid)
 
 
@@ -510,16 +509,16 @@ async def bump_family_small_variant_data_version(
 ) -> None:
     """Record that a family's small-variant data changed.
 
-    Called by every storage-level mutation below (insert, delete, summary refresh — the
-    last also covers a snapshot restore), after the mutation has completed, so a ranking
-    computed while the data was changing is keyed to a version that no longer exists.
-    Doing it here, rather than asking each import/upload/delete path to invalidate the
-    ranking cache, is the point: a direct upload or an admin delete moves the version as
-    the package import does, so no path leaves a stale prioritised ranking behind.
+    Called by every storage-level mutation below (delete, summary refresh — the last also
+    covers a snapshot restore), after the mutation has completed, so a ranking computed
+    while the data was changing is keyed to a version that no longer exists. Doing it here,
+    rather than asking each import/upload/delete path to invalidate the ranking cache, is the
+    point: a direct upload or an admin delete moves the version as the package import does,
+    so no path leaves a stale prioritised ranking behind.
 
-    ``settled`` is False for an insert batch, which a write follows with more batches and
-    ends with a summary refresh: every write of ``entries`` ends with a settled bump (the
-    refresh, or a whole-family delete), which the cohort's token reads
+    ``settled`` is False for the bump that begins a write in steps
+    (:func:`begin_family_small_variant_write`); every write of ``entries`` ends with a settled
+    bump (the summary refresh, or a whole-family delete), which the cohort's token reads
     (:func:`get_assembly_small_variant_settled_version`).
     """
     await ensure_clickhouse_variant_tables(assembly_name)
@@ -529,13 +528,60 @@ async def bump_family_small_variant_data_version(
     )
 
 
+async def begin_family_small_variant_write(assembly_name: str, family_uuid: str) -> None:
+    """Begin a write of the family's ``entries`` rows in steps (an import's insert batches, a
+    rewrite): take the family's contribution out of the carrier summary, once for the whole
+    write, then the unsettled bump that marks the family as being written until the settled
+    bump that ends the write (its summary refresh, or a whole-family delete). Its insert
+    batches bump nothing: while the mark stands, every read of the family's data version is a
+    value of its own (:func:`get_family_small_variant_data_version`), so nothing computed
+    from the rows part-way is served later. A write that stops before its end leaves the mark
+    until the family's next write ends: its rows are partly written. The caller holds the
+    family's small-variant write lock."""
+    await ensure_clickhouse_variant_tables(assembly_name)
+    await _before_entries_write(assembly_name, family_uuid)
+    await bump_family_small_variant_data_version(assembly_name, family_uuid, settled=False)
+
+
+# What a family's data version holds while a write of its rows runs, before a value of its own.
+_BEING_WRITTEN = ":being-written:"
+
+
 async def get_family_small_variant_data_version(assembly_name: str, family_uuid: str) -> str:
-    """A fingerprint that changes whenever the family's small-variant data changes.
+    """A fingerprint that changes whenever the family's small-variant data changes, for a
+    result kept or cached from the rows (the prioritised ranking, the statistics, the NIPT
+    analysis).
 
     The token count and sum over the family's rows in ``family_data_version``: each bump
     appends a random token, so both move on every write. A family never written reads
-    ``0:0``.
+    ``0:0``. While a write of the family's rows runs (its latest bump the unsettled one that
+    begins it, :func:`begin_family_small_variant_write`), each read returns a value no other
+    read returns, so that no result computed meanwhile is ever served from a cache keyed by it
+    (:func:`small_variant_data_version_being_written`).
     """
+    await ensure_clickhouse_variant_tables(assembly_name)
+    rows = await _execute(
+        "SELECT count(), sum(token), argMax(settled, (bumped_at, settled)) "
+        f"FROM {_small_table_name(assembly_name, 'family_data_version')} WHERE family_guid = %(family_guid)s",
+        {"family_guid": family_uuid},
+    )
+    count, total, last_settled = rows[0] if rows else (0, 0, 1)
+    version = _data_version(count, total)
+    if count and not last_settled:
+        return f"{version}{_BEING_WRITTEN}{secrets.token_hex(8)}"
+    return version
+
+
+def small_variant_data_version_being_written(version: str | None) -> bool:
+    """Whether ``version`` (:func:`get_family_small_variant_data_version`) was read while a
+    write of the family's rows ran: what was computed from them is not to be cached."""
+    return version is not None and _BEING_WRITTEN in version
+
+
+async def get_family_small_variant_written_version(assembly_name: str, family_uuid: str) -> str:
+    """The family's token count and sum alone, whether or not a write of its rows runs: what
+    a step of a write compares with what it recorded (the carrier summary's contribution, an
+    ancestry run), never a cache key. It moves on every write."""
     await ensure_clickhouse_variant_tables(assembly_name)
     return await _family_data_version(
         _small_table_name(assembly_name, "family_data_version"), family_uuid
@@ -545,11 +591,12 @@ async def get_family_small_variant_data_version(assembly_name: str, family_uuid:
 async def get_assembly_small_variant_settled_version(assembly_name: str) -> str:
     """A fingerprint that changes once a write of any family's small variants on
     ``assembly_name`` has ended a step: its settled bumps (a summary refresh, a whole-family
-    delete), not its insert batches. An import moves it when it clears a callset it replaces
-    and when it ends, a single-file upload, a delete, a project link or unlink and a
-    snapshot restore when they end. A search that reads other families' rows (the callset
-    recurrence filter) is cached on it beside its own family's version, so another family's
-    running import does not empty the cache; what it has written so far counts once it ends."""
+    delete), not the bump that begins a write in steps. An import moves it when it clears a
+    callset it replaces and when it ends, a single-file upload, a delete, a project link or
+    unlink and a snapshot restore when they end. A search that reads other families' rows (the
+    callset recurrence filter) is cached on it beside its own family's version, so another
+    family's running import does not empty the cache; what it has written so far counts once
+    it ends."""
     await ensure_clickhouse_variant_tables(assembly_name)
     rows = await _execute(
         f"SELECT count(), sum(token) FROM {_small_table_name(assembly_name, 'family_data_version')} "
@@ -558,10 +605,10 @@ async def get_assembly_small_variant_settled_version(assembly_name: str) -> str:
     return _data_version(*rows[0]) if rows else "0:0"
 
 
-async def family_small_variant_data_versions(assembly_name: str) -> dict[str, str]:
-    """Each written family's :func:`get_family_small_variant_data_version` on ``assembly_name``,
-    by family UUID, in one read. An assembly whose tables were never made has none: they are
-    not made here."""
+async def family_small_variant_written_versions(assembly_name: str) -> dict[str, str]:
+    """Each written family's :func:`get_family_small_variant_written_version` on
+    ``assembly_name``, by family UUID, in one read. An assembly whose tables were never made
+    has none: they are not made here."""
     dataset = _require_clickhouse_identifier(assembly_name)
     made = await _execute(
         "SELECT 1 FROM system.tables WHERE database = %(database)s AND name = %(name)s",
@@ -638,7 +685,18 @@ async def delete_family_small_variants(
             f"ALTER TABLE {_small_table_name(assembly_name, suffix)} DELETE WHERE family_guid = %(family_guid)s SETTINGS mutations_sync = 1",
             params,
         )
+    # And what a rewrite of the family's rows left staged (one whose rows could not be put back).
+    await drop_staged_family_small_variant_entries(assembly_name, family_uuid)
     await bump_family_small_variant_data_version(assembly_name, family_uuid)
+
+
+async def drop_staged_family_small_variant_entries(assembly_name: str, family_uuid: str) -> None:
+    """Drop the family's partition of ``SNV_INDEL/entries_staging`` (small_variant_entry_rewrite)."""
+    await ensure_clickhouse_variant_tables(assembly_name)
+    await _execute(
+        f"ALTER TABLE {_small_table_name(assembly_name, 'entries_staging')} DROP PARTITION %(family_guid)s",
+        {"family_guid": family_uuid},
+    )
 
 
 async def delete_family_structural_variants(
@@ -711,12 +769,15 @@ async def insert_small_variant_records(
     records: Sequence[SmallVariantRecord],
     *,
     annotation_version: str | None = None,
-    entries: bool = True,
+    staged_from: int | None = None,
 ) -> None:
-    """Write ``records``: the shared variant details, annotations and their indexes, and the
-    family's ``entries`` rows. With ``entries=False`` only the shared rows are written, for
-    a caller that writes the family's rows itself (a per-sample rewrite, which merges them
-    into the stored rows: see :func:`small_variant_record_entries`).
+    """Write ``records``, a batch of a write in steps that the caller has begun
+    (:func:`begin_family_small_variant_write`) and ends with the summary refresh: the shared
+    variant details, annotations and their indexes, and the family's ``entries`` rows, each
+    table's in one insert. With ``staged_from`` the family's rows go to the family's partition
+    of ``entries_staging`` instead, numbered from it in the order of ``records``, for the
+    rewrite that merges them into the stored rows (a per-sample upload:
+    ``small_variant_entry_rewrite``); such a batch writes no ``entries`` row.
 
     A variant whose shared rows are stored already, for its annotation set and rsID, gets
     its ``entries`` rows alone (:func:`_stored_shared_rows`). The shared rows go in first,
@@ -738,11 +799,8 @@ async def insert_small_variant_records(
         annotation_version=version,
         stored=stored,
     )
-    entry_rows = rows.entries if entries else []
-    if entry_rows:
-        await _before_entries_write(assembly_name, family_uuid)
     if rows.details:
-        await _execute_insert_chunks(
+        await _execute(
             f"""
             INSERT INTO {_small_table_name(assembly_name, 'variants/details')} (
                 key,
@@ -757,11 +815,10 @@ async def insert_small_variant_records(
                 annotationsJson
             ) VALUES
             """,
-            rows.details,
-            chunk_size=_SMALL_VARIANT_DETAIL_INSERT_ROWS,
+            data=rows.details,
         )
     if rows.annotations:
-        await _execute_insert_chunks(
+        await _execute(
             f"""
             INSERT INTO {_small_table_name(assembly_name, 'variants/annotations')} (
                 key,
@@ -799,11 +856,10 @@ async def insert_small_variant_records(
                 polyphen
             ) VALUES
             """,
-            rows.annotations,
-            chunk_size=_SMALL_VARIANT_ANNOTATION_INSERT_ROWS,
+            data=rows.annotations,
         )
     if rows.gene_index:
-        await _execute_insert_chunks(
+        await _execute(
             f"""
             INSERT INTO {_small_table_name(assembly_name, 'variants/gene_index')} (
                 key,
@@ -817,11 +873,10 @@ async def insert_small_variant_records(
                 alt
             ) VALUES
             """,
-            rows.gene_index,
-            chunk_size=_SMALL_VARIANT_GENE_INDEX_INSERT_ROWS,
+            data=rows.gene_index,
         )
     if rows.annotation_index:
-        await _execute_insert_chunks(
+        await _execute(
             f"""
             INSERT INTO {_small_table_name(assembly_name, 'variants/annotation_index')} (
                 key,
@@ -856,25 +911,25 @@ async def insert_small_variant_records(
                 max_spliceai
             ) VALUES
             """,
-            rows.annotation_index,
-            chunk_size=_SMALL_VARIANT_INDEX_INSERT_ROWS,
+            data=rows.annotation_index,
         )
-    if entry_rows:
-        await _execute_insert_chunks(
-            f"""
-            INSERT INTO {_small_table_name(assembly_name, 'entries')} ({_SMALL_VARIANT_ENTRY_COLUMN_LIST}) VALUES
-            """,
-            entry_rows,
-            chunk_size=_SMALL_VARIANT_ENTRY_INSERT_ROWS,
+    if rows.entries and staged_from is None:
+        await _execute(
+            f"INSERT INTO {_small_table_name(assembly_name, 'entries')} ({_SMALL_VARIANT_ENTRY_COLUMN_LIST}) VALUES",
+            data=rows.entries,
         )
-        # A batch: the write ends with a summary refresh, the settled bump.
-        await bump_family_small_variant_data_version(assembly_name, family_uuid, settled=False)
+    elif rows.entries:
+        await _execute(
+            f"INSERT INTO {_small_table_name(assembly_name, 'entries_staging')} "
+            f"({_SMALL_VARIANT_ENTRY_COLUMN_LIST}, staged, seq) VALUES",
+            data=[(*row, "uploaded", staged_from + index) for index, row in enumerate(rows.entries)],
+        )
 
 
 # Every column of ``SNV_INDEL/entries``, in the order of the rows the writer builds
-# (``_small_variant_entry_rows``). The writer writes these, and a rewrite reads and writes back
-# exactly these, so a row it does not change is copied as stored. A column added to the table
-# belongs here.
+# (``clickhouse_variant_rows._small_variant_entry_rows``). The writer writes these, and a rewrite stages and writes back
+# exactly these (``small_variant_entry_rewrite``), so a row it does not change is copied as
+# stored. A column added to the table belongs here.
 SMALL_VARIANT_ENTRY_COLUMNS: tuple[str, ...] = (
     "key",
     "variantId",
@@ -909,151 +964,6 @@ SMALL_VARIANT_ENTRY_COLUMNS: tuple[str, ...] = (
     "sign",
 )
 _SMALL_VARIANT_ENTRY_COLUMN_LIST = ", ".join(f"`{column}`" for column in SMALL_VARIANT_ENTRY_COLUMNS)
-# The per-call arrays of an entry row, with the value a missing element is written back as.
-_SMALL_VARIANT_CALL_DEFAULTS: dict[str, Any] = {
-    "calls.sampleId": "",
-    "calls.gt": "",
-    "calls.gq": None,
-    "calls.dp": None,
-    "calls.ab": None,
-    "calls.af": [],
-    "calls.ad": [],
-    "calls.ps": None,
-    "calls.filters": [],
-    "calls.metrics": {},
-}
-
-
-def _call_value(entry: dict[str, Any], column: str, index: int) -> Any:
-    values = entry.get(column) or []
-    return values[index] if index < len(values) else _SMALL_VARIANT_CALL_DEFAULTS[column]
-
-
-async def fetch_family_small_variant_entries(
-    assembly_name: str,
-    family_uuid: str,
-    *,
-    source: str | None = None,
-) -> list[dict[str, Any]]:
-    """The family's live ``SNV_INDEL/entries`` rows exactly as stored, every column, for a
-    write path that rewrites them.
-
-    The scope is the one :func:`delete_family_small_variants` deletes: the family in every
-    project, exactly ``source``'s rows when it is given and every callset otherwise (the
-    imputed ones the family view never reads included), and every sample, with nothing
-    normalised. Two live rows of one variant in one project and callset, which a merge would
-    collapse to one, come back as one row with the calls of both, taking a sample's call
-    from the row with more calls.
-    """
-    await ensure_clickhouse_variant_tables(assembly_name)
-    params: dict[str, Any] = {"family_guid": family_uuid}
-    source_clause = ""
-    if source is not None:
-        source_clause = " AND source = %(source)s"
-        params["source"] = source
-    rows = await _execute(
-        f"""
-        SELECT {_SMALL_VARIANT_ENTRY_COLUMN_LIST}
-        FROM {_small_table_name(assembly_name, 'entries')}
-        WHERE family_guid = %(family_guid)s AND sign = 1{source_clause}
-        ORDER BY project_guid, source, key, length(`calls.sampleId`) DESC
-        """,
-        params,
-    )
-    entries: list[dict[str, Any]] = []
-    by_identity: dict[tuple[Any, Any, Any], dict[str, Any]] = {}
-    for row in rows or []:
-        entry = dict(zip(SMALL_VARIANT_ENTRY_COLUMNS, row))
-        identity = (entry["project_guid"], entry["source"], entry["key"])
-        existing = by_identity.get(identity)
-        if existing is None:
-            by_identity[identity] = entry
-            entries.append(entry)
-            continue
-        known = set(existing["calls.sampleId"] or [])
-        for index, sample_id in enumerate(entry["calls.sampleId"] or []):
-            if sample_id in known:
-                continue
-            for column in _SMALL_VARIANT_CALL_DEFAULTS:
-                existing[column] = [*(existing[column] or []), _call_value(entry, column, index)]
-    return entries
-
-
-def small_variant_entry_without_samples(
-    entry: dict[str, Any], sample_ids: Collection[str]
-) -> dict[str, Any] | None:
-    """``entry`` without the calls stored under any of ``sample_ids``, every other value as
-    stored; None when no call is left."""
-    keep = [
-        index
-        for index, sample_id in enumerate(entry["calls.sampleId"] or [])
-        if str(sample_id) not in sample_ids
-    ]
-    if not keep:
-        return None
-    kept = dict(entry)
-    for column in _SMALL_VARIANT_CALL_DEFAULTS:
-        kept[column] = [_call_value(entry, column, index) for index in keep]
-    return kept
-
-
-def small_variant_entry_with_calls(entry: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
-    """``entry`` with ``other``'s calls added, every other value of ``entry`` as stored; the
-    calls are sorted by sample."""
-    calls = [(entry, index) for index in range(len(entry["calls.sampleId"] or []))]
-    calls += [(other, index) for index in range(len(other["calls.sampleId"] or []))]
-    calls.sort(key=lambda call: str(_call_value(call[0], "calls.sampleId", call[1])))
-    merged = dict(entry)
-    for column in _SMALL_VARIANT_CALL_DEFAULTS:
-        merged[column] = [_call_value(row, column, index) for row, index in calls]
-    return merged
-
-
-def small_variant_record_entries(
-    assembly_name: str,
-    family_uuid: str,
-    project_ids: Sequence[str],
-    records: Sequence[SmallVariantRecord],
-    *,
-    annotation_version: str | None = None,
-) -> list[dict[str, Any]]:
-    """The ``entries`` rows :func:`insert_small_variant_records` writes for ``records`` (one
-    per record and project), as the column dicts a rewrite reads and writes."""
-    rows = _small_variant_entry_rows(
-        assembly_name,
-        family_uuid,
-        project_ids,
-        records,
-        annotation_version=annotation_version,
-    )
-    return [dict(zip(SMALL_VARIANT_ENTRY_COLUMNS, row)) for row in rows.entries]
-
-
-async def rewrite_family_small_variant_entries(
-    assembly_name: str,
-    family_uuid: str,
-    entries: Sequence[dict[str, Any]],
-    *,
-    source: str | None = None,
-) -> None:
-    """Replace the family's small-variant entry rows (exactly ``source``'s, or all) with
-    ``entries``, written back column for column: the write side of
-    :func:`fetch_family_small_variant_entries`.
-
-    Only ``entries`` and the family summaries built from it are family-scoped. The variant
-    details, annotations and their indexes are shared by every family and keyed by what each
-    entry row names (its key, annotation version and annotation-set hash), so they stay as
-    they are and every rewritten row still finds its own annotation.
-    """
-    await delete_family_small_variants(assembly_name, family_uuid, source=source)
-    if entries:
-        await _execute_insert_chunks(
-            f"INSERT INTO {_small_table_name(assembly_name, 'entries')} ({_SMALL_VARIANT_ENTRY_COLUMN_LIST}) VALUES",
-            [tuple(entry[column] for column in SMALL_VARIANT_ENTRY_COLUMNS) for entry in entries],
-            chunk_size=_SMALL_VARIANT_ENTRY_INSERT_ROWS,
-        )
-        # The delete counted the rows that remained; the refresh also moves the data version.
-        await refresh_family_small_variant_summaries(assembly_name, family_uuid)
 
 
 async def refresh_family_small_variant_summaries(

@@ -291,14 +291,14 @@ async def test_the_variant_rows_are_written_as_synchronous_inserts(monkeypatch: 
     )
 
     # The shared rows first, annotation_index last of them (the lookup of stored shared rows
-    # reads it), then the family's rows.
+    # reads it), then the family's rows: each table once. The data version moves when the
+    # write begins and ends (``begin_family_small_variant_write``), not with each batch.
     assert [table.rsplit("/", 1)[-1] for table, _rows, _settings in inserts] == [
         "details`",
         "annotations`",
         "gene_index`",
         "annotation_index`",
         "entries`",
-        "family_data_version`",
     ]
     # Stored when the insert returns, not buffered until ClickHouse's async-insert timer:
     # insert_clickhouse sends every insert so (test_clickhouse_inserts_synchronous.py).

@@ -161,18 +161,18 @@ def test_a_write_that_stopped_before_the_annotation_index_leaves_its_variants_to
     project, version = str(uuid4()), f"stopped-{uuid4().hex}"
     stopped, next_family = str(uuid4()), str(uuid4())
     records = _families()[0]
-    write_rows = cvs._execute_insert_chunks
+    execute = cvs._execute
 
-    async def stop_at_the_annotation_index(query: str, rows: Any, *, chunk_size: int) -> None:
-        if "variants/annotation_index" in query:
+    async def stop_at_the_annotation_index(query: str, *args: Any, **kwargs: Any) -> Any:
+        if "INSERT INTO" in query and "variants/annotation_index" in query:
             raise RuntimeError("the write stopped")
-        await write_rows(query, rows, chunk_size=chunk_size)
+        return await execute(query, *args, **kwargs)
 
     async def _run() -> None:
         await cvs.ensure_clickhouse_variant_tables(_ASSEMBLY)
         async with _merges_stopped():
             with monkeypatch.context() as patch:
-                patch.setattr(cvs, "_execute_insert_chunks", stop_at_the_annotation_index)
+                patch.setattr(cvs, "_execute", stop_at_the_annotation_index)
                 with pytest.raises(RuntimeError, match="the write stopped"):
                     await cvs.insert_small_variant_records(
                         _ASSEMBLY, stopped, [project], records, annotation_version=version

@@ -474,6 +474,11 @@ async def test_glimpse2_upload_stores_haplotype_blocks_separate_from_snv_rows(
     )
     monkeypatch.setattr(
         variant_upload_service,
+        "begin_family_small_variant_write",
+        fake_refresh_family_small_variant_summaries,
+    )
+    monkeypatch.setattr(
+        variant_upload_service,
         "refresh_family_small_variant_summaries",
         fake_refresh_family_small_variant_summaries,
     )
@@ -630,6 +635,7 @@ async def test_overwrite_scopes_delete_to_uploaded_source(
         "_delete_family_haplotype_blocks": fake_delete_family_haplotype_blocks,
         "get_track_presence_by_sample": fake_get_track_presence_by_sample,
         "insert_small_variant_records": fake_noop,
+        "begin_family_small_variant_write": fake_noop,
         "refresh_family_small_variant_summaries": fake_noop,
         "insert_interval_track_rows": fake_noop,
         "upsert_interval_track_source": fake_noop,
@@ -706,6 +712,7 @@ async def test_the_upload_reports_the_records_and_the_bytes_it_has_read(
         "count_family_small_variants": no_rows,
         "get_track_presence_by_sample": no_tracks,
         "insert_small_variant_records": fake_noop,
+        "begin_family_small_variant_write": fake_noop,
         "refresh_family_small_variant_summaries": fake_noop,
     }.items():
         monkeypatch.setattr(variant_upload_service, name, fn)
@@ -813,6 +820,11 @@ async def test_glimpse2_upload_derives_child_haplotype_blocks_from_parental_segr
         variant_upload_service,
         "insert_small_variant_records",
         fake_insert_small_variant_records,
+    )
+    monkeypatch.setattr(
+        variant_upload_service,
+        "begin_family_small_variant_write",
+        fake_refresh_family_small_variant_summaries,
     )
     monkeypatch.setattr(
         variant_upload_service,
@@ -1244,6 +1256,7 @@ async def _upload_trio_vcf(monkeypatch: pytest.MonkeyPatch, text: str, **upload:
     for name, fn in {
         "count_family_small_variants": no_rows,
         "insert_small_variant_records": store,
+        "begin_family_small_variant_write": no_op,
         "refresh_family_small_variant_summaries": no_op,
     }.items():
         monkeypatch.setattr(variant_upload_service, name, fn)
@@ -1386,13 +1399,13 @@ async def test_a_sample_column_the_upload_cannot_read_is_refused_showing_it_as_w
 
 @pytest.mark.asyncio
 async def test_the_stored_row_keeps_each_call_under_its_own_sample(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.services.clickhouse_variant_storage import small_variant_record_entries
+    from backend.app.services.clickhouse_variant_rows import _small_variant_entry_rows
+    from backend.app.services.clickhouse_variant_storage import SMALL_VARIANT_ENTRY_COLUMNS
 
     _result, records = await _upload_trio_vcf(monkeypatch, _TRIO_VCF)
 
-    snv, multiallelic, deepvariant = small_variant_record_entries(
-        "GRCh38", "family-uuid", ["project-uuid"], records[:3]
-    )
+    rows = _small_variant_entry_rows("GRCh38", "family-uuid", ["project-uuid"], records[:3]).entries
+    snv, multiallelic, deepvariant = (dict(zip(SMALL_VARIANT_ENTRY_COLUMNS, row)) for row in rows)
     assert snv["qual"] == 47.3
     assert snv["calls.sampleId"] == list(_TRIO)
     assert snv["calls.gt"] == ["0/1", "0/0", "1/1"]
@@ -1497,7 +1510,7 @@ async def _upload_trio_through_the_insert(
     "module, stage",
     [
         (variant_upload_service, "_parse_format"),  # each call's FORMAT fields
-        (clickhouse_variant_storage, "_small_variant_entry_rows"),  # each batch's rows
+        (clickhouse_variant_storage, "small_variant_rows"),  # each batch's rows
     ],
     ids=["parse", "rows"],
 )

@@ -7,8 +7,9 @@ computed.
 
 A kept result is served only to a request that names the same result (its key) and reads inputs
 equal to those it was computed from: the family's small-variant data version
-(``get_family_small_variant_data_version``), which every write of the family's variants moves,
-and every other input the result depends on, read again for each request. A result is therefore
+(``get_family_small_variant_data_version``), which every write of the family's variants moves
+(and which, while a write of them runs, each read gives a value of its own, so nothing computed
+meanwhile is kept), and every other input the result depends on, read again for each request. A result is therefore
 never served once any of them changed. One computation of a result from given inputs runs at a
 time, and the requests that ask for it meanwhile share it; it runs on when they go away. A
 computation during which the family's data version moved is answered, as each request would
