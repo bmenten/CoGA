@@ -5,7 +5,21 @@ import type { PedRow } from '../../lib/pedigree';
 import { isAffectedMember, isCarrierStatus } from '../../lib/familyMembers';
 import { tissueLabel } from '../../lib/sampleTissue';
 import { layoutPedigree } from './pedigreeLayout';
-import { LayoutResult, NODE_SIZE, PedigreeMember, PedigreeRelationship, Position, SIBLING_LINE_OFFSET, average, carrierFillFor, isAffectedPhenotype, labelFontSize, normalizedSexFor, symbolLabel, trimId } from './pedigreeModel';
+import {
+  LayoutResult,
+  NODE_SIZE,
+  PedigreeMember,
+  PedigreeRelationship,
+  Position,
+  SIBLING_LINE_OFFSET,
+  average,
+  carrierFillFor,
+  isAffectedPhenotype,
+  labelFontSize,
+  normalizedSexFor,
+  symbolLabel,
+  trimId,
+} from './pedigreeModel';
 
 export interface PedigreeQcStatus {
   status: 'pass' | 'warn' | 'fail';

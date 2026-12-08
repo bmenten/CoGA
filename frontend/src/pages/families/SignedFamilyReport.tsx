@@ -43,7 +43,12 @@ import {
   splitNotedDrift,
 } from './signedDriftWording';
 import { qcStatusLabel } from './signedQcWording';
-import { AnalysisSections, SignedChecks, describeCoverageTracksLine, describeReferenceDataLine } from './SignedAnalysisSections';
+import {
+  AnalysisSections,
+  SignedChecks,
+  describeCoverageTracksLine,
+  describeReferenceDataLine,
+} from './SignedAnalysisSections';
 import { CniptResults, NiptResults } from './SignedNiptSections';
 import { SmallVariantCard, StructuralVariantCard } from './SignedVariantCards';
 

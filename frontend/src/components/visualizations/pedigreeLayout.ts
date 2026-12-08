@@ -1,6 +1,34 @@
 import type { PedRow } from '../../lib/pedigree';
 import { isFiniteNumber } from '../../lib/number';
-import { BLOCK_HORIZONTAL_GAP, CHILD_HORIZONTAL_GAP, CoupleEdge, GEN_VERTICAL_GAP, LABEL_GAP, LabelHalves, LayoutBlock, LayoutResult, NODE_SIZE, NormalizedPedigree, ParentInfo, PedigreeMember, PedigreeRelationship, Position, SVG_PADDING_BOTTOM, SVG_PADDING_TOP, SVG_PADDING_X, addUnique, average, blockEndReach, estimateLabelWidth, labelFontSize, mergeSameIndividuals, normalizePedigree, partnerGap, sampleOrder, symbolLabel } from './pedigreeModel';
+import {
+  BLOCK_HORIZONTAL_GAP,
+  CHILD_HORIZONTAL_GAP,
+  CoupleEdge,
+  GEN_VERTICAL_GAP,
+  LABEL_GAP,
+  LabelHalves,
+  LayoutBlock,
+  LayoutResult,
+  NODE_SIZE,
+  NormalizedPedigree,
+  ParentInfo,
+  PedigreeMember,
+  PedigreeRelationship,
+  Position,
+  SVG_PADDING_BOTTOM,
+  SVG_PADDING_TOP,
+  SVG_PADDING_X,
+  addUnique,
+  average,
+  blockEndReach,
+  estimateLabelWidth,
+  labelFontSize,
+  mergeSameIndividuals,
+  normalizePedigree,
+  partnerGap,
+  sampleOrder,
+  symbolLabel,
+} from './pedigreeModel';
 
 const parentIdsFromInfo = (info?: ParentInfo): string[] => {
   if (!info) return [];
