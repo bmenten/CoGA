@@ -11,11 +11,15 @@ Import as ``from backend.tests._package_dataset_fakes import ...``; the job is b
 
 from __future__ import annotations
 
+import re
+import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import family_package_datasets
+from backend.app.services import family_package_dataset_job
 from backend.app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
 from backend.app.services.family_package_common import (
     FamilyPackageBundle,
@@ -25,6 +29,17 @@ from backend.app.services.family_package_common import (
 )
 
 SAMPLES = ("S1", "S2")
+
+_DATASET_MODULE = re.compile(r"^(backend\.)?app\.services\.family_package_dataset(s|_job)(_\w+)?$")
+
+
+def patch_dataset_modules(monkeypatch: pytest.MonkeyPatch, name: str, value: Any) -> None:
+    """Replace ``name`` in every dataset module that holds it, in both module trees the tests
+    import (``app`` and ``backend.app``): a test fakes a store call or a file read the
+    importer under test makes, whichever dataset module that importer lives in."""
+    for module_name, module in list(sys.modules.items()):
+        if _DATASET_MODULE.match(module_name) and hasattr(module, name):
+            monkeypatch.setattr(module, name, value)
 
 
 def sample_uuid(sample_id: str) -> str:
@@ -70,11 +85,11 @@ def dataset_job(
     *,
     conflict_mode: str = "overwrite",
     analysis_type: str | None = None,
-) -> family_package_datasets.DatasetImportJob:
+) -> family_package_dataset_job.DatasetImportJob:
     """The job of the package's one dataset ``dataset_type``, its files under ``root``, run on
     ``session``; the package names ``analysis_type``, or none."""
     family = family_context(family_id)
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=session,
         bundle=FamilyPackageBundle(
             root=root,
@@ -90,6 +105,6 @@ def dataset_job(
     )
 
 
-async def run_dataset(job: family_package_datasets.DatasetImportJob) -> FamilyImportDatasetSummary:
+async def run_dataset(job: family_package_dataset_job.DatasetImportJob) -> FamilyImportDatasetSummary:
     """The job, run by its dataset's importer."""
-    return await family_package_datasets.DATASET_IMPORTERS[job.summary.dataset_type](job)
+    return await family_package_dataset_job.DATASET_IMPORTERS[job.summary.dataset_type](job)

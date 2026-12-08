@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import api from '../../lib/api';
-import { describeCsvExport, saveCsvBlob, truncatedExportMessage } from '../../lib/csvExport';
+import ResultsToolbar, { type ResultViewMode } from '../../components/ResultsToolbar';
+import { useCsvExport } from '../../lib/useCsvExport';
 import CandidateCapNotice, { type CandidateCapFlags } from './CandidateCapNotice';
 import ResultsPagination from './ResultsPagination';
 import StructuralVariantCards from './StructuralVariantCards';
@@ -20,8 +20,6 @@ import type { RankedBy } from './smallVariantTypes';
 import { apiPath, raw } from '../../lib/apiPath';
 import { FamilyReadOnlyContext } from '../../lib/familyAccess';
 import type { ListSortControl, StructuralVariantSortColumn } from './variantListSort';
-
-type ResultViewMode = 'table' | 'cards';
 
 type StructuralVariantResultsProps = {
   familyId?: string;
@@ -87,9 +85,6 @@ export default function StructuralVariantResults({
   const [viewMode, setViewMode] = useState<ResultViewMode | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<StructuralVariant | null>(null);
   const [cnvAcmgVariant, setCnvAcmgVariant] = useState<StructuralVariant | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [exportWarning, setExportWarning] = useState<string | null>(null);
   const [visible, setVisible] = useState({
     chr: true,
     start: true,
@@ -124,83 +119,37 @@ export default function StructuralVariantResults({
   const toggleColumn = (key: string) =>
     setVisible((current) => ({ ...current, [key]: !current[key as keyof typeof current] }));
 
-  const handleDownloadCsv = async () => {
-    if (!familyId) return;
-    setExportError(null);
-    setExportWarning(null);
-    setIsExporting(true);
-    try {
-      const exportSearch = linkSearch || '';
-      const separator = exportSearch ? '&' : '?';
-      const projectSuffix = projectId ? `${separator}project_id=${projectId}` : '';
-      const res = await api.get(
-        apiPath`/families/${familyId}/structural-variants/export${raw(exportSearch)}${raw(projectSuffix)}`,
-        { responseType: 'blob' },
-      );
-      const info = describeCsvExport(res, `family-${familyId}-structural-variants`);
-      saveCsvBlob(res.data, info.filename);
-      if (info.truncated) setExportWarning(truncatedExportMessage(info));
-    } catch {
-      setExportError('Could not export structural variants. Try narrowing your filters and retry.');
-    } finally {
-      setIsExporting(false);
-    }
-  };
+  const exportSearch = linkSearch || '';
+  const projectSuffix = projectId ? `${exportSearch ? '&' : '?'}project_id=${projectId}` : '';
+  const csv = useCsvExport({
+    request: familyId
+      ? {
+          path: apiPath`/families/${familyId}/structural-variants/export${raw(exportSearch)}${raw(projectSuffix)}`,
+          filenameStem: `family-${familyId}-structural-variants`,
+        }
+      : null,
+    errorMessage: 'Could not export structural variants. Try narrowing your filters and retry.',
+  });
 
   return (
     <FamilyReadOnlyContext.Provider value={readOnly}>
       <section className="surface-card space-y-4">
-        <div className="variant-results-toolbar">
-          <div className="space-y-1">
-            <h2 className="section-title">Variants</h2>
-            <p className="table-subtle">
+        <ResultsToolbar
+          title="Variants"
+          description={
+            <>
               {overallTotal === null
                 ? `Filtered ${filteredLabel} SVs; the number imported could not be loaded.`
                 : `Filtered ${filteredLabel} of ${overallTotal.toLocaleString()} imported SVs.`}{' '}
               Up to {CARD_VIEW_THRESHOLD} SVs show as cards, more as a table, until you pick a view.
-            </p>
-          </div>
-          <div className="variant-results-toolbar-actions">
-            <button
-              type="button"
-              className="button-secondary variant-explorer-download"
-              onClick={handleDownloadCsv}
-              disabled={isExporting || !variants.length}
-              title="Download all filtered structural variants with annotation data as CSV"
-            >
-              {isExporting ? 'Preparing…' : 'Download CSV'}
-            </button>
-            <div className="variant-results-toggle" role="tablist" aria-label="SV display mode">
-              {[
-                { value: 'table', label: 'Table' },
-                { value: 'cards', label: 'Cards' },
-              ].map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={resolvedViewMode === option.value}
-                  className={`pill-toggle ${resolvedViewMode === option.value ? 'pill-toggle--active' : ''}`}
-                  onClick={() => setViewMode(option.value as ResultViewMode)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {exportError ? (
-          <div className="variant-workspace-feedback variant-workspace-feedback--error">
-            {exportError}
-          </div>
-        ) : null}
-
-        {exportWarning ? (
-          <div className="variant-workspace-feedback variant-workspace-feedback--warning" role="alert">
-            {exportWarning}
-          </div>
-        ) : null}
+            </>
+          }
+          csv={csv}
+          csvDisabled={!variants.length}
+          viewModeLabel="SV display mode"
+          viewMode={resolvedViewMode}
+          onViewMode={setViewMode}
+        />
 
         <CandidateCapNotice page={candidateCap} noun="SVs" />
 

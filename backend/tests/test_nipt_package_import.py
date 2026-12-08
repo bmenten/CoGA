@@ -20,6 +20,7 @@ from backend.app.services.family_package_validation import (
 from backend.app.services.family_package_discovery import discover_family_package_manifest
 from backend.app.services.family_package_source import scan_family_import_packages
 from backend.tests._kept_manifest import kept_manifest
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 _DEMO_DIR = Path(__file__).resolve().parents[2] / "demo" / "nipt_family"
 
@@ -467,7 +468,9 @@ async def test_the_import_reads_a_nipt_files_one_column_as_its_entrys_sample(
     # The column another tube's name gives is read as the father's calls. The
     # dataset's summary records which column each sample's calls were read from.
     from backend.app.schemas import FamilyImportDatasetSummary
-    from backend.app.services import family_package_datasets
+    from backend.app.services import (
+        family_package_dataset_job,
+    )
     from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 
     monkeypatch.setattr(settings, "family_import_roots", [])
@@ -480,7 +483,7 @@ async def test_the_import_reads_a_nipt_files_one_column_as_its_entrys_sample(
         bound.update({sample_id: dict(sample_aliases) for sample_id in sample_aliases.values()})
         return {"inserted": 1}
 
-    monkeypatch.setattr(family_package_datasets, "upload_family_small_variant_file", upload)
+    patch_dataset_modules(monkeypatch, "upload_family_small_variant_file", upload)
     contexts = {
         sample_id: SampleMetadataContext(
             sample_uuid=f"uuid-{sample_id}",
@@ -494,7 +497,7 @@ async def test_the_import_reads_a_nipt_files_one_column_as_its_entrys_sample(
         )
         for sample_id, sex in (("FATHER1", "male"), ("CFDNA1", "female"), ("FETUS1", "und"))
     }
-    job = family_package_datasets.DatasetImportJob(
+    job = family_package_dataset_job.DatasetImportJob(
         session=None,  # type: ignore[arg-type]
         bundle=bundle,
         dataset=bundle.manifest.datasets["snv"],
@@ -513,7 +516,7 @@ async def test_the_import_reads_a_nipt_files_one_column_as_its_entrys_sample(
         sample_contexts=contexts,
     )
 
-    result = await family_package_datasets.DATASET_IMPORTERS["snv"](job)
+    result = await family_package_dataset_job.DATASET_IMPORTERS["snv"](job)
 
     assert result.status == "imported"
     assert bound == {"CFDNA1": {"CFDNA1": "CFDNA1"}, "FATHER1": {"TUBE9": "FATHER1"}}
