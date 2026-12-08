@@ -37,6 +37,7 @@ from .clickhouse_variant_rows import (
     small_variant_rows,
 )
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, clickhouse_genotype_condition
+from .sv_cohort_recurrence import COHORT_SITE_COLUMNS, cohort_site_rows
 from .variant_carrier_summary import (
     carrier_generations_table_ddl,
     carriers_table_ddl,
@@ -87,6 +88,9 @@ _STRUCTURAL_VARIANT_DETAILS_SORT_KEY: tuple[str, ...] = ("family_guid", "key")
 # only with ``deduplicate_merge_projection_mode`` set: ``rebuild`` builds the projection of a
 # merged part again from its rows.
 _SMALL_VARIANT_RECURRENCE_PROJECTION = "callset_recurrence"
+# The granules of ``SV/cohort_sites``: its rows are narrow, and a page's SVs each read the
+# granules of a few bins, so a granule an eighth of the default's reads an eighth of the rows.
+_COHORT_SITES_GRANULARITY = 1024
 
 
 async def _execute(
@@ -436,6 +440,29 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         PARTITION BY project_guid
         ORDER BY ({', '.join(_STRUCTURAL_VARIANT_ENTRY_SORT_KEY)})
         """,
+        # Every family's SVs by position, for the "In CoGA" count (``sv_cohort_recurrence``):
+        # one row per family, SV and span a sample of the family carries, sorted by the bin
+        # the count reads them by. Kept by the SV writers below, under the family's write lock.
+        f"""
+        CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SV/cohort_sites`
+        (
+            `chrom` LowCardinality(String),
+            `kind` LowCardinality(String),
+            `width` UInt64,
+            `bin` Int64,
+            `first_pos` Int64,
+            `last_pos` Int64,
+            `family_guid` LowCardinality(String),
+            `source` LowCardinality(String),
+            `key` UInt64,
+            `mate_chrom` LowCardinality(String),
+            `mate_pos` Int64,
+            `carriers` Array(String)
+        )
+        ENGINE = MergeTree
+        ORDER BY (chrom, kind, width, bin)
+        SETTINGS index_granularity = {_COHORT_SITES_GRANULARITY}
+        """,
         # One row per mutation of a family's structural variants (see
         # bump_family_structural_variant_data_version), the SV counterpart of
         # SNV_INDEL/family_data_version. Plain MergeTree for the same reason.
@@ -622,12 +649,14 @@ async def delete_family_structural_variants(
 ) -> None:
     """Delete the family's structural variants: every source's, or exactly ``source``'s.
 
-    The ``entries`` rows go first, then the ``variants/details`` and ``key_lookup`` rows of
-    the same scope. Both tables are family-scoped, and each row belongs to one caller's
-    call: the key hashes the family and the source (``structural_variant_key``), and every
-    row carries ``family_guid`` and ``source``. So the scope that deletes a source's entries
-    deletes exactly the details and lookup rows those entries had, and no other caller's.
-    Both tables are sorted by the family first, so their index finds the family's rows.
+    The ``entries`` rows go first, then the ``variants/details``, ``key_lookup`` and
+    ``cohort_sites`` rows of the same scope. These tables are family-scoped, and each row
+    belongs to one caller's call: the key hashes the family and the source
+    (``structural_variant_key``), and every row carries ``family_guid`` and ``source``. So the
+    scope that deletes a source's entries deletes exactly the rows those entries had, and no
+    other caller's. The details and the lookup are sorted by the family first, so their index
+    finds the family's rows; ``cohort_sites``, sorted by position, is narrow enough to read
+    whole.
     """
     await ensure_clickhouse_variant_tables(assembly_name)
     params: dict[str, Any] = {"family_guid": family_uuid}
@@ -635,7 +664,7 @@ async def delete_family_structural_variants(
     if source is not None:
         scope += " AND source = %(source)s"
         params["source"] = source
-    for suffix in ("entries", "variants/details", "key_lookup"):
+    for suffix in ("entries", "variants/details", "key_lookup", "cohort_sites"):
         await _execute(
             f"ALTER TABLE {_structural_table_name(assembly_name, suffix)} DELETE "
             f"WHERE {scope} SETTINGS mutations_sync = 1",
@@ -1171,7 +1200,37 @@ async def insert_structural_variant_records(
             """,
             data=entry_rows,
         )
+        await _write_family_cohort_sites(assembly_name, family_uuid, keys=sorted({row[0] for row in entry_rows}))
         await bump_family_structural_variant_data_version(assembly_name, family_uuid)
+
+
+async def _write_family_cohort_sites(
+    assembly_name: str, family_uuid: str, *, keys: Sequence[int] | None = None
+) -> None:
+    """Write the family's ``SV/cohort_sites`` rows of the SVs ``keys`` names, or of all its SVs,
+    from its live ``entries`` rows (``cohort_site_rows``). A row written twice counts once (the
+    count reads distinct families and samples), so the insert may be retried."""
+    params: dict[str, Any] = {"family_guid": family_uuid}
+    family_rows = ["e.family_guid = %(family_guid)s", "e.sign = 1"]
+    if keys is not None:
+        family_rows.append("e.key IN %(cohort_site_keys)s")
+        params["cohort_site_keys"] = tuple(keys)
+    rows = cohort_site_rows(assembly_name, family_rows, params=params)
+    await _execute(
+        f"INSERT INTO {_structural_table_name(assembly_name, 'cohort_sites')} ({', '.join(COHORT_SITE_COLUMNS)}) {rows}",
+        params,
+    )
+
+
+async def _rebuild_family_cohort_sites(assembly_name: str, family_uuid: str) -> None:
+    """Write the family's ``SV/cohort_sites`` rows again from its ``entries``, after a write that
+    adds or removes copies of its rows under its projects."""
+    await _execute(
+        f"ALTER TABLE {_structural_table_name(assembly_name, 'cohort_sites')} DELETE "
+        "WHERE family_guid = %(family_guid)s SETTINGS mutations_sync = 1",
+        {"family_guid": family_uuid},
+    )
+    await _write_family_cohort_sites(assembly_name, family_uuid)
 
 
 async def replace_family_structural_variants(
@@ -1545,6 +1604,7 @@ async def copy_family_variants_to_projects(
             # Counted per project from the entries; it moves the data version too.
             await refresh_family_small_variant_summaries(assembly_name, family_uuid)
         if _STRUCTURAL in written:
+            await _rebuild_family_cohort_sites(assembly_name, family_uuid)
             await bump_family_structural_variant_data_version(assembly_name, family_uuid)
     return bool(written)
 
@@ -1628,6 +1688,7 @@ async def prune_family_variant_projects(
     if _SMALL in deleted:
         await refresh_family_small_variant_summaries(assembly_name, family_uuid)
     if _STRUCTURAL in deleted:
+        await _rebuild_family_cohort_sites(assembly_name, family_uuid)
         await bump_family_structural_variant_data_version(assembly_name, family_uuid)
     return bool(deleted)
 
