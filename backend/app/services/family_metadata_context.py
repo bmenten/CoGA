@@ -278,36 +278,9 @@ async def build_sample_metadata_context(
     sample_identifier: str,
     user: CurrentUser,
 ) -> SampleMetadataContext:
-    sample_mapping = await get_accessible_sample_mapping(session, sample_identifier, user)
-    sample_uuid = str(sample_mapping["id"])
-    result = await session.execute(
-        text(
-            """
-            SELECT
-                s.id::text AS sample_uuid,
-                s.sample_id,
-                s.sex,
-                f.id::text AS family_uuid,
-                f.family_id,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT sp.project_id::text)
-                    FILTER (WHERE sp.project_id IS NOT NULL),
-                    '{}'::text[]
-                ) AS project_ids
-            FROM samples s
-            JOIN families f ON f.id = s.family_id
-            LEFT JOIN sample_projects sp ON sp.sample_id = s.id
-            WHERE s.id = CAST(:sample_uuid AS uuid)
-            GROUP BY s.id, f.id
-            """
-        ),
-        {"sample_uuid": sample_uuid},
-    )
-    row = result.mappings().first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Sample not found")
-
-    project_ids = visible_metadata_project_ids(row["project_ids"], user)
+    # A sample is seen through its family's projects: the mapping the access check read.
+    row = await get_accessible_sample_mapping(session, sample_identifier, user)
+    project_ids = visible_metadata_project_ids(row["family_project_ids"], user)
     assembly_id, assembly_name = await _resolve_family_assembly(
         session,
         family_uuid=str(row["family_uuid"]),
@@ -315,7 +288,7 @@ async def build_sample_metadata_context(
         project_ids=None if len(project_ids) == 1 else project_ids,
     )
     return SampleMetadataContext(
-        sample_uuid=str(row["sample_uuid"]),
+        sample_uuid=str(row["id"]),
         sample_id=row["sample_id"],
         family_uuid=str(row["family_uuid"]),
         family_id=row["family_id"],

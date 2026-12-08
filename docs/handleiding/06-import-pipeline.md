@@ -270,7 +270,7 @@ Eerst registreert de import de familie en de herkomst, daarna volgen de datasets
 | `haplotypes` | In de metadata van de familie: de fasecorrecties van de ouders (`haplotype_phase_corrections`, bij elke import vervangen) en de lezing van de haplotype-oorsprong door de PGT-pipeline (`pipeline_haplotype_origin`) | Postgres |
 | `pipeline_info` | `family_annotation_manifest` en de metadata van de familie | Postgres |
 | Fenotypes (HPO) | `individual_hpo`; per lid één regel `phenotype` met wat de import veranderde in het klinische auditspoor (`clinical_audit_events`, hoofdstuk 11), op naam van wie de import startte | Postgres |
-| Familiestructuur (PED, manifest) | `families`, `samples`, `family_members`, `family_relationships`, `family_structure_versions` (een eerste versie), `family_projects`, `sample_projects` | Postgres |
+| Familiestructuur (PED, manifest) | `families`, `samples`, `family_members`, `family_relationships`, `family_structure_versions` (een eerste versie), `family_projects` | Postgres |
 | Elk ruw bronbestand | `raw_import_files` | Postgres |
 | Tool- en databankversies | `family_annotation_manifest` | Postgres |
 | De importjob zelf | `family_import_jobs` | Postgres |

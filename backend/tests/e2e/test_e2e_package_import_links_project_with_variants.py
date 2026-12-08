@@ -12,7 +12,7 @@ same assembly and a project C on another one, through the real import, Postgres 
 
 * an update import into B of the needlr SVs alone (the family's SVs removed first, so it writes
   that one dataset) leaves A and B each holding every row, column for column as imported; a
-  reader of B alone finds both small and structural variants;
+  reader of B alone finds both small and structural variants, and the family's samples;
 * a family linked to B that holds none of its rows there (what an import into B leaves when
   it stops before its copy) gets them under B at its next import, one that writes nothing;
 * an overwrite into B that fails after its dataset is put back from its snapshot, which holds
@@ -40,6 +40,7 @@ from backend.tests.e2e.test_e2e_family_project_move_keeps_variants import (
     _link_in_postgres_only,
     _only,
     _rows,
+    _sample_seen_by_viewers_of,
     _sql,
 )
 
@@ -190,6 +191,7 @@ async def _exercise(root: Path, sv_only: Path) -> dict[str, Any]:
             out["after_into_b"] = await _rows(family_uuid)
             out["projects_after_into_b"] = await _family_projects(family_uuid)
             out["presence_b"] = await presence()
+            out["sample_after_into_b"] = await _sample_seen_by_viewers_of(project_a, project_b, project_c)
 
             # A family linked to B that holds none of its rows there, as an import into B
             # leaves it when it stops after the link, before its copy: B linked in Postgres,
@@ -291,6 +293,11 @@ def test_a_reader_of_b_alone_finds_the_familys_small_and_structural_variants(run
     for kind in ("small-variants", "structural-variants"):
         assert run["presence_b"][kind]["status"] == 200, run["presence_b"][kind]["text"]
         assert run["presence_b"][kind]["json"]["total"] == 1, kind
+
+
+def test_after_the_import_into_b_a_viewer_of_each_project_sees_the_sample_in_their_own(run) -> None:
+    a, b, c = run["project_a"], run["project_b"], run["project_c"]
+    assert run["sample_after_into_b"] == {a: [a], b: [b], c: 404}
 
 
 def test_a_family_linked_to_b_without_a_copy_gets_its_variants_at_its_next_import(run) -> None:

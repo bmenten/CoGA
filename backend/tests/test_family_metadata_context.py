@@ -1,13 +1,13 @@
 """The family and sample metadata contexts every family view is built on.
 
 ``build_family_metadata_context`` reads the family the user may see, the projects of it they
-may see, its active members (ordered by sample ID, from ``family_members`` alone: a sample's
-own project links play no part), its relationships, its ROI and the assembly of its
-projects. ``_resolve_family_assembly`` refuses (400) a family whose visible projects span
-more than one assembly: returning None made every variant and track view render empty with
-a 200, indistinguishable from "no variants". ``build_sample_metadata_context`` does the same
-for one sample, and answers 404 for a sample it cannot read. The sessions here answer the
-statements with canned rows and record them; all IDs are synthetic.
+may see, its active members (ordered by sample ID, from ``family_members``), its
+relationships, its ROI and the assembly of its projects. ``_resolve_family_assembly`` refuses
+(400) a family whose visible projects span more than one assembly: returning None made every
+variant and track view render empty with a 200, indistinguishable from "no variants".
+``build_sample_metadata_context`` does the same for one sample, seen through its family's
+projects, and answers 404 for a sample that is unknown or outside the user's projects. The
+sessions here answer the statements with canned rows and record them; all IDs are synthetic.
 """
 
 from __future__ import annotations
@@ -115,7 +115,6 @@ async def test_family_metadata_context_uses_family_members_for_project_scoped_sa
     assert context.project_ids == [PROJECT, OTHER_PROJECT]
     assert context.sample_name_to_uuid == {"PROBAND": "sample-proband"}
     assert context.sample_uuid_to_name == {"sample-proband": "PROBAND"}
-    assert "sample_projects" not in session.statements[0]
     assert context.roi is None
     # The project asked for decides the assembly.
     assert (context.assembly_id, context.assembly_name) == ("assembly-uuid", "GRCh38")
@@ -215,7 +214,6 @@ async def test_build_family_metadata_context_orders_distinct_sample_query_by_sel
     sample_sql = session.calls[0][0]
     assert "SELECT DISTINCT" not in sample_sql
     assert "FROM family_members" in sample_sql
-    assert "sample_projects" not in sample_sql
     assert "ORDER BY lower(s.sample_id)" in sample_sql
     assert context.sample_rows == [_member_row("proband")]
 
@@ -237,7 +235,6 @@ async def test_build_family_metadata_context_uses_uuid_project_filter_for_visibl
 
     sample_sql, sample_params = session.calls[0]
     assert "FROM family_members" in sample_sql
-    assert "sample_projects" not in sample_sql
     assert "sp.project_id" not in sample_sql
     assert sample_params == {"family_uuid": "family-uuid"}
 
@@ -314,7 +311,7 @@ async def test_the_assembly_is_read_from_the_projects_the_user_sees_or_the_one_a
 
 
 class _SampleSession:
-    """Answers the sample's query with ``sample`` (or no row) and the assembly's with one."""
+    """Answers the sample's access query with ``sample`` (or no row) and the assembly's with one."""
 
     def __init__(self, sample: dict[str, Any] | None) -> None:
         self.sample = sample
@@ -328,28 +325,22 @@ class _SampleSession:
         return MappingRows([{"assembly_id": "assembly-uuid", "assembly_name": "GRCh38"}])
 
 
-def _sample_is_accessible(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def mapping(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        return {"id": "sample-uuid"}
-
-    monkeypatch.setattr(family_metadata_context, "get_accessible_sample_mapping", mapping)
-
-
-def _sample_row(project_ids: list[str]) -> dict[str, Any]:
+def _sample_row(family_project_ids: list[str]) -> dict[str, Any]:
+    """The sample's row as the access check reads it: its family's projects."""
     return {
-        "sample_uuid": "sample-uuid",
+        "id": "sample-uuid",
         "sample_id": "PROBAND",
         "sex": "female",
         "family_uuid": "family-uuid",
         "family_id": "FAM1",
-        "project_ids": project_ids,
+        "family_project_ids": family_project_ids,
     }
 
 
 @pytest.mark.asyncio
-async def test_a_sample_that_cannot_be_read_is_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
-    _sample_is_accessible(monkeypatch)
-    session = _SampleSession(None)
+@pytest.mark.parametrize("sample", [None, _sample_row([OTHER_PROJECT]), _sample_row([])])
+async def test_a_sample_unknown_or_outside_the_users_projects_is_not_found(sample: dict[str, Any] | None) -> None:
+    session = _SampleSession(sample)
 
     with pytest.raises(HTTPException) as refused:
         await build_sample_metadata_context(
@@ -358,27 +349,33 @@ async def test_a_sample_that_cannot_be_read_is_not_found(monkeypatch: pytest.Mon
             user=_user([PROJECT]),
         )
 
+    # The same answer for each: an ID tells nobody whether the sample exists.
     assert (refused.value.status_code, refused.value.detail) == (404, "Sample not found")
-    # No assembly is looked up for it.
+    # Only the access query was read: no assembly is looked up for it.
     assert len(session.calls) == 1
 
 
 @pytest.mark.asyncio
-async def test_a_samples_context_holds_the_projects_the_user_sees_and_their_assembly(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _sample_is_accessible(monkeypatch)
-    # One visible project: the assembly is that project's.
+async def test_a_samples_context_holds_the_projects_of_its_family_the_user_sees_and_their_assembly() -> None:
+    # One visible project of a family in two: the assembly is that project's.
     one = _SampleSession(_sample_row([PROJECT, OTHER_PROJECT]))
     context = await build_sample_metadata_context(
         one,  # type: ignore[arg-type]
         sample_identifier="PROBAND",
         user=_user([PROJECT]),
     )
-    assert (context.sample_id, context.family_id, context.sex) == ("PROBAND", "FAM1", "female")
+    assert (context.sample_uuid, context.sample_id, context.family_id, context.sex) == (
+        "sample-uuid",
+        "PROBAND",
+        "FAM1",
+        "female",
+    )
     assert context.project_ids == [PROJECT]
     assert (context.assembly_id, context.assembly_name) == ("assembly-uuid", "GRCh38")
     assert one.calls[-1][1] == {"project_id": PROJECT}
+    # The family's projects are read with the sample; nothing else is asked of Postgres.
+    assert "JOIN family_projects" in one.calls[0][0]
+    assert len(one.calls) == 2
 
     # Several: the family's assembly over the projects the user sees.
     several = _SampleSession(_sample_row([PROJECT, OTHER_PROJECT]))

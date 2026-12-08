@@ -134,7 +134,7 @@ async def _sql(statement: str, params: dict) -> None:
         await session.commit()
 
 
-async def _add_sibling(family_uuid: str, project_id: str) -> None:
+async def _add_sibling(family_uuid: str) -> None:
     from backend.app.core.postgres import get_postgres_sessionmaker
 
     async with get_postgres_sessionmaker()() as session:
@@ -153,13 +153,6 @@ async def _add_sibling(family_uuid: str, project_id: str) -> None:
                 "VALUES (CAST(:f AS uuid), CAST(:s AS uuid), 'sibling', 'unaffected')"
             ),
             {"f": family_uuid, "s": sib_uuid},
-        )
-        await session.execute(
-            text(
-                "INSERT INTO sample_projects (sample_id, project_id) "
-                "VALUES (CAST(:s AS uuid), CAST(:p AS uuid))"
-            ),
-            {"s": sib_uuid, "p": project_id},
         )
         await session.commit()
 
@@ -192,7 +185,7 @@ async def _exercise(root: Path) -> dict:
     assembly = _harness.ASSEMBLY
 
     try:
-        await _add_sibling(family_uuid, project_id)
+        await _add_sibling(family_uuid)
         await insert_small_variant_records(
             assembly,
             family_uuid,

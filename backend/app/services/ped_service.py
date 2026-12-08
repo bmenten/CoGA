@@ -920,22 +920,6 @@ async def _create_family(
             ),
             {"family_uuid": family_row["family_uuid"], "project_id": project_id},
         )
-        sample_project_rows = [
-            {"sample_uuid": sample_row["sample_uuid"], "project_id": project_id}
-            for sample_row in sample_rows
-        ]
-        if sample_project_rows:
-            # One batched (executemany) statement instead of a per-sample await loop.
-            await session.execute(
-                text(
-                    """
-                    INSERT INTO sample_projects (sample_id, project_id)
-                    VALUES (CAST(:sample_uuid AS uuid), CAST(:project_id AS uuid))
-                    ON CONFLICT DO NOTHING
-                    """
-                ),
-                sample_project_rows,
-            )
     await _record_family_structure_version(
         session,
         family_uuid=family_row["family_uuid"],

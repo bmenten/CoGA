@@ -462,9 +462,6 @@ def _patch_change(monkeypatch, events: list[str], *, refuse: bool = False) -> No
     async def validate(_session, project_ids):
         return list(project_ids)
 
-    async def samples(_session, _family):
-        return [{"id": "00000000-0000-4000-8000-0000000000e1", "sample_id": "PROBAND"}]
-
     async def lock(_session, _family, _types, samples=None):
         events.append("lock")
 
@@ -484,7 +481,6 @@ def _patch_change(monkeypatch, events: list[str], *, refuse: bool = False) -> No
 
     monkeypatch.setattr(metadata_service, "_fetch_family_rows", family_rows)
     monkeypatch.setattr(metadata_service, "_validate_project_ids", validate)
-    monkeypatch.setattr(metadata_service, "_family_sample_uuid_rows", samples)
     monkeypatch.setattr(metadata_service, "lock_family_variant_writes", lock)
     monkeypatch.setattr(family_project_variants, "linked_project_ids", linked)
     monkeypatch.setattr(family_project_variants, "family_variant_assemblies", assemblies)
@@ -1243,6 +1239,5 @@ async def test_an_import_into_a_project_on_the_familys_assembly_is_checked_then_
         f"check {B}",
         "mark",
         "INSERT INTO family_projects",
-        "INSERT INTO sample_projects",
         "commit",
     ]

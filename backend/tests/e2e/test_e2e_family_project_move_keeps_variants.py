@@ -20,7 +20,10 @@ ClickHouse:
 * a family in no project (its rows under ``unassigned``) is refused C with 409 and keeps its
   rows; no project of the family names the assembly they are on, so every assembly is searched.
   Linked to A, it gets its rows there;
-* every column of ``SV/entries`` is copied (the copy names them).
+* every column of ``SV/entries`` is copied (the copy names them);
+* a member's sample is seen through the family's projects: by a viewer of each project the
+  family is in, with the projects of it they see, and by a viewer of a project it left, or was
+  never in, as an unknown sample (404).
 
 Everything runs in ONE event loop via an in-process ``httpx.ASGITransport`` client (see
 test_e2e_api_contract.py for why). The family ends in project A with its rows as imported;
@@ -142,22 +145,43 @@ async def _make_projects(project_a: str) -> tuple[str, str, str]:
 
 
 async def _link_in_postgres_only(family_uuid: str, project_id: str) -> None:
-    """Link the family and its samples to ``project_id`` alone, as the change did before the
-    fix: Postgres only, the variants left where they are."""
+    """Link the family to ``project_id`` alone in Postgres, the variants left where they are."""
     await _sql("DELETE FROM family_projects WHERE family_id = CAST(:f AS uuid)", {"f": family_uuid})
     await _sql(
         "INSERT INTO family_projects (family_id, project_id) VALUES (CAST(:f AS uuid), CAST(:p AS uuid))",
         {"f": family_uuid, "p": project_id},
     )
-    await _sql(
-        "DELETE FROM sample_projects WHERE sample_id IN (SELECT id FROM samples WHERE family_id = CAST(:f AS uuid))",
-        {"f": family_uuid},
-    )
-    await _sql(
-        "INSERT INTO sample_projects (sample_id, project_id) "
-        "SELECT id, CAST(:p AS uuid) FROM samples WHERE family_id = CAST(:f AS uuid)",
-        {"f": family_uuid, "p": project_id},
-    )
+
+
+async def _sample_seen_by_viewers_of(*project_ids: str) -> dict[str, Any]:
+    """The proband's sample as a viewer of each project sees it: the projects of the sample's
+    context, or the status it is refused with."""
+    from datetime import datetime, timezone
+
+    from fastapi import HTTPException
+
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.access_control import CurrentUser
+    from backend.app.services.family_metadata_context import build_sample_metadata_context
+
+    seen: dict[str, Any] = {}
+    async with get_postgres_sessionmaker()() as session:
+        for project_id in project_ids:
+            viewer = CurrentUser(
+                id="e2e-viewer",
+                username="e2e-viewer",
+                email="viewer@example.com",
+                role="viewer",
+                metadata_project_ids=[project_id],
+                created_at=datetime.now(timezone.utc),
+            )
+            try:
+                context = await build_sample_metadata_context(session, sample_identifier="PROBAND", user=viewer)
+            except HTTPException as refused:
+                seen[project_id] = refused.status_code
+            else:
+                seen[project_id] = context.project_ids
+    return seen
 
 
 async def _family_projects(family_uuid: str) -> list[str]:
@@ -218,14 +242,17 @@ async def _exercise(root: Path) -> dict[str, Any]:
                 }
 
             out["presence_a"] = await presence(project_a)
+            out["sample_in_a"] = await _sample_seen_by_viewers_of(project_a, project_b)
 
             out["move"] = capture(await ac.put(url, json={"project_ids": [project_b]}))
             out["after_move"] = await _rows(family_uuid)
             out["summary_after_move"] = await _summary_projects(family_uuid)
             out["presence_b"] = await presence(project_b)
+            out["sample_in_b"] = await _sample_seen_by_viewers_of(project_a, project_b)
 
             out["both"] = capture(await ac.put(url, json={"project_ids": [project_a, project_b]}))
             out["after_both"] = await _rows(family_uuid)
+            out["sample_in_both"] = await _sample_seen_by_viewers_of(project_a, project_b, project_c)
 
             out["back"] = capture(await ac.put(url, json={"project_ids": [project_a]}))
             out["after_back"] = await _rows(family_uuid)
@@ -355,6 +382,16 @@ def test_a_family_in_no_project_is_refused_another_assembly_and_keeps_its_rows(r
     # A project on the rows' assembly gets them, and "unassigned" keeps none.
     assert run["none_to_a"]["status"] == 200, run["none_to_a"]["text"]
     assert run["after_none_to_a"] == run["before"]
+
+
+def test_the_sample_is_seen_by_viewers_of_the_familys_projects_only(run) -> None:
+    a, b, c = run["project_a"], run["project_b"], run["project_c"]
+    # In A: a viewer of A sees it in A; to a viewer of B it is unknown.
+    assert run["sample_in_a"] == {a: [a], b: 404}
+    # Moved to B: the other way round, the moment the family's links change.
+    assert run["sample_in_b"] == {a: 404, b: [b]}
+    # In A and B: a viewer of each sees it in their own project only; C never had it.
+    assert run["sample_in_both"] == {a: [a], b: [b], c: 404}
 
 
 def test_the_copy_names_every_sv_entries_column(run) -> None:

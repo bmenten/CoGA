@@ -239,11 +239,10 @@ class _Rows:
 
 
 class _ContextSession:
-    """Answers the contexts' queries (no members or relationships, one assembly, the given
-    sample row) and records each statement with its parameters."""
+    """Answers the contexts' queries (no members or relationships, one assembly) and records
+    each statement with its parameters."""
 
-    def __init__(self, sample_row: dict | None = None) -> None:
-        self.sample_row = sample_row
+    def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
 
     async def execute(self, statement, params=None):
@@ -253,8 +252,6 @@ class _ContextSession:
             return _Rows([])
         if "JOIN assemblies a" in sql:
             return _Rows([{"assembly_id": "assembly-1", "assembly_name": "GRCh38"}])
-        if "FROM samples s JOIN families f" in sql:
-            return _Rows([self.sample_row] if self.sample_row is not None else [])
         raise AssertionError(f"unexpected statement: {sql[:80]}")
 
     def assembly_lookups(self) -> list[dict]:
@@ -336,24 +333,34 @@ def test_a_sample_context_outside_the_callers_projects_answers_like_an_unknown_o
 
 def test_a_sample_context_reads_the_assembly_over_the_callers_projects_only(monkeypatch) -> None:
     seen, hidden, family_uuid, sample_uuid = (str(uuid4()) for _ in range(4))
-    _samples(monkeypatch, {"id": sample_uuid, "sample_id": "S1", "family_project_ids": [seen, hidden]})
-    row = {
-        "sample_uuid": sample_uuid,
-        "sample_id": "S1",
-        "sex": "female",
-        "family_uuid": family_uuid,
-        "family_id": "FAM1",
-        "project_ids": [seen, hidden],
-    }
+    # The sample as its access check reads it, with its family's projects: the context is
+    # built from that one row.
+    _samples(
+        monkeypatch,
+        {
+            "id": sample_uuid,
+            "sample_id": "S1",
+            "sex": "female",
+            "family_uuid": family_uuid,
+            "family_id": "FAM1",
+            "family_project_ids": [seen, hidden],
+        },
+    )
 
     # A viewer of one of the two projects: that project's assembly.
-    session = _ContextSession(row)
+    session = _ContextSession()
     context = asyncio.run(_sample_context(session, _user("viewer", [seen])))
-    assert (context.sample_id, context.family_id, context.project_ids) == ("S1", "FAM1", [seen])
+    assert (context.sample_uuid, context.sample_id, context.family_id, context.project_ids) == (
+        sample_uuid,
+        "S1",
+        "FAM1",
+        [seen],
+    )
     assert session.assembly_lookups() == [{"project_id": seen}]
+    assert len(session.calls) == 1
 
     # An admin sees both: the family's assembly over both projects.
-    session = _ContextSession(row)
+    session = _ContextSession()
     context = asyncio.run(_sample_context(session, _user("admin", [])))
     assert context.project_ids == [seen, hidden]
     [lookup] = session.assembly_lookups()
@@ -361,13 +368,4 @@ def test_a_sample_context_reads_the_assembly_over_the_callers_projects_only(monk
         [seen, hidden],
         family_uuid,
     )
-
-
-def test_a_sample_gone_after_its_check_is_not_found(monkeypatch) -> None:
-    project = str(uuid4())
-    _samples(monkeypatch, {"id": str(uuid4()), "sample_id": "S1", "family_project_ids": [project]})
-    session = _ContextSession(sample_row=None)
-
-    assert _answer(_refusal(_sample_context(session, _user("viewer", [project])))) == (404, "Sample not found", None)
-    assert session.assembly_lookups() == []
 

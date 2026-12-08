@@ -2807,18 +2807,6 @@ async def _ensure_family_from_ped(
                 ),
                 {"family_uuid": existing["family_uuid"], "project_id": resolved_project_id},
             )
-            await session.execute(
-                text(
-                    """
-                    INSERT INTO sample_projects (sample_id, project_id)
-                    SELECT id, CAST(:project_id AS uuid)
-                    FROM samples
-                    WHERE family_id = CAST(:family_uuid AS uuid)
-                    ON CONFLICT DO NOTHING
-                    """
-                ),
-                {"family_uuid": existing["family_uuid"], "project_id": resolved_project_id},
-            )
             await session.commit()
 
     context = await build_family_metadata_context(

@@ -67,7 +67,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| `sample_projects` is a derived copy of `family_projects` with four writers and one reader | `03_assay.sql`, `family_metadata_context.py` | Build the sample context from the family mapping; remove the table and its writers |
 | Indexes that duplicate a unique constraint or serve no query (nine in the assay baselines, seven on the traceability tables, four on the audit lists) | `03_assay.sql`, `04_traceability.sql` | Remove them from the baselines and `database.md` |
 | The baselines carry re-apply guards although they only run on an empty database | `01_access.sql` to `05_grants.sql` | Plain `CREATE` for tables, indexes, functions and triggers; keep the guarded role and extension |
 | Rows of failed sign-ins: the index does not serve the clean-up | `01_access.sql`, `auth_rate_limit_pg.py` | An index on `last_failure_at` |

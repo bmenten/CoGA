@@ -182,10 +182,6 @@ async def _sample_postgres_counts(
             WHERE family_id = CAST(:family_uuid AS uuid)
               AND sample_id = CAST(:sample_uuid AS uuid)
             UNION ALL
-            SELECT 'sample_projects', COUNT(*)::bigint
-            FROM sample_projects
-            WHERE sample_id = CAST(:sample_uuid AS uuid)
-            UNION ALL
             SELECT 'repeat_expansions', COUNT(*)::bigint
             FROM repeat_expansions
             WHERE family_id = CAST(:family_uuid AS uuid)

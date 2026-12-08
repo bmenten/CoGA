@@ -988,21 +988,6 @@ async def _insert_new_member(
             "carrier_evidence": json.dumps(member.get("carrier_evidence") or {}),
         },
     )
-    await session.execute(
-        text(
-            """
-            INSERT INTO sample_projects (sample_id, project_id)
-            SELECT CAST(:sample_uuid AS uuid), project_id
-            FROM family_projects
-            WHERE family_id = CAST(:family_uuid AS uuid)
-            ON CONFLICT DO NOTHING
-            """
-        ),
-        {
-            "sample_uuid": member["sample_uuid"],
-            "family_uuid": family_uuid,
-        },
-    )
 
 
 async def _update_member_row(
