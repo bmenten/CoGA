@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import api from '../../lib/api';
+import { usePanels } from '../../lib/panels';
 import { hasSuperuserRights } from '../../lib/auth';
-import type { GeneLocation, GenePanel } from '../../lib/apiTypes';
+import type { GenePanelRegionSpan, GenePanelSummary } from '../../lib/apiTypes';
 import type {
   GenePanelCreateResponse,
   MendeliomeRegenerateResponse,
@@ -61,13 +61,7 @@ const panelWriteErrorMessage = (err: unknown, fallback: string): string => {
 };
 
 const GenePanelsPage: React.FC = () => {
-  const { data: panels, refetch, isError: panelsFailed, error: panelsError } = useQuery<GenePanel[]>({
-    queryKey: ['panels'],
-    queryFn: async () => {
-      const res = await api.get('/panels');
-      return res.data as GenePanel[];
-    },
-  });
+  const { data: panels, refetch, isError: panelsFailed, error: panelsError } = usePanels();
 
   const [name, setName] = useState('');
   const [genes, setGenes] = useState('');
@@ -92,19 +86,14 @@ const GenePanelsPage: React.FC = () => {
   // Regions are stored per assembly: one total over all of them would count each
   // gene once per loaded assembly, so the size is given per assembly, in the backend's order:
   // GRCh38, T2T-CHM13, GRCh37, then the rest.
-  const formatSize = (regions: GeneLocation[]) => {
-    const byAssembly = new Map<string, number>();
-    regions.forEach((r) => {
-      const key = r.assembly || '';
-      byAssembly.set(key, (byAssembly.get(key) ?? 0) + (r.end - r.start));
-    });
-    if (byAssembly.size <= 1) return formatSpan([...byAssembly.values()][0] ?? 0);
-    return [...byAssembly.entries()]
-      .sort(([a], [b]) => compareAssemblyNames(a, b))
-      .map(([assembly, total]) => `${formatSpan(total)} (${assembly || 'unknown'})`)
+  const formatSize = (spans: GenePanelRegionSpan[]) => {
+    if (spans.length <= 1) return formatSpan(spans[0]?.bases ?? 0);
+    return [...spans]
+      .sort((a, b) => compareAssemblyNames(a.assembly, b.assembly))
+      .map(({ assembly, bases }) => `${formatSpan(bases)} (${assembly || 'unknown'})`)
       .join(' · ');
   };
-  const formatSource = (panel: GenePanel) => {
+  const formatSource = (panel: GenePanelSummary) => {
     if (panel.source === 'panelapp') return 'PanelApp';
     if (panel.source === 'mendeliome') return 'Mendeliome';
     return 'Local';
@@ -128,7 +117,7 @@ const GenePanelsPage: React.FC = () => {
 
   // A delete asks first, naming the panel and its version: it takes the panel's genes,
   // regions and version history with it. Only the dialog's confirmation sends it.
-  const [panelToDelete, setPanelToDelete] = useState<GenePanel | null>(null);
+  const [panelToDelete, setPanelToDelete] = useState<GenePanelSummary | null>(null);
   const [deletingPanel, setDeletingPanel] = useState(false);
   const handleDelete = async (id: string) => {
     setDeletingPanel(true);
@@ -143,7 +132,7 @@ const GenePanelsPage: React.FC = () => {
       setPanelToDelete(null);
     }
   };
-  const panelLabel = (panel: GenePanel) => `${panel.name} v${panel.version ?? 1}`;
+  const panelLabel = (panel: GenePanelSummary) => `${panel.name} v${panel.version ?? 1}`;
 
   const searchPanelApp = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -329,7 +318,7 @@ const GenePanelsPage: React.FC = () => {
                     {' '}
                     Current: <strong>v{mendeliome.version ?? 1}</strong>
                     {mendeliome.external_version ? ` · Monarch ${mendeliome.external_version}` : ''} ·{' '}
-                    {mendeliome.gene_count ?? mendeliome.genes.length} genes.
+                    {mendeliome.gene_count ?? 0} genes.
                   </>
                 ) : null}
               </p>
@@ -434,7 +423,7 @@ const GenePanelsPage: React.FC = () => {
                 .some((value) => String(value).toLowerCase().includes(q));
             })
             .map((p) => {
-            const geneCount = p.gene_count ?? p.genes.length;
+            const geneCount = p.gene_count ?? 0;
             return (
               <tr key={p.id}>
                 <td>
@@ -443,7 +432,7 @@ const GenePanelsPage: React.FC = () => {
                   </Link>
                 </td>
                 <td>{geneCount}</td>
-                <td>{formatSize(p.regions)}</td>
+                <td>{formatSize(p.region_spans ?? [])}</td>
                 <td>
                   {formatSource(p)}
                   {p.external_version || p.external_selection ? (

@@ -102,9 +102,18 @@ Mutect2 callset holds every low-level call, a million rows or more, so:
   the QC gate's bound and the per-target coverage, all read again for each request. Concurrent
   requests share one computation; one during which the data version moved is answered but not
   kept.
-- The variant list, the report's candidates and the signed record classify their own variants,
-  read with their annotation, against the summary's fetal fraction, each observed with the family's
-  counterparts. The selected and reported variants are read by their ids (`_classify_selected`).
+- The variant list, the report's candidates and the signed record classify their own variants
+  against the summary's fetal fraction, each observed with the family's counterparts. The report's
+  candidates and the signed record read their variants with their annotation; the selected and
+  reported variants are read by their ids (`_classify_selected`).
+- The variant list reads up to 5,001 records of its search without their annotation: its
+  annotation filters run in the search's SQL and the classification reads the calls. It annotates
+  a record only before a step that reads its annotation (`nipt_list_annotation`): the listed
+  artefacts' protection, the recessive pairing (the card's gene, whether a population frequency is
+  known), the de novo triage (impact, SpliceAI, population frequency, rsID), the recurrence's
+  protection (population frequency) and the page shown. Each record is annotated once, as the
+  annotated read annotates it, so every view, page and export lists what the records read whole
+  would give.
 
 `build_nipt_observations` (`nipt_service.py`) turns the records into one `NiptSiteObservation` per
 allele, one at a time:

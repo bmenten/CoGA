@@ -257,9 +257,9 @@ def test_the_variant_explorer_applies_the_same_condition() -> None:
 
 def test_the_nipt_filters_apply_the_same_condition() -> None:
     # The monogenic NIPT page sends the small-variant filter form's values to the same SQL.
-    from backend.app.services.nipt_service import _build_nipt_query_filters
+    from backend.app.services.nipt_query_filters import build_nipt_query_filters
 
-    filters = _build_nipt_query_filters({"sift": "deleterious", "polyphen": "possibly_damaging"})
+    filters = build_nipt_query_filters({"sift": "deleterious", "polyphen": "possibly_damaging"})
     assert _sql_keeps(filters, {"sift": "deleterious(0.02)"})
     assert _sql_keeps(filters, {"polyphen": "possibly_damaging(0.7)"})
     assert not _sql_keeps(filters, {"sift": "deleterious_low_confidence(0.02)", "polyphen": "probably_damaging(0.9)"})

@@ -39,6 +39,23 @@ def _context(samples: list[str], relationships: list[dict[str, Any]], *, assembl
     )
 
 
+@pytest.fixture(autouse=True)
+def _fresh_kept_statistics(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """No statistics kept from another test, and the family's data version read from ``_VERSION``."""
+    statistics._KEPT_STATISTICS.clear()
+    _VERSION[:] = ["1:7"]
+
+    async def _data_version(_assembly: str, _family: str) -> str:
+        return _VERSION[0]
+
+    monkeypatch.setattr(statistics, "get_family_small_variant_data_version", _data_version)
+    yield
+    statistics._KEPT_STATISTICS.clear()
+
+
+_VERSION = ["1:7"]
+
+
 def _parents(child: str, father: str | None, mother: str | None) -> list[dict[str, Any]]:
     rows = []
     for parent, role in ((father, "father"), (mother, "mother")):
@@ -122,6 +139,89 @@ def test_a_family_with_imputed_genotypes_alone_reads_no_counts(monkeypatch: pyte
     out = asyncio.run(statistics.get_family_small_variant_statistics(_context(["PROBAND"], [])))
     assert out.imputed_sources == ["glimpse2"] and out.sources == [] and out.samples == []
     assert len(queries) == 1 and "DISTINCT source" in queries[0]
+
+
+class _Reads:
+    """The statistics' ClickHouse reads, counted: one callset, PROBAND's one heterozygous SNV
+    on chr1, no call histogram and no Mendelian site."""
+
+    def __init__(self) -> None:
+        self.computations = 0
+
+    async def execute(self, query: str, _params: dict[str, Any]) -> list[Any]:
+        if "DISTINCT source" in query:
+            self.computations += 1
+            return [("deepvariant",)]
+        if "best_rank" in query:
+            ranks = statistics._NO_TERM_RANK
+            return [(member, "chr1", ranks, statistics._TRANSITION, 1, 1, 0, 1) for member in (1, 4)]
+        return []
+
+
+def _read_statistics(context: FamilyMetadataContext, **kwargs: Any) -> Any:
+    return asyncio.run(statistics.get_family_small_variant_statistics(context, **kwargs))
+
+
+def test_the_statistics_are_kept_from_equal_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
+    reads = _Reads()
+    monkeypatch.setattr(statistics, "_execute_clickhouse", reads.execute)
+    trio = ["PROBAND", "FATHER", "MOTHER"]
+    first = _read_statistics(_context(trio, _parents("PROBAND", "FATHER", "MOTHER")))
+    again = _read_statistics(_context(trio, _parents("PROBAND", "FATHER", "MOTHER")))
+    assert reads.computations == 1 and again == first
+    assert [sample.sample_id for sample in first.samples] == ["PROBAND"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["data_version", "relationships", "members", "member_ids", "projects", "analysis", "left_out_sources"],
+)
+def test_the_statistics_are_computed_again_when_an_input_changed(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
+    from backend.app.services.analysis_scope import AnalysisScope
+
+    reads = _Reads()
+    monkeypatch.setattr(statistics, "_execute_clickhouse", reads.execute)
+    trio = ["PROBAND", "FATHER", "MOTHER"]
+    _read_statistics(_context(trio, _parents("PROBAND", "FATHER", "MOTHER")))
+    context = _context(trio, _parents("PROBAND", "FATHER", "MOTHER"))
+    if change == "data_version":
+        _VERSION[0] = "2:9"  # a re-import of the family's variants
+    elif change == "relationships":
+        context.relationship_rows = _parents("PROBAND", "FATHER", None)  # a pedigree edit
+    elif change == "members":
+        context.sample_rows = context.sample_rows[:2]
+    elif change == "member_ids":
+        context.sample_name_to_uuid = {**context.sample_name_to_uuid, "PROBAND": "PROBAND-2"}
+    elif change == "projects":
+        context.project_ids = ["00000000-0000-4000-8000-0000000000a1"]
+    elif change == "analysis":
+        context.scope = AnalysisScope(analysis="other")
+    else:
+        context.scope = AnalysisScope(left_out={"small_variants": frozenset({"clair3"})})
+    _read_statistics(context)
+    assert reads.computations == 2
+
+
+def test_statistics_computed_while_the_data_version_moved_are_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    reads = _Reads()
+
+    async def _moving(query: str, params: dict[str, Any]) -> list[Any]:
+        _VERSION[0] = f"{reads.computations + 2}:1"  # a write of the family's variants meanwhile
+        return await reads.execute(query, params)
+
+    monkeypatch.setattr(statistics, "_execute_clickhouse", _moving)
+    _read_statistics(_context(["PROBAND"], []))
+    _read_statistics(_context(["PROBAND"], []))
+    assert reads.computations == 2
+
+
+def test_the_nipt_samples_are_named_per_request_from_kept_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
+    reads = _Reads()
+    monkeypatch.setattr(statistics, "_execute_clickhouse", reads.execute)
+    context = _context(["PROBAND", "FATHER", "MOTHER"], [])
+    assert _read_statistics(context).nipt_samples == []
+    assert _read_statistics(context, nipt_samples=("PROBAND", "FATHER")).nipt_samples == ["PROBAND"]
+    assert reads.computations == 1
 
 
 def _sv(variant_id: str, sv_type: str, calls: dict[str, str]) -> StructuralVariantRecord:

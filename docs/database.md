@@ -1005,6 +1005,20 @@ client's own `_escaped` is dropped). A row without it is stored as the request s
 escape is not unique, since a request can send the characters `\x00` itself: `_escaped` says
 that a column holds an escape, not which one.
 
+**How the admin lists read them.** The two admin lists (`services/event_log_paging.py`) page by
+keyset on `(created_at, id)`, newest first, with the id as the tiebreaker, so no page costs more
+than the rows it returns: there is no `OFFSET` and no `COUNT(*)`. A list reads the last 7 days
+unless the admin widens the window (24 hours, 7, 30 or 90 days, all time) and filters only on what
+an index serves: the exact user (`lower(user_email)`), the request method (`audit_log_events`),
+the status code (`audit_log_events`), the event type (`ui_events`) and the start of the path.
+Each index but the path ones ends in `created_at DESC, id DESC`, so the page reads its rows in
+order and stops at its limit: `idx_*_created_at`, `idx_*_user_email`
+(`lower(user_email), created_at DESC, id DESC`), `idx_audit_log_events_status_code` and
+`idx_ui_events_event_type`. `idx_*_path` (`path text_pattern_ops`) serves the prefix `LIKE 'x%'`.
+A method filter has no index of its own: it filters the rows of the window in order. A row takes
+the `created_at` of its transaction's start, so a row committed after a page was read can carry an
+earlier time than that page's last row; a page that is read again from its start shows it.
+
 **Each event stored once.** The worker that writes `audit_log_events` and `ui_events`
 retries a batch after a failed attempt, and after its last attempt writes the batch's events
 one at a time (`services/event_pipeline.py`). A commit whose answer never reached the worker
@@ -1615,8 +1629,8 @@ writes the rows again. It is handed the rows it deletes, as read under the famil
 family's small variants (an insert, a full or source-scoped delete, and the summary refresh
 that also follows a snapshot restore) appends one row with a random token once the write
 completes. The count and sum of the family's tokens are its small-variant data version, which
-the ranking cache puts in its key, a kept monogenic NIPT analysis among its inputs
-(`nipt_analysis_cache`), and each API process the members without calls the family list names
+the ranking cache puts in its key, a kept monogenic NIPT analysis and the kept Variant summary
+statistics among their inputs (`kept_computations`), and each API process the members without calls the family list names
 (`small_variant_called_samples`) beside. Rows are never collapsed, so the version never returns to an earlier
 value. `settled` is 0 for the row an insert batch appends, part-way through a write, and 1 for
 the row that ends a step of one: the summary refresh (which ends every write of `entries`: an
@@ -1702,6 +1716,15 @@ synchronously once the next one is in.
   run, each family refreshed by one. After a failed round it waits twice as long for each failed
   round in a row, up to 5 minutes, so a failure that repeats (a full disk, ClickHouse down) is
   not tried again every few seconds.
+- The reconciler and the explorer compare each family's state with the generations the table
+  holds ([variant_carrier_state.py](../backend/app/services/variant_carrier_state.py)). The
+  comparison is kept per assembly with a fingerprint of what it was read from, and read again
+  only when a fresh fingerprint differs: one Postgres statement (a digest of the families'
+  project links on the assembly, their active members by sample ID and their active
+  same-individual links) and one ClickHouse statement (a digest of each family's data version
+  and of the marker sums, and whether the summary was asked to be emptied). A digest hashes the
+  rows themselves, so a change by any writer moves it; the whole comparison reads each input
+  with its digest in one statement, so the comparison kept is the one its fingerprint describes.
 - Emptying (`TRUNCATE` of both tables) takes the summary's Postgres advisory lock
   (`variant-carriers:<assembly>`) exclusively and only when free; every change of a
   contribution holds it shared. The reconciler then adds every family again.
@@ -1872,8 +1895,9 @@ the driver sends every statement as a POST. So a GET request's reads are stopped
   Requests other than GET are not watched, and a request is settled once it has sent its
   response, so the background tasks that run after it are not stopped either.
 - A computation that several requests share runs apart from the request that started it
-  (`detach_from_request`): the NIPT analysis kept per worker (`nipt_analysis_cache.py`)
-  serves every request that asks for it, whichever client goes away.
+  (`detach_from_request`): a result kept per worker (`kept_computations.py`: the NIPT
+  analysis, the Variant summary's statistics) serves every request that asks for it,
+  whichever client goes away.
 
 The Python code of the request is not cancelled: it sees the error of its read, as of any
 failed read, and its Postgres session closes as usual. A read already answered when the

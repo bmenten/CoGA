@@ -35,7 +35,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Variant summary: one full scan per trio, all at once (OPS-9) | `family_variant_statistics.py` | Count every trio in one pass; keep the result per data version |
 | The position bound on the filter-transcript lookup, the `xpos` bounds of the X-linked mode and the intervals filter, and the narrowed call arrays of a sample filter are row-identical in the parity tests; their gain is unmeasured | `clickhouse_variant_queries.py`, `clickhouse_family_variants.py` | `EXPLAIN indexes = 1` and timings on a loaded instance (OPS-9) |
 | The chain-head reads of the audit, sign-out and pedigree chains compare with `=`; index use is unconfirmed | `clinical_audit_service.py`, `report_signout_service.py`, `family_structure_audit.py` | An integration check with `enable_seqscan = off` |
 | Four skip indexes on `SNV_INDEL/entries` serve no reader | `clickhouse_variant_storage.py` | Drop after `EXPLAIN indexes = 1` on a loaded instance |
@@ -62,15 +61,13 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | cfDNA recurrence and artifact candidates scan the entries of every family on the assembly | `clickhouse_family_variants.py` (`count_cfdna_recurrence`, `_count_other_fathers`, `fetch_recurrent_artifact_candidates`) | Bind `family_guid IN` the assay's families, resolved in Postgres; first show the count stays identical (sample IDs across families, a family under several projects counts once) |
-| The list recomputes the whole search (5,001 annotated records, classification, recurrence) for every page, sort and export | `nipt_service.py` (`get_family_nipt_variants`) | Classify on un-annotated rows and annotate the page; a kept list must be keyed on reviews, panel version, ClinVar release, data version and artifact list |
-| Analysis inputs are re-read and re-parsed per request; statistics run on the event loop | `nipt_service.py` | Move the statistics to a thread; keep the full input comparison for sign-out |
+| The list re-reads its search's up to 5,001 entries rows (grouped per key over every row of the scope) and re-classifies them for every page, sort and export; it annotates only the records a step reads | `nipt_service.py` (`get_family_nipt_variants`), `clickhouse_family_variants.py` (`_fetch_small_variant_rows`) | The two-stage read of 2.4 serves this read too. A kept list would be keyed on the family's analysis inputs, the search, the resolved review selection, the panel's content and the assay's other families, whose rows the recurrence counts read; the assembly's settled version lags another family's running import, so serving a kept list during one is the owner's decision |
 
 ### 2.8 Variant Explorer and cohort reads
 
 | Item | Where | Approach |
 |---|---|---|
 | Gene and transcript views recompute the whole cohort join for every page, sort and offset | `variant_explorer_views.py` | Keep the aggregated rows per (projects, filter fingerprint, data version), or a per-gene summary beside the carrier summary; benchmark at 1,000 genomes |
-| Every request and every 5 s worker round re-reads the state of all families | `variant_carrier_summary.py` | A cheap fingerprint first; the full comparison only when it moved |
 | Annotation display and the callset recurrence filter read cohort tables without the position (OPS-9) | `variant_explorer_service.py` (`_fetch_annotation_display`), `clickhouse_variant_queries.py` | Add the position to the key lookup and chunk an export's keys; a projection for the recurrence read |
 | No index on `small_variant_reviews.variant_id` | `03_assay.sql` | A partial index, if measured |
 | The admin data inventory list (`GET /admin/data`, no client calls it) counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py` (`count_family_small_variants_by_family`), `admin_service.py` (`list_data_inventory_page`) | Goes with the route's removal ("Endpoints no client calls"). The family's inventory (`GET /admin/data/families/{id}`) reads the kept summary, and shows *Import running* or *Import incomplete* instead of a count |
@@ -86,14 +83,13 @@ and each one starts with a measurement under OPS-9.
 | Track batches are built on the event loop | `family_package_tracks.py` | Build them in a worker thread, as the small-variant loader does |
 | Each watch round walks and rewrites every delivered folder, one after another | `import_watcher.py`, `package_changed_after_import.py` | One batched update per root; heavy JSON only for rows that need a re-check; bounded parallel walks; imported folders on a slower cadence |
 | The delivery-to-family link lives only in `families.metadata` JSONB and is joined by text casts | `package_changed_after_import.py`, `import_watcher.py` | Compare as `uuid`; then a link column or table (baseline edit) so the delivery list no longer scans every family |
-| The job list polled every 5 s carries full logs and dataset reports for up to 100 jobs | `ImportJobsPanel.tsx`, the jobs route | A summary model for the list, the full job on the detail route |
 | `package_file_reads` keeps rows of folders that are gone | `package_file_reads.py` | Prune with the delivery |
 
 ### 2.10 Audit and traceability tables
 
 | Item | Where | Approach |
 |---|---|---|
-| Admin audit-log and UI-event lists: `COUNT(*)` per page, `OFFSET`, `ILIKE '%x%'`, no tiebreaker in the order (SEC-6) | `audit_log_pg.py`, `ui_event_pg.py`, `04_traceability.sql` | Keyset paging on (created_at, id), a default date window, exact or prefix filters; retention and monthly partitions follow SEC-6 |
+| The audit tables grow with every request and are never trimmed (SEC-6) | `04_traceability.sql` | Retention and monthly partitions of `audit_log_events` and `ui_events` (SEC-6) |
 | `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Only with a cache keyed on every input of the snapshot |
 | The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Remaining: an `analysis_type` column on `report_signouts` (a traceability baseline change, owner decision: not now) if the list proves slow; the list now reads only the paths it uses of the latest versions' snapshots, and no unused review columns |
 | The integrity sweep and storage status skip the interval and data-version tables | `clickhouse_variant_ids.py` | Add them |
@@ -102,7 +98,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| `GET /panels` returns every panel with all genes and regions; seven pages fetch it for a picker | `panel_metadata_service.py` | A summary list; genes and regions on `GET /panels/{id}`; one `usePanels` hook |
 | Sample QC re-reads about 110,000 genotype sites per request | `sample_integrity_service.py` | Measure; then keep the report per data version, structure version and thresholds |
 | Gene lookup by symbol or ID scans `genes`; the predicate exists twice | `gene_metadata_service.py`, ROI resolution | One shared fragment and an index that serves it |
 | The gene reference refresh asks NCBI one gene at a time | `gene_info_external.py` | Batch `esummary` |

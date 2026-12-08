@@ -561,6 +561,13 @@ decision, 2026-10-28).
   (`AUDIT_LOG_QUERY_STRING_MODE=keys`), and secret-like body fields are masked. The body of `POST /api/ui-events` is not copied: its
   audit row records the event count and the byte size, and the masked events are kept once, in
   `ui_events`.
+- ✅ **The admin lists read the trails without changing them.** *Audit logs* (`GET
+  /api/admin/audit-logs`, `GET /api/admin/ui-events`; administrators only) page by keyset on
+  `(created_at, id)` with an opaque cursor, read the last 7 days unless the administrator widens
+  the window, and filter on the exact user, the method, the status code, the event type or the
+  start of the path; they hold no total and no substring search, so a page costs what it returns
+  (`services/event_log_paging.py`). Every value is a bound parameter and the cursor is validated;
+  nothing here writes either table.
 - ✅ **Append-only.** Triggers in `04_traceability.sql` block DELETE and UPDATE on
   `audit_log_events` and on the UI-event log `ui_events`, and `05_grants.sql` revokes
   UPDATE, DELETE and TRUNCATE on both from the runtime role `coga_app`. The one exception is the

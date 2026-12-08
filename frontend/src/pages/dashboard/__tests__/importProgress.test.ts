@@ -107,7 +107,8 @@ describe('jobProgressText', () => {
   });
 
   it('gives the running dataset in a few words for the jobs table', () => {
-    expect(runningDatasetText(datasets, START + 660_000)).toBe('snv: 50% read, about 10 min left');
-    expect(runningDatasetText([], START)).toBeNull();
+    const running = datasets.find((dataset) => dataset.status === 'running')!;
+    expect(runningDatasetText(running, START + 660_000)).toBe('snv: 50% read, about 10 min left');
+    expect(runningDatasetText({ dataset_type: 'snv' }, START)).toBe('snv: running');
   });
 });

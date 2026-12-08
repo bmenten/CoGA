@@ -2,13 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { usePanel } from '../../lib/panels';
 import { hasSuperuserRights } from '../../lib/auth';
 import PageState from '../../components/PageState';
 import QueryFailure from '../../components/QueryFailure';
 import { getErrorMessage, type ApiErrorLike } from '../../lib/errorMessage';
 import type {
   GeneLocation,
-  GenePanel,
   GenePanelVersionList,
 } from '../../lib/apiTypes';
 import type { GenePanelCreateResponse, GeneSymbolCheckOut } from '../../lib/apiSchema.generated';
@@ -101,13 +101,7 @@ const GenePanelDetailPage: React.FC = () => {
     isError: panelFailed,
     error: panelError,
     refetch: refetchPanel,
-  } = useQuery<GenePanel>({
-    queryKey: ['panel', panelId],
-    queryFn: async () => {
-      const res = await api.get(apiPath`/panels/${panelId}`);
-      return res.data as GenePanel;
-    },
-  });
+  } = usePanel(panelId);
 
   const {
     data: versionList,

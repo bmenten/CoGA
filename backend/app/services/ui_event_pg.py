@@ -13,6 +13,7 @@ from ..core.config import settings
 from ..core.pg_storable import ESCAPED_KEY, storable_columns
 from ..core.postgres import get_postgres_sessionmaker
 from ..schemas import UiEventOut, UiEventPageOut
+from .event_log_paging import DEFAULT_WINDOW, EventWindow, like_prefix, read_event_page, window_start
 from .event_pipeline import (
     DELETED_USER_KEY,
     insert_event_rows,
@@ -245,77 +246,46 @@ def _ui_event_out_from_mapping(row: dict[str, Any]) -> UiEventOut:
     )
 
 
+_UI_EVENT_COLUMNS = """
+    id, created_at, occurred_at, user_id, user_email, user_role, event_type, category, label,
+    target_id, path, to_path, href, component, session_id, detail, remote_ip, user_agent
+"""
+
+
 async def list_ui_events(
     session: AsyncSession,
     *,
-    page: int,
     page_size: int,
+    cursor: str | None = None,
+    window: EventWindow = DEFAULT_WINDOW,
     event_type: str | None = None,
     user_email: str | None = None,
-    path_contains: str | None = None,
+    path_prefix: str | None = None,
 ) -> UiEventPageOut:
-    where_clauses: list[str] = []
-    params: dict[str, Any] = {
-        "limit": page_size,
-        "offset": (page - 1) * page_size,
-    }
-
-    if event_type:
-        where_clauses.append("event_type = :event_type")
-        params["event_type"] = event_type.strip().lower()
-    if user_email:
-        where_clauses.append("user_email ILIKE :user_email")
-        params["user_email"] = f"%{user_email.strip()}%"
-    if path_contains:
-        where_clauses.append(
-            "(path ILIKE :path_contains OR to_path ILIKE :path_contains OR label ILIKE :path_contains)"
-        )
-        params["path_contains"] = f"%{path_contains.strip()}%"
-
-    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-
-    count_result = await session.execute(
-        text(f"SELECT COUNT(*) AS total FROM ui_events {where_sql}"),
-        params,
-    )
-    total = int(count_result.scalar_one())
-
-    rows = await session.execute(
-        text(
-            f"""
-            SELECT
-                id,
-                created_at,
-                occurred_at,
-                user_id,
-                user_email,
-                user_role,
-                event_type,
-                category,
-                label,
-                target_id,
-                path,
-                to_path,
-                href,
-                component,
-                session_id,
-                detail,
-                remote_ip,
-                user_agent
-            FROM ui_events
-            {where_sql}
-            ORDER BY created_at DESC
-            LIMIT :limit
-            OFFSET :offset
-            """
-        ),
-        params,
-    )
-
-    items = [_ui_event_out_from_mapping(dict(row)) for row in rows.mappings().all()]
-    return UiEventPageOut(
-        page=page,
+    """A page of the UI-event log (services/event_log_paging.py). ``user_email`` is an exact
+    address (case ignored) and ``path_prefix`` the start of the page path the event happened on."""
+    filters: list[tuple[str, dict[str, Any]]] = []
+    if event_type and event_type.strip():
+        filters.append(("event_type = :event_type", {"event_type": event_type.strip().lower()}))
+    if user_email and user_email.strip():
+        filters.append(("lower(user_email) = :user_email", {"user_email": user_email.strip().lower()}))
+    if path_prefix and path_prefix.strip():
+        filters.append(("path LIKE :path_prefix", {"path_prefix": like_prefix(path_prefix.strip())}))
+    since = window_start(window)
+    event_page = await read_event_page(
+        session,
+        table="ui_events",
+        columns=_UI_EVENT_COLUMNS,
+        filters=filters,
         page_size=page_size,
-        total=total,
-        items=items,
+        cursor=cursor,
+        since=since,
+    )
+    return UiEventPageOut(
+        page_size=page_size,
+        next_cursor=event_page.next_cursor,
+        previous_cursor=event_page.previous_cursor,
+        window=window,
+        since=since,
+        items=[_ui_event_out_from_mapping(row) for row in event_page.rows],
     )

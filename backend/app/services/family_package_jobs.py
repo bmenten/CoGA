@@ -14,7 +14,9 @@ from ..core.sql import require_uuid, rows_matched
 from ..schemas import (
     ApiId,
     FamilyImportDatasetSummary,
+    FamilyImportRunningDataset,
     FamilyPackageImportJobOut,
+    FamilyPackageImportJobSummaryOut,
     FamilyPackageValidationOut,
 )
 from .access_control import CurrentUser, has_superuser_rights
@@ -80,6 +82,24 @@ def _serialize_job(mapping: dict[str, Any]) -> FamilyPackageImportJobOut:
         error=mapping.get("error"),
         manifest_sha256=mapping.get("manifest_sha256"),
         package_fingerprint=mapping.get("package_fingerprint"),
+    )
+
+
+def _serialize_job_summary(mapping: dict[str, Any]) -> FamilyPackageImportJobSummaryOut:
+    running = mapping.get("running_dataset")
+    return FamilyPackageImportJobSummaryOut(
+        id=ApiId(mapping["id"]),
+        submitted_path=str(mapping["submitted_path"]),
+        family_id=mapping.get("family_id"),
+        project_id=ApiId(mapping["project_id"]) if mapping.get("project_id") else None,
+        status=mapping["status"],
+        dry_run=bool(mapping.get("dry_run")),
+        requested_by=mapping["requested_by"],
+        requested_at=mapping["requested_at"],
+        started_at=mapping.get("started_at"),
+        heartbeat_at=mapping.get("heartbeat_at"),
+        completed_at=mapping.get("completed_at"),
+        running_dataset=FamilyImportRunningDataset.model_validate(json_object(running)) if running else None,
     )
 
 
@@ -299,7 +319,10 @@ async def list_family_import_jobs(
     *,
     user: CurrentUser,
     limit: int = 25,
-) -> list[FamilyPackageImportJobOut]:
+) -> list[FamilyPackageImportJobSummaryOut]:
+    """The latest jobs as the job list shows them. The log, validation issues and dataset
+    reports are not selected: ``get_family_import_job`` serves them. A running job's dataset
+    is cut down in SQL to its name and progress."""
     _require_import_job_reader(user)
     result = await session.execute(
         text(
@@ -311,20 +334,16 @@ async def list_family_import_jobs(
                 project_id::text AS project_id,
                 status,
                 dry_run,
-                worker_id,
                 requested_by,
                 requested_at,
                 started_at,
                 heartbeat_at,
                 completed_at,
-                validation_errors,
-                validation_warnings,
-                logs,
-                dataset_summaries,
-                metadata,
-                error,
-                manifest_sha256,
-                package_fingerprint
+                CASE WHEN status = 'running' THEN (
+                    SELECT jsonb_build_object('dataset_type', d ->> 'dataset_type', 'progress', d -> 'progress')
+                    FROM jsonb_path_query_first(dataset_summaries, '$[*] ? (@.status == "running")') AS d
+                    WHERE d IS NOT NULL
+                ) END AS running_dataset
             FROM family_import_jobs
             ORDER BY requested_at DESC
             LIMIT :limit
@@ -332,7 +351,7 @@ async def list_family_import_jobs(
         ),
         {"limit": limit},
     )
-    return [_serialize_job(dict(row)) for row in result.mappings().all()]
+    return [_serialize_job_summary(dict(row)) for row in result.mappings().all()]
 
 
 async def claim_next_family_import_job(

@@ -6,7 +6,8 @@ import VizErrorOverlay from './VizErrorOverlay';
 import { NO_REGION_IN_VIEW, describeTrackRegion, hasRegionInView } from './trackRegion';
 import { select } from "d3";
 import api from "../../lib/api";
-import type { GeneOut, GenePanelOut } from "../../lib/apiSchema.generated";
+import type { GeneOut } from "../../lib/apiSchema.generated";
+import { usePanelsByGene } from "../../lib/panels";
 import { cssVar } from "../../lib/colors";
 import { apiPath } from '../../lib/apiPath';
 import { escapeHtml } from "../../lib/escapeHtml";
@@ -19,6 +20,7 @@ interface Props {
   regionEnd: number;
 }
 
+const NO_PANELS: Record<string, string[]> = {};
 const GENE_HEIGHT = 8;
 const LINE_HEIGHT = GENE_HEIGHT + 4;
 // The strand chevrons along an intron: one every CHEVRON_SPACING px, each CHEVRON_HALF_WIDTH px
@@ -103,26 +105,11 @@ const GeneTrack: React.FC<Props> = ({
     isError,
   );
 
-  const { data: panels } = useQuery<GenePanelOut[]>({
-    queryKey: ["gene-panels"],
-    queryFn: async () => {
-      const res = await api.get(`/panels`);
-      return res.data as GenePanelOut[];
-    },
-  });
-
   // The track names genes by symbol: a gene a panel names by its Ensembl gene ID is listed
   // under the ID's symbol.
-  const panelMap = useMemo(() => {
-    const map: Record<string, string[]> = {};
-    panels?.forEach((p) => {
-      p.genes.forEach((g) => {
-        const name = p.gene_symbols?.[g] ?? g;
-        map[name] = map[name] ? [...map[name], p.name] : [p.name];
-      });
-    });
-    return map;
-  }, [panels]);
+  const { data: panelMap = NO_PANELS } = usePanelsByGene(
+    useMemo(() => genes?.map((gene) => gene.hgnc_symbol) ?? [], [genes]),
+  );
 
   const regionLength = regionEnd - regionStart;
   const geneFill = cssVar("--color-gene-fill");

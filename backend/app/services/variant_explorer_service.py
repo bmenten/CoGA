@@ -112,7 +112,8 @@ from .access_control import CurrentUser, has_superuser_rights, user_metadata_pro
 from .analysis_reviews import review_in_effect_sql
 from .review_pg_utils import _as_utc, review_class_filter, review_class_label, review_class_label_sql
 from .same_individual import person_of
-from .variant_carrier_summary import CARRIERS_SUFFIX, pending_variant_carrier_families, same_individual_links
+from .variant_carrier_state import CARRIERS_SUFFIX, same_individual_links
+from .variant_carrier_summary import pending_variant_carrier_families
 from .variant_ranking_cache import panel_members_digest
 
 

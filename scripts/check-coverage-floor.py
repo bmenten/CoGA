@@ -116,12 +116,18 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the families imported from each listed folder)
     "backend/app/services/imported_package_folders.py": 97.0,
     "backend/app/services/integrity_anchor_service.py": 97.0,  # (100.0, 2026-11-03; also floored combined)
+    # (100.0 measured locally: the results a worker process keeps, the NIPT analysis among
+    # them, served only from equal inputs)
+    "backend/app/services/kept_computations.py": 97.0,
     "backend/app/services/mitochondrial_analysis.py": 90.0,  # (93.0, 2026-11-03)
     "backend/app/services/monarch_semsim.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/nipt_analysis.py": 94.0,  # (97.7)
-    # (100.0 measured locally: the NIPT analyses a worker process keeps, served only
-    # from equal inputs)
+    # (100.0 measured locally: what names a kept NIPT analysis and what it is computed from)
     "backend/app/services/nipt_analysis_cache.py": 97.0,
+    # (the NIPT list's records annotated where a step reads their annotation)
+    "backend/app/services/nipt_list_annotation.py": 97.0,
+    # (the NIPT list's search filters)
+    "backend/app/services/nipt_query_filters.py": 97.0,
     # (100.0 measured locally: the NIPT quality checks' verdicts, which
     # the NIPT page shows and the signed record freezes)
     "backend/app/services/nipt_quality_checks.py": 97.0,
@@ -205,6 +211,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (91.2 measured locally: the Variant Explorer's carrier summary, the per-family
     # contributions, the writers' hook and the reconciler; its counts against the rows are
     # compared on real stores in the smoke job)
+    "backend/app/services/variant_carrier_state.py": 88.0,
     "backend/app/services/variant_carrier_summary.py": 88.0,
     "backend/app/services/variant_ranking_cache.py": 86.0,  # (89.5, 2026-11-03)
     # (100.0 measured locally: the stop of the package-import, import-watcher,

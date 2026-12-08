@@ -12,6 +12,7 @@ from ..core.config import settings
 from ..core.pg_storable import ESCAPED_KEY, storable_columns
 from ..core.postgres import get_postgres_sessionmaker
 from ..schemas import AuditLogEventOut, AuditLogPageOut
+from .event_log_paging import DEFAULT_WINDOW, EventWindow, like_prefix, read_event_page, window_start
 from .event_pipeline import (
     DELETED_USER_KEY,
     insert_event_rows,
@@ -263,80 +264,50 @@ def _audit_log_out_from_mapping(row: dict[str, Any]) -> AuditLogEventOut:
     )
 
 
+_AUDIT_LOG_COLUMNS = """
+    id, created_at, user_id, user_email, user_role, method, route_path, path, query_string,
+    status_code, duration_ms, remote_ip, user_agent, referer, protocol, request_body,
+    request_meta, db_update, error
+"""
+
+
 async def list_audit_log_events(
     session: AsyncSession,
     *,
-    page: int,
     page_size: int,
+    cursor: str | None = None,
+    window: EventWindow = DEFAULT_WINDOW,
     method: str | None = None,
     status_code: int | None = None,
     user_email: str | None = None,
-    path_contains: str | None = None,
+    path_prefix: str | None = None,
 ) -> AuditLogPageOut:
-    where_clauses: list[str] = []
-    params: dict[str, Any] = {
-        "limit": page_size,
-        "offset": (page - 1) * page_size,
-    }
-
+    """A page of the request audit (services/event_log_paging.py). ``user_email`` is an exact
+    address (case ignored) and ``path_prefix`` the start of the request path."""
+    filters: list[tuple[str, dict[str, Any]]] = []
     if method:
-        where_clauses.append("method = :method")
-        params["method"] = method.upper()
+        filters.append(("method = :method", {"method": method.strip().upper()}))
     if status_code is not None:
-        where_clauses.append("status_code = :status_code")
-        params["status_code"] = status_code
-    if user_email:
-        where_clauses.append("user_email ILIKE :user_email")
-        params["user_email"] = f"%{user_email.strip()}%"
-    if path_contains:
-        where_clauses.append("(path ILIKE :path_contains OR route_path ILIKE :path_contains)")
-        params["path_contains"] = f"%{path_contains.strip()}%"
-
-    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-
-    count_result = await session.execute(
-        text(f"SELECT COUNT(*) AS total FROM audit_log_events {where_sql}"),
-        params,
-    )
-    total = int(count_result.scalar_one())
-
-    rows = await session.execute(
-        text(
-            f"""
-            SELECT
-                id,
-                created_at,
-                user_id,
-                user_email,
-                user_role,
-                method,
-                route_path,
-                path,
-                query_string,
-                status_code,
-                duration_ms,
-                remote_ip,
-                user_agent,
-                referer,
-                protocol,
-                request_body,
-                request_meta,
-                db_update,
-                error
-            FROM audit_log_events
-            {where_sql}
-            ORDER BY created_at DESC
-            LIMIT :limit
-            OFFSET :offset
-            """
-        ),
-        params,
-    )
-
-    items = [_audit_log_out_from_mapping(dict(row)) for row in rows.mappings().all()]
-    return AuditLogPageOut(
-        page=page,
+        filters.append(("status_code = :status_code", {"status_code": status_code}))
+    if user_email and user_email.strip():
+        filters.append(("lower(user_email) = :user_email", {"user_email": user_email.strip().lower()}))
+    if path_prefix and path_prefix.strip():
+        filters.append(("path LIKE :path_prefix", {"path_prefix": like_prefix(path_prefix.strip())}))
+    since = window_start(window)
+    event_page = await read_event_page(
+        session,
+        table="audit_log_events",
+        columns=_AUDIT_LOG_COLUMNS,
+        filters=filters,
         page_size=page_size,
-        total=total,
-        items=items,
+        cursor=cursor,
+        since=since,
+    )
+    return AuditLogPageOut(
+        page_size=page_size,
+        next_cursor=event_page.next_cursor,
+        previous_cursor=event_page.previous_cursor,
+        window=window,
+        since=since,
+        items=[_audit_log_out_from_mapping(row) for row in event_page.rows],
     )
