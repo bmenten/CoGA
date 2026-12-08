@@ -1,5 +1,6 @@
 // Pins the chromosome-view sidebar: sample and track checkboxes mirror the parent's state, track
 // names come from the caller's labels, and each toggle reports the sample id or the track key.
+import { familyMember } from '../../../test/familyMember';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
@@ -12,9 +13,9 @@ import { checkboxLabels, sectionHeaded } from '../../../test/checkboxLists';
 type Props = ComponentProps<typeof ChromosomeViewSidebar>;
 
 const MEMBERS: ApiFamilyMember[] = [
-  { sample_id: 'S1', role: 'proband', affected: true, sex: 'female' },
-  { sample_id: 'S2', role: 'father', affected: false, sex: 'male' },
-  { sample_id: 'S3', role: 'mother', affected: false, sex: 'female' },
+  familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' }),
+  familyMember({ sample_id: 'S2', role: 'father', affected: false, sex: 'male' }),
+  familyMember({ sample_id: 'S3', role: 'mother', affected: false, sex: 'female' }),
 ];
 
 // The labels ChromosomeViewPage passes in.

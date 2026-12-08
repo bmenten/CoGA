@@ -1,3 +1,5 @@
+import type { ApiFamilyMember } from '../../../lib/apiTypes';
+import { familyMember } from '../../../test/familyMember';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -204,7 +206,8 @@ describe('AcmgClassificationModal', () => {
         genotype({ sample: 'M', gt: '0/0', dp: 30 }),
       ],
     });
-    const member = (sample_id: string, role: string, sex: string, affected = false) => ({ sample_id, role, sex, affected });
+    const member = (sample_id: string, role: ApiFamilyMember['role'], sex: ApiFamilyMember['sex'], affected = false) =>
+      familyMember({ sample_id, role, sex, affected });
     const link = (parent: string, child: string, role: 'father' | 'mother') => ({
       id: `${parent}-${child}`,
       relationship_type: 'parent_child' as const,
@@ -212,6 +215,8 @@ describe('AcmgClassificationModal', () => {
       sample_id_b: child,
       role_a: role,
       role_b: 'child',
+      source: 'pedigree',
+      metadata: {},
     });
     render(
       <QueryClientProvider client={createTestQueryClient()}>
@@ -285,7 +290,8 @@ describe('AcmgClassificationModal', () => {
       }
       return Promise.resolve({ data: { extra: { clingen_dosage_assertions: [], gencc_assertions: [], hpo_terms: [] } } });
     });
-    const member = (sample_id: string, role: string, sex: string, affected = false) => ({ sample_id, role, sex, affected });
+    const member = (sample_id: string, role: ApiFamilyMember['role'], sex: ApiFamilyMember['sex'], affected = false) =>
+      familyMember({ sample_id, role, sex, affected });
     const link = (parent: string, role: 'father' | 'mother') => ({
       id: `${parent}-P`,
       relationship_type: 'parent_child' as const,
@@ -293,6 +299,8 @@ describe('AcmgClassificationModal', () => {
       sample_id_b: 'P',
       role_a: role,
       role_b: 'child',
+      source: 'pedigree',
+      metadata: {},
     });
     const onSave: (payload: SmallVariantReviewSavePayload) => Promise<void> = vi.fn(async () => undefined);
     render(
@@ -590,8 +598,8 @@ describe('AcmgClassificationModal', () => {
           variant={evidenceVariant}
           familyId="F1"
           members={[
-            { sample_id: 'PROBAND', role: 'proband', sex: 'female', affected: true },
-            { sample_id: 'MOTHER', role: 'mother', sex: 'female', affected: false },
+            familyMember({ sample_id: 'PROBAND', role: 'proband', sex: 'female', affected: true }),
+            familyMember({ sample_id: 'MOTHER', role: 'mother', sex: 'female', affected: false }),
           ]}
           onClose={vi.fn()}
           onSave={vi.fn(async () => undefined)}

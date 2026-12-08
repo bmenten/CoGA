@@ -1,5 +1,6 @@
 // Pins the genome-overview sidebar: its sample, track and chromosome checkboxes mirror the
 // parent's state, and each toggle reports the sample id, the track key or the bare chromosome.
+import { familyMember } from '../../../test/familyMember';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
@@ -13,9 +14,9 @@ import { checkboxLabels, sectionHeaded } from '../../../test/checkboxLists';
 type Props = ComponentProps<typeof GenomeOverviewSidebar>;
 
 const MEMBERS: ApiFamilyMember[] = [
-  { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' },
-  { sample_id: 'S2', role: 'mother', affected: false, sex: 'female' },
-  { sample_id: 'S3', role: 'father', affected: false, sex: 'male' },
+  familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' }),
+  familyMember({ sample_id: 'S2', role: 'mother', affected: false, sex: 'female' }),
+  familyMember({ sample_id: 'S3', role: 'father', affected: false, sex: 'male' }),
 ];
 
 // Every track key with the label the sidebar gives it.

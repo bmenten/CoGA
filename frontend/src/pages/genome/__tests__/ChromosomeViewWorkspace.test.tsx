@@ -1,3 +1,4 @@
+import { familyMember } from '../../../test/familyMember';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
@@ -222,8 +223,8 @@ const renderWorkspace = (overrides: Partial<Props> = {}) => {
   );
 };
 
-const PROBAND_S1: ApiFamilyMember = { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' };
-const EMBRYO: ApiFamilyMember = { sample_id: 'EMB1', role: 'embryo', affected: false, sex: 'female' };
+const PROBAND_S1: ApiFamilyMember = familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' });
+const EMBRYO: ApiFamilyMember = familyMember({ sample_id: 'EMB1', role: 'embryo', affected: false, sex: 'female' });
 
 describe('ChromosomeViewWorkspace', () => {
   beforeEach(() => {
@@ -429,9 +430,9 @@ describe('ChromosomeViewWorkspace', () => {
   // The SV and small-variant tracks read the search's filters, and each sample's own genotype
   // filter.
   it("splits a child's small variants by parental origin, a parent's not, with each sample's own filter", () => {
-    const father: ApiFamilyMember = { sample_id: 'FATHER1', role: 'father', affected: false, sex: 'male' };
-    const mother: ApiFamilyMember = { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' };
-    const proband: ApiFamilyMember = { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' };
+    const father: ApiFamilyMember = familyMember({ sample_id: 'FATHER1', role: 'father', affected: false, sex: 'male' });
+    const mother: ApiFamilyMember = familyMember({ sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' });
+    const proband: ApiFamilyMember = familyMember({ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' });
     const available = sampleAvailability({ smallVariants: true, variants: true });
     renderWorkspace({
       ...withMembers([proband, father, mother]),
@@ -463,7 +464,7 @@ describe('ChromosomeViewWorkspace', () => {
     const available = { PROBAND: sampleAvailability({ smallVariants: true }) };
     const note = 'ClinVar P/LP, HIGH and MODERATE only: zoom in to 250 kb or less for all';
     renderWorkspace({
-      ...withMembers([{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' }]),
+      ...withMembers([familyMember({ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' })]),
       availability: available,
       trackVisibility: tracksShown({ smallVariants: true }),
       region: { start: 1_000_000, end: 3_000_000 },
@@ -473,7 +474,7 @@ describe('ChromosomeViewWorkspace', () => {
 
   it('says nothing of it in a window of 250 kb or less', () => {
     renderWorkspace({
-      ...withMembers([{ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' }]),
+      ...withMembers([familyMember({ sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' })]),
       availability: { PROBAND: sampleAvailability({ smallVariants: true }) },
       trackVisibility: tracksShown({ smallVariants: true }),
       region: { start: 1_000_000, end: 1_250_000 },
@@ -486,8 +487,8 @@ describe('ChromosomeViewWorkspace', () => {
   // and an embryo the PGT analysis leaves uncalled for markers that mix both of a parent's
   // homologs is warned of it on its track, as on the family page.
   describe('the haplotype tracks', () => {
-    const father: ApiFamilyMember = { sample_id: 'FATHER1', role: 'father', affected: true, sex: 'male' };
-    const mother: ApiFamilyMember = { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' };
+    const father: ApiFamilyMember = familyMember({ sample_id: 'FATHER1', role: 'father', affected: true, sex: 'male' });
+    const mother: ApiFamilyMember = familyMember({ sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' });
     const correction = (parent: string, side: 'father' | 'mother', chr: string): HaplotypePhaseCorrection => ({
       parent,
       side,
@@ -501,6 +502,7 @@ describe('ChromosomeViewWorkspace', () => {
       query: 'GENE1',
       label: 'GENE1',
       source: 'gene',
+      assembly_id: null,
       chr: 'chr1',
       start: 30_500_000,
       end: 30_600_000,

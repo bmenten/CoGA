@@ -6,7 +6,6 @@ import { isReviewConflict, withReviewVersion } from '../../lib/reviewConcurrency
 import { QC_STATUS_LABEL } from '../../lib/qcStatus';
 import type {
   ApiFamilyMitoDNAAnalysis,
-  ApiFamilyMember,
   ApiMitoDNASample,
   ApiMitoDNAVariant,
   ApiMitoDNAVariantSampleCall
@@ -14,7 +13,7 @@ import type {
 import FamilyCaseHeader from './FamilyCaseHeader';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
-import { sortFamilyMembersProbandFirst } from '../../lib/familyMembers';
+import { sortFamilyMembersProbandFirst, type FamilyMemberLike } from '../../lib/familyMembers';
 import { analysisLabel, familyAnalysisTypes } from '../../lib/familyAnalyses';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import { getErrorMessage } from '../../lib/errorMessage';
@@ -160,7 +159,7 @@ const formatMtFrequencies = (
     .filter(Boolean)
     .join(' · ');
 
-const samplesToMembers = (samples: ApiMitoDNASample[]): ApiFamilyMember[] =>
+const sortableSamples = (samples: ApiMitoDNASample[]): FamilyMemberLike[] =>
   samples.map((sample) => ({
     sample_id: sample.sample_id,
     role: sample.role || 'relative',
@@ -378,7 +377,7 @@ const isClinicalVariant = (variant: ApiMitoDNAVariant): boolean =>
   ) || variant.annotation.disorders.length > 0;
 
 const orderedByFamilyRole = (samples: ApiMitoDNASample[]): ApiMitoDNASample[] => {
-  const ordered = sortFamilyMembersProbandFirst(samplesToMembers(samples));
+  const ordered = sortFamilyMembersProbandFirst(sortableSamples(samples));
   const rank = new Map(ordered.map((member, index) => [member.sample_id, index]));
   return [...samples].sort(
     (left, right) => (rank.get(left.sample_id) ?? 999) - (rank.get(right.sample_id) ?? 999),
@@ -570,6 +569,11 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     familyAnalysisTypes(family?.metadata).length > 1 && mtDNA?.analysis_type
       ? (analysisLabel(mtDNA.analysis_type) ?? mtDNA.analysis_type)
       : null;
+  // The family's members whose samples hold mtDNA calls: the people a review's ACMG and notes dialogs list.
+  const mtDNAMembers = useMemo(() => {
+    const sampleIds = new Set((mtDNA?.samples || []).map((sample) => sample.sample_id));
+    return (family?.members || []).filter((member) => sampleIds.has(member.sample_id));
+  }, [family?.members, mtDNA?.samples]);
   const openMitomapVariant = useCallback((variant: ApiMitoDNAVariant) => {
     const query = variant.annotation.mitomap_query || variant.label;
     if (navigator.clipboard?.writeText) {
@@ -1335,7 +1339,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
             familyId={family.family_id}
             projectId={resolvedProjectId ?? undefined}
             variant={toSmallVariantForAcmg(acmgVariant, mtDNA.samples)}
-            members={samplesToMembers(mtDNA.samples)}
+            members={mtDNAMembers}
             assemblyName={assemblyName ?? undefined}
             assemblyVersion={assemblyVersion ?? undefined}
             errorMessage={reviewError}
@@ -1351,7 +1355,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
           <SmallVariantReviewDialog
             familyId={family.family_id}
             projectId={resolvedProjectId ?? undefined}
-            members={samplesToMembers(mtDNA.samples)}
+            members={mtDNAMembers}
             // No gene constraint or AlphaMissense score for an mtDNA variant: the dialog
             // shows none.
             variant={{

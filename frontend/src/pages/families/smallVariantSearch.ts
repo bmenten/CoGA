@@ -55,7 +55,7 @@ export type SmallVariantGenotype = GenotypeOut;
 // Persisted ACMG classification (snake_case to match the backend payload). A review's ACMG
 // blocks are read through these, not through AcmgClassificationPayload and
 // CnvAcmgClassificationPayload: those are request bodies too, so their generated types keep
-// the request's optional fields, which a review always carries (see apiContract.ts).
+// the request's optional fields, which a review always carries.
 export interface AcmgReviewCriterion {
   code: string;
   strength: string;
