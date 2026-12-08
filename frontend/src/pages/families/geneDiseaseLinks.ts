@@ -109,5 +109,6 @@ export const useGeneDiseaseLinks = (symbols: Array<string | null | undefined>) =
     () => new Map((query.data ?? []).map((entry) => [geneDiseaseKey(entry.symbol), entry])),
     [query.data],
   );
-  return { bySymbol, failed: query.isError, retry: query.refetch };
+  const { isError: failed, refetch: retry } = query;
+  return useMemo(() => ({ bySymbol, failed, retry }), [bySymbol, failed, retry]);
 };
