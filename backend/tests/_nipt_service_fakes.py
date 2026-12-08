@@ -32,7 +32,7 @@ from backend.app.services import nipt_list_annotation, nipt_service
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
 from backend.app.services.nipt_artifact_pg import recurrence_rules
 from backend.app.services.nipt_qc_gate import NiptGateBound, resolve_nipt_gate_bound
-from backend.app.services.clickhouse_family_variants import CfdnaRecurrence
+from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import SmallVariantRecord
 from backend.tests._clinvar_release_fakes import wire_clinvar_alleles
 

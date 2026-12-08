@@ -125,7 +125,7 @@ def test_the_lookups_take_more_ids_than_a_statement_has_parameters() -> None:
     from sqlalchemy import text
 
     from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
-    from backend.app.services.clickhouse_family_variants import _fetch_gene_constraint_metric_map
+    from backend.app.services.clickhouse_family_annotations import _fetch_gene_constraint_metric_map
     from backend.app.services.analysis_scope import AnalysisScope
     from backend.app.services.small_variant_review_pg import get_small_variant_review_map
     from backend.app.services.structural_variant_review_pg import get_structural_variant_review_map

@@ -202,7 +202,7 @@ def _now(admin: Admin) -> str:
 async def measure_reads(admin: Admin, probe: int, repeat: int) -> dict[str, Any]:
     from app.core.clickhouse import execute_clickhouse, get_clickhouse_client
     from app.services.clickhouse_coverage_windows import fetch_coverage_windows
-    from app.services.clickhouse_family_variants import _fetch_structural_variant_rows
+    from app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
     from app.services.clickhouse_interval_tracks import fetch_apcad_downsampled, fetch_interval_track_rows
     from app.services.clickhouse_variant_queries import StructuralVariantQueryFilters
     from app.services.sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts

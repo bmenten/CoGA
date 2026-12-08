@@ -47,9 +47,8 @@ from backend.app.services.sv_annotation_info import SV_ANNOTATION_FILTER_COLUMNS
 from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.app.services.sv_gene_ranking import GeneReference
 from backend.app.services.sv_prioritization import SvGenes
+from backend.tests._family_variant_patching import patch_family_variant_name
 
-# The module the SV search's stores are patched on.
-SV_SEARCH = "backend.app.services.clickhouse_family_variants."
 
 
 # --------------------------------------------------------------------------- #
@@ -153,9 +152,9 @@ def place_svs_in_genes(
             flanking=flanking or {},
         )
 
-    monkeypatch.setattr(SV_SEARCH + "fetch_sv_gene_locations", fetch_locations)
-    monkeypatch.setattr(SV_SEARCH + "fetch_gene_references", fetch_references)
-    monkeypatch.setattr(SV_SEARCH + "read_sv_genes", read_genes)
+    patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", fetch_locations)
+    patch_family_variant_name(monkeypatch, "fetch_gene_references", fetch_references)
+    patch_family_variant_name(monkeypatch, "read_sv_genes", read_genes)
 
 
 def kept_by_record_filter(records: Iterable[StructuralVariantRecord], **filters: Any) -> list[str]:
@@ -193,8 +192,8 @@ def serve_record_annotations(monkeypatch: pytest.MonkeyPatch) -> None:
     async def frequencies(_context: Any, records: Iterable[StructuralVariantRecord]) -> list[tuple[Any, ...]]:
         return [tuple(sv_annotation_filter_values(record)[5:7]) for record in records]
 
-    monkeypatch.setattr(SV_SEARCH + "_with_structural_annotations", annotated)
-    monkeypatch.setattr(SV_SEARCH + "_structural_rank_frequencies", frequencies)
+    patch_family_variant_name(monkeypatch, "_with_structural_annotations", annotated)
+    patch_family_variant_name(monkeypatch, "_structural_rank_frequencies", frequencies)
 
 
 def proband_family() -> FamilyMetadataContext:
@@ -224,10 +223,10 @@ def stub_sv_postgres_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
     async def no_phenotypes(*_args: Any, **_kwargs: Any) -> tuple[list[str], dict[str, str]]:
         return [], {}
 
-    monkeypatch.setattr(SV_SEARCH + "list_matching_structural_variant_review_ids", no_review_ids)
-    monkeypatch.setattr(SV_SEARCH + "get_structural_variant_review_map", nothing)
-    monkeypatch.setattr(SV_SEARCH + "_fetch_structural_cytoband_map", nothing)
-    monkeypatch.setattr(SV_SEARCH + "_affected_present_hpo", no_phenotypes)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", no_review_ids)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", no_phenotypes)
     place_svs_in_genes(monkeypatch, {})
 
 
@@ -238,7 +237,7 @@ def forbid_sv_native_page(monkeypatch: pytest.MonkeyPatch, why: str) -> None:
     async def native_summary(*_args: Any, **_kwargs: Any):
         raise AssertionError(why)
 
-    monkeypatch.setattr(SV_SEARCH + "_fetch_structural_variant_summary", native_summary)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_summary", native_summary)
 
 
 def serve_stored_sv_rows(
@@ -267,7 +266,7 @@ def serve_stored_sv_rows(
             return [(key, *sv_annotation_filter_values(by_key[key])[5:7]) for key in params["sv_rank_keys"]]
         return rows
 
-    monkeypatch.setattr(SV_SEARCH + "_execute_clickhouse", execute)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", execute)
     return sent
 
 

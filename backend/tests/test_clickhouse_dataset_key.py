@@ -9,11 +9,11 @@ from __future__ import annotations
 import pytest
 
 from backend.app.core.clickhouse import clickhouse_dataset_key
-from backend.app.services import clickhouse_family_variants as family
 from backend.app.services import clickhouse_interval_tracks as interval
 from backend.app.services import clickhouse_small_variants as small
 from backend.app.services import clickhouse_variant_storage as storage
 from backend.app.services import variant_explorer_service as explorer
+from backend.app.services import clickhouse_variant_ids
 
 
 @pytest.mark.parametrize(
@@ -51,7 +51,7 @@ def test_all_modules_agree_on_the_table_prefix() -> None:
         storage._small_table_name(name, "entries"),
         explorer._small_table_name(name, "entries"),
         small._table_name(name, "entries"),
-        family._small_table_name(name, "entries"),
+        clickhouse_variant_ids._small_table_name(name, "entries"),
     }
     assert snv_names == {f"coga.`{key}/SNV_INDEL/entries`"}
     assert interval._interval_table_name(name) == f"coga.`{key}/INTERVAL/entries`"

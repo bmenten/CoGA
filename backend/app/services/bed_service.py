@@ -770,7 +770,7 @@ async def _apply_haplotype_lineage(
     by role. Falls back to the stored (uuid-keyed) segments untouched if anything
     is missing, so the haplotype view degrades gracefully rather than failing."""
     # Imported lazily to avoid a heavy import at module load and any import cycle.
-    from .clickhouse_family_variants import fetch_imputed_phased_genotypes
+    from .clickhouse_family_genotypes import fetch_imputed_phased_genotypes
 
     genotype_rows: list[tuple[int, list[str], list[str]]] = []
     if start is not None and end is not None and end > start and context.assembly_name:
@@ -1037,7 +1037,7 @@ async def _compute_genomewide_lineage(
     """The heavy genome-wide IBD lineage, per chromosome with an (effectively)
     uncapped genotype fetch. Mirrors the bounded `_apply_haplotype_lineage` but over
     every stored chromosome — run ONCE at upload (background), never per request."""
-    from .clickhouse_family_variants import fetch_imputed_phased_genotypes
+    from .clickhouse_family_genotypes import fetch_imputed_phased_genotypes
 
     chroms = sorted(
         {

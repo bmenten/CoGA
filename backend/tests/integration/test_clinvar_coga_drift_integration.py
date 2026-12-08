@@ -55,6 +55,7 @@ from backend.tests.integration._datastores import (
     stored_signout_snapshot,
     vep_annotations,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 pytestmark = pytest.mark.integration
 
@@ -93,7 +94,6 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
     from backend.app.schemas import AcmgClassificationPayload, AcmgCriterionSelection, SmallVariantReviewUpdate
     from backend.app.services import annotation_manifest_service as ams
     from backend.app.services import classification_drift_service as cds
-    from backend.app.services import clickhouse_family_variants as family_variants
     from backend.app.services import report_signout_service as rss
     from backend.app.services.clinvar_reanalysis import clinvar_reanalysis_list
     from backend.app.services.clinvar_releases import current_clinvar_release, hold_current_clinvar_release
@@ -136,7 +136,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _no_hydration)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
     user = SimpleNamespace(username="analyst", email="analyst@example.org", id=None, role="supervisor")
     admin = SimpleNamespace(role="admin", metadata_project_ids=[])

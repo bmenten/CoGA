@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from backend.tests._query_results import MappingRows
 from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
 from backend.app.services import clickhouse_interval_tracks, nipt_service
-from backend.app.services.clickhouse_family_variants import CarrierCallRows
+from backend.app.services.clickhouse_family_cfdna import CarrierCallRows
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -31,6 +31,8 @@ from backend.app.services.nipt_service import (
 )
 from backend.tests._clinvar_release_fakes import READ
 from backend.tests._nipt_service_fakes import as_loaded, nipt_family, wire_clinvar_release, wire_nipt_reads
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_small_items
 
 
 def _call(sample: str, gt: str, *, dp=None, af=None, ad=None) -> SmallVariantCall:
@@ -475,7 +477,7 @@ async def test_get_family_nipt_variants_names_the_transcript_the_filters_held_on
 
     async def sift_matches(_context, filters, records):
         # The SQL's answer for SIFT deleterious: each variant's second transcript.
-        from backend.app.services.clickhouse_family_variants import _annotation_set_identity
+        from backend.app.services.clickhouse_family_annotations import _annotation_set_identity
         from backend.app.services.clickhouse_variant_rows import _annotation_payload_hash
 
         if filters is None or not filters.sift:
@@ -485,7 +487,7 @@ async def test_get_family_nipt_variants_names_the_transcript_the_filters_held_on
             for record in records
         }
 
-    monkeypatch.setattr("backend.app.services.clickhouse_family_variants._filter_transcript_matches", sift_matches)
+    patch_family_variant_name(monkeypatch, "_filter_transcript_matches", sift_matches)
 
     async def variant_outs(query_filters):
         result = await get_family_nipt_variants(
@@ -1316,7 +1318,6 @@ async def test_the_nipt_list_selects_by_review_tag_as_the_small_variant_list_doe
 ) -> None:
     # The same names, the same rule: a variant's own tags or its compound-het pair's, any of
     # the given ones; a blank tag still selects (nothing).
-    from backend.app.services import clickhouse_family_variants as family_variants
     from backend.app.services.analysis_scope import AnalysisScope
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
@@ -1329,7 +1330,7 @@ async def test_the_nipt_list_selects_by_review_tag_as_the_small_variant_list_doe
     loads = _wire_family_rows(monkeypatch, _family_records())
 
     await _nipt_list(_ReviewSession(reviews), review_tags=review_tags, exclude_review_tags=exclude_review_tags)
-    scope = await family_variants._resolve_small_variant_scope(
+    scope = await clickhouse_family_small_items._resolve_small_variant_scope(
         _ReviewSession(reviews),  # type: ignore[arg-type]
         SimpleNamespace(family_uuid="family-uuid", assembly_id="assembly-uuid", scope=AnalysisScope()),  # type: ignore[arg-type]
         SmallVariantQueryFilters(page=1, page_size=100),

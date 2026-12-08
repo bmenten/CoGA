@@ -367,7 +367,10 @@ async def _reference_protection_flags(assembly_name: str, variant_ids: Sequence[
 
 async def _reference_recurrent(assembly_name: str, rules: Any) -> list[tuple[str, int]]:
     from backend.app.core.clickhouse import execute_clickhouse
-    from backend.app.services.clickhouse_family_variants import _UNEXPLAINED_LOW_VAF, _cfdna_sample_calls
+    from backend.app.services.clickhouse_family_cfdna import (
+        _UNEXPLAINED_LOW_VAF,
+        _cfdna_sample_calls,
+    )
     from backend.app.services.clickhouse_variant_ids import _small_table_name
 
     params: dict[str, Any] = {"carrier_ids": tuple(sorted(_CFDNA)), "min_samples": 2, "limit": 100_000}
@@ -393,10 +396,10 @@ async def _reference_recurrent(assembly_name: str, rules: Any) -> list[tuple[str
 
 
 def test_shared_variant_reads_read_their_variants_rows_only() -> None:
-    from backend.app.services import clickhouse_family_variants, structural_variant_evidence
-    from backend.app.services.clickhouse_family_variants import (
-        _fetch_structural_variant_rows,
-        _with_structural_annotations,
+    from backend.app.services import clickhouse_family_sv_search, structural_variant_evidence
+    from backend.app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
+    from backend.app.services.clickhouse_family_sv_annotations import _with_structural_annotations
+    from backend.app.services.clickhouse_family_cfdna import (
         fetch_artifact_protection_flags,
         fetch_recurrent_artifact_candidates,
     )
@@ -479,7 +482,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         )
         evidence = await measured(label("sv-evidence"), fetch_structural_variant_records(context, _SV_TWO_CALLERS))
         with (
-            patch.object(clickhouse_family_variants, "_structural_row_details", _whole_sv_details),
+            patch.object(clickhouse_family_sv_search, "_structural_row_details", _whole_sv_details),
             patch.object(structural_variant_evidence, "_structural_row_details", _whole_sv_details),
         ):
             page_reference = await measured(label("sv-page-whole"), _fetch_structural_variant_rows(context, sv_page))
@@ -524,7 +527,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             label("many-stored"), fetch_family_structural_variant_rows(assembly_name, many_uuid)
         )
         with (
-            patch.object(clickhouse_family_variants, "_structural_row_details", _whole_sv_details),
+            patch.object(clickhouse_family_sv_search, "_structural_row_details", _whole_sv_details),
             patch.object(structural_variant_evidence, "_structural_row_details", _whole_sv_details),
         ):
             many_page_reference = await measured(

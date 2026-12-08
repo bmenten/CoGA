@@ -260,7 +260,7 @@ async def _store_release(assembly: str, alleles: list[tuple[str, str]]) -> None:
 def test_the_bound_keeps_every_row_the_criteria_keep_and_the_candidates_read_within_it_are_the_same(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from backend.app.services.clickhouse_family_variants import _fetch_small_variant_rows
+    from backend.app.services.clickhouse_family_small_reads import _fetch_small_variant_rows
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables, insert_small_variant_records
     from backend.app.services.clinvar_coga import ClinvarCogaRead, clinvar_coga_by_variant
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters

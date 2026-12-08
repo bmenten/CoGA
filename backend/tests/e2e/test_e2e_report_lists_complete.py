@@ -85,7 +85,7 @@ def snap(tmp_path_factory, request) -> dict:
 
     root, mp = _harness.stage_golden_trio(tmp_path_factory, request, "golden_report_lists", FAMILY)
     # The candidate window holds one SV: the golden trio's second SV lies beyond it.
-    mp.setattr("backend.app.services.clickhouse_family_variants._SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP", 1)
+    mp.setattr("backend.app.services.clickhouse_family_shared._SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP", 1)
 
     out = _harness.run_async(lambda: _collect(root))
     assert out["facts"]["completed"] is True, out["facts"]

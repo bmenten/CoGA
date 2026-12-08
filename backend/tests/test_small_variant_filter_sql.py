@@ -476,7 +476,7 @@ def test_the_grouped_view_keeps_what_no_mode_keeps_with_or_without_an_affected_m
 def test_the_flags_bind_no_parameter_the_search_binds() -> None:
     # A search with every part of the WHERE that binds parameters, an inheritance mode and
     # carrier screening among them: the flags' parameters are named apart from each.
-    from backend.app.services.clickhouse_family_variants import _merge_params
+    from backend.app.services.clickhouse_family_shared import _merge_params
     from backend.app.services.clickhouse_variant_queries import (
         _small_query_filter_parts,
         _small_segregation_flag_columns,
@@ -500,7 +500,10 @@ def test_the_flags_bind_no_parameter_the_search_binds() -> None:
 def test_a_parameter_bound_twice_or_a_flag_that_is_no_flag_is_refused() -> None:
     import pytest
 
-    from backend.app.services.clickhouse_family_variants import _merge_params, _segregation_flags_from_row
+    from backend.app.services.clickhouse_family_small_reads import (
+        _merge_params,
+        _segregation_flags_from_row,
+    )
 
     params = {"a": 1}
     _merge_params(params, {"a": 1, "b": 2})

@@ -78,7 +78,7 @@ def test_another_familys_import_serves_the_kept_list_until_it_ends_and_the_famil
 ) -> None:
     from backend.app.services import nipt_service
     from backend.app.services.analysis_scope import AnalysisScope
-    from backend.app.services.clickhouse_family_variants import ReviewSelection
+    from backend.app.services.clickhouse_family_small_items import ReviewSelection
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints
     from backend.app.services.clickhouse_variant_storage import (
         begin_family_small_variant_write,

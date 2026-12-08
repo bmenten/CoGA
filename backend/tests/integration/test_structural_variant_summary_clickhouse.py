@@ -49,7 +49,7 @@ def _sv(index: int, chrom: str, sv_type: str, source: str | None, sv_len: int | 
 
 def test_the_summary_counts_every_sv_of_the_family() -> None:
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services.clickhouse_family_variants import _fetch_structural_variant_rows
+    from backend.app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,

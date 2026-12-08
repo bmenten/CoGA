@@ -36,7 +36,6 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services.clickhouse_variant_queries import (
     _parse_interval_regions,
     _segregation_modes_by_variant,
@@ -52,6 +51,9 @@ from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.app.services.variant_prioritization import MODE_COMPOUND_HET, MODE_DOMINANT_INCOMPLETE_PENETRANCE
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
 from backend.tests._segregation_flags import flag, members_of
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_panels
+from backend.app.services import clickhouse_family_small_prioritized
 
 BROAD = "0b5e1c1e-0000-4000-8000-000000000001"
 NARROW = "0b5e1c1e-0000-4000-8000-000000000002"
@@ -190,7 +192,6 @@ class _World:
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     state = _World()
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _panel_version(_session, panel_id):
         panel = state.panels.get(panel_id) if panel_id else None
@@ -242,11 +243,11 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         return flag(rows, **members_of(_context)) if segregation_flags else rows
 
     install_ranking_storage(monkeypatch, state.cache, panel_version=_panel_version, reads=state.reads)
-    monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
-    monkeypatch.setattr(m + "_fetch_panel_constraints", _fetch_panel_constraints)
-    monkeypatch.setattr(m + "_fetch_gene_regions", _fetch_gene_regions)
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch_rows)
-    monkeypatch.setattr(m + "_segregation_modes_by_variant", lambda *a, **k: {})
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", _fetch_panel_constraints)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_regions", _fetch_gene_regions)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch_rows)
+    patch_family_variant_name(monkeypatch, "_segregation_modes_by_variant", lambda *a, **k: {})
     return state
 
 
@@ -269,11 +270,11 @@ def _open(
             page=page, page_size=page_size, panel_id=panel_id, gene=gene, intervals=intervals
         )
         constraints = (
-            await cfv._fetch_panel_constraints(None, panel_id, assembly_id="assembly-uuid")
+            await clickhouse_family_panels._fetch_panel_constraints(None, panel_id, assembly_id="assembly-uuid")
             if panel_id
             else PanelFilterConstraints()
         )
-        return await cfv._prioritized_small_variants_page(
+        return await clickhouse_family_small_prioritized._prioritized_small_variants_page(
             None,  # type: ignore[arg-type]
             context=context or _context(),
             filters=filters,
@@ -591,7 +592,7 @@ def _compound_het_pair(
     """A compound-het pair in GENE_CH, one variant from each unaffected parent. The maternal
     one also lies in GENE_OV, a gene overlapping GENE_CH, and is annotated with it. The
     segregation modes are the real ones, over the trio."""
-    monkeypatch.setattr(cfv, "_segregation_modes_by_variant", _segregation_modes_by_variant)
+    patch_family_variant_name(monkeypatch, "_segregation_modes_by_variant", _segregation_modes_by_variant)
     maternal = _variant(
         "1-5100-A-G",
         "GENE_CH",

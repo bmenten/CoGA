@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Container, Sequence
 from typing import Protocol
 
-from .clickhouse_family_variants import annotate_small_variant_records
+from .clickhouse_family_annotations import annotate_small_variant_records
 from .clickhouse_variant_records import SmallVariantRecord
 from .family_metadata_context import FamilyMetadataContext
 

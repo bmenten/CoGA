@@ -26,9 +26,9 @@ from .bed_service import (
     get_track_presence_by_sample,
     get_track_sources_by_sample,
 )
-from .clickhouse_family_variants import (
-    _fetch_panel_constraints,
-    _fetch_structural_variant_rows,
+from .clickhouse_family_panels import _fetch_panel_constraints
+from .clickhouse_family_sv_search import _fetch_structural_variant_rows
+from .clickhouse_family_genotypes import (
     _small_variant_present_sample_names,
     _structural_present_sample_names,
 )

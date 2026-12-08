@@ -14,10 +14,8 @@ from typing import Any, Sequence
 
 import pytest
 
-from backend.app.services.clickhouse_family_variants import (
-    _prioritized_structural_variants_page,
-    get_family_structural_variants_page,
-)
+from backend.app.services.clickhouse_family_variants import get_family_structural_variants_page
+from backend.app.services.clickhouse_family_sv_search import _prioritized_structural_variants_page
 from backend.app.services.clickhouse_variant_queries import _family_pedigree, _structural_variant_out
 from backend.app.services.clickhouse_variant_records import (
     StructuralVariantCall,
@@ -29,6 +27,7 @@ from backend.app.services.family_variant_filters import StructuralVariantQueryFi
 from backend.app.services.sv_gene_index_service import summarize_second_hit
 from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.tests._sv_fakes import gene_overlap, gene_reference, place_svs_in_genes
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 # On GRCh38: chrX outside the PARs, where a male carries one copy; inside PAR1, where he has
 # two; chrY outside the PARs; an autosome.
@@ -199,7 +198,6 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     records = [_record(variant_id, sv_type, calls, locus) for variant_id, sv_type, calls, locus, _c, _p in CASES]
-    module = "backend.app.services.clickhouse_family_variants."
 
     async def _fetch(*_args: Any, **_kwargs: Any) -> list[StructuralVariantRecord]:
         return list(records)
@@ -213,12 +211,12 @@ async def test_the_sv_ranking_scores_a_copy_loss_as_a_deletion_and_a_gain_as_a_d
     async def _no_hpo(*_args: Any, **_kwargs: Any) -> tuple[set, dict]:
         return set(), {}
 
-    monkeypatch.setattr(module + "_fetch_structural_variant_rows", _fetch)
-    monkeypatch.setattr(module + "_structural_record_matches", lambda *a, **k: True)
-    monkeypatch.setattr(module + "_affected_present_hpo", _no_hpo)
-    monkeypatch.setattr(module + "list_matching_structural_variant_review_ids", _no_ids)
-    monkeypatch.setattr(module + "get_structural_variant_review_map", _nothing)
-    monkeypatch.setattr(module + "_fetch_structural_cytoband_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: True)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     place_svs_in_genes(
         monkeypatch,
         {record.variant_id: SvGeneLocation("exonic", [gene_overlap("GENE1", exons=(1, 2, 3, 4), whole=True)]) for record in records},
@@ -308,7 +306,6 @@ async def test_a_track_reads_the_copy_change_of_its_own_samples_call(
         _record("cnv-mixed", "CNV", [("SON", "0/1", 3), ("MOTHER", "0/1", 1)], AUTOSOME),
         _record("cnv-son-x", "CNV", [("SON", "1", 1)], X_OUTSIDE_PARS),
     ]
-    module = "backend.app.services.clickhouse_family_variants."
 
     async def _fetch(
         *_args: Any, call_sample_names: Sequence[str] = (), **_kwargs: Any
@@ -326,12 +323,12 @@ async def test_a_track_reads_the_copy_change_of_its_own_samples_call(
     async def _no_ids(*_args: Any, **_kwargs: Any) -> set:
         return set()
 
-    monkeypatch.setattr(module + "_fetch_structural_variant_rows", _fetch)
-    monkeypatch.setattr(module + "_structural_record_matches", lambda *a, **k: True)
-    monkeypatch.setattr(module + "list_matching_structural_variant_review_ids", _no_ids)
-    monkeypatch.setattr(module + "get_structural_variant_review_map", _nothing)
-    monkeypatch.setattr(module + "_fetch_structural_cytoband_map", _nothing)
-    monkeypatch.setattr(module + "fetch_sv_gene_locations", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: True)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
+    patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _nothing)
 
     async def served(samples: list[str], *, track_mode: bool) -> dict[str, str | None]:
         page = await get_family_structural_variants_page(

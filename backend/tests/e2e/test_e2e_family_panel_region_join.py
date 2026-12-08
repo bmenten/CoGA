@@ -39,6 +39,7 @@ import pytest
 
 from backend.tests.e2e._harness import ensure_postgres_schema
 from backend.tests.e2e._vep_family import deepvariant_vep_header, upload_family
+from backend.app.services import clickhouse_family_shared
 
 pytestmark = pytest.mark.integration
 
@@ -286,7 +287,8 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
     from backend.app.core.clickhouse import init_clickhouse_schema
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.main import app
-    from backend.app.services import clickhouse_family_variants, clickhouse_variant_queries
+    from backend.app.services import clickhouse_variant_queries
+    from backend.tests._family_variant_patching import patch_family_variant_name
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
     from backend.tests.e2e import _harness
 
@@ -308,7 +310,7 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
 
     # The family page's panel queries, as sent: the per-row test or the join.
     sent: list[str] = []
-    execute = clickhouse_family_variants._execute_clickhouse
+    execute = clickhouse_family_shared._execute_clickhouse
 
     async def recording_execute(query: str, params: dict[str, Any]) -> Any:
         if any(name.startswith("panel_region_") for name in params):
@@ -382,7 +384,7 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
                 return _answer(await ac.get(url, params=query), endpoint)
 
             with pytest.MonkeyPatch.context() as recording:
-                recording.setattr(clickhouse_family_variants, "_execute_clickhouse", recording_execute)
+                patch_family_variant_name(recording, "_execute_clickhouse", recording_execute)
                 for condition in ("join", "per-row test"):
                     with pytest.MonkeyPatch.context() as per_row:
                         if condition == "per-row test":

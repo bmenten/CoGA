@@ -11,7 +11,6 @@ from typing import Any
 import pytest
 from clickhouse_connect.driver.binding import bind_query
 
-import backend.app.services.clickhouse_family_variants as _cfv
 from backend.app.services.clickhouse_variant_queries import _SMALL_COUNT_LIMIT, _gene_count, _gene_match_keys
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
@@ -22,6 +21,9 @@ from backend.app.services.small_variant_gene_total import (
     gene_key_rows_query,
     gene_total,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_small_items
+from backend.app.services import clickhouse_family_small_pages
 
 
 def _context() -> FamilyMetadataContext:
@@ -129,9 +131,9 @@ def test_the_query_reads_the_lists_rows_from_the_first_callsets_row() -> None:
     assert "calls.gt" not in query and "calls.metrics" not in query and "annotationsJson" not in query
 
 
-def _unscoped() -> _cfv._SmallVariantScope:
+def _unscoped() -> clickhouse_family_small_items._SmallVariantScope:
     """A search's scope that restricts nothing."""
-    return _cfv._SmallVariantScope(
+    return clickhouse_family_small_items._SmallVariantScope(
         panel_constraints=PanelFilterConstraints(),
         review_variant_ids=None,
         excluded_review_variant_ids=[],
@@ -156,10 +158,10 @@ async def test_the_gene_total_reads_the_counted_rows_and_their_sets(monkeypatch:
             ]
         return _stored_rows()
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     filters = SmallVariantQueryFilters(page=1, page_size=100, max_gnomad_af=0.01)
 
-    assert await _cfv._fetch_small_variant_gene_total(_context(), filters, _unscoped()) == 6
+    assert await clickhouse_family_small_pages._fetch_small_variant_gene_total(_context(), filters, _unscoped()) == 6
 
     (rows_query, rows_params), (details_query, details_params) = queries
     assert rows_params["limit"] == _SMALL_COUNT_LIMIT and rows_params["offset"] == 0
@@ -175,7 +177,7 @@ async def test_no_assembly_reads_nothing(monkeypatch: pytest.MonkeyPatch) -> Non
     async def fake_execute_clickhouse(query: str, params: dict[str, Any]) -> list[tuple[Any, ...]]:
         raise AssertionError("no query without an assembly")
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     context = dataclasses.replace(_context(), assembly_name=None)
     filters = SmallVariantQueryFilters(page=1, page_size=100)
-    assert await _cfv._fetch_small_variant_gene_total(context, filters, _unscoped()) == 0
+    assert await clickhouse_family_small_pages._fetch_small_variant_gene_total(context, filters, _unscoped()) == 0

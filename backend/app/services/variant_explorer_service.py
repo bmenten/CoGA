@@ -72,7 +72,7 @@ from ..schemas import (
     VariantCarriersOut,
     VariantExplorerAssemblyOut,
 )
-from .clickhouse_family_variants import _fetch_panel_constraints
+from .clickhouse_family_panels import _fetch_panel_constraints
 from .clickhouse_variant_ids import _small_table_name
 from .clickhouse_variant_queries import (
     _SMALL_REGION_WINDOW_MATCH,

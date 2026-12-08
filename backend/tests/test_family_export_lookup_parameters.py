@@ -39,6 +39,8 @@ from backend.app.services.structural_variant_review_pg import get_structural_var
 from backend.app.services.sv_gene_index_service import get_sv_second_hits
 from backend.app.services.sv_gene_location import fetch_sv_gene_locations
 from backend.tests._gene_total_fakes import gene_total_from
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_annotations
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +52,7 @@ def _a_steady_small_variant_data_version(monkeypatch: pytest.MonkeyPatch) -> Non
     async def steady(_context: object) -> str:
         return "1:1"
 
-    monkeypatch.setattr(cfv, "_family_small_variant_data_version", steady)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", steady)
 
 
 _FAMILY = "00000000-0000-0000-0000-00000000da73"
@@ -185,7 +187,7 @@ def test_the_gene_constraint_lookup_binds_any_number_of_genes_as_one_parameter_p
         for index in range(_EXPORT_READ)
     ]
     session = _RecordingSession()
-    asyncio.run(cfv._fetch_gene_constraint_metric_map(session, variants, assembly_id=_ASSEMBLY))
+    asyncio.run(clickhouse_family_annotations._fetch_gene_constraint_metric_map(session, variants, assembly_id=_ASSEMBLY))
 
     statement, params = session.calls[0]
     names, values = _sent(statement, params)
@@ -213,7 +215,7 @@ def test_the_gene_constraint_lookup_maps_its_rows_back_to_the_variants_as_before
     ]
     session = _RecordingSession(rows)
 
-    metrics = asyncio.run(cfv._fetch_gene_constraint_metric_map(session, variants, assembly_id=_ASSEMBLY))
+    metrics = asyncio.run(clickhouse_family_annotations._fetch_gene_constraint_metric_map(session, variants, assembly_id=_ASSEMBLY))
 
     assert metrics == {
         "by-id": {"gene_pli": 0.9, "gene_missense_z": None},
@@ -335,14 +337,14 @@ def test_a_small_variant_export_past_its_cap_is_cut_at_the_cap_and_says_so(monke
     async def _count(*_args, **_kwargs):
         return 10_001, True
 
-    monkeypatch.setattr(cfv, "_fetch_small_variant_summary", _nothing)
-    monkeypatch.setattr(cfv, "_fetch_small_variant_rows", _rows)
-    monkeypatch.setattr(cfv, "_fetch_small_variant_gene_total", gene_total_from(_rows))
-    monkeypatch.setattr(cfv, "_count_small_variant_rows_bounded", _count)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _rows)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_gene_total", gene_total_from(_rows))
+    patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded", _count)
     # Left out: the SV index build (a ClickHouse scan) and the internal cohort (ClickHouse).
     # Every Postgres lookup of the rows runs against the session.
-    monkeypatch.setattr(cfv, "_ensure_family_sv_gene_index", _nothing)
-    monkeypatch.setattr(cfv, "_fetch_internal_cohort_map", _no_cohort)
+    patch_family_variant_name(monkeypatch, "_ensure_family_sv_gene_index", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_internal_cohort_map", _no_cohort)
     session = _AsyncpgSession()
 
     export = asyncio.run(cfv.export_family_small_variants(session, context=_context()))
@@ -368,8 +370,8 @@ def test_a_structural_variant_export_past_its_cap_is_cut_at_the_cap_and_says_so(
     async def _summary(*_args, **_kwargs):
         return len(records), {"DEL": {"test": len(records)}}
 
-    monkeypatch.setattr(cfv, "_fetch_structural_variant_summary", _summary)
-    monkeypatch.setattr(cfv, "_fetch_structural_variant_rows", _rows)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_summary", _summary)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _rows)
     session = _AsyncpgSession()
 
     export = asyncio.run(cfv.export_family_structural_variants(session, context=_context()))

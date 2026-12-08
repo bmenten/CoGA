@@ -43,7 +43,7 @@ from ..schemas import (
     PhasedSampleQc,
     PhasedSite,
 )
-from .clickhouse_family_variants import fetch_imputed_phased_genotypes
+from .clickhouse_family_genotypes import fetch_imputed_phased_genotypes
 from .clickhouse_interval_tracks import fetch_interval_track_rows
 from .family_metadata_context import FamilyMetadataContext
 from .haplotype_lineage_service import _allele_int, build_pedigree, founder_shade_map

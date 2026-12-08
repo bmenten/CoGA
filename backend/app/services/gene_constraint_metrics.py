@@ -2,7 +2,7 @@
 
 They come from the gene's profile (``gene_info``) in the family's assembly, not from the
 variant's annotation. The variant list looks them up for the gene of each variant's primary
-transcript (``clickhouse_family_variants._fetch_gene_constraint_metric_map``), and an ACMG
+transcript (``clickhouse_family_annotations._fetch_gene_constraint_metric_map``), and an ACMG
 classification freezes the missense Z the PP2 suggestion reads through the same lookup
 (``small_variant_review_acmg.evidence_gene_missense_z``), so the value frozen is the one the
 classification dialog was given.

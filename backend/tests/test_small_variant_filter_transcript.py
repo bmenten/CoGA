@@ -27,11 +27,11 @@ from typing import Any
 import pytest
 
 from backend.app.services.clickhouse_family_variants import (
-    _annotation_set_identity,
-    _serve_subpanel_from_superset,
     export_family_small_variants,
     get_family_small_variants_page,
 )
+from backend.app.services.clickhouse_family_annotations import _annotation_set_identity
+from backend.app.services.clickhouse_family_ranking import _serve_subpanel_from_superset
 from backend.app.services.clickhouse_variant_queries import _small_variant_out
 from backend.app.services.clickhouse_variant_rows import _annotation_payload_hash
 from backend.app.services.clickhouse_variant_records import (
@@ -44,8 +44,8 @@ from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._segregation_flags import flag, members_of
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._gene_total_fakes import gene_total_from
+from backend.tests._family_variant_patching import patch_family_variant_name
 
-M = "backend.app.services.clickhouse_family_variants."
 
 
 def _filters(**values: Any) -> SmallVariantQueryFilters:
@@ -382,20 +382,20 @@ def family_search(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             "computed_at": None,
         }
 
-    monkeypatch.setattr(M + "_fetch_small_variant_summary", nothing)
-    monkeypatch.setattr(M + "_filter_transcript_matches", _sift_matches)
-    monkeypatch.setattr(M + "_fetch_small_variant_rows", fetch)
-    monkeypatch.setattr(M + "_fetch_small_variant_gene_total", gene_total_from(fetch))
-    monkeypatch.setattr(M + "_count_small_variant_rows_bounded", count)
-    monkeypatch.setattr(M + "_hydrate_small_variant_outs", nothing)
-    monkeypatch.setattr(M + "_fetch_gene_constraint_metric_map", no_metrics)
-    monkeypatch.setattr(M + "gene_penetrance_of", no_penetrance_list)
-    monkeypatch.setattr(M + "_affected_present_hpo", no_hpo)
-    monkeypatch.setattr(M + "_family_small_variant_data_version", version)
-    monkeypatch.setattr(M + "compute_ranking_hashes", hashes)
-    monkeypatch.setattr(M + "canonical_filters", lambda *_a, **_k: {})
-    monkeypatch.setattr(M + "get_cached_ranking", get_cached)
-    monkeypatch.setattr(M + "store_ranking", store)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary", nothing)
+    patch_family_variant_name(monkeypatch, "_filter_transcript_matches", _sift_matches)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", fetch)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_gene_total", gene_total_from(fetch))
+    patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded", count)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", no_metrics)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", no_hpo)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", version)
+    patch_family_variant_name(monkeypatch, "compute_ranking_hashes", hashes)
+    patch_family_variant_name(monkeypatch, "canonical_filters", lambda *_a, **_k: {})
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", get_cached)
+    patch_family_variant_name(monkeypatch, "store_ranking", store)
     return cache
 
 
@@ -403,7 +403,7 @@ def family_search(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 async def test_the_transcript_rows_are_read_at_the_variants_positions(monkeypatch: pytest.MonkeyPatch) -> None:
     # The transcript rows are sorted by position before the key: the query names the positions
     # of the page's variants, each once, beside their keys, so the sort key narrows the read.
-    from backend.app.services.clickhouse_family_variants import _filter_transcript_matches
+    from backend.app.services.clickhouse_family_annotations import _filter_transcript_matches
 
     queries: list[tuple[str, dict[str, Any]]] = []
 
@@ -411,7 +411,7 @@ async def test_the_transcript_rows_are_read_at_the_variants_positions(monkeypatc
         queries.append((query, params))
         return [(100, "current", 7, [1, 2]), (300, "current", 7, [3])]
 
-    monkeypatch.setattr(M + "_execute_clickhouse", execute)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", execute)
     records = [
         _record("1-100-C-T", [PRIMARY, SECOND], start=100),
         _record("1-200-C-T", [PRIMARY], start=200),
@@ -527,10 +527,10 @@ async def test_a_panel_served_from_a_broader_ranking_names_the_transcript(monkey
     async def nothing(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(M + "find_superset_candidates", supersets)
-    monkeypatch.setattr(M + "get_cached_ranking", cached)
-    monkeypatch.setattr(M + "_hydrate_small_variant_outs", nothing)
-    monkeypatch.setattr(M + "_filter_transcript_matches", _sift_matches)
+    patch_family_variant_name(monkeypatch, "find_superset_candidates", supersets)
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", cached)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", nothing)
+    patch_family_variant_name(monkeypatch, "_filter_transcript_matches", _sift_matches)
 
     page = await _serve_subpanel_from_superset(
         None,  # type: ignore[arg-type]

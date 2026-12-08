@@ -52,7 +52,7 @@ from ..schemas import (
     SmallVariantSampleStatisticsOut,
 )
 from .analysis_scope import AnalysisScope, left_out_source_clauses
-from .clickhouse_family_variants import _execute_clickhouse
+from .clickhouse_family_shared import _execute_clickhouse
 from .clickhouse_variant_ids import _small_table_name
 from .clickhouse_variant_queries import (
     IMPUTED_SMALL_VARIANT_SOURCES,

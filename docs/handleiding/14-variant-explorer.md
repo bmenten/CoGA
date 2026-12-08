@@ -90,7 +90,7 @@ Hij leest elke rij van de samenvatting zoals de familiepagina de rijen van die k
 
 **Waar getest:** `backend/tests/integration/test_variant_explorer_filter_rule_clickhouse.py` (op echte ClickHouse: twee families, één variant onder twee annotaties, het mitochondrion als `M` en als `MT`; voor elke filter houdt elke familiepagina over wat de regel overhoudt, en telt elke rij van de Explorer de families en dragers van die pagina's); `backend/tests/test_variant_explorer_service.py` (elke clausule van de Explorer is die van de familiezoekopdracht, met dezelfde parameters, de voorwaarden per transcript op de gedeelde tabel gelezen).
 
-**Het genpanel, zoals de familiepagina.** De Explorer leest een panel zoals de familiepagina het leest (`_fetch_panel_constraints` in `clickhouse_family_variants.py`), voor de assembly van de zoekopdracht:
+**Het genpanel, zoals de familiepagina.** De Explorer leest een panel zoals de familiepagina het leest (`_fetch_panel_constraints` in `clickhouse_family_panels.py`), voor de assembly van de zoekopdracht:
 
 - de genen van het panel en de namen van zijn opgeslagen regio's;
 - de regio's die voor die assembly bewaard zijn (de coördinaten van PanelApp);

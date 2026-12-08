@@ -31,10 +31,10 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.services.clickhouse_family_variants import (
-    _PRIORITIZE_CANDIDATE_LIMIT,
     export_family_small_variants,
     get_family_small_variants_page,
 )
+from backend.app.services.clickhouse_family_phenotype import _PRIORITIZE_CANDIDATE_LIMIT
 from backend.app.services.data_scope import is_mitochondrial_chromosome
 from backend.app.services.clickhouse_variant_queries import (
     _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS,
@@ -59,6 +59,7 @@ from backend.app.services.variant_prioritization import (
 )
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
 from backend.tests._gene_total_fakes import gene_total_from
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 PANEL_BC = "c1a44000-0000-4000-8000-000000000001"
 PANEL_B_PART = "c1a44000-0000-4000-8000-000000000002"
@@ -246,7 +247,6 @@ class _World:
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     state = _World()
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _panel_version(_session, panel_id):
         return "1:" if panel_id in state.panels else None
@@ -289,14 +289,14 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         return min(found, count_limit), found >= count_limit
 
     install_ranking_storage(monkeypatch, state.cache, panel_version=_panel_version)
-    monkeypatch.setattr(m + "_affected_present_hpo", _hpo)
-    monkeypatch.setattr(m + "score_genes_for_hpo", _phenotype)
-    monkeypatch.setattr(m + "_fetch_small_variant_summary", _none)
-    monkeypatch.setattr(m + "_fetch_panel_constraints", _fetch_panel_constraints)
-    monkeypatch.setattr(m + "_fetch_gene_regions", _fetch_gene_regions)
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch_rows)
-    monkeypatch.setattr(m + "_fetch_small_variant_gene_total", gene_total_from(_fetch_rows))
-    monkeypatch.setattr(m + "_count_small_variant_rows_bounded", _count)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _hpo)
+    patch_family_variant_name(monkeypatch, "score_genes_for_hpo", _phenotype)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary", _none)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", _fetch_panel_constraints)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_regions", _fetch_gene_regions)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch_rows)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_gene_total", gene_total_from(_fetch_rows))
+    patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded", _count)
     return state
 
 

@@ -60,6 +60,9 @@ from uuid import uuid4
 import pytest
 
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
+from backend.tests._family_variant_patching import family_variant_original, patch_family_variant_name
+from backend.app.services import clickhouse_family_small_items
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -873,7 +876,6 @@ def _context(family_uuid: str, project: str, assembly_id: str) -> Any:
 
 def _stub_lookups(monkeypatch: pytest.MonkeyPatch, case: _Case) -> None:
     """Answer the scope's Postgres lookups: the panels, the gene loci, the review selections."""
-    import backend.app.services.clickhouse_family_variants as family_variants
 
     panels = _panels()
     loci = _gene_loci()
@@ -891,9 +893,9 @@ def _stub_lookups(monkeypatch: pytest.MonkeyPatch, case: _Case) -> None:
             return set(case.excluded_review_variant_ids)
         return set(case.review_variant_ids or ())
 
-    monkeypatch.setattr(family_variants, "_fetch_panel_constraints", _panel)
-    monkeypatch.setattr(family_variants, "_fetch_gene_regions", _gene_regions)
-    monkeypatch.setattr(family_variants, "list_matching_small_variant_review_ids", _review_ids)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", _panel)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_regions", _gene_regions)
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids", _review_ids)
 
 
 def _review_kwargs(case: _Case) -> dict[str, Any]:
@@ -906,7 +908,7 @@ def _review_kwargs(case: _Case) -> dict[str, Any]:
 
 
 def _item_ids(items: Any) -> frozenset[str]:
-    from backend.app.services.clickhouse_family_variants import _item_records
+    from backend.app.services.clickhouse_family_small_items import _item_records
 
     return frozenset(record.variant_id for record in _item_records(items))
 
@@ -914,27 +916,26 @@ def _item_ids(items: Any) -> frozenset[str]:
 async def _sql_answer(context: Any, case: _Case) -> dict[str, Any]:
     """What the family search's SQL keeps of one request, with its count; for a search that
     pairs, what the pairing keeps of the SQL's rows."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_queries import _normalize_small_variant_inheritance
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     filters = SmallVariantQueryFilters(page=1, page_size=100, **case.filters)
     filters.inheritance = _normalize_small_variant_inheritance(filters.inheritance)
-    scope = await family_variants._resolve_small_variant_scope(None, context, filters, **_review_kwargs(case))
+    scope = await clickhouse_family_small_items._resolve_small_variant_scope(None, context, filters, **_review_kwargs(case))
     assert scope is not None
-    sql_rows = await family_variants._fetch_small_variant_rows(
+    sql_rows = await clickhouse_family_small_reads._fetch_small_variant_rows(
         context, filters, segregation_flags=True, **scope.row_filters()
     )
-    count, _estimated = await family_variants._count_small_variant_rows_bounded(
+    count, _estimated = await clickhouse_family_small_reads._count_small_variant_rows_bounded(
         context, filters, **scope.row_filters()
     )
     sql_ids = frozenset(record.variant_id for record in sql_rows)
     answer: dict[str, Any] = {"count": count == len(sql_ids)}
     if filters.inheritance in _PAIRING or filters.expanded_carrier_screening:
-        kept = family_variants._kept_small_candidates(sql_rows, filters, context)
+        kept = clickhouse_family_small_items._kept_small_candidates(sql_rows, filters, context)
         answer["SQL prefilter"] = sql_ids
         answer["pairing over the SQL rows"] = (
-            _item_ids(family_variants._small_inheritance_items(context, filters.inheritance, kept))
+            _item_ids(clickhouse_family_small_items._small_inheritance_items(context, filters.inheritance, kept))
             if filters.inheritance
             else frozenset(record.variant_id for record in kept)
         )
@@ -1008,7 +1009,6 @@ def stored_family() -> Any:
 @pytest.fixture(scope="module")
 def answers(stored_family: dict[str, str]) -> dict[str, Any]:
     """Every case through the SQL, in one event loop."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_queries import IMPUTED_SMALL_VARIANT_SOURCES
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
@@ -1019,7 +1019,7 @@ def answers(stored_family: dict[str, str]) -> dict[str, Any]:
         for source in (None, *IMPUTED_SMALL_VARIANT_SOURCES):
             filters = SmallVariantQueryFilters(page=1, page_size=100, source=source)
             stored.update(
-                record.variant_id for record in await family_variants._fetch_small_variant_rows(context, filters)
+                record.variant_id for record in await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters)
             )
         out: dict[str, Any] = {"stored": stored}
         for name, case in CASES.items():
@@ -1108,14 +1108,14 @@ def test_the_page_keeps_the_same_variants_plain_and_ranked(
     async def _no_supersets(*_args: Any, **_kwargs: Any) -> list[Any]:
         return []
 
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _none)
-    monkeypatch.setattr(family_variants, "_affected_present_hpo", _no_phenotypes)
-    monkeypatch.setattr(family_variants, "compute_ranking_hashes", _hashes)
-    monkeypatch.setattr(family_variants, "get_cached_ranking", _none)
-    monkeypatch.setattr(family_variants, "store_ranking", _none)
-    monkeypatch.setattr(family_variants, "find_superset_candidates", _no_supersets)
-    monkeypatch.setattr(family_variants, "_fetch_gene_constraint_metric_map", _empty)
-    monkeypatch.setattr(family_variants, "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_phenotypes)
+    patch_family_variant_name(monkeypatch, "compute_ranking_hashes", _hashes)
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", _none)
+    patch_family_variant_name(monkeypatch, "store_ranking", _none)
+    patch_family_variant_name(monkeypatch, "find_superset_candidates", _no_supersets)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
 
     async def _run() -> dict[str, frozenset[str]]:
         try:
@@ -1577,7 +1577,6 @@ def _stub_page(monkeypatch: pytest.MonkeyPatch, case: _Case, store: _RankingStor
     """Answer what the page reads apart from ClickHouse: the scope's lookups, the family's
     SV-hit genes, and the ranking's Postgres inputs (the cache, the phenotypes, the
     hydration), which order and decorate the rows and keep or drop none."""
-    import backend.app.services.clickhouse_family_variants as family_variants
 
     _stub_lookups(monkeypatch, case)
 
@@ -1593,19 +1592,19 @@ def _stub_page(monkeypatch: pytest.MonkeyPatch, case: _Case, store: _RankingStor
     async def _sv_hit_genes(_session: Any, *, family_uuid: str) -> list[str]:
         return list(case.filters.get("sv_hit_genes", []))
 
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _none)
-    monkeypatch.setattr(family_variants, "_attach_sv_second_hits", _none)
-    monkeypatch.setattr(family_variants, "_affected_present_hpo", _no_phenotypes)
-    monkeypatch.setattr(family_variants, "_fetch_gene_constraint_metric_map", _empty)
-    monkeypatch.setattr(family_variants, "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
+    patch_family_variant_name(monkeypatch, "_attach_sv_second_hits", _none)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_phenotypes)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
     # The family's SV-hit genes come from its SVs' gene index (built in Postgres): the case
     # names them.
-    monkeypatch.setattr(family_variants, "_ensure_family_sv_gene_index", _none)
-    monkeypatch.setattr(family_variants, "get_sv_hit_genes", _sv_hit_genes)
-    monkeypatch.setattr(family_variants, "compute_ranking_hashes", store.hashes)
-    monkeypatch.setattr(family_variants, "get_cached_ranking", store.get)
-    monkeypatch.setattr(family_variants, "store_ranking", store.store)
-    monkeypatch.setattr(family_variants, "find_superset_candidates", store.supersets)
+    patch_family_variant_name(monkeypatch, "_ensure_family_sv_gene_index", _none)
+    patch_family_variant_name(monkeypatch, "get_sv_hit_genes", _sv_hit_genes)
+    patch_family_variant_name(monkeypatch, "compute_ranking_hashes", store.hashes)
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", store.get)
+    patch_family_variant_name(monkeypatch, "store_ranking", store.store)
+    patch_family_variant_name(monkeypatch, "find_superset_candidates", store.supersets)
 
 
 def _page_answer(page: Any) -> dict[str, Any]:
@@ -1738,7 +1737,6 @@ def stored_divergences(stored_family: dict[str, str]) -> dict[str, str]:
 @pytest.fixture(scope="module")
 def pages(stored_family: dict[str, str], stored_divergences: dict[str, str]) -> dict[Any, Any]:
     """Every request opened in every view, in one event loop, with the paths reached."""
-    import backend.app.services.clickhouse_family_variants as family_variants
 
     contexts = {
         "trio": _context(stored_family["family_uuid"], stored_family["project"], stored_family["assembly_id"]),
@@ -1749,7 +1747,7 @@ def pages(stored_family: dict[str, str], stored_divergences: dict[str, str]) -> 
     reached: set[str] = set()
     spies = pytest.MonkeyPatch()
     for name, asynchronous in _PATHS.items():
-        original = getattr(family_variants, name)
+        original = family_variant_original(name)
         if asynchronous:
 
             async def _spy(*args: Any, __name: str = name, __original: Any = original, **kwargs: Any) -> Any:
@@ -1762,7 +1760,7 @@ def pages(stored_family: dict[str, str], stored_divergences: dict[str, str]) -> 
                 reached.add(__name)
                 return __original(*args, **kwargs)
 
-        spies.setattr(family_variants, name, _spy)
+        patch_family_variant_name(spies, name, _spy)
 
     async def _run() -> dict[Any, Any]:
         out: dict[Any, Any] = {}
@@ -1804,7 +1802,6 @@ def test_each_mode_flag_keeps_what_the_mode_keeps(
     variant fits none."""
     from dataclasses import replace
 
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     contexts = {
@@ -1818,11 +1815,11 @@ def test_each_mode_flag_keeps_what_the_mode_keeps(
         out: dict[str, Any] = {}
         try:
             for family, context in contexts.items():
-                flagged = await family_variants._fetch_small_variant_rows(
+                flagged = await clickhouse_family_small_reads._fetch_small_variant_rows(
                     context, SmallVariantQueryFilters(page=1, page_size=100), segregation_flags=True
                 )
                 for mode in modes:
-                    kept = await family_variants._fetch_small_variant_rows(
+                    kept = await clickhouse_family_small_reads._fetch_small_variant_rows(
                         context, SmallVariantQueryFilters(page=1, page_size=100, inheritance=mode)
                     )
                     out[f"{family}: {mode}"] = (
@@ -1847,7 +1844,6 @@ def test_each_transcript_read_back_hashes_to_its_stored_row(
     its stored row (``annotationHash``): every transcript a record reads back hashes to the
     stored rows of its annotation set, no more and no fewer, an unannotated variant's empty
     one included."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.clickhouse_variant_queries import _select_primary_annotation
@@ -1860,7 +1856,7 @@ def test_each_transcript_read_back_hashes_to_its_stored_row(
             for stored in (stored_family, stored_divergences):
                 context = _context(stored["family_uuid"], stored["project"], stored["assembly_id"])
                 for source in (None, "glimpse2"):
-                    records = await family_variants._fetch_small_variant_rows(
+                    records = await clickhouse_family_small_reads._fetch_small_variant_rows(
                         context, SmallVariantQueryFilters(page=1, page_size=100, source=source)
                     )
                     rows = await execute_clickhouse(

@@ -90,7 +90,7 @@ It reads each row of the summary the way the family page reads the rows of that 
 
 **Where tested:** `backend/tests/integration/test_variant_explorer_filter_rule_clickhouse.py` (on real ClickHouse: two families, one variant under two annotations, the mitochondrion as `M` and as `MT`; for each filter, each family page keeps what the rule keeps, and each row of the Explorer adds up the families and carriers of those pages); `backend/tests/test_variant_explorer_service.py` (each clause of the Explorer is that of the family search, with the same parameters, the per-transcript conditions read on the shared table).
 
-**The gene panel, as on the family page.** The Explorer reads a panel the way the family page reads it (`_fetch_panel_constraints` in `clickhouse_family_variants.py`), for the search's assembly:
+**The gene panel, as on the family page.** The Explorer reads a panel the way the family page reads it (`_fetch_panel_constraints` in `clickhouse_family_panels.py`), for the search's assembly:
 
 - the panel's genes and the names of its stored regions;
 - the regions stored for that assembly (PanelApp's coordinates);

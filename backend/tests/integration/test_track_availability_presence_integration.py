@@ -21,8 +21,7 @@ from uuid import uuid4
 
 import pytest
 
-from backend.app.services import clickhouse_family_variants
-from backend.app.services.clickhouse_family_variants import _small_variant_present_sample_names
+from backend.app.services.clickhouse_family_genotypes import _small_variant_present_sample_names
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -32,6 +31,8 @@ from backend.app.services.clickhouse_variant_records import (
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests.integration._datastores import run_closing_stores
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -231,10 +232,10 @@ def test_the_presence_costs_the_analyzer_about_what_a_members_track_count_does(
         )
         panel = _mendeliome_sized_panel()
         window = {"chromosome": "7", "start": 29_500_000, "end": 31_500_000, "overlap": True}
-        monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", build_only)
+        patch_family_variant_name(monkeypatch, "_execute_clickhouse", build_only)
         await _small_variant_present_sample_names(ctx, _filters(**window), panel_constraints=panel)
         # A member's track, as the chromosome view asks for it: their own ALT calls.
-        await clickhouse_family_variants._count_small_variant_rows_bounded(
+        await clickhouse_family_small_reads._count_small_variant_rows_bounded(
             ctx, _filters(**window, sample_filters=["S1:het|hom"]), panel_constraints=panel
         )
         monkeypatch.undo()
@@ -281,7 +282,7 @@ def _sv_record(variant_id: str, chrom: str, start: int, end: int, calls):
 
 
 def test_structural_variant_presence_aggregate_against_clickhouse() -> None:
-    from backend.app.services.clickhouse_family_variants import _structural_present_sample_names
+    from backend.app.services.clickhouse_family_genotypes import _structural_present_sample_names
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,

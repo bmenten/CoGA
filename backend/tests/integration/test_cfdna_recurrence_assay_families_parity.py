@@ -197,7 +197,7 @@ async def _reference_count(
     variant_ids: list[str], *, carriers: list[str], fathers: list[str], exclude: str, rules: Any
 ) -> dict[str, Any]:
     from backend.app.core.clickhouse import execute_clickhouse
-    from backend.app.services.clickhouse_family_variants import (
+    from backend.app.services.clickhouse_family_cfdna import (
         _FATHER_CALLS,
         _UNEXPLAINED_LOW_VAF,
         CfdnaRecurrence,
@@ -255,7 +255,10 @@ async def _reference_count(
 
 async def _reference_candidates(*, carriers: list[str], rules: Any) -> list[tuple[str, int]]:
     from backend.app.core.clickhouse import execute_clickhouse
-    from backend.app.services.clickhouse_family_variants import _UNEXPLAINED_LOW_VAF, _cfdna_sample_calls
+    from backend.app.services.clickhouse_family_cfdna import (
+        _UNEXPLAINED_LOW_VAF,
+        _cfdna_sample_calls,
+    )
     from backend.app.services.clickhouse_variant_ids import _small_table_name
 
     params: dict[str, Any] = {"carrier_ids": tuple(sorted(carriers)), "min_samples": 1}
@@ -283,7 +286,7 @@ async def _exercise() -> dict[str, Any]:
     from backend.app.core.config import settings
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import clickhouse_variant_storage as cvs
-    from backend.app.services.clickhouse_family_variants import (
+    from backend.app.services.clickhouse_family_cfdna import (
         count_cfdna_recurrence,
         fetch_recurrent_artifact_candidates,
     )

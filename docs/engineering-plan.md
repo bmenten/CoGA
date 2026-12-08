@@ -54,8 +54,7 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   one with a per-dataset label and a registry.
 - **Six interval-track importers** repeat check, delete, store, record: one flow with a
   per-track reader. **Upload and package paths** keep near-copies of the same logic.
-- **Search modules**: `clickhouse_family_variants.py` (5,000) and `clickhouse_variant_queries.py`
-  (4,300) are next.
+- **Search modules**: `clickhouse_variant_queries.py` (4,300) is next.
 
 ### Frontend
 

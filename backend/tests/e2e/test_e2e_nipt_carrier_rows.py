@@ -6,7 +6,7 @@ calls of neither parent: artefacts, and the fetus's alleles. The maternal view r
 mother's alleles alone, from a plasma call of 25% or more (``nipt_triage.mother_carries``), and
 the recessive view the parents' alleles: hers, and the father's from his own het or hom-alt
 call. Their variant load keeps only the rows such an allele can be read from
-(``clickhouse_family_variants._carrier_call_condition``), so the low-level calls neither fill
+(``clickhouse_family_cfdna._carrier_call_condition``), so the low-level calls neither fill
 the load's limit before the rest of the genome nor cost the query its time.
 
 The test seeds one family's ``nipt`` callset with the importer's own writer and checks:
@@ -163,7 +163,8 @@ async def _exercise() -> dict[str, Any]:
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.core.config import settings
     from backend.app.services import clickhouse_variant_storage as cvs
-    from backend.app.services.clickhouse_family_variants import CarrierCallRows, _fetch_small_variant_rows
+    from backend.app.services.clickhouse_family_cfdna import CarrierCallRows
+    from backend.app.services.clickhouse_family_small_reads import _fetch_small_variant_rows
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
     from backend.app.services.nipt_analysis import MATERNAL_ALLELE_VAF_BOUNDARY
 

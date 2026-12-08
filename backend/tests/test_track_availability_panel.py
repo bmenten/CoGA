@@ -29,11 +29,13 @@ from uuid import UUID
 import pytest
 from clickhouse_connect.driver.binding import bind_query
 
-from backend.app.services import clickhouse_family_variants, family_service
+from backend.app.services import family_service
 from backend.app.services.clickhouse_family_variants import get_family_small_variants_page
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_service import get_family_track_availability_for_user
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_variant_queries
 
 
 @pytest.fixture(autouse=True)
@@ -45,11 +47,10 @@ def _a_steady_small_variant_data_version(monkeypatch: pytest.MonkeyPatch) -> Non
     async def steady(_context: object) -> str:
         return "1:1"
 
-    monkeypatch.setattr(clickhouse_family_variants, "_family_small_variant_data_version", steady)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", steady)
 
 
 _PANEL_ID = str(UUID(int=2026102062))
-_M = "backend.app.services.clickhouse_family_variants."
 _SERVICE = "backend.app.services.family_service."
 
 # The panel's genes and the loci the gene reference gives them: TAVPNLA one, TAVPNLB two
@@ -140,7 +141,7 @@ def _serve(
     built (``_small_query_filter_parts``), in the order they were built."""
     clickhouse = _ClickHouse(present)
     built: list[tuple[list[str], dict[str, Any]]] = []
-    build = clickhouse_family_variants._small_query_filter_parts
+    build = clickhouse_variant_queries._small_query_filter_parts
 
     def recording_build(*args: Any, **kwargs: Any) -> tuple[list[str], dict[str, Any]]:
         clauses, params = build(*args, **kwargs)
@@ -160,9 +161,9 @@ def _serve(
     async def no_presence(*_args: Any, **_kwargs: Any) -> set[str]:
         return set()
 
-    monkeypatch.setattr(_M + "_execute_clickhouse", clickhouse.execute)
-    monkeypatch.setattr(_M + "_small_query_filter_parts", recording_build)
-    monkeypatch.setattr(clickhouse_family_variants, "_fetch_panel_constraints", resolve)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", clickhouse.execute)
+    patch_family_variant_name(monkeypatch, "_small_query_filter_parts", recording_build)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", resolve)
     monkeypatch.setattr(family_service, "_fetch_panel_constraints", resolve)
     monkeypatch.setattr(_SERVICE + "build_family_metadata_context", family)
     monkeypatch.setattr(_SERVICE + "get_track_sources_by_sample", no_sources)

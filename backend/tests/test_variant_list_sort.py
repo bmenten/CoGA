@@ -153,7 +153,7 @@ def test_candidates_kept_in_python_are_reversed_for_a_descending_sort() -> None:
 
 
 def test_a_descending_sort_keeps_the_genes_above_the_single_variants() -> None:
-    from backend.app.services.clickhouse_family_variants import _items_in_list_order
+    from backend.app.services.clickhouse_family_small_items import _items_in_list_order
 
     # Position order: the genes (by their first variant) above the single variants.
     items: list[Any] = [("group", "GENE1"), ("carrier_gene", "GENE2"), ("variant", "v1"), ("variant", "v2")]

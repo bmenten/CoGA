@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
-from .clickhouse_family_variants import (
+from .clickhouse_family_genotypes import (
     GenotypeSampleScope,
     fetch_family_variant_sources,
     fetch_genotype_site_sample,

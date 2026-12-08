@@ -46,9 +46,7 @@ from ..schemas import (
     NiptVariantOut,
     NiptVariantPage,
 )
-from ..services.clickhouse_family_variants import (
-    MAX_VARIANT_PAGE_SIZE,
-)
+from ..services.clickhouse_family_shared import MAX_VARIANT_PAGE_SIZE
 from ..services.access_control import CurrentUser
 from ..services.analysis_gene_panel import AnalysisGenePanel
 from ..services.nipt_analysis import (

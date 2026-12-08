@@ -33,6 +33,9 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.integration._datastores import fresh_assembly, fresh_species
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_panels
+from backend.app.services import clickhouse_family_ranking
 
 pytestmark = pytest.mark.integration
 
@@ -61,7 +64,6 @@ def test_a_kept_panel_resolution_follows_every_change_of_what_it_is_read_from(mo
         init_postgres_schema,
     )
     from backend.app.schemas import GenePanelCreate, GenePanelUpdate
-    from backend.app.services import clickhouse_family_variants as cfv
     from backend.app.services import reference_metadata_service as rms
     from backend.app.services.access_control import CurrentUser
     from backend.app.services.panel_metadata_service import create_panel_data, update_panel_data
@@ -71,15 +73,15 @@ def test_a_kept_panel_resolution_follows_every_change_of_what_it_is_read_from(mo
     gene_a, gene_b, gene_c, gene_d = (f"ZQE{tag}{suffix}" for suffix in "ABCD")
 
     # No resolution kept by another test, and a count of the resolutions read from the tables.
-    monkeypatch.setattr(cfv, "_panel_resolutions", OrderedDict())
+    patch_family_variant_name(monkeypatch, "_panel_resolutions", OrderedDict())
     reads: list[str] = []
-    read_panel_constraints = cfv._read_panel_constraints
+    read_panel_constraints = clickhouse_family_panels._read_panel_constraints
 
     async def counted_read(session, panel_id, *, assembly_id):
         reads.append(panel_id)
         return await read_panel_constraints(session, panel_id, assembly_id=assembly_id)
 
-    monkeypatch.setattr(cfv, "_read_panel_constraints", counted_read)
+    patch_family_variant_name(monkeypatch, "_read_panel_constraints", counted_read)
 
     def loci(constraints) -> set[tuple[str, int, int]]:
         return {(region.chr, region.start, region.end) for region in constraints.regions}
@@ -132,11 +134,11 @@ def test_a_kept_panel_resolution_follows_every_change_of_what_it_is_read_from(mo
 
             async def resolve():
                 async with sm() as s:
-                    return await cfv._fetch_panel_constraints(s, panel, assembly_id=assembly)
+                    return await clickhouse_family_panels._fetch_panel_constraints(s, panel, assembly_id=assembly)
 
             # The token is read from the real schema.
             async with sm() as s:
-                token = await cfv._panel_resolution_token(s, panel, assembly)
+                token = await clickhouse_family_panels._panel_resolution_token(s, panel, assembly)
             assert token is not None
             version, genes_sha256, regions_sha256, gene_imports, last_gene_import = token
             assert version == 1 and gene_imports == 1 and last_gene_import is not None
@@ -201,9 +203,9 @@ def test_a_kept_panel_resolution_follows_every_change_of_what_it_is_read_from(mo
             # recorded on the new loci does, from the kept resolution.
             async with sm() as s:
                 old = {"panel_id": panel, "provenance": {"panel_members": recorded_before}}
-                assert await cfv._superset_panel_if_unchanged(s, old, assembly_id=assembly) is None
+                assert await clickhouse_family_ranking._superset_panel_if_unchanged(s, old, assembly_id=assembly) is None
                 new = {"panel_id": panel, "provenance": {"panel_members": panel_members_digest(reloaded)}}
-                assert await cfv._superset_panel_if_unchanged(s, new, assembly_id=assembly) is reloaded
+                assert await clickhouse_family_ranking._superset_panel_if_unchanged(s, new, assembly_id=assembly) is reloaded
             assert len(reads) == 5
         finally:
             if sm is not None:

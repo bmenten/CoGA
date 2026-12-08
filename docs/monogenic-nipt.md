@@ -388,7 +388,7 @@ Both take FF from `filter_sites_and_estimate_ff` over all family records.
   lists as its SNVs, a homopolymer or repeat-length indel, a paralogue).
   The maternal and recessive views read the parents'
   alleles alone (`_CARRIER_ROW_VIEWS`), so their load (step 2) keeps only the rows such an allele
-  can be read from (`CarrierCallRows`, `clickhouse_family_variants._carrier_call_condition`): the
+  can be read from (`CarrierCallRows`, `clickhouse_family_cfdna._carrier_call_condition`): the
   plasma's call at `MATERNAL_ALLELE_VAF_BOUNDARY` or more over its own allele depths, or without
   them, or an alt call of the father's. A per-sample cfDNA callset is mostly low-level calls of
   neither parent; read whole, they would fill the 5,000 limit early in the genome, and the views
@@ -398,7 +398,7 @@ Both take FF from `filter_sites_and_estimate_ff` over all family records.
   (`e2e/test_e2e_nipt_carrier_rows.py`). The de novo and paternal views read the low-level calls:
   a fetal allele sits at FF/2. The
   review tags (`review_tag`, `exclude_review_tag`)
-  select as on the family small-variant list (`clickhouse_family_variants.resolve_review_selection`:
+  select as on the family small-variant list (`clickhouse_family_small_items.resolve_review_selection`:
   a variant's own tags or its compound-het pair's). They go into the load as variant ids, so the
   5,000 limit never cuts a tagged variant off. A selected variant the analysis does not classify
   comes back in `not_classified`, with the reason the signed record gives a reported one
@@ -579,7 +579,7 @@ fails the quality floors, cannot explain its paternal alleles, so in a large coh
 a polymorphism can still reach the threshold: review the auto entries.
 
 The import applies the same two protections through `fetch_artifact_protection_flags`
-(`clickhouse_family_variants.py`: a population frequency above 5%, or a ClinVar classification in
+(`clickhouse_family_cfdna.py`: a population frequency above 5%, or a ClinVar classification in
 CoGA's release that is pathogenic or likely pathogenic). The frequency is read from every annotation of the
 allele on the assembly, whichever family's import wrote it, from `annotation_index` at the allele's
 chromosome and position (the index's sort key), so an allele no family carried has no frequency
@@ -604,7 +604,7 @@ and the variant list each record it classifies (`_classify_candidates`). The sig
 Recurrent artefacts sit at a low allele fraction in many plasmas. Every listed variant carries its
 recurrence in the other cfDNA samples of the family's assay, every project's
 (`nipt_service.NiptRecurrence`, served as `nipt.recurrence`): counts only, never which family.
-`count_cfdna_recurrence` (`clickhouse_family_variants.py`) reads them over
+`count_cfdna_recurrence` (`clickhouse_family_cfdna.py`) reads them over
 `assay_cfdna_carrier_samples`, outside the family, by `recurrence_rules`, in the `entries` rows of
 the families that own those samples and the assay's fathers alone (`sample_families`):
 

@@ -32,6 +32,9 @@ from backend.tests.integration.test_small_variant_filter_parity_clickhouse impor
     _review_kwargs,
     _stub_lookups,
 )
+from backend.app.services import clickhouse_family_small_items
+from backend.app.services import clickhouse_family_small_reads
+from backend.app.services import small_variant_rows
 
 pytestmark = pytest.mark.integration
 
@@ -109,7 +112,6 @@ def reads(
     stored_family: dict[str, str], stored_divergences: dict[str, str], stored_in_two_projects: dict[str, str]
 ) -> dict[Any, Any]:
     """Every request's pages read both ways, and its unpaged read page by page, in one loop."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_queries import _normalize_small_variant_inheritance
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
@@ -131,18 +133,18 @@ def reads(
             )
         ],
     }
-    two_queries = family_variants.read_small_variant_rows
+    two_queries = small_variant_rows.read_small_variant_rows
     one_query = _one_query(two_queries)
 
     async def _read(context: Any, filters: Any, scope: Any, read: Any, **page: int | None) -> list[Any]:
-        family_variants.read_small_variant_rows = read
+        small_variant_rows.read_small_variant_rows = read
         try:
             # Without the annotation, which is read for the records the rows query returns.
-            return await family_variants._fetch_small_variant_rows(
+            return await clickhouse_family_small_reads._fetch_small_variant_rows(
                 context, filters, segregation_flags=True, annotated=False, **page, **scope.row_filters()
             )
         finally:
-            family_variants.read_small_variant_rows = two_queries
+            small_variant_rows.read_small_variant_rows = two_queries
 
     async def _run() -> dict[Any, Any]:
         out: dict[Any, Any] = {}
@@ -154,12 +156,12 @@ def reads(
                     filters = SmallVariantQueryFilters(page=1, page_size=_PAGE_SIZE, **case.filters)
                     filters.inheritance = _normalize_small_variant_inheritance(filters.inheritance)
                     for label, context in contexts[family]:
-                        scope = await family_variants._resolve_small_variant_scope(
+                        scope = await clickhouse_family_small_items._resolve_small_variant_scope(
                             None, context, filters, **_review_kwargs(case)
                         )
                         if scope is None:
                             continue
-                        total = (await family_variants._count_small_variant_rows_bounded(
+                        total = (await clickhouse_family_small_reads._count_small_variant_rows_bounded(
                             context, filters, **scope.row_filters()
                         ))[0]
                         for page, (limit, offset) in _pages(total).items():

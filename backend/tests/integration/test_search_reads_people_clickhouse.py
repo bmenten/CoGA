@@ -33,6 +33,8 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from backend.app.services import clickhouse_family_small_items
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -138,7 +140,6 @@ async def _close_stores() -> None:
 @pytest.fixture(scope="module")
 def answers() -> dict[str, Any]:
     """The family written once, and every search through the SQL, in one event loop."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_records import SmallVariantCompoundHetGene
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
@@ -150,7 +151,7 @@ def answers() -> dict[str, Any]:
     context = _context(family_uuid, project, assembly_id)
 
     async def kept(**filters: Any) -> set[str]:
-        rows = await family_variants._fetch_small_variant_rows(
+        rows = await clickhouse_family_small_reads._fetch_small_variant_rows(
             context, SmallVariantQueryFilters(page=1, page_size=100, **filters)
         )
         return {record.variant_id for record in rows}
@@ -162,11 +163,11 @@ def answers() -> dict[str, Any]:
             out: dict[str, Any] = {"stored": await kept()}
             for mode in ("de_novo_dominant", "dominant_incomplete_penetrance", "recessive_homozygous"):
                 out[mode] = await kept(inheritance=mode)
-            flagged = await family_variants._fetch_small_variant_rows(
+            flagged = await clickhouse_family_small_reads._fetch_small_variant_rows(
                 context, SmallVariantQueryFilters(page=1, page_size=100), segregation_flags=True
             )
             out["flags"] = {record.variant_id: record.segregation for record in flagged}
-            candidates = await family_variants._fetch_small_variant_rows(
+            candidates = await clickhouse_family_small_reads._fetch_small_variant_rows(
                 context,
                 SmallVariantQueryFilters(page=1, page_size=100, inheritance="compound_het"),
                 segregation_flags=True,
@@ -174,7 +175,7 @@ def answers() -> dict[str, Any]:
             out["compound_het_candidates"] = {record.variant_id for record in candidates}
             out["pairs"] = [
                 (sorted(record.variant_id for record in gene.records), [pair.phase for pair in gene.pairs])
-                for _kind, gene in family_variants._small_inheritance_items(context, "compound_het", candidates)
+                for _kind, gene in clickhouse_family_small_items._small_inheritance_items(context, "compound_het", candidates)
                 if isinstance(gene, SmallVariantCompoundHetGene)
             ]
             out["person_filter"] = await kept(sample_filters=[f"{_BLOOD}:0/1|1/0|1/1:::::person"])

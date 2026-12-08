@@ -188,7 +188,7 @@ async def _exercise() -> dict[str, Any]:
     from backend.app.core.config import settings
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import clickhouse_variant_storage as cvs
-    from backend.app.services.clickhouse_family_variants import (
+    from backend.app.services.clickhouse_family_cfdna import (
         count_cfdna_recurrence,
         fetch_recurrent_artifact_candidates,
     )

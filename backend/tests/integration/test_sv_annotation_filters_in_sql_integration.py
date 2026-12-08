@@ -28,6 +28,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_sv_annotations
+from backend.app.services import clickhouse_family_sv_search
+from backend.app.services import clickhouse_variant_queries
 
 pytestmark = pytest.mark.integration
 
@@ -160,7 +164,6 @@ def _context(family_uuid: str, project: str) -> Any:
 def _decoding_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
     """Patch the SV search back to deciding its annotation filters on the decoded annotation of
     every candidate it reads."""
-    from backend.app.services import clickhouse_family_variants as hub
     from backend.app.services import clickhouse_variant_queries as queries
     from backend.app.services.clickhouse_variant_records import (
         StructuralVariantRecord,
@@ -218,9 +221,9 @@ def _decoding_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
         return True
 
     record_matches, can_use_native, read_rows = (
-        hub._structural_record_matches,
-        hub._can_use_structural_native_page,
-        hub._fetch_structural_variant_rows,
+        clickhouse_variant_queries._structural_record_matches,
+        clickhouse_variant_queries._can_use_structural_native_page,
+        clickhouse_family_sv_search._fetch_structural_variant_rows,
     )
 
     def old_record_matches(record: Any, filters: Any, *args: Any, **kwargs: Any) -> bool:
@@ -241,17 +244,17 @@ def _decoding_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
         )
 
     async def old_read_rows(context: Any, *args: Any, **kwargs: Any) -> Any:
-        return await hub._with_structural_annotations(context, await read_rows(context, *args, **kwargs))
+        return await clickhouse_family_sv_annotations._with_structural_annotations(context, await read_rows(context, *args, **kwargs))
 
     async def old_rank_frequencies(_context: Any, records: Sequence[Any]) -> list[tuple[float | None, float | None]]:
         extras = [_structural_annotation_extra(record) for record in records]
         return [(_coerce_float(extra.get("control_af")), _coerce_float(extra.get("population_af"))) for extra in extras]
 
     monkeypatch.setattr(queries, "_structural_annotation_filter_clauses", lambda _filters, *, params: [])
-    monkeypatch.setattr(hub, "_structural_record_matches", old_record_matches)
-    monkeypatch.setattr(hub, "_can_use_structural_native_page", old_can_use_native)
-    monkeypatch.setattr(hub, "_fetch_structural_variant_rows", old_read_rows)
-    monkeypatch.setattr(hub, "_structural_rank_frequencies", old_rank_frequencies)
+    patch_family_variant_name(monkeypatch, "_structural_record_matches", old_record_matches)
+    patch_family_variant_name(monkeypatch, "_can_use_structural_native_page", old_can_use_native)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", old_read_rows)
+    patch_family_variant_name(monkeypatch, "_structural_rank_frequencies", old_rank_frequencies)
 
 
 def _searches() -> list[tuple[dict[str, Any], str, bool, int]]:
@@ -314,7 +317,6 @@ def test_the_sv_search_answers_every_filter_and_sort_as_it_did_decoding_every_ca
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from backend.app.core.clickhouse import close_clickhouse_client
-    from backend.app.services import clickhouse_family_variants as hub
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
     from backend.app.services.clickhouse_variant_storage import (
         delete_family_structural_variants,
@@ -334,11 +336,11 @@ def test_the_sv_search_answers_every_filter_and_sort_as_it_did_decoding_every_ca
     async def no_counts(_context: Any, _records: Any) -> dict:
         return {}
 
-    monkeypatch.setattr(hub, "_fetch_panel_constraints", resolve)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", resolve)
     stub_sv_postgres_lookups(monkeypatch)
     # The page's own "In CoGA" counts read neither the annotation nor its columns; the filter
     # on them (``max_other_families``) is read as in the search.
-    monkeypatch.setattr(hub, "_fetch_structural_recurrence_map", no_counts)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", no_counts)
 
     async def _run() -> tuple[list[tuple[str, int]], list[tuple[str, int]]]:
         try:

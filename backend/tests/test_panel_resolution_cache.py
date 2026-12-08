@@ -37,8 +37,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.dialects.postgresql.asyncpg import dialect as asyncpg_dialect
 
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services import variant_ranking_cache as vrc
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_panels
+from backend.app.services import clickhouse_family_ranking
 
 PANEL = "0e14a1b2-0000-4000-8000-0000000000e1"
 ASSEMBLY = "0e14a1b2-0000-4000-8000-0000000000a1"
@@ -171,7 +173,7 @@ class _Tables:
 @pytest.fixture(autouse=True)
 def _no_kept_resolutions(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each test starts with no kept resolution, and leaves none behind."""
-    monkeypatch.setattr(cfv, "_panel_resolutions", OrderedDict(), raising=False)
+    patch_family_variant_name(monkeypatch, "_panel_resolutions", OrderedDict(), raising=False)
 
 
 @pytest.fixture
@@ -183,7 +185,7 @@ def _resolve(tables: _Tables, panel_id: str = PANEL, assembly_id: str | None = A
     """Resolve the panel as a family on ``assembly_id`` does, and return the resolution and
     what it read."""
     tables.reads.clear()
-    constraints = asyncio.run(cfv._fetch_panel_constraints(tables, panel_id, assembly_id=assembly_id))
+    constraints = asyncio.run(clickhouse_family_panels._fetch_panel_constraints(tables, panel_id, assembly_id=assembly_id))
     return constraints, list(tables.reads)
 
 
@@ -272,12 +274,12 @@ def test_the_sub_panel_check_reads_a_kept_panel_from_its_token(tables) -> None:
     candidate = {"panel_id": PANEL, "provenance": {"panel_members": vrc.panel_members_digest(resolved)}}
 
     tables.reads.clear()
-    assert asyncio.run(cfv._superset_panel_if_unchanged(tables, candidate, assembly_id=ASSEMBLY)) is resolved
+    assert asyncio.run(clickhouse_family_ranking._superset_panel_if_unchanged(tables, candidate, assembly_id=ASSEMBLY)) is resolved
     assert tables.reads == [TOKEN]
 
     # The panel gains a gene: read again, it no longer holds what the ranking recorded.
     tables.edit_panel(PANEL, "GENE1", "GENE2", "GENE3")
-    assert asyncio.run(cfv._superset_panel_if_unchanged(tables, candidate, assembly_id=ASSEMBLY)) is None
+    assert asyncio.run(clickhouse_family_ranking._superset_panel_if_unchanged(tables, candidate, assembly_id=ASSEMBLY)) is None
 
 
 def test_each_assembly_keeps_its_own_resolution(tables) -> None:
@@ -316,7 +318,7 @@ def test_a_deleted_panel_still_answers_404(tables) -> None:
 
 
 def test_the_most_recently_used_resolutions_are_kept(tables) -> None:
-    panels = [f"0e14a1b2-0000-4000-8000-{index:012d}" for index in range(cfv._PANEL_RESOLUTION_CACHE_SIZE + 1)]
+    panels = [f"0e14a1b2-0000-4000-8000-{index:012d}" for index in range(clickhouse_family_panels._PANEL_RESOLUTION_CACHE_SIZE + 1)]
     for panel_id in panels:
         tables.make_panel(panel_id, "GENE1")
     first, _ = _resolve(tables, panels[0])
@@ -338,16 +340,16 @@ def test_the_digest_of_a_kept_resolution_is_kept_with_it(tables, monkeypatch) ->
         digests.append(constraints)
         return vrc.panel_members_digest(constraints)
 
-    monkeypatch.setattr(cfv, "panel_members_digest", counted)
+    patch_family_variant_name(monkeypatch, "panel_members_digest", counted)
     first, _ = _resolve(tables)
     assert len(digests) == 1  # taken once, as the resolution is kept
 
     again, _ = _resolve(tables)
-    assert cfv._panel_members(again) == vrc.panel_members_digest(first)
+    assert clickhouse_family_panels._panel_members(again) == vrc.panel_members_digest(first)
     assert len(digests) == 1
     # A resolution that is not kept (any other) is digested by panel_members_digest.
     other = dataclasses.replace(first, genes=("GENE1",))
-    assert cfv._panel_members(other) == vrc.panel_members_digest(other)
+    assert clickhouse_family_panels._panel_members(other) == vrc.panel_members_digest(other)
     assert len(digests) == 2
 
 
@@ -386,7 +388,7 @@ def test_the_gene_reference_lookup_binds_any_number_of_terms_as_one_parameter() 
     # More genes than asyncpg takes parameters: an expanding IN bound one per term.
     terms = [f"Gene{index}" for index in range(_ASYNCPG_MAX_PARAMETERS + 1_000)]
     session = _RecordingSession()
-    asyncio.run(cfv._fetch_gene_loci_for_terms(session, terms=terms, assembly_id=ASSEMBLY))
+    asyncio.run(clickhouse_family_panels._fetch_gene_loci_for_terms(session, terms=terms, assembly_id=ASSEMBLY))
 
     [(statement, params)] = session.calls
     names, values = _sent(statement, params)
@@ -398,7 +400,7 @@ def test_the_gene_reference_lookup_binds_any_number_of_terms_as_one_parameter() 
 
 def test_the_gene_reference_lookup_reads_nothing_without_terms() -> None:
     session = _RecordingSession()
-    assert asyncio.run(cfv._fetch_gene_loci_for_terms(session, terms=["", "  "], assembly_id=ASSEMBLY)) == []
+    assert asyncio.run(clickhouse_family_panels._fetch_gene_loci_for_terms(session, terms=["", "  "], assembly_id=ASSEMBLY)) == []
     assert session.calls == []
 
 
