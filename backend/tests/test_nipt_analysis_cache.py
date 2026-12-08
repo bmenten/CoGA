@@ -15,9 +15,12 @@ import pytest
 
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
-from backend.app.services.nipt_analysis_cache import NiptAnalysisCache, NiptAnalysisInputs, NiptAnalysisKey
+from backend.app.services.kept_computations import KeptComputations
+from backend.app.services.nipt_analysis_cache import MAX_KEPT_ANALYSES, NiptAnalysisInputs, NiptAnalysisKey
 from backend.app.services.nipt_qc_gate import EXPECTED_FETAL_READS, resolve_nipt_gate_bound
 from backend.app.services.nipt_target_coverage import TargetCoverageRow
+
+_Kept = KeptComputations[NiptAnalysisKey, NiptAnalysisInputs, Any]
 
 KEY = NiptAnalysisKey(
     family_uuid="family-uuid",
@@ -60,13 +63,13 @@ class _Analyses:
         return self.version
 
 
-async def _read(cache: NiptAnalysisCache[Any], analyses: _Analyses, key=KEY, inputs=INPUTS) -> Any:
-    return await cache.analysis(key, inputs, analyses.compute, analyses.data_version)
+async def _read(cache: _Kept, analyses: _Analyses, key=KEY, inputs=INPUTS) -> Any:
+    return await cache.result(key, inputs, analyses.compute, analyses.data_version)
 
 
 @pytest.mark.asyncio
 async def test_an_analysis_is_kept_for_the_same_analysis_from_equal_inputs() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses()
     first = await _read(cache, analyses)
     # Equal, not the same objects: each request reads its inputs again.
@@ -89,7 +92,7 @@ async def test_an_analysis_is_kept_for_the_same_analysis_from_equal_inputs() -> 
 )
 @pytest.mark.asyncio
 async def test_an_analysis_is_computed_again_once_an_input_changed(changed: dict[str, Any]) -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses(version=changed.get("data_version", INPUTS.data_version))
     first = await _read(cache, analyses)
     second = await _read(cache, analyses, inputs=replace(INPUTS, **changed))
@@ -98,7 +101,7 @@ async def test_an_analysis_is_computed_again_once_an_input_changed(changed: dict
 
 @pytest.mark.asyncio
 async def test_another_analysis_is_computed_apart() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses()
     await _read(cache, analyses)
     await _read(cache, analyses, key=replace(KEY, fetus_sample_ids=("FETUS1", "FETUS2")))
@@ -108,7 +111,7 @@ async def test_another_analysis_is_computed_apart() -> None:
 
 @pytest.mark.asyncio
 async def test_concurrent_requests_share_one_computation() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses()
     analyses.release.clear()
     summary = asyncio.ensure_future(_read(cache, analyses))
@@ -121,7 +124,7 @@ async def test_concurrent_requests_share_one_computation() -> None:
 
 @pytest.mark.asyncio
 async def test_an_analysis_whose_data_changed_while_it_ran_is_answered_but_not_kept() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     # The family's variants were written while the analysis read them: the version moved.
     analyses = _Analyses(version="2:9")
     assert await _read(cache, analyses) == {"analysis": 1}
@@ -130,7 +133,7 @@ async def test_an_analysis_whose_data_changed_while_it_ran_is_answered_but_not_k
 
 @pytest.mark.asyncio
 async def test_a_failed_computation_fails_each_request_and_is_not_kept() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses()
     analyses.release.clear()
     failures = 0
@@ -141,7 +144,7 @@ async def test_a_failed_computation_fails_each_request_and_is_not_kept() -> None
         await analyses.release.wait()
         raise RuntimeError("ClickHouse is not answering")
 
-    reads = [asyncio.ensure_future(cache.analysis(KEY, INPUTS, unreadable, analyses.data_version)) for _ in range(2)]
+    reads = [asyncio.ensure_future(cache.result(KEY, INPUTS, unreadable, analyses.data_version)) for _ in range(2)]
     await asyncio.sleep(0)
     analyses.release.set()
     outcomes = await asyncio.gather(*reads, return_exceptions=True)
@@ -151,7 +154,7 @@ async def test_a_failed_computation_fails_each_request_and_is_not_kept() -> None
 
 @pytest.mark.asyncio
 async def test_a_request_that_goes_away_leaves_the_computation_to_the_others() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses()
     analyses.release.clear()
     gone = asyncio.ensure_future(_read(cache, analyses))
@@ -165,7 +168,7 @@ async def test_a_request_that_goes_away_leaves_the_computation_to_the_others() -
 
 @pytest.mark.asyncio
 async def test_the_least_recently_read_analysis_goes_first() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache(max_kept=2)
+    cache: _Kept = KeptComputations(2)
     analyses = _Analyses()
     first, second, third = (replace(KEY, family_uuid=f"family-{index}") for index in range(3))
     await _read(cache, analyses, key=first)
@@ -181,7 +184,7 @@ async def test_the_least_recently_read_analysis_goes_first() -> None:
 
 @pytest.mark.asyncio
 async def test_a_cleared_cache_computes_again() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses()
     await _read(cache, analyses)
     cache.clear()
@@ -191,7 +194,7 @@ async def test_a_cleared_cache_computes_again() -> None:
 
 @pytest.mark.asyncio
 async def test_an_older_computation_that_ends_last_leaves_the_newer_analysis_kept() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     older, newer = _Analyses(), _Analyses()
     older.release.clear()
     newer.release.clear()
@@ -208,7 +211,7 @@ async def test_an_older_computation_that_ends_last_leaves_the_newer_analysis_kep
 
 @pytest.mark.asyncio
 async def test_a_computation_running_when_the_cache_is_cleared_is_not_kept() -> None:
-    cache: NiptAnalysisCache[Any] = NiptAnalysisCache()
+    cache: _Kept = KeptComputations(MAX_KEPT_ANALYSES)
     analyses = _Analyses()
     analyses.release.clear()
     running = asyncio.ensure_future(_read(cache, analyses))

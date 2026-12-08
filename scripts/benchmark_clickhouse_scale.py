@@ -1323,16 +1323,19 @@ async def measure_step(
 
 
 async def measure_statistics(recorder: Recorder, step: int, families: tuple[Family, ...], repeat: int) -> None:
-    """The variant summary's small-variant statistics, as its page asks for them: the counts,
-    the histograms and, for a trio, the Mendelian table, read at once."""
-    from app.services.family_variant_statistics import get_family_small_variant_statistics
+    """The variant summary's small-variant statistics, as its page asks for them on a family's
+    first visit: the counts, the histograms and, for a trio, the Mendelian table, read at once.
+    The statistics a worker process keeps are forgotten before each run, so each run computes
+    them."""
+    from app.services import family_variant_statistics
 
     for family in families:
         context = family_context(family, pedigree=True)
         for run in range(1, repeat + 1):
 
             async def summarise(context: Any = context) -> Any:
-                statistics_out = await get_family_small_variant_statistics(context)
+                family_variant_statistics._KEPT_STATISTICS.clear()
+                statistics_out = await family_variant_statistics.get_family_small_variant_statistics(context)
                 return statistics_out.total_variants, [
                     (sample.sample_id, sample.non_ref_count, [(row.consequence, row.count) for row in sample.consequences])
                     for sample in statistics_out.samples
