@@ -33,6 +33,7 @@ import {
   type SmallVariantMarkKind,
 } from '../../lib/smallVariantMarks';
 import { familyTrackKey } from '../../lib/useFamilyRecord';
+import { REPEATED_KEY_PARAMS, type TrackFilters } from '../../lib/trackQuery';
 
 type Variant = VariantOut;
 // `is_active` is false for a deleted tag, listed so the reviews that still hold it can show it.
@@ -46,7 +47,7 @@ interface Props {
   regionEnd: number;
   width: number;
   height: number;
-  filters?: Record<string, string>;
+  filters?: TrackFilters;
   /**
    * When set (the displayed sample is a child with a parent in the family), the
    * track splits into three rows by parental origin: paternal (top), undetermined
@@ -217,6 +218,7 @@ const SmallVariantTrack: React.FC<Props> = ({
       };
       const res = await api.get(apiPath`/families/${familyId}/small-variants`, {
         params,
+        paramsSerializer: REPEATED_KEY_PARAMS,
       });
       return res.data as VariantPage;
     },
