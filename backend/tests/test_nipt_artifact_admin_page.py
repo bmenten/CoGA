@@ -109,6 +109,7 @@ def _seed_session() -> _Session:
     return _Session(
         {
             "FROM assemblies": [("GRCh38",)],
+            "family_id::text FROM samples": [("FAMILY1",)],
             "FROM samples": _SAMPLES,
             "SELECT variant_id, source": _LISTED,
         }
@@ -120,7 +121,7 @@ def candidates(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The recurrent alleles ClickHouse answers, and what the reading was asked."""
     asked: dict[str, Any] = {}
 
-    async def fake(assembly_name: str, *, clinvar_coga, carrier_samples, rules, min_unexplained_samples):
+    async def fake(assembly_name: str, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
         asked.update(
             assembly_name=assembly_name,
             carrier_samples=list(carrier_samples),

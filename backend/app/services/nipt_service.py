@@ -97,6 +97,7 @@ from .nipt_artifact_pg import (
     assay_father_samples,
     load_nipt_artifacts,
     recurrence_rules,
+    sample_families,
 )
 from .nipt_list_annotation import ListAnnotation
 from .nipt_query_filters import build_nipt_query_filters
@@ -1556,6 +1557,8 @@ class _RecurrenceScope:
     # The fathers of the assay's families (``assay_father_samples``), whose calls the cohort
     # count of a father's allele reads.
     father_samples: Sequence[str]
+    # The families that own those samples (``sample_families``): the rows the counts read.
+    families: Sequence[str]
     family_uuid: str
     rules: CfdnaRecurrenceRules
     qc: NiptQualityThresholds
@@ -1566,10 +1569,12 @@ async def _recurrence_scope(
     session: AsyncSession, context: FamilyMetadataContext, assay_key: str, qc: NiptQualityThresholds
 ) -> _RecurrenceScope:
     carrier_samples = await assay_cfdna_carrier_samples(session, assay_key=assay_key)
+    father_samples = await assay_father_samples(session, cfdna_samples=carrier_samples)
     return _RecurrenceScope(
         assembly_name=context.assembly_name,
         carrier_samples=carrier_samples,
-        father_samples=await assay_father_samples(session, cfdna_samples=carrier_samples),
+        father_samples=father_samples,
+        families=await sample_families(session, sample_ids=[*carrier_samples, *father_samples]),
         family_uuid=context.family_uuid,
         rules=recurrence_rules(qc),
         qc=qc,
@@ -1589,6 +1594,7 @@ async def _attach_recurrence(items: Sequence[NiptClassifiedVariant], scope: _Rec
             [item.record.variant_id for item in pending],
             carrier_samples=scope.carrier_samples,
             father_samples=scope.father_samples,
+            families=scope.families,
             exclude_family_uuid=scope.family_uuid,
             rules=scope.rules,
         )

@@ -116,10 +116,12 @@ def test_auto_seed_lists_only_the_assays_recurrent_non_common_non_pathogenic_var
             qual=60.0,
         )
 
-    async def _seed_postgres(session) -> tuple[str, dict[str, str]]:
+    async def _seed_postgres(session) -> tuple[str, list[str]]:
+        """The assembly, and one family per group of samples (the default assay's plasmas, the
+        panel's, the WGS samples): the assembly's UUID and the families' UUIDs, in that order."""
         species = await fresh_species(session, f"nipt-seed {tag} {uuid4()}")
         assembly_id = await fresh_assembly(session, species, assembly_name)
-        sample_uuids: dict[str, str] = {}
+        families: list[str] = []
         groups = [
             (default_cfdna, {"assays": ["nipt_cfdna"]}),
             (panel_cfdna, {"assays": ["nipt_cfdna"], "assay_panels": {"monogenic_nipt": "PANEL_X"}}),
@@ -132,34 +134,34 @@ def test_auto_seed_lists_only_the_assays_recurrent_non_common_non_pathogenic_var
                     {"f": name(f"FAM{index}")},
                 )
             ).scalar_one()
+            families.append(family)
             for sample in samples:
-                sample_uuids[sample] = (
-                    await session.execute(
-                        text(
-                            "INSERT INTO samples (sample_id, family_id, sex, metadata) "
-                            "VALUES (:s, CAST(:f AS uuid), 'female', CAST(:m AS jsonb)) "
-                            "RETURNING id::text"
-                        ),
-                        {"s": sample, "f": family, "m": json.dumps(metadata)},
-                    )
-                ).scalar_one()
+                await session.execute(
+                    text(
+                        "INSERT INTO samples (sample_id, family_id, sex, metadata) "
+                        "VALUES (:s, CAST(:f AS uuid), 'female', CAST(:m AS jsonb))"
+                    ),
+                    {"s": sample, "f": family, "m": json.dumps(metadata)},
+                )
         await session.commit()
-        return assembly_id, sample_uuids
+        return assembly_id, families
 
     async def _run() -> None:
         try:
             await init_postgres_schema()
             sm = get_postgres_sessionmaker()
             async with sm() as session:
-                assembly_id, _sample_uuids = await _seed_postgres(session)
+                assembly_id, (default_family, panel_family, wgs_family) = await _seed_postgres(session)
 
             cf1, cf2, cf3, cf4, cf5 = default_cfdna
             await ensure_clinvar_table(assembly_name)
             await insert_clinvar_rows(assembly_name, _RELEASE, release_rows(assembly_name, release))
+            # Each family's rows written under its own UUID, as its import writes them.
+            project = str(uuid4())
             await insert_small_variant_records(
                 assembly_name,
-                str(uuid4()),
-                [str(uuid4())],
+                default_family,
+                [project],
                 [
                     # Recurrent in the assay's cfDNA, not common, no ClinVar record in the release
                     # (its annotation's pathogenic call is not read): an artifact.
@@ -170,7 +172,8 @@ def test_auto_seed_lists_only_the_assays_recurrent_non_common_non_pathogenic_var
                     record("1-300-A-G", [cf1]),
                     # Four carriers: below the threshold.
                     record("1-400-A-G", [cf1, cf2, cf3, cf4], ref_calls=[cf5]),
-                    # Four carriers, the first of them again in another row (below): counted once.
+                    # Four carriers, the first of them again in another row (the family's copy under
+                    # a second project, below): counted once.
                     record("1-500-A-G", [cf1, cf2, cf3, cf4]),
                     # Recurrent, rare (gnomAD 1.2%) and P/LP in the release: never seeded.
                     record("1-600-A-G", [cf1, cf2, cf3, cf4, cf5]),
@@ -181,21 +184,12 @@ def test_auto_seed_lists_only_the_assays_recurrent_non_common_non_pathogenic_var
                     record("1-900-A-G", [cf1, cf2, cf3, cf4, cf5], annotated_clinvar="Pathogenic"),
                 ],
             )
-            await insert_small_variant_records(
-                assembly_name,
-                str(uuid4()),
-                [str(uuid4())],
-                [
-                    record("1-300-A-G", panel_cfdna),
-                    record("1-500-A-G", [cf1]),
-                ],
-            )
+            await insert_small_variant_records(assembly_name, default_family, [str(uuid4())], [record("1-500-A-G", [cf1])])
+            await insert_small_variant_records(assembly_name, panel_family, [project], [record("1-300-A-G", panel_cfdna)])
             # The WGS samples carry it too, in a family of their own: a sample of the plasmas'
             # own row outside the assay would be read as their father, and his genotyped call
             # would explain their calls.
-            await insert_small_variant_records(
-                assembly_name, str(uuid4()), [str(uuid4())], [record("1-300-A-G", wgs)]
-            )
+            await insert_small_variant_records(assembly_name, wgs_family, [project], [record("1-300-A-G", wgs)])
 
             async with sm() as session:
                 default = await auto_seed_nipt_artifacts(
