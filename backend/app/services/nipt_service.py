@@ -147,7 +147,9 @@ from .analysis_gene_panel import (
     panel_gene_symbols,
     set_analysis_gene_panel,
 )
+from .nipt_diagnostic_bound import DiagnosticBound
 from .nipt_diagnostic_filters import (
+    IMPACT_RANK,
     DiagnosticAnnotation,
     NiptDiagnosticCriteria,
     clinvar_override,
@@ -203,7 +205,6 @@ _DE_NOVO_PRIORITY_LABELS: dict[str, frozenset[str]] = {
 }
 
 _AUTOSOMES = {str(index) for index in range(1, 23)}
-_IMPACT_RANK = {"HIGH": 4, "MODERATE": 3, "LOW": 2, "MODIFIER": 1}
 # VEP's MAX_AF (``max_af``, its highest frequency over every population it reads) is the
 # frequency the R validation's rarity reads; gnomAD's own and TOPMed's are read beside it.
 _POPULATION_AF_KEYS = (
@@ -663,7 +664,7 @@ def triage_annotation(record: SmallVariantRecord, clinvar_coga: ClinvarCogaOut |
     clinvar_pathogenic = clinvar_strictly_pathogenic(clinvar_read(clinvar_coga))
     for annotation in record.annotations or []:
         value = str(annotation.get("impact") or "").upper()
-        if value in _IMPACT_RANK and (impact is None or _IMPACT_RANK[value] > _IMPACT_RANK[impact]):
+        if value in IMPACT_RANK and (impact is None or IMPACT_RANK[value] > IMPACT_RANK[impact]):
             impact = value
         for key in _SPLICEAI_KEYS:
             score = _coerce_float(annotation.get(key))
@@ -1964,7 +1965,8 @@ class NiptDiagnosticCandidate:
 class NiptDiagnosticCandidates:
     """The diagnostic candidates of each view, by the locked criteria: de novo, paternal and
     maternal alleles the fetus inherited, and the recessive genes with their qualifying alleles.
-    ``capped``: the scope held more variants than the analysis classifies at once."""
+    ``capped``: the scope held more rows the criteria can keep (``nipt_diagnostic_bound``) than
+    the analysis classifies at once."""
 
     criteria: NiptDiagnosticCriteria
     de_novo: list[NiptDiagnosticCandidate]
@@ -2119,23 +2121,31 @@ async def _scoped_diagnostic_candidates(
     """The diagnostic candidates of the family's variants in a gene panel and/or gene (every
     variant without either), classified as the variant list classifies them
     (``_FamilyAnalysis.classify``). The NIPT report's list and the signed record's both come
-    from here."""
+    from here. The rows are read within the criteria's outer bound (``nipt_diagnostic_bound``),
+    which leaves out no row the criteria keep, so the first ``NIPT_VARIANT_FETCH_LIMIT`` rows
+    read are those of the scope the criteria can keep; ``capped`` when the scope holds more."""
     ff_estimate = family.summary.analysis.fetal_fraction
+    criteria = NiptDiagnosticCriteria()
     filters = build_nipt_query_filters({"panel_id": panel_id or None, "gene": gene or None})
     panel_constraints = PanelFilterConstraints()
     if panel_id:
         panel_constraints = await _fetch_panel_constraints(session, panel_id, assembly_id=context.assembly_id)
         if not panel_constraints.genes and not panel_constraints.regions:
-            empty = await diagnostic_candidates([], ff_estimate, qc, scope=await _recurrence_scope(session, context, assay_key, qc))
+            scope = await _recurrence_scope(session, context, assay_key, qc)
+            empty = await diagnostic_candidates([], ff_estimate, qc, scope=scope, criteria=criteria)
             return empty, filters
     records = await _fetch_small_variant_rows(
-        context, filters, panel_constraints=panel_constraints, limit=NIPT_VARIANT_FETCH_LIMIT + 1
+        context,
+        filters,
+        panel_constraints=panel_constraints,
+        diagnostic_bound=DiagnosticBound(criteria, family.inputs.clinvar_coga),
+        limit=NIPT_VARIANT_FETCH_LIMIT + 1,
     )
     capped = len(records) > NIPT_VARIANT_FETCH_LIMIT
     records = records[:NIPT_VARIANT_FETCH_LIMIT]
     classified = await family.classify(records, trio, qc)
     scope = await _recurrence_scope(session, context, assay_key, qc)
-    candidates = await diagnostic_candidates(classified, ff_estimate, qc, scope=scope)
+    candidates = await diagnostic_candidates(classified, ff_estimate, qc, scope=scope, criteria=criteria)
     candidates.capped = capped
     return candidates, filters
 

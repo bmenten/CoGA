@@ -484,9 +484,13 @@ Rarity reads VEP's MAX_AF (`max_af`) beside gnomAD's and TOPMed's (`_POPULATION_
 gene's variants and classifies them as the variant list does; `GET
 /families/{id}/nipt/diagnostic-candidates` (the report, `NiptDiagnosticCandidates.tsx`) and
 `get_family_nipt_record` (the record's `diagnostic_candidates`, over the diagnostic panel) both use
-it. It reads at most `NIPT_VARIANT_FETCH_LIMIT` (5,000) of the scope's variants, in genomic order,
-before the criteria apply; past the limit the candidates are `capped`: the report says its lists may
-be incomplete, the record freezes `capped`, and `nipt_signout_concerns` adds "NIPT diagnostic
+it. It reads the scope's variants within the criteria's outer bound in SQL (`nipt_diagnostic_bound`:
+a transcript with HIGH or MODERATE impact or a SpliceAI score of 0.2 or more and every population
+frequency at most 1 %, or an allele whose classification in the analysis's ClinVar release holds the
+word pathogenic), which leaves out no variant the criteria keep; the module's table gives the
+argument per criterion, and `test_nipt_diagnostic_bound_clickhouse.py` tests it on generated rows.
+Of those it reads at most `NIPT_VARIANT_FETCH_LIMIT` (5,000), in genomic order; past the limit the
+candidates are `capped`: the report says its lists may be incomplete, the record freezes `capped`, and `nipt_signout_concerns` adds "NIPT diagnostic
 candidates", which gates the sign-out like the other NIPT checks until the panel is narrowed or a
 reason is recorded.
 

@@ -85,6 +85,7 @@ from .variant_ranking_cache import (
     panel_members_digest,
     store_ranking,
 )
+from .nipt_diagnostic_bound import DiagnosticBound, diagnostic_bound_condition
 from .nipt_diagnostic_filters import clinvar_strictly_pathogenic
 from .variant_prioritization import (
     RANK_BY_COMBINED_SCORE,
@@ -1929,6 +1930,7 @@ async def _fetch_small_variant_rows(
     exclude_gene_terms: Sequence[str] = (),
     segregation_flags: bool = False,
     carrier_calls: CarrierCallRows | None = None,
+    diagnostic_bound: DiagnosticBound | None = None,
     annotated: bool = True,
     sort: ListSort[SmallVariantSortColumn] | None = None,
 ) -> list[SmallVariantRecord]:
@@ -1939,7 +1941,8 @@ async def _fetch_small_variant_rows(
     it fits (``SmallVariantRecord.segregation``), as the SQL decides them for the inheritance
     filter (``_small_segregation_flag_columns``): what the ranking's segregation and the
     paired searches read. With ``carrier_calls``, only the rows a monogenic NIPT's parent's
-    allele can be read from (``_carrier_call_condition``).
+    allele can be read from (``_carrier_call_condition``); with ``diagnostic_bound``, only the
+    rows its locked diagnostic criteria can keep (``nipt_diagnostic_bound``).
 
     Without ``annotated``, the records hold their calls and their entries' columns but not
     their annotation (``annotate_small_variant_records`` reads it for those that need it): a
@@ -1963,6 +1966,8 @@ async def _fetch_small_variant_rows(
     if carrier_calls is not None:
         # First, so the transcript filters run on the rows it keeps alone.
         where_clauses.insert(0, _carrier_call_condition(carrier_calls, params))
+    if diagnostic_bound is not None:
+        where_clauses.append(diagnostic_bound_condition(context, filters, diagnostic_bound, params))
     flag_columns: list[str] = []
     if segregation_flags:
         flag_columns, flag_params = _small_segregation_flag_columns(context)
