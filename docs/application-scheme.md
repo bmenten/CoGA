@@ -306,6 +306,14 @@ in the same time within the run-to-run spread.
 connections, with every ClickHouse read held until all six wait on ClickHouse: all six wait at
 once, with no connection checked out, and answer.
 
+### Variant Explorer gene and transcript views
+
+A gene or transcript view sums every variant its filters keep in the carrier summary, joined to
+the variants' own annotation window by window, before it sorts and pages. Each worker process
+keeps the sums of its last views (`kept_computations`, [database.md](database.md#the-variant-carrier-summary)),
+each for exactly the projects in scope and the inputs it was read with, while the carrier
+summary's cohort fingerprint is unchanged: the next page and another sort read the kept sums.
+
 ### Monogenic NIPT analysis
 
 Every NIPT view reads the family's analysis of its whole callset, and a plasma's per-sample

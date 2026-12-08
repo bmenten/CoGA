@@ -37,8 +37,7 @@ from uuid import uuid4
 import pytest
 
 from backend.tests.integration._datastores import (
-    fresh_assembly,
-    fresh_species,
+    named_assembly,
     run_closing_stores,
     vep_annotations,
 )
@@ -87,7 +86,8 @@ def _record(variant_id: str, calls: dict[str, str], *, source: str = "clair3", c
 @pytest.fixture(scope="module")
 def cohort() -> dict[str, Any]:
     """The families of the module docstring, in Postgres and ClickHouse, the summary not yet
-    brought up to date."""
+    brought up to date: in fresh projects, so that each module using it holds a cohort of its
+    own."""
     from sqlalchemy import text
 
     from backend.app.core.postgres import get_postgres_sessionmaker
@@ -100,8 +100,8 @@ def cohort() -> dict[str, Any]:
 
     async def _write() -> dict[str, Any]:
         async with get_postgres_sessionmaker()() as session:
-            species = await fresh_species(session, f"carrier-summary {tag}")
-            assembly_id = await fresh_assembly(session, species, _ASSEMBLY)
+            # The assembly the database holds, if any: another module writes a cohort of its own.
+            species, assembly_id = await named_assembly(session, _ASSEMBLY, f"carrier-summary {tag}")
             projects = {}
             for label in ("P1", "P2"):
                 projects[label] = (

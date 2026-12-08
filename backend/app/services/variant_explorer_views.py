@@ -23,17 +23,33 @@ A view joins the summary's rows to their own annotation (key and annotation set)
 window at a time (``variant_explorer_service.ExplorerWindow``), as the variant view reads a
 broad filter: each window's query holds that window's variants alone, whatever the cohort's
 size, and the windows' rows are summed, a variant lying in one window.
+
+**Kept sums.** The gene and transcript views sum every row before they sort and page, so each
+API worker keeps a view's sums for the next page and the next sort (``kept_computations``). A
+kept view is named by the view, the assembly and the user's exact set of projects (the scope
+first: a user whose projects differ is never served another's sums), and served only from equal
+inputs: a digest of what the view reads beside the summary (the filters, the panel's genes and
+regions, the review filter's variants and the ClinVar release) and the carrier summary's cohort
+fingerprint (``variant_carrier_state.cohort_fingerprint``). That fingerprint moves with every
+write of a family's variants (each insert batch too), every attached or detached contribution,
+every link of a family to a project and every member or same-individual link taken in or out,
+so a view is never served once any of them changed. A worker keeps up to
+:data:`MAX_KEPT_VIEWS` views of up to :data:`MAX_KEPT_ROWS` rows (genes or transcripts) in all,
+about 250 B each; a view larger than that alone is answered but not kept.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Sequence
+from dataclasses import asdict, dataclass
+import hashlib
+import json
+from typing import Any, Awaitable, Callable, NamedTuple, Sequence
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
+from ..core.postgres import get_postgres_sessionmaker
 from ..core.sql import canonical_uuid
 from ..schemas import (
     ExplorerFrequencyCellOut,
@@ -45,6 +61,10 @@ from ..schemas import (
 )
 from .access_control import CurrentUser
 from .clickhouse_variant_ids import _small_table_name
+from .clickhouse_variant_records import PanelFilterConstraints
+from .clickhouse_variant_storage import ensure_clickhouse_variant_tables
+from .kept_computations import KeptComputations, SizeLimit
+from .variant_carrier_state import cohort_fingerprint
 from .variant_explorer_service import (
     _VARIANT_COUNTS,
     GNOMAD_AF_CLASS_CONDITIONS,
@@ -57,12 +77,14 @@ from .variant_explorer_service import (
     _panel_keeps_nothing,
     _pending_families,
     _review_filter_variant_ids,
+    _ShownMember,
     _shown_members,
     _total_samples_having,
     _windows_at_once,
     explorer_windows,
     resolve_scope,
 )
+from .variant_ranking_cache import panel_members_digest
 
 # The carrier classes of the cohort-frequency view: (label, fewest, most) samples.
 CARRIER_CLASSES: tuple[tuple[str, int, int | None], ...] = (
@@ -101,65 +123,145 @@ GENE_SORTS = {"variants", "carriers", "gene"}
 TRANSCRIPT_SORTS = {"variants", "carriers", "transcript", "gene"}
 
 
+# A view's query over one window: built over the window's WHERE, its parameters bound in
+# ``params``.
+_Joined = Callable[[ExplorerScope, ExplorerWindow, dict[str, Any]], str]
+
+
 @dataclass(slots=True)
 class _ViewInputs:
+    """What a view reads, as Postgres resolved it: the scope, the cohort's carrier fingerprint
+    when they were read (``cohort_version``), the families pending, the filters, the gene
+    panel, the review filter's variants and the members the families show. Nothing can be kept
+    (a panel without genes or regions, a review filter that matched nothing, no member shown)
+    when ``keeps_nothing``."""
+
     scope: ExplorerScope
+    cohort_version: str
     pending: int
-    windows: list[ExplorerWindow]
-    run: Callable[[ExplorerWindow], Awaitable[list[tuple[Any, ...]]]]
+    filters: GlobalVariantFilters
+    panel_constraints: PanelFilterConstraints | None
+    tag_variant_ids: list[str] | None
+    shown_members: list[_ShownMember]
+
+    @property
+    def keeps_nothing(self) -> bool:
+        return _panel_keeps_nothing(self.panel_constraints) or self.tag_variant_ids == [] or not self.shown_members
+
+    async def rows(self, joined: _Joined) -> list[tuple[Any, ...]]:
+        """``joined``'s rows over every window of the filters' locus, in the windows' order,
+        read a few windows at a time (``_windows_at_once``, as the variant view reads them)."""
+        if self.keeps_nothing:
+            return []
+
+        async def run(window: ExplorerWindow) -> list[tuple[Any, ...]]:
+            window_filters = window.filters(self.filters)
+            params: dict[str, Any] = {}
+            where = " AND ".join(
+                _carriers_where(
+                    self.scope,
+                    window_filters,
+                    params,
+                    tag_variant_ids=self.tag_variant_ids,
+                    shown_members=self.shown_members,
+                    panel_constraints=self.panel_constraints,
+                    window=window,
+                )
+            )
+            having = _total_samples_having(window_filters, params)
+            query = joined(self.scope, window, params).format(where=where, having=having)
+            return list(await execute_clickhouse(query, params) or [])
+
+        results = await _windows_at_once(await explorer_windows(self.scope, self.filters), run)
+        return [row for rows in results for row in rows]
 
 
 async def _view_inputs(
-    session: AsyncSession,
-    user: CurrentUser,
-    filters: GlobalVariantFilters,
-    assembly_id: str | None,
-    joined: Callable[[ExplorerScope, ExplorerWindow, dict[str, Any]], str],
+    session: AsyncSession, user: CurrentUser, filters: GlobalVariantFilters, assembly_id: str | None
 ) -> _ViewInputs | None:
-    """What a view reads: the scope, the families pending, the windows, and how one window is
-    read (``joined`` builds its query over a window's WHERE, bound in its params). No window
-    when nothing can be kept (a panel without genes or regions, a review filter that matched
-    nothing, no member shown); None without a scope."""
+    """What a view reads (:class:`_ViewInputs`); None without a scope."""
     scope = await resolve_scope(session, user, assembly_id)
     if scope is None:
         return None
+    # Read before the members and the summary's rows: a change after it moves the fingerprint
+    # read again once the view is summed, and the view is then not kept.
+    cohort_version = await _cohort_version(scope)
     pending = len(await _pending_families(session, scope))
     panel_constraints = await _panel_constraints(session, scope, filters)
     tag_variant_ids, _capped = await _review_filter_variant_ids(session, scope, filters)
     shown_members = await _shown_members(session, scope.project_ids)
-
-    async def nothing(_window: ExplorerWindow) -> list[tuple[Any, ...]]:
-        return []
-
-    if _panel_keeps_nothing(panel_constraints) or tag_variant_ids == [] or not shown_members:
-        return _ViewInputs(scope=scope, pending=pending, windows=[], run=nothing)
-
-    async def run(window: ExplorerWindow) -> list[tuple[Any, ...]]:
-        window_filters = window.filters(filters)
-        params: dict[str, Any] = {}
-        where = " AND ".join(
-            _carriers_where(
-                scope,
-                window_filters,
-                params,
-                tag_variant_ids=tag_variant_ids,
-                shown_members=shown_members,
-                panel_constraints=panel_constraints,
-                window=window,
-            )
-        )
-        having = _total_samples_having(window_filters, params)
-        query = joined(scope, window, params).format(where=where, having=having)
-        return list(await execute_clickhouse(query, params) or [])
-
-    return _ViewInputs(scope=scope, pending=pending, windows=await explorer_windows(scope, filters), run=run)
+    return _ViewInputs(
+        scope=scope,
+        cohort_version=cohort_version,
+        pending=pending,
+        filters=filters,
+        panel_constraints=panel_constraints,
+        tag_variant_ids=None if tag_variant_ids is None else list(tag_variant_ids),
+        shown_members=list(shown_members),
+    )
 
 
-async def _over_windows(inputs: _ViewInputs) -> list[tuple[Any, ...]]:
-    """Every window's rows, in the windows' order, read a few windows at a time
-    (``_windows_at_once``, as the variant view reads them)."""
-    results = await _windows_at_once(inputs.windows, inputs.run)
-    return [row for rows in results for row in rows]
+# How many gene and transcript views a worker process keeps, and how many rows in all.
+MAX_KEPT_VIEWS = 16
+MAX_KEPT_ROWS = 500_000
+
+_KeptTotals = dict[str, tuple[Any, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class _KeptViewKey:
+    """A kept view: which view, of which assembly, over exactly which projects."""
+
+    project_ids: tuple[str, ...]
+    assembly_id: str
+    view: str
+
+
+@dataclass(frozen=True, slots=True)
+class _KeptViewInputs:
+    """What a kept view was summed from: a digest of what it reads beside the summary, and
+    the cohort's carrier fingerprint (``data_version``)."""
+
+    read_with: str
+    data_version: str
+
+
+_KEPT_VIEWS: KeptComputations[_KeptViewKey, _KeptViewInputs, _KeptTotals] = KeptComputations(
+    MAX_KEPT_VIEWS, SizeLimit(len, MAX_KEPT_ROWS)
+)
+
+
+def forget_kept_explorer_views() -> None:
+    """Forget the views this worker keeps: the next request sums its own."""
+    _KEPT_VIEWS.clear()
+
+
+async def _cohort_version(scope: ExplorerScope) -> str:
+    """The carrier summary's cohort fingerprint now, read on a session of its own: the sum that
+    reads it again may outlive the request."""
+    await ensure_clickhouse_variant_tables(scope.assembly_name)
+    async with get_postgres_sessionmaker()() as session:
+        fingerprint, rebuild = await cohort_fingerprint(session, scope.assembly_id, scope.assembly_name)
+    return json.dumps([*fingerprint, rebuild])
+
+
+async def _kept_totals(inputs: _ViewInputs, view: str, compute: Callable[[], Awaitable[_KeptTotals]]) -> _KeptTotals:
+    """The view's sums (``compute``'s), as kept for the same view of exactly the same projects
+    from equal inputs (the module's docstring, "Kept sums")."""
+    scope = inputs.scope
+    read_with = json.dumps(
+        {
+            "filters": asdict(inputs.filters),
+            "panel": panel_members_digest(inputs.panel_constraints),
+            "reviewed": None if inputs.tag_variant_ids is None else sorted(inputs.tag_variant_ids),
+            "clinvar": asdict(scope.clinvar_coga),
+        },
+        sort_keys=True,
+        default=str,
+    )
+    key = _KeptViewKey(project_ids=tuple(sorted(scope.project_ids)), assembly_id=scope.assembly_id, view=view)
+    kept_inputs = _KeptViewInputs(hashlib.sha256(read_with.encode()).hexdigest(), inputs.cohort_version)
+    return await _KEPT_VIEWS.result(key, kept_inputs, compute, lambda: _cohort_version(scope))
 
 
 def _window_scope(window: ExplorerWindow, params: dict[str, Any], alias: str) -> str:
@@ -235,6 +337,32 @@ def _page(rows: list[Any], offset: int, page_size: int) -> list[Any]:
     return rows[offset : offset + max(1, min(int(page_size), 500))]
 
 
+class _GeneRow(NamedTuple):
+    gene: str
+    variants: int
+    high: int
+    moderate: int
+    low: int
+    modifier: int
+    carriers: int
+    het: int
+    hom: int
+
+
+class _TranscriptRow(NamedTuple):
+    transcript_id: str
+    gene: str | None
+    mane: bool
+    canonical: bool
+    variants: int
+    lof: int
+    missense: int
+    splice: int
+    synonymous: int
+    other: int
+    carriers: int
+
+
 async def explorer_gene_view(
     session: AsyncSession,
     *,
@@ -264,29 +392,21 @@ async def explorer_gene_view(
             GROUP BY gene
         """
 
-    inputs = await _view_inputs(session, user, filters, assembly_id, joined)
+    inputs = await _view_inputs(session, user, filters, assembly_id)
     if inputs is None:
         return ExplorerGenePageOut(total=0, assembly_id=assembly_id)
-    totals: dict[str, list[int]] = {}
-    for gene, *counts in await _over_windows(inputs):
-        summed = totals.setdefault(str(gene), [0] * len(counts))
-        for index, value in enumerate(counts):
-            summed[index] += int(value or 0)
+
+    async def summed() -> dict[str, tuple[Any, ...]]:
+        totals: dict[str, list[int]] = {}
+        for gene, *counts in await inputs.rows(joined):
+            sums = totals.setdefault(str(gene), [0] * len(counts))
+            for index, value in enumerate(counts):
+                sums[index] += int(value or 0)
+        return {gene: tuple(sums) for gene, sums in totals.items()}
+
+    totals = await _kept_totals(inputs, "genes", summed)
     symbols = await _reference_symbols(session, inputs.scope.assembly_id, set(totals))
-    rows = [
-        ExplorerGeneRowOut(
-            gene=symbols.get(gene, gene),
-            variants=counts[0],
-            high=counts[1],
-            moderate=counts[2],
-            low=counts[3],
-            modifier=counts[4],
-            carriers=counts[5],
-            het=counts[6],
-            hom=counts[7],
-        )
-        for gene, counts in totals.items()
-    ]
+    rows = [_GeneRow(symbols.get(gene, gene), *counts) for gene, counts in totals.items()]
     sort = sort if sort in GENE_SORTS else "variants"
     reverse = str(order).lower() != "asc"
     if sort == "gene":
@@ -302,7 +422,7 @@ async def explorer_gene_view(
         sort=sort,
         order="desc" if reverse else "asc",
         offset=max(0, int(offset)),
-        genes=_page(rows, offset, page_size),
+        genes=[ExplorerGeneRowOut(**row._asdict()) for row in _page(rows, offset, page_size)],
     )
 
 
@@ -349,37 +469,32 @@ async def explorer_transcript_view(
             GROUP BY transcript
         """
 
-    inputs = await _view_inputs(session, user, filters, assembly_id, joined)
+    inputs = await _view_inputs(session, user, filters, assembly_id)
     if inputs is None:
         return ExplorerTranscriptPageOut(total=0, assembly_id=assembly_id, transcripts=selection)
-    totals: dict[str, dict[str, Any]] = {}
-    for transcript, gene, mane, canonical, *counts in await _over_windows(inputs):
-        entry = totals.setdefault(
-            str(transcript), {"gene": str(gene or ""), "mane": False, "canonical": False, "counts": [0] * len(counts)}
-        )
-        entry["gene"] = min(entry["gene"], str(gene or "")) or entry["gene"] or str(gene or "")
-        entry["mane"] = entry["mane"] or bool(mane)
-        entry["canonical"] = entry["canonical"] or bool(canonical)
-        for index, value in enumerate(counts):
-            entry["counts"][index] += int(value or 0)
-    symbols = await _reference_symbols(
-        session, inputs.scope.assembly_id, {entry["gene"] for entry in totals.values() if entry["gene"]}
-    )
+
+    async def summed() -> dict[str, tuple[Any, ...]]:
+        totals: dict[str, dict[str, Any]] = {}
+        for transcript, gene, mane, canonical, *counts in await inputs.rows(joined):
+            entry = totals.setdefault(
+                str(transcript),
+                {"gene": str(gene or ""), "mane": False, "canonical": False, "counts": [0] * len(counts)},
+            )
+            entry["gene"] = min(entry["gene"], str(gene or "")) or entry["gene"] or str(gene or "")
+            entry["mane"] = entry["mane"] or bool(mane)
+            entry["canonical"] = entry["canonical"] or bool(canonical)
+            for index, value in enumerate(counts):
+                entry["counts"][index] += int(value or 0)
+        return {
+            transcript: (entry["gene"], entry["mane"], entry["canonical"], *entry["counts"])
+            for transcript, entry in totals.items()
+        }
+
+    totals = await _kept_totals(inputs, f"transcripts:{selection}", summed)
+    symbols = await _reference_symbols(session, inputs.scope.assembly_id, {gene for gene, *_ in totals.values() if gene})
     rows = [
-        ExplorerTranscriptRowOut(
-            transcript_id=transcript,
-            gene=symbols.get(entry["gene"], entry["gene"]) or None,
-            mane=entry["mane"],
-            canonical=entry["canonical"],
-            variants=entry["counts"][0],
-            lof=entry["counts"][1],
-            missense=entry["counts"][2],
-            splice=entry["counts"][3],
-            synonymous=entry["counts"][4],
-            other=entry["counts"][5],
-            carriers=entry["counts"][6],
-        )
-        for transcript, entry in totals.items()
+        _TranscriptRow(transcript, symbols.get(gene, gene) or None, *flags_and_counts)
+        for transcript, (gene, *flags_and_counts) in totals.items()
     ]
     sort = sort if sort in TRANSCRIPT_SORTS else "variants"
     reverse = str(order).lower() != "asc"
@@ -399,7 +514,7 @@ async def explorer_transcript_view(
         sort=sort,
         order="desc" if reverse else "asc",
         offset=max(0, int(offset)),
-        rows=_page(rows, offset, page_size),
+        rows=[ExplorerTranscriptRowOut(**row._asdict()) for row in _page(rows, offset, page_size)],
     )
 
 
@@ -437,10 +552,10 @@ async def explorer_frequency_view(
             GROUP BY carrier_class, af_class
         """
 
-    inputs = await _view_inputs(session, user, filters, assembly_id, joined)
+    inputs = await _view_inputs(session, user, filters, assembly_id)
     counts: dict[tuple[int, int], int] = {}
     if inputs is not None:
-        for carrier_class, af_class, variants in await _over_windows(inputs):
+        for carrier_class, af_class, variants in await inputs.rows(joined):
             cell = (int(carrier_class), int(af_class))
             counts[cell] = counts.get(cell, 0) + int(variants or 0)
     return ExplorerFrequencyOut(
