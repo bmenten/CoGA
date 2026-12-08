@@ -96,6 +96,7 @@ export type ApiContract = [
   Check<Fits<Api.ApiGithubReleaseCatalog, Schema.GithubReleaseCatalogOut>>,
   Check<Fits<Api.GeneLocation, Schema.GeneLocation>>,
   Check<Fits<Api.GenePanel, Schema.GenePanelOut>>,
+  Check<Fits<Api.GenePanelSummary, Schema.GenePanelSummaryOut>>,
   Check<Fits<Api.GenePanelVersionSummary, Schema.GenePanelVersionSummary>>,
   Check<Fits<Api.GenePanelVersionList, Schema.GenePanelVersionListOut>>,
 ]

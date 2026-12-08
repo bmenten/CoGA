@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import api from '../../lib/api';
+import { usePanels } from '../../lib/panels';
 import SmallVariantFilterForm from '../families/SmallVariantFilterForm';
 import type {
   GenePanel,
@@ -178,13 +179,7 @@ const GlobalSmallVariantExplorerPage = () => {
     isError: panelsFailed,
     error: panelsError,
     refetch: refetchPanels,
-  } = useQuery<GenePanel[]>({
-    queryKey: ['panels'],
-    queryFn: async () => {
-      const res = await api.get('/panels');
-      return res.data as GenePanel[];
-    },
-  });
+  } = usePanels();
 
   const { data: sampleOptions } = useQuery<string[]>({
     queryKey: ['variant-explorer', 'samples', assemblyId ?? null],

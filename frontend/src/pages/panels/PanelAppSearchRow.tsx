@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
-import type { GenePanel } from '../../lib/apiTypes';
+import type { GenePanelSummary } from '../../lib/apiTypes';
 import type {
   PanelAppConfidenceCounts,
   PanelAppPanelCountsOut,
@@ -54,7 +54,7 @@ const ConfidenceLine: React.FC<{ noun: string; total: number; counts?: PanelAppC
 type PanelAppSearchRowProps = {
   panel: PanelAppPanelSummaryOut;
   /** The catalogue's panels imported from this PanelApp panel, one per choice of levels. */
-  imported: GenePanel[];
+  imported: GenePanelSummary[];
   /** The selection of this panel being imported now, if any. */
   importing: string | null;
   /** An import of any panel is running: no other starts until it ends. */

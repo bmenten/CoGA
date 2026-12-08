@@ -50,3 +50,16 @@ async def test_ensure_panel_name_available_existing_panel_uses_explicit_id_filte
         "name": "PanelApp 285: Intellectual disability",
         "existing_panel_id": "d67e635c-7d98-4495-8b3c-153f5007561b",
     }
+
+
+def test_panel_list_row_carries_counts_and_spans_not_content() -> None:
+    from backend.app.schemas import GenePanelOut, GenePanelSummaryOut
+
+    summary_fields = set(GenePanelSummaryOut.model_fields)
+    content_fields = {"genes", "gene_symbols", "regions"}
+
+    assert not summary_fields & content_fields
+    assert {"gene_count", "region_count", "region_spans"} <= summary_fields
+    # The panel's own read keeps what the list leaves out, and the metadata both carry.
+    assert content_fields <= set(GenePanelOut.model_fields)
+    assert (summary_fields - {"region_count", "region_spans"}) <= set(GenePanelOut.model_fields)

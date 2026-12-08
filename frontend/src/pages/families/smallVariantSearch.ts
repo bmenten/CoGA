@@ -2,9 +2,8 @@ import { ANALYSIS_PARAM, smallVariantAnalyses, variantAnalysisOf, withAnalysisPa
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { NavigateFunction } from 'react-router';
-import type { ApiFamilyMember, ApiFamilyRecord } from '../../lib/apiTypes';
+import type { ApiFamilyMember, ApiFamilyRecord, GenePanelSummary } from '../../lib/apiTypes';
 import type {
-  GenePanelOut,
   GenotypeOut,
   NiptClassificationOut,
   NiptRecessiveGeneGroupOut,
@@ -218,8 +217,8 @@ export type SmallVariantFamily = Pick<
 > &
   Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>;
 
-// A panel of the panel list (GenePanelOut), as the filters offer it.
-export type GenePanel = Pick<GenePanelOut, 'id' | 'name' | 'source'>;
+// A panel of the panel list (GenePanelSummary), as the filters offer it.
+export type GenePanel = Pick<GenePanelSummary, 'id' | 'name' | 'source'>;
 
 export type SmallVariantSampleFilter = {
   gt: string[];

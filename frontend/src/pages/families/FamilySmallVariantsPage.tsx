@@ -2,6 +2,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { usePanels } from '../../lib/panels';
 import { getErrorMessage } from '../../lib/errorMessage';
 import FamilyCaseHeader, { FamilyFact } from './FamilyCaseHeader';
 import FilterCollapseToggle from './FilterCollapseToggle';
@@ -29,7 +30,6 @@ import {
   smallVariantLocationProblems,
   useSmallVariantSearchState,
   type FamilySmallVariantPage,
-  type GenePanel,
   type SmallVariant,
   type SmallVariantFamily,
   type SmallVariantFilterPreset,
@@ -100,14 +100,7 @@ const FamilySmallVariantsPage: React.FC = () => {
     isError: panelsFailed,
     error: panelsError,
     refetch: refetchPanels,
-  } = useQuery<GenePanel[]>({
-    queryKey: ['panels'],
-    enabled: Boolean(familyId),
-    queryFn: async () => {
-      const res = await api.get('/panels');
-      return res.data as GenePanel[];
-    },
-  });
+  } = usePanels(Boolean(familyId));
   // The generated Mendeliome panel scopes the default small-variant search.
   const mendeliomePanelId = useMemo(
     () => panels.find((panel) => panel.source === 'mendeliome')?.id,

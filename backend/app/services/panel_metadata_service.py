@@ -15,7 +15,10 @@ from ..schemas import (
     GeneLocation,
     GenePanelCreate,
     GenePanelCreateResponse,
+    GenePanelsByGeneOut,
     GenePanelOut,
+    GenePanelRegionSpan,
+    GenePanelSummaryOut,
     GenePanelUpdate,
     GenePanelVersionDetail,
     GenePanelVersionListOut,
@@ -64,24 +67,42 @@ def _member_symbols(members: Sequence[_PanelMember]) -> dict[str, str]:
     return {member.gene: member.symbol for member in members if member.symbol}
 
 
-def _panel_out_from_rows(
-    panel_row: dict[str, Any],
-    members: Sequence[_PanelMember],
-    region_rows: list[dict[str, Any]],
-) -> GenePanelOut:
+def _panel_base_fields(panel_row: dict[str, Any], gene_count: int) -> dict[str, Any]:
+    """The fields ``GenePanelBase`` holds, from a ``_fetch_panel_rows`` row."""
     source_metadata = panel_row.get("source_metadata") or {}
     if isinstance(source_metadata, str):
         try:
             source_metadata = json.loads(source_metadata)
         except json.JSONDecodeError:
             source_metadata = {}
+    return {
+        "id": panel_row["id"],
+        "name": panel_row["name"],
+        "version": int(panel_row.get("version") or 1),
+        "gene_count": gene_count,
+        "created_by": panel_row["created_by"],
+        "created_by_email": panel_row.get("created_by_email"),
+        "created_at": panel_row["created_at"],
+        "description": panel_row.get("description"),
+        "source": panel_row.get("source") or "local",
+        "external_id": panel_row.get("external_id"),
+        "external_selection": panel_row.get("external_selection"),
+        "external_version": panel_row.get("external_version"),
+        "external_url": panel_row.get("external_url"),
+        "source_updated_at": panel_row.get("source_updated_at"),
+        "source_metadata": source_metadata if isinstance(source_metadata, dict) else {},
+    }
+
+
+def _panel_out_from_rows(
+    panel_row: dict[str, Any],
+    members: Sequence[_PanelMember],
+    region_rows: list[dict[str, Any]],
+) -> GenePanelOut:
     return GenePanelOut(
-        id=panel_row["id"],
-        name=panel_row["name"],
-        version=int(panel_row.get("version") or 1),
+        **_panel_base_fields(panel_row, len(members)),
         genes=[member.gene for member in members],
         gene_symbols=_member_symbols(members),
-        gene_count=len(members),
         regions=[
             GeneLocation(
                 gene=row["gene"],
@@ -93,17 +114,6 @@ def _panel_out_from_rows(
             )
             for row in region_rows
         ],
-        created_by=panel_row["created_by"],
-        created_by_email=panel_row.get("created_by_email"),
-        created_at=panel_row["created_at"],
-        description=panel_row.get("description"),
-        source=panel_row.get("source") or "local",
-        external_id=panel_row.get("external_id"),
-        external_selection=panel_row.get("external_selection"),
-        external_version=panel_row.get("external_version"),
-        external_url=panel_row.get("external_url"),
-        source_updated_at=panel_row.get("source_updated_at"),
-        source_metadata=source_metadata if isinstance(source_metadata, dict) else {},
     )
 
 
@@ -216,15 +226,77 @@ async def _fetch_panel_regions(
     return grouped
 
 
-async def list_panels_data(session: AsyncSession) -> list[GenePanelOut]:
+async def _panel_gene_counts(session: AsyncSession) -> dict[str, int]:
+    result = await session.execute(
+        text("SELECT panel_id::text AS panel_id, count(*) AS n FROM gene_panel_genes GROUP BY panel_id")
+    )
+    return {row["panel_id"]: int(row["n"]) for row in result.mappings().all()}
+
+
+async def _panel_region_spans(session: AsyncSession) -> dict[str, list[dict[str, Any]]]:
+    """Per panel, the regions it holds and the bases they cover in each assembly."""
+    result = await session.execute(
+        text(
+            """
+            SELECT r.panel_id::text AS panel_id, a.assembly_name,
+                   count(*) AS regions, sum(r."end" - r.start) AS bases
+            FROM gene_panel_regions r
+            JOIN assemblies a ON a.id = r.assembly_id
+            GROUP BY r.panel_id, a.assembly_name
+            """
+        )
+    )
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in result.mappings().all():
+        grouped.setdefault(row["panel_id"], []).append(dict(row))
+    return grouped
+
+
+async def list_panels_data(session: AsyncSession) -> list[GenePanelSummaryOut]:
+    """Every panel as a list shows it: counts and per-assembly spans, not the genes and regions
+    (``get_panel_or_404`` reads those for the one panel a caller opens)."""
     panel_rows = await _fetch_panel_rows(session)
-    panel_ids = [row["id"] for row in panel_rows]
-    members = await _fetch_panel_members(session, panel_ids)
-    regions = await _fetch_panel_regions(session, panel_ids)
-    return [
-        _panel_out_from_rows(row, members.get(row["id"], []), regions.get(row["id"], []))
-        for row in panel_rows
-    ]
+    gene_counts = await _panel_gene_counts(session)
+    spans = await _panel_region_spans(session)
+    summaries = []
+    for panel_row in panel_rows:
+        panel_spans = _by_assembly_rank(spans.get(panel_row["id"], []))
+        summaries.append(
+            GenePanelSummaryOut(
+                **_panel_base_fields(panel_row, gene_counts.get(panel_row["id"], 0)),
+                region_count=sum(int(span["regions"]) for span in panel_spans),
+                region_spans=[
+                    GenePanelRegionSpan(assembly=span["assembly_name"], bases=int(span["bases"]))
+                    for span in panel_spans
+                ],
+            )
+        )
+    return summaries
+
+
+async def panels_by_gene(session: AsyncSession, genes: Sequence[str]) -> GenePanelsByGeneOut:
+    """The names of the panels each gene is in, by the gene as asked. A panel names a gene by an
+    HGNC symbol or an Ensembl gene ID; a gene a panel names by its ID is found under that ID's
+    symbol, as the panel's detail lists it."""
+    wanted = sorted({gene for gene in genes if gene})
+    if not wanted:
+        return GenePanelsByGeneOut()
+    result = await session.execute(
+        text(
+            """
+            SELECT COALESCE(pg.symbol, pg.gene) AS gene, gp.name
+            FROM gene_panel_genes pg
+            JOIN gene_panels gp ON gp.id = pg.panel_id
+            WHERE COALESCE(pg.symbol, pg.gene) = ANY(CAST(:genes AS text[]))
+            ORDER BY lower(gp.name), gp.name
+            """
+        ),
+        {"genes": wanted},
+    )
+    grouped: dict[str, list[str]] = {}
+    for row in result.mappings().all():
+        grouped.setdefault(row["gene"], []).append(row["name"])
+    return GenePanelsByGeneOut(panels_by_gene=grouped)
 
 
 async def get_panel_or_404(

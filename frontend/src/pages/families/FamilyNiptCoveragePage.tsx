@@ -3,8 +3,9 @@ import { Link, useLocation, useParams } from 'react-router';
 import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { usePanels } from '../../lib/panels';
 import { apiPath } from '../../lib/apiPath';
-import type { ApiNiptCoverageRegion, ApiNiptCoverageSummary, GenePanel } from '../../lib/apiTypes';
+import type { ApiNiptCoverageRegion, ApiNiptCoverageSummary } from '../../lib/apiTypes';
 import type { FamilyOut, NiptGeneTargetsOut, NiptTargetCoverageGeneOut } from '../../lib/apiSchema.generated';
 import { useFamilyReference } from '../../lib/reference';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
@@ -305,14 +306,7 @@ const FamilyNiptCoveragePage: React.FC = () => {
     },
   });
 
-  const { data: panels, isError: panelsFailed } = useQuery<GenePanel[]>({
-    queryKey: ['panels'],
-    enabled: Boolean(panelId),
-    queryFn: async () => {
-      const res = await api.get('/panels');
-      return res.data as GenePanel[];
-    },
-  });
+  const { data: panels, isError: panelsFailed } = usePanels(Boolean(panelId));
 
   const header = (body?: React.ReactNode) => {
     const panel = panelId ? panels?.find((item) => item.id === panelId) : undefined;

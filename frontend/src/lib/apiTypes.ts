@@ -906,9 +906,9 @@ export interface ApiGithubReleaseCatalog {
   releases: ApiGithubRelease[];
 }
 
-// Shared shape for the /panels payload, consumed by GenePanelsPage and
-// GenePanelDetailPage. (The narrower GenePanel stubs in smallVariantSearch.ts /
-// GeneTrack.tsx are intentionally separate.)
+// The shapes of the /panels payloads: the list (GenePanelSummary) for GenePanelsPage and the
+// pickers, one panel (GenePanel) for GenePanelDetailPage. (The narrower GenePanel stub in
+// smallVariantSearch.ts is intentionally separate.)
 export interface GeneLocation {
   gene: string;
   chr: string;
@@ -919,16 +919,12 @@ export interface GeneLocation {
   assembly?: string | null;
 }
 
-export interface GenePanel {
+/** What a panel is, apart from its content: the list and the panel's own read both carry it. */
+interface GenePanelBase {
   id: string;
   name: string;
   version?: number;
-  // Each gene as the panel names it: an HGNC symbol or an Ensembl gene ID.
-  genes: string[];
-  // The HGNC symbol of each Ensembl gene ID in `genes` that has one, by the ID.
-  gene_symbols: Record<string, string>;
   gene_count?: number;
-  regions: GeneLocation[];
   created_by: string;
   created_by_email?: string | null;
   created_at: string;
@@ -942,6 +938,28 @@ export interface GenePanel {
   external_url?: string | null;
   source_updated_at?: string | null;
   source_metadata?: Record<string, unknown>;
+}
+
+/** The bases a panel's regions cover in one assembly. */
+export interface GenePanelRegionSpan {
+  assembly: string;
+  bases: number;
+}
+
+/** A panel as the list serves it: counts and spans, not its genes and regions. */
+export interface GenePanelSummary extends GenePanelBase {
+  region_count?: number;
+  // One entry per assembly the regions are in, in the display order of the assemblies.
+  region_spans?: GenePanelRegionSpan[];
+}
+
+/** One panel, as its own read serves it: with its genes and regions. */
+export interface GenePanel extends GenePanelBase {
+  // Each gene as the panel names it: an HGNC symbol or an Ensembl gene ID.
+  genes: string[];
+  // The HGNC symbol of each Ensembl gene ID in `genes` that has one, by the ID.
+  gene_symbols: Record<string, string>;
+  regions: GeneLocation[];
 }
 
 export interface GenePanelVersionSummary {
