@@ -8,7 +8,8 @@ callset and a second family beside it, and checks on the real server that the sa
 exactly the smallest keys of the family's sites in scope, spreads over every autosome,
 repeats identically, and counts a variant stored under two projects once. It then runs
 the QC service on those rows: the two embryos, identical over the first quarter of every
-chromosome, read as siblings.
+chromosome, read as siblings. Read again, the report is the one the worker kept, until a write
+of the family's variants moves its data version.
 
 Synthetic data only. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI
 ``smoke`` job sets it.
@@ -149,6 +150,7 @@ def test_genotype_site_sample_against_clickhouse(monkeypatch: pytest.MonkeyPatch
     from backend.app.services import sample_integrity_service
     from backend.app.services.clickhouse_family_variants import fetch_genotype_site_sample
     from backend.app.services.clickhouse_variant_storage import (
+        bump_family_small_variant_data_version,
         ensure_clickhouse_variant_tables,
         insert_small_variant_records,
     )
@@ -249,6 +251,7 @@ def test_genotype_site_sample_against_clickhouse(monkeypatch: pytest.MonkeyPatch
         monkeypatch.setattr(sample_integrity_service, "build_family_metadata_context", _fake_context)
         monkeypatch.setattr(sample_integrity_service, "get_family_record", _fake_get_family)
         monkeypatch.setattr(sample_integrity_service, "QC_AUTOSOMAL_SITES", 5_000)
+        sample_integrity_service._KEPT_REPORTS.clear()
         report = await sample_integrity_service.get_family_sample_integrity_qc(
             session=None, family_id=ctx.family_id, user=None
         )
@@ -258,6 +261,33 @@ def test_genotype_site_sample_against_clickhouse(monkeypatch: pytest.MonkeyPatch
         assert (siblings.inferred_relationship, siblings.status) == ("sibling", "pass"), siblings.message
         assert report.overall_status == "pass", report
         assert {c.sample_id: c.x_sites for c in report.sex_checks} == dict.fromkeys(_SAMPLES, 240)
+
+        # Read again, the report is the one this worker kept: no genotype is read. Once a write
+        # of the family's variants moved its data version, the next request reads them again,
+        # and answers what a worker that kept nothing answers.
+        reads: list[str] = []
+
+        async def _counted_sample(context, *, scope, limit, source):
+            reads.append(scope)
+            return await fetch_genotype_site_sample(context, scope=scope, limit=limit, source=source)
+
+        monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", _counted_sample)
+        kept = await sample_integrity_service.get_family_sample_integrity_qc(
+            session=None, family_id=ctx.family_id, user=None
+        )
+        assert reads == [] and kept == report
+        await insert_small_variant_records(
+            _ASSEMBLY, family, [project], [_record("chr7", 50_000_001, _SAMPLES, ["0|1", "0|0", "0|1", "0|0"], source="glimpse2")]
+        )
+        await bump_family_small_variant_data_version(_ASSEMBLY, family)
+        after_write = await sample_integrity_service.get_family_sample_integrity_qc(
+            session=None, family_id=ctx.family_id, user=None
+        )
+        assert set(reads) == {"autosomes", "chrX"}
+        sample_integrity_service._KEPT_REPORTS.clear()
+        assert after_write == await sample_integrity_service.get_family_sample_integrity_qc(
+            session=None, family_id=ctx.family_id, user=None
+        )
         assert not any("covers part of the genome" in note for note in report.notes)
 
         # A callset on three autosomes covers part of the genome: the checks still run, and

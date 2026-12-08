@@ -66,7 +66,7 @@ def test_a_review_saved_while_the_sign_out_runs_is_not_in_its_record(monkeypatch
             await other.commit()
 
     async def _qc_while_an_analyst_saves(
-        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, genotype_source_held=None,
+        session, *, family_id, user, project_id=None, shared_nipt=None, analysis_types=None, signout_scope=None,
         analysis=None,
     ):
         if holder.pop("save_during_qc", False):

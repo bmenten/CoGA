@@ -1,9 +1,9 @@
 """Results a worker process keeps between requests, each from the inputs it was computed from.
 
 A result that reads a family's whole callset (the monogenic NIPT analysis, the Variant summary's
-statistics) or sums the whole cohort (the Variant Explorer's gene and transcript views) costs
-seconds and memory on each visit, while its inputs change only when the data or the metadata
-it reads do. So each worker process keeps the last few results it computed.
+statistics) or a sample of its genotypes (the Sample QC report), or sums the whole cohort (the
+Variant Explorer's gene and transcript views) costs seconds and memory on each visit, while its
+inputs change only when the data or the metadata it reads do. So each worker process keeps the last few results it computed.
 
 A kept result is served only to a request that names the same result (its key) and reads inputs
 equal to those it was computed from: a data version that every write of what it reads moves

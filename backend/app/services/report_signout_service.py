@@ -1209,7 +1209,7 @@ async def build_report_snapshot(
         project_id=project_id,
         shared_nipt=shared_nipt,
         # The QC of the analysis signed out, on genotypes of its own callset.
-        genotype_source_held=None if scope.whole else lambda source: scope.holds("small_variants", [source]),
+        signout_scope=scope,
         analysis=None if scope.whole else analysis,
     )
     reported = reported_variants(reviews.small)

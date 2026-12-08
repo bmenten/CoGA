@@ -241,7 +241,14 @@ So these run in a worker thread (`asyncio.to_thread`), with their queries and wr
 loop, each giving the result it would give on the loop:
 
 - **Sample QC**: the read of the sampled sites' genotypes, their parse (each distinct genotype
-  string parsed once) and the checks (relatedness over every pair, Mendelian, sex).
+  string parsed once) and the checks (relatedness over every pair, Mendelian, sex). Each worker
+  process keeps its last 64 reports (`sample_integrity_service._KEPT_REPORTS`,
+  `kept_computations`): one is served only while the family's small-variant data version and
+  every other input, read again for each request, are those it was computed from (the family's
+  members, their recorded sex, roles and stored ngs-bits sex, the relationships, the analysis
+  and its callsets, the projects, a sign-out's scope, the NIPT checks), and a report one of
+  whose reads failed is never kept. On a synthetic family of 5 million sites, a fresh report
+  took a median 3.7 s for four samples and 9.5 s for ten; a kept one 6 and 15 ms.
 - **Small-variant VCF uploads and imports**: the file is read and its lines parsed a batch at a
   time (`variant_upload_service._read_off_the_event_loop`), and each batch's rows are built for
   the insert. The loop awaits each insert and progress report before the reader reads on, so an
