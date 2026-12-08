@@ -419,6 +419,21 @@ async def assay_father_samples(session: AsyncSession, *, cfdna_samples: Sequence
     return [str(sample_id) for (sample_id,) in result.all()]
 
 
+async def sample_families(session: AsyncSession, *, sample_ids: Sequence[str]) -> list[str]:
+    """The UUIDs of the families that own ``sample_ids``: the only families whose ``entries``
+    rows hold these samples' calls, so the only ones the recurrence count and the auto-seed read
+    (``clickhouse_family_variants.count_cfdna_recurrence``). A sample ID is unique across
+    families, and an import writes a family's calls under its own samples' IDs alone
+    (``family_package_common.resolve_vcf_sample_id``)."""
+    if not sample_ids:
+        return []
+    result = await session.execute(
+        text("SELECT DISTINCT family_id::text FROM samples WHERE sample_id = ANY(:sample_ids) ORDER BY 1"),
+        {"sample_ids": list(sample_ids)},
+    )
+    return [str(family_id) for (family_id,) in result.all()]
+
+
 async def list_nipt_artifact_scopes(session: AsyncSession, *, assembly_id: str) -> list[dict[str, Any]]:
     """The scopes an artifact list of the assembly can have, for the admin page to choose
     from: the default scope, each scope a cfDNA sample's ``assay_panel`` resolves to and
@@ -598,6 +613,7 @@ async def _auto_seed_candidates(
         assembly_name,
         clinvar_coga=await clinvar_coga_read(session, assembly_name),
         carrier_samples=carrier_samples,
+        families=await sample_families(session, sample_ids=carrier_samples),
         rules=rules,
         min_unexplained_samples=min_unexplained_samples,
     )

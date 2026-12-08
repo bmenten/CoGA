@@ -146,6 +146,8 @@ async def _count() -> dict[str, Any]:
             [_SITE, _CROSSED_OVER_ONLY, _FATHERS_ONLY],
             carrier_samples=_CFDNA,
             father_samples=_FATHERS,
+            # Every family of the rows, the one with a mother's DNA alone among them.
+            families=sorted({family for family, _variant, _calls in _ROWS}),
             exclude_family_uuid=_INDEX_FAMILY,
             rules=recurrence_rules(NiptQualityThresholds()),
         ),
