@@ -5,10 +5,13 @@ from datetime import date
 import functools
 import math
 import re
-from typing import List
+from typing import TYPE_CHECKING, List
 
 from .genotypes import HET, HOM_ALT, HOM_REF, GenotypeClass, classify_genotype
 from .structural_variant_inheritance import StructuralInheritance
+
+if TYPE_CHECKING:
+    from .variant_list_sort import ListSort, SmallVariantSortColumn, StructuralVariantSortColumn
 
 
 GENOTYPE_TOKEN_PATTERN = re.compile(r"absent|hom_alt|hom_ref|hom|het|ref|wt|\.\/\.|[0-9.][/|][0-9.]")
@@ -95,6 +98,8 @@ class StructuralVariantQueryFilters:
     exclude_review_tags: List[str] = field(default_factory=list)
     has_notes: bool = False
     overlap: bool = False
+    # The column the list is sorted by (``variant_list_sort``); None for its own order.
+    sort: ListSort[StructuralVariantSortColumn] | None = None
 
     def __post_init__(self) -> None:
         # Read every sample filter once, so an unreadable value is refused before any
@@ -285,6 +290,8 @@ class SmallVariantQueryFilters:
     # track asks for these in a wide window, where it draws no other mark
     # (``_small_salient_condition``).
     salient_only: bool = False
+    # The column the list is sorted by (``variant_list_sort``); None for its own order.
+    sort: ListSort[SmallVariantSortColumn] | None = None
 
     def __post_init__(self) -> None:
         # Read every sample filter once, so an unreadable value is refused before any

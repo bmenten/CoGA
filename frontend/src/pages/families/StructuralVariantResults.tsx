@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import api from '../../lib/api';
 import { describeCsvExport, saveCsvBlob, truncatedExportMessage } from '../../lib/csvExport';
 import CandidateCapNotice, { type CandidateCapFlags } from './CandidateCapNotice';
@@ -11,8 +11,6 @@ import SmallVariantReviewDialog from './SmallVariantReviewDialog';
 import CnvAcmgClassificationModal from './CnvAcmgClassificationModal';
 import {
   CARD_VIEW_THRESHOLD,
-  sortStructuralVariants,
-  type StructuralSortableKeys,
   type StructuralVariant,
   type StructuralVariantFamilyMember,
   type StructuralVariantReviewSavePayload,
@@ -21,6 +19,7 @@ import {
 import { type RankedBy } from './smallVariantSearch';
 import { apiPath, raw } from '../../lib/apiPath';
 import { FamilyReadOnlyContext } from '../../lib/familyAccess';
+import type { ListSortControl, StructuralVariantSortColumn } from './variantListSort';
 
 type ResultViewMode = 'table' | 'cards';
 
@@ -54,6 +53,8 @@ type StructuralVariantResultsProps = {
   readOnly?: boolean;
   /** The score the page is ranked by; null for a page that is not ranked. */
   rankedBy?: RankedBy;
+  /** The list's sort on the server, which the table's headers show and change. */
+  listSort: ListSortControl<StructuralVariantSortColumn>;
 };
 
 export default function StructuralVariantResults({
@@ -80,6 +81,7 @@ export default function StructuralVariantResults({
   onToggleReviewTag,
   readOnly = false,
   rankedBy = null,
+  listSort,
 }: StructuralVariantResultsProps) {
   // Null until the user picks a view: a short list shows as cards, a longer one as a table.
   const [viewMode, setViewMode] = useState<ResultViewMode | null>(null);
@@ -114,34 +116,10 @@ export default function StructuralVariantResults({
     remote_start: false,
     genotypes: true,
   });
-  const [sortKey, setSortKey] = useState<StructuralSortableKeys>('chr');
-  const [sortAsc, setSortAsc] = useState(true);
-
   const filteredLabel = `${filteredTotal.toLocaleString()}${filteredTotalIsEstimated ? '+' : ''}`;
-  const hasPriority = useMemo(() => variants.some((variant) => variant.priority), [variants]);
-  // When the backend returns prioritized results, default to the priority ranking.
-  useEffect(() => {
-    if (hasPriority) {
-      setSortKey('priority');
-      setSortAsc(true);
-    }
-  }, [hasPriority]);
-
-  const sortedVariants = useMemo(
-    () => sortStructuralVariants(variants, sortKey, sortAsc),
-    [sortAsc, sortKey, variants],
-  );
+  const hasPriority = variants.some((variant) => variant.priority);
   const resolvedViewMode: ResultViewMode =
     viewMode ?? (variants.length <= CARD_VIEW_THRESHOLD ? 'cards' : 'table');
-
-  const handleSort = (key: StructuralSortableKeys) => {
-    if (sortKey === key) {
-      setSortAsc((value) => !value);
-    } else {
-      setSortKey(key);
-      setSortAsc(true);
-    }
-  };
 
   const toggleColumn = (key: string) =>
     setVisible((current) => ({ ...current, [key]: !current[key as keyof typeof current] }));
@@ -248,7 +226,7 @@ export default function StructuralVariantResults({
             projectId={projectId}
             reviewIsPending={reviewIsPending}
             tags={tags}
-            variants={sortedVariants}
+            variants={variants}
             rankedBy={rankedBy}
           />
         ) : (
@@ -270,12 +248,10 @@ export default function StructuralVariantResults({
               reviewIsPending={reviewIsPending}
               onToggleReviewTag={onToggleReviewTag}
               tags={tags}
-              variants={sortedVariants}
-              sortKey={sortKey}
-              sortAsc={sortAsc}
+              variants={variants}
+              listSort={listSort}
               hasPriority={hasPriority}
               visible={visible}
-              onSort={handleSort}
               rankedBy={rankedBy}
             />
           </>

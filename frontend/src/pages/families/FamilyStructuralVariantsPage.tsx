@@ -110,6 +110,8 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     setDraftFilterValue,
     sampleDraftFilters,
     sampleFilters,
+    sort,
+    sortBy,
     toggleDraftFilterListValue,
   } = useStructuralVariantSearchState({
     family: familyData,
@@ -421,6 +423,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
         filteredTotal={filteredTotal}
         filteredTotalIsEstimated={Boolean(data?.total_is_estimated)}
         linkSearch={linkSearch}
+        listSort={{ sort, onSort: sortBy }}
         members={orderedMembers}
         onPageChange={goToPage}
         overallTotal={overallTotal}

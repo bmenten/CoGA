@@ -35,9 +35,10 @@ from ..services.structural_variant_review_pg import (
 )
 from ..services.structural_variant_inheritance import StructuralInheritance
 from ..services.sv_gene_location import gene_overlap_text
+from ..services.variant_list_sort import ListSort, StructuralVariantSortColumn
 from ..services.variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from .families_small_variants import PRIORITY_EXPORT_COLUMNS, _family_export_cell
-from .query_params import AnalysisParam, FiniteThreshold
+from .query_params import AnalysisParam, FiniteThreshold, structural_variant_list_sort
 
 
 router = APIRouter()
@@ -162,6 +163,7 @@ async def get_family_structural_variants(
     # After the user: the caller is signed in, and the request's values are held to the
     # control-character rule, before a filter is read.
     filters: StructuralVariantQueryFilters = Depends(_family_structural_variant_filters),
+    sort: ListSort[StructuralVariantSortColumn] | None = Depends(structural_variant_list_sort),
 ) -> VariantPage | Response:
     context = await build_family_metadata_context(
         session,
@@ -185,7 +187,7 @@ async def get_family_structural_variants(
         page_size=page_size,
         # The genome track's region rule (an SV overlapping the window, not only one inside
         # it): the list's alone, as the SV page never sends it and the export never took it.
-        filters=replace(filters, overlap=overlap),
+        filters=replace(filters, overlap=overlap, sort=sort),
         prioritize=prioritize,
         rank_by=rank_by,
         track_mode=track_mode,
@@ -277,6 +279,8 @@ async def export_family_structural_variants_csv(
     user: CurrentUser = Depends(get_current_user),
     # The list's filters, read by the same dependency, after the user as there.
     filters: StructuralVariantQueryFilters = Depends(_family_structural_variant_filters),
+    # The file is in the list's order: its sort column, or the list's own order.
+    sort: ListSort[StructuralVariantSortColumn] | None = Depends(structural_variant_list_sort),
 ) -> StreamingResponse:
     """Download the filtered structural variants for this family as a CSV file.
 
@@ -305,7 +309,7 @@ async def export_family_structural_variants_csv(
     export = await export_family_structural_variants(
         session,
         context=context,
-        filters=filters,
+        filters=replace(filters, sort=sort),
         prioritize=prioritize,
         rank_by=rank_by,
     )

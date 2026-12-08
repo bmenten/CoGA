@@ -71,9 +71,9 @@ Alleen tabelnamen staan wél in de tekst. Die worden afgeleid van de assemblynaa
 
 ### 2. `ORDER BY` komt uit een vaste lijst
 
-Een kolomnaam kan in SQL geen parameter zijn. Daarom zet CoGA nooit tekst van de gebruiker in een `ORDER BY`, maar vertaalt het een sorteersleutel via een vaste tabel. In de Variant Explorer valt een onbekende sleutel terug op de standaard (`total_samples`). In de integriteitscontrole van de hash-ketens komen de sorteerkolommen uit een vaste lijst per tabel.
+Een kolomnaam kan in SQL geen parameter zijn. Daarom zet CoGA nooit tekst van de gebruiker in een `ORDER BY`, maar vertaalt het een sorteersleutel via een vaste tabel. In de Variant Explorer valt een onbekende sleutel terug op de standaard (`total_samples`). De lijsten van small variants en SV's van een familie nemen alleen een kolom van hun vaste lijst (`sort`, `order`); een andere waarde geeft `422`. In de integriteitscontrole van de hash-ketens komen de sorteerkolommen uit een vaste lijst per tabel.
 
-**Waar in de code:** `_SORT_EXPR` in `backend/app/services/variant_explorer_service.py` en `_CHAIN_ORDER_COLS` in `backend/app/services/integrity_anchor_service.py`.
+**Waar in de code:** `_SORT_EXPR` in `backend/app/services/variant_explorer_service.py`, `backend/app/services/variant_list_sort.py` en `_CHAIN_ORDER_COLS` in `backend/app/services/integrity_anchor_service.py`.
 
 ### 3. `LIMIT` en `OFFSET` worden gehele getallen
 

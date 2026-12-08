@@ -205,6 +205,13 @@ are listed by gene. Up to 100 results show
 as cards, more as a table; *Table* and *Cards* above the list switch between the two. A gene counts as
 one result.
 
+The list is in order of position. In the table, a click on *Chr* or *Start* reverses that order for
+the whole list, and a second click turns it back; every page and the CSV export follow it, and genes
+listed as one result stay above the single variants. The gene and
+the impact are those of the transcript each row shows, so they do not sort the list, and a ranked list
+stays in its ranking's order. In a gene's frame, and on the NIPT page, the table's headers sort only
+the rows shown.
+
 At the top of the page, *Showing* counts the results, and *Variants* and *Genes* count what the
 filters keep: the variants, and the genes they are in. Each variant counts toward the gene its card
 names; a variant without a gene counts toward none. A count with a + is a lower bound. Above the
@@ -343,8 +350,8 @@ computed. The smaller panel gets its own ranking instead when it reaches a varia
 lacks (through a region of its own, such as the position PanelApp gives for a gene), or keeps one
 variant of a compound-het pair without the other.
 
-**Download CSV** exports the list, with *Priority*, *Variant score* and *Rank* columns when the
-ranking is on, in the order it was ranked by. Its
+**Download CSV** exports the list in the order it shows, with *Priority*, *Variant score* and *Rank*
+columns when the ranking is on, in the order it was ranked by. Its
 *Classification* column holds the class each review shows on the page, *Classification text* the
 classification as typed, and *Tags* the review's tags. *HGVSg* is VEP's HGVS.g; it is empty where
 the annotation has none, since the CSV gives the position and alleles in their own columns.

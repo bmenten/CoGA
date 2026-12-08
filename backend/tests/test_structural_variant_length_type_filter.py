@@ -426,7 +426,7 @@ async def test_the_list_measures_the_stored_svlen(stored, prioritize: bool) -> N
     # The candidate read takes each call's SVLEN from its details row; the other queries a page
     # sends count the other families that carry its SVs, read the page's annotations and the
     # ranking's frequencies.
-    candidate_reads = [query for query, _params in stored if "ORDER BY chrom, start, key" in query]
+    candidate_reads = [query for query, _params in stored if "chrom ASC, start ASC, key ASC" in query]
     assert candidate_reads and all("d.svLen" in query for query in candidate_reads)
     assert sorted(str(variant.id) for variant in at_least_50.variants) == sorted(_AT_LEAST_50)
     assert at_least_50.total == len(_AT_LEAST_50)

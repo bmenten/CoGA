@@ -14,8 +14,6 @@ const TONE: Record<SvGeneLocation['location'], 'critical' | 'strong' | 'neutral'
   intergenic: 'neutral',
 };
 
-const RANK: Record<SvGeneLocation['location'], number> = { intergenic: 1, intronic: 2, exonic: 3 };
-
 export const svGeneLocationTone = (location: SvGeneLocation) => TONE[location.location];
 
 // What the location's wording reads: the SV list's, and the signed record's frozen copy of it.
@@ -70,13 +68,3 @@ export const svReportedAsGene = (variant: Pick<StructuralVariant, 'gene' | 'gene
 /** The transcript the gene is read on, and whether it is the MANE Select. */
 export const svGeneTranscriptText = (gene: Pick<SvGeneOverlapOut, 'transcript_id' | 'mane_select'>): string =>
   gene.mane_select ? `${gene.transcript_id} (MANE Select)` : gene.transcript_id;
-
-/**
- * The column's sort order, ascending: no location, intergenic, intronic, then exonic by the
- * number of exons it overlaps.
- */
-export const compareSvGeneLocations = (a: SvGeneLocation | null, b: SvGeneLocation | null): number => {
-  const rankDiff = (a ? RANK[a.location] : 0) - (b ? RANK[b.location] : 0);
-  if (rankDiff || !a || !b) return rankDiff;
-  return exonsOverlapped(a) - exonsOverlapped(b);
-};

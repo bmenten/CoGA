@@ -1065,13 +1065,14 @@ def test_the_sql_keeps_what_the_filter_keeps(answers: dict[str, Any], name: str)
 
 
 def test_every_filter_field_is_exercised() -> None:
-    """A field added to ``SmallVariantQueryFilters`` needs its case here."""
+    """A field added to ``SmallVariantQueryFilters`` needs its case here. The page and the sort
+    order the list and keep no variant (the sort's paging: ``test_variant_list_sort_clickhouse``)."""
     import dataclasses
 
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     exercised = {name for case in CASES.values() for name in case.filters}
-    fields = {item.name for item in dataclasses.fields(SmallVariantQueryFilters)} - {"page", "page_size"}
+    fields = {item.name for item in dataclasses.fields(SmallVariantQueryFilters)} - {"page", "page_size", "sort"}
     assert fields <= exercised, sorted(fields - exercised)
 
 

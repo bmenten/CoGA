@@ -19,6 +19,12 @@ in, not the genes its caller lists beside it: an SV over a gene's exons scores a
 and one outside every gene lowest. Its phenotype match reads every gene it lies in, an intronic one too,
 and for an SV outside every gene the nearest gene on each side, within 1 Mb. **Clear all filters** removes the default.
 
+The list is in order of position, chromosome 1 to 22, then X, Y and M. In the table, a click on *Chr*
+or *Start*, *End*, *Length*, *Type*, *Source*, *Gene* or *Control AF* sorts the whole list by that
+column, and a second click the other way; SVs without a value are last either way, and every page and
+the CSV export follow the order. The other columns, read for each page as it is shown, do not sort the
+list, and a ranked list stays in its ranking's order.
+
 **Inheritance** is read from the calls the SV lists: the child's and its parents'. NeedlR's own
 *Inheritance* label is not shown, as it often disagrees with the parents' calls in the same line. A
 parent carries the SV with an ALT call; a parent's `./.` with no read supporting the SV is NeedlR's

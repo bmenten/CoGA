@@ -222,6 +222,9 @@ MODULE_FLOORS: dict[str, float] = {
     # compared on real stores in the smoke job)
     "backend/app/services/variant_carrier_state.py": 88.0,
     "backend/app/services/variant_carrier_summary.py": 88.0,
+    # (100.0 measured locally: the column a family's small-variant or SV list is sorted by,
+    # and the ORDER BY of each sort)
+    "backend/app/services/variant_list_sort.py": 97.0,
     # (100.0 measured locally: the Explorer's gene and transcript views a worker keeps,
     # served only for the same projects and inputs at the same cohort version)
     "backend/app/services/variant_ranking_cache.py": 86.0,  # (89.5, 2026-11-03)

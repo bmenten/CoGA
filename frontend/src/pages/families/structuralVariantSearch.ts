@@ -16,7 +16,6 @@ import type {
   VariantPage,
 } from '../../lib/apiSchema.generated';
 import type { ApiFamilyMember, ApiFamilyRecord } from '../../lib/apiTypes';
-import { compareChromosomes } from '../../lib/chromosomes';
 import { sortFamilyMembersProbandFirst } from '../../lib/familyMembers';
 import { parseGeneOrRegionInput } from '../../lib/variantSearch';
 import {
@@ -34,8 +33,15 @@ import {
   type SmallVariantTagDefinition,
 } from './smallVariantSearch';
 import { RANK_BY_VARIANT_SCORE, readRankBy, setLocationParams } from './variantFilterFormUtils';
-import { compareByRank } from './smallVariantResultUtils';
-import { compareSvGeneLocations } from './svGeneLocation';
+import {
+  LIST_SORT_PARAMS,
+  STRUCTURAL_VARIANT_SORT_COLUMNS,
+  nextListSort,
+  readListSort,
+  setListSortParams,
+  type ListSort,
+  type StructuralVariantSortColumn,
+} from './variantListSort';
 
 export type StructuralVariantGenotype = GenotypeOut;
 
@@ -112,28 +118,6 @@ export type StructuralVariantReviewSavePayload = Omit<
 } & Pick<StructuralVariantReviewUpdate, 'source'>;
 
 export type StructuralGenePanel = GenePanel;
-
-export type StructuralSortableKeys =
-  | 'chr'
-  | 'start'
-  | 'end'
-  | 'length'
-  | 'type'
-  | 'source'
-  | 'qual'
-  | 'read_support'
-  | 'filter'
-  | 'remote_chr'
-  | 'remote_start'
-  | 'gene'
-  | 'gene_location'
-  | 'cytoband'
-  | 'inheritance'
-  | 'control_af'
-  | 'recurrence'
-  | 'phenotype'
-  | 'region_flags'
-  | 'priority';
 
 export type StructuralSampleFilter = {
   gt: string[];
@@ -449,6 +433,8 @@ export const buildStructuralVariantQueryParams = (
   currentSampleFilters: Record<string, StructuralSampleFilter>,
   nextPage: number,
   includePageSize: boolean,
+  // The column the list is sorted by on the server; none for its own order.
+  sort?: ListSort<StructuralVariantSortColumn> | null,
 ) => {
   const params = new URLSearchParams();
   params.set('page', String(nextPage));
@@ -496,6 +482,7 @@ export const buildStructuralVariantQueryParams = (
   if (currentFilters.prioritize === 'true' && currentFilters.rank_by === RANK_BY_VARIANT_SCORE) {
     params.set('rank_by', RANK_BY_VARIANT_SCORE);
   }
+  setListSortParams(params, sort, currentFilters.prioritize === 'true');
 
   Object.entries(currentSampleFilters).forEach(([sample, filter]) => {
     const { gt, qual, read_support, filter: filterText } = filter;
@@ -605,6 +592,7 @@ export const useStructuralVariantSearchState = ({
   );
 
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort<StructuralVariantSortColumn> | null>(null);
   const [filters, setFilters] = useState(emptyFilters);
   const [draftFilters, setDraftFilters] = useState(emptyFilters);
   // A draft location that cannot be read, named under its field instead of searched.
@@ -620,7 +608,7 @@ export const useStructuralVariantSearchState = ({
 
     const params = new URLSearchParams(locationSearch);
     const hasExplicitSearch = Array.from(params.keys()).some(
-      (key) => key !== 'project_id' && key !== 'page' && key !== ANALYSIS_PARAM,
+      (key) => key !== 'project_id' && key !== 'page' && key !== ANALYSIS_PARAM && !LIST_SORT_PARAMS.includes(key),
     );
 
     // No deep-linked search: default to the standard Mendeliome SV view — the Mendeliome
@@ -642,6 +630,7 @@ export const useStructuralVariantSearchState = ({
       setSampleFilters(cloneSampleFilters(defaultSampleFilters));
       setSampleDraftFilters(cloneSampleFilters(defaultSampleFilters));
       setPage(1);
+      setSort(readListSort(params, STRUCTURAL_VARIANT_SORT_COLUMNS));
       return;
     }
     // An explicit search counts as initialised, so Clear/Reset won't re-default.
@@ -694,6 +683,7 @@ export const useStructuralVariantSearchState = ({
     setSampleDraftFilters(cloneSampleFilters(initialSampleFilters));
     setSampleFilters(cloneSampleFilters(initialSampleFilters));
     setPage(parsedPage);
+    setSort(readListSort(params, STRUCTURAL_VARIANT_SORT_COLUMNS));
   }, [
     emptyFilters,
     family,
@@ -708,15 +698,17 @@ export const useStructuralVariantSearchState = ({
     nextFilters: StructuralFilterState,
     nextSampleFilters: Record<string, StructuralSampleFilter>,
     nextPage: number,
+    nextSort: ListSort<StructuralVariantSortColumn> | null = sort,
   ) => {
     setDraftFilters(nextFilters);
     setFilters(nextFilters);
     setSampleDraftFilters(cloneSampleFilters(nextSampleFilters));
     setSampleFilters(cloneSampleFilters(nextSampleFilters));
     setPage(nextPage);
+    setSort(nextSort);
     navigate({
       search: withAnalysisParam(
-        buildStructuralVariantQueryParams(nextFilters, nextSampleFilters, nextPage, true),
+        buildStructuralVariantQueryParams(nextFilters, nextSampleFilters, nextPage, true, nextSort),
         analysis,
       ).toString(),
     });
@@ -820,20 +812,28 @@ export const useStructuralVariantSearchState = ({
   const selectAnalysis = (next: string) => {
     setPage(1);
     navigate({
-      search: withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, 1, true), next).toString(),
+      search: withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, 1, true, sort), next).toString(),
     });
   };
 
+  // Sort the list by `column` on the server, from its first page.
+  const sortBy = (column: StructuralVariantSortColumn) => {
+    applySearchState(filters, sampleFilters, 1, nextListSort(sort, column));
+  };
+
   const requestQueryString = useMemo(
-    () => withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, page, true), analysis).toString(),
-    [filters, sampleFilters, page, analysis],
+    () =>
+      withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, page, true, sort), analysis).toString(),
+    [filters, sampleFilters, page, analysis, sort],
   );
 
+  // The list's search as the genome and Circos views and the CSV export read it: the export is in
+  // the list's sort.
   const linkSearch = useMemo(() => {
-    const params = withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, page, false), analysis);
+    const params = withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, page, false, sort), analysis);
     const queryString = params.toString();
     return queryString ? `?${queryString}` : '';
-  }, [filters, sampleFilters, page, analysis]);
+  }, [filters, sampleFilters, page, analysis, sort]);
 
   const activeFilterCount = useMemo(
     () => countActiveFilters(filters, sampleFilters),
@@ -898,6 +898,8 @@ export const useStructuralVariantSearchState = ({
     requestQueryString,
     sampleDraftFilters,
     sampleFilters,
+    sort,
+    sortBy,
     selectAnalysis,
     setDraftFilterValue,
     toggleDraftFilterListValue,
@@ -905,44 +907,6 @@ export const useStructuralVariantSearchState = ({
 };
 
 export type StructuralVariantSearchState = ReturnType<typeof useStructuralVariantSearchState>;
-
-export const sortStructuralVariants = (
-  variants: StructuralVariant[],
-  sortKey: StructuralSortableKeys,
-  sortAsc: boolean,
-) =>
-  [...variants].sort((a, b) => {
-    if (sortKey === 'priority') {
-      // The ranking's order, by whichever score it was ranked by, unranked SVs last; the sort
-      // toggle flips it.
-      const diff = compareByRank(a, b);
-      return sortAsc ? diff : -diff;
-    }
-    if (sortKey === 'gene_location') {
-      const diff = compareSvGeneLocations(a.gene_location, b.gene_location);
-      return sortAsc ? diff : -diff;
-    }
-    const readValue = (variant: StructuralVariant) => {
-      if (sortKey === 'inheritance') return variant.annotation_extra?.inheritance ?? '';
-      if (sortKey === 'cytoband') return variant.annotation_extra?.cytoband ?? '';
-      if (sortKey === 'control_af') return variant.annotation_extra?.control_af ?? '';
-      if (sortKey === 'recurrence') return variant.sv_recurrence?.other_families ?? '';
-      if (sortKey === 'phenotype') {
-        return variant.annotation_extra?.omim_phenotype || variant.annotation_extra?.gencc_phenotype || '';
-      }
-      if (sortKey === 'region_flags') return variant.annotation_extra?.region_flags?.join(', ') ?? '';
-      return variant[sortKey] ?? '';
-    };
-    const aValue = readValue(a);
-    const bValue = readValue(b);
-    if (sortKey === 'chr' || sortKey === 'remote_chr') {
-      const diff = compareChromosomes(String(aValue), String(bValue));
-      return sortAsc ? diff : -diff;
-    }
-    if (aValue < bValue) return sortAsc ? -1 : 1;
-    if (aValue > bValue) return sortAsc ? 1 : -1;
-    return 0;
-  });
 
 export const buildStructuralPresetPayload = ({
   filters,

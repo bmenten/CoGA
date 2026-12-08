@@ -23,6 +23,7 @@ import { GNOMAD_COUNT_NOTE_DETAIL, gnomadCountNote } from './gnomadCountNotes';
 import { apiPath, raw } from '../../lib/apiPath';
 import type { ApiFamilyRelationship } from '../../lib/apiTypes';
 import { FamilyReadOnlyContext } from '../../lib/familyAccess';
+import type { ListSortControl, SmallVariantSortColumn } from './variantListSort';
 
 type ResultViewMode = 'table' | 'cards';
 
@@ -89,6 +90,9 @@ type SmallVariantResultsProps = {
   // The caller is a reader in the family's projects: the review controls inside are
   // disabled, and the reviews stay readable.
   readOnly?: boolean;
+  // The family list's server-side sort, which its table of single variants shows; the NIPT
+  // list has none.
+  listSort?: ListSortControl<SmallVariantSortColumn>;
 };
 
 // The sections of a page's grouped results, in the page's order: each kind of group under its
@@ -136,6 +140,7 @@ export default function SmallVariantResults({
   reviewError = null,
   csvExport,
   readOnly = false,
+  listSort,
 }: SmallVariantResultsProps) {
   // Null until the user picks a view: a short list shows as cards, a longer one as a table.
   const [viewMode, setViewMode] = useState<ResultViewMode | null>(null);
@@ -347,7 +352,7 @@ export default function SmallVariantResults({
                 {resolvedViewMode === 'cards' ? (
                   <SmallVariantCards variants={data?.variants || []} {...cardProps} />
                 ) : (
-                  <SmallVariantTable variants={data?.variants || []} {...cardProps} />
+                  <SmallVariantTable variants={data?.variants || []} listSort={listSort} {...cardProps} />
                 )}
               </div>
             ) : null}

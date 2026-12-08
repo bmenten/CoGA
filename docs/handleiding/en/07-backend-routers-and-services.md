@@ -71,9 +71,9 @@ Only table names do appear in the text. They are derived from the assembly name 
 
 ### 2. `ORDER BY` comes from a fixed list
 
-A column name cannot be a parameter in SQL. That is why CoGA never puts text from the user into an `ORDER BY`, but translates a sort key through a fixed table. In the Variant Explorer an unknown key falls back to the default (`total_samples`). In the integrity check of the hash chains the sort columns come from a fixed list per table.
+A column name cannot be a parameter in SQL. That is why CoGA never puts text from the user into an `ORDER BY`, but translates a sort key through a fixed table. In the Variant Explorer an unknown key falls back to the default (`total_samples`). A family's small-variant and SV lists take only a column from their fixed list (`sort`, `order`); any other value gives `422`. In the integrity check of the hash chains the sort columns come from a fixed list per table.
 
-**Where in the code:** `_SORT_EXPR` in `backend/app/services/variant_explorer_service.py` and `_CHAIN_ORDER_COLS` in `backend/app/services/integrity_anchor_service.py`.
+**Where in the code:** `_SORT_EXPR` in `backend/app/services/variant_explorer_service.py`, `backend/app/services/variant_list_sort.py` and `_CHAIN_ORDER_COLS` in `backend/app/services/integrity_anchor_service.py`.
 
 ### 3. `LIMIT` and `OFFSET` become integers
 

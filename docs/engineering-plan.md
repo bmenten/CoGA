@@ -6,9 +6,9 @@ behaviour-preserving change. Defects and decisions that block a release stay ran
 [open-issues.md](open-issues.md); this plan refers to them by ID where they overlap (OPS-9 for
 scale, SEC-6 for the request audit).
 
-Every item names where the code is, what is wrong, and the approach. "Decision" marks an item
-that changes behaviour, the API contract, the schema or the signed record and therefore needs
-the owner (or QA) before work starts. Nothing here was measured on the real stack: the scale
+Every item names where the code is, what is wrong, and the approach. An item that changes
+behaviour, the API contract, the schema or the signed record needs the owner (or QA) before work
+starts. Nothing here was measured on the real stack: the scale
 items rest on the SQL, the sort keys and [clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md),
 and each one starts with a measurement under OPS-9.
 
@@ -16,17 +16,10 @@ and each one starts with a measurement under OPS-9.
 
 | Wave | What | Why first |
 |---|---|---|
-| 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
-| 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
-| 3 | 2.7 NIPT | The pages analysts wait on |
-| 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
-| 5 | Section 5 (redundancy) | One module per PR, no behaviour change |
-
-## 1. Correctness: decisions needed
-
-| Item | Where | What happens | Approach | Decision |
-|---|---|---|---|---|
-| Server-side table sort | `SmallVariantTable.tsx`, `StructuralVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the rows of the current page (the headers say so); pagination still walks the server's order | A sort parameter and query on the small-variant and SV list endpoints, as a feature of its own | Owner |
+| 1 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
+| 2 | 2.7 NIPT | The pages analysts wait on |
+| 3 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
+| 4 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 2. Scale
 

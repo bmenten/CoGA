@@ -71,6 +71,12 @@ from .sv_gene_index_service import (
     store_sv_gene_index,
     summarize_second_hit,
 )
+from .variant_list_sort import (
+    ListSort,
+    SmallVariantSortColumn,
+    in_list_order,
+    structural_variant_order_by,
+)
 from .variant_ranking_cache import (
     canonical_filters,
     compute_ranking_hashes,
@@ -1916,8 +1922,10 @@ async def _fetch_small_variant_rows(
     carrier_calls: CarrierCallRows | None = None,
     diagnostic_bound: DiagnosticBound | None = None,
     annotated: bool = True,
+    sort: ListSort[SmallVariantSortColumn] | None = None,
 ) -> list[SmallVariantRecord]:
-    """The family's small-variant rows the search's ``filters`` and scope keep, one per key.
+    """The family's small-variant rows the search's ``filters`` and scope keep, one per key, in
+    position order (descending for a descending ``sort``).
 
     With ``segregation_flags``, each record also says which single-variant inheritance modes
     it fits (``SmallVariantRecord.segregation``), as the SQL decides them for the inheritance
@@ -1963,6 +1971,7 @@ async def _fetch_small_variant_rows(
         flag_columns=flag_columns,
         limit=limit,
         offset=offset,
+        sort=sort,
     )
     records: list[SmallVariantRecord] = []
     for row in _drained(rows):
@@ -2520,7 +2529,8 @@ async def _fetch_structural_variant_rows(
     panel: PanelFilterConstraints | None = None,
     recurrent_keys: Collection[int] = (),
 ) -> list[StructuralVariantRecord]:
-    """The family view of its SVs: the visible projects and samples, grouped per SV.
+    """The family view of its SVs: the visible projects and samples, grouped per SV, in the
+    order of the search's sort (``structural_variant_order_by``: by position without one).
 
     ``gene`` (the gene filter, ``_fetch_structural_gene_filter``) and ``panel`` (a gene
     panel) are each applied by the panel rule (``_structural_panel_filter_condition``): the
@@ -2570,7 +2580,7 @@ async def _fetch_structural_variant_rows(
         LEFT JOIN {details} AS d ON d.key = e.key
         WHERE {' AND '.join(where_clauses)}
         GROUP BY e.key, e.variantId
-        ORDER BY chrom, start, key
+        ORDER BY {structural_variant_order_by(filters.sort, params)}
     """
     query = _append_limit_offset(query, params, limit=limit, offset=offset)
     rows = await _execute_clickhouse(query, params)
@@ -3683,6 +3693,16 @@ def _item_members(item: _SmallResultItem) -> tuple[SmallVariantRecord, ...]:
     return (value,)
 
 
+def _items_in_list_order(
+    items: Sequence[_SmallResultItem], sort: ListSort[SmallVariantSortColumn] | None
+) -> list[_SmallResultItem]:
+    """``items``, in position order, as the list shows them: the genes (compound-het or carrier)
+    above the single variants, each in the list's order (``in_list_order``)."""
+    genes = [item for item in items if item[0] != "variant"]
+    variants = [item for item in items if item[0] == "variant"]
+    return [*in_list_order(genes, sort), *in_list_order(variants, sort)]
+
+
 def _item_records(items: Sequence[_SmallResultItem]) -> list[SmallVariantRecord]:
     """Every variant of the items, once each, in the items' order."""
     records: dict[str, SmallVariantRecord] = {}
@@ -4137,6 +4157,7 @@ async def _small_variants_native_page(
             filters,
             limit=page_size + 1,
             offset=_page_offset(page, page_size),
+            sort=filters.sort,
             **scope.row_filters(),
         ),
         _count_small_variant_rows_bounded(context, filters, **scope.row_filters()),
@@ -4215,7 +4236,7 @@ async def _small_variants_candidate_page(
         return await _small_variants_items_page(
             session,
             context,
-            _small_result_items(context, filters, filtered),
+            _items_in_list_order(_small_result_items(context, filters, filtered), filters.sort),
             filters=filters,
             page=page,
             page_size=page_size,
@@ -4232,8 +4253,9 @@ async def _small_variants_candidate_page(
     if track_mode:
         page_records = _sample_small_track_records(filtered, page_size)
     else:
+        listed = in_list_order(filtered, filters.sort)
         skip = max(page - 1, 0) * page_size if page_size else 0
-        page_records = filtered[skip: skip + page_size] if page_size else filtered[skip:]
+        page_records = listed[skip: skip + page_size] if page_size else listed[skip:]
     variants = await _small_variant_outs(context, filters, page_records)
     await _hydrate_small_variant_outs(
         session,
@@ -4360,6 +4382,7 @@ async def get_family_small_variants_page(
     track_result_limit: int | None = None,
     count_only: bool = False,
     max_page_size: int = MAX_VARIANT_PAGE_SIZE,
+    sort: ListSort[SmallVariantSortColumn] | None = None,
 ) -> VariantPage:
     # Defensive clamp for non-HTTP/internal callers; the routers also bound page_size.
     # Only the CSV export lifts it, to its own bounded cap.
@@ -4417,6 +4440,7 @@ async def get_family_small_variants_page(
         overlap=overlap,
         require_sv_second_hit=require_sv_second_hit,
         salient_only=salient_only,
+        sort=sort,
     )
     if count_only:
         # Presence check only (family dashboard): probe the indexed family_guid
