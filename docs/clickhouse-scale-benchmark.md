@@ -464,7 +464,8 @@ failed here, but it reads the whole data disk four times a day.
 
 Pass G, the trio (6.3 M `entries` rows) and the singleton (4.8 M): the variant summary's
 small-variant statistics, the per-variant counts, the call histograms and the trio's Mendelian
-table, as one visit of the page reads them. Rows read are the per-variant counts query's, at 10
+table, as a family's first visit of the page reads them (each run forgets the statistics the
+worker process keeps for later visits). Rows read are the per-variant counts query's, at 10
 genomes (9.1 M distinct variants) and 50 (14.5 M); memory is the largest of the queries (that
 one) and time the median of five runs, at 50 genomes:
 

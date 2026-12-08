@@ -28,13 +28,18 @@ What is counted:
   or a deletion; the counts are not a UPD call.
 
 Every statement reads the family's rows only (``family_guid``, ``sign = 1``, its projects),
-with bound parameters.
+with bound parameters: the per-variant counts, the call histograms and the Mendelian tables of
+every trio, each in one read. A worker process keeps the statistics it computed
+(``kept_computations``) and serves them again only from equal inputs: the family's
+small-variant data version, which every write of its variants moves, the analysis's scope, and
+the family's members and relationships as the request reads them.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from ..schemas import (
@@ -46,7 +51,7 @@ from ..schemas import (
     SmallVariantConsequenceCountOut,
     SmallVariantSampleStatisticsOut,
 )
-from .analysis_scope import left_out_source_clauses
+from .analysis_scope import AnalysisScope, left_out_source_clauses
 from .clickhouse_family_variants import _execute_clickhouse
 from .clickhouse_variant_ids import _small_table_name
 from .clickhouse_variant_queries import (
@@ -55,10 +60,12 @@ from .clickhouse_variant_queries import (
     _stored_sample_id,
     _visible_clickhouse_sample_ids,
 )
+from .clickhouse_variant_storage import get_family_small_variant_data_version
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, clickhouse_genotype_condition
 from .haplotype_lineage_service import build_pedigree
+from .kept_computations import KeptComputations
 
 # VEP's consequence terms, most severe first (Ensembl's order), in the lower case the
 # annotation tables store them in (``clickhouse_variant_records._annotation_terms``).
@@ -493,30 +500,46 @@ def _sample_statistics(
     )
 
 
-def _dosage_sql(sample_ids_param: str) -> str:
-    """The ALT dosage of the call of the sample whose stored IDs ``sample_ids_param`` binds
-    (0, 1 or 2), or -1 when its call is not biallelic diploid or the row has none."""
-    genotype = (
-        f"arrayElement(e.calls.gt, arrayFirstIndex(stored -> stored IN %({sample_ids_param})s, e.calls.sampleId))"
-    )
-    return (
-        f"multiIf({genotype} IN %(dosage_0)s, 0, {genotype} IN %(dosage_1)s, 1, "
-        f"{genotype} IN %(dosage_2)s, 2, -1)"
-    )
+def _dosage_columns(members: Sequence[str], params: dict[str, Any]) -> str:
+    """Each member's ALT dosage (0, 1 or 2) as a column ``dosage_<slot>``, its slot its place in
+    ``members`` from 1; -1 when its call is not biallelic diploid or the row has none. Plain
+    columns, not an array a lambda maps: ClickHouse then reads each genotype once for the three
+    tests."""
+    columns = []
+    for slot, member in enumerate(members, start=1):
+        params[f"trio_member_{slot}"] = member
+        genotype = f"genotype_{slot}"
+        columns.append(
+            f"arrayElement(e.calls.gt, indexOf(e.calls.sampleId, %(trio_member_{slot})s)) AS {genotype}, "
+            f"multiIf({genotype} IN %(dosage_0)s, 0, {genotype} IN %(dosage_1)s, 1, "
+            f"{genotype} IN %(dosage_2)s, 2, -1) AS dosage_{slot}"
+        )
+    return ", ".join(columns)
 
 
-async def _mendelian_trio(
-    context: FamilyMetadataContext, entries: str, *, child: str, father: str, mother: str
+async def _mendelian_trios(
+    context: FamilyMetadataContext, entries: str, trios: Sequence[tuple[str, str, str]]
 ) -> list[MendelianTrioOut]:
+    """Each trio's Mendelian table, every trio counted in one read of the family's rows: each
+    row's dosages of the trios' members, then the row once per trio (``ARRAY JOIN`` of each
+    trio's number and its child's, father's and mother's dosages), each trio's sites and
+    inconsistencies counted apart, per callset and autosome."""
+    if not trios:
+        return []
     params: dict[str, Any] = {
-        "child_ids": (child,),
-        "father_ids": (father,),
-        "mother_ids": (mother,),
         "dosage_0": _DOSAGE_GENOTYPES[0],
         "dosage_1": _DOSAGE_GENOTYPES[1],
         "dosage_2": _DOSAGE_GENOTYPES[2],
         "autosomes": tuple(alias for chrom in _AUTOSOMES for alias in chromosome_aliases(chrom)),
     }
+    members = list(dict.fromkeys(sample for trio in trios for sample in trio))
+    slot = {sample: index for index, sample in enumerate(members, start=1)}
+    dosages = _dosage_columns(members, params)
+    # The slots are numbers this function made; the sample IDs are bound in _dosage_columns.
+    trio_dosages = ", ".join(
+        f"({number}, dosage_{slot[child]}, dosage_{slot[father]}, dosage_{slot[mother]})"
+        for number, (child, father, mother) in enumerate(trios, start=1)
+    )
     where = _family_where(context, params, alias="e")
     where.append("e.chrom IN %(autosomes)s")
     # mendelian_class, in SQL.
@@ -526,6 +549,7 @@ async def _mendelian_trio(
     rows = await _execute_clickhouse(
         f"""
         SELECT
+            trio,
             source,
             chrom,
             uniqExact(key),
@@ -533,24 +557,22 @@ async def _mendelian_trio(
             uniqExactIf(key, {opposite_mother} AND NOT {opposite_father}),
             uniqExactIf(key, ({opposite_father} AND {opposite_mother}) OR {neither_het})
         FROM (
-            SELECT
-                e.key AS key,
-                e.source AS source,
-                e.chrom AS chrom,
-                {_dosage_sql('child_ids')} AS c,
-                {_dosage_sql('father_ids')} AS f,
-                {_dosage_sql('mother_ids')} AS m
-            FROM {entries} AS e
-            WHERE {' AND '.join(where)}
+            SELECT key, source, chrom, dosages.1 AS trio, dosages.2 AS c, dosages.3 AS f, dosages.4 AS m
+            FROM (
+                SELECT e.key AS key, e.source AS source, e.chrom AS chrom, {dosages}, [{trio_dosages}] AS trios
+                FROM {entries} AS e
+                WHERE {' AND '.join(where)}
+            )
+            ARRAY JOIN trios AS dosages
         )
         WHERE c >= 0 AND f >= 0 AND m >= 0 AND (c + f + m) > 0
-        GROUP BY source, chrom
+        GROUP BY trio, source, chrom
         """,
         params,
     )
-    by_source: dict[str, list[MendelianChromosomeOut]] = defaultdict(list)
-    for source, chrom, sites, not_father, not_mother, neither in rows:
-        by_source[str(source or "")].append(
+    tables: dict[tuple[int, str], list[MendelianChromosomeOut]] = defaultdict(list)
+    for trio, source, chrom, sites, not_father, not_mother, neither in rows:
+        tables[(int(trio), str(source or ""))].append(
             MendelianChromosomeOut(
                 chrom=normalize_chromosome(str(chrom or "")),
                 sites=int(sites or 0),
@@ -561,13 +583,13 @@ async def _mendelian_trio(
         )
     return [
         MendelianTrioOut(
-            child=child,
-            father=father,
-            mother=mother,
+            child=trios[trio - 1][0],
+            father=trios[trio - 1][1],
+            mother=trios[trio - 1][2],
             source=source,
             chromosomes=sorted(chromosomes, key=lambda row: _chromosome_sort_key(row.chrom)),
         )
-        for source, chromosomes in sorted(by_source.items())
+        for (trio, source), chromosomes in sorted(tables.items())
     ]
 
 
@@ -586,17 +608,81 @@ def family_trios(context: FamilyMetadataContext) -> list[tuple[str, str, str]]:
     return trios
 
 
+# How many families' statistics a worker process keeps (``kept_computations``): one holds
+# a few kilobytes a member.
+MAX_KEPT_STATISTICS = 32
+
+
+@dataclass(frozen=True, slots=True)
+class _StatisticsKey:
+    """Whose statistics: the family's, on one assembly, in the projects it is read in, of one
+    analysis."""
+
+    family_uuid: str
+    assembly_name: str
+    project_ids: tuple[str, ...]
+    analysis: str | None
+
+
+@dataclass(slots=True)
+class _StatisticsInputs:
+    """What the statistics are computed from besides the family's rows: their data version
+    (``get_family_small_variant_data_version``), what they are read with (the analysis's scope:
+    the callsets and members it leaves out), the family's members as the context holds them
+    (which are shown, in what order, under which IDs their calls are stored) and its
+    relationships, which name the trios. A pedigree edit changes the members or the
+    relationships, a re-import the data version."""
+
+    data_version: str | None
+    scope: AnalysisScope
+    sample_rows: list[dict[str, Any]]
+    relationship_rows: list[dict[str, Any]]
+    samples: dict[str, str]
+
+
+# The statistics this worker process keeps.
+_KEPT_STATISTICS: KeptComputations[_StatisticsKey, _StatisticsInputs, FamilySmallVariantStatisticsOut] = (
+    KeptComputations(MAX_KEPT_STATISTICS)
+)
+
+
 async def get_family_small_variant_statistics(
     context: FamilyMetadataContext, *, nipt_samples: Sequence[str] = ()
 ) -> FamilySmallVariantStatisticsOut:
     """The family's small-variant statistics; ``nipt_samples`` are a monogenic NIPT family's
     plasma and father, named in the response when they have variants. Of one analysis, which a
     family that holds several analyses with small variants of their own must name
-    (``AnalysisNotNamed``)."""
+    (``AnalysisNotNamed``). Kept by this worker process from equal inputs, or computed."""
     context.scope.require_named()
-    if not context.assembly_name:
+    assembly_name = context.assembly_name
+    if not assembly_name:
         return FamilySmallVariantStatisticsOut()
-    entries = _small_table_name(context.assembly_name, "entries")
+
+    async def data_version() -> str:
+        return await get_family_small_variant_data_version(assembly_name, context.family_uuid)
+
+    # The data version first: a write of the family's variants after it moves it.
+    inputs = _StatisticsInputs(
+        data_version=await data_version(),
+        scope=context.scope,
+        sample_rows=context.sample_rows,
+        relationship_rows=context.relationship_rows,
+        samples=dict(context.sample_name_to_uuid),
+    )
+    key = _StatisticsKey(
+        family_uuid=context.family_uuid,
+        assembly_name=assembly_name,
+        project_ids=tuple(sorted(context.project_ids)),
+        analysis=context.scope.analysis,
+    )
+    kept = await _KEPT_STATISTICS.result(key, inputs, lambda: _computed_statistics(context, assembly_name), data_version)
+    called = {sample.sample_id for sample in kept.samples}
+    return kept.model_copy(update={"nipt_samples": [name for name in nipt_samples if name in called]})
+
+
+async def _computed_statistics(context: FamilyMetadataContext, assembly_name: str) -> FamilySmallVariantStatisticsOut:
+    """The statistics read from the family's rows."""
+    entries = _small_table_name(assembly_name, "entries")
     all_sources = await _source_names(context, entries)
     imputed = {source.lower() for source in IMPUTED_SMALL_VARIANT_SOURCES}
     sources = [source for source in all_sources if source.lower() not in imputed]
@@ -604,13 +690,10 @@ async def get_family_small_variant_statistics(
     if not sources:
         return FamilySmallVariantStatisticsOut(imputed_sources=imputed_sources)
     # The reads are independent, so they run at once (the client keeps no session).
-    counts, histograms, *trio_tables = await asyncio.gather(
+    counts, histograms, trio_tables = await asyncio.gather(
         _variant_counts(context, entries),
         _call_histograms(context, entries),
-        *(
-            _mendelian_trio(context, entries, child=child, father=father, mother=mother)
-            for child, father, mother in family_trios(context)
-        ),
+        _mendelian_trios(context, entries, family_trios(context)),
     )
     samples = {
         name: _sample_statistics(name, counts, histograms[name])
@@ -618,7 +701,7 @@ async def get_family_small_variant_statistics(
         if counts.variants.get(name)
     }
     # A child without a variant of its own has no table: it was not called.
-    trios = [trio for table in trio_tables for trio in table if trio.child in samples]
+    trios = [trio for trio in trio_tables if trio.child in samples]
     family_types = counts.types[_FAMILY]
     return FamilySmallVariantStatisticsOut(
         sources=sources,
@@ -630,6 +713,4 @@ async def get_family_small_variant_statistics(
         other_count=family_types[_OTHER_TYPE],
         samples=list(samples.values()),
         trios=trios,
-        nipt_samples=[name for name in nipt_samples if name in samples],
     )
-

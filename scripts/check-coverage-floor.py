@@ -116,11 +116,13 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the families imported from each listed folder)
     "backend/app/services/imported_package_folders.py": 97.0,
     "backend/app/services/integrity_anchor_service.py": 97.0,  # (100.0, 2026-11-03; also floored combined)
+    # (100.0 measured locally: the results a worker process keeps, the NIPT analysis among
+    # them, served only from equal inputs)
+    "backend/app/services/kept_computations.py": 97.0,
     "backend/app/services/mitochondrial_analysis.py": 90.0,  # (93.0, 2026-11-03)
     "backend/app/services/monarch_semsim.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/nipt_analysis.py": 94.0,  # (97.7)
-    # (100.0 measured locally: the NIPT analyses a worker process keeps, served only
-    # from equal inputs)
+    # (100.0 measured locally: what names a kept NIPT analysis and what it is computed from)
     "backend/app/services/nipt_analysis_cache.py": 97.0,
     # (100.0 measured locally: the NIPT quality checks' verdicts, which
     # the NIPT page shows and the signed record freezes)

@@ -90,7 +90,8 @@ from .nipt import (
     nipt_assay_key,
     resolve_nipt_trio,
 )
-from .nipt_analysis_cache import NiptAnalysisCache, NiptAnalysisInputs, NiptAnalysisKey
+from .kept_computations import KeptComputations
+from .nipt_analysis_cache import MAX_KEPT_ANALYSES, NiptAnalysisInputs, NiptAnalysisKey
 from .nipt_artifact_pg import (
     assay_cfdna_carrier_samples,
     assay_father_samples,
@@ -1120,7 +1121,9 @@ def _analysis_key(
 
 
 # The analyses this worker process keeps (nipt_analysis_cache).
-_KEPT_ANALYSES: NiptAnalysisCache[_FamilyAnalysis] = NiptAnalysisCache()
+_KEPT_ANALYSES: KeptComputations[NiptAnalysisKey, NiptAnalysisInputs, _FamilyAnalysis] = KeptComputations(
+    MAX_KEPT_ANALYSES
+)
 
 
 async def _kept_family_analysis(
@@ -1132,7 +1135,7 @@ async def _kept_family_analysis(
 ) -> _FamilyAnalysis:
     """The family's analysis, kept by this worker process from equal inputs or computed."""
     inputs = await _load_family_inputs(session, context, trio, assay_key)
-    return await _KEPT_ANALYSES.analysis(
+    return await _KEPT_ANALYSES.result(
         _analysis_key(context, trio, assay_key, qc),
         inputs,
         lambda: _analyse_family(context, trio, qc, inputs),

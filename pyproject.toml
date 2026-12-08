@@ -93,6 +93,7 @@ files = [
     "backend/app/services/import_watcher.py",
     "backend/app/services/imported_package_folders.py",
     "backend/app/services/integrity_anchor_service.py",
+    "backend/app/services/kept_computations.py",
     "backend/app/services/mitochondrial_analysis.py",
     "backend/app/services/monarch_semsim.py",
     "backend/app/services/nipt_analysis.py",
