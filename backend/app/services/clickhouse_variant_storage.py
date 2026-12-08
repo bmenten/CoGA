@@ -19,13 +19,14 @@ from .clickhouse_variant_records import (
     StructuralVariantCall,
     StructuralVariantRecord,
 )
-from .clickhouse_interval_tracks import interval_table_ddl
+from .clickhouse_interval_tracks import interval_data_version_table_ddl, interval_table_ddl
 from .clickhouse_variant_ids import (
     FAMILY_BUCKET_PARTITION,
     _expected_clickhouse_variant_tables,
     _require_clickhouse_identifier,
     _small_table_name,
     _structural_table_name,
+    family_data_version,
 )
 from .clickhouse_variant_rows import (
     ENTRY_TRANSCRIPTS_TYPE,
@@ -497,6 +498,7 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         ORDER BY (family_guid, bumped_at)
         """,
         interval_table_ddl(f"{database}.`{dataset}/INTERVAL/entries`"),
+        interval_data_version_table_ddl(f"{database}.`{dataset}/INTERVAL/family_data_version`"),
     ]
     async with _ensure_variant_tables_lock:
         if dataset in _ensured_variant_table_assemblies:
@@ -514,16 +516,12 @@ async def _before_entries_write(assembly_name: str, family_uuid: str) -> None:
     await detach_family_variant_carriers(assembly_name, family_uuid)
 
 
-def _data_version(count: int | None, total: int | None) -> str:
-    return f"{int(count or 0)}:{int(total or 0)}"
-
-
 async def _family_data_version(version_table: str, family_uuid: str) -> str:
     rows = await _execute(
         f"SELECT count(), sum(token) FROM {version_table} WHERE family_guid = %(family_guid)s",
         {"family_guid": family_uuid},
     )
-    return _data_version(*rows[0]) if rows else "0:0"
+    return family_data_version(*rows[0]) if rows else "0:0"
 
 
 async def bump_family_small_variant_data_version(
@@ -588,7 +586,7 @@ async def get_family_small_variant_data_version(assembly_name: str, family_uuid:
         {"family_guid": family_uuid},
     )
     count, total, last_settled = rows[0] if rows else (0, 0, 1)
-    version = _data_version(count, total)
+    version = family_data_version(count, total)
     if count and not last_settled:
         return f"{version}{_BEING_WRITTEN}{secrets.token_hex(8)}"
     return version
@@ -624,7 +622,7 @@ async def get_assembly_small_variant_settled_version(assembly_name: str) -> str:
         f"SELECT count(), sum(token) FROM {_small_table_name(assembly_name, 'family_data_version')} "
         "WHERE settled = 1"
     )
-    return _data_version(*rows[0]) if rows else "0:0"
+    return family_data_version(*rows[0]) if rows else "0:0"
 
 
 async def family_small_variant_written_versions(
@@ -647,7 +645,7 @@ async def family_small_variant_written_versions(
         f"{only}GROUP BY family_guid",
         None if family_uuids is None else {"families": tuple(family_uuids)},
     )
-    return {str(family): _data_version(count, total) for family, count, total in rows or []}
+    return {str(family): family_data_version(count, total) for family, count, total in rows or []}
 
 
 async def bump_family_structural_variant_data_version(assembly_name: str, family_uuid: str) -> None:

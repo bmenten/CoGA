@@ -75,6 +75,7 @@ async def _delete_sample_interval_source(
         raise ImportRefused("Cannot delete interval tracks without an assembly name")
     await delete_interval_tracks(
         sample_context.assembly_name,
+        family_uuid=sample_context.family_uuid,
         sample_uuid=sample_context.sample_uuid,
         track_type=track_type,
         source=source,

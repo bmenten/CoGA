@@ -123,6 +123,8 @@ class _Stores:
     async def clickhouse(self, query: str, parameters: Any = None) -> Any:
         """The interval table, as ``clickhouse_interval_tracks`` addresses it."""
         sql = " ".join(query.split())
+        if "INTERVAL/family_data_version" in sql:  # its table and each write's token
+            return None
         assert "INTERVAL/entries" in sql, sql
         if sql.startswith("CREATE TABLE"):
             return None

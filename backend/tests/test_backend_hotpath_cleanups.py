@@ -26,8 +26,9 @@ async def test_ensure_interval_table_runs_ddl_once(monkeypatch):
     await cit.ensure_clickhouse_interval_table("GRCh38")
     await cit.ensure_clickhouse_interval_table("GRCh38")
 
+    # The interval table and its data-version table, once.
     create_calls = [q for q in calls if "CREATE TABLE IF NOT EXISTS" in q]
-    assert len(create_calls) == 1
+    assert len(create_calls) == 2
     # A different assembly still gets its own DDL.
     await cit.ensure_clickhouse_interval_table("GRCh37")
-    assert len([q for q in calls if "CREATE TABLE IF NOT EXISTS" in q]) == 2
+    assert len([q for q in calls if "CREATE TABLE IF NOT EXISTS" in q]) == 4

@@ -642,6 +642,7 @@ def test_a_restore_takes_the_family_out_before_its_delete(writes: list[str]) -> 
     pytest.MonkeyPatch().setattr(module, "_missing_backup_tables", nothing_missing)
     pytest.MonkeyPatch().setattr(module, "refresh_family_small_variant_summaries", no_refresh)
     pytest.MonkeyPatch().setattr(module, "bump_family_structural_variant_data_version", no_refresh)
+    pytest.MonkeyPatch().setattr(module, "bump_family_interval_data_version", no_refresh)
     asyncio.run(snapshot.restore_family_clickhouse_state(restore))
     _first_write_after_detach(writes)
 

@@ -205,7 +205,10 @@ async def test_delete_sample_track_with_a_source_deletes_only_that_callers_track
     # The rows in ClickHouse and Postgres's record of them: WisecondorX's coverage alone, under
     # the family's write lock.
     assert calls["clickhouse"] == [
-        ("GRCh38", {"sample_uuid": "sample-uuid", "track_type": "coverage", "source": "wisecondorx"})
+        (
+            "GRCh38",
+            {"family_uuid": "family-uuid", "sample_uuid": "sample-uuid", "track_type": "coverage", "source": "wisecondorx"},
+        )
     ]
     assert calls["postgres"] == [{"sample_uuid": "sample-uuid", "track_type": "coverage", "source": "wisecondorx"}]
     assert [family_uuid for family_uuid, _types in calls["locks"]] == ["family-uuid"]
@@ -219,7 +222,9 @@ async def test_delete_sample_track_without_a_source_deletes_every_callers_track(
 
     await admin_service.delete_sample_data_by_type(_CommitSession(), "PROBAND", "segments", True)
 
-    assert calls["clickhouse"] == [("GRCh38", {"sample_uuid": "sample-uuid", "track_type": "segments", "source": None})]
+    assert calls["clickhouse"] == [
+        ("GRCh38", {"family_uuid": "family-uuid", "sample_uuid": "sample-uuid", "track_type": "segments", "source": None})
+    ]
     assert calls["postgres"] == [{"sample_uuid": "sample-uuid", "track_type": "segments", "source": None}]
 
 

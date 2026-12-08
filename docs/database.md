@@ -849,6 +849,7 @@ erDiagram
     assemblies |o--o{ family_annotation_manifest : "assembly_id (set null)"
     families ||--o{ family_analysis_gene_panels : "family_id (cascade)"
     gene_panels ||--o{ family_analysis_gene_panels : "panel_id (restrict)"
+    families ||..o{ family_record_changes : "family_id, by trigger"
 
     raw_import_files {
         uuid id PK
@@ -878,6 +879,10 @@ erDiagram
         text analysis PK "the analysis key"
         uuid panel_id FK
         timestamptz set_at
+    }
+    family_record_changes {
+        uuid family_id PK "no foreign key"
+        bigint transaction_id PK
     }
     alembic_version {
         varchar version_num PK
@@ -963,10 +968,53 @@ erDiagram
 | `raw_import_files` | every source file an import used, with its size and SHA-256, for download and integrity checks (below); an uploaded coverage BED's `metadata.content` says what it was declared to hold |
 | `raw_file_download_tickets` | the single-use tickets of the admin page's raw-file downloads, one per link an admin asked for: its SHA-256 (never the ticket), the admin, the file, when it was minted and when it expires, a minute later. The download deletes its row as it redeems it, so a ticket works once; minting removes the expired rows ([security-posture.md](security-posture.md)) |
 | `family_analysis_gene_panels` | per analysis of a family (`analysis`: its key, `monogenic_nipt:<pregnancy>`), the diagnostic gene panel it is read and reported within (REQ-NIPT-019); one row per family and analysis, the current choice. Every change is a clinical audit event (`diagnostic_panel_set`), and a sign-out freezes the panel's version and gene list. A panel that is an analysis's diagnostic panel cannot be deleted (`RESTRICT`) |
+| `family_record_changes` | the revision of a family's record: one row per family and transaction that changed the family's Postgres rows the signed record reads, added by trigger (below, "The family record's revision") |
 | `family_annotation_manifest` | per analysis of a family (`analysis_type`: its package record's key, `unspecified` for a package that named none and for a single-file upload), the upstream annotation versions (VEP, ClinVar, gnomAD, …) and where they came from (`manifest`, `vcf_header` or `manual`); one row per family and analysis |
 | `clinical_audit_events` | **append-only**, hash-chained log of clinical actions: classification, tags, notes, phenotype changes, compound-het pair reviews, pedigree changes, a family's deletion (its last event), the first search of a family that applies each gene-panel version (`panel_applied`), each change of an analysis's diagnostic gene panel (`diagnostic_panel_set`) and sign-out, with before and after; one chain per family, and chains of their own for the NIPT artifact list (`system:nipt-artifacts`), the repeat loci's counting-unit record (`system:repeat-loci`) and the deliveries of the watched import folders (`system:import-inbox`, by `system:import-watcher`) |
 | `report_signouts` | **append-only**, hash-chained signed reports: each sign-out is a new version with a content hash and the frozen snapshot (the JSON of `schemas/signed_record.py`'s `ReportSnapshot`, the record's one definition), which names the analysis it closes (`snapshot.analysis_type`, null for a family that holds none: each of a family's analyses is signed out on its own, in the family's one series of versions); its report code is made from the family identifier, the version and the content hash, so no column holds it ([clinical-traceability.md](clinical-traceability.md#the-report-code)). Versions are numbered per family identifier, on across every family made under it, and unique per identifier (`uq_report_signouts_family_identifier_version`) |
 | `integrity_anchors` | **append-only**, signed snapshots of every hash chain's head |
+
+**The family record's revision.** The signed record (`build_report_snapshot`) reads Postgres
+rows of the family that no other version covers: the family row (its metadata: package intake,
+import marks, QC profile, ROI, PGT settings), `family_projects`, `family_members`, `samples`,
+`family_relationships`, `family_annotation_manifest`, `family_analysis_gene_panels`,
+`family_package_deliveries` and the `import_deliveries` they name (a folder's `source_change`),
+`repeat_expansions`, `sample_paraphase_results`, `sample_interval_track_sources` (the coverage
+files), the four review tables (`small_variant_reviews` with its tags, notes, pair reviews and
+ACMG, `structural_variant_reviews`, `repeat_expansion_reviews`, `paraphase_reviews`) and
+`clinical_audit_events` (the gene panels applied). On each of these tables four statement-level
+`AFTER` triggers (`<table>_record_change_insert`, `…_update_new`, `…_update_old`, `…_delete`;
+Postgres allows a transition table on a trigger of one event only) pass the changed rows to a
+function that adds one row per changed family to `family_record_changes`, keyed by the family
+and the transaction (`txid_current()`, `ON CONFLICT DO NOTHING`): `family_record_changed` for a
+table with the family's UUID in `family_id`, `family_row_changed` for `families` itself. The
+append-only audit trail has the insert trigger alone. A delivery has an update trigger alone
+(`delivery_record_changed`): a new one is named by no package, and one a package names cannot be
+deleted. It moves the revision of each family whose `family_package_deliveries` row names the
+delivery, and only when a column the record reads changed (`folder_name`, `package_fingerprint`,
+`state`, `source_change`, `file_listing`), not on the watcher's mark of each round
+(`last_seen_at`, `missing_rounds`). The revision is the count of the family's rows
+(`family_record_revision.py`):
+
+- **No writer leaves it out.** The trigger fires on every statement, whichever service, import,
+  restore or admin delete runs it, and a deleted review moves it as an edited one does, which
+  neither a row count nor the latest `updated_at` would see.
+- **It moves on every commit.** Each transaction that changes the record adds its own row, which
+  shows when it commits, whichever of two concurrent writers commits first; rows are removed only
+  with the family (`family_row_changed` on its delete), so the count never returns to an earlier
+  value. It is not gap-free, and need not be.
+- **No new lock.** The table has no foreign key, so a trigger takes no lock on `families` (an
+  import holds that row `FOR UPDATE` while other writers add calls or reviews), and two
+  writers of one family's rows insert different keys and do not wait for each other. A row is
+  added only for a family that still exists: the cascade of a family's delete adds none.
+- **Cost.** One insert per statement and family, one row per transaction: about 0.1 ms per
+  statement, a few milliseconds over a package import.
+- **The app role.** The trigger functions run as the role that writes, `coga_app` included, which
+  may insert and delete in `family_record_changes` like any table of its default privileges.
+
+`family_structure_versions` (the pedigree) and the variant and interval data versions in
+ClickHouse version the record's other family inputs; the reference releases, the ClinVar release
+and `qc_threshold_changes` version its global ones.
 
 **Where a recorded file is read.** `storage_path` is read back as data, so an edited row could
 name any file. The admin page lists, downloads and verifies a file only where an import of its
@@ -1251,6 +1299,7 @@ names start with the assembly, for example `GRCh38/SNV_INDEL/entries`.
 | `SV/entries` | the structural-variant calls per family and sample |
 | `SV/cohort_sites` | the "In CoGA" count's read of every family's SVs: one row per family, SV (key) and span that a sample of the family carries, with the samples that carry it and a breakend's mate, sorted by chromosome, kind and a bin of the start (below, "The SV cohort sites") |
 | `SV/family_data_version` | one token per change to a family's structural variants (below) |
+| `INTERVAL/family_data_version` | one token per write of a family's interval rows (below, after the SV version) |
 | `INTERVAL/entries` | the interval-track rows: coverage, segments, APCAD, PCF segments, haplotype blocks, a capture panel's per-target coverage (`target_coverage`, below), and the genome-wide haplotype lineage the genome overview reads (`haplotype_lineage`, precomputed from the haplotype blocks; see [haplotype-segregation-analysis.md](haplotype-segregation-analysis.md)) |
 
 An `overwrite` package import of an existing family also makes **backup tables**: a copy of
@@ -1262,7 +1311,7 @@ the worker that ends its job drops them, and every start drops a backup whose jo
 one made outside a job, a day after it was made). See
 [clickhouse_family_snapshot.py](../backend/app/services/clickhouse_family_snapshot.py).
 
-Every table of the lists above, the two `family_data_version` tables and `INTERVAL/entries`
+Every table of the lists above, the three `family_data_version` tables and `INTERVAL/entries`
 included, is one an assembly's storage status reports (existence, rows, bytes, pending
 mutations) and the 6-hourly integrity check judges part by part (`CHECK TABLE`, detached broken
 parts). `ensure_clickhouse_variant_tables` creates them all together, so a table that is missing
@@ -1495,6 +1544,12 @@ erDiagram
         String filename
         Float64 value
     }
+    INTERVAL_data_version["INTERVAL/family_data_version"] {
+        String family_guid PK
+        DateTime64 bumped_at PK
+        UInt64 token
+    }
+    INTERVAL_entries }o..o{ INTERVAL_data_version : "family_guid: one token per write"
 ```
 
 The links between the two databases. ClickHouse holds the Postgres UUIDs as text, and a call
@@ -1749,6 +1804,18 @@ read, so a write landing between two of them could make the answer miss a row.
 `SV/family_data_version` does the same for structural variants: every SV insert and delete, and
 a snapshot restore, appends a token. The SV→gene index stores the version it was built from in
 `family_sv_gene_index_status.sv_data_version` and is rebuilt when the family's version has moved.
+
+`INTERVAL/family_data_version` does the same for the interval rows (every track type: coverage,
+segments, APCAD, haplotype blocks, the lineage, per-target coverage), which the PGT, cNIPT and NIPT
+sections of the signed record read. `insert_interval_track_rows` appends a token for each family
+whose rows it writes and `delete_interval_tracks`, which always names the family, for that family,
+after the statement and also when it failed part-way (an insert can have stored some blocks, a
+mutation can have run); the import's snapshot restore appends one after it rewrites the family's
+rows. Every interval writer goes through those two functions or the restore, so none can leave it
+out, and an import's batches of 50,000 rows add one token each. A result kept under it reads the
+version (`get_family_interval_data_version`) before the rows: one token after each write then
+suffices, since what was read while the rows changed is kept under a version no later read
+returns.
 
 ### The variant carrier summary
 

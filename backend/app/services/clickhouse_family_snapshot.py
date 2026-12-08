@@ -48,7 +48,7 @@ from uuid import uuid4
 
 from ..core.clickhouse import execute_clickhouse
 from ..core.config import settings
-from .clickhouse_interval_tracks import ensure_clickhouse_interval_table
+from .clickhouse_interval_tracks import bump_family_interval_data_version, ensure_clickhouse_interval_table
 from .clickhouse_variant_ids import _require_clickhouse_identifier
 from .variant_carrier_summary import detach_family_variant_carriers
 from .clickhouse_variant_storage import (
@@ -196,8 +196,8 @@ async def restore_family_clickhouse_state(snapshot: FamilyClickHouseSnapshot) ->
     synchronously delete the family's current rows (whatever the failed import wrote)
     then re-insert the snapshotted rows. The rebuildable small-variant summaries are
     recomputed from the restored ``entries`` afterwards, which also moves the
-    small-variant data version; the SV data version is moved explicitly, since the
-    restore rewrites the SV tables without the storage helpers. Raises on any failure so
+    small-variant data version; the SV and interval data versions are moved explicitly, since
+    the restore rewrites those tables without the storage helpers. Raises on any failure so
     the caller can fall back to the incomplete flag; any failure but
     ``FamilyRestoreRefused`` may come after a delete.
     """
@@ -224,6 +224,7 @@ async def restore_family_clickhouse_state(snapshot: FamilyClickHouseSnapshot) ->
     # An SV→gene index built from the failed import's SVs while it ran must not outlive
     # the restore.
     await bump_family_structural_variant_data_version(snapshot.assembly_name, family_guid)
+    await bump_family_interval_data_version(snapshot.assembly_name, [family_guid])
 
 
 async def discard_family_clickhouse_snapshot(

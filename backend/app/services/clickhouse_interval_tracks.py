@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import secrets
 from datetime import datetime, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Collection, Mapping, Sequence
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +14,7 @@ from ..core.clickhouse import execute_clickhouse
 from ..core.config import settings
 from ..core.sql import uuid_list_bindparam, uuid_values
 from .clickhouse_column_bounds import UINT64, column_int
-from .clickhouse_variant_ids import FAMILY_BUCKET_PARTITION, _require_clickhouse_identifier
+from .clickhouse_variant_ids import FAMILY_BUCKET_PARTITION, _require_clickhouse_identifier, family_data_version
 from .coverage_content import COVERAGE_CONTENT_KEY
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .family_metadata_context import SampleMetadataContext
@@ -31,9 +32,9 @@ _ensure_interval_table_lock = asyncio.Lock()
 logger = logging.getLogger(__name__)
 
 
-def _interval_table_name(assembly_name: str) -> str:
+def _interval_table_name(assembly_name: str, suffix: str = "entries") -> str:
     dataset = _require_clickhouse_identifier(assembly_name)
-    return f"{settings.clickhouse_database}.`{dataset}/INTERVAL/entries`"
+    return f"{settings.clickhouse_database}.`{dataset}/INTERVAL/{suffix}`"
 
 
 async def _execute(
@@ -55,12 +56,9 @@ async def ensure_clickhouse_interval_table(assembly_name: str) -> None:
     async with _ensure_interval_table_lock:
         if table_name in _ensured_interval_table_assemblies:
             return
-        await _ensure_clickhouse_interval_table_ddl(table_name)
+        await _execute(interval_table_ddl(table_name))
+        await _execute(interval_data_version_table_ddl(_interval_table_name(assembly_name, "family_data_version")))
         _ensured_interval_table_assemblies.add(table_name)
-
-
-async def _ensure_clickhouse_interval_table_ddl(table_name: str) -> None:
-    await _execute(interval_table_ddl(table_name))
 
 
 def interval_table_ddl(table_name: str) -> str:
@@ -91,6 +89,50 @@ def interval_table_ddl(table_name: str) -> str:
         PARTITION BY {FAMILY_BUCKET_PARTITION}
         ORDER BY (family_guid, sample_guid, track_type, chrom, start, end, source)
         """
+
+
+def interval_data_version_table_ddl(table_name: str) -> str:
+    """The statement that creates ``INTERVAL/family_data_version`` (database-qualified): one
+    random token per write of a family's interval rows, the interval counterpart of
+    ``SV/family_data_version``. Plain MergeTree, so that no merge collapses two tokens and the
+    (count, sum) fingerprint moves on every write."""
+    return f"""
+        CREATE TABLE IF NOT EXISTS {table_name}
+        (
+            `family_guid` String,
+            `token` UInt64,
+            `bumped_at` DateTime64(3) DEFAULT now64(3)
+        )
+        ENGINE = MergeTree
+        ORDER BY (family_guid, bumped_at)
+        """
+
+
+async def bump_family_interval_data_version(assembly_name: str, family_uuids: Collection[str]) -> None:
+    """Record that the families' interval rows changed: one random token per family in
+    ``INTERVAL/family_data_version``. The interval writers below call it after each insert and
+    delete, also when the write failed part-way (an insert can have stored some of its blocks, a
+    delete's mutation can have run), and the import's snapshot restore after it rewrites the
+    family's rows. One token after each write suffices for a result kept under the version read
+    before its rows: what was read while the rows changed is kept under a version that no read
+    returns afterwards."""
+    await _execute(
+        f"INSERT INTO {_interval_table_name(assembly_name, 'family_data_version')} (family_guid, token) VALUES",
+        data=[(str(family), secrets.randbits(63)) for family in sorted(set(family_uuids))],
+    )
+
+
+async def get_family_interval_data_version(assembly_name: str, family_uuid: str) -> str:
+    """A fingerprint that changes whenever the family's interval rows change (coverage,
+    segments, APCAD, haplotype blocks, every track type): ``0:0`` for a family whose rows were
+    never written. Read it before the rows it versions."""
+    await ensure_clickhouse_interval_table(assembly_name)
+    rows = await _execute(
+        f"SELECT count(), sum(token) FROM {_interval_table_name(assembly_name, 'family_data_version')} "
+        "WHERE family_guid = %(family_guid)s",
+        {"family_guid": str(family_uuid)},
+    )
+    return family_data_version(*rows[0]) if rows else "0:0"
 
 
 def _metadata_filename(row: dict[str, Any]) -> str:
@@ -134,7 +176,8 @@ def _interval_row_tuple(row: dict[str, Any]) -> tuple[Any, ...] | None:
 async def insert_interval_track_rows(assembly_name: str, rows: Sequence[dict[str, Any]]) -> None:
     """Write the track rows. A row whose start or end no column holds is left out: the
     loaders that read files leave such a row out as malformed, and count it, before they
-    get here, so this only guards one that did not."""
+    get here, so this only guards one that did not. Moves the interval data version of each
+    family whose rows it writes."""
     if not rows:
         return
     stored = [row for row in map(_interval_row_tuple, rows) if row is not None]
@@ -144,45 +187,48 @@ async def insert_interval_track_rows(assembly_name: str, rows: Sequence[dict[str
             len(rows) - len(stored),
         )
     await ensure_clickhouse_interval_table(assembly_name)
-    await _execute(
-        f"""
-        INSERT INTO {_interval_table_name(assembly_name)} (
-            family_guid,
-            sample_guid,
-            track_type,
-            source,
-            filename,
-            chrom,
-            start,
-            end,
-            record_id,
-            value,
-            origin,
-            hap1,
-            hap2,
-            ps,
-            metadata_json
-        ) VALUES
-        """,
-        data=stored,
-    )
+    try:
+        await _execute(
+            f"""
+            INSERT INTO {_interval_table_name(assembly_name)} (
+                family_guid,
+                sample_guid,
+                track_type,
+                source,
+                filename,
+                chrom,
+                start,
+                end,
+                record_id,
+                value,
+                origin,
+                hap1,
+                hap2,
+                ps,
+                metadata_json
+            ) VALUES
+            """,
+            data=stored,
+        )
+    finally:
+        # family_guid leads each stored row (_interval_row_tuple).
+        await bump_family_interval_data_version(assembly_name, {row[0] for row in stored})
 
 
 async def delete_interval_tracks(
     assembly_name: str,
     *,
-    family_uuid: str | None = None,
+    family_uuid: str,
     sample_uuid: str | None = None,
     track_type: str | None = None,
     source: str | None = None,
     filename: str | None = None,
 ) -> None:
+    """Delete the family's interval rows, or those of one of its samples, track type, source or
+    file, and move the family's interval data version."""
     await ensure_clickhouse_interval_table(assembly_name)
-    clauses: list[str] = []
-    params: dict[str, Any] = {}
-    if family_uuid is not None:
-        clauses.append("family_guid = %(family_uuid)s")
-        params["family_uuid"] = str(family_uuid)
+    clauses = ["family_guid = %(family_uuid)s"]
+    params: dict[str, Any] = {"family_uuid": str(family_uuid)}
     if sample_uuid is not None:
         clauses.append("sample_guid = %(sample_uuid)s")
         params["sample_uuid"] = str(sample_uuid)
@@ -195,16 +241,17 @@ async def delete_interval_tracks(
     if filename is not None:
         clauses.append("filename = %(filename)s")
         params["filename"] = filename
-    if not clauses:
-        raise ValueError("At least one interval-track delete filter is required")
-    await _execute(
-        f"""
-        ALTER TABLE {_interval_table_name(assembly_name)}
-        DELETE WHERE {' AND '.join(clauses)}
-        SETTINGS mutations_sync = 1
-        """,
-        params,
-    )
+    try:
+        await _execute(
+            f"""
+            ALTER TABLE {_interval_table_name(assembly_name)}
+            DELETE WHERE {' AND '.join(clauses)}
+            SETTINGS mutations_sync = 1
+            """,
+            params,
+        )
+    finally:
+        await bump_family_interval_data_version(assembly_name, [str(family_uuid)])
 
 
 def _chrom_values(chromosomes: Sequence[str]) -> list[str]:

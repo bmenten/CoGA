@@ -958,6 +958,18 @@ report*, *The NIPT report*, below).
   analysis's latest version, and name the sections that changed. A page that signs out a family of
   one analysis reads that analysis's latest version, as the check does, never the latest version of
   another analysis or of none.
+- **The versions of the record's inputs.** Each input of the snapshot moves a version of its own
+  when it changes. The family's Postgres rows the record reads (the family row, its members,
+  samples, relationships and projects, its manifest, its analyses' panels and packages and the
+  deliveries they name, its repeat and Paraphase calls, its coverage files, every review with its
+  tags, notes and pair reviews, and its clinical audit trail) move the family's record revision:
+  statement-level triggers add a row per family and transaction to `family_record_changes`, so no
+  writer leaves it out and a deleted review moves it too ([database.md](database.md), "The family
+  record's revision"). Every write of the family's interval rows (coverage, segments, APCAD,
+  haplotype blocks) moves `INTERVAL/family_data_version`. The small-variant and SV data
+  versions, the pedigree's structure version, the ClinVar and reference releases, the QC
+  thresholds' changes and the build cover the rest. The package folders are compared with what
+  was imported by a walk of each folder at every check.
 
 Because each section is compared whole, these read as a change since signing:
 
