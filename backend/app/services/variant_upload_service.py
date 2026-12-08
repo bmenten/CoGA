@@ -161,7 +161,7 @@ _STRUCTURAL_VARIANT_VCF_LABELS: dict[str, str] = {
     "spectre": "Spectre VCF",
 }
 _SV_UPLOAD_COLUMN_REMEDY = "Upload this sample's own file."
-SMALL_VARIANT_UPLOAD_BATCH_SIZE = 1_000
+SMALL_VARIANT_UPLOAD_BATCH_SIZE = 10_000
 SMALL_VARIANT_PROGRESS_INTERVAL = 10_000
 # Upper bound on a single streamed upload line. Real VCF lines are KB-scale even with
 # thousands of samples; this only trips on a pathological un-newlined / bomb line.

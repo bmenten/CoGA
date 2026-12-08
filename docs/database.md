@@ -1679,7 +1679,7 @@ each API process the members without calls the family list names
 to an earlier value. `settled` is 1 for the row that ends a step of a write (the summary
 refresh, the whole-family delete) and 0 for the row that begins a write in steps
 (`begin_family_small_variant_write`: an import's or upload's insert batches, a rewrite). Its
-insert batches append none: a batch of 20,000 records writes each table once and nothing else.
+insert batches append none: a batch of 10,000 records writes each table once and nothing else.
 
 A write in steps marks the family as being written from its first row until the settled row
 that ends it: while the family's latest row (by `bumped_at`, in microseconds) is unsettled,
@@ -1911,7 +1911,7 @@ batch would wait for that timer:
 
 | Writer | What it inserts |
 | --- | --- |
-| `clickhouse_variant_storage` | the small-variant and SV tables, a batch of 20,000 small-variant records to each of five tables (a per-sample upload's `entries` rows to `entries_staging`), one insert per table; the family's data version, a row at the start and at the end of a write; the family summaries |
+| `clickhouse_variant_storage` | the small-variant and SV tables, a batch of 10,000 small-variant records to each of five tables (a per-sample upload's `entries` rows to `entries_staging`), one insert per table; the family's data version, a row at the start and at the end of a write; the family summaries |
 | `clickhouse_interval_tracks.insert_interval_track_rows` | the interval tracks: a package's coverage, segments, APCAD, PCF and segregation tracks 50,000 rows at a time (`family_package_tracks.INTERVAL_INSERT_BATCH_ROWS`); a BED upload, a capture panel's target coverage, the haplotype blocks and the lineage, each in one insert |
 
 The rows stored are the same either way, and so are the parts: a single client's insert that
@@ -1983,8 +1983,8 @@ sort key (annotation version, chromosome, position, key, annotation set), and re
 stored row's rsID (`_stored_shared_rows` in
 [clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py)). A
 variant found with the same rsID gets its `entries` rows alone; a variant with another
-annotation set or rsID is written whole. A lookup of the import's 1,000 records reads the
-granules at their positions alone.
+annotation set or rsID is written whole. The lookups of a batch's 10,000 records, 2,000 a
+query, read the granules at their positions alone.
 
 The writer inserts the shared rows first, `annotation_index` last of them, then the family's
 `entries` rows. A variant's `annotation_index` row thus means its other shared rows are

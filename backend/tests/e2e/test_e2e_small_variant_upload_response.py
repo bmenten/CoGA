@@ -137,7 +137,7 @@ _EXPECTED_BODY = {
         "deepvariant": {"version": "1.10.0"},
         "assembly": {"version": "GRCh38", "detail": "from VCF ##reference"},
     },
-    "insert_batch_size": 1000,
+    "insert_batch_size": 10000,
 }
 
 

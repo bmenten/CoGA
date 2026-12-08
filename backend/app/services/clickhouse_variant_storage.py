@@ -733,7 +733,7 @@ async def delete_family_structural_variants(
 
 # The variants one lookup of stored shared rows names: a query's text holds its bound values,
 # and ClickHouse refuses one longer than ``max_query_size`` (256 KiB at the least), which some
-# 3,500 of these tuples fill. The import writes 1,000 records a batch.
+# 3,500 of these tuples fill. A batch of the import's 10,000 records is looked up in five.
 _SHARED_ROWS_PER_LOOKUP = 2_000
 
 
