@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+  How much of the VM's RAM ClickHouse may take (docker-compose.vm.yml mounts this file into
+  config.d; the development stack and the Google Cloud VM do not).
+
+  ClickHouse's own limit is 90 % of the RAM it sees, and on the single VM it shares that RAM
+  with Postgres, the API, the import workers (each holds one import's rows and the VEP
+  annotation index's SQLite cache) and the page cache that serves the variant tables' columns
+  and marks. At 90 % an import burst plus a few searches starts the kernel's OOM killer on
+  whichever process is largest, which is ClickHouse or an import worker mid-write.
+
+  The ratio is read from the environment, CLICKHOUSE_MAX_SERVER_MEMORY_RATIO (the compose file
+  gives it 0.5): half of the RAM is 16 GB on the 32 GB VM and 32 GB on the 64 GB one, four and
+  eight of the 4 GB queries the memory guards (users.d/memory-guards.xml) allow at once. The
+  other half is Postgres's 2 GB of shared buffers and its work memory, the API, the import
+  workers and the kernel's page cache (docs/deployment-vm.md, "Memory").
+
+  A query that would pass the cap fails with MEMORY_LIMIT_EXCEEDED, which the app reports as an
+  error for that query; a killed process takes an import down with it.
+-->
+<clickhouse>
+    <max_server_memory_usage_to_ram_ratio from_env="CLICKHOUSE_MAX_SERVER_MEMORY_RATIO"/>
+</clickhouse>
