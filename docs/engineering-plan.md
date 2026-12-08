@@ -108,8 +108,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| On the single VM Postgres runs with stock memory settings and ClickHouse may take 90 % of the RAM it shares | `docker-compose.vm.yml`, `clickhouse/` | `max_server_memory_usage_to_ram_ratio` and Postgres `shared_buffers`, `effective_cache_size`, `work_mem`; validate on the VM |
-| The VM stack runs the API and import workers as root | `docker-compose.yml`, `docker-compose.vm.yml` | Run as uid 10001; make `./data` and the import temp folder writable for it |
 | One uvicorn process per container; Google Cloud runs imports inside the API (OPS-9) | `backend/Dockerfile`, Terraform | A Cloud Run import-worker service; measure API replicas on the VM |
 
 ## 3. Schema (baseline edits)

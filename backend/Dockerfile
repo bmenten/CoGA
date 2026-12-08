@@ -74,8 +74,9 @@ FROM base AS production
 # Drop root: create an unprivileged user and give it the app tree + the /data mount
 # point. In Cloud Run /data/ref-data is a read-only gcsfuse mount (world-readable, so
 # a non-root UID can read it) and PHI family data goes to GCS via the API — not this
-# path. Local docker-compose bind-mounts a host-owned ./data and overrides
-# `user: root` to keep that writable; the hardening targets the deployed image default.
+# path. Docker Compose and the VM run this image as uid 10001 too: the bind-mounted ./data
+# (and, on the VM, the import temp folder) belongs to that uid, a mounted share only needs
+# to be world-readable.
 RUN groupadd --system --gid 10001 appuser \
     && useradd --system --uid 10001 --gid appuser --home-dir /app --shell /usr/sbin/nologin appuser \
     && mkdir -p /data \
