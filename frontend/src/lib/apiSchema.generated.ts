@@ -236,9 +236,11 @@ export interface AuditLogEventOut {
 }
 
 export interface AuditLogPageOut {
-  page: number;
   page_size: number;
-  total: number;
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  window: "1d" | "7d" | "30d" | "90d" | "all";
+  since: string | null;
   items: AuditLogEventOut[];
 }
 
@@ -6449,9 +6451,11 @@ export interface UiEventOut {
 }
 
 export interface UiEventPageOut {
-  page: number;
   page_size: number;
-  total: number;
+  next_cursor: string | null;
+  previous_cursor: string | null;
+  window: "1d" | "7d" | "30d" | "90d" | "all";
+  since: string | null;
   items: UiEventOut[];
 }
 

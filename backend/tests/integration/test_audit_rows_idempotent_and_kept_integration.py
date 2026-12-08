@@ -26,9 +26,8 @@ batch when it stops, and the rows are read back.
   the link, as above.)
 - The rows stored are read back by the administrator's lists (``list_audit_log_events``,
   ``list_ui_events``), which no other test ran: each filter (the request's method, its status,
-  the user's e-mail address, a path, route, label or target the text is part of, the UI
-  event's type) keeps exactly the rows it names, the count with them, newest first, and the
-  pages split them.
+  the user's e-mail address, the start of the path, the UI event's type) keeps exactly the
+  rows it names, newest first, and the cursor pages split them.
 
 The values are synthetic. Both tables are append-only, so their rows stay, under a path or a
 label of the run's own. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke``
@@ -406,15 +405,11 @@ def test_the_admins_audit_log_list_reads_the_stored_rows_by_each_filter(pipeline
     reader, writer = f"reader-{run}@example.org", f"writer-{run}@example.org"
     events = [
         _audit_event("a", f"/api/audit-list-{run}/", None, method="GET", status_code=200, user_email=reader),
-        # Found by its route alone: the path does not hold the run's tag.
-        _audit_event(
-            "b", "/api/audit-list/", None, method="POST", status_code=403, user_email=writer,
-            route_path=f"/api/audit-list-{run}/{{family_id}}",
-        ),
+        _audit_event("b", f"/api/audit-list-{run}/", None, method="POST", status_code=403, user_email=writer),
         _audit_event("c", f"/api/audit-list-{run}/", None, method="GET", status_code=500, user_email=reader),
     ]
 
-    async def _exercise() -> dict[str, tuple[int, list[str]]]:
+    async def _exercise() -> dict[str, list[str]]:
         for event in events:  # a batch each: each row its own created_at, the newest listed first
             await _through_the_worker(
                 audit_log_pg.start_audit_log_worker,
@@ -424,31 +419,37 @@ def test_the_admins_audit_log_list_reads_the_stored_rows_by_each_filter(pipeline
             )
         async with get_postgres_sessionmaker()() as session:
 
-            async def listed(page: int = 1, page_size: int = 50, **filters) -> tuple[int, list[str]]:
-                found = await audit_log_pg.list_audit_log_events(session, page=page, page_size=page_size, **filters)
-                assert (found.page, found.page_size) == (page, page_size)
-                return found.total, [item.path.rsplit("/", 1)[-1] for item in found.items]
+            async def listed(page_size: int = 50, cursor: str | None = None, **filters) -> tuple[list[str], str | None]:
+                found = await audit_log_pg.list_audit_log_events(
+                    session, page_size=page_size, cursor=cursor, path_prefix=filters.pop("path_prefix", f"/api/audit-list-{run}/"), **filters
+                )
+                assert found.page_size == page_size
+                return [item.path.rsplit("/", 1)[-1] for item in found.items], found.next_cursor
 
+            first, cursor = await listed(page_size=2)
+            second, last = await listed(page_size=2, cursor=cursor)
             return {
-                "the run": await listed(path_contains=f"  {run} "),
-                "GET": await listed(method="get", path_contains=run),
-                "403": await listed(status_code=403, path_contains=run),
-                "the reader": await listed(user_email=f" READER-{run} ", path_contains=run),
-                "page 1": await listed(page=1, page_size=2, path_contains=run),
-                "page 2": await listed(page=2, page_size=2, path_contains=run),
-                "another run": await listed(path_contains=uuid4().hex),
+                "the run": (await listed())[0],
+                "GET": (await listed(method="get"))[0],
+                "403": (await listed(status_code=403))[0],
+                "the reader": (await listed(user_email=f" READER-{run}@Example.org "))[0],
+                "page 1": first,
+                "page 2": second,
+                "no more": [str(last)],
+                "another run": (await listed(path_prefix=f"/api/{uuid4().hex}"))[0],
             }
 
     found = run_closing_stores(_exercise, init_schema=True)
 
     assert found == {
-        "the run": (3, ["c", "b", "a"]),
-        "GET": (2, ["c", "a"]),
-        "403": (1, ["b"]),
-        "the reader": (2, ["c", "a"]),
-        "page 1": (3, ["c", "b"]),
-        "page 2": (3, ["a"]),
-        "another run": (0, []),
+        "the run": ["c", "b", "a"],
+        "GET": ["c", "a"],
+        "403": ["b"],
+        "the reader": ["c", "a"],
+        "page 1": ["c", "b"],
+        "page 2": ["a"],
+        "no more": ["None"],
+        "another run": [],
     }
 
 
@@ -459,40 +460,44 @@ def test_the_admins_ui_event_list_reads_the_stored_rows_by_each_filter(pipeline)
     run = uuid4().hex[:12]
     reader = f"reader-{run}@example.org"
     events = [
-        # The run's tag in the label, the page's path, or the target page's path.
-        _ui_event("a", f"ui-list-{run} ", None, event_type="click", user_email=reader),
-        _ui_event("b", "", None, event_type="navigate", path=f"/families/{run}", user_email=reader),
-        _ui_event("c", "", None, event_type="click", to_path=f"/reports/{run}", user_email=f"writer-{run}@example.org"),
+        _ui_event("a", f"ui-list-{run} ", None, event_type="click", path=f"/families/{run}/a", user_email=reader),
+        _ui_event("b", f"ui-list-{run} ", None, event_type="navigate", path=f"/families/{run}/b", user_email=reader),
+        _ui_event("c", f"ui-list-{run} ", None, event_type="click", path=f"/families/{run}/c", user_email=f"writer-{run}@example.org"),
     ]
 
-    async def _exercise() -> dict[str, tuple[int, list[str]]]:
+    async def _exercise() -> dict[str, list[str]]:
         for event in events:  # a batch each: each row its own created_at, the newest listed first
             await _through_the_worker(
                 ui_event_pg.start_ui_event_worker, ui_event_pg.stop_ui_event_worker, ui_event_pg.write_ui_event, [event]
             )
         async with get_postgres_sessionmaker()() as session:
 
-            async def listed(page: int = 1, page_size: int = 50, **filters) -> tuple[int, list[str]]:
-                found = await ui_event_pg.list_ui_events(session, page=page, page_size=page_size, **filters)
-                assert (found.page, found.page_size) == (page, page_size)
-                return found.total, [(item.label or "").rsplit(" ", 1)[-1] for item in found.items]
+            async def listed(page_size: int = 50, cursor: str | None = None, **filters) -> tuple[list[str], str | None]:
+                found = await ui_event_pg.list_ui_events(
+                    session, page_size=page_size, cursor=cursor, path_prefix=filters.pop("path_prefix", f"/families/{run}/"), **filters
+                )
+                return [(item.path or "").rsplit("/", 1)[-1] for item in found.items], found.next_cursor
 
+            first, cursor = await listed(page_size=2)
+            second, last = await listed(page_size=2, cursor=cursor)
             return {
-                "the run": await listed(path_contains=f" {run} "),
-                "clicks": await listed(event_type=" CLICK ", path_contains=run),
-                "the reader": await listed(user_email=f" READER-{run} ", path_contains=run),
-                "page 1": await listed(page=1, page_size=2, path_contains=run),
-                "page 2": await listed(page=2, page_size=2, path_contains=run),
-                "another run": await listed(path_contains=uuid4().hex),
+                "the run": (await listed())[0],
+                "clicks": (await listed(event_type=" CLICK "))[0],
+                "the reader": (await listed(user_email=f" READER-{run}@Example.org "))[0],
+                "page 1": first,
+                "page 2": second,
+                "no more": [str(last)],
+                "another run": (await listed(path_prefix=f"/families/{uuid4().hex}"))[0],
             }
 
     found = run_closing_stores(_exercise, init_schema=True)
 
     assert found == {
-        "the run": (3, ["c", "b", "a"]),
-        "clicks": (2, ["c", "a"]),
-        "the reader": (2, ["b", "a"]),
-        "page 1": (3, ["c", "b"]),
-        "page 2": (3, ["a"]),
-        "another run": (0, []),
+        "the run": ["c", "b", "a"],
+        "clicks": ["c", "a"],
+        "the reader": ["b", "a"],
+        "page 1": ["c", "b"],
+        "page 2": ["a"],
+        "no more": ["None"],
+        "another run": [],
     }

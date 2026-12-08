@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from ..services.event_log_paging import EventWindow
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from .signed_record import ReportSnapshot
 from .variants import ClinvarCogaOut
@@ -393,10 +394,19 @@ class AuditLogEventOut(BaseModel):
     error: Optional[str] = None
 
 
-class AuditLogPageOut(BaseModel):
-    page: int
+class EventLogPageOut(BaseModel):
+    """What a page of an event log carries beside its rows (services/event_log_paging.py): the
+    cursors that lead to the page before and the page after (null at an end), and the date
+    window read (``since`` null for all time). There is no total: the list does not count."""
+
     page_size: int
-    total: int
+    next_cursor: Optional[str] = None
+    previous_cursor: Optional[str] = None
+    window: EventWindow
+    since: Optional[datetime] = None
+
+
+class AuditLogPageOut(EventLogPageOut):
     items: List[AuditLogEventOut] = Field(default_factory=list)
 
 
@@ -452,10 +462,7 @@ class UiEventOut(BaseModel):
     user_agent: Optional[str] = None
 
 
-class UiEventPageOut(BaseModel):
-    page: int
-    page_size: int
-    total: int
+class UiEventPageOut(EventLogPageOut):
     items: List[UiEventOut] = Field(default_factory=list)
 
 

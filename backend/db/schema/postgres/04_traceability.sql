@@ -62,14 +62,22 @@ CREATE TABLE IF NOT EXISTS audit_log_events (
     event_id UUID NOT NULL UNIQUE
 );
 
+-- The admin list pages on (created_at, id), newest first (services/event_log_paging.py); each
+-- filter it offers has an index that ends in the same two columns, so the page reads its rows
+-- in order and stops at the limit. A filter a plain index cannot serve (a substring) is not offered.
 CREATE INDEX IF NOT EXISTS idx_audit_log_events_created_at
-    ON audit_log_events (created_at DESC);
+    ON audit_log_events (created_at DESC, id DESC);
 
+-- The exact user (compared as lower(user_email)).
 CREATE INDEX IF NOT EXISTS idx_audit_log_events_user_email
-    ON audit_log_events (user_email);
+    ON audit_log_events (lower(user_email), created_at DESC, id DESC);
 
-CREATE INDEX IF NOT EXISTS idx_audit_log_events_route_path
-    ON audit_log_events (route_path);
+-- The path prefix (LIKE 'x%').
+CREATE INDEX IF NOT EXISTS idx_audit_log_events_path
+    ON audit_log_events (path text_pattern_ops);
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_events_status_code
+    ON audit_log_events (status_code, created_at DESC, id DESC);
 
 -- Make the access audit trail append-only at the database level so the record
 -- of who-accessed-what-when cannot be quietly altered or erased -- a baseline
@@ -135,17 +143,19 @@ CREATE TABLE IF NOT EXISTS ui_events (
     event_id UUID NOT NULL UNIQUE
 );
 
+-- As for audit_log_events: the admin list pages on (created_at, id) and each filter has an
+-- index that ends in the same two columns.
 CREATE INDEX IF NOT EXISTS idx_ui_events_created_at
-    ON ui_events (created_at DESC);
+    ON ui_events (created_at DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_ui_events_user_email
-    ON ui_events (user_email);
+    ON ui_events (lower(user_email), created_at DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_ui_events_event_type
-    ON ui_events (event_type);
+    ON ui_events (event_type, created_at DESC, id DESC);
 
-CREATE INDEX IF NOT EXISTS idx_ui_events_session_id
-    ON ui_events (session_id);
+CREATE INDEX IF NOT EXISTS idx_ui_events_path
+    ON ui_events (path text_pattern_ops);
 
 -- Append-only like audit_log_events, which it complements: the application only
 -- ever INSERTs here, and no job deletes or rewrites a UI event. DELETE is blocked

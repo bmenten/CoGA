@@ -175,6 +175,7 @@ async def _exercise(run: str) -> dict[str, Any]:
                     "/api/family-imports",
                     "/api/auth/users",
                     "/api/admin/audit-logs",
+                    "/api/admin/ui-events",
                 )
             }
             for client in clients.values():
@@ -261,8 +262,9 @@ def test_a_superuser_has_the_configuration_and_not_the_administration(ran: dict[
         "/api/family-imports": 200,
         "/api/auth/users": 403,
         "/api/admin/audit-logs": 403,
+        "/api/admin/ui-events": 403,
     }
 
 
 def test_every_refusal_is_audited_under_its_callers_name(ran: dict[str, Any]) -> None:
-    assert ran["refusals_audited"] == {"viewer": 2, "analyst": 1, "supervisor": 0, "superuser": 2}
+    assert ran["refusals_audited"] == {"viewer": 2, "analyst": 1, "supervisor": 0, "superuser": 3}
