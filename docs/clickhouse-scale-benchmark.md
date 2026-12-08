@@ -7,8 +7,9 @@ The benchmark is
 below comes from its results, measured on 2 and 3 November 2026, the Variant Explorer's on
 12 and 18 November 2026, the family search's and the variant statistics' on 18 November 2026, the
 callset recurrence filter's on 6 and 7 December 2026, the SV recurrence's on 7 December 2026
-(its own script, below), the Explorer's gene and transcript views and a family's delete from the
-SV and interval-track tables (its own script, below) on 8 December 2026.
+(its own script, below), the Explorer's gene and transcript views, a family's delete from the
+SV and interval-track tables (its own script, below), the skip indexes of `entries` and the
+family search's bounds on 8 December 2026.
 The family search tests its
 per-transcript annotation filters on each `entries` row's own transcripts (`transcripts`), and
 narrows the subqueries that still read the shared annotation tables to the variants the family
@@ -83,6 +84,12 @@ carries (`_small_family_key_condition`); this page calls that *the family-key bo
   ([A family's delete](#a-familys-delete-from-the-sv-and-interval-tables)).
 - **The integrity check reads every byte of the variant tables:** 0.7–1.4 GB a second on a quiet
   machine, so 4 to 8 minutes every 6 hours at 1,000 genomes.
+- **`entries` keeps the four skip indexes its readers apply.** The variant ID's narrows a variant's
+  rows (a family record reads 19 granules, not 417) and the counts of other families by variant;
+  the annotation set's a transcript filter; the source's one callset; the sample IDs' a read
+  without the projects. No reader applies an index on the annotation version, the rsID or the
+  gene symbols: without them ClickHouse's own inserts are about a sixth faster and the table 0.8 %
+  smaller ([Skip indexes of `entries`](#skip-indexes-of-entries)).
 - **The storage writer writes about 2,600 records a second**, the import reading each annotation
   once and inserting synchronously. Writing a
   whole-genome trio takes about 40 minutes; 1,000 genomes take about 10 days of one core's work,
@@ -136,6 +143,7 @@ passes:
 | G | as F, for the variant statistics alone (`--operations statistics`); on 18 November 2026, at a host load of about 6 | 10 and 50 genomes |
 | H | every family, at a tenth of the variants per genome, without `variants/details` (`--variant-scale 0.1 --skip-details`), twice: with the `callset_recurrence` projection of `entries`, and with the table as the code at `365bb9a6` creates it, without; on 6 and 7 December 2026, at a host load of 3 to 8 | 50, 100 and 250 genomes |
 | I | as E, at a tenth of the variants per genome (`--variant-scale 0.1 --entries probes --skip-details --summary synthetic`), for the Explorer's gene and transcript views alone (`--operations explorer_views`); on 8 December 2026, the Docker VM shared with a dozen other containers (host load 6 to 20), ClickHouse in a container of 3.3 GB with a server limit of 2.4 GiB: the full-size cohort's generation was stopped twice by the memory left to it | 1,000 genomes |
+| J | every family, at a quarter of the variants per genome (`--variant-scale 0.25 --operations family --keep-container`), kept for the readers of `entries` measured one by one; on 8 December 2026, the Docker VM shared with other containers (host load 8 to 16) | 100 genomes |
 
 Pass B grows exactly what the family search's annotation filters read; passes A and C grow what the
 Variant Explorer, the overwrite and the integrity check read. The family-key bound changes the
@@ -164,6 +172,9 @@ family search only. The query code measured:
 - pass I: the gene and transcript views with the code at `ee7f15d5`, which sums the cohort for
   every page and sort, and with the code at `6879d900`, which keeps the sums and checks them
   current against the summary's markers and the settled data versions.
+- pass J: the readers of `entries` with the code at `560068ea`, which creates the table with seven
+  skip indexes, and again once three were dropped from the loaded table; the family search's bounds
+  with the same code, each against its SQL with the bound taken out.
 
 A 500-genome step of pass B was dropped: with every broad query passing the time limit on the
 overloaded machine, it would have measured the machine, not the code. Pass C was cut to one step
@@ -602,6 +613,62 @@ The writer writes a variant's shared rows (details, annotations and indexes) aga
 that carries it; ReplacingMergeTree folds them together when parts merge. The tables above are the
 merged size: at 1,000 genomes the shared tables take in about 40 times more rows than they keep.
 This benchmark generates each shared row once and does not measure that merge load.
+
+### Skip indexes of `entries`
+
+Pass J: 40 families (30 trios, 10 singletons), 60 M `entries` rows (8.7 GB) in 4 projects; the
+first trio also holds 60 rows of a mitochondrial callset (`source = 'mito'`). Which skip indexes
+the application's readers apply was read from the end-to-end and integration suites (1,221 and
+1,447 tests), run against a server that logs each index it applies (`system.text_log`): none
+applies the indexes on `annotation_version`, `rsid` or `gene_symbols`; the readers apply the
+four others ([database.md](database.md#the-skip-indexes-of-entries)). On pass J, each reader ran
+for the first trio and its SELECTs were taken from `system.query_log`: the family search's list
+and count (no filter; rare and HIGH/MODERATE; one gene; an rsID; a sample filter; X-linked; a
+transcript; an HGVS text), the members with calls, a variant's family record; and, as the suites
+logged them, the mitochondrial callset, a ClinVar concordance's alleles, the family's callsets,
+the internal cohort counts and the cfDNA recurrence of 50 variants, and the summary refresh. Each
+ran under `EXPLAIN indexes = 1` and three times with the query condition cache off
+(`use_query_condition_cache = 0`; it otherwise remembers the granules an earlier run of the same
+condition found empty).
+
+| Index | Reader | Granules the index keeps | Marks read with it, without it |
+| --- | --- | --- | --- |
+| `variantId` | a variant's family record | 5 of 204 | 19, 417 |
+| | the internal cohort counts of 50 variants over a project (10 families) | 1,323 of 1,969 | 1,323, 1,969 |
+| | the cfDNA recurrence of 50 variants over 19 families | 2,280 of 3,501 | 2,280, 3,501 |
+| `annotationSetHash` | a transcript filter, the family's rows | 68 of 196 | 3,669, 3,799 (with the annotation rows it reads) |
+| `source` | the mitochondrial callset | 1 of 204 | 1, 204 |
+| `source` and `calls.sampleId` | a ClinVar concordance's callset, read without the projects | 195 of 204 | 195, 204 |
+| `calls.sampleId` | the family's callsets, read without the projects | 196 of 204 | 196, 204 |
+
+The three other indexes were then dropped from the loaded table (`ALTER TABLE … DROP INDEX`,
+2 s): each of the 32 queries read the same granules and returned the same rows. The table's disk
+went from 8.72 to 8.65 GB (69 MB, 0.8 %; 63 MB of it the rsID's bloom filter, with an rsID on 88 %
+of the synthetic rows). ClickHouse's own `INSERT … SELECT` of one project's 12.0 M rows into an
+empty copy of the table took a median 58.1 s with the seven indexes and 47.8 s with four (206,000
+and 250,000 rows a second; four runs each, alternating, at a host load of 8 to 12). The storage
+writer wrote 4,019 and 4,067 records a second (three runs each): its rate is Python's, not the
+inserts'.
+
+### Bounds of the family search
+
+Pass J's first trio, each bound of the family search against the same SQL without it, five runs
+each with the query condition cache off. Every pair returned the same rows. Rows, granules and
+bytes are the list's query; the count's read the same.
+
+| Bound | Search | Rows read with, without | Granules | Bytes | Median time |
+| --- | --- | --- | --- | --- | --- |
+| The X-linked mode's `xpos` range of chromosome X | X-linked | 92 K, 1.58 M | 13, 196 | 12, 14 MiB | 30, 29 ms |
+| The intervals filter's `xpos` range per chromosome | one interval of 1 Mb | 74 K, 1.58 M | 9, 196 | 6, 122 MiB | 14, 41 ms |
+| | five intervals on five chromosomes | 170 K, 1.58 M | 21, 196 | 15, 123 MiB | 25, 49 ms |
+| The filter-transcript lookup's positions (`a.pos IN`), a page of 51 | HIGH/MODERATE | 1.9 M, 10.2 M | 235, 1,240 | 12, 89 MiB | 7, 13 ms |
+| | rare, HIGH/MODERATE | 7.5 M, 11.2 M | 911, 1,372 | 40, 114 MiB | 18, 21 ms |
+| A sample filter's call arrays: those its conditions test, or every one | het, GQ 20 | 1.58 M, 1.58 M | 196, 196 | 230, 612 MiB | 103, 229 ms |
+| | het or hom, GQ 20, DP 10, AF 0.2 | 1.58 M, 1.58 M | 196, 196 | 370, 612 MiB | 163, 280 ms |
+
+Each bound reads less. The X-linked range reads a seventeenth of the rows, but its chromosome
+condition, read first on its one LowCardinality column (`PREWHERE`), already leaves the other
+columns of those rows unread, so a trio's search here takes as long without it.
 
 ## What would scale better
 
