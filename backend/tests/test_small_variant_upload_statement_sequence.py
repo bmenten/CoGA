@@ -478,3 +478,15 @@ async def test_a_per_sample_upload_without_a_mark(monkeypatch) -> None:
     log = await _upload(monkeypatch, **_per_sample(fail="insert", record_upload=False))
     assert log == [_LOCK, _S_STAGE, _S_INSERT_2, _S_DROP, "raised _Injected"]
 
+
+async def test_an_upload_step_out_of_its_order_is_refused() -> None:
+    upload = variant_upload_service._UploadWrite(
+        assembly_name="GRCh38", family_uuid="family-uuid", source="clair3", write_state=None
+    )
+    upload.step("replace")
+    with pytest.raises(RuntimeError, match="cannot stage in its replacing phase"):
+        upload.step("stage")
+    upload.step("write")
+    assert upload.phase is variant_upload_service._UploadPhase.WRITING_OVER_REPLACED
+    with pytest.raises(RuntimeError):
+        upload.step("rewrite")

@@ -4,6 +4,7 @@ import asyncio
 import bisect
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from enum import Enum
 from datetime import datetime, timezone
 import gzip
 import io
@@ -652,6 +653,150 @@ class SmallVariantWriteState:
     began: bool = False
 
 
+class _UploadPhase(Enum):
+    """How far a small-variant upload (``upload_family_small_variant_file``) has written, and
+    so what a failure must undo (``_RULES``). A whole-family upload goes from CHECKING to
+    WRITING, through REPLACING when it replaces stored rows; a per-sample upload from
+    CHECKING through STAGED and WRITING_STAGED to REWRITING."""
+
+    # Nothing written or staged: the lock, the conflict, the check of the file, the mark.
+    CHECKING = "checking"
+    # Per sample: the callset's stored rows staged; they are untouched.
+    STAGED = "staged"
+    # Whole family: deleting the stored rows it replaces.
+    REPLACING = "replacing"
+    # Whole family, nothing stored replaced: its rows written, through its commit.
+    WRITING = "writing"
+    # Whole family, its stored rows deleted: its rows written, through its commit.
+    WRITING_OVER_REPLACED = "writing_over_replaced"
+    # Per sample: the file's rows staged beside the callset's.
+    WRITING_STAGED = "writing_staged"
+    # Per sample: the rewrite holds the staged rows, and puts the stored ones back itself
+    # when it fails.
+    REWRITING = "rewriting"
+
+
+# What a mark becomes after a failure: removed (``end``), removed once what the upload
+# wrote is deleted again (``end_once_deleted``), turned into the import-incomplete flag
+# (``flag``), or left as it is (``keep``).
+_MarkUndo = Literal["end", "end_once_deleted", "flag", "keep"]
+
+
+@dataclass(frozen=True)
+class _PhaseRule:
+    """What a phase means: whether the upload has begun writing ClickHouse in it
+    (``SmallVariantWriteState.began``), and what a failure in it undoes, in this order: the
+    staged rows dropped, the rows the upload wrote under its callset deleted, the mark."""
+
+    began: bool
+    drop_staged: bool
+    delete_written: bool
+    mark: _MarkUndo
+
+
+_RULES: Final[dict[_UploadPhase, _PhaseRule]] = {
+    _UploadPhase.CHECKING: _PhaseRule(began=False, drop_staged=False, delete_written=False, mark="end"),
+    _UploadPhase.STAGED: _PhaseRule(began=False, drop_staged=True, delete_written=False, mark="end"),
+    _UploadPhase.REPLACING: _PhaseRule(began=True, drop_staged=False, delete_written=False, mark="flag"),
+    _UploadPhase.WRITING: _PhaseRule(began=True, drop_staged=False, delete_written=True, mark="end_once_deleted"),
+    _UploadPhase.WRITING_OVER_REPLACED: _PhaseRule(began=True, drop_staged=False, delete_written=True, mark="flag"),
+    _UploadPhase.WRITING_STAGED: _PhaseRule(began=True, drop_staged=True, delete_written=False, mark="keep"),
+    _UploadPhase.REWRITING: _PhaseRule(began=True, drop_staged=False, delete_written=False, mark="keep"),
+}
+_Step = Literal["stage", "replace", "write", "rewrite"]
+# The phase each step leads to from the phases it may follow; any other step is a fault in
+# the upload.
+_STEPS: Final[dict[tuple[_Step, _UploadPhase], _UploadPhase]] = {
+    ("stage", _UploadPhase.CHECKING): _UploadPhase.STAGED,
+    ("replace", _UploadPhase.CHECKING): _UploadPhase.REPLACING,
+    ("write", _UploadPhase.CHECKING): _UploadPhase.WRITING,
+    ("write", _UploadPhase.REPLACING): _UploadPhase.WRITING_OVER_REPLACED,
+    ("write", _UploadPhase.STAGED): _UploadPhase.WRITING_STAGED,
+    ("rewrite", _UploadPhase.WRITING_STAGED): _UploadPhase.REWRITING,
+}
+
+
+@dataclass
+class _UploadWrite:
+    """One small-variant upload's write of its callset (``source``) for the family
+    (``family_uuid``, in ``assembly_name``): its phase, entered (``step``) before the phase's
+    first statement, and its mark. A failure undoes what its phase says (``undo``). Steps: ``stage`` (a per-sample upload stages the
+    callset's stored rows), ``replace`` (a whole-family upload deletes the stored rows it
+    replaces), ``write`` (the file's rows are written), ``rewrite`` (a per-sample upload
+    merges its staged rows into the stored ones)."""
+
+    assembly_name: str
+    family_uuid: str
+    source: ResolvedSmallVariantFormat
+    write_state: SmallVariantWriteState | None
+    phase: _UploadPhase = _UploadPhase.CHECKING
+    # A single-file upload's, written before its first ClickHouse write.
+    mark: FamilyWriteMark | None = None
+
+    def step(self, step: _Step) -> None:
+        phase = _STEPS.get((step, self.phase))
+        if phase is None:
+            raise RuntimeError(f"A small-variant upload cannot {step} in its {self.phase.value} phase")
+        self.phase = phase
+        if self.write_state is not None and _RULES[phase].began:
+            self.write_state.began = True
+
+    async def undo(self, session: AsyncSession) -> None:
+        """After a failure, what its phase says (``_RULES``). A clean-up of ClickHouse that
+        fails is logged; the upload's own error is raised."""
+        undo = _RULES[self.phase]
+        assembly_name, family_uuid = self.assembly_name, self.family_uuid
+        if undo.drop_staged:
+            # A per-sample upload that failed before its rewrite: the stored rows were never
+            # touched, and what it staged goes.
+            try:
+                await drop_staged_family_small_variant_entries(assembly_name, family_uuid)
+            except Exception as drop_error:  # noqa: BLE001 - the upload's own error is raised
+                logger.warning(
+                    "Failed to drop a failed upload's staged small-variant rows: %s", describe_error(drop_error)
+                )
+        deleted = False
+        if undo.delete_written:
+            # Rows the upload wrote (a DB error mid-batch, a malformed annotation, etc.) must
+            # not stay queryable under this family: its own callset is deleted, best-effort.
+            try:
+                await delete_family_small_variants(assembly_name, family_uuid, source=self.source)
+                if self.source == "glimpse2":
+                    await _delete_family_haplotype_blocks(
+                        session,
+                        assembly_name=assembly_name,
+                        family_uuid=family_uuid,
+                    )
+                deleted = True
+            except Exception:  # cleanup must not mask the original error
+                logger.warning(
+                    "Failed to clean up partial small-variant rows for family %s "
+                    "after an upload error",
+                    family_uuid,
+                    exc_info=True,
+                )
+        if self.mark is None:
+            return
+        if undo.mark == "flag":
+            # The upload had begun deleting the stored rows it replaces, and failed: the
+            # family may hold neither those nor its own, so it is flagged import-incomplete
+            # for what the upload was to bring, and does not read as complete. The mark goes
+            # with that write.
+            dataset, scope = small_variant_upload_scope(self.source)
+            await record_family_upload_failure(
+                session,
+                family_uuid=family_uuid,
+                dataset=dataset,
+                scope=scope,
+                mark=self.mark,
+            )
+        elif undo.mark == "end" or (undo.mark == "end_once_deleted" and deleted):
+            # Nothing stored was replaced, and what the upload wrote is removed again (or it
+            # wrote nothing): the family is as it was before the upload. Otherwise the mark
+            # stays, as the upload's rows may be left partly written.
+            await end_family_write_mark(session, family_uuid=family_uuid, mark=self.mark)
+
+
 @dataclass
 class _SmallVariantFileRead:
     """What one read of a small-variant VCF found (``upload_family_small_variant_file``):
@@ -791,29 +936,22 @@ async def upload_family_small_variant_file(
             annotation_file,
         )
     annotation_version = "vep_tsv" if vep_annotations is not None else "vcf_info"
-    # Defined before the try so the compensating except can scope its cleanup to this
-    # upload's own source even if detection itself is what failed.
-    resolved_format: ResolvedSmallVariantFormat | None = None
-    # Only compensate once we've entered the mutating phase (past the "refuse if data
-    # already exists and not overwrite" 409, and past the check of the whole file).
-    # Otherwise a non-overwrite conflict, or a file the check refused, would trigger a
-    # delete of the very rows the refusal was protecting.
-    mutation_started = False
-    # Set as the upload begins deleting the stored rows it replaces: a failure from then on
-    # leaves the family without them.
-    replacing = False
-    # A single-file upload's mark, written before its first ClickHouse write; set
-    # as that write begins, and once the clean-up has removed what the upload wrote.
-    upload_mark: FamilyWriteMark | None = None
-    wrote = False
-    cleaned_up = False
+    # The upload's write of its callset, once the callset is known: what a failure undoes
+    # follows its phase (_UploadWrite). A failure before it (the callset refused) wrote
+    # nothing.
+    upload_write: _UploadWrite | None = None
     samples_scope = overwrite_scope == "samples"
     # A per-sample upload: the samples whose calls the callset's rows hold as stored, staged
     # for the rewrite at its end, which merges the file's rows into them.
     stored_samples: set[str] = set()
-    staged = False
     try:
         resolved_format = _detect_small_variant_format_from_upload(file, format_hint)
+        upload_write = _UploadWrite(
+            assembly_name=context.assembly_name,
+            family_uuid=context.family_uuid,
+            source=resolved_format,
+            write_state=write_state,
+        )
         # A family holds more than one small-variant callset at once (annotated
         # clair3 SNVs plus imputed glimpse2 genotypes), distinguished by ``source``.
         # Scope the overwrite to this upload's own source so re-importing one loader
@@ -836,7 +974,7 @@ async def upload_family_small_variant_file(
         if samples_scope:
             # Exactly the rows the rewrite at the end replaces, staged. The conflict check reads
             # their samples once the #CHROM line names the file's.
-            staged = True
+            upload_write.step("stage")
             stored_samples = await stage_family_small_variant_entries(
                 context.assembly_name, context.family_uuid, source=resolved_format
             )
@@ -1146,14 +1284,13 @@ async def upload_family_small_variant_file(
             # Before the first ClickHouse write, committed whatever becomes of this
             # transaction: a process that stops after it leaves the family marked for the
             # callset. An upload that cannot mark the family writes nothing.
-            upload_mark = await mark_family_upload(
+            upload_write.mark = await mark_family_upload(
                 family_uuid=context.family_uuid,
                 items=[small_variant_upload_scope(resolved_format)],
             )
         if replaces_stored:
-            replacing = wrote = True
-            if write_state is not None:
-                write_state.began = True
+            # A failure from here on leaves the family without the rows it replaces.
+            upload_write.step("replace")
             await delete_family_small_variants(
                 context.assembly_name, context.family_uuid, source=resolved_format
             )
@@ -1164,22 +1301,18 @@ async def upload_family_small_variant_file(
                     family_uuid=context.family_uuid,
                 )
 
-        # Past the conflict gate: from here any failure may have flushed rows (or, in
-        # overwrite mode, already pre-cleared) so cleaning this source is now correct.
-        # A per-sample upload writes the callset's rows only at its end, in a rewrite
-        # that puts them back itself when it fails; cleaning the source would delete
-        # every other sample's calls.
-        mutation_started = not samples_scope
-        wrote = True
-        if write_state is not None:
-            write_state.began = True
+        # Past the conflict gate and the check of the file: from here a failure may have
+        # flushed rows, so a whole-family upload's clean-up deletes its callset. A per-sample
+        # upload writes the callset's rows only at its end, in a rewrite that puts them back
+        # itself when it fails; cleaning the source would delete every other sample's calls.
+        upload_write.step("write")
         if not samples_scope:
             # Its insert batches are one write, which the summary refresh below ends.
             await begin_family_small_variant_write(context.assembly_name, context.family_uuid)
         read = await read_file(write=True)
         if samples_scope:
             # The rewrite also rebuilds the family summaries, and drops what was staged.
-            staged = False
+            upload_write.step("rewrite")
             await _rewrite_with_sample_calls(
                 context,
                 source=resolved_format,
@@ -1226,7 +1359,7 @@ async def upload_family_small_variant_file(
                 dataset=dataset,
                 scope=scope,
                 overwrite=overwrite,
-                mark=upload_mark,
+                mark=upload_write.mark,
             )
         # Capture annotation/tool provenance from the VCF header into the family's
         # annotation manifest (best-effort; never fails the upload). Joins this
@@ -1289,63 +1422,10 @@ async def upload_family_small_variant_file(
             await progress(result)
         return result
     except Exception:
-        if staged and context.assembly_name:
-            # A per-sample upload that failed before its rewrite: the stored rows were never
-            # touched, and what it staged goes.
-            try:
-                await drop_staged_family_small_variant_entries(context.assembly_name, context.family_uuid)
-            except Exception as drop_error:  # noqa: BLE001 - the upload's own error is raised
-                logger.warning(
-                    "Failed to drop a failed upload's staged small-variant rows: %s", describe_error(drop_error)
-                )
-        # Any failure after rows have started flushing (a DB error mid-batch, a
-        # malformed annotation, etc.) must not leave partially-flushed ClickHouse rows
-        # queryable under this family — the package-import path compensates, and the
-        # direct-upload path must too. Best-effort delete of this upload's own source,
-        # then re-raise the original error unchanged. Skipped before the mutating phase
-        # so a non-overwrite 409 never deletes the pre-existing rows it was protecting.
-        if mutation_started and context.assembly_name and resolved_format is not None:
-            try:
-                await delete_family_small_variants(
-                    context.assembly_name, context.family_uuid, source=resolved_format
-                )
-                if resolved_format == "glimpse2":
-                    await _delete_family_haplotype_blocks(
-                        session,
-                        assembly_name=context.assembly_name,
-                        family_uuid=context.family_uuid,
-                    )
-                cleaned_up = True
-            except Exception:  # cleanup must not mask the original error
-                logger.warning(
-                    "Failed to clean up partial small-variant rows for family %s "
-                    "after an upload error",
-                    context.family_uuid,
-                    exc_info=True,
-                )
-        if replacing and record_upload and resolved_format is not None:
-            # The upload had begun deleting the stored rows it replaces, and failed: the
-            # family may hold neither those nor its own, so it is flagged import-incomplete
-            # for what the upload was to bring, and does not read as complete.
-            # The upload's mark goes with that write. Best-effort; the upload's
-            # own error is raised.
-            dataset, scope = small_variant_upload_scope(resolved_format)
-            await record_family_upload_failure(
-                session,
-                family_uuid=context.family_uuid,
-                dataset=dataset,
-                scope=scope,
-                mark=upload_mark,
-            )
-        elif upload_mark is not None and (cleaned_up or not wrote):
-            # Nothing stored was replaced, and what the upload wrote is removed again (or it
-            # wrote nothing): the family is as it was before the upload. Otherwise the mark
-            # stays, as the upload's rows may be left partly written.
-            await end_family_write_mark(
-                session,
-                family_uuid=context.family_uuid,
-                mark=upload_mark,
-            )
+        # What the upload wrote is undone as far as its phase says; the original error is
+        # raised unchanged.
+        if upload_write is not None:
+            await upload_write.undo(session)
         raise
     finally:
         # The lookup parsed from ``annotation_file`` is this upload's; a caller's is not.
