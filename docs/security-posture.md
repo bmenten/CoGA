@@ -704,7 +704,7 @@ decision, 2026-10-28).
 - ⛔ **Byte-level downloads (S-4).** The browser reads no bucket: the backend serves every
   byte of a CRAM/BAM, signal track or QC report itself, and each request (IGV's byte ranges
   included) is a row of `audit_log_events`, with its user, route and status. The backend reads
-  the mounted PHI bucket as its own service account; the bucket's data-access audit log of
+  the mounted PHI bucket as its own service account (the import worker, as its own); the bucket's data-access audit log of
   those reads is configured only in the central infra template (§4).
 
 The clinical audit trail is separate: classifications, tags and notes, phenotype changes,
@@ -768,7 +768,13 @@ What the application relies on there:
   `FAMILY_IMPORT_WATCH_ROOTS`), the reference data at `/data/ref-data`. Nothing in the app
   writes to either bucket; the pipelines deliver the packages and the operator loads the
   reference files. The grant covers the whole bucket, not a prefix. The account signs no URL,
-  so it needs no token-creator role on itself.
+  so it needs no token-creator role on itself. The import worker (the `coga-import-worker`
+  Cloud Run worker pool, which runs the imports; `terraform/import-worker.tf`) runs as an account
+  of its own: `roles/cloudsql.client`, log writing, the secrets the API's settings read (the
+  Postgres, ClickHouse and admin passwords, the signing and anchor keys, never the metrics token)
+  and `roles/storage.objectViewer` on the PHI bucket alone, read through the same `imports/`
+  mount. It has no reference-data bucket, no port and no ingress, and reaches Cloud SQL and
+  ClickHouse over the same private connector and TLS as the API.
 - **Mail.** CoGA sends mail only through the mail server `SMTP_HOST` names
   (`services/outgoing_mail.py`), encrypted with `SMTP_STARTTLS` and signed in to with
   `SMTP_USERNAME` only after STARTTLS outside development. Terraform sets no `SMTP_*`, so the

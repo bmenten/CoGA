@@ -13,8 +13,17 @@ configuration addresses are tracked in [TF-13 §3](../docs/regulatory/TF-13-cybe
   traffic only from the load balancer (`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`), never on
   their `run.app` URLs.
 - **Backend workers.** The backend keeps at least one instance with always-allocated CPU,
-  so its in-process workers (package imports, gene reference sync, audit writers) keep
-  running. Job claims use `FOR UPDATE SKIP LOCKED`, so more than one instance is safe.
+  so its in-process workers (gene reference sync, audit writers) keep running. Job claims
+  use `FOR UPDATE SKIP LOCKED`, so more than one instance is safe.
+- **Import worker.** The package imports, the import watcher, the variant-carrier summary and
+  the ancestry PCA run in the `coga-import-worker` Cloud Run **worker pool**
+  ([`import-worker.tf`](import-worker.tf)), the backend image started as
+  `python -m app.import_worker`; the API runs none (`FAMILY_IMPORT_WORKER_COUNT=0`). A worker
+  pool, because the process polls Postgres and serves nothing: no port, ingress or invoker, and
+  its CPU is always allocated. It has its own service account, the same network, the same
+  secrets and the read-only `imports/` mount as the API, and no other bucket. It scales
+  manually: `import_worker_instances` (1), `import_worker_concurrency` (imports per
+  instance, 1), `import_worker_cpu` (2) and `import_worker_memory` (8Gi).
 - **ClickHouse on a VM.** Google Cloud has no managed ClickHouse, so it runs in a container
   on a Container-Optimized OS VM, with a dedicated CMEK data disk that is snapshotted daily.
   The VM reads its password and TLS material from Secret Manager at boot, never from
@@ -57,6 +66,7 @@ configuration addresses are tracked in [TF-13 §3](../docs/regulatory/TF-13-cybe
 | `network.tf` | the VPC and subnet (with Private Google Access), private service access for Cloud SQL, the serverless VPC connector, Cloud NAT and the ClickHouse firewall rule |
 | `database.tf` | Cloud SQL (private IP, encrypted connections only, backups and PITR) and the ClickHouse VM with its disk and snapshot policy |
 | `cloudrun.tf` | the backend and frontend services and their settings |
+| `import-worker.tf` | the `coga-import-worker` worker pool that runs the package imports, with the settings it shares with the API (`backend_runtime_env`, `backend_runtime_secrets` in `cloudrun.tf`) |
 | `migrate.tf` | the `coga-db-migrate` job for the restricted database role (below), and the on-demand Cloud SQL backup the apply takes before each schema migration it starts (`scripts/backup-postgres-before-migration.sh`) |
 | `loadbalancer.tf`, `armor.tf` | the HTTPS load balancer (managed certificate, TLS 1.2+ `MODERN` policy) and Cloud Armor |
 | `secrets.tf`, `tls.tf` | the Secret Manager containers and grants; the private CA and ClickHouse certificate |

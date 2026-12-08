@@ -68,6 +68,16 @@ resource "google_secret_manager_secret_iam_member" "backend" {
   member    = "serviceAccount:${local.backend_sa_email}"
 }
 
+# The import worker reads the secrets the API injects through the same settings
+# (local.backend_runtime_secrets), and no other: not the metrics token, and with
+# db_runtime_role = "coga_app" not the owner's Postgres password.
+resource "google_secret_manager_secret_iam_member" "import_worker" {
+  for_each  = toset(values(local.backend_runtime_secrets))
+  secret_id = google_secret_manager_secret.app[each.key].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${local.import_worker_sa_email}"
+}
+
 # The ClickHouse VM reads only its own password at boot.
 resource "google_secret_manager_secret_iam_member" "clickhouse_vm" {
   secret_id = google_secret_manager_secret.app["clickhouse_password"].id
