@@ -56,11 +56,11 @@ from __future__ import annotations
 
 import bisect
 import logging
-import re
 from dataclasses import dataclass, field
 from typing import Any, Collection, Iterable
 
 from .data_scope import is_autosome
+from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .pgt_embryo_calls import normalize_sex
 from .same_individual import person_of, same_individual_pairs
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
@@ -126,30 +126,19 @@ def _allele_int(allele: str) -> int | None:
 
 
 def _one_copy_alleles(gt: str | None) -> tuple[int, int] | None:
-    """A man's call where he has one X, as the pair the matching reads: one allele written
-    alone (``1``) or twice (``1|1``, ``1/1``) is that allele, read as ``(1, 1)``. None for a
-    no-call and for two different alleles, which he cannot carry there (as the haplotype
-    blocks read him, ``haplotype_block_builder._one_copy_alleles``)."""
-    if not gt:
-        return None
-    values = [_allele_int(part) for part in re.split(r"[|/]", gt.strip())]
-    first = values[0]
-    if first is None or len(values) > 2 or any(value != first for value in values):
-        return None
-    return first, first
+    """A man's call where he has one X, as the integer pair the matching reads
+    (``genotypes.one_copy_alleles``)."""
+    alleles = one_copy_alleles(gt)
+    return None if alleles is None else (int(alleles[0]), int(alleles[0]))
 
 
 def _phased_alleles(gt: str | None) -> tuple[int, int] | None:
     """Parse a phased ``a|b`` genotype into integer alleles, or ``None`` if it is
     unphased / missing / multi-allelic-with-dots."""
-    if not gt or "|" not in gt:
+    alleles = phased_haplotype_alleles(gt)
+    if alleles is None or not all(allele.isdigit() for allele in alleles):
         return None
-    left, right = gt.split("|", 1)
-    a = _allele_int(left)
-    b = _allele_int(right)
-    if a is None or b is None:
-        return None
-    return a, b
+    return int(alleles[0]), int(alleles[1])
 
 
 @dataclass(slots=True)

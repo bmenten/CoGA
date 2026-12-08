@@ -40,7 +40,6 @@ from backend.app.services import (
     clickhouse_variant_storage,
     family_package_common,
     per_sample_small_variants,
-    structural_variant_ingest,
     variant_upload_service,
     vcf_fields,
 )
@@ -66,6 +65,7 @@ from backend.app.services.family_package_variants import (
 from backend.app.services.family_package_common import ParsedPed
 from backend.app.services.nipt_target_coverage import parse_target_coverage_table
 from backend.app.services.per_sample_small_variants import PerSampleVcf
+from backend.app.services.vcf_fields import field_int
 
 _ASSEMBLY = "GRCh38"
 _SAMPLES = {"S1": "uuid-s1", "S2": "uuid-s2"}
@@ -259,7 +259,7 @@ def test_no_number_parser_raises_on_an_infinite_value() -> None:
     assert vcf_fields.field_int("12.0") == 12
     assert not hasattr(clickhouse_variant_records, "_coerce_int")
     assert not hasattr(family_package_common, "_coerce_int")
-    assert structural_variant_ingest.parse_svlen("inf") is None
+    assert field_int("inf") is None
     assert variant_upload_service._first_present_int({"DP": "inf", "MED_DP": "80"}, "DP", "MED_DP") == 80
     assert variant_upload_service._first_present_int({"PS": "-inf"}, "PS") is None
     assert variant_upload_service._first_present_float({"GQ": "inf"}, "GQ") is None

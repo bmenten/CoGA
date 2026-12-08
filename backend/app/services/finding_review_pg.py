@@ -224,7 +224,7 @@ async def finding_review_summary(
 ) -> FindingReviewSummaryOut:
     """The family's repeat and Paraphase reviews in its assembly, counted for the workspace's
     curation lines (none without an assembly)."""
-    assembly_id = getattr(context, "assembly_id", None)
+    assembly_id = context.assembly_id
     return FindingReviewSummaryOut(
         repeat=_review_counts(
             await finding_review_rows(session, REPEAT, family_uuid=context.family_uuid, assembly_id=assembly_id)
@@ -713,7 +713,7 @@ async def record_finding_review_rows(
     """The family's reviews of each kind of finding in ``kinds`` (the kinds whose calls are the
     analysis's a sign-out is of, ``signed_record_findings.finding_kinds_held``), read once for
     the record: :func:`finding_reviews_for_record` builds its keys from them."""
-    assembly_id = getattr(context, "assembly_id", None)
+    assembly_id = context.assembly_id
     return {
         held_as: await finding_review_rows(session, kind, family_uuid=context.family_uuid, assembly_id=assembly_id)
         for kind, held_as in _RECORD_KINDS

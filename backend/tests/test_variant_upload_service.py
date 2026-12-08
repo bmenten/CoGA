@@ -16,12 +16,12 @@ from backend.app.services import clickhouse_variant_storage, haplotype_block_bui
 from backend.tests._event_loop_probe import LoopProbe
 from backend.app.services import annotation_table_parser
 from backend.app.services.annotation_table_parser import _vep_location_allele_key
+from backend.app.services.genotypes import phased_haplotype_alleles
 from backend.app.services.vcf_fields import field_int
 from backend.app.services.haplotype_block_builder import (
     _haplotype_state_end,
     _haplotype_state_matches_block,
     _new_haplotype_state,
-    _phased_haplotype_alleles,
 )
 from backend.app.services.variant_upload_service import (
     _detect_small_variant_format_from_upload,
@@ -294,7 +294,7 @@ def test_a_haplotype_state_ends_where_the_next_one_can_begin(
 def test_haplotype_blocks_follow_phase_set_not_individual_genotype_state() -> None:
     state = _new_haplotype_state(chrom="1", start=100, hap1="0", hap2="1", ps=42)
 
-    assert _phased_haplotype_alleles("1|0") == ("1", "0")
+    assert phased_haplotype_alleles("1|0") == ("1", "0")
     assert _haplotype_state_matches_block(state, chrom="1", ps=42) is True
     assert _haplotype_state_matches_block(state, chrom="1", ps=43) is False
 
@@ -304,7 +304,7 @@ def test_haplotype_blocks_without_phase_set_stay_chromosome_contiguous() -> None
 
     assert _haplotype_state_matches_block(state, chrom="1", ps=None) is True
     assert _haplotype_state_matches_block(state, chrom="2", ps=None) is False
-    assert _phased_haplotype_alleles("0/1") is None
+    assert phased_haplotype_alleles("0/1") is None
 
 
 def test_gt_only_shapeit_vcf_is_detected_as_glimpse2() -> None:

@@ -81,14 +81,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (4,300) are next; the SV and small-variant review summaries and filters are near-copies that
   have diverged (`structural_variant_review_pg.py`): share the matcher and the counting in
   `review_pg_utils`.
-- **Small helpers with several copies**, each to one home: ordered-unique string list
-  (`access_control`), canonical JSON and SHA-256 (`hash_chain`; the annotation-row hash stays
-  apart), chromosome tests and sort key (`data_scope`), finite-float and whole-number readers
-  (`vcf_fields`), phased-genotype parsers (lineage, block builder, QC), the repeated `SELECT`
-  lists of `metadata_service`, the two `_execute` wrappers around `execute_clickhouse`, `is_autosome`
-  of `haplotype_phase_correction` beside the one in `data_scope`, the single-entry
-  `NAMING_SCHEMES` registry of discovery, `getattr` reads of `assembly_id` and `assembly_name`
-  on a typed context (the test doubles lack the fields).
 
 ### Frontend
 

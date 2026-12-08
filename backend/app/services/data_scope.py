@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .vcf_fields import field_int
+
 
 # Primary-assembly chromosomes (after normalising away any "chr" prefix). Used to
 # keep gene/locus lookups on the effective chromosome instead of resolving to an
@@ -35,3 +37,23 @@ def chromosome_aliases(chromosome: str) -> list[str]:
     else:
         candidates = [normalized, f"chr{normalized}"]
     return list(dict.fromkeys(candidate for candidate in candidates if candidate))
+
+
+def is_mitochondrial_chromosome(chromosome: str | None) -> bool:
+    """True for the mitochondrial genome under any of its names (``MT``, ``M``, ``chrM``)."""
+    return normalize_chromosome(chromosome or "").upper() in {"M", "MT"}
+
+
+def chromosome_sort_key(chromosome: str) -> tuple[int, int, str]:
+    """The karyotype order: 1 to 22, then X, Y and the mitochondrial genome, then the rest by name."""
+    cleaned = normalize_chromosome(chromosome).upper()
+    numeric = field_int(cleaned)
+    if numeric is not None:
+        return 0, numeric, cleaned
+    if cleaned == "X":
+        return 1, 23, cleaned
+    if cleaned == "Y":
+        return 1, 24, cleaned
+    if is_mitochondrial_chromosome(cleaned):
+        return 1, 25, cleaned
+    return 9, 0, cleaned

@@ -632,7 +632,7 @@ def test_every_file_role_discovery_writes_leaves_a_provenance_record() -> None:
     # raw_import_files row, so the traceability record would not name it.
     roles = {
         role
-        for dataset in family_package_discovery.NAMING_SCHEMES["standard_v1"]["datasets"].values()
+        for dataset in family_package_discovery.DATASET_PATTERNS.values()
         for role in dataset
         # Pattern lists, not manifest keys: discovery writes what they find as `vcf` and
         # `index`, the pipeline's APCAD table as `file` and its segregation table as

@@ -415,7 +415,7 @@ async def upsert_structural_variant_review(
     # Without SV storage (no assembly) there is nothing to read, and the scoring is saved
     # without it; sign-out counts that as unverified.
     evidence_source: tuple[StructuralVariantRecord, dict[str, str]] | None = None
-    if cnv_requested and cnv_blob is not None and getattr(context, "assembly_name", None):
+    if cnv_requested and cnv_blob is not None and context.assembly_name:
         sv_record = _classified_row(
             await fetch_structural_variant_records(context, normalized_variant_id, source=payload.source)
         )

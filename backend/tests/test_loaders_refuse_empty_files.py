@@ -55,10 +55,10 @@ from typing import Any, Mapping
 import pytest
 from fastapi import HTTPException, UploadFile
 
+from backend.app.core import clickhouse as clickhouse_core
 from backend.app.routers import repeat_expansions as trgt_router
 from backend.app.services import (
     annotation_manifest_service,
-    clickhouse_interval_tracks,
     family_package_datasets,
     family_package_registration as registration,
     per_sample_small_variants,
@@ -173,7 +173,7 @@ class _Stores:
         """The position of the first Postgres statement that holds ``part``."""
         return next(i for i, sql in enumerate(self.statements) if part in sql)
 
-    async def clickhouse(self, query: str, parameters: Any = None) -> Any:
+    async def clickhouse(self, query: str, parameters: Any = None, **_kwargs: Any) -> Any:
         """The interval table, as ``clickhouse_interval_tracks`` addresses it."""
         sql = " ".join(query.split())
         assert "INTERVAL/entries" in sql, sql
@@ -277,7 +277,7 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None
 
-    monkeypatch.setattr(clickhouse_interval_tracks, "execute_clickhouse", state.clickhouse)
+    monkeypatch.setattr(clickhouse_core, "execute_clickhouse", state.clickhouse)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
     return state
 

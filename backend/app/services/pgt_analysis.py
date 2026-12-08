@@ -20,8 +20,6 @@ Deterministic: every list is sorted, and nothing reads the clock.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import datetime
 from typing import Any, Mapping, Sequence
 
@@ -48,6 +46,7 @@ from .bed_service import get_family_haplotypes_response, haplotype_source_rows
 from .clinical_status import is_affected
 from .haplotype_block_builder import blocks_outdated
 from .family_metadata_context import FamilyMetadataContext
+from .hash_chain import canonical_hash, canonical_json
 from .pgt_embryo_calls import (
     PHASE_SWITCH_UNCERTAINTY,
     ROI_RECOMBINATION_FLANK,
@@ -98,10 +97,6 @@ async def embryo_has_haplotype_blocks(session: AsyncSession, context: FamilyMeta
     holds (``signed_record_sections.build_record_sections``)."""
     embryos = {str(row.get("sample_id")) for row in context.sample_rows if is_embryo(row)}
     return any(str(row["sample"]) in embryos for row in await haplotype_source_rows(session, context))
-
-
-def _canonical(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def _recorded_inheritance_model(pgt: Any) -> str | None:
@@ -166,7 +161,7 @@ def _canonical_samples(samples: Sequence[Mapping[str, Any]]) -> list[dict[str, A
             "sample": str(sample.get("sample")),
             "segments": sorted(
                 ({field: segment.get(field) for field in _BLOCK_FIELDS} for segment in sample.get("segments") or []),
-                key=lambda block: (int(block["start"]), int(block["end"]), _canonical(block)),
+                key=lambda block: (int(block["start"]), int(block["end"]), canonical_json(block)),
             ),
         }
         for sample in samples
@@ -180,11 +175,11 @@ def _blocks_digest(samples: Sequence[Mapping[str, Any]]) -> str | None:
             for sample in samples
             for segment in sample["segments"]
         ),
-        key=_canonical,
+        key=canonical_json,
     )
     if not blocks:
         return None
-    return hashlib.sha256(_canonical(blocks).encode("utf-8")).hexdigest()
+    return canonical_hash(blocks)
 
 
 def _not_assessed(row: Mapping[str, Any]) -> PgtEmbryoOut:

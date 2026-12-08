@@ -47,12 +47,10 @@ from .clickhouse_family_variants import fetch_imputed_phased_genotypes
 from .clickhouse_interval_tracks import fetch_interval_track_rows
 from .family_metadata_context import FamilyMetadataContext
 from .haplotype_lineage_service import _allele_int, build_pedigree, founder_shade_map
+from .genotypes import call_alleles, one_copy_alleles, phased_haplotype_alleles
 from .haplotype_phase_correction import corrected_genotype_rows
 from .haplotype_block_builder import (
-    _call_alleles,
-    _one_copy_alleles,
     _parent_sample_names,
-    _phased_haplotype_alleles,
     _transmitted_parent_haplotype,
     _transmitted_single_parent_haplotype,
     is_one_copy_x_site,
@@ -92,7 +90,7 @@ def hemizygous_x_ranges(assembly_name: str | None, chrom: str | None, start: int
 def _two_different_alleles(gt_value: str | None) -> bool:
     """A call of two different alleles (``0|1``): on chrX outside the PARs, a genotype a male
     cannot have."""
-    alleles = _call_alleles(gt_value)
+    alleles = call_alleles(gt_value)
     return alleles is not None and len(alleles) == 2 and alleles[0] != alleles[1]
 
 
@@ -174,9 +172,9 @@ def compute_phased_markers(
         parent_alleles: dict[str, tuple[str, str]] = {}
         for name, _shade, _side in present_parents:
             alleles = (
-                _one_copy_alleles(gt.get(name))
+                one_copy_alleles(gt.get(name))
                 if one_copy_x and name in males
-                else _phased_haplotype_alleles(gt.get(name))
+                else phased_haplotype_alleles(gt.get(name))
             )
             if alleles is not None:
                 parent_alleles[name] = alleles
@@ -205,7 +203,7 @@ def compute_phased_markers(
                     child_qc["informative_sites"] += 1
                     child_qc["mendel_errors"] += 1
                     continue
-                son = _one_copy_alleles(gt.get(child))
+                son = one_copy_alleles(gt.get(child))
                 if son is None:
                     continue
                 child_qc["informative_sites"] += 1
@@ -221,7 +219,7 @@ def compute_phased_markers(
                 continue
             if not every_parent:
                 continue
-            child_alleles = _phased_haplotype_alleles(gt.get(child))
+            child_alleles = phased_haplotype_alleles(gt.get(child))
             if child_alleles is None:
                 continue
 

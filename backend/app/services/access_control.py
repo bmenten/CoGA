@@ -117,16 +117,17 @@ class CurrentUser(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
-def unique_strings(values: Iterable[Any] | None) -> list[str]:
-    """The values as text, in their order: each once, without the empty ones."""
-    result: list[str] = []
+def unique_strings(values: Iterable[Any] | None, *, strip: bool = False) -> list[str]:
+    """The values as text, in their order: each once, without the empty ones. ``strip`` trims
+    each value first, so a value that is only blank is empty too."""
+    unique: dict[str, None] = {}
     for value in values or []:
         if value is None:
             continue
-        text_value = str(value)
-        if text_value and text_value not in result:
-            result.append(text_value)
-    return result
+        text_value = str(value).strip() if strip else str(value)
+        if text_value:
+            unique.setdefault(text_value, None)
+    return list(unique)
 
 
 def has_role(user: CurrentUser, role: UserRole) -> bool:
