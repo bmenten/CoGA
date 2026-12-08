@@ -20,7 +20,7 @@ from ..schemas import (
     RepeatExpansionTrackResponse,
     SharedStructuralVariantCountsOut,
     StructuralVariantSampleCountsOut,
-    VariantLengthOut,
+    StructuralVariantSummaryOut,
 )
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_metadata_context import build_family_metadata_context
@@ -28,7 +28,7 @@ from ..services.family_service import (
     get_family_haplotypes_batch_for_user,
     get_family_haplotypes_for_user,
     get_family_phased_markers_for_user,
-    get_family_structural_variant_lengths_for_user,
+    get_family_structural_variant_summary_for_user,
     get_family_structural_variant_sample_counts_for_user,
     get_family_track_availability_for_user,
     get_shared_family_structural_variant_counts_for_user,
@@ -328,18 +328,16 @@ async def get_family_track_availability(
     )
 
 
-@router.get("/{family_id}/structural-variant-lengths", response_model=List[VariantLengthOut])
-async def get_structural_variant_lengths(
+@router.get("/{family_id}/structural-variant-summary", response_model=StructuralVariantSummaryOut)
+async def get_structural_variant_summary(
     family_id: str,
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
-    limit: int = Query(100000, ge=1, le=100000),
-) -> List[VariantLengthOut]:
-    return await get_family_structural_variant_lengths_for_user(
+) -> StructuralVariantSummaryOut:
+    return await get_family_structural_variant_summary_for_user(
         session,
         family_id=family_id,
         user=user,
-        limit=limit,
     )
 
 

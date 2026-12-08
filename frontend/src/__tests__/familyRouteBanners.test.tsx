@@ -157,7 +157,7 @@ const PAGE_DATA: Record<string, PageData> = {
   },
   '/families/:familyId/variant-summary': {
     api: {
-      '/families/F1/structural-variant-lengths': [],
+      '/families/F1/structural-variant-summary': [],
       '/families/F1/shared-structural-variant-counts': {},
     },
   },
