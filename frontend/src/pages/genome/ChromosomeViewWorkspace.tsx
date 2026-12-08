@@ -589,6 +589,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                           viewportInteraction={viewportInteraction}
                         >
                           <CoverageSegmentsChart
+                            familyId={familyId}
                             coverageUrls={[
                               `${api.defaults.baseURL}/bed/${encodeURIComponent(member.sample_id)}/coverage?chrom=${encodeURIComponent(chrom)}&start=${regionStartParam}&end=${regionEndParam}&window=${detailWindow}&limit=${binLimit}&source=${encodeURIComponent(coverageSource)}`,
                             ]}
@@ -627,6 +628,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                       viewportInteraction={viewportInteraction}
                     >
                       <ApcadChart
+                        familyId={familyId}
                         sampleId={member.sample_id}
                         maxValue={apcadAxisMax(availability[member.sample_id]?.apcadSources)}
                         apcadUrls={[
@@ -657,6 +659,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                     viewportInteraction={viewportInteraction}
                   >
                     <ParentalOriginChart
+                      familyId={familyId}
                       urls={[
                         `${api.defaults.baseURL}/bed/${encodeURIComponent(member.sample_id)}/apcad_segregation?chrom=${encodeURIComponent(chrom)}&start=${regionStartParam}&end=${regionEndParam}&limit=200000`,
                       ]}
@@ -683,7 +686,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                   >
                     <VariantTrack
                       key={`${familyDisplayId}-${member.sample_id}`}
-                      familyId={familyDisplayId}
+                      familyId={familyId}
                       sampleId={member.sample_id}
                       chrom={chrom}
                       regionStart={region.start}
@@ -736,7 +739,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                       >
                         <SmallVariantTrack
                           key={`sm-${familyDisplayId}-${member.sample_id}`}
-                          familyId={familyDisplayId}
+                          familyId={familyId}
                           sampleId={member.sample_id}
                           chrom={chrom}
                           regionStart={region.start}
@@ -771,7 +774,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                         width={trackWidth}
                         labelNote={
                           <HaplotypeMarkerNote
-                            familyId={familyDisplayId}
+                            familyId={familyId}
                             sampleId={member.sample_id}
                             chrom={chrom}
                             regionStart={region.start}
@@ -791,7 +794,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                         viewportInteraction={viewportInteraction}
                       >
                         <HaplotypePhasedTrack
-                          familyId={familyDisplayId}
+                          familyId={familyId}
                           sampleId={member.sample_id}
                           chrom={chrom}
                           regionStart={region.start}
@@ -825,7 +828,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                     viewportInteraction={viewportInteraction}
                   >
                     <RepeatExpansionTrack
-                      familyId={familyDisplayId}
+                      familyId={familyId}
                       sampleId={member.sample_id}
                       chrom={chrom}
                       regionStart={region.start}

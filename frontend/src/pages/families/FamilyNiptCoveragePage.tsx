@@ -6,7 +6,7 @@ import api from '../../lib/api';
 import { usePanels } from '../../lib/panels';
 import { apiPath } from '../../lib/apiPath';
 import type { ApiNiptCoverageRegion, ApiNiptCoverageSummary } from '../../lib/apiTypes';
-import type { FamilyOut, NiptGeneTargetsOut, NiptTargetCoverageGeneOut } from '../../lib/apiSchema.generated';
+import type { NiptGeneTargetsOut, NiptTargetCoverageGeneOut } from '../../lib/apiSchema.generated';
 import { useFamilyReference } from '../../lib/reference';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import FamilyPageBanners from '../../components/FamilyPageBanners';
@@ -15,6 +15,7 @@ import QueryFailure from '../../components/QueryFailure';
 import { depth, lowCoverageChipClass, lowCoverageDetail, niptGeneTerms, targetExon } from './niptClassification';
 import NiptCoverageNotes from './NiptCoverageNotes';
 import { routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // A whole panel holds thousands of genes: the first are drawn, the rest on request.
 const GENE_ROWS_SHOWN = 300;
@@ -270,14 +271,7 @@ const FamilyNiptCoveragePage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<Pick<FamilyOut, 'projects' | 'metadata'> & Partial<Pick<FamilyOut, 'package_source_changes'>>>({
-    queryKey: ['family', familyId],
-    enabled: Boolean(familyId),
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as Pick<FamilyOut, 'projects' | 'metadata'> & Partial<Pick<FamilyOut, 'package_source_changes'>>;
-    },
-  });
+  } = useFamilyRecord(familyId);
   const {
     assemblyName,
     assemblyValidated,

@@ -16,6 +16,7 @@ import {
 import { apiPath } from '../../lib/apiPath';
 import { projectSummariesQuery } from '../../lib/reference';
 import { saveBlob } from '../../lib/saveBlob';
+import { familyQueryKey } from '../../lib/useFamilyRecord';
 
 const DataManagementPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -63,7 +64,7 @@ const DataManagementPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] }),
       queryClient.invalidateQueries({ queryKey: ['families'] }),
       affectedFamilyId
-        ? queryClient.invalidateQueries({ queryKey: ['family', affectedFamilyId] })
+        ? queryClient.invalidateQueries({ queryKey: familyQueryKey(affectedFamilyId) })
         : Promise.resolve(),
     ]);
   };

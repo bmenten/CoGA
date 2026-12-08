@@ -7,10 +7,9 @@ import { QC_STATUS_LABEL } from '../../lib/qcStatus';
 import type {
   ApiFamilyMitoDNAAnalysis,
   ApiFamilyMember,
-  ApiFamilyRecord,
   ApiMitoDNASample,
   ApiMitoDNAVariant,
-  ApiMitoDNAVariantSampleCall,
+  ApiMitoDNAVariantSampleCall
 } from '../../lib/apiTypes';
 import FamilyCaseHeader from './FamilyCaseHeader';
 import PageState from '../../components/PageState';
@@ -53,6 +52,7 @@ import { geneInfoHref } from '../../lib/geneInfo';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
 import FindingCard, { FindingLinks, type FindingRail } from './FindingCard';
 import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeRow, type GenotypeTone } from './FamilyGenotypeGrid';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // gnomAD allele-frequency cut-offs offered in the "common variant" filter.
 const GNOMAD_AF_OPTIONS: Array<{ value: string; label: string }> = [
@@ -463,13 +463,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     assemblyName,

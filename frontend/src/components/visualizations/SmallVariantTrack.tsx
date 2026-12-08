@@ -32,6 +32,7 @@ import {
   smallVariantMarkPath,
   type SmallVariantMarkKind,
 } from '../../lib/smallVariantMarks';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 type Variant = VariantOut;
 // `is_active` is false for a deleted tag, listed so the reviews that still hold it can show it.
@@ -189,9 +190,9 @@ const SmallVariantTrack: React.FC<Props> = ({
     return nextFilters;
   }, [filters, sampleId]);
   const { data: rawData, isLoading, isError, refetch } = useQuery<VariantPage>({
-    queryKey: [
-      'small-variants-track',
+    queryKey: familyTrackKey(
       familyId,
+      'small-variants',
       analysis,
       sampleId,
       chrom,
@@ -200,7 +201,7 @@ const SmallVariantTrack: React.FC<Props> = ({
       pageSize,
       salientOnly,
       requestFilters,
-    ],
+    ),
     queryFn: async () => {
       const params: Record<string, unknown> = {
         chr: chrom,
@@ -228,7 +229,7 @@ const SmallVariantTrack: React.FC<Props> = ({
     isError,
   );
   const { data: tagDefinitions = [] } = useQuery<TagDefinition[]>({
-    queryKey: ['small-variant-track-tags', familyId],
+    queryKey: familyTrackKey(familyId, 'small-variant-tags'),
     queryFn: async () => {
       const res = await api.get(apiPath`/families/${familyId}/small-variant-tags`, {
         params: { include_inactive: true },

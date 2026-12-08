@@ -5,9 +5,8 @@ import api from '../../lib/api';
 import type {
   ApiFamilyMember,
   ApiFamilyParaphaseTable,
-  ApiFamilyRecord,
   ApiParaphaseGeneResult,
-  ApiParaphaseSampleResult,
+  ApiParaphaseSampleResult
 } from '../../lib/apiTypes';
 import FamilyCaseHeader from './FamilyCaseHeader';
 import PageState from '../../components/PageState';
@@ -27,6 +26,7 @@ import FamilyGenotypeGrid, { type GenotypeTone } from './FamilyGenotypeGrid';
 import SampleLabel from '../../components/SampleLabel';
 import type { FindingReview } from './findingReview';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 
 
@@ -667,13 +667,7 @@ const FamilyParaphasePage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     assemblyName,

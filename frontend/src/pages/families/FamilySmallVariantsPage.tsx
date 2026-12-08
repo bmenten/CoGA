@@ -31,10 +31,9 @@ import {
   useSmallVariantSearchState,
   type FamilySmallVariantPage,
   type SmallVariant,
-  type SmallVariantFamily,
   type SmallVariantFilterPreset,
   type SmallVariantPage,
-  type SmallVariantReviewSavePayload,
+  type SmallVariantReviewSavePayload
 } from './smallVariantSearch';
 import {
   useVariantReviewMutation,
@@ -47,6 +46,7 @@ import {
 import { apiPath, raw } from '../../lib/apiPath';
 import { formatVariantTotal } from './smallVariantResultUtils';
 import { membersWithoutCallsNote } from './membersWithoutCalls';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const formatSummaryCount = (value: number | undefined): string =>
   Math.max(value ?? 0, 0).toLocaleString();
@@ -66,13 +66,7 @@ const FamilySmallVariantsPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<SmallVariantFamily>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as SmallVariantFamily;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     speciesName,

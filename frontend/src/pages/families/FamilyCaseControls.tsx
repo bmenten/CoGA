@@ -11,6 +11,7 @@ import { NOT_ASSIGNABLE_HINT, NOT_ASSIGNABLE_MARK, READ_ONLY_HINT } from '../../
 import { getErrorMessage } from '../../lib/errorMessage';
 import { Link } from 'react-router';
 import type { FamilyDataPresence } from './familyDataPresence';
+import { familyQueryKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 
 /**
  * The case's workflow fields, in the top card of every family page: the status, who it is assigned
@@ -20,10 +21,7 @@ import type { FamilyDataPresence } from './familyDataPresence';
 const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
   const queryClient = useQueryClient();
   // The family record every family page reads under this key.
-  const { data: family } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => (await api.get(apiPath`/families/${familyId}`)).data as ApiFamilyRecord,
-  });
+  const { data: family } = useFamilyRecord(familyId);
   const readOnly = Boolean(family?.read_only);
 
   const [statusDraft, setStatusDraft] = useState('');
@@ -86,7 +84,7 @@ const FamilyCaseControls: React.FC<{ familyId: string }> = ({ familyId }) => {
     setMetadataStatus(null);
     try {
       const response = await api.put(apiPath`/families/${familyId}/metadata`, patch);
-      queryClient.setQueryData(['family', familyId], response.data as ApiFamilyRecord);
+      queryClient.setQueryData(familyQueryKey(familyId), response.data as ApiFamilyRecord);
       // The dashboard's nested table is fed by the project catalog (['projects']), while the
       // unassigned-families table uses ['families']: refresh both.
       await queryClient.invalidateQueries({ queryKey: ['families'] });

@@ -15,7 +15,6 @@ import type {
   PhasedMarkerResponse,
   PhasedSite,
 } from '../../lib/apiSchema.generated';
-import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import { apiPath } from '../../lib/apiPath';
 import { formatChromosomeLabel } from '../../lib/chromosomes';
 import { normalizeSex } from '../../lib/haplotypeRisk';
@@ -30,6 +29,7 @@ import {
 } from '../../lib/phasedMarkers';
 import { useFamilyReference } from '../../lib/reference';
 import { raw, routePath } from '../../lib/routePath';
+import { familyTrackKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // Floor on the zoomed-in window so the view can't collapse to nothing.
 const MIN_SPAN = 2_000;
@@ -152,10 +152,7 @@ const FamilyRoiMarkersPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => (await api.get(apiPath`/families/${familyId}`)).data as ApiFamilyRecord,
-  });
+  } = useFamilyRecord(familyId);
 
   // The family's assembly, for the validated-scope warning every family page carries.
   const {
@@ -186,7 +183,7 @@ const FamilyRoiMarkersPage: React.FC = () => {
     error: phasedError,
     refetch: refetchPhased,
   } = useQuery<PhasedMarkerResponse>({
-    queryKey: ['phased-markers', familyId, window?.chr, window?.start, window?.end],
+    queryKey: familyTrackKey(familyId, 'phased-markers', window?.chr, window?.start, window?.end),
     enabled: !!window,
     placeholderData: keepPreviousData,
     queryFn: async () =>
@@ -203,7 +200,7 @@ const FamilyRoiMarkersPage: React.FC = () => {
     error: haploError,
     refetch: refetchHaplo,
   } = useQuery<HaplotypeResponse>({
-    queryKey: ['haplotypes', familyId, window?.chr, window?.start, window?.end],
+    queryKey: familyTrackKey(familyId, 'haplotypes', window?.chr, window?.start, window?.end),
     enabled: !!window,
     placeholderData: keepPreviousData,
     queryFn: async () =>

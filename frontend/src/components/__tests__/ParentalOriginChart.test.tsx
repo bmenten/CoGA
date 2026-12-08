@@ -59,6 +59,7 @@ describe('ParentalOriginChart', () => {
     serveTrackFetchFrom(async () => ({ ok: true, json: async () => ({ bed_type: 'apcad_segregation', items: SITES }) }));
     render(
       <ParentalOriginChart
+        familyId="F1"
         urls={['https://example.test/segregation']}
         sampleId="EMB1"
         chroms={['9']}
@@ -91,6 +92,7 @@ describe('ParentalOriginChart', () => {
     serveTrackFetchFrom(async () => ({ ok: true, json: async () => ({ bed_type: 'apcad_segregation', items: SITES }) }));
     const { container } = render(
       <ParentalOriginChart
+        familyId="F1"
         urls={['https://example.test/segregation/batch']}
         sampleId="EMB1"
         chroms={['8', '9']}
@@ -115,7 +117,7 @@ describe('ParentalOriginChart', () => {
   it('says a view without sites has none, not that the table failed', async () => {
     serveTrackFetchFrom(async () => ({ ok: false, status: 404, json: async () => ({}) }));
     render(
-      <ParentalOriginChart urls={['https://example.test/segregation']} sampleId="EMB1" chroms={['9']} regionStart={0} regionEnd={1000} />,
+      <ParentalOriginChart familyId="F1" urls={['https://example.test/segregation']} sampleId="EMB1" chroms={['9']} regionStart={0} regionEnd={1000} />,
       { wrapper },
     );
 

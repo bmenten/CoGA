@@ -29,6 +29,7 @@ import { formatRegion, getReviewSummaryTags } from './familyDetailHelpers';
 import { PipelineRunsPanels } from './PipelineSettingsPanel';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';
+import { familyQueryKey, familyTrackKey, useFamilyRecord } from '../../lib/useFamilyRecord';
 
 interface FamilyDetailPageProps {
   /**
@@ -61,9 +62,9 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
   // the new roles with pre-edit haplotypes until a reload.
   const invalidatePedigreeDependentQueries = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['haplotypes', familyId] }),
-      queryClient.invalidateQueries({ queryKey: ['phased-markers', familyId] }),
-      queryClient.invalidateQueries({ queryKey: ['genome-haplotypes'] }),
+      queryClient.invalidateQueries({ queryKey: familyTrackKey(familyId, 'haplotypes') }),
+      queryClient.invalidateQueries({ queryKey: familyTrackKey(familyId, 'phased-markers') }),
+      queryClient.invalidateQueries({ queryKey: familyTrackKey(familyId, 'genome-haplotypes') }),
       queryClient.invalidateQueries({ queryKey: ['pgt-analysis', familyId] }),
     ]);
   const [roiInput, setRoiInput] = useState('');
@@ -77,13 +78,7 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
   // A reader in the family's projects changes nothing here: the server refuses it, and
   // the controls say so.
   const readOnly = Boolean(data?.read_only);
@@ -278,7 +273,7 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
         project_id: projectId,
       });
       const updatedFamily = response.data as ApiFamilyRecord;
-      queryClient.setQueryData(['family', familyId], updatedFamily);
+      queryClient.setQueryData(familyQueryKey(familyId), updatedFamily);
       await queryClient.invalidateQueries({ queryKey: ['families'] });
       setRoiInput(updatedFamily.roi?.query ?? '');
       setRoiStatus({

@@ -120,8 +120,10 @@ describe('GenomeRepeatExpansionTrack', () => {
 
     const options = lastQueryOptions();
     expect(options.queryKey).toEqual([
-      'genome-repeat-expansions',
+      'family',
       'FAM 1',
+      'track',
+      'genome-repeat-expansions',
       'S/1',
       '1,4,X',
       'P1',
