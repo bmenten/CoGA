@@ -267,7 +267,15 @@ COMBINED_FLOORS: dict[str, float] = {
     # otherwise, per project)
     "backend/app/services/clinvar_reanalysis.py": 97.0,
     "backend/app/services/clinvar_release_store.py": 97.0,
-    "backend/app/services/family_package_datasets.py": 83.0,  # (86.7, 2026-11-03)
+    "backend/app/services/family_package_dataset_job.py": 83.0,
+    "backend/app/services/family_package_datasets.py": 83.0,
+    "backend/app/services/family_package_datasets_copy_number.py": 83.0,
+    "backend/app/services/family_package_datasets_mito.py": 83.0,
+    "backend/app/services/family_package_datasets_pgt_nipt.py": 83.0,
+    "backend/app/services/family_package_datasets_qc.py": 83.0,
+    "backend/app/services/family_package_datasets_repeats.py": 83.0,
+    "backend/app/services/family_package_datasets_small_variants.py": 83.0,
+    "backend/app/services/family_package_datasets_structural_variants.py": 83.0,
     "backend/app/services/family_package_import.py": 93.0,  # (96.0)
     "backend/app/services/family_package_jobs.py": 96.0,  # (99.3, 2026-11-03)
     "backend/app/services/family_package_registration.py": 85.0,  # (88.6, 2026-11-03)

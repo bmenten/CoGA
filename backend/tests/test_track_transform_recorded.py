@@ -30,10 +30,14 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import family_package_datasets, family_package_tracks
+from backend.app.services import (
+    family_package_dataset_job,
+    family_package_tracks,
+)
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_package_common import ManifestDataset, PackageManifest
 from backend.app.services.family_service import get_family_track_availability_for_user
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 SAMPLE = "PROBAND"
 
@@ -113,19 +117,22 @@ async def _import(
     async def insert_rows(_assembly_name: str, rows: list[dict[str, Any]]) -> None:
         inserted.extend(rows)
 
+    for name, fake in (
+        ("_interval_track_count", no_rows_yet),
+        ("_stored_track_rows", no_rows_yet),
+        ("known_vcf_sample_ids", known_samples),
+        ("_record_sample_signal_tracks", nothing),
+        ("lock_family_variant_writes", nothing),
+        ("replace_family_structural_variants", nothing),
+        ("_update_sv_file_metadata", nothing),
+    ):
+        patch_dataset_modules(monkeypatch, name, fake)
     for module, name, fake in (
-        (family_package_datasets, "_interval_track_count", no_rows_yet),
-        (family_package_datasets, "_stored_track_rows", no_rows_yet),
-        (family_package_datasets, "known_vcf_sample_ids", known_samples),
-        (family_package_datasets, "_record_sample_signal_tracks", nothing),
-        (family_package_datasets, "lock_family_variant_writes", nothing),
-        (family_package_datasets, "replace_family_structural_variants", nothing),
-        (family_package_datasets, "_update_sv_file_metadata", nothing),
         (family_package_tracks, "_delete_sample_interval_source", nothing),
         (family_package_tracks, "insert_interval_track_rows", insert_rows),
     ):
         monkeypatch.setattr(module, name, fake)
-    job = family_package_datasets.DatasetImportJob(
+    job = family_package_dataset_job.DatasetImportJob(
         session=session,  # type: ignore[arg-type]
         bundle=SimpleNamespace(root=root, manifest=PackageManifest(analysis_type="long_read_wgs")),  # type: ignore[arg-type]
         dataset=ManifestDataset(per_sample={SAMPLE: entry}),
@@ -155,7 +162,7 @@ async def _import(
         },
     )
 
-    summary = await family_package_datasets.DATASET_IMPORTERS[dataset_type](job)
+    summary = await family_package_dataset_job.DATASET_IMPORTERS[dataset_type](job)
 
     assert summary.status == "imported", summary
     records = {
