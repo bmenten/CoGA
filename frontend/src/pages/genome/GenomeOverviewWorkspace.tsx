@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import type { TrackFilters } from '../../lib/trackQuery';
 import { Link } from 'react-router';
 import type { ApiFamilyMember, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
 import {
@@ -100,7 +101,7 @@ interface GenomeOverviewWorkspaceProps {
   membersWithData: ApiFamilyMember[];
   trackVisibility: GenomeTrackVisibility;
   availability: Record<string, GenomeTrackAvailability>;
-  variantFilters: Record<string, string>;
+  variantFilters: TrackFilters;
   sampleFilterMap: Record<string, string>;
   urlMaps: {
     /** Built per (sample, caller) — see GenomeOverviewPage for why it is a function. */

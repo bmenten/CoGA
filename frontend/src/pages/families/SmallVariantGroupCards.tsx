@@ -50,7 +50,7 @@ const personName = (samples: string[], members: FamilyMember[]) =>
   samples
     .map((sample) => {
       const role = roleOf(sample, members);
-      return role && role !== 'other' ? `${sample} (${role})` : sample;
+      return role ? `${sample} (${role})` : sample;
     })
     .join(' + ') || 'Unnamed';
 
@@ -75,7 +75,10 @@ const carrierBasis = (group: SmallVariantCarrierGene, gene: string) => {
 // The parents a compound-het gene's variants trace to, father first, then mother: their order
 // gives each its colour, on the lines and on the cards.
 const tracedParents = (group: SmallVariantCompoundHetGene, members: FamilyMember[]) => {
-  const rank = (sample: string) => ({ father: 0, mother: 1 })[roleOf(sample, members) ?? ''] ?? 2;
+  const rank = (sample: string) => {
+    const role = roleOf(sample, members);
+    return role === 'father' ? 0 : role === 'mother' ? 1 : 2;
+  };
   return [...new Set(Object.values(group.inherited_from))].sort(
     (left, right) => rank(left) - rank(right) || left.localeCompare(right),
   );

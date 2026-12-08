@@ -1,6 +1,7 @@
 // The structural-variant results table: the columns shown and their
 // server-side sort (only the columns the server sorts by, none while ranked), how each value is written, the review cell's quick tags and chips, the genotypes,
 // and the IGV / chromosome-view links, including the BND partner's.
+import { familyMember } from '../../../test/familyMember';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -75,8 +76,8 @@ const renderTable = (props: Partial<React.ComponentProps<typeof StructuralVarian
         projectId="P1"
         linkSearch="?type=DEL"
         members={[
-          { sample_id: 'CHILD', role: 'proband', affected: true, sex: 'female' },
-          { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
+          familyMember({ sample_id: 'CHILD', role: 'proband', affected: true, sex: 'female' }),
+          familyMember({ sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' }),
         ]}
         variants={[sv()]}
         listSort={{ sort: null, onSort: handlers.onSort }}
@@ -424,7 +425,7 @@ describe('StructuralVariantTable', () => {
           familyId="F1"
           projectId="P1"
           linkSearch=""
-          members={[{ sample_id: 'CHILD', role: 'proband', affected: true, sex: 'female' }]}
+          members={[familyMember({ sample_id: 'CHILD', role: 'proband', affected: true, sex: 'female' })]}
           variants={[spectre, sniffles]}
           listSort={{ sort: null, onSort: vi.fn() }}
           visible={ALL_COLUMNS}
