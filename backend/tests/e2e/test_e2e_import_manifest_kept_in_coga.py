@@ -30,7 +30,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
-from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, one_sample_package
+from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_row, one_sample_package
 from backend.tests.e2e.test_e2e_import_watcher import write_package
 
 pytestmark = pytest.mark.integration
@@ -91,13 +91,8 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             await claim_import_job(job_id, worker)
             await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
             out["job"] = capture(await client.get(f"/api/family-imports/{job_id}", headers=headers))
+        out["kept"] = await job_row(job_id, "manifest_text", "manifest_sha256")
         async with sessionmaker() as session:
-            out["kept"] = (
-                await session.execute(
-                    text("SELECT manifest_text, manifest_sha256 FROM family_import_jobs WHERE id = CAST(:j AS uuid)"),
-                    {"j": job_id},
-                )
-            ).mappings().one()
             family = (
                 await session.execute(
                     text("SELECT id::text AS uuid, (SELECT r.value FROM jsonb_each(metadata -> 'package_imports') AS r LIMIT 1) AS record FROM families WHERE family_id = :f"),

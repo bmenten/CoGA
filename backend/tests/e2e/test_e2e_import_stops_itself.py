@@ -41,6 +41,7 @@ from sqlalchemy import text
 
 from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, capture, ensure_postgres_schema
 from backend.tests.e2e._import_jobs import (
+    job_row,
     WarningRecords,
     claim_import_job,
     end_stale_job_as_a_worker_does,
@@ -118,17 +119,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
     package_import.logger.addHandler(warnings)
 
     async def job(job_id: str) -> dict[str, Any]:
-        async with sm() as s:
-            row = (
-                await s.execute(
-                    text(
-                        "SELECT status, family_id, worker_id, error, completed_at "
-                        "FROM family_import_jobs WHERE id = CAST(:j AS uuid)"
-                    ),
-                    {"j": job_id},
-                )
-            ).mappings().one()
-        return dict(row)
+        return await job_row(job_id, "status", "family_id", "worker_id", "error", "completed_at")
 
     async def family(family_id: str) -> dict[str, Any]:
         async with sm() as s:

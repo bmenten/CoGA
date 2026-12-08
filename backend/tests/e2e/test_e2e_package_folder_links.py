@@ -31,7 +31,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
-from backend.tests.e2e._import_jobs import acknowledged, claim_import_job
+from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_row
 
 pytestmark = pytest.mark.integration
 
@@ -67,7 +67,6 @@ async def _counts() -> dict[str, int]:
 
 async def _run_dry_run_job(ac: Any, delivery: dict[str, Any]) -> dict[str, Any]:
     """Approve ``delivery`` as a dry run, claim its job as the worker does, run it."""
-    from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import family_package_import
 
     resp = await ac.post(
@@ -78,17 +77,7 @@ async def _run_dry_run_job(ac: Any, delivery: dict[str, Any]) -> dict[str, Any]:
     job_id = str(resp.json()["job"]["id"])
     await claim_import_job(job_id, _WORKER)
     await family_package_import.run_family_import_job(job_id=job_id, worker_id=_WORKER)
-    async with get_postgres_sessionmaker()() as session:
-        row = (
-            await session.execute(
-                text(
-                    "SELECT status, error, validation_errors, validation_warnings "
-                    "FROM family_import_jobs WHERE id = CAST(:j AS uuid)"
-                ),
-                {"j": job_id},
-            )
-        ).mappings().one()
-    return dict(row)
+    return await job_row(job_id, "status", "error", "validation_errors", "validation_warnings")
 
 
 async def _collect(base: Path) -> dict[str, Any]:

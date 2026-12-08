@@ -121,7 +121,5 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Tests
 
-- The golden-trio staging fixture is copied into 24 e2e modules: one fixture.
-- e2e modules re-implement the import-job row reader of `_import_jobs.py`.
 - About 44 unit test files define their own fake rows beside the shared `MappingRows`.
 - Identical family-context builders across the ClinVar and penetrance tests.

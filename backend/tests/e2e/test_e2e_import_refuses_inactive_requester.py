@@ -36,7 +36,7 @@ from sqlalchemy import text
 
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
 from backend.app.services.access_control import CurrentUser
-from backend.tests.e2e._import_jobs import claim_import_job, queue_import
+from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
@@ -133,19 +133,17 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             await session.commit()
         colleagues[change] = {"email": email, "password": password, "id": colleague_id}
 
-    async def job_row(job_id: str) -> dict[str, Any]:
-        async with sessionmaker() as session:
-            row = (
-                await session.execute(
-                    text(
-                        "SELECT status, family_id, worker_id, error, completed_at IS NOT NULL AS ended, "
-                        "requested_by, requested_by_id::text AS requested_by_id "
-                        "FROM family_import_jobs WHERE id = CAST(:j AS uuid)"
-                    ),
-                    {"j": job_id},
-                )
-            ).mappings().one()
-        return dict(row)
+    async def requested_job(job_id: str) -> dict[str, Any]:
+        return await job_row(
+            job_id,
+            "status",
+            "family_id",
+            "worker_id",
+            "error",
+            "completed_at IS NOT NULL AS ended",
+            "requested_by",
+            "requested_by_id::text AS requested_by_id",
+        )
 
     async def written() -> dict[str, Any]:
         """What an import wrote of the family: its row, the accounts its pedigree versions
@@ -211,7 +209,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
                 # The colleague approves the package's delivery: the job is queued as theirs.
                 me = (await client.get("/api/auth/me", headers=colleague)).json()
                 job_id = await queue_import(package, project_id, requested_by=CurrentUser.model_validate(me))
-                seen["queued"] = await job_row(job_id)
+                seen["queued"] = await requested_job(job_id)
                 jobs.append(job_id)
 
                 # The e2e administrator deactivates the colleague, or sets their role to viewer,
@@ -231,7 +229,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
                 finally:
                     root.removeHandler(lines)
                 seen["log"] = lines.lines
-                seen["job"] = await job_row(job_id)
+                seen["job"] = await requested_job(job_id)
                 seen["written"] = await written()
                 out[change] = seen
 
@@ -239,7 +237,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             control_id = await queue_import(package, project_id)
             jobs.append(control_id)
             out["control_raised"] = await claim_and_run(control_id)
-            out["control_job"] = await job_row(control_id)
+            out["control_job"] = await requested_job(control_id)
             out["control_written"] = await written()
             out["administrator_id"] = (await client.get("/api/auth/me", headers=administrator)).json()["id"]
     finally:

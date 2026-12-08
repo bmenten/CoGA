@@ -47,7 +47,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import ensure_postgres_schema
-from backend.tests.e2e._import_jobs import queue_import
+from backend.tests.e2e._import_jobs import job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
@@ -205,17 +205,7 @@ async def _collect(base: Path) -> dict:
         _admin, project_id, _assembly_id = await _harness.ensure_e2e_project(session)
 
     async def job(job_id: str) -> dict[str, Any]:
-        async with sm() as s:
-            row = (
-                await s.execute(
-                    text(
-                        "SELECT status, worker_id, error, logs FROM family_import_jobs "
-                        "WHERE id = CAST(:j AS uuid)"
-                    ),
-                    {"j": job_id},
-                )
-            ).mappings().one()
-        return dict(row)
+        return await job_row(job_id, "status", "worker_id", "error", "logs")
 
     async def family(family_id: str) -> dict[str, Any]:
         async with sm() as s:
