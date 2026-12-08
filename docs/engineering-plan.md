@@ -76,7 +76,7 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| One uvicorn process per container; Google Cloud runs imports inside the API (OPS-9) | `backend/Dockerfile`, Terraform | A Cloud Run import-worker service; measure API replicas on the VM |
+| One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Measure API replicas on the VM |
 
 ## 3. Schema (baseline edits)
 

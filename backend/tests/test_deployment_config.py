@@ -303,7 +303,7 @@ def test_the_backend_account_can_only_read_the_buckets() -> None:
 def test_terraform_sets_the_client_ip_hops_and_import_roots() -> None:
     cloudrun = (REPO / "terraform" / "cloudrun.tf").read_text()
     assert 'name  = "TRUSTED_PROXY_HOPS"' in cloudrun
-    assert '"FAMILY_IMPORT_ROOTS"' in cloudrun
+    assert "FAMILY_IMPORT_ROOTS" in _map("local.backend_runtime_env")
 
 
 def test_only_one_trigger_deploys_to_the_single_environment() -> None:
@@ -512,8 +512,8 @@ def test_the_restricted_db_role_keeps_the_owner_password_from_the_api() -> None:
         in secrets
     ), "the backend must lose access to the owner's password with the restricted role"
     cloudrun = _terraform("cloudrun.tf")
-    assert "google_secret_manager_secret.app[local.app_db_password_secret].secret_id" in cloudrun
-    assert "value = local.app_db_user" in cloudrun
+    assert re.search(r"POSTGRES_PASSWORD\s*=\s*local\.app_db_password_secret\n", cloudrun)
+    assert re.search(r"POSTGRES_USER\s*=\s*local\.app_db_user\n", cloudrun)
     assert "terraform_data.db_migrate," in cloudrun, "a new image must not serve before its schema is applied"
 
     migrate = _terraform("migrate.tf")
@@ -911,7 +911,7 @@ def _containers(image: str) -> dict[str, str]:
     containers: dict[str, str] = {}
     for path in sorted((REPO / "terraform").glob("*.tf")):
         text = path.read_text()
-        for resource in re.finditer(r'^resource "(google_cloud_run_v2_(?:service|job))" "(\w+)" \{', text, re.M):
+        for resource in re.finditer(r'^resource "(google_cloud_run_v2_(?:service|job|worker_pool))" "(\w+)" \{', text, re.M):
             for _, container in _blocks(_block_body(text, resource.end() - 1), "containers"):
                 if _attributes(container).get("image") == image:
                     address = f"{resource[1]}.{resource[2]}"
@@ -988,7 +988,11 @@ def test_every_container_of_the_backend_image_loads_its_settings_in_production(m
     # files define it, with and without its optional entries, with strong stand-ins for its
     # Secret Manager values and the commit build.yml stamps into the image.
     containers = _backend_containers()
-    assert {"google_cloud_run_v2_service.backend", "google_cloud_run_v2_job.db_migrate"} <= containers.keys()
+    assert {
+        "google_cloud_run_v2_service.backend",
+        "google_cloud_run_v2_job.db_migrate",
+        "google_cloud_run_v2_worker_pool.import_worker",
+    } <= containers.keys()
     image = _image_environment()
     for address, container in containers.items():
         for optional in (True, False):
@@ -1294,7 +1298,7 @@ def test_the_clickhouse_tls_keys_are_ephemeral_and_the_ca_is_issued_with_the_ser
     # long as both last as long and renew as early.
     for setting in ("validity_period_hours", "early_renewal_hours"):
         assert ca[setting] == cert[setting], setting
-    assert "value = tls_self_signed_cert.ca.cert_pem" in _terraform("cloudrun.tf")
+    assert re.search(r"CLICKHOUSE_CA_CERT\s*=\s*tls_self_signed_cert\.ca\.cert_pem\n", _terraform("cloudrun.tf"))
 
 
 def test_a_new_clickhouse_tls_secret_version_exists_before_the_old_one_is_destroyed() -> None:
@@ -1579,3 +1583,48 @@ def test_the_backup_script_runs_nothing_without_its_instance_project_and_image(t
     assert result.returncode != 0
     assert missing in result.stderr
     assert not recorded.exists()
+
+
+def test_the_import_worker_pool_runs_the_imports_the_api_leaves_alone() -> None:
+    # Google Cloud runs the imports in a worker pool of the backend image (import-worker.tf), as
+    # Compose runs its import-worker service, and the API runs none: with both running them, or
+    # neither, a queued import would run twice on one core or wait for ever.
+    containers = _backend_containers()
+    api = _environment(containers["google_cloud_run_v2_service.backend"], optional=True)
+    worker_container = containers["google_cloud_run_v2_worker_pool.import_worker"]
+    worker = _environment(worker_container, optional=False)
+    assert api["FAMILY_IMPORT_WORKER_COUNT"] == "0"
+    count = [_attributes(body) for _, body in _blocks(worker_container, "env") if "FAMILY_IMPORT_WORKER_COUNT" in body]
+    assert [entry["value"] for entry in count] == ["tostring(var.import_worker_concurrency)"]
+    assert _attributes(worker_container)["command"] == '["python", "-m", "app.import_worker"]'
+    assert (REPO / "backend" / "app" / "import_worker.py").is_file()
+    # The same database, ClickHouse, secrets and folders as the API.
+    shared = set(_map("local.backend_runtime_env")) | set(_map("local.backend_runtime_secrets"))
+    assert shared <= api.keys() and shared <= worker.keys()
+    secrets = set(_map("local.backend_runtime_secrets"))
+    assert {name: api[name] for name in shared - secrets} == {name: worker[name] for name in shared - secrets}
+    # What the import does not need stays out of it: the Microsoft sign-in, the metrics token.
+    assert worker.keys().isdisjoint({"METRICS_TOKEN", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "ENABLE_HSTS"})
+
+
+def test_the_import_worker_has_its_own_least_privilege_account() -> None:
+    main, secrets, storage = _terraform("main.tf"), _terraform("secrets.tf"), _terraform("storage.tf")
+    worker_tf = _terraform("import-worker.tf")
+    assert "service_account = local.import_worker_sa_email" in worker_tf
+    assert "local.backend_sa_email" not in worker_tf
+    assert "-import-worker@" in main
+    # The secrets it reads, and the imports/ folder of the PHI bucket alone, read-only.
+    grant = re.search(r'resource "google_secret_manager_secret_iam_member" "import_worker" \{(.*?)\n\}', secrets, re.S)
+    assert grant and "values(local.backend_runtime_secrets)" in grant.group(1)
+    assert "local.import_worker_sa_email" in grant.group(1)
+    for_worker = re.findall(
+        r'resource "google_storage_bucket_iam_member" "\w+" \{[^}]*import_worker_sa_email[^}]*\}', storage, re.S
+    )
+    assert len(for_worker) == 1
+    assert "google_storage_bucket.phi.name" in for_worker[0] and '"roles/storage.objectViewer"' in for_worker[0]
+    volume = re.search(r'volumes\s*\{\s*name\s*=\s*"imports"\s*gcs\s*\{([^}]*)\}', worker_tf)
+    assert volume and re.search(r"read_only\s*=\s*true", volume.group(1))
+    assert '"only-dir=imports"' in volume.group(1)
+    # No port, ingress or invoker: the pool serves nothing and is reached by no one.
+    code = "\n".join(line for line in worker_tf.splitlines() if not line.lstrip().startswith("#"))
+    assert not {"ingress", "run.invoker", "ports"} & set(re.findall(r"[\w.]+", code))
