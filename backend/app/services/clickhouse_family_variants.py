@@ -39,6 +39,7 @@ from ..schemas import (
     VariantPage,
     VariantPriorityOut,
 )
+from .access_control import unique_strings
 from .cytoband_labels import fetch_cytoband_labels
 from .data_scope import normalize_chromosome
 from .ensembl_gene_ids import ensembl_gene_id
@@ -79,6 +80,7 @@ from .variant_ranking_cache import (
     panel_members_digest,
     store_ranking,
 )
+from .nipt_diagnostic_bound import DiagnosticBound, diagnostic_bound_condition
 from .nipt_diagnostic_filters import clinvar_strictly_pathogenic
 from .variant_prioritization import (
     RANK_BY_COMBINED_SCORE,
@@ -419,7 +421,7 @@ async def _fetch_structural_gene_filter(
         session, terms=_split_gene_terms(gene_query), assembly_id=assembly_id
     )
     return PanelFilterConstraints(
-        genes=tuple(_unique_texts([symbol for _region, symbol in loci])),
+        genes=tuple(unique_strings([symbol for _region, symbol in loci], strip=True)),
         regions=_dedupe_regions([region for region, _symbol in loci]),
     )
 
@@ -483,18 +485,6 @@ async def _fetch_gene_loci_for_terms(
         (Region(chr=row["chr"], start=int(row["start"]), end=int(row["end"])), row.get("hgnc_symbol"))
         for row in result.mappings().all()
     ]
-
-
-def _unique_texts(*values: Sequence[Any]) -> dict[str, None]:
-    """Each value's stripped text once, in the order first read, without empty ones: what
-    ``_append_unique`` keeps, as the keys of a dict."""
-    unique: dict[str, None] = {}
-    for sequence in values:
-        for value in sequence:
-            text_value = str(value or "").strip()
-            if text_value:
-                unique.setdefault(text_value, None)
-    return unique
 
 
 # A panel's genes and regions as one assembly resolves them, kept per panel and assembly
@@ -683,22 +673,23 @@ async def _read_panel_constraints(
     id_symbols = [str(row["symbol"]) for row in gene_rows if row.get("symbol")]
     # Each gene once, in the order first read: the panel's genes, its Ensembl gene IDs'
     # symbols, then its regions' genes. A dict keeps that order and finds a gene in constant
-    # time; a list scan (_append_unique) makes the Mendeliome's 5,300 genes cost about 0.2 s.
-    named = _unique_texts(
-        [row.get("gene") for row in gene_rows],
-        [row.get("gene") for row in region_rows],
+    # time; a list scan makes the Mendeliome's 5,300 genes cost about 0.2 s.
+    named = unique_strings(
+        [*(row.get("gene") for row in gene_rows), *(row.get("gene") for row in region_rows)],
+        strip=True,
     )
-    genes = list(
-        _unique_texts(
-            [row.get("gene") for row in gene_rows],
-            id_symbols,
-            [row.get("gene") for row in region_rows],
-        )
+    genes = unique_strings(
+        [
+            *(row.get("gene") for row in gene_rows),
+            *id_symbols,
+            *(row.get("gene") for row in region_rows),
+        ],
+        strip=True,
     )
     if assembly_id and genes:
         loci = await _fetch_gene_loci_for_terms(
             session,
-            terms=list(named),
+            terms=named,
             assembly_id=assembly_id,
             stand_in_symbols=id_symbols,
         )
@@ -1923,6 +1914,7 @@ async def _fetch_small_variant_rows(
     exclude_gene_terms: Sequence[str] = (),
     segregation_flags: bool = False,
     carrier_calls: CarrierCallRows | None = None,
+    diagnostic_bound: DiagnosticBound | None = None,
     annotated: bool = True,
 ) -> list[SmallVariantRecord]:
     """The family's small-variant rows the search's ``filters`` and scope keep, one per key.
@@ -1931,7 +1923,8 @@ async def _fetch_small_variant_rows(
     it fits (``SmallVariantRecord.segregation``), as the SQL decides them for the inheritance
     filter (``_small_segregation_flag_columns``): what the ranking's segregation and the
     paired searches read. With ``carrier_calls``, only the rows a monogenic NIPT's parent's
-    allele can be read from (``_carrier_call_condition``).
+    allele can be read from (``_carrier_call_condition``); with ``diagnostic_bound``, only the
+    rows its locked diagnostic criteria can keep (``nipt_diagnostic_bound``).
 
     Without ``annotated``, the records hold their calls and their entries' columns but not
     their annotation (``annotate_small_variant_records`` reads it for those that need it): a
@@ -1955,6 +1948,8 @@ async def _fetch_small_variant_rows(
     if carrier_calls is not None:
         # First, so the transcript filters run on the rows it keeps alone.
         where_clauses.insert(0, _carrier_call_condition(carrier_calls, params))
+    if diagnostic_bound is not None:
+        where_clauses.append(diagnostic_bound_condition(context, filters, diagnostic_bound, params))
     flag_columns: list[str] = []
     if segregation_flags:
         flag_columns, flag_params = _small_segregation_flag_columns(context)

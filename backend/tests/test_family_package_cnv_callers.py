@@ -14,13 +14,13 @@ from typing import Any
 import pytest
 
 from app.services.family_package_discovery import (
-    NAMING_SCHEMES,
+    DATASET_PATTERNS,
     _choose_candidate_path,
 )
 
 
-QDNASEQ = NAMING_SCHEMES["standard_v1"]["datasets"]["qdnaseq"]
-WISECONDORX = NAMING_SCHEMES["standard_v1"]["datasets"]["wisecondorx"]
+QDNASEQ = DATASET_PATTERNS["qdnaseq"]
+WISECONDORX = DATASET_PATTERNS["wisecondorx"]
 
 
 def _touch(path: Path, content: str = "x") -> Path:

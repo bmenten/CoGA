@@ -356,3 +356,10 @@ def test_a_sample_context_reads_the_assembly_over_the_callers_projects_only(monk
         family_uuid,
     )
 
+
+def test_unique_strings_keeps_the_first_of_each_and_strips_on_request() -> None:
+    from backend.app.services.access_control import unique_strings
+
+    assert unique_strings([" a", "b", None, "", " a", 3]) == [" a", "b", "3"]
+    assert unique_strings([" a", "b", None, "", " a ", "a", "  "], strip=True) == ["a", "b"]
+    assert unique_strings(None) == []

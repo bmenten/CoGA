@@ -57,7 +57,7 @@ def package_kept_manifest(folder: str | Path) -> str:
     package, _warnings, issues = _run(_proposal(root, read.package))
     if issues:
         raise ValueError(f"What the test package file leaves out could not be proposed: {[issue.message for issue in issues]}")
-    return json.dumps(package_manifest(package, None), indent=2, ensure_ascii=False)
+    return json.dumps(package_manifest(package), indent=2, ensure_ascii=False)
 
 
 def manifest_with_members(manifest: dict[str, Any], ped_text: str | None) -> dict[str, Any]:

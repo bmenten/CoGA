@@ -17,7 +17,6 @@ import copy
 import functools
 import logging
 import math
-import re
 import secrets
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -35,7 +34,7 @@ from .clickhouse_variant_storage import get_family_small_variant_data_version
 from .data_scope import normalize_chromosome
 from .family_analysis_types import analysis_type_of, family_analyses
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
-from .genotypes import NO_CALL, classify_genotype
+from .genotypes import NO_CALL, call_alleles, classify_genotype
 from .haplotype_lineage_service import build_pedigree
 from .kept_computations import KeptComputations
 from .metadata_service import get_family_record
@@ -106,12 +105,10 @@ def _parse_genotype(gt: str | None) -> Genotype | None:
     """
     if classify_genotype(gt) == NO_CALL:
         return None
-    alleles = re.split(r"[/|]", (gt or "").strip())
-    if len(alleles) == 1:
-        return (int(alleles[0]), int(alleles[0]))
-    if len(alleles) != 2 or not all(allele.isdigit() for allele in alleles):
+    alleles = call_alleles(gt)
+    if alleles is None:
         return None
-    return (int(alleles[0]), int(alleles[1]))
+    return (int(alleles[0]), int(alleles[-1]))
 
 
 # The sites a probe reads of each of several callsets of one kind to tell which covers most of

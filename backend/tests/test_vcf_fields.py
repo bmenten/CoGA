@@ -16,7 +16,7 @@ from backend.app.services import (
     variant_upload_service,
 )
 from backend.app.services.family_package_variants import _iter_cnv_structural_records
-from backend.app.services.vcf_fields import parse_format, parse_info
+from backend.app.services.vcf_fields import field_float, parse_format, parse_info
 
 # --- INFO ------------------------------------------------------------------------------------
 
@@ -86,3 +86,11 @@ def test_a_package_cnv_call_without_sample_values_is_a_no_call_without_a_copy_nu
     (call,) = record.calls
     assert (call.gt, call.copy_number) == ("./.", None)
     assert (record.start, record.end) == (1000, 9000)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("60", 60.0), (" 1.5 ", 1.5), (".", None), ("", None), (None, None), ("nan", None), ("inf", None), ("junk", None), (True, None)],
+)
+def test_field_float_reads_a_finite_number_or_none(value: object, expected: float | None) -> None:
+    assert field_float(value) == expected

@@ -41,11 +41,10 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import capture
-from backend.tests.e2e._import_jobs import claim_import_job, queue_import
+from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 _WORKER = "e2e-names-its-family-worker"
 # Every acknowledgement a sign-out can give: none of them opens the import gate.
@@ -100,19 +99,7 @@ async def _refuse_job_updates(trigger: str | None) -> None:
 
 
 async def _job(job_id: str) -> dict[str, Any]:
-    from backend.app.core.postgres import get_postgres_sessionmaker
-
-    async with get_postgres_sessionmaker()() as session:
-        row = (
-            await session.execute(
-                text(
-                    "SELECT status, family_id, worker_id, error, completed_at IS NOT NULL AS ended "
-                    "FROM family_import_jobs WHERE id = CAST(:j AS uuid)"
-                ),
-                {"j": job_id},
-            )
-        ).mappings().one()
-    return dict(row)
+    return await job_row(job_id, "status", "family_id", "worker_id", "error", "completed_at IS NOT NULL AS ended")
 
 
 async def _registered_at() -> str | None:
@@ -143,7 +130,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
     named = base / "e2e-job-names-family" / FAMILY
     refused = base / _REFUSED_FOLDER / FAMILY
     for root in (named, refused):
-        shutil.copytree(_FIXTURE, root)
+        shutil.copytree(_harness.GOLDEN_TRIO, root)
 
     await _refuse_job_updates(None)  # a trigger a crashed run left behind
     facts = await _harness.import_golden_trio(named)
@@ -227,9 +214,6 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
 def snap(tmp_path_factory, request) -> dict:
     from backend.app.core.config import settings
     from backend.tests.e2e import _harness
-
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
 
     base = tmp_path_factory.mktemp("golden_import_names_family")
     mp = pytest.MonkeyPatch()

@@ -21,7 +21,7 @@ from app.services.family_package_common import (
     vcf_sample_alias_map,
 )
 from app.services.family_package_discovery import (
-    NAMING_SCHEMES,
+    DATASET_PATTERNS,
     _build_manifest_payload,
     _choose_candidate_path,
     _glob_candidate_paths,
@@ -40,8 +40,8 @@ from app.services.family_package_common import ManifestDataset, PackageManifest
 from app.services.annotation_table_parser import parse_mutserve_annotation_lines, parse_mutserve_annotation_path
 
 
-PACBIO_SNV_PATTERNS = NAMING_SCHEMES["standard_v1"]["datasets"]["snv"]
-PACBIO_SV_PATTERNS = NAMING_SCHEMES["standard_v1"]["datasets"]["sv_needlr"]
+PACBIO_SNV_PATTERNS = DATASET_PATTERNS["snv"]
+PACBIO_SV_PATTERNS = DATASET_PATTERNS["sv_needlr"]
 
 
 def _touch(path: Path, content: str = "x") -> Path:
@@ -105,7 +105,7 @@ def test_paraphase_glob_tolerates_a_suffixed_sample_directory(tmp_path: Path) ->
 
     value, exists = _choose_candidate_path(
         tmp_path,
-        NAMING_SCHEMES["standard_v1"]["datasets"]["paraphase"]["json"],
+        DATASET_PATTERNS["paraphase"]["json"],
         family_id="F1",
         sample_id="S1",
     )

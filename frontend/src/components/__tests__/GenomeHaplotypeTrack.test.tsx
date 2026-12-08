@@ -43,6 +43,7 @@ const renderWithClient = (ui: ReactElement) =>
 
 const track = (riskRegion: { chr: string; start: number; end: number } | null) => (
   <GenomeHaplotypeTrack
+    familyId="F1"
     urls={['/api/families/F1/haplotypes/batch?chr=1', '/api/families/F1/haplotypes/batch?chr=2']}
     sampleId="CHILD"
     role="proband"
@@ -182,6 +183,7 @@ describe('GenomeHaplotypeTrack risk haplotype', () => {
 describe('GenomeHaplotypeTrack failures and its name', () => {
   const unaffectedChild = (urls: string[], chroms: string[]) => (
     <GenomeHaplotypeTrack
+      familyId="F1"
       urls={urls}
       sampleId="E1"
       role="child"
@@ -290,6 +292,7 @@ describe('GenomeHaplotypeTrack places a block however its chromosome is stored',
     trackFetchMock.mockResolvedValue({ samples: [{ sample: 'CHILD', segments: segments(chr) }] });
     renderWithClient(
       <GenomeHaplotypeTrack
+        familyId="F1"
         urls={['/api/families/F1/haplotypes/batch?chr=1&chr=X']}
         sampleId="CHILD"
         role="proband"
@@ -363,6 +366,7 @@ describe('GenomeHaplotypeTrack marks recombinations and deleted haplotypes', () 
     });
     renderWithClient(
       <GenomeHaplotypeTrack
+        familyId="F1"
         urls={['/api/families/F1/haplotypes/batch?chr=1']}
         sampleId="CHILD"
         role="proband"

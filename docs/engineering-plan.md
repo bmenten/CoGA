@@ -20,13 +20,12 @@ and each one starts with a measurement under OPS-9.
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
-| 5 | Sections 4 and 5 (legacy, redundancy) | One module per PR, no behaviour change |
+| 5 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 1. Correctness: decisions needed
 
 | Item | Where | What happens | Approach | Decision |
 |---|---|---|---|---|
-| Locked NIPT diagnostic candidates | `nipt_service.py` (`_scoped_diagnostic_candidates`), `nipt_diagnostic_filters.py`, `clickhouse_variant_queries.py` | The first 5,000 rows of the scope are read in genomic order before the locked criteria apply; a capped list is a sign-out concern, but a large panel still reaches the cap | Pre-filter in SQL on the criteria's outer bounds. Each row is classified on its own (family-level inputs only), so a dropped row changes no kept row's class. Blocked until the SQL bound is shown to be a superset: the SQL ClinVar override matches the stored terms `pathogenic` / `likely pathogenic`, the criteria any classification with the token `pathogenic` and no benign or conflict; the criteria's frequency also reads VEP MAX_AF and the `population_frequencies` payload, which the SQL frequency columns do not | Owner, lab director |
 | Server-side table sort | `SmallVariantTable.tsx`, `StructuralVariantTable.tsx`, `smallVariantResultUtils.ts` | A column sort orders only the rows of the current page (the headers say so); pagination still walks the server's order | A sort parameter and query on the small-variant and SV list endpoints, as a feature of its own | Owner |
 
 ## 2. Scale
@@ -63,12 +62,6 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Measure API replicas on the VM |
 
-## 4. Legacy
-
-| Item | Where | Approach |
-|---|---|---|
-| Read paths for hand-written manifests, although CoGA writes every manifest | `import_watcher.py`, `coga_package_manifest.py`, validation | One PR: the draft parameter, the member sections, the phenotype-file block and their parsers |
-
 ## 5. Redundancy and structure
 
 One module per PR, no behaviour change, messages and signed text byte-identical.
@@ -88,21 +81,12 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (4,300) are next; the SV and small-variant review summaries and filters are near-copies that
   have diverged (`structural_variant_review_pg.py`): share the matcher and the counting in
   `review_pg_utils`.
-- **Small helpers with several copies**, each to one home: ordered-unique string list
-  (`access_control`), canonical JSON and SHA-256 (`hash_chain`; the annotation-row hash stays
-  apart), chromosome tests and sort key (`data_scope`), finite-float and whole-number readers
-  (`vcf_fields`), phased-genotype parsers (lineage, block builder, QC), the repeated `SELECT`
-  lists of `metadata_service`, the two `_execute` wrappers around `execute_clickhouse`, `is_autosome`
-  of `haplotype_phase_correction` beside the one in `data_scope`, the single-entry
-  `NAMING_SCHEMES` registry of discovery, `getattr` reads of `assembly_id` and `assembly_name`
-  on a typed context (the test doubles lack the fields).
 
 ### Frontend
 
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
-- **The family record query** is defined in 21 places with four types: one `useFamilyRecord`.
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
 - **71 hand-written API interfaces** mirror the generated types (`lib/apiTypes.ts`): replace
   them with aliases, module by module.
@@ -110,16 +94,9 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Per-family track queries** stay cached after a re-import: invalidate them with the family.
 - **Chromosome view**: repeated filter parameters (review tags, classes, region flags) do not
   reach the SV track; type the filters as `string | string[]` through the workspace.
 - **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
 - **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
 - **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
-- **CSS**: the repeat, Paraphase and mtDNA toolbars are three near-copies; status tints are
-  literals where tokens exist; the selector test's suffix exclusion hides unused rules.
 
-### Tests
-
-- The golden-trio staging fixture is copied into 24 e2e modules: one fixture.
-- e2e modules re-implement the import-job row reader of `_import_jobs.py`.

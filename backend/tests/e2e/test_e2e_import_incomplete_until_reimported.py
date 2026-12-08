@@ -34,7 +34,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, capture, ensure_postgres_schema, gate_refusal
-from backend.tests.e2e._import_jobs import claim_import_job, queue_import
+from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
@@ -124,14 +124,7 @@ async def _collect(base: Path) -> dict:
             ).scalar_one()
 
     async def job(job_id: str) -> dict[str, Any]:
-        async with sm() as s:
-            row = (
-                await s.execute(
-                    text("SELECT status, error, logs FROM family_import_jobs WHERE id = CAST(:j AS uuid)"),
-                    {"j": job_id},
-                )
-            ).mappings().one()
-        return dict(row)
+        return await job_row(job_id, "status", "error", "logs")
 
     transport = ASGITransport(app=app)
     try:

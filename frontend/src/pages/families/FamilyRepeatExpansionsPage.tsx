@@ -4,12 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import type {
   ApiFamilyMember,
-  ApiFamilyRecord,
   ApiFamilyRepeatExpansionTable,
   ApiRepeatExpansionAllele,
   ApiRepeatExpansionRow,
   ApiRepeatExpansionSampleCall,
-  ApiRepeatStatus,
+  ApiRepeatStatus
 } from '../../lib/apiTypes';
 import type { RepeatCountUnitWarningOut } from '../../lib/apiSchema.generated';
 import FamilyCaseHeader from './FamilyCaseHeader';
@@ -38,6 +37,7 @@ import { raw, routePath } from '../../lib/routePath';
 import { SV_IGV_FLANK_BP, familyIgvHref } from './structuralVariantNavigation';
 import type { FindingReview } from './findingReview';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 
 
@@ -386,13 +386,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     assemblyName,
@@ -566,8 +560,8 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
             <InfoIcon name="How to read the repeat calls" text={REPEAT_READING_GUIDE} />
           </div>
         </div>
-        <div className="family-repeat-toolbar">
-          <label className="family-repeat-filter-field">
+        <div className="analysis-toolbar">
+          <label className="analysis-filter-field family-repeat-filter-field">
             <span>Gene</span>
             <select value={geneFilter} onChange={(event) => setGeneFilter(event.target.value)}>
               <option value="">All genes</option>
@@ -578,7 +572,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
               ))}
             </select>
           </label>
-          <label className="family-repeat-filter-field">
+          <label className="analysis-filter-field family-repeat-filter-field">
             <span>Disease</span>
             <select
               value={diseaseFilter}
@@ -592,7 +586,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
               ))}
             </select>
           </label>
-          <label className="family-repeat-filter-toggle">
+          <label className="analysis-filter-toggle">
             <input
               type="checkbox"
               checked={aberrantOnly}
@@ -600,7 +594,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
             />
             <span>Aberrant only</span>
           </label>
-          <div className="family-repeat-filter-count">
+          <div className="analysis-filter-count">
             {filteredLoci.length} of {repeatTable.loci.length} loci
           </div>
         </div>

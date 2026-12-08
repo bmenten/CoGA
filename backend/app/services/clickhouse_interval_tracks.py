@@ -9,7 +9,7 @@ from typing import Any, Mapping, Sequence
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.clickhouse import execute_clickhouse
+from ..core.clickhouse import execute_clickhouse_statement as _execute
 from ..core.config import settings
 from ..core.sql import uuid_list_bindparam, uuid_values
 from .clickhouse_column_bounds import UINT64, column_int
@@ -34,18 +34,6 @@ logger = logging.getLogger(__name__)
 def _interval_table_name(assembly_name: str) -> str:
     dataset = _require_clickhouse_identifier(assembly_name)
     return f"{settings.clickhouse_database}.`{dataset}/INTERVAL/entries`"
-
-
-async def _execute(
-    query: str,
-    params: dict[str, Any] | None = None,
-    data: Sequence[tuple[Any, ...]] | None = None,
-) -> Any:
-    if data is not None:
-        if not data:
-            return None
-        return await execute_clickhouse(query, list(data))
-    return await execute_clickhouse(query, params or {})
 
 
 async def ensure_clickhouse_interval_table(assembly_name: str) -> None:

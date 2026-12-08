@@ -24,14 +24,12 @@ from __future__ import annotations
 
 import csv
 import io
-import shutil
 from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 
 # The golden trio's compound-het pair in GENE_CH: one variant from each parent.
@@ -141,18 +139,9 @@ async def _exercise(root: Path) -> dict:
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden_prioritised_pairing") / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, _ = _harness.stage_golden_trio(tmp_path_factory, request, "golden_prioritised_pairing")
 
     snapshot = _harness.run_async(lambda: _exercise(root))
     assert snapshot["facts"]["completed"] is True, snapshot["facts"]

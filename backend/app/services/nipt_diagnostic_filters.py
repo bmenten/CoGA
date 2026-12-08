@@ -39,6 +39,9 @@ from typing import Any, Iterable, Literal
 NIPT_DIAGNOSTIC_CRITERIA_REFERENCE = "R NIPT-M v0.7.3 diagnostic criteria (blinded analysis, step 15)"
 
 _TOKEN_RE = re.compile(r"[a-z]+")
+# The impacts the criteria read, upper-cased, by severity: an annotation's most severe one is
+# its impact.
+IMPACT_RANK = {"HIGH": 4, "MODERATE": 3, "LOW": 2, "MODIFIER": 1}
 
 
 @dataclass(frozen=True, slots=True)

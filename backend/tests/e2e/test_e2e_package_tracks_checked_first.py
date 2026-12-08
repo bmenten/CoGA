@@ -36,7 +36,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import ensure_postgres_schema, write_file
-from backend.tests.e2e._import_jobs import claim_import_job, queue_import
+from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
@@ -111,13 +111,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict[str, Any]:
     jobs: list[str] = []
 
     async def job(job_id: str) -> dict[str, Any]:
-        async with sm() as s:
-            row = (
-                await s.execute(
-                    text("SELECT status, error, dataset_summaries FROM family_import_jobs WHERE id = CAST(:j AS uuid)"),
-                    {"j": job_id},
-                )
-            ).mappings().one()
+        row = await job_row(job_id, "status", "error", "dataset_summaries")
         return {
             "status": row["status"],
             "error": row["error"],
@@ -212,13 +206,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict[str, Any]:
             dry_worker = f"e2e-first-dry-{uuid4().hex[:8]}"
             await claim_import_job(dry_run, dry_worker)
             await package_import.run_family_import_job(job_id=dry_run, worker_id=dry_worker)
-            async with sm() as s:
-                dry = (
-                    await s.execute(
-                        text("SELECT status, validation_warnings FROM family_import_jobs WHERE id = CAST(:j AS uuid)"),
-                        {"j": dry_run},
-                    )
-                ).mappings().one()
+            dry = await job_row(dry_run, "status", "validation_warnings")
             out["steps"]["2_dry_run"] = {
                 "valid": dry["status"] == "completed",
                 "warnings": sorted(

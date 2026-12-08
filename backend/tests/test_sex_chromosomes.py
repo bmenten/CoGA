@@ -208,3 +208,13 @@ def test_t2t_s_x_is_cut_at_its_par_edges_with_no_stretch_before_par1() -> None:
     # GRCh38's PAR1 starts after a 10 kb gap, which is a stretch of its own.
     assert x_stretches("GRCh38", "chrX")[0] == (1, 10_000)
     assert x_stretches("T2T-CHM13v2.0", "chrY") is None
+
+
+def test_chromosome_sort_key_is_the_karyotype_order_and_mitochondrial_names_agree() -> None:
+    from backend.app.services.data_scope import chromosome_sort_key, is_autosome, is_mitochondrial_chromosome
+
+    names = ["chrUn_x", "MT", "Y", "chr10", "2", "X", "chr1", "M"]
+    assert sorted(names, key=chromosome_sort_key) == ["chr1", "2", "chr10", "X", "Y", "M", "MT", "chrUn_x"]
+    assert all(is_mitochondrial_chromosome(name) for name in ("M", "MT", "chrM", "chrmt"))
+    assert not is_mitochondrial_chromosome("X") and not is_mitochondrial_chromosome(None)
+    assert is_autosome("chr22") and not is_autosome("chr23") and not is_autosome(None)

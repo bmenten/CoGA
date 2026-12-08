@@ -5,7 +5,7 @@ import logging
 import secrets
 from typing import Any, Collection, Sequence
 
-from ..core.clickhouse import execute_clickhouse
+from ..core.clickhouse import execute_clickhouse_statement as _execute
 from ..core.coga_logging import describe_error
 from ..core.config import settings
 from .clickhouse_variant_queries import (
@@ -123,22 +123,6 @@ _SMALL_VARIANT_ENTRY_COLUMNS_DDL = f"""
 # The granules of ``SV/cohort_sites``: its rows are narrow, and a page's SVs each read the
 # granules of a few bins, so a granule an eighth of the default's reads an eighth of the rows.
 _COHORT_SITES_GRANULARITY = 1024
-
-
-async def _execute(
-    query: str,
-    params: dict[str, Any] | None = None,
-    data: Sequence[tuple[Any, ...]] | None = None,
-    *,
-    retry: bool = True,
-) -> Any:
-    """Run ``query`` with ``params``, or insert ``data``. ``retry`` False is for an
-    ``INSERT … SELECT``, whose second run could store its rows twice."""
-    if data is not None:
-        if not data:
-            return None
-        return await execute_clickhouse(query, list(data))
-    return await execute_clickhouse(query, params or {}, retry=retry)
 
 
 async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:

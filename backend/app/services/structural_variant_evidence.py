@@ -161,7 +161,7 @@ async def fetch_structural_variant_records(
     value parsing, the calls of the family's shown samples among them: their genotypes give
     the SV its inheritance.
     """
-    assembly_name = getattr(context, "assembly_name", None)
+    assembly_name = context.assembly_name
     if not assembly_name:
         return []
     where_clauses, params = _structural_variant_where_clauses(

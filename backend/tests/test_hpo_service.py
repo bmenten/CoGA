@@ -26,7 +26,6 @@ from backend.app.services.hpo_service import (
     parse_hpo_obo_text,
     parse_hpo_ontology_release_metadata_text,
     parse_hpo_ontology_text,
-    parse_hpo_tsv_text,
     parse_manifest_inline_hpo,
 )
 
@@ -452,46 +451,17 @@ async def test_hpo_startup_bootstrap_imports_empty_database(
     assert captured["release_date"].isoformat() == "2026-02-16"
 
 
-def test_parse_hpo_tsv_reports_row_level_errors() -> None:
-    text_value = "\n".join(
-        [
-            "family_id\tindividual_id\thpo_id\tlabel\tstatus\tonset\tevidence\tsource\tnote",
-            "FAM1\tPROBAND\tHP:0001250\tSeizure\tpresent\t\t\tmanual\t",
-            "FAM2\tPROBAND\tHP:0001250\tSeizure\tpresent\t\t\tmanual\t",
-            "FAM1\tSIB\tbad\tBad\tpresent\t\t\tmanual\t",
-            "FAM1\tSIB\tHP:0004322\tShort stature\tmaybe\t\t\tmanual\t",
-        ]
-    )
-
-    rows, issues = parse_hpo_tsv_text(text_value, expected_family_id="FAM1")
-
-    assert [row.hpo_id for row in rows] == ["HP:0001250"]
-    assert [issue.code for issue in issues] == [
-        "phenotype_family_mismatch",
-        "phenotype_hpo_invalid",
-        "phenotype_status_invalid",
-    ]
-    assert issues[0].line_no == 3
-
-
 def test_parse_manifest_inline_hpo_present_and_absent_terms() -> None:
-    rows, issues = parse_manifest_inline_hpo(
-        {
-            "II-3": {
-                "hpo": {
-                    "present": ["HP:0001250"],
-                    "absent": [{"id": "HP:0004322", "label": "Short stature"}],
-                }
-            }
-        },
+    rows = parse_manifest_inline_hpo(
+        {"II-3": {"hpo": {"present": ["HP:0001250"], "absent": ["HP:0004322"]}}},
         family_id="FAM1",
     )
 
-    assert issues == []
-    assert [(row.individual_id, row.hpo_id, row.status) for row in rows] == [
-        ("II-3", "HP:0001250", "present"),
-        ("II-3", "HP:0004322", "absent"),
+    assert [(row.individual_id, row.hpo_id, row.status, row.source) for row in rows] == [
+        ("II-3", "HP:0001250", "present", "manifest_inline"),
+        ("II-3", "HP:0004322", "absent", "manifest_inline"),
     ]
+    assert parse_manifest_inline_hpo(None, family_id="FAM1") == []
 
 
 def test_family_package_validation_accepts_hpo_phenotype_manifest(
@@ -514,24 +484,18 @@ def test_family_package_validation_accepts_hpo_phenotype_manifest(
         ),
         encoding="utf-8",
     )
-    (package / "phenotypes.tsv").write_text(
-        (FIXTURE_DIR / "phenotypes.tsv").read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
     (package / "manifest.yaml").write_text(
         "\n".join(
             [
                 "schema_version: 1",
                 "family_id: FAMHPO",
                 "ped: family.ped",
-                "phenotypes:",
-                "  file: phenotypes.tsv",
-                "  format: hpo_tsv",
                 "individuals:",
                 "  PROBAND:",
                 "    hpo:",
                 "      present:",
                 "        - HP:0004322",
+                "      absent: []",
             ]
         ),
         encoding="utf-8",
@@ -544,9 +508,8 @@ def test_family_package_validation_accepts_hpo_phenotype_manifest(
 
     assert validation.valid
     assert phenotype_summary.status == "valid"
-    assert phenotype_summary.files == ["phenotypes.tsv"]
-    assert phenotype_summary.samples == ["MOTHER", "PROBAND"]
-    assert phenotype_summary.summary["rows"] == 3
+    assert phenotype_summary.samples == ["PROBAND"]
+    assert phenotype_summary.summary["rows"] == 1
 
 
 def _authorized_candidate() -> Path:

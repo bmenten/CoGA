@@ -31,9 +31,9 @@ from .variant_annotation_parser import (
 )
 
 from .structural_variant_ingest import SkippedRecords, breakend_mate, extent_not_stated, record_end, record_sv_len, sv_event, sv_type_from_alt
-from .family_package_common import MITO_SV_SOURCE, ParsedPed, _coerce_finite_float, _first_info_value, _jsonb_safe, _missing_scalar, _split_gene_symbols, resolve_vcf_sample_id
+from .family_package_common import MITO_SV_SOURCE, ParsedPed, _first_info_value, _jsonb_safe, _missing_scalar, _split_gene_symbols, resolve_vcf_sample_id
 from .stored_values import dict_or_empty
-from .vcf_fields import field_int, parse_format, parse_info
+from .vcf_fields import field_float, field_int, parse_format, parse_info
 
 
 def _unpositionable(start: int, end: int) -> bool:
@@ -259,7 +259,7 @@ def _needlr_records(
         )
         if end is None or _unpositionable(start, end):
             continue
-        qual = _coerce_finite_float(qual_raw)
+        qual = field_float(qual_raw)
         filt = None if filt_raw in {"", "."} else filt_raw
         query_sample = (
             bound_sample if bound_sample is not None else _needlr_query_sample_id(info, sample_ids)
@@ -477,7 +477,7 @@ def _iter_cnv_structural_records(
         if end is None or _unpositionable(start, end):
             continue
         remote_chr, remote_start = breakend_mate(sv_type=sv_type, alt=alt, info=info, chrom=chrom)
-        qual = _coerce_finite_float(qual_raw)
+        qual = field_float(qual_raw)
         filt = None if filt_raw in {"", "."} else filt_raw
         copy_number: int | None = None
         gt = genotype_without_gt
@@ -648,7 +648,7 @@ def _paraphase_rows_for_sample(
                     else str(fields.get("phase_region"))
                 ),
                 "region_depth_json": json.dumps(_jsonb_safe(fields.get("region_depth") or {})),
-                "genome_depth": _coerce_finite_float(fields.get("genome_depth")),
+                "genome_depth": field_float(fields.get("genome_depth")),
                 "payload_json": json.dumps(_jsonb_safe(raw_result)),
                 "metadata_json": metadata_json,
             }
@@ -780,7 +780,7 @@ def _iter_mito_sv_records(
             continue
         filt = None if filt_raw in {"", ".", "PASS"} else filt_raw
         read_support = field_int(fmt_vals.get("DV")) or field_int(_first_info_value(info, "SUPPORT"))
-        heteroplasmy = _coerce_finite_float(_first_info_value(info, "VAF"))
+        heteroplasmy = field_float(_first_info_value(info, "VAF"))
         variant_id = build_structural_variant_id(
             chrom,
             start,
@@ -820,7 +820,7 @@ def _iter_mito_sv_records(
                     StructuralVariantCall(
                         sample=sample_id,
                         gt=gt,
-                        qual=_coerce_finite_float(qual_raw),
+                        qual=field_float(qual_raw),
                         read_support=read_support,
                         filter=filt,
                     )

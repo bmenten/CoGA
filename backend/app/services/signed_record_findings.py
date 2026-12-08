@@ -19,7 +19,6 @@ Deterministic, as every section is: loci by position, genes by name, each one's 
 
 from __future__ import annotations
 
-import hashlib
 import json
 from typing import Any, Mapping
 
@@ -57,14 +56,8 @@ from .paraphase_pg import (
 from .repeat_count_units import COUNT_UNIT_MARGIN
 from .repeat_expansion_pg import get_family_repeat_expansion_table_response
 from .signout_scope import SignoutScope
+from .hash_chain import canonical_hash
 from .stored_values import iso_or_text as _iso, strict_int_or_none as _int_or_none, text_or_none as _text
-
-
-def _digest(value: Any) -> str:
-    """SHA-256 over a canonical JSON encoding, as the record's own content hash is made."""
-    return hashlib.sha256(
-        json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
-    ).hexdigest()
 
 
 # --- Repeat expansions ------------------------------------------------------------
@@ -108,7 +101,7 @@ async def repeat_catalogue_identity(session: AsyncSession) -> SnapshotRepeatCata
     return SnapshotRepeatCatalogue(
         loci=len(entries),
         sources=sorted({str(entry["source"]) for entry in entries}),
-        digest=_digest(entries),
+        digest=canonical_hash(entries),
     )
 
 
@@ -208,7 +201,7 @@ def paraphase_catalogue_identity() -> SnapshotParaphaseCatalogue:
     """The catalogue of medically relevant Paraphase regions the statuses were read with: the
     number of regions and a digest of their rules and copy-number norms."""
     regions = load_paraphase_medical_regions()
-    return SnapshotParaphaseCatalogue(regions=len(regions), digest=_digest(regions))
+    return SnapshotParaphaseCatalogue(regions=len(regions), digest=canonical_hash(regions))
 
 
 def _status_rule(region: Mapping[str, Any] | None) -> Any:

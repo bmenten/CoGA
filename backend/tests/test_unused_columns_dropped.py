@@ -135,7 +135,7 @@ _SV_REVIEW = {
 
 def test_the_sign_out_freezes_each_reported_sv_without_reading_its_key() -> None:
     session = _Session([dict(_SV_REVIEW)])
-    context = types.SimpleNamespace(family_uuid="00000000-0000-0000-0000-00000000f001", scope=AnalysisScope())
+    context = types.SimpleNamespace(family_uuid="00000000-0000-0000-0000-00000000f001", scope=AnalysisScope(), assembly_id=None, assembly_name=None)
     reviews = asyncio.run(read_signout_reviews(session, context, ()))  # type: ignore[arg-type]
     frozen = json_of(reported_structural_variants(reviews.structural))
 

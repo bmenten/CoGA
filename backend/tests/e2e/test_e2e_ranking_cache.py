@@ -54,7 +54,6 @@ from __future__ import annotations
 
 import csv
 import io
-import shutil
 import uuid
 from pathlib import Path
 
@@ -64,7 +63,6 @@ from backend.tests.e2e._harness import capture
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 _PRIORITISED = {"prioritize": "true", "page": 1, "page_size": 100}
 _SEEDED_GENE_SOURCE = "e2e-ranking-cache-sub-panel"
@@ -134,18 +132,9 @@ async def _exercise_cache(root: Path) -> dict:
 
 @pytest.fixture(scope="module")
 def data_change(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden_ranking") / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, _ = _harness.stage_golden_trio(tmp_path_factory, request, "golden_ranking")
 
     snapshot = _harness.run_async(lambda: _exercise_cache(root))
     assert snapshot["facts"]["completed"] is True, snapshot["facts"]
@@ -466,26 +455,18 @@ async def _exercise_sub_panel(root: Path, panelapp_id: int) -> dict:
 
 @pytest.fixture(scope="module")
 def sub_panel(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.app.services import panel_metadata_service
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden_sub_panel") / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
+    root, mp = _harness.stage_golden_trio(tmp_path_factory, request, "golden_sub_panel")
     panelapp_id = 930_000_000 + uuid.uuid4().int % 60_000_000
 
     async def panelapp(requested: int, *, version: str | None = None) -> dict:
         assert int(requested) == panelapp_id
         return _panelapp_payload(panelapp_id)
 
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
     # PanelApp itself is not called: the import reads the test's panel.
     mp.setattr(panel_metadata_service, "fetch_panelapp_panel", panelapp)
-    request.addfinalizer(mp.undo)
 
     snapshot = _harness.run_async(lambda: _exercise_sub_panel(root, panelapp_id))
     assert snapshot["facts"]["completed"] is True, snapshot["facts"]

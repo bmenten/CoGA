@@ -23,7 +23,6 @@ a run. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` jo
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -32,7 +31,6 @@ from backend.tests.e2e._harness import capture, ok_json
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 # The four small variants, each classified as one of the owner's cases.
 OVERRIDDEN = "1-2000-C-T"  # ACMG class 4, then the review dialog's class 3
@@ -160,18 +158,9 @@ async def _collect(root: Path) -> dict:
 
 @pytest.fixture(scope="module")
 def signed(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden_signed_class_shown") / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, _ = _harness.stage_golden_trio(tmp_path_factory, request, "golden_signed_class_shown")
 
     out = _harness.run_async(lambda: _collect(root))
     assert out["facts"]["completed"] is True, out["facts"]

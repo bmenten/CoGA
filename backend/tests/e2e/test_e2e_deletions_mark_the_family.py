@@ -33,7 +33,7 @@ from uuid import uuid4
 import pytest
 
 from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, ensure_postgres_schema
-from backend.tests.e2e._import_jobs import claim_import_job, queue_import
+from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 from backend.tests.e2e._trio_uploads import DEL_30000, SNIFFLES_HEADER, TRIO_VCF_HEADER, the_one_mark, trio_calls
 
 pytestmark = pytest.mark.integration
@@ -341,13 +341,7 @@ async def _refused_overwrite(base: Path, mp: pytest.MonkeyPatch) -> dict[str, An
     jobs: list[str] = []
 
     async def job(job_id: str) -> dict[str, Any]:
-        async with sm() as s:
-            row = (
-                await s.execute(
-                    text("SELECT status, error, dataset_summaries FROM family_import_jobs WHERE id = CAST(:j AS uuid)"),
-                    {"j": job_id},
-                )
-            ).mappings().one()
+        row = await job_row(job_id, "status", "error", "dataset_summaries")
         summaries = row["dataset_summaries"] or []
         return {
             "status": row["status"],

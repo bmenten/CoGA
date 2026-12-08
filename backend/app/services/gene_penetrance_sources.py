@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import csv
 import hashlib
-import json
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -28,6 +27,7 @@ import httpx
 
 from ..core.http_resilience import https_only_client
 from .bounded_download import download_bounded_bytes
+from .hash_chain import canonical_hash
 from .panelapp_service import PANELAPP_API_ROOT
 from .stored_values import dict_or_empty
 
@@ -255,8 +255,7 @@ def gene_record(gene: PenetranceGene) -> dict[str, Any]:
 def content_sha256(genes: Iterable[PenetranceGene]) -> str:
     """The SHA-256 of the list's genes as stored: two loads that read the same genes, diseases
     and panel versions store one list."""
-    encoded = json.dumps([gene_record(gene) for gene in genes], sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    return canonical_hash([gene_record(gene) for gene in genes])
 
 
 def penetrance_http_client() -> httpx.AsyncClient:

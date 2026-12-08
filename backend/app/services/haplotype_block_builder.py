@@ -33,14 +33,14 @@ from __future__ import annotations
 
 import bisect
 import json
-import re
 from array import array
 from typing import Any, Collection, Iterable, Mapping, Sequence
 
-from .data_scope import normalize_chromosome
+from .data_scope import is_autosome, normalize_chromosome
+from .genotypes import one_copy_alleles, phased_haplotype_alleles
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .haplotype_lineage_service import build_pedigree, identify_core
-from .haplotype_phase_correction import PhaseCorrection, find_phase_switches, is_autosome
+from .haplotype_phase_correction import PhaseCorrection, find_phase_switches
 from .pgt_embryo_calls import normalize_sex
 from .sex_chromosomes import X_STRETCH_LAST_POSITION, hemizygous_chromosome, x_stretches
 
@@ -108,35 +108,6 @@ def _haplotype_state_end(
         # is marked one copy in males exactly where it lies outside the PARs.
         end = max(min(end, int(end_limit)), state_start)
     return end
-
-
-def _phased_haplotype_alleles(gt_value: str | None) -> tuple[str, str] | None:
-    if not gt_value or "|" not in gt_value:
-        return None
-    hap1, hap2 = gt_value.split("|", 1)
-    if not hap1 or not hap2 or hap1 == "." or hap2 == ".":
-        return None
-    return hap1, hap2
-
-
-def _call_alleles(gt_value: str | None) -> tuple[str, ...] | None:
-    """The alleles of a call written with one allele (``1``) or two (``0|1``, ``0/1``); None
-    for a no-call, a half call (``0|.``) or anything else."""
-    alleles = tuple(re.split(r"[|/]", (gt_value or "").strip()))
-    if len(alleles) > 2 or not all(allele.isdigit() for allele in alleles):
-        return None
-    return alleles
-
-
-def _one_copy_alleles(gt_value: str | None) -> tuple[str, str] | None:
-    """A male's call where he has one X, as the pair the Mendelian rules read: one allele
-    written alone (``1``) or twice (``1|1``, ``1/1``) is that allele, read as ``(1, 1)``.
-    None for a no-call and for a call of two different alleles, which a male cannot
-    carry there (``phased_marker_service._two_different_alleles``)."""
-    alleles = _call_alleles(gt_value)
-    if alleles is None or len(set(alleles)) != 1:
-        return None
-    return alleles[0], alleles[0]
 
 
 def is_one_copy_x_site(assembly_name: str | None, chrom: str | None, pos: int) -> bool:
@@ -680,8 +651,8 @@ class HaplotypeBlockBuilder:
         different alleles is no call); otherwise two phased copies."""
         gt_value = call.gt if call is not None else None
         if one_copy and name in self.males:
-            return _one_copy_alleles(gt_value)
-        return _phased_haplotype_alleles(gt_value)
+            return one_copy_alleles(gt_value)
+        return phased_haplotype_alleles(gt_value)
 
     def basis(self) -> dict[str, Any]:
         """What these blocks rest on besides the genotypes of the samples added
@@ -735,7 +706,7 @@ class HaplotypeBlockBuilder:
         gt_val = call.gt
         state = self.states[sample_name]
         ps_val = call.ps
-        phased_alleles = _phased_haplotype_alleles(gt_val)
+        phased_alleles = phased_haplotype_alleles(gt_val)
         if phased_alleles is not None:
             hap1, hap2 = phased_alleles
             _update_haplotype_state(
@@ -819,11 +790,11 @@ class HaplotypeBlockBuilder:
                 # A son's one X is his mother's: the homolog he inherited from her is read
                 # where she is heterozygous. His father gives him a Y: no paternal side.
                 paternal_hap = None
-                maternal_hap = _transmitted_single_parent_haplotype(mother_alleles, _one_copy_alleles(child_gt))
+                maternal_hap = _transmitted_single_parent_haplotype(mother_alleles, one_copy_alleles(child_gt))
             else:
                 # Two copies: where a daughter's father has one X, his one allele makes her
                 # maternal homolog readable, and no homolog of his is told apart.
-                child_alleles = _phased_haplotype_alleles(child_gt)
+                child_alleles = phased_haplotype_alleles(child_gt)
                 paternal_hap = _transmitted_parent_haplotype(
                     father_alleles,
                     mother_alleles,

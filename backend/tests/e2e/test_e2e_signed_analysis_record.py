@@ -22,7 +22,6 @@ Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets 
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from uuid import uuid4
 
@@ -32,7 +31,6 @@ from backend.tests.e2e._harness import capture, ok_json
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 SMALL_VARIANT = "1-2000-C-T"  # GENE_PATH, stop_gained, de novo in the proband
 STRUCTURAL_VARIANT = "1-7000-12000-DEL---"  # the NeedlR deletion of BRCA2
@@ -227,18 +225,9 @@ async def _collect(root: Path) -> dict:
 
 @pytest.fixture(scope="module")
 def signed(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden_signed_record") / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, _ = _harness.stage_golden_trio(tmp_path_factory, request, "golden_signed_record")
 
     out = _harness.run_async(lambda: _collect(root))
     assert out["facts"]["completed"] is True, out["facts"]

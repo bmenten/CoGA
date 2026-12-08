@@ -23,11 +23,11 @@ from .family_metadata_context import (
     SampleMetadataContext,
 )
 
-from .family_package_common import APCAD_PCF_SOURCE, APCAD_PCF_TRACK_TYPE, APCAD_SEGREGATION_TRACK_TYPE, APCAD_SOURCE, ImportRefused, ParsedPed, _coerce_finite_float, _is_vcf_file, _jsonb_safe, _missing_scalar, _normalize_header_key, _open_package_text, whole_package_text_handle
+from .family_package_common import APCAD_PCF_SOURCE, APCAD_PCF_TRACK_TYPE, APCAD_SEGREGATION_TRACK_TYPE, APCAD_SOURCE, ImportRefused, ParsedPed, _is_vcf_file, _jsonb_safe, _missing_scalar, _normalize_header_key, _open_package_text, whole_package_text_handle
 from .ccnv_output import CCNV_TRACK_FILE_LABEL, CcnvOutputError, ccnv_track_rows
 from .clickhouse_column_bounds import UINT64, column_int
 from .import_progress import bytes_read_on_disk, file_size, read_stats
-from .vcf_fields import field_int, parse_format, parse_info
+from .vcf_fields import field_float, field_int, parse_format, parse_info
 
 
 class EmptyTrackFileError(RuntimeError):
@@ -239,16 +239,16 @@ def _parse_copy_number_interval_row(
         if len(parts) < 4:
             return None
         chrom, start_raw, end_raw = parts[:3]
-        record_id = parts[3] if len(parts) > 4 and _coerce_finite_float(parts[3]) is None else None
+        record_id = parts[3] if len(parts) > 4 and field_float(parts[3]) is None else None
         value_candidates = parts[4:] if record_id is not None else parts[3:]
         value_raw = next(
-            (value for value in value_candidates if _coerce_finite_float(value) is not None),
+            (value for value in value_candidates if field_float(value) is not None),
             None,
         )
 
     start = _coordinate(start_raw)
     end = _coordinate(end_raw)
-    value = _coerce_finite_float(value_raw)
+    value = field_float(value_raw)
     if chrom is None or start is None or end is None or value is None:
         return None
 
@@ -262,7 +262,7 @@ def _parse_copy_number_interval_row(
             raw_value = _normalized_header_value(parts, header, column)
             if raw_value in (None, ""):
                 continue
-            numeric_value = _coerce_finite_float(raw_value)
+            numeric_value = field_float(raw_value)
             metadata[_normalize_header_key(column)] = numeric_value if numeric_value is not None else raw_value
 
     return {
@@ -312,11 +312,11 @@ def _parse_wisecondorx_interval_row(
 
     start = _coordinate(start_raw)
     end = _coordinate(end_raw)
-    value = _coerce_finite_float(value_raw)
+    value = field_float(value_raw)
     if chrom is None or start is None or end is None or value is None:
         return None
 
-    zscore = _coerce_finite_float(zscore_raw)
+    zscore = field_float(zscore_raw)
     metadata: dict[str, Any] = {
         "source": "wisecondorx",
         "filename": path.name,
@@ -854,7 +854,7 @@ def _first_finite_from_list(value: str | None) -> float | None:
     if value is None:
         return None
     for item in str(value).replace("|", ",").split(","):
-        parsed = _coerce_finite_float(item)
+        parsed = field_float(item)
         if parsed is not None:
             return parsed
     return None
@@ -1037,7 +1037,7 @@ def _parse_apcad_interval_row(
     if pos is not None and (start is None or end is None):
         start = max(0, pos - 1)
         end = pos
-    value = _coerce_finite_float(value_raw)
+    value = field_float(value_raw)
     if start is None or end is None or value is None:
         return None
     return _apcad_row(
@@ -1487,7 +1487,7 @@ def _parse_pcf_segment_row(
     chrom = _pcf_value(row, "CHROM", "chr", "chromosome")
     start = _coordinate(_pcf_value(row, "start.pos", "start", "start_pos"))
     end = _coordinate(_pcf_value(row, "end.pos", "end", "end_pos", "stop"))
-    value = _coerce_finite_float(_pcf_value(row, "mean", "value", "seg.mean", "segment_mean"))
+    value = field_float(_pcf_value(row, "mean", "value", "seg.mean", "segment_mean"))
     if chrom is None or start is None or end is None or value is None:
         return None
     if end < start:
@@ -1616,7 +1616,7 @@ def _parse_segregation_row(
     origin = _SEGREGATION_GROUP_ORIGIN.get(group[:1]) if len(group) == 2 and group[1] in "AB" else None
     chrom = _pcf_value(row, "CHROM", "chr", "chromosome")
     pos = _coordinate(_pcf_value(row, "POS", "position"))
-    fraction = _coerce_finite_float(_pcf_value(row, "raw_AF"))
+    fraction = field_float(_pcf_value(row, "raw_AF"))
     if origin is None or chrom is None or pos is None or fraction is None or not 0 <= fraction <= 1:
         return None
     normalized_chrom = normalize_chromosome(chrom)
@@ -1628,7 +1628,7 @@ def _parse_segregation_row(
         "group": group,
         "raw_af": fraction,
         "dp": field_int(_pcf_value(row, "gt_DP", "DP")),
-        "qual": _coerce_finite_float(_pcf_value(row, "QUAL")),
+        "qual": field_float(_pcf_value(row, "QUAL")),
         "filter": _pcf_value(row, "FILTER"),
         "ref": _pcf_value(row, "REF"),
         "alt": _pcf_value(row, "ALT"),

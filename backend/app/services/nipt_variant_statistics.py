@@ -31,7 +31,7 @@ import statistics
 from typing import Iterable, Literal, Sequence
 
 from ..schemas import NiptChromosomeTransmissionOut, NiptStatisticsGroupOut
-from .data_scope import normalize_chromosome
+from .data_scope import chromosome_sort_key, normalize_chromosome
 from .nipt_analysis import (
     FetalFractionEstimate,
     NiptAnalysisResult,
@@ -139,10 +139,6 @@ def vaf_bin(vaf: float) -> int:
 
 def _median(values: Sequence[float]) -> float | None:
     return statistics.median(values) if values else None
-
-
-def _chromosome_rank(chrom: str) -> tuple[int, str]:
-    return (int(chrom), "") if chrom.isdigit() else (99, chrom)
 
 
 def _group_out(
@@ -255,7 +251,7 @@ def nipt_variant_statistics(
     groups = [_group_out(group, grouped.get(group.key, []), ff_estimate.ff, qc) for group in GROUPS]
     chromosomes = [
         _chromosome_out(chrom, autosomes[chrom], ff_estimate, qc, min_sites)
-        for chrom in sorted(autosomes, key=_chromosome_rank)
+        for chrom in sorted(autosomes, key=chromosome_sort_key)
     ]
     return NiptVariantStatistics(
         classified_sites=sum(group.sites for group in groups),

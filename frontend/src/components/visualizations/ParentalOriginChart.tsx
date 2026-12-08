@@ -7,6 +7,7 @@ import VizLoadingOverlay from './VizLoadingOverlay';
 import VizErrorOverlay from './VizErrorOverlay';
 import type { GenomeLayout } from './genomeBinLayout';
 import type { BedSegregationTrackOut } from '../../lib/apiSchema.generated';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 /**
  * An embryo's parental origin, from the PGT pipeline's segregation table (`apcad_segregation`):
@@ -74,6 +75,8 @@ const CHROM_LABEL_HEIGHT = 14;
 const KEY_HEIGHT = 18;
 
 interface Props {
+  /** The family the track belongs to: its query is kept under the family's, so a re-import clears it. */
+  familyId: string;
   /** The BED reads of the embryo's segregation track: the region in view, or every chromosome. */
   urls: string[];
   sampleId: string;
@@ -146,6 +149,7 @@ const Panel: React.FC<{
 };
 
 const ParentalOriginChart: React.FC<Props> = ({
+  familyId,
   urls,
   sampleId,
   chroms,
@@ -159,7 +163,7 @@ const ParentalOriginChart: React.FC<Props> = ({
   const urlKey = urls.join('\n');
   const chromKey = chroms.map(normalizeChrom).join(',');
   const { data: points, isLoading, isError, isSuccess, refetch } = useQuery<Record<Origin, SegregationPoint[]>>({
-    queryKey: ['parental-origin', urlKey, chromKey],
+    queryKey: familyTrackKey(familyId, 'parental-origin', urlKey, chromKey),
     enabled: urls.length > 0,
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
