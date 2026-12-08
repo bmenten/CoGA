@@ -42,8 +42,9 @@ from .review_pg_utils import (
     _normalize_tags,
     _read_stored_classification,
     _stored_classification,
-    review_class_filter,
-    review_shows_class,
+    ReviewFilter,
+    ReviewReading,
+    summarize_reviews,
 )
 from .small_variant_review_tags import list_small_variant_tag_definitions
 from .clickhouse_variant_queries import _family_pedigree
@@ -162,15 +163,20 @@ def _serialize_preset(row: dict[str, Any]) -> StructuralVariantFilterPresetOut:
     )
 
 
-def _review_has_content(document: dict[str, Any]) -> bool:
-    """Whether an SV review holds anything: a classification, a tag, a note or a CNV scoring.
-    An empty one is no review (it hides a shared review: ``analysis_reviews``)."""
+def _review_holds_text(document: dict[str, Any]) -> bool:
+    """Whether an SV review holds a classification, a tag or a note: what the review summary
+    counts as a reviewed variant."""
     return bool(
         str(document.get("classification") or "").strip()
         or _normalize_tags(document.get("tags") or [])
         or str(document.get("note") or "").strip()
-        or _has_stored_record(document.get("cnv_acmg"))
     )
+
+
+def _review_has_content(document: dict[str, Any]) -> bool:
+    """Whether an SV review holds anything: a classification, a tag or a note, or a CNV
+    scoring. An empty one is no review (it hides a shared review: ``analysis_reviews``)."""
+    return _review_holds_text(document) or _has_stored_record(document.get("cnv_acmg"))
 
 
 # Every column a review read serves, with the analysis it is stored under.
@@ -281,6 +287,12 @@ async def get_structural_variant_review_map(
     return {variant_id: _serialize_review(document) for variant_id, document in reviews.items()}
 
 
+def _review_readings(document: dict[str, Any]) -> tuple[ReviewReading]:
+    """An SV's review as the summary and the filters read it: one reading (an SV has no
+    compound-het pair review)."""
+    return (ReviewReading(document.get("classification"), document.get("tags", []), document.get("note")),)
+
+
 async def list_matching_structural_variant_review_ids(
     session: AsyncSession,
     *,
@@ -291,8 +303,8 @@ async def list_matching_structural_variant_review_ids(
     has_notes: bool = False,
 ) -> set[str]:
     """The SVs of the family whose review the review filters keep: a classification, a review
-    tag, a saved note (each set filter must hold). Each SV's review is the one the analysis
-    ``scope`` reads (``analysis_reviews``).
+    tag, a saved note (each set filter must hold: ``review_pg_utils.ReviewFilter``). Each SV's
+    review is the one the analysis ``scope`` reads (``analysis_reviews``).
 
     A classification keeps a review by the class the SV table and cards show for it
     (``review_shows_class``, the small-variant filters' rule, the owner's decision of
@@ -302,24 +314,12 @@ async def list_matching_structural_variant_review_ids(
     scoring counts as the page shows it, through the class label the CNV dialog writes as the
     text: its stored class (``cnv_class``) alone is not shown, and not read here.
     """
-    requested_classes = set(review_class_filter(classifications))
-    normalized_tags = {value.strip() for value in (tags or []) if str(value).strip()}
-    if not requested_classes and not normalized_tags and not has_notes:
+    review_filter = ReviewFilter.of(classifications=classifications, tags=tags, has_notes=has_notes)
+    if not review_filter.is_set:
         return set()
-    matching_ids: set[str] = set()
-    for variant_id, document in (
-        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope)
-    ).items():
-        matches_classification = not requested_classes or review_shows_class(
-            document.get("classification"), document.get("tags"), requested_classes
-        )
-        matches_tags = not normalized_tags or bool(
-            set(_normalize_tags(document.get("tags", []))).intersection(normalized_tags)
-        )
-        matches_notes = not has_notes or bool(str(document.get("note") or "").strip())
-        if matches_classification and matches_tags and matches_notes:
-            matching_ids.add(variant_id)
-    return matching_ids
+    return review_filter.matching_ids(
+        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope), _review_readings
+    )
 
 
 async def get_structural_variant_review_summary(
@@ -329,33 +329,13 @@ async def get_structural_variant_review_summary(
     scope: AnalysisScope,
 ) -> SmallVariantReviewSummaryOut:
     """The counts of the family's SV reviews in the analysis ``scope`` reads them for: its own
-    and the shared ones (``analysis_reviews``)."""
-    reviewed_variant_ids: set[str] = set()
-    noted_variant_ids: set[str] = set()
-    tag_variant_ids: dict[str, set[str]] = {}
-
-    for variant_id, document in (
-        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope)
-    ).items():
-        if (
-            str(document.get("classification") or "").strip()
-            or str(document.get("note") or "").strip()
-            or _normalize_tags(document.get("tags", []))
-        ):
-            reviewed_variant_ids.add(variant_id)
-        if str(document.get("note") or "").strip():
-            noted_variant_ids.add(variant_id)
-        for tag in _normalize_tags(document.get("tags", [])):
-            tag_variant_ids.setdefault(tag, set()).add(variant_id)
-
-    return SmallVariantReviewSummaryOut(
-        reviewed_variant_count=len(reviewed_variant_ids),
-        note_count=len(noted_variant_ids),
-        tag_counts={
-            tag: len(variant_ids)
-            for tag, variant_ids in sorted(tag_variant_ids.items(), key=lambda entry: entry[0])
-            if variant_ids
-        },
+    and the shared ones (``analysis_reviews``). A review that holds a classification, a tag or
+    a note is a reviewed variant (``_review_holds_text``); one that holds only a CNV scoring is
+    in the lists and the review map, but not counted."""
+    return summarize_reviews(
+        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope),
+        _review_readings,
+        _review_holds_text,
     )
 
 
