@@ -67,8 +67,13 @@ const locus = (
   warning_min: 27,
   pathogenic_min: 40,
   status: 'pathogenic',
+  review_reason: null,
   allele_repeat_counts: [17, 45],
+  allele_trgt_repeat_counts: [],
   allele_bp_lengths: [51, 135],
+  count_offset: 0,
+  count_units_note: null,
+  count_unit_warnings: [],
   ...overrides,
 });
 

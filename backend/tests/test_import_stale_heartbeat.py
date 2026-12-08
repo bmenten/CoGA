@@ -687,11 +687,15 @@ def clickhouse(monkeypatch: pytest.MonkeyPatch) -> _ClickHouse:
     async def bumped(assembly: str, family: str) -> None:
         fake.after_restore.append(("sv data version", family))  # type: ignore[attr-defined]
 
+    async def intervals_bumped(assembly: str, families: Any) -> None:
+        fake.after_restore.extend(("interval data version", family) for family in families)  # type: ignore[attr-defined]
+
     monkeypatch.setattr(snapshots, "execute_clickhouse", fake.execute)
     monkeypatch.setattr(snapshots, "ensure_clickhouse_variant_tables", ensured)
     monkeypatch.setattr(snapshots, "ensure_clickhouse_interval_table", ensured)
     monkeypatch.setattr(snapshots, "refresh_family_small_variant_summaries", refreshed)
     monkeypatch.setattr(snapshots, "bump_family_structural_variant_data_version", bumped)
+    monkeypatch.setattr(snapshots, "bump_family_interval_data_version", intervals_bumped)
     return fake
 
 
@@ -708,7 +712,11 @@ async def test_a_restore_deletes_nothing_unless_its_whole_backup_is_there(clickh
     if missing is None:
         await snapshots.restore_family_clickhouse_state(snapshot)
         assert clickhouse.family_rows("SNV_INDEL/entries") == [(FAMILY_UUID, "snv before")] * 2
-        assert clickhouse.after_restore == [("summaries", FAMILY_UUID), ("sv data version", FAMILY_UUID)]
+        assert clickhouse.after_restore == [
+            ("summaries", FAMILY_UUID),
+            ("sv data version", FAMILY_UUID),
+            ("interval data version", FAMILY_UUID),
+        ]
         # Checked once, before anything is deleted; then each table deleted (a mutation
         # waited for, never cancel rows) and filled again.
         check, *rewrite = clickhouse.statements

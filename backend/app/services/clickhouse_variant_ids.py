@@ -29,6 +29,13 @@ def _small_table_name(assembly_name: str, suffix: str) -> str:
 FAMILY_BUCKET_PARTITION = "modulo(cityHash64(family_guid), 32)"
 
 
+def family_data_version(count: int | None, total: int | None) -> str:
+    """A family's data version from the token count and sum over its rows in a
+    ``family_data_version`` table: each write appends a random token, so both move on every
+    write. A family never written reads ``0:0``."""
+    return f"{int(count or 0)}:{int(total or 0)}"
+
+
 def _structural_table_name(assembly_name: str, suffix: str) -> str:
     dataset = _require_clickhouse_identifier(assembly_name)
     return f"{settings.clickhouse_database}.`{dataset}/SV/{suffix}`"
@@ -53,6 +60,7 @@ def _expected_clickhouse_variant_tables(assembly_name: str) -> list[tuple[str, s
         ("small_variants", "table", f"{dataset}/SNV_INDEL/family_data_version"),
         ("structural_variants", "table", f"{dataset}/SV/family_data_version"),
         ("interval_tracks", "table", f"{dataset}/INTERVAL/entries"),
+        ("interval_tracks", "table", f"{dataset}/INTERVAL/family_data_version"),
     ]
 
 

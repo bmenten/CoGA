@@ -1,3 +1,4 @@
+import { familyMember } from '../../../test/familyMember';
 import { describe, expect, it } from 'vitest';
 
 import type { FamilyMember, SmallVariant } from '../smallVariantSearch';
@@ -38,13 +39,14 @@ const makeVariant = (overrides: Partial<SmallVariant> = {}): SmallVariant =>
     ...overrides,
   });
 
-const member = (overrides: Partial<FamilyMember> = {}): FamilyMember => ({
+const member = (overrides: Partial<FamilyMember> = {}): FamilyMember =>
+  familyMember({
   sample_id: 'S1',
   role: 'proband',
   affected: true,
   sex: 'female',
   ...overrides,
-});
+  });
 
 describe('describeZygosity', () => {
   it('classifies genotypes', () => {

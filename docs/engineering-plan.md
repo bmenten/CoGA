@@ -46,7 +46,7 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | The audit tables grow with every request and are never trimmed (SEC-6) | `04_traceability.sql` | Retention and monthly partitions of `audit_log_events` and `ui_events` (SEC-6) |
-| `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Blocked: a kept answer is safe only under a version of every input of the snapshot, and three have none. The interval table (`clickhouse_interval_tracks.py`: coverage, segments, haplotype blocks, aPCAD), which the PGT, cNIPT and NIPT QC sections read, moves no data version when it is written. The family's Postgres rows the record reads (small-variant, SV, repeat and Paraphase reviews and tags, pair reviews, the repeat and Paraphase calls, members, coverage files, intake, import jobs, panel use) carry no per-family revision, and a review is deleted outright, so neither a row count nor a latest `updated_at` sees every change. The package folders are fingerprinted only by a stat walk of the folder, which is part of the check's own cost. The other inputs have one: the small-variant and SV data versions, the pedigree structure version, the held ClinVar release and the reference releases, the QC thresholds (`qc_threshold_changes`), the build, and, for the NIPT section's recurrence counts over other families' plasmas, the assembly's settled small-variant version. First a per-family revision that every writer of those rows and of the interval table moves (a trigger on the Postgres tables, a bump on each interval writer); then keep the check per worker (`KeptComputations`) under all of them, with a test per input that changing it reports the drift |
+| `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Remaining: every family input but the package folders has a version. The family's Postgres rows the record reads move its record revision (`family_record_changes`, by trigger; `family_record_revision.py`), the interval rows `INTERVAL/family_data_version`; the others are the small-variant and SV data versions, the pedigree structure version, the held ClinVar release and the reference releases, the QC thresholds (`qc_threshold_changes`), the build, and, for the NIPT section's recurrence counts over other families' plasmas, the assembly's settled small-variant version. Two steps are left. First a fingerprint of the package folders that is not a stat walk: the record reads of them only whether each analysis's folder still matches the listing taken at its import (`import_deliveries.file_listing`), so the watcher's own walk, which already records `source_change` (a delivery change moves the revision), or a per-folder change token it keeps, can stand for it. Then keep the check per worker (`KeptComputations`) under all of them, reading each version before the rows, with a test per input that changing it reports the drift; that step also versions three inputs outside the family that none of these covers: the NIPT artifact list (`nipt_artifact_variants`, whose changes are on the chain `system:nipt-artifacts`), the other families' cfDNA samples and fathers the recurrence counts find through `samples` and `family_members`, and the Paraphase medical-regions file |
 | The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Remaining: an `analysis_type` column on `report_signouts` (a traceability baseline change, owner decision: not now) if the list proves slow; the list now reads only the paths it uses of the latest versions' snapshots, and no unused review columns |
 
 ### 2.12 Deployment
@@ -79,19 +79,11 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
-- **71 hand-written API interfaces** mirror the generated types (`lib/apiTypes.ts`): replace
-  them with aliases, module by module.
 - **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Chromosome view**: repeated filter parameters (review tags, classes, region flags) do not
-  reach the SV track; type the filters as `string | string[]` through the workspace.
 - **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
 - **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
 - **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
 
-### Tests
-
-- About 44 unit test files define their own fake rows beside the shared `MappingRows`.
-- Identical family-context builders across the ClinVar and penetrance tests.

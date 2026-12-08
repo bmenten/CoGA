@@ -1,3 +1,4 @@
+import { familyMember } from '../../../test/familyMember';
 import { describe, expect, it } from 'vitest';
 
 import type { GenotypeRow } from '../FamilyGenotypeGrid';
@@ -6,10 +7,10 @@ import type { FamilyMember, SmallVariant } from '../smallVariantSearch';
 import { niptClassification } from '../../../test/variants';
 
 const MEMBERS: FamilyMember[] = [
-  { sample_id: 'EMB1', role: 'proband', sex: 'male', affected: false, active: true },
-  { sample_id: 'FATHER1', role: 'father', sex: 'male', affected: false, active: true },
-  { sample_id: 'MOTHER', role: 'mother', sex: 'female', affected: false, active: true },
-  { sample_id: 'SIB1', role: 'sibling', sex: 'female', affected: true, active: true },
+  familyMember({ sample_id: 'EMB1', role: 'proband', sex: 'male', affected: false, active: true }),
+  familyMember({ sample_id: 'FATHER1', role: 'father', sex: 'male', affected: false, active: true }),
+  familyMember({ sample_id: 'MOTHER', role: 'mother', sex: 'female', affected: false, active: true }),
+  familyMember({ sample_id: 'SIB1', role: 'sibling', sex: 'female', affected: true, active: true }),
 ] as FamilyMember[];
 
 // The plasma is held by the mother's sample (no sample carries the nipt_cfdna assay).
@@ -86,12 +87,12 @@ describe('niptGenotypeEntries', () => {
     // The same woman's plasma of each pregnancy, and a fetus of each: this analysis reads the
     // first pregnancy's plasma, PLASMA1, and its fetus, FETUS1.
     const members = [
-      { sample_id: 'FETUS1', role: 'fetus', sex: 'unknown', affected: false, active: true },
-      { sample_id: 'FETUS2', role: 'fetus', sex: 'unknown', affected: false, active: true },
-      { sample_id: 'FATHER1', role: 'father', sex: 'male', affected: false, active: true },
-      { sample_id: 'PLASMA1', role: 'mother', sex: 'female', affected: false, active: true, sample_metadata: { assays: ['nipt_cfdna'] } },
-      { sample_id: 'PLASMA2', role: 'mother', sex: 'female', affected: false, active: true, sample_metadata: { assays: ['nipt_cfdna'] } },
-      { sample_id: 'MOTHER', role: 'mother', sex: 'female', affected: false, active: true },
+      familyMember({ sample_id: 'FETUS1', role: 'fetus', sex: 'und', affected: false, active: true }),
+      familyMember({ sample_id: 'FETUS2', role: 'fetus', sex: 'und', affected: false, active: true }),
+      familyMember({ sample_id: 'FATHER1', role: 'father', sex: 'male', affected: false, active: true }),
+      familyMember({ sample_id: 'PLASMA1', role: 'mother', sex: 'female', affected: false, active: true, sample_metadata: { assays: ['nipt_cfdna'] } }),
+      familyMember({ sample_id: 'PLASMA2', role: 'mother', sex: 'female', affected: false, active: true, sample_metadata: { assays: ['nipt_cfdna'] } }),
+      familyMember({ sample_id: 'MOTHER', role: 'mother', sex: 'female', affected: false, active: true }),
     ] as FamilyMember[];
     const trio: NiptTrio = { cfdna_sample_id: 'PLASMA1', father_sample_id: 'FATHER1', fetus_sample_ids: ['FETUS1'] };
     const shown = niptGenotypeEntries(NIPT, members, trio, ownRow)

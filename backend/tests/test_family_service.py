@@ -17,26 +17,11 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import SingleRow
 from backend.app.schemas import FamilyRegionOfInterestUpdate
 from backend.app.services import family_service
 from backend.app.services.roi_gene_lookup import roi_region
 from backend.app.services.family_service import _build_family_roi_payload
-
-
-class _FakeMappingsResult:
-    def __init__(self, row):
-        self._row = row
-
-    def first(self):
-        return self._row
-
-
-class _FakeExecuteResult:
-    def __init__(self, row):
-        self._row = row
-
-    def mappings(self):
-        return _FakeMappingsResult(self._row)
 
 
 class _RecordingSession:
@@ -48,7 +33,7 @@ class _RecordingSession:
     async def execute(self, statement, params=None):
         self.sql = str(statement)
         self.params = params
-        return _FakeExecuteResult(self.row)
+        return SingleRow(self.row)
 
 
 @pytest.mark.asyncio

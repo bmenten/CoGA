@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import family_metadata_context, metadata_service
 from backend.app.services.access_control import CurrentUser, RecordNotVisible
 from backend.app.services.ped_service import _resolve_accessible_project_id
@@ -224,20 +225,6 @@ def test_a_hidden_family_gets_an_unknown_ones_response_and_only_its_audit_row_sa
 # another team's project the record is also linked to.
 
 
-class _Rows:
-    def __init__(self, rows: list[dict]) -> None:
-        self.rows = rows
-
-    def mappings(self) -> "_Rows":
-        return self
-
-    def all(self) -> list[dict]:
-        return list(self.rows)
-
-    def first(self) -> dict | None:
-        return self.rows[0] if self.rows else None
-
-
 class _ContextSession:
     """Answers the contexts' queries (no members or relationships, one assembly) and records
     each statement with its parameters."""
@@ -249,9 +236,9 @@ class _ContextSession:
         sql = " ".join(str(statement).split())
         self.calls.append((sql, dict(params or {})))
         if "FROM family_members fm" in sql or "FROM family_relationships fr" in sql:
-            return _Rows([])
+            return MappingRows([])
         if "JOIN assemblies a" in sql:
-            return _Rows([{"assembly_id": "assembly-1", "assembly_name": "GRCh38"}])
+            return MappingRows([{"assembly_id": "assembly-1", "assembly_name": "GRCh38"}])
         raise AssertionError(f"unexpected statement: {sql[:80]}")
 
     def assembly_lookups(self) -> list[dict]:

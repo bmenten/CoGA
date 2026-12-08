@@ -385,6 +385,7 @@ async def upload_bed_data(
         if overwrite:
             await delete_interval_tracks(
                 sample_context.assembly_name,
+                family_uuid=sample_context.family_uuid,
                 sample_uuid=sample_context.sample_uuid,
                 track_type=bed_type,
                 source=source,

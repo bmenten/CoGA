@@ -86,8 +86,8 @@ The rules these gates enforce, and the ones they cannot:
 - **The frontend's API types follow the backend.** After changing a Pydantic model the API
   serves, run `python scripts/generate-api-types.py` in an environment installed from
   `backend/requirements-dev.txt`, and commit the regenerated types. Read a response through
-  its generated type (`frontend/src/lib/apiSchema.generated.ts`) where it has one;
-  `apiContract.ts` checks a hand-written type in `frontend/src/lib/apiTypes.ts` against it.
+  its generated type (`frontend/src/lib/apiSchema.generated.ts`) where it has one; the names
+  the code uses are aliases of it in `frontend/src/lib/apiTypes.ts`, never a hand-written copy.
   A route that answers JSON names its response model, never a bare `dict`, so its answer has
   a generated type. `backend/tests/test_api_response_models.py` lists the routes that answer
   something else, and fails on a new one without a model.

@@ -611,6 +611,7 @@ async def _delete_interval_track_type(
     session: AsyncSession,
     *,
     assembly_names: list[str],
+    family_uuid: str,
     sample_uuid: str,
     data_type: str,
     source: str | None = None,
@@ -618,6 +619,7 @@ async def _delete_interval_track_type(
     for assembly_name in assembly_names:
         await delete_interval_tracks(
             assembly_name,
+            family_uuid=family_uuid,
             sample_uuid=sample_uuid,
             track_type=data_type,
             source=source,
@@ -668,6 +670,7 @@ async def delete_sample_data_by_type(
         deleted = await _delete_interval_track_type(
             session,
             assembly_names=[context.assembly_name for context in contexts if context.assembly_name],
+            family_uuid=sample_row["family_uuid"],
             sample_uuid=sample_row["sample_uuid"],
             data_type=data_type,
             source=source,
@@ -850,6 +853,7 @@ async def _delete_sample_with_data(
             continue
         await delete_interval_tracks(
             context.assembly_name,
+            family_uuid=sample_row["family_uuid"],
             sample_uuid=sample_row["sample_uuid"],
         )
     bed_deleted = await delete_interval_track_sources(

@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import gene_metadata_service
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.data_scope import is_primary_chromosome
@@ -307,20 +308,6 @@ GENE_INFO = {
 }
 
 
-class _Rows:
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_Rows":
-        return self
-
-    def first(self) -> dict | None:
-        return self._rows[0] if self._rows else None
-
-    def all(self) -> list[dict]:
-        return self._rows
-
-
 class _GeneProfileSession:
     """Answers each read of ``build_gene_profile``; ``reads`` names them in order."""
 
@@ -328,23 +315,23 @@ class _GeneProfileSession:
         self.gene_rows = gene_rows
         self.reads: list[str] = []
 
-    async def execute(self, statement: Any, params: Any = None) -> _Rows:
+    async def execute(self, statement: Any, params: Any = None) -> MappingRows:
         sql = " ".join(str(statement).split())
         if "FROM genes g" in sql:
             self.reads.append("genes")
-            return _Rows(self.gene_rows)
+            return MappingRows(self.gene_rows)
         if "FROM gene_info WHERE assembly_id = CAST(:assembly_id AS uuid)" in sql:
             self.reads.append(f"gene_info of {params['assembly_id']}")
-            return _Rows([GENE_INFO] if params["assembly_id"] == GENE_INFO["assembly_id"] else [])
+            return MappingRows([GENE_INFO] if params["assembly_id"] == GENE_INFO["assembly_id"] else [])
         if "FROM gene_info WHERE assembly_id IN" in sql:
             self.reads.append("gene_info of any human assembly")
-            return _Rows([GENE_INFO])
+            return MappingRows([GENE_INFO])
         if "FROM gene_panels" in sql:
             self.reads.append("panels")
-            return _Rows([{"panel_id": "panel-1", "name": "Hereditary cancer", "gene_count": 30}])
+            return MappingRows([{"panel_id": "panel-1", "name": "Hereditary cancer", "gene_count": 30}])
         if "FROM reference_dataset_imports" in sql:
             self.reads.append(f"gene import of {params['assembly_id']}")
-            return _Rows([{"source": "gencode v50 (Ensembl 116)", "performed_at": IMPORTED_AT}])
+            return MappingRows([{"source": "gencode v50 (Ensembl 116)", "performed_at": IMPORTED_AT}])
         raise AssertionError(f"unexpected SQL: {sql}")
 
 
@@ -496,15 +483,15 @@ class _DiseaseLinkSession:
         self.reference_rows = reference_rows
         self.reads: list[tuple[str, list[str]]] = []
 
-    async def execute(self, statement: Any, params: Any = None) -> _Rows:
+    async def execute(self, statement: Any, params: Any = None) -> MappingRows:
         sql = " ".join(str(statement).split())
         symbols = list(params["symbols"])
         if "FROM monarch_gene_disease" in sql:
             self.reads.append(("monarch", symbols))
-            return _Rows([row for row in self.monarch_rows if row["symbol_key"] in symbols])
+            return MappingRows([row for row in self.monarch_rows if row["symbol_key"] in symbols])
         if "FROM gene_info g JOIN assemblies a" in sql:
             self.reads.append(("gene_info", symbols))
-            return _Rows([row for row in self.reference_rows if row["symbol_key"] in symbols])
+            return MappingRows([row for row in self.reference_rows if row["symbol_key"] in symbols])
         raise AssertionError(f"unexpected SQL: {sql}")
 
 

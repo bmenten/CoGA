@@ -43,7 +43,7 @@ jobs:
       - name: Frontend API types match the backend's schema
         # frontend/src/lib/apiSchema.generated.ts is generated from the OpenAPI schema;
         # a backend model change must regenerate it (#528). The frontend job's tsc then
-        # checks the hand-written types against it (src/lib/apiContract.ts).
+        # checks every use of the types that alias it (src/lib/apiTypes.ts).
         run: python scripts/generate-api-types.py --check
       - name: Run tests with coverage
         # The suite is self-contained (Postgres/ClickHouse access is mocked), so

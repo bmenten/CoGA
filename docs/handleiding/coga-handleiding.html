@@ -791,7 +791,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Herkomst en klinisch auditspoor</td>
-<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (de eenmalige downloadtickets van een bronbestand), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (de eenmalige downloadtickets van een bronbestand), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (de revisie van het dossier van een familie, die triggers op de familietabellen die het getekende rapport leest bij elke wijziging verzetten), de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -846,8 +846,8 @@ python docs/handleiding/build_site.py
 <td>De SV's van elke familie zoals de telling <em>In CoGA</em> ze leest (hoofdstuk 8): per familie, SV en bron een rij van elke SV die een staal van de familie draagt, met de stalen die haar dragen en de mate van een breakend, gesorteerd op chromosoom, soort en een bin van het begin. Elke schrijfbeurt van de SV's van een familie houdt de tabel bij</td>
 </tr>
 <tr>
-<td><code>INTERVAL/entries</code></td>
-<td>Interval-tracks: dekking, CNV-segmenten, APCAD, PCF-segmenten, haplotypeblokken, de genoombrede haplotypelijn (<code>haplotype_lineage</code>) en de dekking per capture-target van een NIPT-panel (<code>target_coverage</code>), met per rij de bron en de bestandsnaam</td>
+<td><code>INTERVAL/entries</code>, <code>…/family_data_version</code></td>
+<td>Interval-tracks: dekking, CNV-segmenten, APCAD, PCF-segmenten, haplotypeblokken, de genoombrede haplotypelijn (<code>haplotype_lineage</code>) en de dekking per capture-target van een NIPT-panel (<code>target_coverage</code>), met per rij de bron en de bestandsnaam, met een eigen versie die verandert bij elke wijziging van de tracks van een familie (het getekende rapport leest de tracks)</td>
 </tr>
 </tbody>
 </table></div>
@@ -5925,7 +5925,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Provenance and clinical audit trail</td>
-<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (the single-use download tickets of a source file), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (the single-use download tickets of a source file), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (the revision of a family's record, which triggers on the family tables the signed report reads move on every change), the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -5980,8 +5980,8 @@ python docs/handleiding/build_site.py
 <td>Every family's SVs as the <em>In CoGA</em> count reads them (chapter 8): per family, SV and source a row of each SV a sample of the family carries, with the samples that carry it and a breakend's mate, sorted by chromosome, kind and a bin of the start. Every write of a family's SVs keeps the table</td>
 </tr>
 <tr>
-<td><code>INTERVAL/entries</code></td>
-<td>Interval tracks: coverage, CNV segments, APCAD, PCF segments, haplotype blocks, the genome-wide haplotype lineage (<code>haplotype_lineage</code>) and the coverage per capture target of a NIPT panel (<code>target_coverage</code>), with the source and the file name on each row</td>
+<td><code>INTERVAL/entries</code>, <code>…/family_data_version</code></td>
+<td>Interval tracks: coverage, CNV segments, APCAD, PCF segments, haplotype blocks, the genome-wide haplotype lineage (<code>haplotype_lineage</code>) and the coverage per capture target of a NIPT panel (<code>target_coverage</code>), with the source and the file name on each row, with a version of its own that changes with every change to a family's tracks (the signed report reads the tracks)</td>
 </tr>
 </tbody>
 </table></div>

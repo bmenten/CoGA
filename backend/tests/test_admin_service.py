@@ -19,24 +19,9 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import admin_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
-
-
-class _FakeMappingsResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def all(self):
-        return self._rows
-
-
-class _FakeExecuteResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return _FakeMappingsResult(self._rows)
 
 
 class _RecordingSession:
@@ -48,7 +33,7 @@ class _RecordingSession:
     async def execute(self, statement, params=None):
         self.sql = str(statement)
         self.params = params
-        return _FakeExecuteResult(self.rows)
+        return MappingRows(self.rows)
 
 
 @pytest.mark.asyncio
@@ -205,7 +190,10 @@ async def test_delete_sample_track_with_a_source_deletes_only_that_callers_track
     # The rows in ClickHouse and Postgres's record of them: WisecondorX's coverage alone, under
     # the family's write lock.
     assert calls["clickhouse"] == [
-        ("GRCh38", {"sample_uuid": "sample-uuid", "track_type": "coverage", "source": "wisecondorx"})
+        (
+            "GRCh38",
+            {"family_uuid": "family-uuid", "sample_uuid": "sample-uuid", "track_type": "coverage", "source": "wisecondorx"},
+        )
     ]
     assert calls["postgres"] == [{"sample_uuid": "sample-uuid", "track_type": "coverage", "source": "wisecondorx"}]
     assert [family_uuid for family_uuid, _types in calls["locks"]] == ["family-uuid"]
@@ -219,7 +207,9 @@ async def test_delete_sample_track_without_a_source_deletes_every_callers_track(
 
     await admin_service.delete_sample_data_by_type(_CommitSession(), "PROBAND", "segments", True)
 
-    assert calls["clickhouse"] == [("GRCh38", {"sample_uuid": "sample-uuid", "track_type": "segments", "source": None})]
+    assert calls["clickhouse"] == [
+        ("GRCh38", {"family_uuid": "family-uuid", "sample_uuid": "sample-uuid", "track_type": "segments", "source": None})
+    ]
     assert calls["postgres"] == [{"sample_uuid": "sample-uuid", "track_type": "segments", "source": None}]
 
 
