@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
 import { NUCLEAR_CHROMOSOMES, formatChromosomeLabel } from '../../lib/chromosomes';
+import { trackFilterPairs, type TrackFilters } from '../../lib/trackQuery';
 import { useMeasuredWidth } from '../../lib/useMeasuredWidth';
 import { quantiseTrackLimitWidth } from '../../components/visualizations/trackLimitWidth';
 
@@ -89,11 +90,11 @@ export const searchWithResolvedProject = (search: string, projectId?: string): s
 };
 
 export const buildTrackFilterSummary = (
-  variantFilters: Record<string, string>,
+  variantFilters: TrackFilters,
   sampleFilter?: string,
 ): string | null => {
   const parts = [
-    ...Object.entries(variantFilters).map(([key, value]) => `${key}=${value}`),
+    ...trackFilterPairs(variantFilters).map(([key, value]) => `${key}=${value}`),
     sampleFilter ? `sample_filter=${sampleFilter}` : null,
   ].filter(Boolean);
 

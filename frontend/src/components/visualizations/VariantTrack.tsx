@@ -24,6 +24,7 @@ import {
   type SvTypeKey,
 } from './svTypes';
 import { familyTrackKey } from '../../lib/useFamilyRecord';
+import { REPEATED_KEY_PARAMS, type TrackFilters } from '../../lib/trackQuery';
 
 // The SV list in track mode leaves out every null field (WithoutNulls): an SV that changes no
 // copy number comes without `copy_change`, a call without a read count without `read_support`.
@@ -38,7 +39,7 @@ interface Props {
   regionEnd: number;
   width: number;
   height: number;
-  filters?: Record<string, string>;
+  filters?: TrackFilters;
 }
 
 type VariantType = SvTypeKey;
@@ -96,7 +97,10 @@ const VariantTrack: React.FC<Props> = ({
         sample: sampleId,
         ...(filters || {}),
       };
-      const res = await api.get(apiPath`/families/${familyId}/structural-variants`, { params });
+      const res = await api.get(apiPath`/families/${familyId}/structural-variants`, {
+        params,
+        paramsSerializer: REPEATED_KEY_PARAMS,
+      });
       return res.data as TrackPage;
     },
     enabled: regionInView,
