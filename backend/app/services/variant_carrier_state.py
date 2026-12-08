@@ -36,7 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
-from .clickhouse_variant_ids import _small_table_name
+from .clickhouse_variant_ids import _small_table_name, family_data_version
 from .same_individual import SAME_INDIVIDUAL_LINK, person_of
 
 CARRIERS_SUFFIX = "carriers"
@@ -225,10 +225,6 @@ async def same_individual_links(session: AsyncSession, assembly_id: str) -> list
     return [(str(first), str(second)) for first, second in result.all()]
 
 
-def _data_version(count: Any, total: Any) -> str:
-    return f"{int(count or 0)}:{int(total or 0)}"
-
-
 def _version_rows(assembly_name: str, where: str = "") -> str:
     """Each written family's data version as ``get_family_small_variant_written_version`` reads it
     (``count:sum`` of its tokens), as ``(family_guid, n, total)`` rows."""
@@ -244,7 +240,7 @@ async def _data_versions(assembly_name: str, family_uuids: Collection[str]) -> d
     rows = await execute_clickhouse(
         _version_rows(assembly_name, "WHERE family_guid IN %(families)s"), {"families": tuple(family_uuids)}
     )
-    return {str(family): _data_version(count, total) for family, count, total in rows or []}
+    return {str(family): family_data_version(count, total) for family, count, total in rows or []}
 
 
 def _states(desired: Mapping[str, _DesiredState], versions: Mapping[str, str]) -> dict[str, FamilyCarrierState]:
@@ -436,7 +432,7 @@ async def _read_comparison(session: AsyncSession, assembly_id: str, assembly_nam
     version_rows, versions, marker_rows, markers = rows[0]
     desired = _states(
         _desired_from(inputs),
-        {str(family): _data_version(count, total) for family, count, total in version_rows or ()},
+        {str(family): family_data_version(count, total) for family, count, total in version_rows or ()},
     )
     applied = await _applied_or_why_not(_contributions(assembly_name, _by_family(marker_rows or ())))
     return _Read((assembly_id, postgres, str(versions), str(markers)), desired, applied)

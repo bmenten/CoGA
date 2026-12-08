@@ -138,8 +138,10 @@ async def _scenario(assembly: str) -> None:
     assert outside_partitions
     started = (await execute_clickhouse("SELECT now64(6)"))[0][0]
 
-    # One sample's track, by the sample alone, then the whole family.
-    await delete_interval_tracks(assembly, sample_uuid=deleted_samples["MOTHER"], track_type="coverage")
+    # One sample's track, then the whole family.
+    await delete_interval_tracks(
+        assembly, family_uuid=deleted, sample_uuid=deleted_samples["MOTHER"], track_type="coverage"
+    )
     assert not await execute_clickhouse(
         f"SELECT 1 FROM {_table(assembly, 'INTERVAL/entries')} WHERE sample_guid = %(sample)s"
         " AND track_type = 'coverage' LIMIT 1",

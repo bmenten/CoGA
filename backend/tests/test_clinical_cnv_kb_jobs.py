@@ -33,6 +33,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import clinical_cnv_kb_jobs as kb
 from backend.app.services import reference_load_jobs as rlj
 from backend.app.services.reference_load_jobs import FAILED
@@ -75,20 +76,6 @@ def _job_row(**overrides) -> dict:
     return row
 
 
-class _Result:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return self
-
-    def all(self):
-        return self._rows
-
-    def first(self):
-        return self._rows[0] if self._rows else None
-
-
 class _Session:
     def __init__(
         self, *, assembly=None, insert_error: Exception | None = None, jobs=None, returning=None
@@ -108,16 +95,16 @@ class _Session:
         sql = " ".join(str(statement).split())
         self.statements.append((sql, params or {}))
         if sql.startswith("UPDATE clinical_cnv_kb_jobs"):
-            return _Result(self.returning)
+            return MappingRows(self.returning)
         if "FROM assemblies" in sql:
-            return _Result([self.assembly] if self.assembly else [])
+            return MappingRows([self.assembly] if self.assembly else [])
         if sql.startswith("INSERT INTO clinical_cnv_kb_jobs"):
             if self.insert_error:
                 raise self.insert_error
-            return _Result([_job_row()])
+            return MappingRows([_job_row()])
         if "FROM clinical_cnv_kb_jobs" in sql:
-            return _Result(self.jobs)
-        return _Result([])
+            return MappingRows(self.jobs)
+        return MappingRows([])
 
     async def commit(self) -> None:
         self.committed = True

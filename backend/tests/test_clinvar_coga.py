@@ -29,14 +29,13 @@ import pytest
 
 from backend.app.schemas import VariantOut, VariantPage
 from backend.app.services import clinvar_coga as coga
-from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.services.clickhouse_variant_queries import (
     _clinvar_override,
     _small_annotation_filter_clauses,
     _small_annotation_filter_condition,
 )
-from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+from backend.tests._family_contexts import proband_context
 from backend.tests._clinvar_release_fakes import READ, RELEASE, stored_allele, wire_clinvar_alleles
 
 
@@ -209,21 +208,6 @@ def test_without_a_release_no_variant_has_clinvar(release: list[set[int]]) -> No
 # --- the filters and the override, in SQL ------------------------------------------------------
 
 
-def _context() -> FamilyMetadataContext:
-    return FamilyMetadataContext(
-        family_uuid="family-uuid",
-        family_id="F1",
-        project_ids=["project-uuid"],
-        sample_rows=[{"sample_uuid": "uuid-S1", "sample_id": "S1", "role": "proband", "clinical_status": "affected"}],
-        sample_uuid_to_name={"uuid-S1": "S1"},
-        sample_name_to_uuid={"S1": "uuid-S1"},
-        affected_sample_names=["S1"],
-        assembly_id="assembly-uuid",
-        assembly_name="GRCh38",
-        scope=WHOLE_FAMILY_SCOPE,
-    )
-
-
 def _filters(**values: Any) -> SmallVariantQueryFilters:
     return SmallVariantQueryFilters(page=1, page_size=10, **values)
 
@@ -234,7 +218,7 @@ _HELD = "k -> k IN (SELECT allele_key FROM coga.`GRCh38/SNV_INDEL/clinvar` WHERE
 def test_the_clinvar_status_filter_keeps_a_row_with_an_allele_of_a_status_asked_for() -> None:
     params: dict[str, Any] = {}
     clauses = _small_annotation_filter_clauses(
-        _context(), _filters(clinvar=["Pathogenic", "Likely pathogenic"], clinvar_coga_release=RELEASE), params=params
+        proband_context(), _filters(clinvar=["Pathogenic", "Likely pathogenic"], clinvar_coga_release=RELEASE), params=params
     )
 
     # One allele of the row in the release with a status asked for; no transcript's ClinVar.
@@ -245,7 +229,7 @@ def test_the_clinvar_status_filter_keeps_a_row_with_an_allele_of_a_status_asked_
 def test_the_excluded_statuses_leave_a_row_out_only_where_every_allele_has_one() -> None:
     params: dict[str, Any] = {}
     clauses = _small_annotation_filter_clauses(
-        _context(), _filters(exclude_clinvar=["Benign", "Likely_benign"], clinvar_coga_release=RELEASE), params=params
+        proband_context(), _filters(exclude_clinvar=["Benign", "Likely_benign"], clinvar_coga_release=RELEASE), params=params
     )
 
     # A row without an allele key (a symbolic ALT) has no allele the release excludes: kept.
@@ -266,7 +250,7 @@ def test_the_excluded_statuses_leave_a_row_out_only_where_every_allele_has_one()
 def test_without_a_release_no_allele_has_clinvar(values: dict[str, Any], clauses: list[str]) -> None:
     params: dict[str, Any] = {}
 
-    assert _small_annotation_filter_clauses(_context(), _filters(**values), params=params) == clauses
+    assert _small_annotation_filter_clauses(proband_context(), _filters(**values), params=params) == clauses
     assert params == {}
 
 
@@ -274,7 +258,7 @@ def _overridden(**values: Any) -> tuple[str, dict[str, Any]]:
     params: dict[str, Any] = {}
     filters = _filters(**values)
     condition = _small_annotation_filter_condition(filters, params=params) or ""
-    return _clinvar_override(_context(), filters, condition, "MEMBERSHIP", params=params, reads_text=False), params
+    return _clinvar_override(proband_context(), filters, condition, "MEMBERSHIP", params=params, reads_text=False), params
 
 
 def test_the_override_lifts_the_frequency_filter_for_an_allele_the_release_holds_pathogenic() -> None:

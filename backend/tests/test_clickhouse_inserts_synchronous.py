@@ -99,10 +99,12 @@ async def test_the_interval_track_rows_are_written_as_synchronous_inserts(client
     # A BED upload, the target coverage, the haplotype blocks and the lineage write theirs so.
     await clickhouse_interval_tracks.insert_interval_track_rows("GRCh38", [_track_row(0), _track_row(1000)])
 
-    [insert] = client.inserts
+    # The rows, then the token that moves the family's interval data version.
+    insert, version = client.inserts
     assert insert["table"] == "`coga`.`GRCh38/INTERVAL/entries`"
     assert len(insert["data"]) == 2
-    assert insert["settings"] == _SYNCHRONOUS
+    assert version["table"] == "`coga`.`GRCh38/INTERVAL/family_data_version`"
+    assert insert["settings"] == version["settings"] == _SYNCHRONOUS
 
 
 @pytest.mark.asyncio
@@ -118,7 +120,9 @@ async def test_each_batch_of_a_package_track_is_a_synchronous_insert(
     )
 
     assert result == {"processed": 5, "inserted": 5, "skipped": 0}
-    assert [len(insert["data"]) for insert in client.inserts] == [2, 2, 1]
+    # Each batch, then the token that moves the family's interval data version.
+    assert [len(insert["data"]) for insert in client.inserts] == [2, 1, 2, 1, 1, 1]
+    assert [insert["table"].endswith("family_data_version`") for insert in client.inserts] == [False, True] * 3
     assert all(insert["settings"] == _SYNCHRONOUS for insert in client.inserts)
 
 

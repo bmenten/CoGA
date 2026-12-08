@@ -641,3 +641,136 @@ END;
 $$ LANGUAGE plpgsql;
 CREATE TRIGGER gene_penetrance_genes_no_mutation BEFORE UPDATE OR DELETE ON gene_penetrance_genes
     FOR EACH ROW EXECUTE FUNCTION gene_penetrance_genes_block_mutation();
+
+-- ---------------------------------------------------------------------------
+-- family_record_changes — the revision of a family's record
+-- ---------------------------------------------------------------------------
+-- The family's Postgres rows the signed record reads (report_signout_service.build_report_snapshot)
+-- and nothing else versions: the family row (its metadata: intake, import marks, QC profile, ROI),
+-- its projects, members, samples and relationships, its annotation manifest, its analyses' gene
+-- panels and packages (family_package_deliveries, and the deliveries they name, whose
+-- source_change says what changed in a folder since its import), its repeat and Paraphase calls,
+-- its coverage files (sample_interval_track_sources), the four review tables (tags, notes, pair
+-- reviews and ACMG included) and the clinical audit trail (panel use). Every insert, update and
+-- delete of those rows adds one row per family and transaction here, by the statement-level
+-- triggers below, so no writer can leave it out and a deleted review moves it as an edited one
+-- does. The family's revision is the count of its rows (family_record_revision.py): every
+-- transaction that changes the family's record adds one, which shows when it commits, whichever
+-- commits first, and rows are removed only with the family, so the count never returns to an
+-- earlier value. One row per transaction, not per statement: an import's many statements add one.
+-- No foreign key: the triggers take no lock on families (an import holds its row FOR UPDATE while
+-- other writers add calls or reviews), and they skip a family that is being deleted, whose rows
+-- the families trigger removes. Not a traceability record: a cache of results kept under it reads
+-- the revision before the rows it versions.
+CREATE TABLE family_record_changes (
+    family_id uuid NOT NULL,
+    transaction_id bigint DEFAULT txid_current() NOT NULL,
+    CONSTRAINT family_record_changes_pkey PRIMARY KEY (family_id, transaction_id)
+);
+
+-- A change to rows that hold the family's UUID in family_id.
+CREATE FUNCTION family_record_changed() RETURNS trigger AS $$
+BEGIN
+    INSERT INTO family_record_changes (family_id)
+    SELECT f.id FROM families f WHERE f.id IN (SELECT family_id FROM changed_rows)
+    ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+-- A change to the family row itself; a deleted family's revision goes with it.
+CREATE FUNCTION family_row_changed() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM family_record_changes WHERE family_id IN (SELECT id FROM changed_rows);
+    ELSE
+        INSERT INTO family_record_changes (family_id)
+        SELECT f.id FROM families f WHERE f.id IN (SELECT id FROM changed_rows)
+        ON CONFLICT DO NOTHING;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+-- A change to what the record reads of a delivery (its folder, fingerprint, state, source change
+-- and listing), which is the record's for each family whose package names it. The watcher marks
+-- every watched delivery seen each round (last_seen_at, missing_rounds): that moves no revision.
+-- Only an update: a new delivery is named by no package yet, and one a package names cannot be
+-- deleted (family_package_deliveries, ON DELETE RESTRICT).
+CREATE FUNCTION delivery_record_changed() RETURNS trigger AS $$
+BEGIN
+    INSERT INTO family_record_changes (family_id)
+    SELECT DISTINCT p.family_id
+    FROM old_rows o
+    JOIN changed_rows n ON n.id = o.id
+    JOIN family_package_deliveries p ON n.id IN (p.delivery_id, p.reference_delivery_id)
+    WHERE (o.folder_name, o.package_fingerprint, o.state, o.source_change, o.file_listing)
+        IS DISTINCT FROM (n.folder_name, n.package_fingerprint, n.state, n.source_change, n.file_listing)
+    ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER families_record_change_insert AFTER INSERT ON families REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_row_changed();
+CREATE TRIGGER families_record_change_update_new AFTER UPDATE ON families REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_row_changed();
+CREATE TRIGGER families_record_change_update_old AFTER UPDATE ON families REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_row_changed();
+CREATE TRIGGER families_record_change_delete AFTER DELETE ON families REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_row_changed();
+CREATE TRIGGER import_deliveries_record_change_update AFTER UPDATE ON import_deliveries REFERENCING OLD TABLE AS old_rows NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION delivery_record_changed();
+CREATE TRIGGER family_projects_record_change_insert AFTER INSERT ON family_projects REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_projects_record_change_update_new AFTER UPDATE ON family_projects REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_projects_record_change_update_old AFTER UPDATE ON family_projects REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_projects_record_change_delete AFTER DELETE ON family_projects REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_members_record_change_insert AFTER INSERT ON family_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_members_record_change_update_new AFTER UPDATE ON family_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_members_record_change_update_old AFTER UPDATE ON family_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_members_record_change_delete AFTER DELETE ON family_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER samples_record_change_insert AFTER INSERT ON samples REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER samples_record_change_update_new AFTER UPDATE ON samples REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER samples_record_change_update_old AFTER UPDATE ON samples REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER samples_record_change_delete AFTER DELETE ON samples REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_relationships_record_change_insert AFTER INSERT ON family_relationships REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_relationships_record_change_update_new AFTER UPDATE ON family_relationships REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_relationships_record_change_update_old AFTER UPDATE ON family_relationships REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_relationships_record_change_delete AFTER DELETE ON family_relationships REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_annotation_manifest_record_change_insert AFTER INSERT ON family_annotation_manifest REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_annotation_manifest_record_change_update_new AFTER UPDATE ON family_annotation_manifest REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_annotation_manifest_record_change_update_old AFTER UPDATE ON family_annotation_manifest REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_annotation_manifest_record_change_delete AFTER DELETE ON family_annotation_manifest REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_gene_panels_record_change_insert AFTER INSERT ON family_analysis_gene_panels REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_gene_panels_record_change_update_new AFTER UPDATE ON family_analysis_gene_panels REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_gene_panels_record_change_update_old AFTER UPDATE ON family_analysis_gene_panels REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_analysis_gene_panels_record_change_delete AFTER DELETE ON family_analysis_gene_panels REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_package_deliveries_record_change_insert AFTER INSERT ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_package_deliveries_record_change_update_new AFTER UPDATE ON family_package_deliveries REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_package_deliveries_record_change_update_old AFTER UPDATE ON family_package_deliveries REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_package_deliveries_record_change_delete AFTER DELETE ON family_package_deliveries REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansions_record_change_insert AFTER INSERT ON repeat_expansions REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansions_record_change_update_new AFTER UPDATE ON repeat_expansions REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansions_record_change_update_old AFTER UPDATE ON repeat_expansions REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansions_record_change_delete AFTER DELETE ON repeat_expansions REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_paraphase_results_record_change_insert AFTER INSERT ON sample_paraphase_results REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_paraphase_results_record_change_update_new AFTER UPDATE ON sample_paraphase_results REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_paraphase_results_record_change_update_old AFTER UPDATE ON sample_paraphase_results REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_paraphase_results_record_change_delete AFTER DELETE ON sample_paraphase_results REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_interval_track_sources_record_change_insert AFTER INSERT ON sample_interval_track_sources REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_interval_track_sources_record_change_update_new AFTER UPDATE ON sample_interval_track_sources REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_interval_track_sources_record_change_update_old AFTER UPDATE ON sample_interval_track_sources REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER sample_interval_track_sources_record_change_delete AFTER DELETE ON sample_interval_track_sources REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER small_variant_reviews_record_change_insert AFTER INSERT ON small_variant_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER small_variant_reviews_record_change_update_new AFTER UPDATE ON small_variant_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER small_variant_reviews_record_change_update_old AFTER UPDATE ON small_variant_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER small_variant_reviews_record_change_delete AFTER DELETE ON small_variant_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER structural_variant_reviews_record_change_insert AFTER INSERT ON structural_variant_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER structural_variant_reviews_record_change_update_new AFTER UPDATE ON structural_variant_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER structural_variant_reviews_record_change_update_old AFTER UPDATE ON structural_variant_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER structural_variant_reviews_record_change_delete AFTER DELETE ON structural_variant_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansion_reviews_record_change_insert AFTER INSERT ON repeat_expansion_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansion_reviews_record_change_update_new AFTER UPDATE ON repeat_expansion_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansion_reviews_record_change_update_old AFTER UPDATE ON repeat_expansion_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER repeat_expansion_reviews_record_change_delete AFTER DELETE ON repeat_expansion_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER paraphase_reviews_record_change_insert AFTER INSERT ON paraphase_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER paraphase_reviews_record_change_update_new AFTER UPDATE ON paraphase_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER paraphase_reviews_record_change_update_old AFTER UPDATE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER paraphase_reviews_record_change_delete AFTER DELETE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+-- The clinical audit trail is append-only: only its inserts change it.
+CREATE TRIGGER clinical_audit_events_record_change_insert AFTER INSERT ON clinical_audit_events REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();

@@ -20,10 +20,9 @@ import pytest
 
 from backend.app.schemas import ClinvarCogaOut
 from backend.app.services import clickhouse_family_variants as cfv
-from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.clinvar_coga import clinvar_classification, clinvar_coga_of
-from backend.app.services.family_metadata_context import FamilyMetadataContext
+from backend.tests._family_contexts import proband_context
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 
 RELEASE = date(2026, 11, 22)
@@ -31,21 +30,6 @@ RELEASE = date(2026, 11, 22)
 
 def _value(alt: str, status: str = "in_release", classification: str | None = "Pathogenic") -> ClinvarCogaOut:
     return ClinvarCogaOut(alt=alt, status=status, release=RELEASE, classification=classification)  # type: ignore[arg-type]
-
-
-def _context() -> FamilyMetadataContext:
-    return FamilyMetadataContext(
-        family_uuid="family-uuid",
-        family_id="F1",
-        project_ids=["project-uuid"],
-        sample_rows=[{"sample_uuid": "uuid-S1", "sample_id": "S1", "role": "proband", "clinical_status": "affected"}],
-        sample_uuid_to_name={"uuid-S1": "S1"},
-        sample_name_to_uuid={"S1": "uuid-S1"},
-        affected_sample_names=["S1"],
-        assembly_id="assembly-uuid",
-        assembly_name="GRCh38",
-        scope=WHOLE_FAMILY_SCOPE,
-    )
 
 
 # --- an allele's classification ----------------------------------------------------------------
@@ -128,7 +112,7 @@ def test_the_ranking_scores_the_releases_clinvar_alone(monkeypatch: pytest.Monke
         ranked = asyncio.run(
             cfv._rank_small_variants(
                 object(),  # type: ignore[arg-type]
-                context=_context(),
+                context=proband_context(),
                 records=records,
                 segregation_modes={},
                 patient_terms=[],
@@ -219,7 +203,7 @@ def test_the_mtdna_page_reads_each_variants_value_in_the_release(monkeypatch: py
     monkeypatch.setattr(mito, "_attach_reviews", no_reviews)
     monkeypatch.setattr(mito, "_fetch_mt_structural_variants", lambda _context: _no_svs())
 
-    response = asyncio.run(mito.get_family_mitochondrial_analysis_response(object(), context=_context()))  # type: ignore[arg-type]
+    response = asyncio.run(mito.get_family_mitochondrial_analysis_response(object(), context=proband_context()))  # type: ignore[arg-type]
 
     [variant] = response.variants
     assert variant.annotation.clinical_significance == "likely_benign"

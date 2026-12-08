@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import MappingRows
 from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
 from backend.app.services import clickhouse_interval_tracks, nipt_service
 from backend.app.services.clickhouse_family_variants import CarrierCallRows
@@ -1105,17 +1106,6 @@ async def test_a_panel_without_genes_or_regions_lists_nothing(monkeypatch: pytes
 # exclude_review_tag, read from the family's reviews by the same code.
 # --------------------------------------------------------------------------- #
 
-class _ReviewRows:
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_ReviewRows":
-        return self
-
-    def all(self) -> list[dict]:
-        return list(self._rows)
-
-
 class _ReviewSession:
     """The family's small-variant reviews, as Postgres answers the review-tag lookup
     (``list_matching_small_variant_review_ids``, which runs as it does in production)."""
@@ -1124,11 +1114,11 @@ class _ReviewSession:
         self.reviews = reviews
         self.lookups = 0
 
-    async def execute(self, statement, params=None) -> _ReviewRows:
+    async def execute(self, statement, params=None) -> MappingRows:
         assert "FROM small_variant_reviews" in str(statement)
         assert params == {"family_id": "family-uuid"}
         self.lookups += 1
-        return _ReviewRows(
+        return MappingRows(
             [
                 {
                     "variant_id": variant_id,
@@ -1475,17 +1465,6 @@ async def test_the_coverage_over_a_panel_is_recorded_and_reads_its_regions(monke
     assert (region.label, region.chrom, region.median_coverage, region.covered_bases) == ("7:1000-1100", "7", 45.0, 100)
 
 
-class _FakeGeneMappings:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return self
-
-    def all(self):
-        return self._rows
-
-
 class _FakeGeneSession:
     """Minimal session whose execute() returns a fixed gene row (for coverage)."""
 
@@ -1493,7 +1472,7 @@ class _FakeGeneSession:
         self._rows = rows
 
     async def execute(self, _statement, _params=None):
-        return _FakeGeneMappings(self._rows)
+        return MappingRows(self._rows)
 
 
 @pytest.mark.asyncio

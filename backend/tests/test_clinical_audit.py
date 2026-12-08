@@ -22,7 +22,7 @@ from fastapi import HTTPException
 
 from backend.app.services import clinical_audit_service as cas
 from backend.app.services.hash_chain import chain_row_hash
-from backend.tests._query_results import MappingRows as _Rows
+from backend.tests._query_results import MappingRows as _Rows, SingleRow
 
 
 def test_diff_classification_change_labels_from_to() -> None:
@@ -156,14 +156,6 @@ def test_diff_classification_text_compared_as_stored() -> None:
     assert cas.diff_review_changes({"classification": ""}, {"classification": None}) == []
 
 
-class _NoChainHead:
-    def mappings(self):
-        return self
-
-    def first(self):
-        return None  # no chain head -> this is the first chained row for the family
-
-
 class _InsertRecorder:
     """Records the parameters of every statement; the family's chain is empty."""
 
@@ -172,7 +164,7 @@ class _InsertRecorder:
 
     async def execute(self, _stmt, params=None):
         self.calls.append(params)
-        return _NoChainHead()
+        return SingleRow()  # no chain head: this is the first chained row for the family
 
     def inserts(self) -> list[dict]:
         # Each record_clinical_event also runs an advisory lock and a chain-head read, so

@@ -244,8 +244,8 @@ async def test_get_clickhouse_variant_storage_status_reports_missing_tables_and_
     assert status["health"] == "missing"
     # The small-variant tables (with the Variant Explorer's carrier summary and its
     # generations), the SV tables (with the cohort sites), each family-data-version table
-    # and the interval-track table.
-    assert status["expected_table_count"] == 16
+    # (the interval tracks' included) and the interval-track table.
+    assert status["expected_table_count"] == 17
     assert status["existing_table_count"] == 3
     assert status["small_variant_rows"] == 5000
     assert status["structural_variant_rows"] == 1200
@@ -256,6 +256,7 @@ async def test_get_clickhouse_variant_storage_status_reports_missing_tables_and_
         "GRCh38/SNV_INDEL/family_data_version",
         "GRCh38/SV/family_data_version",
         "GRCh38/INTERVAL/entries",
+        "GRCh38/INTERVAL/family_data_version",
     } <= set(status["missing_tables"])
     assert any(
         table["name"] == "GRCh38/SV/entries" and table["pending_mutations"] == 2 for table in status["tables"]
@@ -275,7 +276,7 @@ async def test_optimize_clickhouse_variant_tables_skips_materialized_views(
 
     assert status["assembly_name"] == "GRCh38"
     queries = [sent.query for sent in clickhouse.sent]
-    assert len(queries) == 16
+    assert len(queries) == 17
     assert all("OPTIMIZE TABLE" in query for query in queries)
     assert all("FINAL" in query for query in queries)
     assert not any("_mv" in query for query in queries)
@@ -1036,9 +1037,10 @@ async def test_every_familys_version_is_read_at_once_and_none_before_the_tables_
 
 
 @pytest.mark.asyncio
-async def test_restoring_a_family_snapshot_moves_the_sv_data_version(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A failed overwrite import rolls the family's SV rows back by rewriting the tables
-    # directly; an index built from the half-imported SVs in the meantime must not survive.
+async def test_restoring_a_family_snapshot_moves_the_sv_and_interval_data_versions(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A failed overwrite import rolls the family's SV and interval rows back by rewriting the
+    # tables directly; an index built from the half-imported SVs in the meantime must not
+    # survive, nor a result kept from its interval rows.
     from backend.app.services import clickhouse_family_snapshot as snapshot_module
 
     executed: list[str] = []
@@ -1059,9 +1061,13 @@ async def test_restoring_a_family_snapshot_moves_the_sv_data_version(monkeypatch
     async def fake_bump(assembly_name, family_uuid):
         bumped.append((assembly_name, family_uuid))
 
+    async def fake_interval_bump(assembly_name, family_uuids):
+        bumped.extend((f"{assembly_name} intervals", family) for family in family_uuids)
+
     monkeypatch.setattr(snapshot_module, "execute_clickhouse", fake_execute)
     monkeypatch.setattr(snapshot_module, "refresh_family_small_variant_summaries", fake_refresh)
     monkeypatch.setattr(snapshot_module, "bump_family_structural_variant_data_version", fake_bump, raising=False)
+    monkeypatch.setattr(snapshot_module, "bump_family_interval_data_version", fake_interval_bump)
     snapshot = snapshot_module.FamilyClickHouseSnapshot(
         assembly_name="GRCh38",
         family_uuid="fam-1",
@@ -1069,7 +1075,7 @@ async def test_restoring_a_family_snapshot_moves_the_sv_data_version(monkeypatch
         specs=snapshot_module._snapshot_specs("GRCh38", "t"),
     )
     await snapshot_module.restore_family_clickhouse_state(snapshot)
-    assert bumped == [("GRCh38", "fam-1")]
+    assert bumped == [("GRCh38", "fam-1"), ("GRCh38 intervals", "fam-1")]
     # A re-insert whose answer was lost may have taken effect, and a second run would store
     # the family's rows twice: the re-inserts alone are sent without a retry.
     reinserts = [sql for sql in executed if sql.startswith("INSERT INTO")]

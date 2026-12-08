@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import MappingRows
 from backend.app.schemas import AcmgClassificationPayload, AcmgCriterionSelection, SmallVariantReviewUpdate
 from backend.app.services import clinical_audit_service
 from backend.app.services import small_variant_review_acmg
@@ -36,17 +37,6 @@ from backend.tests._segregation_flags import one_sample_people
 _WHOLE = AnalysisScope()
 
 
-class _FakeResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return self
-
-    def all(self):
-        return self._rows
-
-
 class _RecordingSession:
     def __init__(self, rows) -> None:
         self.rows = rows
@@ -56,7 +46,7 @@ class _RecordingSession:
     async def execute(self, statement, params=None):
         self.sql = str(statement)
         self.params = params
-        return _FakeResult(self.rows)
+        return MappingRows(self.rows)
 
 
 @pytest.mark.parametrize(
@@ -327,7 +317,7 @@ class _ProjectingSession:
     async def execute(self, statement, params=None):
         self.sql = str(statement)
         selected = _selected_columns(self.sql)
-        return _FakeResult([{key: value for key, value in row.items() if key in selected} for row in self.rows])
+        return MappingRows([{key: value for key, value in row.items() if key in selected} for row in self.rows])
 
 
 @pytest.mark.asyncio
