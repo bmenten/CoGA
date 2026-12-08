@@ -18,7 +18,8 @@ from backend.app.services.clickhouse_family_variants import (
     _prioritized_structural_variants_page,
     get_family_structural_variants_page,
 )
-from backend.app.services.clickhouse_variant_queries import _family_pedigree, _structural_variant_out
+from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
+from backend.app.services.variant_record_builders import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import (
     StructuralVariantCall,
     StructuralVariantRecord,

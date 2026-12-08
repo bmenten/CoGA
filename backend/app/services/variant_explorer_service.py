@@ -29,7 +29,8 @@ Design notes
   each analysis's own review of the variant, and a shared review an analysis without one of
   its own reads; a shared review every analysis replaced with its own is not read.
 * **Filters.** Each filter the explorer shares with the family search is the family
-  search's own SQL (``clickhouse_variant_queries``), read on each summary row as its
+  search's own SQL (``small_variant_locus_filters``, ``small_variant_annotation_filters``,
+  ``clickhouse_variant_queries``), read on each summary row as its
   family page reads the rows of that class, so a row counts the carriers of the family
   pages that keep the variant (``_carriers_where``).
 * **A broad filter, one window at a time.** A filter read by a subquery gathers the variants
@@ -74,23 +75,27 @@ from ..schemas import (
 )
 from .clickhouse_family_variants import _fetch_panel_constraints
 from .clickhouse_variant_ids import _small_table_name
-from .clickhouse_variant_queries import (
-    _SMALL_REGION_WINDOW_MATCH,
-    IMPUTED_SMALL_VARIANT_SOURCES,
-    _xpos,
-    xpos_positions,
-    _chromosome_options,
-    _clickhouse_sample_ids,
-    _small_annotation_filter_clauses,
+from .clickhouse_variant_queries import _small_annotation_filter_clauses
+from .clickhouse_variant_ids import _xpos
+from .small_variant_annotation_filters import (
     _small_annotation_key_membership_condition,
     _small_annotation_scope_clauses,
+    _small_sample_call_condition,
+)
+from .small_variant_locus_filters import (
+    _SMALL_REGION_WINDOW_MATCH,
     _small_callset_clauses,
     _small_locus_clauses,
     _small_panel_filter_condition,
     _small_region_window_rows,
     _small_row_filter_clauses,
-    _small_sample_call_condition,
     _small_variant_windows,
+)
+from .variant_query_common import (
+    IMPUTED_SMALL_VARIANT_SOURCES,
+    xpos_positions,
+    _chromosome_options,
+    _clickhouse_sample_ids,
 )
 from .clickhouse_variant_records import (
     PanelFilterConstraints,
@@ -794,7 +799,7 @@ _GENOTYPE_MODE_FILTERS = {"het": "het", "hom": "hom", "het_hom": "het|hom"}
 
 def _family_search_filters(filters: GlobalVariantFilters, scope: ExplorerScope) -> SmallVariantQueryFilters:
     """The explorer's filters as the family search's filter set, so both pages build each
-    filter they share with one function (``clickhouse_variant_queries``): the location, the
+    filter they share with one function (the filter modules ``small_variant_*``): the location, the
     variant type, the rsID, the gene, the excluded ClinVar classes and the per-transcript
     annotation filters. The explorer offers no transcript, interval list, callset, excluded
     genes or intervals, and none of a family's inheritance, phase set or callers' FILTER."""
@@ -1021,7 +1026,7 @@ def _carriers_where(
     scope's projects (``hasAny(e.projects, …)``).
 
     Each filter the explorer shares with the family search is read by the family search's own
-    builder (``clickhouse_variant_queries``), on each row as the family page reads it: the
+    builder (the filter modules ``small_variant_*``), on each row as the family page reads it: the
     variant type, the location (the chromosome with or without ``chr``, chrM by any of its
     names), the rsID (``_small_row_filter_clauses``); the gene, the per-transcript annotation
     filters and the excluded ClinVar classes, each on the row's own annotation

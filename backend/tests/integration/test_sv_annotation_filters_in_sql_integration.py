@@ -161,7 +161,9 @@ def _decoding_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
     """Patch the SV search back to deciding its annotation filters on the decoded annotation of
     every candidate it reads."""
     from backend.app.services import clickhouse_family_variants as hub
-    from backend.app.services import clickhouse_variant_queries as queries
+    from backend.app.services import structural_variant_sql_filters as sql_filters
+    from backend.app.services import variant_query_common as common
+    from backend.app.services.clickhouse_variant_queries import _has_filter_values
     from backend.app.services.clickhouse_variant_records import (
         StructuralVariantRecord,
         _casefold,
@@ -179,7 +181,7 @@ def _decoding_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
     def contains(record: StructuralVariantRecord, query: str | None, *keys: str) -> bool:
-        terms = queries._split_gene_terms(query)
+        terms = common._split_gene_terms(query)
         haystack = " ".join(str(value) for key in keys for value in _structural_info_terms(record, key))
         return all(_contains_casefold(haystack, term) for term in terms)
 
@@ -233,7 +235,7 @@ def _decoding_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
                 filters.hpo,
                 filters.moi,
                 filters.gencc_support,
-                queries._has_filter_values(filters.region_flags),
+                _has_filter_values(filters.region_flags),
                 filters.max_control_af is not None,
                 filters.max_population_af is not None,
                 filters.min_pli is not None,
@@ -247,7 +249,7 @@ def _decoding_every_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
         extras = [_structural_annotation_extra(record) for record in records]
         return [(_coerce_float(extra.get("control_af")), _coerce_float(extra.get("population_af"))) for extra in extras]
 
-    monkeypatch.setattr(queries, "_structural_annotation_filter_clauses", lambda _filters, *, params: [])
+    monkeypatch.setattr(sql_filters, "_structural_annotation_filter_clauses", lambda _filters, *, params: [])
     monkeypatch.setattr(hub, "_structural_record_matches", old_record_matches)
     monkeypatch.setattr(hub, "_can_use_structural_native_page", old_can_use_native)
     monkeypatch.setattr(hub, "_fetch_structural_variant_rows", old_read_rows)

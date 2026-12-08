@@ -36,13 +36,9 @@ from backend.app.services.clickhouse_family_variants import (
     get_family_small_variants_page,
 )
 from backend.app.services.data_scope import is_mitochondrial_chromosome
-from backend.app.services.clickhouse_variant_queries import (
-    _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS,
-    _call_has_alt,
-    _call_is_het,
-    _carrier_partners,
-    _small_call_map,
-)
+from backend.app.services.small_variant_gene_keys import _call_has_alt, _call_is_het, _small_call_map
+from backend.app.services.small_variant_inheritance_pairs import _carrier_partners
+from backend.app.services.variant_query_common import _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,

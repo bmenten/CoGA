@@ -192,10 +192,15 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate)
     "backend/app/services/signout_reviews.py": 97.0,
     # (100.0 measured locally: each small-variant callset named by its caller)
+    "backend/app/services/small_variant_annotation_filters.py": 90.0,
     "backend/app/services/small_variant_callsets.py": 97.0,
     # (100.0 measured locally: a rewrite of a family's small-variant rows inside ClickHouse,
     # its steps and its restore)
     "backend/app/services/small_variant_entry_rewrite.py": 97.0,
+    "backend/app/services/small_variant_gene_keys.py": 90.0,
+    "backend/app/services/small_variant_inheritance_conditions.py": 90.0,
+    "backend/app/services/small_variant_inheritance_pairs.py": 90.0,
+    "backend/app/services/small_variant_locus_filters.py": 90.0,
     "backend/app/services/small_variant_review_tags.py": 90.0,  # (93.8, 2026-11-03)
     # (100.0 measured locally: the family's small-variant rows a list reads, a page named
     # and then read by the table's sort key)
@@ -205,6 +210,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/stored_values.py": 97.0,
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/structural_variant_inheritance.py": 97.0,  # (100.0 measured locally)
+    "backend/app/services/structural_variant_record_matching.py": 90.0,
     "backend/app/services/structural_variant_review_pg.py": 95.0,  # (98.3, 2026-11-03) CNV ACMG persistence
     # (91.0 measured locally: what an SV's annotation says, which the SV page shows and the
     # writer stores for the SV search's annotation filters and ranking)
@@ -229,6 +235,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/variant_list_sort.py": 97.0,
     # (100.0 measured locally: the Explorer's gene and transcript views a worker keeps,
     # served only for the same projects and inputs at the same cohort version)
+    "backend/app/services/variant_query_common.py": 90.0,
+    "backend/app/services/variant_record_builders.py": 90.0,
     "backend/app/services/variant_ranking_cache.py": 86.0,  # (89.5, 2026-11-03)
     # (100.0 measured locally: the stop of the package-import, import-watcher,
     # gene-reference and ancestry workers, which they share)
@@ -291,6 +299,9 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/structural_variant_inheritance.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/structural_variant_review_pg.py": 95.0,  # (98.3, 2026-11-03) CNV ACMG persistence
+    # (the unit job alone measures 87.3: the rest of the structural-variant SQL filters runs on the
+    # smoke and e2e jobs' real ClickHouse)
+    "backend/app/services/structural_variant_sql_filters.py": 90.0,
     # (100.0 measured locally: how many other families carry an SV, the count and the filter
     # whose SQL the smoke job runs on its real ClickHouse)
     "backend/app/services/sv_cohort_recurrence.py": 97.0,

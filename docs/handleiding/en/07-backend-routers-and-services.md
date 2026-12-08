@@ -134,7 +134,7 @@ All routers are listed in `backend/app/routers/__init__.py` and hang under `/api
 
 | Group | Examples | Purpose |
 | --- | --- | --- |
-| ClickHouse variant layer | `clickhouse_variant_storage.py`, `clickhouse_variant_queries.py`, `clickhouse_family_variants.py`, `clickhouse_interval_tracks.py` | Tables, query construction and running variant queries |
+| ClickHouse variant layer | `clickhouse_variant_storage.py`, `clickhouse_variant_queries.py` (with `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py` and `structural_variant_sql_filters.py`), `clickhouse_family_variants.py`, `clickhouse_interval_tracks.py` | Tables, query construction and running variant queries |
 | Family and access | `family_metadata_context.py`, `metadata_service.py`, `access_control.py`, `family_structure_service.py` | Families, members and structure, with access scoping. (`data_scope.py` is, despite its name, about chromosome names, not about access.) |
 | Import | `family_package_*.py`, `import_watcher.py`, `coga_package*.py`, `import_delivery_*.py`, `variant_upload_service.py`, `raw_import_files_pg.py`, `vcf_header_provenance.py` | Deliveries, package import and provenance (chapter 6) |
 | Filters and prioritisation | `family_variant_filters.py`, `variant_prioritization.py`, `variant_ranking_cache.py`, `variant_explorer_service.py`, `variant_carrier_summary.py` | Filters, scoring, ranking, the ranking cache and the carrier summary of the Variant Explorer (chapters 3, 8, 12 and 14) |

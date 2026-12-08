@@ -15,7 +15,7 @@ For every variant data type, searching runs the same way:
 5. **Link with Postgres:** the variant rows are supplemented with review state, tags, gene metadata and the frequency in the in-house cohort.
 6. **Display:** the browser shows the result as a table or as cards.
 
-**Where in the code:** the routers in `backend/app/routers/`, the filter services in `backend/app/services/clickhouse_family_variants.py` and `clickhouse_variant_queries.py`, the pages in `frontend/src/pages/families/`.
+**Where in the code:** the routers in `backend/app/routers/`, the filter services in `backend/app/services/clickhouse_family_variants.py` and `clickhouse_variant_queries.py` (with `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py` and `structural_variant_sql_filters.py`), the pages in `frontend/src/pages/families/`.
 
 ## Part A — Small variants
 
@@ -60,7 +60,7 @@ The page `FamilySmallVariantsPage.tsx` loads the family and the gene panels; the
 - **One file per sample:** every call has its own FILTER (`calls.filters`), and only that of the calls with the ALT allele counts. A parent's RefCall or NoCall record, which the import stores as their 0/0 or ./. call, therefore does not hold back a de novo variant.
 - **Multi-sample VCF:** it stores no FILTER per call; there the site's FILTER (`filters`) applies.
 
-As soon as one call of a row has its own FILTER, the row is read the first way. The condition is `_small_pass_only_condition` in `clickhouse_variant_queries.py`. The quick choices *High quality* and *Passing* turn the filter on, as in seqr; *All variants* turns it off; the built-in presets do not set it. The NIPT list and the Variant Explorer do not apply it.
+As soon as one call of a row has its own FILTER, the row is read the first way. The condition is `_small_pass_only_condition` in `small_variant_locus_filters.py`. The quick choices *High quality* and *Passing* turn the filter on, as in seqr; *All variants* turns it off; the built-in presets do not set it. The NIPT list and the Variant Explorer do not apply it.
 
 If the page opens without a search in the URL, it applies the built-in preset *Phenotype priority (Exomiser-style)* within the Mendeliome panel:
 
@@ -78,7 +78,7 @@ If the page opens without a search in the URL, it applies the built-in preset *P
 **Each row with its own annotation.** A row of `entries` is read with the annotation it was imported with: its variant key and its annotation set (`annotationSetHash`, the hash of its annotation), under whichever version (the source, e.g. `vcf_info` or `vep_tsv`). Rows with one key and one set carry the same annotation.
 
 - The family search reads the transcripts of that annotation together with the row (`entries.transcripts`; see *The endpoint and the filter service*).
-- When a search reads the shared annotation tables (the Variant Explorer; the family search for a gene, panel, rsID or text), it compares key and set, not the version: the version makes the set ClickHouse builds per filter two to three times slower. In a measurement in the Variant Explorer, a search with a frequency, impact or CADD filter on 4 million rows took 0.6 to 1.0 s with the version and 0.23 to 0.47 s without (`_OWN_ANNOTATION` in `clickhouse_variant_queries.py`).
+- When a search reads the shared annotation tables (the Variant Explorer; the family search for a gene, panel, rsID or text), it compares key and set, not the version: the version makes the set ClickHouse builds per filter two to three times slower. In a measurement in the Variant Explorer, a search with a frequency, impact or CADD filter on 4 million rows took 0.6 to 1.0 s with the version and 0.23 to 0.47 s without (`_OWN_ANNOTATION` in `small_variant_annotation_filters.py`).
 - The rsID from the VCF sits beside the annotation: a row also finds the rsID that another import of the same variant with the same annotation wrote, under whichever version.
 
 Per kind of filter:
@@ -102,7 +102,7 @@ The display:
 - the card's transcript list marks the transcript *Filters met*;
 - the CSV gives it in its last columns, *Filter-matched transcript* to *Filter-matched PolyPhen*, after all the other columns.
 
-**Where in the code:** `frontend/src/pages/families/SmallVariantFilterForm.tsx`, the sections in `smallVariantFamilySections.tsx`, `smallVariantAnnotationSections.tsx` and `smallVariantFilterSections.tsx`, the request in `smallVariantFilterState.ts`; the transcript the filters apply to in `_filter_transcript_matches` and `_small_variant_outs` (`clickhouse_family_variants.py`), `_filter_transcript_annotation` (`clickhouse_variant_queries.py`) and `describeFilterTranscript` (`smallVariantResultUtils.ts`).
+**Where in the code:** `frontend/src/pages/families/SmallVariantFilterForm.tsx`, the sections in `smallVariantFamilySections.tsx`, `smallVariantAnnotationSections.tsx` and `smallVariantFilterSections.tsx`, the request in `smallVariantFilterState.ts`; the transcript the filters apply to in `_filter_transcript_matches` and `_small_variant_outs` (`clickhouse_family_variants.py`), `_filter_transcript_annotation` (`variant_record_builders.py`) and `describeFilterTranscript` (`smallVariantResultUtils.ts`).
 
 ### From form to request
 
@@ -150,7 +150,7 @@ The backend reads genotypes as **classes**, not as literal text: *hom_alt* (all 
 
 The rows are deduplicated per variant, each variant from one stored row (that of the callset whose name comes first, with all its columns), and sorted by genomic position, rows at the same position by their storage key. A click on the table's *Chr* or *Start* header reverses that order (`sort=position&order=desc`) and back; the server reads the pages in that order (`small_variant_order_by` in `variant_list_sort.py`), so each page is a slice of one fixed order, which repeats or skips no row, and the CSV export follows it. The other columns do not sort: the gene and the impact come from the transcript that CoGA picks per row after the read, so the SQL cannot sort by them. A ranked list is in its ranking's order and takes no sort: `sort` with `prioritize=true` gives `422`, as does an unknown column or direction. The full annotation per variant comes separately for each page, by the sort key of `variants/details`, only for the variants of that page. The **count** is bounded: above a limit the UI shows a "+" counter instead of an expensive full count. A query that is too heavy gives `422`, asking for the search to be refined.
 
-**Where in the code:** `backend/app/routers/families_small_variants.py`; `get_family_small_variants_page` in `backend/app/services/clickhouse_family_variants.py`; the WHERE builders in `clickhouse_variant_queries.py`; the filter set in `family_variant_filters.py`.
+**Where in the code:** `backend/app/routers/families_small_variants.py`; `get_family_small_variants_page` in `backend/app/services/clickhouse_family_variants.py`; the WHERE builders in `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py` and `structural_variant_sql_filters.py`, assembled in `clickhouse_variant_queries.py`; the filter set in `family_variant_filters.py`.
 
 ### Supplementing with Postgres
 
@@ -170,7 +170,7 @@ For each page the rows are supplemented with:
 
 `candidate_limit` says after how many candidates the search stopped. The counter is then a lower bound, and the warning asks for the filters to be refined with a region, a gene panel or a gene. The genes with compound heterozygous pairs and the carrier screening's genes are at the top, each in a frame with its variants as cards or as rows of the table, also with prioritisation: a gene then takes the place of its best-ranked variant, and each variant shows its own rank. A descending sort reverses the order of the genes and that of the single variants, each; the genes stay at the top (`_items_in_list_order`). In those frames, and on the NIPT page, the table (`SmallVariantTable.tsx`) sorts only the rows shown, in the browser, by position, gene, impact and, with prioritisation, the score; the header says so in a tooltip.
 
-Beside that counter the page counts what the filters keep: `variant_total`, the variants, and `gene_total`, the genes they are in. Each variant counts toward the gene its card names, the gene of its primary annotation; variants with the same gene ID or symbol are one gene, as the carrier screening joins them (`_gene_count` in `clickhouse_variant_queries.py`), and a variant without a gene counts toward no gene. They are lower bounds when the counter is one. A search without pairs and without prioritisation reads the rows it counts once more for this, up to 10,001; a ranked search served from the cache counts the genes from what the ranking kept for each variant (`gene_keys`).
+Beside that counter the page counts what the filters keep: `variant_total`, the variants, and `gene_total`, the genes they are in. Each variant counts toward the gene its card names, the gene of its primary annotation; variants with the same gene ID or symbol are one gene, as the carrier screening joins them (`_gene_count` in `small_variant_gene_keys.py`), and a variant without a gene counts toward no gene. They are lower bounds when the counter is one. A search without pairs and without prioritisation reads the rows it counts once more for this, up to 10,001; a ranked search served from the cache counts the genes from what the ranking kept for each variant (`gene_keys`).
 
 A card, also on the NIPT page, names in a line under its header the gene's diseases with their source, and the gene's inheritance, ClinGen dosage curation and ACMG SF status (`VariantGeneDiseases.tsx`; chapter 13). *HGVS.g* is VEP's HGVSg; if the annotation has none, the card derives the change from the VCF record, not HGVS-normalised. The predictors get coloured dots at seqr's cut-offs (chapter 10). The card's background follows ClinVar as `clinvarClass` reads it: light red for (likely) pathogenic, light green for (likely) benign; classifications that disagree (a value that lists several, such as `uncertain_significance&likely_pathogenic`) are a conflict, light orange if a (likely) pathogenic one is among them; any other conflict and an uncertain or other status leave the card white (`getClinvarHighlightTone`, `.small-variant-card` in `variant-tables.css`).
 
@@ -203,7 +203,7 @@ The result is listed **by gene**, like a pair: each gene is one result, with eve
 
 The built-in preset *Expanded carrier screening* turns the choice on, together with the gene panel *BeGECS v3* (the panel of that name in CoGA, in its current version; without such a panel the screen reads every gene), a population frequency below 5% (popmax included), impact HIGH or MODERATE, at most 1 other family with the allele in the same callset, and ClinVar pathogenic or likely pathogenic as an exception to the impact, the frequency and the recurrence limits. In this way a founder variant above 5% in a population stays in, as does a pathogenic synonymous or splice-region variant. The preset leaves out ClinVar benign and likely benign: such a variant never makes a gene one in which both partners carry a variant. Without an impact filter, a long-read genome contains hundreds of thousands of variants below that limit: the search then stops at its candidate limit long before chrX, and the X-linked rule never sees the partners' variants.
 
-**Where in the code:** the pairs in `clickhouse_variant_queries.py` and `SmallVariantGroupCards.tsx`; the phase rule via the parents in `backend/app/services/compound_het_phase.py`; the SV index in `backend/app/services/sv_gene_index_service.py`; the carrier screening in `clickhouse_variant_queries.py`, `smallVariantPresets.ts` and `SmallVariantGroupCards.tsx`.
+**Where in the code:** the pairs in `small_variant_inheritance_pairs.py` and `SmallVariantGroupCards.tsx`; the phase rule via the parents in `backend/app/services/compound_het_phase.py`; the SV index in `backend/app/services/sv_gene_index_service.py`; the carrier screening in `small_variant_inheritance_pairs.py`, `smallVariantPresets.ts` and `SmallVariantGroupCards.tsx`.
 
 ## Part A — Structural variants
 
@@ -223,7 +223,7 @@ That one rule is in `structural_variant_length_filters_match` (`family_variant_f
 
 **The gene panel.** A gene panel keeps an SV whose annotation names one of its genes (the SV's gene symbols, in upper or lower case; a gene that the panel names by its Ensembl gene ID counts with its symbol, because an SV's annotation names genes only by symbol), or that overlaps one of its regions. Those regions are PanelApp's regions for the family's assembly and the loci of its genes in the gene reference. Overlapping means: on the same chromosome, with the SV's start at or before the region's end and its end at or after the region's start. The partner of a breakend does not count here. This holds for every panel, however large, the Mendeliome included, as with small variants (the owner's decision of 20 October 2026).
 
-The rule is in SQL (`_structural_panel_filter_condition` in `clickhouse_variant_queries.py`) and in Python (`_StructuralPanelMatch`).
+The rule is in SQL (`_structural_panel_filter_condition` in `structural_variant_sql_filters.py`) and in Python (`_StructuralPanelMatch`).
 
 - In SQL, a join on windows of 64 kb finds the regions for the family's own SV rows (`_structural_family_region_condition`), as on the small-variant page. A search on one chromosome, such as that of a track, binds only that chromosome's regions.
 - The regions go to ClickHouse without the regions that lie within another one (`_structural_region_bounds`). Unlike with small variants, regions that share a base are not merged: an SV stored with its END before its POS overlaps, by the rule, a region that contains both, and a chain of merged regions can contain both where none of those regions does.
@@ -569,7 +569,7 @@ Every request runs through the family's access checkpoint, like the other endpoi
 | --- | --- |
 | `backend/app/routers/families_small_variants.py` · `families_structural_variants.py` | Endpoints for small and structural variants |
 | `backend/app/services/clickhouse_family_variants.py` | The filter services and the path of a request |
-| `backend/app/services/clickhouse_variant_queries.py` | Parameterised WHERE builders, pairs, carrier screening |
+| `backend/app/services/clickhouse_variant_queries.py`, `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py`, `structural_variant_sql_filters.py` | Parameterised WHERE builders, pairs, carrier screening |
 | `backend/app/services/clickhouse_variant_rows.py` | A row's own transcripts (`ENTRY_TRANSCRIPT_FIELDS`) |
 | `backend/app/services/family_variant_filters.py` · `genotypes.py` | The filter set and the genotype classes |
 | `backend/app/routers/families_tracks.py` · `families_nipt.py` · `families_reports.py` | mtDNA, Paraphase, repeats, haplotypes; NIPT; sample QC |

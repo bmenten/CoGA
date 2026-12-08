@@ -37,7 +37,8 @@ from .clickhouse_interval_tracks import (
     interval_track_normalizations_by_sample,
 )
 from .coverage_read_depth import coverage_contents
-from .clickhouse_variant_queries import _StructuralPanelMatch, _family_pedigree, _structural_record_matches
+from .small_variant_inheritance_pairs import _family_pedigree
+from .structural_variant_record_matching import _StructuralPanelMatch, _structural_record_matches
 from .data_scope import normalize_chromosome
 from .family_metadata_context import build_family_metadata_context
 from .phased_marker_service import get_family_phased_markers_response

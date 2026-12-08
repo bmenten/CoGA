@@ -46,12 +46,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
 from .annotation_manifest_service import call_annotation_manifest
-from .clickhouse_variant_queries import (
-    _structural_record,
-    _structural_record_columns,
-    _structural_row_details,
-    _structural_variant_where_clauses,
-)
+from .structural_variant_record_matching import _structural_record, _structural_record_columns
+from .structural_variant_sql_filters import _structural_row_details, _structural_variant_where_clauses
 from .clickhouse_variant_ids import _structural_table_name
 from .clickhouse_variant_records import StructuralVariantRecord
 from .compound_het_phase import FamilyPedigree

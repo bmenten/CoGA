@@ -26,7 +26,8 @@ from backend.app.services import structural_variant_review_pg as svr
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.analysis_reviews import read_scoped_reviews
 from backend.app.services.analysis_scope import AnalysisScope
-from backend.app.services.clickhouse_variant_queries import _structural_variant_out, _structural_variant_where_clauses
+from backend.app.services.structural_variant_sql_filters import _structural_variant_where_clauses
+from backend.app.services.variant_record_builders import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_people import FamilyPeople

@@ -228,7 +228,7 @@ def _contribution_insert(
     otherwise, so a person counts once in the heterozygous or the homozygous carriers, in an
     aggregate row and in a carrier row alike. A variant's rows are grouped in the order
     ``entries`` holds them, so the query keeps one variant at a time."""
-    from .clickhouse_variant_queries import IMPUTED_SMALL_VARIANT_SOURCES
+    from .variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES
 
     params: dict[str, Any] = {
         "family": family_uuid,

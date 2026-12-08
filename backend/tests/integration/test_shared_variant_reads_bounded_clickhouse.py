@@ -306,7 +306,7 @@ async def _reference_record(assembly_name: str, family_uuid: str, variant_id: st
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.services.clickhouse_small_variants import _rows_to_variant_record
     from backend.app.services.clickhouse_variant_ids import _small_table_name
-    from backend.app.services.clickhouse_variant_queries import IMPUTED_SMALL_VARIANT_SOURCES
+    from backend.app.services.variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES
 
     rows = await execute_clickhouse(
         f"""
