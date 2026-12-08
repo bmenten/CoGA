@@ -295,7 +295,7 @@ test('asks for the panels of the displayed genes only, each symbol once', async 
   const { container } = renderTrack();
   await waitFor(() => expect(geneGroups(container)).toHaveLength(3));
   const membershipKeys = useQueryMock.mock.calls
-    .map(([options]: [{ queryKey: unknown[] }]) => options.queryKey)
+    .map(([options]) => (options as { queryKey: unknown[] }).queryKey)
     .filter((key) => key[0] === 'panels');
   expect(membershipKeys.at(-1)).toEqual(['panels', 'by-gene', ['BRCA2', 'TP53']]);
 });
