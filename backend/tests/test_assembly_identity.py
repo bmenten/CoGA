@@ -245,7 +245,7 @@ async def test_add_assembly_refuses_a_name_that_exists_under_another_version() -
 
 def test_the_baseline_makes_the_assembly_name_unique() -> None:
     baseline = (REPO_ROOT / "backend/db/schema/postgres/01_access.sql").read_text()
-    table = re.search(r"CREATE TABLE IF NOT EXISTS assemblies \((.*?)\n\);", baseline, re.S)
+    table = re.search(r"CREATE TABLE assemblies \((.*?)\n\);", baseline, re.S)
     assert table is not None
     assert re.search(r"^\s+assembly_name TEXT NOT NULL UNIQUE,$", table.group(1), re.M)
     assert "UNIQUE (" not in table.group(1)

@@ -9,7 +9,7 @@ def test_split_preserves_dollar_quoted_function_body() -> None:
     # A PL/pgSQL function body has semicolons that must not split the statement.
     sql = """
     CREATE TABLE t (id int);  -- trailing comment
-    CREATE OR REPLACE FUNCTION f() RETURNS trigger AS $$
+    CREATE FUNCTION f() RETURNS trigger AS $$
     BEGIN
         IF TG_OP = 'DELETE' THEN
             RAISE EXCEPTION 'append-only; no deletes';
@@ -17,16 +17,16 @@ def test_split_preserves_dollar_quoted_function_body() -> None:
         RETURN NEW;
     END;
     $$ LANGUAGE plpgsql;
-    DROP TRIGGER IF EXISTS x ON t;
+    CREATE TRIGGER x BEFORE DELETE ON t FOR EACH ROW EXECUTE FUNCTION f();
     """
     stmts = _split_sql_script(sql)
     assert len(stmts) == 3
     assert stmts[0].startswith("CREATE TABLE")
     fn = stmts[1]
-    assert fn.startswith("CREATE OR REPLACE FUNCTION")
+    assert fn.startswith("CREATE FUNCTION")
     assert "RAISE EXCEPTION 'append-only; no deletes'" in fn  # internal ; kept
     assert fn.rstrip().endswith("LANGUAGE plpgsql")
-    assert stmts[2].startswith("DROP TRIGGER")
+    assert stmts[2].startswith("CREATE TRIGGER x")
 
 
 def test_split_handles_tagged_dollar_quote() -> None:
@@ -65,13 +65,10 @@ def test_traceability_immutable_trigger_parses_with_dollar_quoted_body() -> None
     fn = next(
         s
         for s in stmts
-        if s.startswith("CREATE OR REPLACE FUNCTION audit_log_events_block_mutation")
+        if s.startswith("CREATE FUNCTION audit_log_events_block_mutation")
     )
     assert "append-only" in fn  # internal ; inside the RAISE EXCEPTION body is kept
     assert fn.rstrip().endswith("LANGUAGE plpgsql")
-    assert any(
-        s.startswith("DROP TRIGGER IF EXISTS audit_log_events_immutable") for s in stmts
-    )
     assert any(s.startswith("CREATE TRIGGER audit_log_events_immutable") for s in stmts)
 
 
@@ -92,5 +89,5 @@ def test_the_tag_definitions_baseline_holds_no_update_of_rows() -> None:
     assert "small_variant_tag_definitions_scope_check" in joined
     assert "small_variant_tag_definitions_scope_project_check" in joined
     assert (
-        "CREATE TABLE IF NOT EXISTS small_variant_tag_definition_project_links" in joined
+        "CREATE TABLE small_variant_tag_definition_project_links" in joined
     )

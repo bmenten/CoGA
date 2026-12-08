@@ -61,7 +61,7 @@ def _baseline_statements() -> list[str]:
 
 
 def _create_table(table: str) -> str:
-    return next(s for s in _baseline_statements() if s.startswith(f"CREATE TABLE IF NOT EXISTS {table} "))
+    return next(s for s in _baseline_statements() if s.startswith(f"CREATE TABLE {table} "))
 
 
 def _columns(create: str) -> set[str]:

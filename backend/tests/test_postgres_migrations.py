@@ -2,8 +2,10 @@
 
 The integration tests (``integration/test_postgres_migrations.py``) run the migration on real
 Postgres; these pin what can be read without one: the revisions form one forward-only line,
-revision 0001 applies the baselines and records their digest, the ledger and digest tables and
-their REVOKE are where Alembic and 05_grants.sql need them, Alembic refuses to run outside
+revision 0001 applies the baselines and records their digest, the baselines create plainly and
+guard only what exists already (the extension, Alembic's ledger, the role), the ledger and
+digest tables and their REVOKE are where Alembic and 05_grants.sql need them, Alembic refuses
+to run outside
 CoGA's migration step, and the step refuses the runtime role and any database this version did
 not make before anything runs: tables without a ledger, a ledger naming a revision this version
 does not have, a database made from other baselines. A start that does not migrate checks the
@@ -15,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -132,9 +135,9 @@ def test_the_ledger_and_digest_tables_are_read_only_to_the_runtime_role() -> Non
     context = MigrationContext.configure(dialect_name="postgresql")
     alembics = " ".join(str(CreateTable(context._version).compile(dialect=postgresql.dialect())).split())
     traceability = _statements("04_traceability.sql")
-    ledger = next(s for s in traceability if "TABLE IF NOT EXISTS alembic_version" in s)
+    ledger = next(s for s in traceability if s.startswith("CREATE TABLE IF NOT EXISTS alembic_version "))
     assert " ".join(ledger.replace("IF NOT EXISTS ", "").split()) == alembics
-    digest = next(s for s in traceability if "TABLE IF NOT EXISTS schema_baselines" in s)
+    digest = next(s for s in traceability if s.startswith("CREATE TABLE schema_baselines "))
     assert "CHECK (singleton)" in digest and "PRIMARY KEY (singleton)" in digest
 
     # 04 runs before 05, and in 05 the REVOKE comes after the GRANT that it narrows.
@@ -153,6 +156,24 @@ def test_the_baselines_hold_no_upgrade_of_an_existing_table() -> None:
             assert not statement.upper().startswith("ALTER TABLE"), (path.name, statement[:80])
             assert "ADD COLUMN" not in statement.upper(), (path.name, statement[:80])
             assert "DROP NOT NULL" not in statement.upper(), (path.name, statement[:80])
+
+
+def test_the_baselines_guard_only_what_exists_already() -> None:
+    # They run once, on an empty database, so a table, index, function or trigger is created
+    # plainly: a name made twice fails the migration instead of keeping the first. Only what may
+    # exist already is guarded: the extension, the ledger Alembic creates before revision 0001
+    # runs, and the cluster-wide role.
+    guarded = [
+        (path.name, " ".join(statement.split()[:6]))
+        for path in _schema_files()
+        for statement in _split_sql_script(path.read_text())
+        if re.search(r"\bIF\s+(NOT\s+)?EXISTS\b|\bOR\s+REPLACE\b", statement, re.IGNORECASE)
+    ]
+    assert guarded == [
+        ("01_access.sql", "CREATE EXTENSION IF NOT EXISTS pgcrypto"),
+        ("04_traceability.sql", "CREATE TABLE IF NOT EXISTS alembic_version"),
+        ("05_grants.sql", "DO $$ BEGIN IF NOT EXISTS"),
+    ]
 
 
 def test_alembic_runs_only_inside_the_migration_step() -> None:

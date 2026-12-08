@@ -3,7 +3,7 @@
 -- ---------------------------------------------------------------------------
 -- family_statuses (admin-managed catalogue; families.status_id references it)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS family_statuses (
+CREATE TABLE family_statuses (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     key text NOT NULL,
     label text NOT NULL,
@@ -34,7 +34,7 @@ ON CONFLICT (key) DO NOTHING;
 -- ---------------------------------------------------------------------------
 -- families
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS families (
+CREATE TABLE families (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id text NOT NULL,
     pedigree text,
@@ -59,14 +59,14 @@ CREATE TABLE IF NOT EXISTS families (
     CONSTRAINT families_reviewed_by_id_fkey FOREIGN KEY (reviewed_by_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_families_status_id ON families USING btree (status_id);
-CREATE INDEX IF NOT EXISTS idx_families_assigned_to_id ON families USING btree (assigned_to_id);
-CREATE INDEX IF NOT EXISTS idx_families_reviewed_by_id ON families USING btree (reviewed_by_id);
+CREATE INDEX idx_families_status_id ON families USING btree (status_id);
+CREATE INDEX idx_families_assigned_to_id ON families USING btree (assigned_to_id);
+CREATE INDEX idx_families_reviewed_by_id ON families USING btree (reviewed_by_id);
 
 -- ---------------------------------------------------------------------------
 -- samples
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS samples (
+CREATE TABLE samples (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     sample_id text NOT NULL,
     family_id uuid NOT NULL,
@@ -81,12 +81,12 @@ CREATE TABLE IF NOT EXISTS samples (
     CONSTRAINT samples_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_samples_family_id ON samples USING btree (family_id);
+CREATE INDEX idx_samples_family_id ON samples USING btree (family_id);
 
 -- ---------------------------------------------------------------------------
 -- family_members
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS family_members (
+CREATE TABLE family_members (
     family_id uuid NOT NULL,
     sample_id uuid NOT NULL,
     role text NOT NULL,
@@ -105,12 +105,12 @@ CREATE TABLE IF NOT EXISTS family_members (
     CONSTRAINT family_members_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_members_sample_id ON family_members USING btree (sample_id);
+CREATE INDEX idx_family_members_sample_id ON family_members USING btree (sample_id);
 
 -- ---------------------------------------------------------------------------
 -- family_projects
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS family_projects (
+CREATE TABLE family_projects (
     family_id uuid NOT NULL,
     project_id uuid NOT NULL,
     CONSTRAINT family_projects_pkey PRIMARY KEY (family_id, project_id),
@@ -118,12 +118,12 @@ CREATE TABLE IF NOT EXISTS family_projects (
     CONSTRAINT family_projects_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_projects_project_id ON family_projects USING btree (project_id);
+CREATE INDEX idx_family_projects_project_id ON family_projects USING btree (project_id);
 
 -- ---------------------------------------------------------------------------
 -- family_relationships
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS family_relationships (
+CREATE TABLE family_relationships (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid NOT NULL,
     relationship_type text NOT NULL,
@@ -143,9 +143,9 @@ CREATE TABLE IF NOT EXISTS family_relationships (
     CONSTRAINT family_relationships_sample_id_b_fkey FOREIGN KEY (sample_id_b) REFERENCES samples(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_relationships_family_type ON family_relationships USING btree (family_id, relationship_type) WHERE active;
-CREATE INDEX IF NOT EXISTS idx_family_relationships_sample_a ON family_relationships USING btree (sample_id_a) WHERE active;
-CREATE INDEX IF NOT EXISTS idx_family_relationships_sample_b ON family_relationships USING btree (sample_id_b) WHERE active;
+CREATE INDEX idx_family_relationships_family_type ON family_relationships USING btree (family_id, relationship_type) WHERE active;
+CREATE INDEX idx_family_relationships_sample_a ON family_relationships USING btree (sample_id_a) WHERE active;
+CREATE INDEX idx_family_relationships_sample_b ON family_relationships USING btree (sample_id_b) WHERE active;
 
 -- ---------------------------------------------------------------------------
 -- family_structure_versions
@@ -156,7 +156,7 @@ CREATE INDEX IF NOT EXISTS idx_family_relationships_sample_b ON family_relations
 -- partitioned and ordered on the immutable family_identifier (the family's own ID, kept
 -- when the family row is deleted, which nulls family_id) and on created_at, then id. prev_hash
 -- is NULL in a family's first row.
-CREATE TABLE IF NOT EXISTS family_structure_versions (
+CREATE TABLE family_structure_versions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid,
     family_identifier text NOT NULL,
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS family_structure_versions (
     CONSTRAINT family_structure_versions_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_structure_versions_chain ON family_structure_versions USING btree (family_identifier, created_at DESC, id DESC);
+CREATE INDEX idx_family_structure_versions_chain ON family_structure_versions USING btree (family_identifier, created_at DESC, id DESC);
 
 -- ---------------------------------------------------------------------------
 -- family_import_jobs
@@ -190,7 +190,7 @@ CREATE INDEX IF NOT EXISTS idx_family_structure_versions_chain ON family_structu
 -- package folder when the job was queued (family_package_fingerprint.py: SHA-256 over each file's
 -- path, size and modification time, and the kept manifest's SHA-256); the job imports nothing
 -- when the folder's differs as it starts. NULL for a folder the queue could not read.
-CREATE TABLE IF NOT EXISTS family_import_jobs (
+CREATE TABLE family_import_jobs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     submitted_path text NOT NULL,
     family_id text,
@@ -221,8 +221,8 @@ CREATE TABLE IF NOT EXISTS family_import_jobs (
     CONSTRAINT family_import_jobs_requested_by_id_fkey FOREIGN KEY (requested_by_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_import_jobs_requested ON family_import_jobs USING btree (requested_at);
-CREATE INDEX IF NOT EXISTS idx_family_import_jobs_status ON family_import_jobs USING btree (status, requested_at);
+CREATE INDEX idx_family_import_jobs_requested ON family_import_jobs USING btree (requested_at);
+CREATE INDEX idx_family_import_jobs_status ON family_import_jobs USING btree (status, requested_at);
 
 -- ---------------------------------------------------------------------------
 -- package_file_reads
@@ -233,7 +233,7 @@ CREATE INDEX IF NOT EXISTS idx_family_import_jobs_status ON family_import_jobs U
 -- found and reads nothing. Only a whole read that succeeded is kept. A cache: a row is replaced
 -- when its file is read again, removed when the delivery of its folder is found gone, and no
 -- record or report reads it.
-CREATE TABLE IF NOT EXISTS package_file_reads (
+CREATE TABLE package_file_reads (
     path text NOT NULL,
     reader text NOT NULL,
     size bigint NOT NULL,
@@ -273,7 +273,7 @@ CREATE TABLE IF NOT EXISTS package_file_reads (
 -- deliberately gone is archived, its source_change keeping who, when and why. source_change is
 -- set exactly in those two states. Mutable state: each change of state is an event on the
 -- clinical audit chain system:import-inbox, which is the record.
-CREATE TABLE IF NOT EXISTS import_deliveries (
+CREATE TABLE import_deliveries (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     watch_root text NOT NULL,
     folder_path text NOT NULL,
@@ -311,9 +311,9 @@ CREATE TABLE IF NOT EXISTS import_deliveries (
     CONSTRAINT import_deliveries_job_id_fkey FOREIGN KEY (job_id) REFERENCES family_import_jobs(id) ON DELETE SET NULL
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS import_deliveries_folder_fingerprint_key ON import_deliveries USING btree (folder_path, package_fingerprint) WHERE (origin = 'watched'::text);
-CREATE INDEX IF NOT EXISTS idx_import_deliveries_folder ON import_deliveries USING btree (folder_path, first_seen_at);
-CREATE INDEX IF NOT EXISTS idx_import_deliveries_state ON import_deliveries USING btree (state, state_changed_at);
+CREATE UNIQUE INDEX import_deliveries_folder_fingerprint_key ON import_deliveries USING btree (folder_path, package_fingerprint) WHERE (origin = 'watched'::text);
+CREATE INDEX idx_import_deliveries_folder ON import_deliveries USING btree (folder_path, first_seen_at);
+CREATE INDEX idx_import_deliveries_state ON import_deliveries USING btree (state, state_changed_at);
 
 -- ---------------------------------------------------------------------------
 -- family_package_deliveries
@@ -326,7 +326,7 @@ CREATE INDEX IF NOT EXISTS idx_import_deliveries_state ON import_deliveries USIN
 -- writes it, and removed with it (link_package_record_deliveries): an import from a delivery,
 -- and the import undone. The watcher follows each reference by it, and the delivery list finds
 -- the update imports under a change by it, without reading every family's metadata.
-CREATE TABLE IF NOT EXISTS family_package_deliveries (
+CREATE TABLE family_package_deliveries (
     family_id uuid NOT NULL,
     analysis text NOT NULL,
     delivery_id uuid NOT NULL,
@@ -339,8 +339,8 @@ CREATE TABLE IF NOT EXISTS family_package_deliveries (
     CONSTRAINT family_package_deliveries_reference_delivery_id_fkey FOREIGN KEY (reference_delivery_id) REFERENCES import_deliveries(id) ON DELETE RESTRICT
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_package_deliveries_delivery ON family_package_deliveries USING btree (delivery_id);
-CREATE INDEX IF NOT EXISTS idx_family_package_deliveries_reference ON family_package_deliveries USING btree (reference_delivery_id);
+CREATE INDEX idx_family_package_deliveries_delivery ON family_package_deliveries USING btree (delivery_id);
+CREATE INDEX idx_family_package_deliveries_reference ON family_package_deliveries USING btree (reference_delivery_id);
 
 -- ---------------------------------------------------------------------------
 -- A correction of a delivery's package, made in CoGA before it is approved
@@ -351,7 +351,7 @@ CREATE INDEX IF NOT EXISTS idx_family_package_deliveries_reference ON family_pac
 -- (base_sha256: the package it was made on). The import reads the latest. Each revision is also
 -- an event on the clinical audit chain system:import-inbox. The trigger in 04_traceability.sql
 -- refuses UPDATE and DELETE, but for the ON DELETE SET NULL of created_by.
-CREATE TABLE IF NOT EXISTS import_delivery_revisions (
+CREATE TABLE import_delivery_revisions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     delivery_id uuid NOT NULL,
     revision integer NOT NULL,
@@ -375,7 +375,7 @@ CREATE TABLE IF NOT EXISTS import_delivery_revisions (
 -- ---------------------------------------------------------------------------
 -- individual_hpo
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS individual_hpo (
+CREATE TABLE individual_hpo (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid NOT NULL,
     sample_id uuid NOT NULL,
@@ -399,7 +399,7 @@ CREATE TABLE IF NOT EXISTS individual_hpo (
 -- ---------------------------------------------------------------------------
 -- repeat_expansions
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS repeat_expansions (
+CREATE TABLE repeat_expansions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     sample_id uuid NOT NULL,
     family_id uuid NOT NULL,
@@ -431,14 +431,14 @@ CREATE TABLE IF NOT EXISTS repeat_expansions (
     CONSTRAINT repeat_expansions_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_repeat_expansions_family_region ON repeat_expansions USING btree (family_id, chr, start);
-CREATE INDEX IF NOT EXISTS idx_repeat_expansions_locus ON repeat_expansions USING btree (locus_id, gene);
-CREATE INDEX IF NOT EXISTS idx_repeat_expansions_sample ON repeat_expansions USING btree (sample_id, source);
+CREATE INDEX idx_repeat_expansions_family_region ON repeat_expansions USING btree (family_id, chr, start);
+CREATE INDEX idx_repeat_expansions_locus ON repeat_expansions USING btree (locus_id, gene);
+CREATE INDEX idx_repeat_expansions_sample ON repeat_expansions USING btree (sample_id, source);
 
 -- ---------------------------------------------------------------------------
 -- sample_paraphase_results
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS sample_paraphase_results (
+CREATE TABLE sample_paraphase_results (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     sample_id uuid NOT NULL,
     family_id uuid NOT NULL,
@@ -461,12 +461,12 @@ CREATE TABLE IF NOT EXISTS sample_paraphase_results (
     CONSTRAINT sample_paraphase_results_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_sample_paraphase_results_family_gene ON sample_paraphase_results USING btree (family_id, gene_symbol);
+CREATE INDEX idx_sample_paraphase_results_family_gene ON sample_paraphase_results USING btree (family_id, gene_symbol);
 
 -- ---------------------------------------------------------------------------
 -- nipt_artifact_variants
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS nipt_artifact_variants (
+CREATE TABLE nipt_artifact_variants (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     assembly_id uuid NOT NULL,
     assay_key text DEFAULT 'nipt_cfdna'::text NOT NULL,
@@ -488,7 +488,7 @@ CREATE TABLE IF NOT EXISTS nipt_artifact_variants (
 -- ---------------------------------------------------------------------------
 -- sample_interval_track_sources
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS sample_interval_track_sources (
+CREATE TABLE sample_interval_track_sources (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     sample_id uuid NOT NULL,
     family_id uuid NOT NULL,
@@ -507,7 +507,7 @@ CREATE TABLE IF NOT EXISTS sample_interval_track_sources (
     CONSTRAINT sample_interval_track_sources_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_sample_interval_track_sources_family_type ON sample_interval_track_sources USING btree (family_id, track_type);
+CREATE INDEX idx_sample_interval_track_sources_family_type ON sample_interval_track_sources USING btree (family_id, track_type);
 
 -- ---------------------------------------------------------------------------
 -- small_variant_reviews
@@ -517,7 +517,7 @@ CREATE INDEX IF NOT EXISTS idx_sample_interval_track_sources_family_type ON samp
 -- monogenic_nipt:ZW1), '' for one made while the family
 -- held none. A variant has a review per analysis that reviewed it; a review stored under no
 -- analysis the family holds is read by each analysis that has none of its own.
-CREATE TABLE IF NOT EXISTS small_variant_reviews (
+CREATE TABLE small_variant_reviews (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid NOT NULL,
     analysis text NOT NULL,
@@ -555,13 +555,13 @@ CREATE TABLE IF NOT EXISTS small_variant_reviews (
     CONSTRAINT small_variant_reviews_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_small_variant_reviews_family ON small_variant_reviews USING btree (family_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_small_variant_reviews_family_variant_id ON small_variant_reviews USING btree (family_id, analysis, variant_id) WHERE (variant_id IS NOT NULL);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_small_variant_reviews_family_variant_key ON small_variant_reviews USING btree (family_id, analysis, variant_key) WHERE (variant_key IS NOT NULL);
+CREATE INDEX idx_small_variant_reviews_family ON small_variant_reviews USING btree (family_id);
+CREATE UNIQUE INDEX idx_small_variant_reviews_family_variant_id ON small_variant_reviews USING btree (family_id, analysis, variant_id) WHERE (variant_id IS NOT NULL);
+CREATE UNIQUE INDEX idx_small_variant_reviews_family_variant_key ON small_variant_reviews USING btree (family_id, analysis, variant_key) WHERE (variant_key IS NOT NULL);
 -- The Variant Explorer reads a page's reviews by variant_id across the families of its projects
 -- (variant_explorer_service._review_display_map): the unique index above leads with family_id,
 -- so without this one that read scans the table.
-CREATE INDEX IF NOT EXISTS idx_small_variant_reviews_variant_id ON small_variant_reviews USING btree (variant_id) WHERE (variant_id IS NOT NULL);
+CREATE INDEX idx_small_variant_reviews_variant_id ON small_variant_reviews USING btree (variant_id) WHERE (variant_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- small_variant_filter_presets
@@ -570,7 +570,7 @@ CREATE INDEX IF NOT EXISTS idx_small_variant_reviews_variant_id ON small_variant
 -- the account (owner_id), whose deletion deletes its presets; owner is the account's
 -- user name when the preset was last saved, shown with it, as a Microsoft sign-in may change
 -- the user name later.
-CREATE TABLE IF NOT EXISTS small_variant_filter_presets (
+CREATE TABLE small_variant_filter_presets (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     owner text NOT NULL,
     owner_id uuid NOT NULL,
@@ -585,7 +585,7 @@ CREATE TABLE IF NOT EXISTS small_variant_filter_presets (
     CONSTRAINT small_variant_filter_presets_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_small_variant_filter_presets_unique ON small_variant_filter_presets USING btree (owner_id, name);
+CREATE UNIQUE INDEX idx_small_variant_filter_presets_unique ON small_variant_filter_presets USING btree (owner_id, name);
 
 -- ---------------------------------------------------------------------------
 -- small_variant_tag_definitions
@@ -594,7 +594,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_small_variant_filter_presets_unique ON sma
 -- hold it. A delete deactivates it. A project's deletion deactivates the project's tags, then
 -- detaches them (project_id SET NULL): such a tag stays a project tag, inactive, so no reader
 -- lists it as global, and its key stays taken.
-CREATE TABLE IF NOT EXISTS small_variant_tag_definitions (
+CREATE TABLE small_variant_tag_definitions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     key text NOT NULL,
     label text NOT NULL,
@@ -619,7 +619,7 @@ CREATE TABLE IF NOT EXISTS small_variant_tag_definitions (
 -- ---------------------------------------------------------------------------
 -- small_variant_tag_definition_project_links
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS small_variant_tag_definition_project_links (
+CREATE TABLE small_variant_tag_definition_project_links (
     tag_id uuid NOT NULL,
     project_id uuid NOT NULL,
     CONSTRAINT small_variant_tag_definition_project_links_pkey PRIMARY KEY (tag_id, project_id),
@@ -631,7 +631,7 @@ CREATE TABLE IF NOT EXISTS small_variant_tag_definition_project_links (
 -- structural_variant_reviews
 -- ---------------------------------------------------------------------------
 -- One analysis's review of a structural variant, as small_variant_reviews.analysis.
-CREATE TABLE IF NOT EXISTS structural_variant_reviews (
+CREATE TABLE structural_variant_reviews (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid NOT NULL,
     analysis text NOT NULL,
@@ -657,8 +657,8 @@ CREATE TABLE IF NOT EXISTS structural_variant_reviews (
     CONSTRAINT structural_variant_reviews_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_structural_variant_reviews_family ON structural_variant_reviews USING btree (family_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_structural_variant_reviews_family_variant_id ON structural_variant_reviews USING btree (family_id, analysis, variant_id) WHERE (variant_id IS NOT NULL);
+CREATE INDEX idx_structural_variant_reviews_family ON structural_variant_reviews USING btree (family_id);
+CREATE UNIQUE INDEX idx_structural_variant_reviews_family_variant_id ON structural_variant_reviews USING btree (family_id, analysis, variant_id) WHERE (variant_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- repeat_expansion_reviews / paraphase_reviews
@@ -671,7 +671,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_structural_variant_reviews_family_variant_
 -- as one of another's calls. evidence_snapshot freezes the calls the classification or the
 -- Report tag rests on (finding_review_pg.py); the sign-out compares it with the calls as they
 -- are then. Each change is a clinical audit event (modality "repeat" / "paraphase").
-CREATE TABLE IF NOT EXISTS repeat_expansion_reviews (
+CREATE TABLE repeat_expansion_reviews (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid NOT NULL,
     assembly_id uuid NOT NULL,
@@ -693,9 +693,9 @@ CREATE TABLE IF NOT EXISTS repeat_expansion_reviews (
     CONSTRAINT repeat_expansion_reviews_assembly_id_fkey FOREIGN KEY (assembly_id) REFERENCES assemblies(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_repeat_expansion_reviews_key ON repeat_expansion_reviews USING btree (family_id, assembly_id, locus_id);
+CREATE UNIQUE INDEX idx_repeat_expansion_reviews_key ON repeat_expansion_reviews USING btree (family_id, assembly_id, locus_id);
 
-CREATE TABLE IF NOT EXISTS paraphase_reviews (
+CREATE TABLE paraphase_reviews (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid NOT NULL,
     assembly_id uuid NOT NULL,
@@ -717,7 +717,7 @@ CREATE TABLE IF NOT EXISTS paraphase_reviews (
     CONSTRAINT paraphase_reviews_assembly_id_fkey FOREIGN KEY (assembly_id) REFERENCES assemblies(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_paraphase_reviews_key ON paraphase_reviews USING btree (family_id, assembly_id, gene_symbol);
+CREATE UNIQUE INDEX idx_paraphase_reviews_key ON paraphase_reviews USING btree (family_id, assembly_id, gene_symbol);
 
 -- ---------------------------------------------------------------------------
 -- structural_variant_filter_presets
@@ -725,7 +725,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_paraphase_reviews_key ON paraphase_reviews
 -- A structural-variant preset is its owner's, for one family or reusable. The owner is the
 -- account (owner_id), whose deletion deletes its presets; owner is the account's user
 -- name when the preset was last saved, shown with it (as for small_variant_filter_presets).
-CREATE TABLE IF NOT EXISTS structural_variant_filter_presets (
+CREATE TABLE structural_variant_filter_presets (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid,
     scope text NOT NULL,
@@ -744,12 +744,12 @@ CREATE TABLE IF NOT EXISTS structural_variant_filter_presets (
     CONSTRAINT structural_variant_filter_presets_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_structural_variant_filter_presets_unique ON structural_variant_filter_presets USING btree (COALESCE(family_id, '00000000-0000-0000-0000-000000000000'::uuid), scope, owner_id, name);
+CREATE UNIQUE INDEX idx_structural_variant_filter_presets_unique ON structural_variant_filter_presets USING btree (COALESCE(family_id, '00000000-0000-0000-0000-000000000000'::uuid), scope, owner_id, name);
 
 -- ---------------------------------------------------------------------------
 -- family_sv_gene_index
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS family_sv_gene_index (
+CREATE TABLE family_sv_gene_index (
     family_id uuid NOT NULL,
     gene_symbol text NOT NULL,
     sv_count integer NOT NULL,
@@ -761,7 +761,7 @@ CREATE TABLE IF NOT EXISTS family_sv_gene_index (
 -- ---------------------------------------------------------------------------
 -- family_sv_gene_index_status
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS family_sv_gene_index_status (
+CREATE TABLE family_sv_gene_index_status (
     family_id uuid NOT NULL,
     sv_total integer DEFAULT 0 NOT NULL,
     gene_count integer DEFAULT 0 NOT NULL,
@@ -777,7 +777,7 @@ CREATE TABLE IF NOT EXISTS family_sv_gene_index_status (
 -- ---------------------------------------------------------------------------
 -- family_variant_ranking_cache
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS family_variant_ranking_cache (
+CREATE TABLE family_variant_ranking_cache (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     family_id uuid NOT NULL,
     inputs_hash text NOT NULL,
@@ -794,8 +794,8 @@ CREATE TABLE IF NOT EXISTS family_variant_ranking_cache (
     CONSTRAINT family_variant_ranking_cache_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_variant_ranking_cache_base ON family_variant_ranking_cache USING btree (family_id, base_hash);
-CREATE INDEX IF NOT EXISTS idx_family_variant_ranking_cache_recent ON family_variant_ranking_cache USING btree (family_id, computed_at DESC);
+CREATE INDEX idx_family_variant_ranking_cache_base ON family_variant_ranking_cache USING btree (family_id, base_hash);
+CREATE INDEX idx_family_variant_ranking_cache_recent ON family_variant_ranking_cache USING btree (family_id, computed_at DESC);
 
 -- ---------------------------------------------------------------------------
 -- qc_threshold_profiles / qc_thresholds (admin-managed sequencing-QC cut-offs)
@@ -812,7 +812,7 @@ CREATE INDEX IF NOT EXISTS idx_family_variant_ranking_cache_recent ON family_var
 -- configuration. Only the cut-off values are admin-settable, which is also what
 -- keeps an operator from inverting a comparison direction by accident.
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS qc_threshold_profiles (
+CREATE TABLE qc_threshold_profiles (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     key text NOT NULL,
     label text NOT NULL,
@@ -828,10 +828,10 @@ CREATE TABLE IF NOT EXISTS qc_threshold_profiles (
 );
 
 -- At most one default profile, so threshold resolution is never ambiguous.
-CREATE UNIQUE INDEX IF NOT EXISTS qc_threshold_profiles_one_default
+CREATE UNIQUE INDEX qc_threshold_profiles_one_default
     ON qc_threshold_profiles ((is_default)) WHERE is_default;
 
-CREATE TABLE IF NOT EXISTS qc_thresholds (
+CREATE TABLE qc_thresholds (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     profile_id uuid NOT NULL,
     metric_key text NOT NULL,
@@ -893,7 +893,7 @@ ON CONFLICT (key) DO NOTHING;
 -- UPDATE and DELETE are rejected, so the history cannot be rewritten to make a
 -- past configuration look different from what was actually in force.
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS qc_threshold_changes (
+CREATE TABLE qc_threshold_changes (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     profile_key text NOT NULL,
     metric_key text NOT NULL,
@@ -913,5 +913,5 @@ CREATE TABLE IF NOT EXISTS qc_threshold_changes (
     CONSTRAINT qc_threshold_changes_changed_by_fkey FOREIGN KEY (changed_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_qc_threshold_changes_recent
+CREATE INDEX idx_qc_threshold_changes_recent
     ON qc_threshold_changes USING btree (changed_at DESC);

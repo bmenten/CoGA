@@ -2,7 +2,7 @@
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-CREATE TABLE IF NOT EXISTS species (
+CREATE TABLE species (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL UNIQUE,
     common_name TEXT NOT NULL,
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS species (
 -- An assembly is its name: the ClickHouse variant tables and every lookup by name read the
 -- name alone. `version` and `release_date` are what the assembly's last import from UCSC
 -- stated (the GRC patch, such as p14), which a later import updates in place.
-CREATE TABLE IF NOT EXISTS assemblies (
+CREATE TABLE assemblies (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     species_id UUID NOT NULL REFERENCES species(id) ON DELETE CASCADE,
     assembly_name TEXT NOT NULL UNIQUE,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS assemblies (
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now())
 );
 
-CREATE TABLE IF NOT EXISTS chromosomes (
+CREATE TABLE chromosomes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     assembly_id UUID NOT NULL REFERENCES assemblies(id) ON DELETE CASCADE,
     chr TEXT NOT NULL,
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS chromosomes (
 -- (services/access_control.py): a viewer reads the records of their projects; an analyst also
 -- analyses them; a supervisor also signs an analysis out; a superuser also has every project
 -- and the configuration the analyses read; an admin, the whole administration.
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username TEXT NOT NULL UNIQUE,
     hashed_password TEXT NOT NULL,
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS users (
     CONSTRAINT users_archived_inactive_check CHECK (archived_at IS NULL OR NOT is_active)
 );
 
-CREATE TABLE IF NOT EXISTS projects (
+CREATE TABLE projects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL UNIQUE,
     description TEXT,
@@ -82,16 +82,16 @@ CREATE TABLE IF NOT EXISTS projects (
 -- project's records, a reader only reads them. The level only takes rights away: a member whose
 -- role (users.role) is viewer changes nothing. A superuser or an admin has every right in every
 -- project, member or not.
-CREATE TABLE IF NOT EXISTS project_users (
+CREATE TABLE project_users (
     project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     access_level TEXT NOT NULL DEFAULT 'analyst' CHECK (access_level IN ('analyst', 'reader')),
     PRIMARY KEY (project_id, user_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_project_users_user_id ON project_users (user_id);
+CREATE INDEX idx_project_users_user_id ON project_users (user_id);
 
-CREATE TABLE IF NOT EXISTS auth_login_attempts (
+CREATE TABLE auth_login_attempts (
     scope_type TEXT NOT NULL,
     scope_value TEXT NOT NULL,
     failure_count INTEGER NOT NULL DEFAULT 0,
@@ -103,5 +103,5 @@ CREATE TABLE IF NOT EXISTS auth_login_attempts (
 );
 
 -- The clean-up of rows past the window (auth_rate_limit_pg.py) reads by last_failure_at.
-CREATE INDEX IF NOT EXISTS idx_auth_login_attempts_last_failure_at
+CREATE INDEX idx_auth_login_attempts_last_failure_at
     ON auth_login_attempts (last_failure_at);
