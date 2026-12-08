@@ -187,9 +187,7 @@ async def get_small_variant_review_summary(
     variant (``_review_document_has_any_content``): one that holds only an ACMG record, or only
     a compound-het pairing, too."""
     return summarize_reviews(
-        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope),
-        _review_readings,
-        _review_document_has_any_content,
+        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope), _review_readings
     )
 
 

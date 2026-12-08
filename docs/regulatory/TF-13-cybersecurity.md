@@ -47,7 +47,7 @@ IEC 81001-5-1 / MDCG 2019-16 below give the device-specific security detail.
   - A case is assigned to, and recorded as reviewed by, only an active analyst of one of the family's projects whose role is not viewer, or an active superuser or admin; a save naming anyone else is refused (422).
   - A 2026-06 review found no exploitable cross-project PHI access (IDOR); all reference and genomic-data endpoints require authentication.
 - **Accountability:**
-  - An append-only (immutability-trigger-protected) HTTP audit log of who accessed what and when, and an append-only UI-event log beside it. Neither can be switched off outside development, nor kept from recording a request by what the request carries (S-5).
+  - An append-only (immutability-trigger-protected) HTTP audit log of who accessed what and when, and an append-only UI-event log beside it. Neither can be switched off outside development, nor kept from recording a request by what the request carries (S-5). A month past its retention term is removed only by the owner's retention command, after a verified export, and the removal is recorded on the hash-chained clinical audit trail ([security-posture.md](../security-posture.md) §2, "Retention").
   - A durable async pipeline (S-5). `GET /metrics` exposes its backlog and unpersisted events (token-guarded, never routed by the load balancer, no identifiers in its labels). Cloud Monitoring alerts on these, and on a damaged variant store, server errors, stuck imports and an uptime check (`terraform/monitoring.tf`; pending the first apply).
   - Failed-login throttling **and per-IP signup throttling**.
   - PII minimization: query keys only, secrets masked; no request body or error text in the application log, where an error is named by its kind.

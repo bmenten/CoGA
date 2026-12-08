@@ -163,20 +163,15 @@ def _serialize_preset(row: dict[str, Any]) -> StructuralVariantFilterPresetOut:
     )
 
 
-def _review_holds_text(document: dict[str, Any]) -> bool:
-    """Whether an SV review holds a classification, a tag or a note: what the review summary
-    counts as a reviewed variant."""
+def _review_has_content(document: dict[str, Any]) -> bool:
+    """Whether an SV review holds anything: a classification, a tag, a note or a CNV scoring.
+    An empty one is no review (it hides a shared review: ``analysis_reviews``)."""
     return bool(
         str(document.get("classification") or "").strip()
         or _normalize_tags(document.get("tags") or [])
         or str(document.get("note") or "").strip()
+        or _has_stored_record(document.get("cnv_acmg"))
     )
-
-
-def _review_has_content(document: dict[str, Any]) -> bool:
-    """Whether an SV review holds anything: a classification, a tag or a note, or a CNV
-    scoring. An empty one is no review (it hides a shared review: ``analysis_reviews``)."""
-    return _review_holds_text(document) or _has_stored_record(document.get("cnv_acmg"))
 
 
 # Every column a review read serves, with the analysis it is stored under.
@@ -329,13 +324,11 @@ async def get_structural_variant_review_summary(
     scope: AnalysisScope,
 ) -> SmallVariantReviewSummaryOut:
     """The counts of the family's SV reviews in the analysis ``scope`` reads them for: its own
-    and the shared ones (``analysis_reviews``). A review that holds a classification, a tag or
-    a note is a reviewed variant (``_review_holds_text``); one that holds only a CNV scoring is
-    in the lists and the review map, but not counted."""
+    and the shared ones (``analysis_reviews``). Every review that holds anything is a reviewed
+    SV (``_review_has_content``): one that holds only a CNV scoring too, as a small-variant
+    review that holds only an ACMG record is (the owner's decision of 2026-12-08)."""
     return summarize_reviews(
-        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope),
-        _review_readings,
-        _review_holds_text,
+        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope), _review_readings
     )
 
 

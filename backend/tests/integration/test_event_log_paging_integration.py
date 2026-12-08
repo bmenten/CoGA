@@ -11,7 +11,7 @@ some sharing one ``created_at``, read through ``list_audit_log_events`` and ``li
   case ignored, method, status, path prefix with its wildcards taken literally, event type)
   and a cursor no page gave (400 through the router's error);
 * the filters' and the list's statements run on an index (with sequential scans disabled the
-  plan has none).
+  plan has none), and on the monthly partitions of the window only (the others are pruned).
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job sets it.
 """
@@ -25,7 +25,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from backend.tests.integration._datastores import run_closing_stores
+from backend.tests.integration._datastores import make_event_log_months, run_closing_stores
 
 pytestmark = pytest.mark.integration
 
@@ -174,6 +174,7 @@ def test_the_default_window_hides_older_rows_until_it_is_widened() -> None:
     async def body() -> None:
         async with get_postgres_sessionmaker()() as session:
             ages = {"hour": timedelta(hours=1), "three-weeks": timedelta(days=21), "year": timedelta(days=400)}
+            await make_event_log_months(session, *(_NOW - age for age in ages.values()))
             for name, age in ages.items():
                 await _insert_audit(session, prefix, 0, _NOW - age, name=name)
                 await _insert_ui(session, prefix, 0, _NOW - age, name=name)
@@ -263,13 +264,16 @@ def test_each_ui_event_filter_selects_exactly_its_rows() -> None:
 
 def test_a_list_and_each_filter_run_on_an_index() -> None:
     """With sequential scans disabled, the statement of each list and filter has no ``Seq Scan``
-    (an index that cannot serve it would leave one): the indexes are those of the filters."""
+    (an index that cannot serve it would leave one): the indexes are those of the filters. The
+    plan reads this month's partition and not one before the window."""
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import event_log_paging as paging
 
     async def body() -> None:
         async with get_postgres_sessionmaker()() as session:
             await session.execute(text("SET LOCAL enable_seqscan = off"))
+            # A month long past: the window's lower bound prunes its partition.
+            await make_event_log_months(session, datetime(2001, 1, 15, tzinfo=timezone.utc))
             cases = [
                 ("audit_log_events", "id", [], {}),
                 ("audit_log_events", "id", ["lower(user_email) = :e"], {"e": "x@example.org"}),
@@ -293,6 +297,9 @@ def test_a_list_and_each_filter_run_on_an_index() -> None:
                         {**params, "since": _NOW - timedelta(days=7), "cc": position.created_at, "ci": position.id},
                     )
                 ).scalars().all()
-                assert "Seq Scan" not in "\n".join(plan), (table, filters, plan)
+                shown = "\n".join(plan)
+                assert "Seq Scan" not in shown, (table, filters, plan)
+                assert f"{table}_p{_NOW:%Y%m}" in shown, (table, filters, plan)
+                assert f"{table}_p200101" not in shown, (table, filters, plan)
 
     run_closing_stores(body, init_schema=True)

@@ -389,7 +389,8 @@ async def stored_signout_snapshot(session: Any, family_identifier: str, version:
 
 async def append_only_tables(session: Any) -> set[str]:
     """Every table with an append-only guard, read from the catalogue: each follows the
-    ``<table>_block_mutation()`` trigger-function naming in 04_traceability.sql."""
+    ``<table>_block_mutation()`` trigger-function naming in 04_traceability.sql. A partition
+    carries its table's trigger and is not counted: it is reached only through its table."""
 
     rows = await session.execute(
         text(
@@ -397,10 +398,24 @@ async def append_only_tables(session: Any) -> set[str]:
             "JOIN pg_class c ON c.oid = t.tgrelid "
             "JOIN pg_namespace n ON n.oid = c.relnamespace "
             "JOIN pg_proc p ON p.oid = t.tgfoid "
-            "WHERE NOT t.tgisinternal AND n.nspname = 'public' AND p.proname ~ '_block_mutation$'"
+            "WHERE NOT t.tgisinternal AND NOT c.relispartition AND n.nspname = 'public' "
+            "AND p.proname ~ '_block_mutation$'"
         )
     )
     return {str(row[0]) for row in rows.all()}
+
+
+async def make_event_log_months(session: Any, *instants: datetime) -> None:
+    """Make, as the owner, the partitions of both event logs for the month of each instant
+    (``event_log_partition``, 04_traceability.sql): a row older than last month has none
+    otherwise. Not committed."""
+
+    for at in instants:
+        for table in ("audit_log_events", "ui_events"):
+            await session.execute(
+                text("SELECT event_log_partition(:table, :month)"),
+                {"table": table, "month": at.astimezone(timezone.utc).date()},
+            )
 
 
 async def tamper_behind_the_trigger(session: Any, table: str, sql: str, params: dict[str, Any]) -> None:

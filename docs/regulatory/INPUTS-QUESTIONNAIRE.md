@@ -71,7 +71,7 @@
 | E2 | Vulnerability-disclosure handling with UZ Gent IT security | — |
 | E3 | Summative usability evaluation: participant count per user group, schedule, facilitator | — |
 | E4 | DPO consultation date; lawful basis & Art. 9 condition confirmation | ◐ A DPIA signed with the UZ Gent DPO exists outside this repository (owner, 2026-09-29). [TF-14](TF-14-dpia.md) is to be reconciled with it, including the lawful basis and the Art. 9 condition, and filed: an open owner and DPO action ([TF-14](TF-14-dpia.md) Status). |
-| E5 | Pseudonymization extent within CoGA; retention period; erasure-vs-record-keeping policy | — |
+| E5 | Pseudonymization extent within CoGA; retention period; erasure-vs-record-keeping policy | Retention of the request audit and the UI-event log: 10 years and 6 months, the owner's terms, for the DPO and QA to confirm (SEC-6). The rest: — |
 | E6 | Supported browser(s) for the IFU minimum-requirements section | — (proposal to confirm: a current Chrome or Edge — the browser tests run in Chromium only, [TF-09d](TF-09d-browser-e2e-verification.md)) |
 
 ## F. Post-market & vigilance → TF-16, TF-17

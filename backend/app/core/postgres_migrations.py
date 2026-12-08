@@ -286,6 +286,8 @@ async def apply_postgres_schema(conn: AsyncConnection) -> SchemaRevision:
             "the API (docs/db-runtime-role-runbook.md)."
         )
     revision = await conn.run_sync(_migrate)
+    # The months around now of the partitioned event logs (04_traceability.sql), also after downtime.
+    await conn.execute(text("SELECT ensure_event_log_partitions()"))
     if revision.before is None:
         logger.info("Postgres schema made at revision %s", revision.after)
     elif revision.before == revision.after:

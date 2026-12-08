@@ -22,6 +22,13 @@ API_PATH_PREFIX = "/api"
 # (core/postgres.py) both go by it.
 READING_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
+# The shortest retention terms of the request audit and the UI-event log, in months
+# (docs/security-posture.md, "Retention"). A shorter term is refused at start. Both keep the month
+# being written and the one before it, which the event writers may still write, out of the
+# retention command's reach; the request audit also spans a year of the laboratory's audit cycle.
+AUDIT_LOG_RETENTION_FLOOR_MONTHS = 12
+UI_EVENT_RETENTION_FLOOR_MONTHS = 3
+
 # The repository's VERSION file, the single source of truth for the version (TF-18 §2): the
 # directory above `backend/` in a checkout, and `/VERSION` in the image, which copies it there
 # so the dev stack's bind mount of `backend/` over `/app` cannot hide it.
@@ -457,6 +464,19 @@ class Settings(BaseSettings):
     audit_log_max_write_attempts: int = Field(
         default=3, ge=1, le=10, alias="AUDIT_LOG_MAX_WRITE_ATTEMPTS"
     )
+    # How long the request audit (audit_log_events) and the UI-event log (ui_events) are kept,
+    # in months: the retention command (python -m app.event_log_retention) exports, then removes
+    # each month whose every row is older than its table's term. The owner's terms, which the
+    # DPO and QA confirm (TF-14 §3, open issue SEC-6); never below the floors above.
+    audit_log_retention_months: int = Field(
+        default=120, ge=AUDIT_LOG_RETENTION_FLOOR_MONTHS, alias="AUDIT_LOG_RETENTION_MONTHS"
+    )
+    ui_event_retention_months: int = Field(
+        default=6, ge=UI_EVENT_RETENTION_FLOOR_MONTHS, alias="UI_EVENT_RETENTION_MONTHS"
+    )
+    # The folder the retention command writes each month's export to, before it removes the
+    # month (docs/database.md, "Retention of the event logs"). Empty: the command removes nothing.
+    event_log_export_dir: str = Field(default="", alias="EVENT_LOG_EXPORT_DIR")
     # Empty uses the bundled, checksummed public 1000 Genomes PCA model.
     ancestry_reference_path: str = Field(default="", alias="ANCESTRY_REFERENCE_PATH")
     # Upload caps: bound the bytes read from an upload and the size it may expand to

@@ -22,6 +22,9 @@ select = ["E9", "E402", "F", "B023", "B904", "ASYNC", "BLE001", "RUF100"]
 # backend's virtualenv when the current interpreter lacks the dependencies.
 "scripts/load_demo_quartet.py" = ["E402"]
 "backend/tests/**" = ["ASYNC"]
+# The event logs' retention command runs alone, once a month, and writes its export files
+# itself: it blocks no server.
+"backend/app/event_log_retention.py" = ["ASYNC"]
 
 # Type-check gate, run by the `backend` CI job over the clinical-critical modules:
 # classification and scoring, variant search and storage, the family-package import, the
@@ -33,6 +36,7 @@ select = ["E9", "E402", "F", "B023", "B904", "ASYNC", "BLE001", "RUF100"]
 [tool.mypy]
 python_version = "3.12"
 files = [
+    "backend/app/event_log_retention.py",
     "backend/app/import_worker.py",
     "backend/app/schemas/signed_record.py",
     "backend/app/schemas/signed_record_findings.py",
