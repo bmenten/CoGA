@@ -19,6 +19,16 @@ def _small_table_name(assembly_name: str, suffix: str) -> str:
     return f"{settings.clickhouse_database}.`{dataset}/SNV_INDEL/{suffix}`"
 
 
+# The partition key of the family-scoped SV tables (details, key lookup, entries) and of
+# ``INTERVAL/entries``: a bucket of families. Every reader and every delete names the family, so a
+# delete (``ALTER TABLE … DELETE``) rewrites the parts of its family's bucket alone, a 32nd of the
+# table, where merges would otherwise put the family's rows in parts shared with the whole cohort.
+# One partition per family would keep a part or more per family: at 1,000 families, reads and
+# mutations that pass over every part became slower than the rewrites they spare. The sort keys
+# hold ``family_guid``, so no merge has rows of two families to join.
+FAMILY_BUCKET_PARTITION = "modulo(cityHash64(family_guid), 32)"
+
+
 def _structural_table_name(assembly_name: str, suffix: str) -> str:
     dataset = _require_clickhouse_identifier(assembly_name)
     return f"{settings.clickhouse_database}.`{dataset}/SV/{suffix}`"
