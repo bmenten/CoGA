@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import type { TrackFilters } from '../../lib/trackQuery';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -139,7 +140,7 @@ interface ChromosomeViewWorkspaceProps {
   membersWithData: ApiFamilyMember[];
   availability: Record<string, ChromosomeTrackAvailability>;
   trackVisibility: ChromosomeTrackVisibility;
-  variantFilters: Record<string, string>;
+  variantFilters: TrackFilters;
   sampleFilterMap: Record<string, string>;
   detailWindow: number;
   binLimit: number;

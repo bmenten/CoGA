@@ -2,6 +2,7 @@
 // muscle is one affected person, whose genotypes a preset sets once, on the blood (the sample with
 // the status), as a filter any of the three meets; the person's other samples stay free. An
 // unaffected person's genotypes stay on each sample. Synthetic IDs only.
+import { familyMember } from '../../../test/familyMember';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -27,10 +28,10 @@ import { filterPeople, placePersonRequirements } from '../smallVariantPeople';
 
 const member = (
   sample_id: string,
-  role: string,
-  clinical_status: 'affected' | 'unaffected' | 'unknown',
-  sex = 'female',
-): FamilyMember => ({ sample_id, role, sex, clinical_status, affected: clinical_status === 'affected' });
+  role: FamilyMember['role'],
+  clinical_status: FamilyMember['clinical_status'],
+  sex: FamilyMember['sex'] = 'female',
+): FamilyMember => familyMember({ sample_id, role, sex, clinical_status, affected: clinical_status === 'affected' });
 
 const same = (a: string, b: string) => ({
   id: `same-${a}-${b}`,

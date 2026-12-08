@@ -1,3 +1,4 @@
+import { familyMember } from '../../../test/familyMember';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ACMG_CLASS_LABELS } from '../../../lib/acmg';
@@ -39,8 +40,8 @@ import { tagDefinition } from '../../../test/tagDefinitions';
 import reviewClassCases from './fixtures/review-class-cases.json';
 
 const members: FamilyMember[] = [
-  { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' },
-  { sample_id: 'S2', role: 'mother', affected: false, sex: 'female' },
+  familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' }),
+  familyMember({ sample_id: 'S2', role: 'mother', affected: false, sex: 'female' }),
 ];
 
 const defaultSampleFilter = (): SmallVariantSampleFilter => ({
@@ -324,7 +325,7 @@ describe('smallVariantSearch preset helpers', () => {
     const filters = createEmptySmallFilters();
     filters.prioritize = 'true';
     filters.rank_by = 'variant_score';
-    const members = [{ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' }];
+    const members = [familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' })];
     const ranking = (chips: ReturnType<typeof buildActiveFilterChips>) =>
       chips.filter((chip) => chip.kind === 'top' && (chip.key === 'prioritize' || chip.key === 'rank_by'));
     expect(ranking(buildActiveFilterChips(filters, members, {}, [])).map((chip) => chip.label)).toEqual([
@@ -354,8 +355,8 @@ describe('smallVariantSearch preset helpers', () => {
 describe('useSmallVariantSearchState default (fresh open)', () => {
   const family = {
     members: [
-      { sample_id: 'S1', role: 'proband', affected: true, sex: 'female' },
-      { sample_id: 'S2', role: 'father', affected: false, sex: 'male' },
+      familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' }),
+      familyMember({ sample_id: 'S2', role: 'father', affected: false, sex: 'male' }),
     ],
     relationships: [],
     projects: [],
@@ -443,9 +444,9 @@ describe('isFreshOpenSearch', () => {
 describe('preset frequency ceilings bound popmax', () => {
   const family = {
     members: [
-      { sample_id: 'S1', role: 'proband', affected: true, sex: 'female' },
-      { sample_id: 'S2', role: 'mother', affected: false, sex: 'female' },
-      { sample_id: 'S3', role: 'father', affected: false, sex: 'male' },
+      familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' }),
+      familyMember({ sample_id: 'S2', role: 'mother', affected: false, sex: 'female' }),
+      familyMember({ sample_id: 'S3', role: 'father', affected: false, sex: 'male' }),
     ],
     relationships: [],
     projects: [],
@@ -669,7 +670,7 @@ describe('location filters that cannot be read', () => {
 
   it('does not apply a draft with an unreadable interval, and says why', async () => {
     const family = {
-      members: [{ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' }],
+      members: [familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'female' })],
       relationships: [],
       projects: [],
     } as never;

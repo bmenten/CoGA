@@ -80,14 +80,10 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
-- **71 hand-written API interfaces** mirror the generated types (`lib/apiTypes.ts`): replace
-  them with aliases, module by module.
 - **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Chromosome view**: repeated filter parameters (review tags, classes, region flags) do not
-  reach the SV track; type the filters as `string | string[]` through the workspace.
 - **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
 - **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
 - **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
