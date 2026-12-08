@@ -123,7 +123,7 @@ def test_no_criteria_clears_the_classification() -> None:
 
 def test_an_unreadable_stored_classification_is_flagged_not_dropped() -> None:
     review = svr._serialize_review(
-        {"variant_id": "sv1", "note_updated_by": None, "note_updated_at": None, "cnv_acmg": "{not json"}
+        {"variant_id": "sv1", "note_updated_by": None, "note_updated_at": None, "cnv_acmg": ["not an object"]}
     )
     assert review.cnv_acmg is None
     assert review.acmg_unreadable is True
@@ -131,7 +131,7 @@ def test_an_unreadable_stored_classification_is_flagged_not_dropped() -> None:
 
 def test_a_stored_json_null_is_no_classification() -> None:
     review = svr._serialize_review(
-        {"variant_id": "sv1", "note_updated_by": None, "note_updated_at": None, "cnv_acmg": "null"}
+        {"variant_id": "sv1", "note_updated_by": None, "note_updated_at": None, "cnv_acmg": None}
     )
     assert review.cnv_acmg is None
     assert review.acmg_unreadable is False

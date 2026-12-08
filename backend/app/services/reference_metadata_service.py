@@ -36,7 +36,7 @@ from ..schemas import (
 from .cytoband_labels import fetch_cytoband_labels
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .sex_chromosomes import grc_build
-from .stored_values import json_object as _json_dict
+from .stored_values import dict_or_empty
 from .upload_safety import decode_upload_text
 
 ReferenceDatasetType = Literal[
@@ -126,7 +126,7 @@ def _normalized_transcript(value: object) -> str | None:
 
 
 def _transcript_id_from_gene_row(row: dict[str, Any]) -> str:
-    extra = _json_dict(row.get("extra"))
+    extra = dict_or_empty(row.get("extra"))
     return str(extra.get("transcript_id") or row.get("gene_id") or row.get("hgnc_symbol") or "")
 
 
@@ -162,7 +162,7 @@ def _gene_transcript_priority(row: dict[str, Any]) -> tuple[int, int, int, str]:
     ``Ensembl_canonical`` tag on the transcript's row, and HGNC's MANE Select accessions for
     the gene (``hgnc_identifiers.mane_select`` in ``gene_info``), an Ensembl transcript and a
     RefSeq one, so that a RefSeq row of an uploaded reference is recognised too."""
-    extra = _json_dict(row.get("extra"))
+    extra = dict_or_empty(row.get("extra"))
     transcript_id = _transcript_id_from_gene_row(row)
     mane_accessions = row.get("gene_mane_select")
     is_mane = _field_marks_transcript(extra.get("mane_select"), transcript_id) or any(

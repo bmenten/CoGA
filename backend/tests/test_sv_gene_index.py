@@ -948,9 +948,8 @@ def test_the_second_hits_are_read_for_the_genes_asked_in_one_array_parameter() -
     stored = [{"sv_id": "sv1", "sv_type": "DEL", "gt": {"S1": "0/1"}}]
     session = _IndexRows(
         [
-            # The driver hands JSONB back decoded, or as its text.
             {"gene_symbol": "BRCA2", "sv_count": 1, "svs": stored},
-            {"gene_symbol": "FGR", "sv_count": 2, "svs": '[{"sv_id": "sv2"}, {"sv_id": "sv3"}]'},
+            {"gene_symbol": "FGR", "sv_count": 2, "svs": [{"sv_id": "sv2"}, {"sv_id": "sv3"}]},
         ]
     )
 

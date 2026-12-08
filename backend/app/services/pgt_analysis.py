@@ -105,12 +105,6 @@ def _canonical(value: Any) -> str:
 
 
 def _recorded_inheritance_model(pgt: Any) -> str | None:
-    if isinstance(pgt, str):
-        # jsonb decodes through the asyncpg codec; a driver that hands back text reads the same.
-        try:
-            pgt = json.loads(pgt)
-        except ValueError:
-            return None
     if not isinstance(pgt, Mapping):
         return None
     return text_or_none(pgt.get("inheritance_model"))

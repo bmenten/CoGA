@@ -6,7 +6,6 @@ own: each is looked up against the bands of its assembly's chromosomes when it i
 
 from __future__ import annotations
 
-import json
 from typing import Any, Sequence
 
 from sqlalchemy import bindparam, text
@@ -97,11 +96,6 @@ async def fetch_cytoband_labels(
     band_map: dict[str, list[dict[str, Any]]] = {}
     for row in result.mappings().all():
         bands = row.get("bands") or []
-        if isinstance(bands, str):
-            try:
-                bands = json.loads(bands)
-            except json.JSONDecodeError:
-                bands = []
         if not isinstance(bands, list):
             continue
         normalized = normalize_chromosome(str(row["chr"]))

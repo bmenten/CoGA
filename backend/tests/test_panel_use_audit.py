@@ -257,14 +257,12 @@ def test_the_signed_record_lists_each_panel_version_once_with_its_first_use() ->
     assert (epilepsy_v2["external_id"], epilepsy_v2["external_version"]) == ("402", "3.1")
 
 
-def test_an_event_read_back_as_text_reads_the_same_and_one_that_is_not_json_names_no_panel() -> None:
-    import json
-
-    epilepsy = pua.panel_identity(_panel_row(source_metadata=json.dumps(_panel_row()["source_metadata"])))
+def test_an_event_whose_record_is_no_object_names_no_panel() -> None:
+    epilepsy = pua.panel_identity(_panel_row())
     assert epilepsy["confidence_levels"] == ["2", "3"]
     rows = [
-        {"created_at": datetime(2026, 10, 10, tzinfo=timezone.utc), "actor": "analyst", "after": json.dumps(epilepsy)},
-        {"created_at": datetime(2026, 10, 11, tzinfo=timezone.utc), "actor": "analyst", "after": "{not json"},
+        {"created_at": datetime(2026, 10, 10, tzinfo=timezone.utc), "actor": "analyst", "after": epilepsy},
+        {"created_at": datetime(2026, 10, 11, tzinfo=timezone.utc), "actor": "analyst", "after": ["not an object"]},
     ]
 
     class _AuditSession:

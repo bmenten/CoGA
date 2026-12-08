@@ -3098,19 +3098,6 @@ def test_a_complete_signed_version_names_nothing_missing(monkeypatch) -> None:
     assert _detail_of(monkeypatch, _stored_row())["not_captured"] == []
 
 
-def test_a_signed_version_read_back_as_text_is_served_as_the_record(monkeypatch) -> None:
-    # A driver without the jsonb codec hands the snapshot back as JSON text. It is verified
-    # and served as the object it is, which the page renders and the schema declares.
-    row = {**_stored_row(), "snapshot": json.dumps(_SIGNED_SNAPSHOT)}
-
-    detail = _detail_of(monkeypatch, row)
-
-    assert detail["verified"] is True
-    assert json_of(detail["snapshot"]) == _SIGNED_SNAPSHOT
-    served = ReportSignoutDetail.model_validate(detail).snapshot
-    assert served is not None and served.model_dump(mode="json") == _SIGNED_SNAPSHOT
-
-
 def test_a_signed_version_whose_record_was_changed_is_served_unverified(monkeypatch, caplog) -> None:
     # The stored snapshot no longer hashes to its content hash (edited out of band): the
     # record is still served, for an auditor to inspect, but flagged unverified and logged.
@@ -3167,9 +3154,6 @@ def test_serialize_signout_exposes_the_frozen_import_acknowledgement() -> None:
     assert serialized["import_incomplete_job_id"] == _IMPORT_JOB_ID
     assert serialized["import_incomplete_acknowledged"] is True
     assert serialized["import_incomplete_acknowledgement_reason"] == _IMPORT_ACK_REASON
-    # A driver without the jsonb codec hands the extracted array back as text.
-    as_text = rss._serialize_signout({**row, "import_incomplete_failed_datasets": '["snv"]'})
-    assert as_text["import_incomplete_failed_datasets"] == ["snv"]
 
 
 def _patch_import_state(monkeypatch, flag) -> None:

@@ -60,13 +60,12 @@ from .family_package_common import (
     PackageExecutionResult,
     ProgressCallback,
     _issue,
-    _json_list,
 )
 from .family_package_fingerprint import PackageFolderTooLarge, package_fingerprint
 from .family_package_qc import clear_analysis_import_records
 from .family_package_source import package_folder_path
 from .raw_import_files_pg import unlink_managed_files
-from .stored_values import json_object
+from .stored_values import dict_or_empty, list_or_empty
 from .package_file_reads import validated_package
 from .family_package_jobs import (
     FAMILY_IMPORT_STALE_HEARTBEAT,
@@ -1324,7 +1323,7 @@ async def run_family_import_job(
             return
         # A job claimed again after its worker stopped keeps what its earlier attempt
         # logged: this run's lines follow them rather than replace them.
-        earlier_logs = [str(line) for line in _json_list(job_row.get("logs"))]
+        earlier_logs = [str(line) for line in list_or_empty(job_row.get("logs"))]
         # Set by the heartbeat once it has found the job no longer this worker's, and by
         # the import once it has ended and only its end is left to record.
         job_lost = asyncio.Event()
@@ -1488,7 +1487,7 @@ async def run_family_import_job(
                 raise ImportRefused(REQUESTER_INACTIVE_ERROR)
             if not has_superuser_rights(user):
                 raise ImportRefused(REQUESTER_NOT_ADMIN_ERROR)
-            job_metadata = json_object(job_row.get("metadata"))
+            job_metadata = dict_or_empty(job_row.get("metadata"))
             # The queue records the conflict mode with every job (queue_family_import_job).
             conflict_mode = str(job_metadata["conflict_mode"])
             # Overwriting an existing family replaces its data: an admin's, as every

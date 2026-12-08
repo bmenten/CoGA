@@ -567,23 +567,6 @@ def test_without_a_limit_or_a_verdict_a_sample_is_not_claimed_to_pass() -> None:
 # --- the stored values it reads -------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("stored", "read"),
-    [
-        ({"mtdna": {"haplogroup": "H1"}}, {"mtdna": {"haplogroup": "H1"}}),
-        ('{"mtdna": {"haplogroup": "H1"}}', {"mtdna": {"haplogroup": "H1"}}),
-        (b'{"mtdna": {"haplogroup": "H1"}}', {"mtdna": {"haplogroup": "H1"}}),
-        ("not json", {}),
-        ('["a list"]', {}),
-        ("", {}),
-        (None, {}),
-    ],
-    ids=["mapping", "JSON text", "JSON bytes", "not JSON", "not an object", "empty", "none"],
-)
-def test_a_samples_stored_metadata_is_read_as_a_mapping_or_as_none(stored, read) -> None:
-    assert mitochondrial_analysis._metadata_dict(stored) == read
-
-
 def test_the_coverage_of_rows_without_a_usable_depth_is_empty() -> None:
     assert mitochondrial_analysis._coverage_from_rows([], "web") == MitoDNACoverageOut()
     # Rows without a value, or covering no base of chrM: counted as rows, read as no depth.

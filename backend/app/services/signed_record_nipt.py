@@ -44,7 +44,6 @@ order, numbers that JSONB cannot hold (NaN, infinity) frozen as null, and -0.0 a
 from __future__ import annotations
 
 import dataclasses
-import json
 import math
 from datetime import datetime
 from typing import Any, Collection, Iterable, Mapping
@@ -186,8 +185,6 @@ async def _family_metadata(session: AsyncSession, context: FamilyMetadataContext
         await session.execute(_FAMILY_METADATA_SQL, {"family_uuid": context.family_uuid})
     ).mappings().first()
     metadata = row.get("metadata") if row is not None else None
-    if isinstance(metadata, str):
-        metadata = json.loads(metadata)
     return metadata if isinstance(metadata, dict) else None
 
 

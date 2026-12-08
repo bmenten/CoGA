@@ -500,7 +500,7 @@ def test_a_change_is_read_in_one_shape_with_its_lists_sorted() -> None:
 
     assert out is not None
     assert (out["added"], out["changed_count"], out["removed_count"]) == (["a.txt", "z.txt"], None, 0)
-    assert followed.source_change_out('{"kind": "gone"}') == {
+    assert followed.source_change_out({"kind": "gone"}) == {
         "delivery_id": "",
         "folder": "",
         "kind": "gone",
@@ -588,7 +588,7 @@ async def test_a_followed_folder_that_changed_is_recorded_with_what_changed(
 
     assert step is not None and step.action == "raise"
     update = next(params for sql, params in session.statements if "SET state = :changed" in sql)
-    change = followed._json_object(update["change"])
+    change = json.loads(update["change"])
     assert change is not None and (change["added"], change["changed"]) == (["b.txt"], ["a.txt"])
     (event,) = recorded
     assert (event["actor"], event["action"]) == ("system:import-watcher", "import_delivery_changed_after_import")
@@ -800,7 +800,7 @@ async def test_a_family_reads_the_change_of_each_delivery_its_records_name() -> 
     )
     assert followed._describe({"kind": "gone"}) == "its folder is gone or cannot be read"
     assert followed._describe({"kind": "changed", "listed": False}) == "its folder changed"
-    assert followed._json_object("not json") is None
+    assert followed._json_object(["not an object"]) is None
 
 
 # --- the reference: the delivery the family's data was last imported from whole ----------------

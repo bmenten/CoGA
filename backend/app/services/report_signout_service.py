@@ -189,15 +189,6 @@ def _canonical_hash(snapshot: dict[str, Any]) -> str:
     return canonical_hash(snapshot)
 
 
-def _as_snapshot(snapshot: Any) -> Any:
-    """The JSONB snapshot decodes to a dict via the asyncpg codec; guard against a
-    driver/serialisation change handing back the raw JSON string — which would make
-    every on-read content re-verification a false 'tampered' alarm on a signed report."""
-    if isinstance(snapshot, str):
-        return json.loads(snapshot)
-    return snapshot
-
-
 def _signout_chain_payload(row: dict[str, Any]) -> dict[str, Any]:
     """Immutable identity a report_signouts row's hash chain binds. Excludes the FK
     columns the SET-NULL carve-out may null (family_id/signed_out_by_id); content_hash
@@ -1019,8 +1010,7 @@ async def _refuse_if_import_started(
 
 
 def _dataset_list(value: Any) -> list[str] | None:
-    """A dataset list extracted from the JSONB snapshot (None when it has none)."""
-    value = _as_snapshot(value)
+    """A dataset list from the sign-out row (None when it has none)."""
     if not isinstance(value, list):
         return None
     return [str(item) for item in value]
@@ -1119,8 +1109,6 @@ _FAMILY_METADATA = text("SELECT metadata FROM families WHERE id = CAST(:family_u
 
 async def _family_metadata(session: AsyncSession, family_uuid: str) -> Mapping[str, Any] | None:
     metadata = (await session.execute(_FAMILY_METADATA, {"family_uuid": family_uuid})).scalar_one_or_none()
-    if isinstance(metadata, str):
-        metadata = json.loads(metadata)
     return metadata if isinstance(metadata, Mapping) else None
 
 
@@ -2052,8 +2040,6 @@ async def get_report_signout(
     if row is None:
         raise HTTPException(status_code=404, detail="Sign-out version not found")
     record = dict(row)
-    # Served as the object it was verified as, even from a driver that hands back text.
-    record["snapshot"] = _as_snapshot(record["snapshot"])
     # Re-verify the stored content hash against the snapshot on read (tamper-evidence).
     # A mismatch means the immutable snapshot was altered out-of-band; surface it as a
     # non-fatal flag — the record must still be returned so an auditor can inspect it.
@@ -2263,7 +2249,7 @@ async def compare_report_with_latest_signout(
             "checked_at": checked_at,
         }
     # The record as stored is the model's JSON: read as the model, compared as the JSON.
-    signed = ReportSnapshot.model_validate(_as_snapshot(row["snapshot"]))
+    signed = ReportSnapshot.model_validate(row["snapshot"])
     current = await build_report_snapshot(
         session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
     )
@@ -2328,7 +2314,7 @@ async def verify_report_signout_chain(
     if not result.verified:
         return result
     for position, row in enumerate(rows, start=1):
-        if _canonical_hash(_as_snapshot(row["snapshot"])) != row["content_hash"]:
+        if _canonical_hash(row["snapshot"]) != row["content_hash"]:
             return ChainVerification(
                 False,
                 position,

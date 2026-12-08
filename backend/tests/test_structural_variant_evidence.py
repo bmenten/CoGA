@@ -379,7 +379,6 @@ def test_an_sv_no_longer_in_the_data_is_missing() -> None:
 @pytest.mark.parametrize(
     "unreadable",
     [
-        "{not json",
         ["a", "list"],
         {"evidence_hash": "h"},  # no evidence
         {"evidence": {"sv_type": "DEL"}},  # no hash
@@ -389,11 +388,6 @@ def test_an_sv_no_longer_in_the_data_is_missing() -> None:
 def test_frozen_evidence_that_cannot_be_read_is_unknown_never_current(unreadable) -> None:
     # Unreadable is not unchanged: the gate must not pass it.
     assert sve.diff_structural_evidence(unreadable, _record(), _PEDIGREE)["status"] == "unknown"
-
-
-def test_the_snapshot_as_the_driver_hands_back_json_text_still_compares() -> None:
-    as_text = json.dumps(_frozen())
-    assert sve.diff_structural_evidence(as_text, _record(), _PEDIGREE)["status"] == "current"
 
 
 def test_evidence_without_a_field_the_sv_holds_now_reads_as_drifted() -> None:
@@ -408,8 +402,8 @@ def test_evidence_without_a_field_the_sv_holds_now_reads_as_drifted() -> None:
 
 def test_the_snapshot_names_the_caller_whose_row_it_was_frozen_from() -> None:
     assert sve.frozen_evidence_source(_frozen()) == "needlr"
-    assert sve.frozen_evidence_source(json.dumps(_frozen(_record(source="sniffles")))) == "sniffles"
-    for unreadable in ("{not json", None, ["a", "list"], {"evidence": "text"}, {"evidence": {"source": 3}}):
+    assert sve.frozen_evidence_source(_frozen(_record(source="sniffles"))) == "sniffles"
+    for unreadable in (None, ["a", "list"], {"evidence": "text"}, {"evidence": {"source": 3}}):
         assert sve.frozen_evidence_source(unreadable) is None
 
 

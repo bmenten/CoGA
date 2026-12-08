@@ -199,7 +199,7 @@ def test_the_samples_offered_as_members_are_those_the_files_name_and_no_member_i
         {"code": "package_project_unknown", "message": "m", "sample_id": "EMB1"},
     ]
     assert revisions.addable_samples(issues) == ["REL1"]
-    assert revisions.addable_samples('[{"code": "dataset_vcf_sample_unknown", "message": "m", "sample_id": "REL2"}]') == ["REL2"]
+    assert revisions.addable_samples([{"code": "dataset_vcf_sample_unknown", "message": "m", "sample_id": "REL2"}]) == ["REL2"]
     assert revisions.addable_samples(None) == []
 
 
@@ -503,8 +503,3 @@ async def test_an_edited_package_adds_a_member_by_the_deliverys_own_rule(
             await _revise(_delivery(**row), package=edited)
         assert refused.value.status_code == 400
         assert refused.value.detail.startswith("members.EMB2 is no sample the package's files name")
-
-
-def test_a_kept_package_is_read_from_its_json() -> None:
-    assert revisions._json_object('{"a": 1}') == {"a": 1}
-    assert revisions._json_object(None) is None

@@ -1,6 +1,6 @@
-"""Loosely typed stored values read back: a JSON object a driver returns as text or as a dict,
-and a whole number written as text, an int or a float; and the text, times and whole numbers
-the signed record freezes.
+"""Loosely typed stored values read back: a JSON object or array already decoded (a JSONB
+column, which the driver decodes, or a parsed file), and a whole number written as text, an int
+or a float; and the text, times and whole numbers the signed record freezes.
 
 Shared by the services that read them (mitochondrial, repeat and Paraphase analyses, reference
 and panel metadata, the annotation manifest, raw import files, family-package jobs, the signed
@@ -9,26 +9,19 @@ record's sections).
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from typing import Any
 
 
-def json_object(value: Any) -> dict[str, Any]:
-    """A stored JSON object as a dict: a dict as it is, JSON text parsed; anything else, text
-    that is no JSON or JSON that is no object, is empty."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return {}
-    return value if isinstance(value, dict) else {}
-
-
 def dict_or_empty(value: Any) -> dict[str, Any]:
-    """``value`` when it is a dict (a JSON object already read), else an empty one. Text is not
-    parsed: :func:`json_object` does that."""
+    """``value`` when it is a dict (a JSON object already read: a JSONB column the driver decodes,
+    or a parsed file), else an empty one."""
     return value if isinstance(value, dict) else {}
+
+
+def list_or_empty(value: Any) -> list[Any]:
+    """``value`` when it is a list (a JSON array already read), else an empty one."""
+    return value if isinstance(value, list) else []
 
 
 def int_or_none(value: Any) -> int | None:

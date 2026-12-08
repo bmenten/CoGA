@@ -19,7 +19,6 @@ All samples and values are synthetic.
 
 from __future__ import annotations
 
-import json
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -515,7 +514,7 @@ async def test_the_admin_list_names_each_locus_its_record_its_calls_and_the_hist
             "action": "repeat_count_correction_recorded",
             "summary": "Count correction at HD_HTT (HTT): no correction → TRGT's count −1",
             "before": None,
-            "after": json.dumps({"locus_id": "HD_HTT", "gene": "HTT", "count_offset": -1, "reason": "checked"}),
+            "after": {"locus_id": "HD_HTT", "gene": "HTT", "count_offset": -1, "reason": "checked"},
         },
         # An event whose recorded state does not read: listed by its summary, correcting nothing.
         {
@@ -524,7 +523,7 @@ async def test_the_admin_list_names_each_locus_its_record_its_calls_and_the_hist
             "action": "repeat_count_correction_recorded",
             "summary": "Count correction at FMR1 (FMR1): no correction, confirmed",
             "before": None,
-            "after": "{not json",
+            "after": ["not an object"],
         },
     ]
 

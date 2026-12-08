@@ -32,6 +32,7 @@ from .family_identifiers import CONTROL_CHARACTERS, IDENTIFIER_RULE, identifier_
 from .package_file_reads import remember_read, remembered_read
 from .family_package_records import package_record_key
 from .upload_safety import read_path_text_bounded
+from .stored_values import list_or_empty
 
 
 logger = logging.getLogger(__name__)
@@ -1041,22 +1042,12 @@ def _is_uncompressed_vcf(value: str | Path | None) -> bool:
     return str(value).lower().endswith(".vcf")
 
 
-def _json_list(value: Any) -> list[Any]:
-    if isinstance(value, str):
-        try:
-            parsed = json.loads(value)
-        except json.JSONDecodeError:
-            return []
-        return parsed if isinstance(parsed, list) else []
-    return value if isinstance(value, list) else []
-
-
 def _issue_list(value: Any) -> list[FamilyImportValidationIssue]:
-    return [FamilyImportValidationIssue.model_validate(item) for item in _json_list(value)]
+    return [FamilyImportValidationIssue.model_validate(item) for item in list_or_empty(value)]
 
 
 def _dataset_summary_list(value: Any) -> list[FamilyImportDatasetSummary]:
-    return [FamilyImportDatasetSummary.model_validate(item) for item in _json_list(value)]
+    return [FamilyImportDatasetSummary.model_validate(item) for item in list_or_empty(value)]
 
 
 def _model_list_json(models: Iterable[BaseModel]) -> str:

@@ -389,8 +389,6 @@ async def _delivery_checked_sha256(session: AsyncSession, bundle: FamilyPackageB
             {"delivery_id": delivery_id, "fingerprint": fingerprint},
         )
     ).scalar_one_or_none()
-    if isinstance(checked, str):
-        checked = json.loads(checked)
     if not isinstance(checked, dict):
         return {}
     return {
@@ -787,8 +785,6 @@ async def _register_package_provenance(
                 {"family_uuid": family_uuid, "key": record_key},
             )
         ).scalar_one_or_none()
-        if isinstance(previous_reference, str):
-            previous_reference = json.loads(previous_reference)
         record[REFERENCE_KEY] = reference_delivery(
             import_mode=import_mode, delivery=bundle.delivery, previous_reference=previous_reference
         )
@@ -804,8 +800,6 @@ async def _register_package_provenance(
             {"family_uuid": family_uuid, "key": record_key},
         )
     ).scalar_one_or_none()
-    if isinstance(previous_sources, str):
-        previous_sources = json.loads(previous_sources)
     if previous_sources is not None:
         record[SOURCES_KEY] = merged_sources(record[SOURCES_KEY], previous_sources)
     # The family's other analyses, read under the pedigree lock: with one, the members the family
@@ -1050,13 +1044,7 @@ async def _register_package_samples(
 
 
 def _json_object(value: Any) -> dict[str, Any]:
-    """A jsonb object as a dict of its own (a deep copy), whether the driver gave it decoded or
-    as text; {} for anything else."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except json.JSONDecodeError:
-            return {}
+    """A jsonb object as a dict of its own (a deep copy); {} for anything else."""
     return json.loads(json.dumps(value, default=str)) if isinstance(value, dict) else {}
 
 
