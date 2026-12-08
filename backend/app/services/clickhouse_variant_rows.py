@@ -7,6 +7,7 @@ from typing import Any, Collection, Iterable, NamedTuple, Sequence
 
 from .clickhouse_column_bounds import INT32, UINT16, UINT32, UINT64, column_float32, column_int
 from .data_scope import normalize_chromosome
+from .sv_annotation_info import sv_annotation_filter_values
 from .clickhouse_variant_ids import (
     build_small_variant_id,
     build_structural_variant_id,
@@ -765,6 +766,7 @@ def _structural_variant_entry_rows(
         sample_filters = [call.filter for call in record.calls]
         sample_phase_sets = [column_int(call.phase_set, UINT64) for call in record.calls]
         sample_copy_numbers = [column_int(call.copy_number, UINT16) for call in record.calls]
+        annotation_filter_values = sv_annotation_filter_values(record)
         for project_id in normalized_project_ids:
             entry_rows.append(
                 (
@@ -785,6 +787,7 @@ def _structural_variant_entry_rows(
                     sample_filters,
                     sample_phase_sets,
                     sample_copy_numbers,
+                    *annotation_filter_values,
                     1,
                 )
             )

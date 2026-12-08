@@ -525,7 +525,6 @@ async def get_family_structural_variant_lengths_for_user(
         context,
         StructuralVariantQueryFilters(page=1, page_size=limit),
         limit=limit,
-        track_mode=True,
     )
     return [
         VariantLengthOut(
@@ -557,7 +556,6 @@ async def get_family_structural_variant_sample_counts_for_user(
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=1),
-        track_mode=True,
     )
     for record in records:
         carriers = {call.sample for call in record.calls if call.sample in by_type and genotype_has_alt(call.gt)}
@@ -593,7 +591,6 @@ async def get_shared_family_structural_variant_counts_for_user(
     records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=1),
-        track_mode=True,
     )
     for record in records:
         present_names = [

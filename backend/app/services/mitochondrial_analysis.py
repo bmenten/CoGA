@@ -22,7 +22,11 @@ from ..schemas import (
     MitoDNAVariantSampleCallOut,
 )
 from ..schemas.mito import MitoGeneConsequenceOut
-from .clickhouse_family_variants import _fetch_small_variant_rows, _fetch_structural_variant_rows
+from .clickhouse_family_variants import (
+    _fetch_small_variant_rows,
+    _fetch_structural_variant_rows,
+    _with_structural_annotations,
+)
 from .clickhouse_variant_records import (
     PanelFilterConstraints,
     SmallVariantCall,
@@ -658,14 +662,16 @@ async def _fetch_mt_records(context: FamilyMetadataContext, *, annotated: bool =
 
 
 async def _fetch_mt_structural_variants(context: FamilyMetadataContext) -> list[StructuralVariantRecord]:
-    """The family's chrM SVs through the SV view's project- and member-scoped read."""
+    """The family's chrM SVs through the SV view's project- and member-scoped read, with their
+    annotations, which hold each sample's heteroplasmy."""
     if not context.assembly_name:
         return []
-    return await _fetch_structural_variant_rows(
+    records = await _fetch_structural_variant_rows(
         context,
         StructuralVariantQueryFilters(page=1, page_size=MAX_MTDNA_VARIANTS, chromosome="MT"),
         limit=MAX_MTDNA_VARIANTS,
     )
+    return await _with_structural_annotations(context, records)
 
 
 def _structural_variant_out(

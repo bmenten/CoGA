@@ -220,7 +220,7 @@ async def test_the_sql_holds_the_panels_regions_and_genes_whatever_its_size(
 
     await _kept_by("ranked" if prioritize else "list")
 
-    candidate_reads = [(query, params) for query, params in sent if "any(d.annotationsJson)" in query]
+    candidate_reads = [(query, params) for query, params in sent if "ORDER BY chrom, start, key" in query]
     assert len(candidate_reads) == 1
     query, params = candidate_reads[0]
     # The family's own SV rows joined to the regions on windows, or the gene names.
@@ -265,7 +265,7 @@ async def test_a_mendeliome_sized_panel_is_bound_not_written_into_the_query(monk
 
     await _kept_by("list")
 
-    query, params = next((query, params) for query, params in sent if "any(d.annotationsJson)" in query)
+    query, params = next((query, params) for query, params in sent if "ORDER BY chrom, start, key" in query)
     # No coordinate and no gene is written into the query: they are parameters.
     assert "30999000" not in query and "SVFILL0999" not in query.upper()
     assert hostile not in query

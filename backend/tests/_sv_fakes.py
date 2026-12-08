@@ -6,7 +6,9 @@
   records and no other family's, ``stub_sv_postgres_lookups`` a Postgres without reviews, cytobands or phenotypes, and
   ``forbid_sv_native_page`` keeps the callset's native page from answering a search whose
   filters its SQL does not apply. ``kept_by_record_filter`` runs the record filter
-  (``_structural_record_matches``) alone. ``gene_overlap``, ``gene_reference`` and
+  (``_structural_record_matches``) alone; ``annotation_columns_keep`` is what the SQL of the
+  annotation filters keeps, and ``serve_record_annotations`` gives a stood-in read's records
+  their annotation on the page and their frequencies to the ranking. ``gene_overlap``, ``gene_reference`` and
   ``place_svs_in_genes`` give the SV ranking the genes it scores on: where each SV lies against
   them and what the gene reference says of them.
 * **The per-sample SV upload** (``variant_upload_service.upload_structural_variant_file``).
@@ -19,6 +21,7 @@ Import as ``from backend.tests._sv_fakes import …``. The records and the famil
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any
 
@@ -31,14 +34,16 @@ from backend.app.schemas import (
     GeneDosageSensitivityOut,
     SvGeneOverlapBase,
 )
-from backend.app.services.clickhouse_variant_queries import _structural_record_matches
+from backend.app.services.clickhouse_variant_queries import _split_gene_terms, _structural_record_matches
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
     StructuralVariantRecord,
+    _casefold,
 )
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+from backend.app.services.sv_annotation_info import SV_ANNOTATION_FILTER_COLUMNS, sv_annotation_filter_values
 from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.app.services.sv_gene_ranking import GeneReference
 from backend.app.services.sv_prioritization import SvGenes
@@ -159,6 +164,39 @@ def kept_by_record_filter(records: Iterable[StructuralVariantRecord], **filters:
     return [record.variant_id for record in records if _structural_record_matches(record, query, [], pedigree=FamilyPedigree())]
 
 
+def annotation_columns_keep(record: StructuralVariantRecord, filters: StructuralVariantQueryFilters) -> bool:
+    """Whether the SQL of the SV search's annotation filters
+    (``_structural_annotation_filter_clauses``) keeps ``record``, on the columns its writer fills
+    from its annotation (``sv_annotation_filter_values``): for a stand-in of the candidate read."""
+    values = dict(zip(SV_ANNOTATION_FILTER_COLUMNS, sv_annotation_filter_values(record), strict=True))
+    for column, query in (("phenotypeText", filters.phenotype), ("hpoText", filters.hpo), ("moiText", filters.moi)):
+        if not all(_casefold(term) in values[column] for term in _split_gene_terms(query)):
+            return False
+    if filters.gencc_support and _casefold(filters.gencc_support) not in values["genccSupportText"]:
+        return False
+    requested = {_casefold(flag) for flag in filters.region_flags if str(flag).strip()}
+    if requested and requested.isdisjoint(values["regionFlags"]):
+        return False
+    for column, threshold in (("controlAf", filters.max_control_af), ("maxPopulationAf", filters.max_population_af)):
+        if threshold is not None and values[column] is not None and values[column] > threshold:
+            return False
+    return filters.min_pli is None or (values["pli"] is not None and not values["pli"] < filters.min_pli)
+
+
+def serve_record_annotations(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ClickHouse gives a page's records their own annotation, and the ranking their
+    frequencies as the writer stores them: for a search whose candidate read is stood in for."""
+
+    async def annotated(_context: Any, records: Iterable[StructuralVariantRecord]) -> list[StructuralVariantRecord]:
+        return list(records)
+
+    async def frequencies(_context: Any, records: Iterable[StructuralVariantRecord]) -> list[tuple[Any, ...]]:
+        return [tuple(sv_annotation_filter_values(record)[5:7]) for record in records]
+
+    monkeypatch.setattr(SV_SEARCH + "_with_structural_annotations", annotated)
+    monkeypatch.setattr(SV_SEARCH + "_structural_rank_frequencies", frequencies)
+
+
 def proband_family() -> FamilyMetadataContext:
     """A family of one affected proband, ``PROBAND``."""
     return FamilyMetadataContext(
@@ -208,9 +246,13 @@ def serve_stored_sv_rows(
 ) -> list[tuple[str, dict[str, Any]]]:
     """ClickHouse holding ``records``: every query gets all their rows, so the record filter
     decides (the SQL applies neither a length nor a type, and every row meets the conditions
-    it does send: the family, its samples). Returns the queries sent, with their parameters."""
+    it does send: the family, its samples), but the page's annotation read and the ranking's
+    frequency read, which get those of the SVs they ask for. Returns the queries sent, with
+    their parameters."""
     sent: list[tuple[str, dict[str, Any]]] = []
     rows = [stored_sv_row(record, key) for key, record in enumerate(records, start=1)]
+
+    by_key = dict(enumerate(records, start=1))
 
     async def execute(query: str, params: dict[str, Any]) -> list[tuple[Any, ...]]:
         sent.append((query, dict(params)))
@@ -218,6 +260,11 @@ def serve_stored_sv_rows(
         # (``sv_cohort_recurrence``).
         if "other_families" in query:
             return []
+        # The page's annotations and the ranking's frequencies, of the SVs asked for.
+        if "sv_annotation_keys" in params:
+            return [(key, json.dumps(by_key[key].annotations)) for key in params["sv_annotation_keys"]]
+        if "sv_rank_keys" in params:
+            return [(key, *sv_annotation_filter_values(by_key[key])[5:7]) for key in params["sv_rank_keys"]]
         return rows
 
     monkeypatch.setattr(SV_SEARCH + "_execute_clickhouse", execute)

@@ -62,6 +62,7 @@ from .sex_chromosomes import (
     hemizygous_chromosome,
     pseudoautosomal_regions,
 )
+from .sv_annotation_info import _structural_annotation_extra
 from .sv_copy_change import copy_change
 from .family_variant_filters import (
     SmallVariantQueryFilters,
@@ -634,48 +635,6 @@ class _StructuralPanelMatch:
         return self._regions.overlaps(record.chr, record.start, record.end)
 
 
-_STRUCTURAL_REGION_FLAG_KEYS = (
-    "UTR",
-    "CDS",
-    "ORegAnno",
-    "TRE",
-    "Centromeric",
-    "Pericentromeric",
-    "Telomeric",
-    "Segdup",
-    "Repeat",
-    "Gap",
-    "Homopolymer",
-    "HiConf",
-)
-
-
-def _split_info_terms(value: Any) -> list[str]:
-    if value in (None, "", "."):
-        return []
-    if isinstance(value, (list, tuple)):
-        terms: list[str] = []
-        for item in value:
-            terms.extend(_split_info_terms(item))
-        return terms
-    return [
-        item.strip()
-        for item in re.split(r"[,|]+", str(value))
-        if item.strip() and item.strip() != "."
-    ]
-
-
-def _first_float_from_info(value: Any) -> float | None:
-    parsed = _coerce_float(value)
-    if parsed is not None:
-        return parsed
-    for term in _split_info_terms(value):
-        parsed = _coerce_float(term)
-        if parsed is not None:
-            return parsed
-    return None
-
-
 # The SELECT columns of an SV row's calls (``e`` the entries table), in the order
 # ``_structural_calls`` reads them back.
 _STRUCTURAL_CALL_COLUMNS = """any(e.calls.sampleId) AS sample_ids,
@@ -732,11 +691,10 @@ def _structural_record_columns(annotations: str = "any(d.annotationsJson)") -> s
 
 
 def _structural_record(
-    context: FamilyMetadataContext, row: Sequence[Any], *, with_annotations: bool = True
+    context: FamilyMetadataContext, row: Sequence[Any]
 ) -> StructuralVariantRecord:
     """The SV record of a row of ``_structural_record_columns``, with the calls of the family's
-    shown samples. Without ``with_annotations`` the annotation JSON is not decoded and the
-    record holds none."""
+    shown samples; with no annotation where the row selects none (``''``)."""
     (
         variant_key,
         variant_id,
@@ -767,165 +725,9 @@ def _structural_record(
         sv_len=field_int(sv_len),
         filters=_string_list(filters_raw),
         gene_symbols=_string_list(gene_symbols),
-        annotations=_collect_annotations(_decode_json_payload(annotations_json)) if with_annotations else [],
+        annotations=_collect_annotations(_decode_json_payload(annotations_json)),
         calls=_structural_calls(context, call_columns),
     )
-
-
-def _structural_info_payloads(record: StructuralVariantRecord) -> list[dict[str, Any]]:
-    payloads: list[dict[str, Any]] = []
-    for annotation in record.annotations:
-        info = annotation.get("info")
-        if isinstance(info, dict):
-            payloads.append(info)
-        else:
-            payloads.append(annotation)
-    return payloads
-
-
-def _structural_info_value(record: StructuralVariantRecord, *keys: str) -> Any:
-    for info in _structural_info_payloads(record):
-        for key in keys:
-            if key in info and info[key] not in (None, "", "."):
-                return info[key]
-    return None
-
-
-def _structural_info_terms(record: StructuralVariantRecord, *keys: str) -> list[str]:
-    terms: list[str] = []
-    seen: set[str] = set()
-    for info in _structural_info_payloads(record):
-        for key in keys:
-            for term in _split_info_terms(info.get(key)):
-                folded = _casefold(term)
-                if folded in seen:
-                    continue
-                seen.add(folded)
-                terms.append(term)
-    return terms
-
-
-def _structural_info_text(record: StructuralVariantRecord, *keys: str) -> str | None:
-    terms = _structural_info_terms(record, *keys)
-    if terms:
-        return ", ".join(terms)
-    value = _structural_info_value(record, *keys)
-    text_value = str(value or "").strip()
-    return text_value or None
-
-
-def _structural_info_float(record: StructuralVariantRecord, *keys: str) -> float | None:
-    for info in _structural_info_payloads(record):
-        for key in keys:
-            parsed = _first_float_from_info(info.get(key))
-            if parsed is not None:
-                return parsed
-    return None
-
-
-def _structural_pli(record: StructuralVariantRecord) -> float | None:
-    values = [
-        parsed
-        for parsed in (
-            _first_float_from_info(term)
-            for term in _structural_info_terms(record, "pLI", "pli", "gene_pli")
-        )
-        if parsed is not None
-    ]
-    return max(values) if values else None
-
-
-def _structural_region_flags(record: StructuralVariantRecord) -> list[str]:
-    flags: list[str] = []
-    for key in _STRUCTURAL_REGION_FLAG_KEYS:
-        value = _structural_info_value(record, key)
-        if value in (None, "", ".", "0"):
-            continue
-        if isinstance(value, str) and _casefold(value) in {"false", "no", "n"}:
-            continue
-        flags.append(key)
-    return flags
-
-
-def _structural_population_frequencies(record: StructuralVariantRecord) -> dict[str, float]:
-    result: dict[str, float] = {}
-    for key in (
-        "Allele_Freq_ALL_Control",
-        "Allele_Freq_ALL",
-        "Pop_Freq_ALL",
-        "q",
-        "Allele_Freq_AFR",
-        "Allele_Freq_AMR",
-        "Allele_Freq_EAS",
-        "Allele_Freq_EUR",
-        "Allele_Freq_SAS",
-        "Pop_Freq_AFR",
-        "Pop_Freq_AMR",
-        "Pop_Freq_EAS",
-        "Pop_Freq_EUR",
-        "Pop_Freq_SAS",
-    ):
-        parsed = _structural_info_float(record, key)
-        if parsed is not None:
-            result[key] = parsed
-    return result
-
-
-def _structural_annotation_extra(
-    record: StructuralVariantRecord, *, track_mode: bool = False
-) -> dict[str, Any]:
-    # The genome SV track draws one rectangle per variant from chr/start/end/type and
-    # the per-sample genotype; it never reads annotation_extra or population_frequencies.
-    # Parsing the (often multi-KB) per-variant annotation JSON for tens of thousands of
-    # SVs is what made the track payload ~182 MB / 8.7s per member, so skip it entirely.
-    if track_mode:
-        return {}
-    population_frequencies = _structural_population_frequencies(record)
-    region_flags = _structural_region_flags(record)
-    read_depths = {
-        key: value
-        for key, value in {
-            "query_ref_reads": field_int(_structural_info_value(record, "Ref_Reads")),
-            "query_total_reads": field_int(_structural_info_value(record, "Total_Reads")),
-            "maternal_ref_reads": field_int(_structural_info_value(record, "Maternal_Ref_Reads")),
-            "maternal_total_reads": field_int(_structural_info_value(record, "Maternal_Total_Reads")),
-            "paternal_ref_reads": field_int(_structural_info_value(record, "Paternal_Ref_Reads")),
-            "paternal_total_reads": field_int(_structural_info_value(record, "Paternal_Total_Reads")),
-        }.items()
-        if value is not None
-    }
-    genotype_counts = {
-        key: value
-        for key, value in {
-            "hom_ref": field_int(_structural_info_value(record, "GT_homWT")),
-            "het": field_int(_structural_info_value(record, "GT_het")),
-            "hom_alt": field_int(_structural_info_value(record, "GT_homVAR")),
-        }.items()
-        if value is not None
-    }
-    return {
-        key: value
-        for key, value in {
-            "control_support": _structural_info_text(record, "Control_support"),
-            "omim_phenotype": _structural_info_text(record, "OMIM_phenotype"),
-            "omim_moi": _structural_info_text(record, "OMIM_MOI"),
-            "gencc_phenotype": _structural_info_text(record, "GENCC_phenotype"),
-            "gencc_support": _structural_info_text(record, "GENCC_support"),
-            "gencc_moi": _structural_info_text(record, "GENCC_MOI"),
-            "hpo_terms": _structural_info_text(record, "HPO_terms"),
-            "pli": _structural_pli(record),
-            "region_flags": region_flags,
-            "control_af": population_frequencies.get("Allele_Freq_ALL_Control"),
-            "population_af": population_frequencies.get("Allele_Freq_ALL")
-            or population_frequencies.get("Pop_Freq_ALL")
-            or population_frequencies.get("q"),
-            "population_frequencies": population_frequencies,
-            "genotype_counts": genotype_counts,
-            "read_depths": read_depths,
-            "hwe": _structural_info_text(record, "HWE"),
-        }.items()
-        if value not in (None, "", [], {})
-    }
 
 
 def _structural_record_matches_sample_filters(
@@ -960,73 +762,6 @@ def _structural_record_matches_sample_filters(
             ):
                 return False
         if sample_filter.filter_text and not _contains_casefold(call.filter, sample_filter.filter_text):
-            return False
-    return True
-
-
-def _structural_annotation_contains(
-    record: StructuralVariantRecord,
-    query: str | None,
-    *keys: str,
-) -> bool:
-    if not query:
-        return True
-    terms = _split_gene_terms(query)
-    if not terms:
-        return True
-    haystack = " ".join(
-        str(value)
-        for key in keys
-        for value in _structural_info_terms(record, key)
-    )
-    return all(_contains_casefold(haystack, term) for term in terms)
-
-
-def _structural_record_matches_annotations(
-    record: StructuralVariantRecord,
-    filters: StructuralVariantQueryFilters,
-) -> bool:
-    if filters.phenotype and not _structural_annotation_contains(
-        record,
-        filters.phenotype,
-        "OMIM_phenotype",
-        "GENCC_phenotype",
-    ):
-        return False
-    if filters.hpo and not _structural_annotation_contains(record, filters.hpo, "HPO_terms"):
-        return False
-    if filters.moi and not _structural_annotation_contains(record, filters.moi, "OMIM_MOI", "GENCC_MOI"):
-        return False
-    if filters.gencc_support and not _contains_casefold(
-        _structural_info_text(record, "GENCC_support"),
-        filters.gencc_support,
-    ):
-        return False
-    if filters.region_flags:
-        present_flags = {_casefold(flag) for flag in _structural_region_flags(record)}
-        requested_flags = {_casefold(flag) for flag in filters.region_flags if str(flag).strip()}
-        if requested_flags and not requested_flags.intersection(present_flags):
-            return False
-    if filters.max_control_af is not None:
-        control_af = _structural_info_float(record, "Allele_Freq_ALL_Control")
-        if control_af is not None and control_af > filters.max_control_af:
-            return False
-    if filters.max_population_af is not None:
-        population_values = [
-            value
-            for value in (
-                _structural_info_float(record, "Allele_Freq_ALL"),
-                _structural_info_float(record, "Pop_Freq_ALL"),
-                _structural_info_float(record, "q"),
-                _structural_info_float(record, "Allele_Freq_ALL_Control"),
-            )
-            if value is not None
-        ]
-        if population_values and max(population_values) > filters.max_population_af:
-            return False
-    if filters.min_pli is not None:
-        pli = _structural_pli(record)
-        if pli is None or pli < filters.min_pli:
             return False
     return True
 
@@ -1091,8 +826,6 @@ def _structural_record_matches(
     if filters.inheritance and filters.inheritance not in structural_inheritance_by_child(
         record, pedigree
     ).values():
-        return False
-    if not _structural_record_matches_annotations(record, filters):
         return False
     return _structural_record_matches_sample_filters(record, filters)
 
@@ -3743,7 +3476,47 @@ def _structural_variant_filter_clauses(
     if recurrent_keys:
         where_clauses.append("e.key NOT IN %(sv_recurrent_keys)s")
         params["sv_recurrent_keys"] = tuple(sorted(recurrent_keys))
+    where_clauses.extend(_structural_annotation_filter_clauses(filters, params=params))
     return where_clauses
+
+
+def _structural_annotation_filter_clauses(
+    filters: StructuralVariantQueryFilters, *, params: dict[str, Any]
+) -> list[str]:
+    """The clauses of a search's annotation filters, on the columns of ``SV/entries`` (alias
+    ``e``) the writer fills from each SV's annotation (``sv_annotation_info``), binding their
+    values in ``params``. The text filters look for case-folded terms in case-folded text, so
+    ``position`` finds exactly what a case-folded ``in`` finds; a frequency or pLI the annotation
+    does not state is NULL, and ``ifNull`` keeps or drops it as the filter's rule says."""
+    clauses: list[str] = []
+    for name, column, query in (
+        ("phenotype", "phenotypeText", filters.phenotype),
+        ("hpo", "hpoText", filters.hpo),
+        ("moi", "moiText", filters.moi),
+    ):
+        # Every term of the filter in the SV's terms.
+        for index, term in enumerate(_split_gene_terms(query)):
+            params[f"sv_{name}_{index}"] = _casefold(term)
+            clauses.append(f"position(e.{column}, %(sv_{name}_{index})s) > 0")
+    if filters.gencc_support:
+        params["sv_gencc_support"] = _casefold(filters.gencc_support)
+        clauses.append("position(e.genccSupportText, %(sv_gencc_support)s) > 0")
+    if requested_flags := sorted({_casefold(flag) for flag in filters.region_flags if str(flag).strip()}):
+        params["sv_region_flags"] = requested_flags
+        clauses.append("hasAny(e.regionFlags, %(sv_region_flags)s)")
+    # Above the threshold leaves an SV out; one without the frequency stays.
+    for name, column, threshold in (
+        ("sv_max_control_af", "controlAf", filters.max_control_af),
+        ("sv_max_population_af", "maxPopulationAf", filters.max_population_af),
+    ):
+        if threshold is not None:
+            params[name] = threshold
+            clauses.append(f"NOT ifNull(e.{column} > %({name})s, 0)")
+    # Below the minimum, or without a pLI, leaves an SV out.
+    if filters.min_pli is not None:
+        params["sv_min_pli"] = filters.min_pli
+        clauses.append("ifNull(NOT (e.pli < %(sv_min_pli)s), 0)")
+    return clauses
 
 
 def _structural_variant_scope_clauses(
@@ -4225,14 +3998,6 @@ def _can_use_structural_native_page(
             # The gene location is read from Postgres's transcripts, after the SQL.
             filters.exonic_only,
             filters.inheritance,
-            filters.phenotype,
-            filters.hpo,
-            filters.moi,
-            filters.gencc_support,
-            _has_filter_values(filters.region_flags),
-            filters.max_control_af is not None,
-            filters.max_population_af is not None,
-            filters.min_pli is not None,
             _has_filter_values(filters.review_classifications),
             _has_filter_values(filters.review_tags),
             _has_filter_values(filters.exclude_review_tags),

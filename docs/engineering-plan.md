@@ -53,9 +53,7 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Any filtered search reads and decodes the annotation JSON of up to 50,001 SVs on every page | `clickhouse_family_variants.py` (`_can_use_structural_native_page` and the candidate read) | Filter in SQL first, read annotations for the page only; the values filters read become columns (baseline edit) |
 | The SV summary downloads up to 100,000 rows to count them in the browser and truncates silently | `VariantSummaryStructuralVariants.tsx` | A server-side aggregate (chrom, type, source, size bin) with the true total |
-| The longest-transcript read repeats per SV gene lookup across the filter, the gene read and the page | `sv_gene_location.py`, `sv_prioritization.py` | One read per request, or a per-assembly cache keyed by the gene reference load |
 
 ### 2.7 NIPT
 

@@ -243,6 +243,7 @@ class _Session:
     def __init__(self, longest: int | None, rows: list[dict[str, Any]]) -> None:
         self._answers = [_Result(scalar=longest), _Result(rows=rows)]
         self.params: list[dict[str, Any]] = []
+        self.info: dict[str, Any] = {}
 
     async def execute(self, _query: Any, params: dict[str, Any]) -> _Result:
         self.params.append(params)
@@ -342,29 +343,38 @@ async def test_the_genes_beside_each_sv_are_read_at_each_of_its_loci_each_once()
 
 
 @pytest.mark.asyncio
-async def test_a_longest_transcript_the_caller_read_is_not_read_again() -> None:
+async def test_the_longest_transcript_is_read_once_per_session_and_assembly() -> None:
     deletion = _record("DEL", 50_000, 52_000)
-    located = _Session(None, [])
-    located._answers = [_Result(rows=[])]
-    locations = await fetch_sv_gene_locations(
-        located,  # type: ignore[arg-type]
-        assembly_id="assembly",
-        records=[deletion],
-        longest=2_000_000,
-    )
-    assert locations[deletion.variant_id].location == "intergenic"
-    assert [params["longest"] for params in located.params] == [2_000_000]
+    session = _Session(2_000_000, [])
+    session._answers = [
+        _Result(scalar=2_000_000),
+        _Result(rows=[]),
+        _Result(rows=[{"key": deletion.variant_id, "gene": "LEFT"}]),
+        _Result(rows=[]),
+        _Result(scalar=3_000_000),
+        _Result(rows=[]),
+    ]
 
-    beside = _Session(None, [])
-    beside._answers = [_Result(rows=[{"key": deletion.variant_id, "gene": "LEFT"}])]
-    flanking = await fetch_flanking_genes(
-        beside,  # type: ignore[arg-type]
-        assembly_id="assembly",
-        records=[deletion],
-        longest=2_000_000,
-    )
-    assert flanking == {deletion.variant_id: ["LEFT"]}
-    assert [params["longest"] for params in beside.params] == [2_000_000]
+    # The exon filter's, the ranking's and the page's reads of one request share one session.
+    assert (await fetch_sv_gene_locations(session, assembly_id="assembly", records=[deletion]))[  # type: ignore[arg-type]
+        deletion.variant_id
+    ].location == "intergenic"
+    assert await fetch_flanking_genes(session, assembly_id="assembly", records=[deletion]) == {  # type: ignore[arg-type]
+        deletion.variant_id: ["LEFT"]
+    }
+    await fetch_sv_gene_locations(session, assembly_id="assembly", records=[deletion])  # type: ignore[arg-type]
+    # Another assembly's is read for it.
+    await fetch_sv_gene_locations(session, assembly_id="other-assembly", records=[deletion])  # type: ignore[arg-type]
+
+    assert [set(params) for params in session.params] == [
+        {"assembly_id"},
+        {"assembly_id", "longest", "keys", "chroms", "starts", "ends"},
+        {"assembly_id", "longest", "reach", "keys", "chroms", "starts", "ends"},
+        {"assembly_id", "longest", "keys", "chroms", "starts", "ends"},
+        {"assembly_id"},
+        {"assembly_id", "longest", "keys", "chroms", "starts", "ends"},
+    ]
+    assert [params.get("longest") for params in session.params] == [None, 2_000_000, 2_000_000, 2_000_000, None, 3_000_000]
 
 
 @pytest.mark.asyncio
