@@ -1,10 +1,10 @@
 import React from 'react';
 import { Link, useParams } from 'react-router';
-import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import type { Components } from 'react-markdown';
 
 import PageHeader from '../../components/PageHeader';
 import PageState from '../../components/PageState';
+import { lazyPage } from '../../lib/lazyPage';
 import { createHeadingSlugger, rehypeHeadingIds } from './headingIds';
 import { referenceDocBySlug } from './referenceDocs';
 
@@ -37,6 +37,8 @@ const splitTitle = (markdown: string): { title: string | null; body: string } =>
   const match = TITLE_LINE.exec(markdown);
   return match ? { title: match[1], body: markdown.slice(match[0].length) } : { title: null, body: markdown };
 };
+
+const MarkdownBody = lazyPage(() => import('./MarkdownBody'));
 
 const ReferenceDocPage: React.FC = () => {
   const { slug = '' } = useParams<{ slug: string }>();
@@ -73,13 +75,9 @@ const ReferenceDocPage: React.FC = () => {
       />
       <article className="content-prose reference-doc-prose">
         {/* Each heading gets the id GitHub gives it, which the docs' own in-page links name. */}
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeHeadingIds]}
-          components={markdownComponents}
-        >
-          {body}
-        </ReactMarkdown>
+        <React.Suspense fallback={null}>
+          <MarkdownBody markdown={body} rehypePlugins={[rehypeHeadingIds]} components={markdownComponents} />
+        </React.Suspense>
       </article>
     </div>
   );

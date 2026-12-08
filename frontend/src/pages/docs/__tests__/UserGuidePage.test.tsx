@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -37,11 +37,19 @@ describe('UserGuidePage', () => {
 
   // The sections render from Markdown. The content test holds the words; these
   // hold the pieces the Markdown conventions stand for.
-  it('renders the Markdown conventions as the guide’s own blocks', () => {
+  it('renders the Markdown conventions as the guide’s own blocks', async () => {
     const { container } = render(
       <MemoryRouter>
         <UserGuidePage />
       </MemoryRouter>
+    );
+
+    // The Markdown stack loads lazily: wait until every section's prose has rendered.
+    await waitFor(() =>
+      container
+        .querySelectorAll('.user-guide-section-prose')
+        .forEach((prose) => expect(prose.childElementCount).toBeGreaterThan(0)),
+      { timeout: 10000 },
     );
 
     // The one external link opens in a new tab; routes go through the router.

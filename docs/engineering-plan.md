@@ -18,7 +18,7 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | 1 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 2 | 2.7 NIPT | The pages analysts wait on |
-| 3 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
+| 3 | 2.10 audit tables | Background work |
 | 4 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 2. Scale
@@ -28,18 +28,6 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | The list re-reads its search's up to 5,001 entries rows (grouped per key over every row of the scope) and re-classifies them for every page, sort and export; it annotates only the records a step reads | `nipt_service.py` (`get_family_nipt_variants`), `clickhouse_family_variants.py` (`_fetch_small_variant_rows`) | The family search's two-stage read serves this read too. A kept list would be keyed on the family's analysis inputs, the search, the resolved review selection, the panel's content and the assay's other families, whose rows the recurrence counts read; the assembly's settled version lags another family's running import, so serving a kept list during one is the owner's decision |
-
-### 2.8 Variant Explorer and cohort reads
-
-| Item | Where | Approach |
-|---|---|---|
-| Gene and transcript views recompute the whole cohort join for every page, sort and offset | `variant_explorer_views.py` | Keep the aggregated rows per (projects, filter fingerprint, data version), or a per-gene summary beside the carrier summary; benchmark at 1,000 genomes |
-| The admin data inventory list (`GET /admin/data`, no client calls it) counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py` (`count_family_small_variants_by_family`), `admin_service.py` (`list_data_inventory_page`) | Goes with the route's removal ("Endpoints no client calls"). The family's inventory (`GET /admin/data/families/{id}`) reads the kept summary, and shows *Import running* or *Import incomplete* instead of a count |
-
-### 2.9 Writes, import and the watcher
-
-| Item | Where | Approach |
-|---|---|---|
 
 ### 2.10 Audit and traceability tables
 
@@ -83,7 +71,4 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
-- **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
-- **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
 

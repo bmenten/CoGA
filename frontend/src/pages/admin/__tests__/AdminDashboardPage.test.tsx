@@ -15,8 +15,8 @@ const GROUPS: Array<{ title: string; cards: Array<[label: string, href: string]>
   {
     title: 'Reference data',
     cards: [
-      ['Species & assemblies', '/admin/reference/assemblies'],
-      ['Gene panels', '/admin/reference/gene-panels'],
+      ['Species & assemblies', '/reference-data'],
+      ['Gene panels', '/panels'],
       ['HPO terminology', '/admin/reference/hpo'],
       ['Monarch data', '/admin/reference/monarch'],
       ['Repeat catalogue', '/admin/reference/repeat-loci'],
@@ -35,7 +35,7 @@ const GROUPS: Array<{ title: string; cards: Array<[label: string, href: string]>
       ['Family & sample data', '/admin/data/families'],
       ['Family statuses', '/admin/data/family-statuses'],
       ['Sequencing QC thresholds', '/admin/data/qc-thresholds'],
-      ['Package import', '/admin/data/upload'],
+      ['Package import', '/package-import'],
     ],
   },
   {
@@ -64,6 +64,10 @@ const SUPERUSER_CARDS = new Set([
   'Variant tags',
   'Preset filters',
 ]);
+
+// Pages every signed-in user may open, which the dashboard links to rather than answering a
+// second time on an admin route; they sit under the signed-in guard alone.
+const SHARED_PAGES = new Set(['/reference-data', '/panels']);
 
 // The admin routes sit inside `<Route element={<RequireAdmin />}>` in index.tsx, a superuser's
 // inside `<Route element={<RequireAdmin superuser />}>`. They are all self-closing, so each block
@@ -146,9 +150,10 @@ describe('AdminDashboardPage', () => {
     expect(screen.getAllByRole('link')).toHaveLength(cards.length);
     // An unrouted target lands on "Page not found"; one routed outside its guard would be
     // offered to a role that may not use it.
-    const misrouted = cards.filter(([label, href]) =>
-      SUPERUSER_CARDS.has(label) ? !SUPERUSER_PATHS.has(href) : !ADMIN_PATHS.has(href),
-    );
+    const misrouted = cards.filter(([label, href]) => {
+      if (SHARED_PAGES.has(href)) return !APP_SOURCE.includes(`path="${href}"`);
+      return SUPERUSER_CARDS.has(label) ? !SUPERUSER_PATHS.has(href) : !ADMIN_PATHS.has(href);
+    });
     expect(misrouted).toEqual([]);
   });
 

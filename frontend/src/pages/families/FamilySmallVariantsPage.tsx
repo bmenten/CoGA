@@ -277,6 +277,7 @@ const FamilySmallVariantsPage: React.FC = () => {
 
   const reviewMutation = useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
     queryKey: ['family', familyId, 'small-variants'],
+    summaryKey: ['family', familyId, 'small-variant-review-summary'],
     reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant.id, analysis) : null,
     projectId,
     updatePage: updateSmallVariantPageReview,
