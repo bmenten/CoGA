@@ -855,3 +855,39 @@ async def test_the_refresh_a_start_queues_names_no_account() -> None:
     await gene_info_jobs_pg.queue_gene_reference_refresh_job(session, scope="all_human", requested_by=None)
 
     assert (session.params["requested_by"], session.params["requested_by_id"]) == ("startup-bootstrap", None)
+
+
+@pytest.mark.asyncio
+async def test_the_refresh_asks_ncbi_for_a_batch_of_genes_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = _ProgressSession(owner=WORKER)
+    monkeypatch.setattr(gene_info_jobs_pg, "NCBI_SUMMARY_BATCH_SIZE", 2)
+    prefetched: list[list[str]] = []
+    received: dict[str, object] = {}
+
+    async def prefetch(symbols, _species, _bulk):
+        prefetched.append(list(symbols))
+        return {"batch": len(prefetched)}
+
+    async def fetch_bundle(*, symbol, ncbi_summaries, **_kwargs):
+        received[symbol] = ncbi_summaries
+        return {}
+
+    async def upsert(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(gene_info_jobs_pg, "prefetch_ncbi_summaries", prefetch)
+    monkeypatch.setattr(gene_info_jobs_pg, "fetch_external_gene_bundle", fetch_bundle)
+    monkeypatch.setattr(gene_info_jobs_pg, "_upsert_gene_info_row", upsert)
+    groups = {symbol: [{"assembly_id": "a1", "gene_id": None}] for symbol in ("E", "D", "C", "B", "A")}
+
+    await gene_info_jobs_pg._refresh_grouped_human_gene_info(
+        session,  # type: ignore[arg-type]
+        job_id=JOB,
+        worker_id=WORKER,
+        human_context=gene_info_jobs_pg.HumanGeneContext(species={}, assemblies=[{"id": "a1"}]),
+        grouped_by_symbol=groups,
+        bulk_context=None,  # type: ignore[arg-type]
+    )
+
+    assert prefetched == [["A", "B"], ["C", "D"], ["E"]]
+    assert received == {"A": {"batch": 1}, "B": {"batch": 1}, "C": {"batch": 2}, "D": {"batch": 2}, "E": {"batch": 3}}
