@@ -1688,6 +1688,15 @@ synchronously once the next one is in.
   run, each family refreshed by one. After a failed round it waits twice as long for each failed
   round in a row, up to 5 minutes, so a failure that repeats (a full disk, ClickHouse down) is
   not tried again every few seconds.
+- The reconciler and the explorer compare each family's state with the generations the table
+  holds ([variant_carrier_state.py](../backend/app/services/variant_carrier_state.py)). The
+  comparison is kept per assembly with a fingerprint of what it was read from, and read again
+  only when a fresh fingerprint differs: one Postgres statement (a digest of the families'
+  project links on the assembly, their active members by sample ID and their active
+  same-individual links) and one ClickHouse statement (a digest of each family's data version
+  and of the marker sums, and whether the summary was asked to be emptied). A digest hashes the
+  rows themselves, so a change by any writer moves it; the whole comparison reads each input
+  with its digest in one statement, so the comparison kept is the one its fingerprint describes.
 - Emptying (`TRUNCATE` of both tables) takes the summary's Postgres advisory lock
   (`variant-carriers:<assembly>`) exclusively and only when free; every change of a
   contribution holds it shared. The reconciler then adds every family again.
