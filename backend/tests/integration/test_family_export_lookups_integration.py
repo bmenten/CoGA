@@ -342,13 +342,14 @@ def test_a_family_export_past_its_cap_is_cut_at_the_cap_and_says_so(monkeypatch)
 
             async with session_factory() as session:
                 small = await small_route.export_family_small_variants_csv(
-                    label, filters={}, session=session, user=None
+                    label, filters={}, sort=None, session=session, user=None
                 )
                 small_rows = await _csv_rows(small)
             async with session_factory() as session:
                 svs = await sv_route.export_family_structural_variants_csv(
                     label,
                     filters=StructuralVariantQueryFilters(page=1, page_size=0),
+                    sort=None,
                     session=session,
                     user=None,
                 )
