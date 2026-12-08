@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from app.services.family_package_discovery import (
+from app.services.family_package_patterns import (
     DATASET_PATTERNS,
     _choose_candidate_path,
 )

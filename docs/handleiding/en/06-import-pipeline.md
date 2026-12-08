@@ -198,7 +198,7 @@ The proposal names no pregnancy: the pipeline's package file gives it (`pregnanc
 - **Requirements for the SNV files:** each file contains the sample of its entry (the partner's file is refused) and at least one record (otherwise it is refused before the stored callset is wiped). The files have the same order of `##contig` lines and are sorted in that order. An import that replaces the stored callset brings the file of every sample that has calls in it. A per-sample SNV callset requires `analysis_type: monogenic_nipt` or a `source_format` that names the caller (such as `deepvariant`); otherwise it is an error (see the dry-run, step 6).
 - **SVs:** the NeedlR files go under `sv_needlr.per_sample`. A file whose `Query_ID` names another sample, or a file without a record, is refused before anything has been written.
 
-**Where in the code:** `backend/app/services/family_package_discovery.py` (discovery), `family_package_common.py` (the dataset list; `package_path_within` keeps a path named after an ID inside the package folder, `_resolve_package_path` a path from the manifest), `family_package_manifest.py` (reading the PED and the manifest), `family_package_nipt.py` (the NIPT pair), `family_package_long_read.py` (the members of a long-read package without a PED) and `per_sample_small_variants.py` (the per-sample SNV files as one callset).
+**Where in the code:** `backend/app/services/family_package_discovery.py` (discovery), `family_package_patterns.py` (the file names per dataset), `family_package_availability.py` (what was found per dataset), `family_package_common.py` (the dataset list; `package_path_within` keeps a path named after an ID inside the package folder, `_resolve_package_path` a path from the manifest), `family_package_manifest.py` (reading the PED and the manifest), `family_package_nipt.py` (the NIPT pair), `family_package_long_read.py` (the members of a long-read package without a PED) and `per_sample_small_variants.py` (the per-sample SNV files as one callset).
 
 ## The dry-run: checking everything before anything is written
 
@@ -239,7 +239,7 @@ The checks, in order:
 
 Every finding has a fixed `code`, so that the UI and an auditor can name an error unambiguously. On a single error the import stops with "Package validation failed; no data were imported." and nothing is written.
 
-**Where in the code:** `backend/app/services/family_package_validation.py`; the rule for IDs in `family_identifiers.py`.
+**Where in the code:** `backend/app/services/family_package_validation.py` (the package), `family_package_dataset_check.py`, `family_package_variant_checks.py` and `family_package_track_checks.py` (the datasets); the rule for IDs in `family_identifiers.py`.
 
 ## Data integrity
 
@@ -539,7 +539,7 @@ The page *Package import* (`/package-import`) shows the deliveries and the impor
 | `backend/app/services/family_package_import.py` | Orchestration, worker and the fail-clean rules |
 | `backend/app/import_worker.py` | The import workers in a process of their own, without the API (`python -m app.import_worker`) |
 | `backend/app/services/family_package_source.py` | Allowlist and local folder |
-| `backend/app/services/family_package_validation.py` | The dry-run checks |
+| `backend/app/services/family_package_validation.py` · `family_package_dataset_check.py` · `family_package_variant_checks.py` · `family_package_track_checks.py` | The dry-run checks |
 | `backend/app/services/family_package_datasets*.py` | The import function per dataset |
 | `backend/app/services/family_package_nipt.py` · `nipt_target_coverage.py` · `vcf_call_metrics.py` | Monogenic NIPT: discovering the pair and importing it in order with the filter on the father's VCF, reading the coverage table, the caller metrics per call |
 | `backend/app/services/family_package_registration.py` | Registering the family |

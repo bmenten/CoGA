@@ -1636,7 +1636,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Eisen aan de SNV-bestanden:</strong> elk bestand bevat het sample van zijn entry (het bestand van de partner wordt geweigerd) en minstens één record (anders geweigerd voor de opgeslagen callset gewist wordt). De bestanden hebben dezelfde volgorde van <code>##contig</code>-regels en zijn daarin gesorteerd. Een import die de opgeslagen callset vervangt, brengt het bestand van elk sample met calls daarin. Een SNV-callset per sample vraagt <code>analysis_type: monogenic_nipt</code> of een <code>source_format</code> die de caller noemt (zoals <code>deepvariant</code>); anders is ze een fout (zie de dry-run, stap 6).</li>
 <li><strong>SV's:</strong> de NeedlR-bestanden gaan onder <code>sv_needlr.per_sample</code>. Een bestand waarvan de <code>Query_ID</code> een ander sample noemt, of een bestand zonder record, wordt geweigerd voordat er iets geschreven is.</li>
 </ul>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/family_package_discovery.py</code> (ontdekken), <code>family_package_common.py</code> (de datasetlijst; <code>package_path_within</code> houdt een pad dat naar een ID genoemd is in de pakketmap, <code>_resolve_package_path</code> een pad uit het manifest), <code>family_package_manifest.py</code> (de PED en het manifest lezen), <code>family_package_nipt.py</code> (het NIPT-paar), <code>family_package_long_read.py</code> (de leden van een long-read-pakket zonder PED) en <code>per_sample_small_variants.py</code> (de SNV-bestanden per sample als één callset).</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/family_package_discovery.py</code> (ontdekken), <code>family_package_patterns.py</code> (de bestandsnamen per dataset), <code>family_package_availability.py</code> (wat per dataset gevonden is), <code>family_package_common.py</code> (de datasetlijst; <code>package_path_within</code> houdt een pad dat naar een ID genoemd is in de pakketmap, <code>_resolve_package_path</code> een pad uit het manifest), <code>family_package_manifest.py</code> (de PED en het manifest lezen), <code>family_package_nipt.py</code> (het NIPT-paar), <code>family_package_long_read.py</code> (de leden van een long-read-pakket zonder PED) en <code>per_sample_small_variants.py</code> (de SNV-bestanden per sample als één callset).</p>
 <h2>De dry-run: alles controleren vóór er iets wordt weggeschreven</h2>
 <p>De dry-run is de veiligheidspoort van de import. Hij voert dezelfde pakketcontroles uit als een echte import, maar stopt vóór de eerste schrijfactie. Twee verschillen:</p>
 <ul>
@@ -1681,7 +1681,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Fenotypes (HPO)</strong> — een fenotypetabel moet naar leden van de familie verwijzen; slechte rijen worden waarschuwingen.</li>
 </ol>
 <p>Elke bevinding heeft een vaste <code>code</code>, zodat de UI en een auditor een fout eenduidig kunnen benoemen. Bij één fout stopt de import met "Package validation failed; no data were imported." en wordt er niets weggeschreven.</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/family_package_validation.py</code>; de regel voor ID's in <code>family_identifiers.py</code>.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/family_package_validation.py</code> (het pakket), <code>family_package_dataset_check.py</code>, <code>family_package_variant_checks.py</code> en <code>family_package_track_checks.py</code> (de datasets); de regel voor ID's in <code>family_identifiers.py</code>.</p>
 <h2>Integriteit van de gegevens</h2>
 <ul>
 <li><strong>Herkomst uit de VCF-header.</strong> Bij elke VCF-import leest CoGA de <code>##</code>-regels. Daaruit leidt het af welke caller (bv. DeepVariant, Sniffles, TRGT, GLIMPSE), welke annotatietool (VEP, snpEff, bcftools) en welke databankversies (gnomAD, ClinVar, dbNSFP, SpliceAI, …) de data maakten. Dat is <em>best effort</em> en faalt nooit: een onbekende header levert minder op, maar laat de import niet mislukken. <strong>Waar in de code:</strong> <code>backend/app/services/vcf_header_provenance.py</code>.</li>
@@ -2047,7 +2047,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>Allowlist en lokale map</td>
 </tr>
 <tr>
-<td><code>backend/app/services/family_package_validation.py</code></td>
+<td><code>backend/app/services/family_package_validation.py</code> · <code>family_package_dataset_check.py</code> · <code>family_package_variant_checks.py</code> · <code>family_package_track_checks.py</code></td>
 <td>De dry-run-controles</td>
 </tr>
 <tr>
@@ -6774,7 +6774,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Requirements for the SNV files:</strong> each file contains the sample of its entry (the partner's file is refused) and at least one record (otherwise it is refused before the stored callset is wiped). The files have the same order of <code>##contig</code> lines and are sorted in that order. An import that replaces the stored callset brings the file of every sample that has calls in it. A per-sample SNV callset requires <code>analysis_type: monogenic_nipt</code> or a <code>source_format</code> that names the caller (such as <code>deepvariant</code>); otherwise it is an error (see the dry-run, step 6).</li>
 <li><strong>SVs:</strong> the NeedlR files go under <code>sv_needlr.per_sample</code>. A file whose <code>Query_ID</code> names another sample, or a file without a record, is refused before anything has been written.</li>
 </ul>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/family_package_discovery.py</code> (discovery), <code>family_package_common.py</code> (the dataset list; <code>package_path_within</code> keeps a path named after an ID inside the package folder, <code>_resolve_package_path</code> a path from the manifest), <code>family_package_manifest.py</code> (reading the PED and the manifest), <code>family_package_nipt.py</code> (the NIPT pair), <code>family_package_long_read.py</code> (the members of a long-read package without a PED) and <code>per_sample_small_variants.py</code> (the per-sample SNV files as one callset).</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/family_package_discovery.py</code> (discovery), <code>family_package_patterns.py</code> (the file names per dataset), <code>family_package_availability.py</code> (what was found per dataset), <code>family_package_common.py</code> (the dataset list; <code>package_path_within</code> keeps a path named after an ID inside the package folder, <code>_resolve_package_path</code> a path from the manifest), <code>family_package_manifest.py</code> (reading the PED and the manifest), <code>family_package_nipt.py</code> (the NIPT pair), <code>family_package_long_read.py</code> (the members of a long-read package without a PED) and <code>per_sample_small_variants.py</code> (the per-sample SNV files as one callset).</p>
 <h2>The dry-run: checking everything before anything is written</h2>
 <p>The dry-run is the import's safety gate. It runs the same package checks as a real import, but stops before the first write. Two differences:</p>
 <ul>
@@ -6819,7 +6819,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Phenotypes (HPO)</strong> — a phenotype table must refer to members of the family; bad rows become warnings.</li>
 </ol>
 <p>Every finding has a fixed <code>code</code>, so that the UI and an auditor can name an error unambiguously. On a single error the import stops with "Package validation failed; no data were imported." and nothing is written.</p>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/family_package_validation.py</code>; the rule for IDs in <code>family_identifiers.py</code>.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/family_package_validation.py</code> (the package), <code>family_package_dataset_check.py</code>, <code>family_package_variant_checks.py</code> and <code>family_package_track_checks.py</code> (the datasets); the rule for IDs in <code>family_identifiers.py</code>.</p>
 <h2>Data integrity</h2>
 <ul>
 <li><strong>Provenance from the VCF header.</strong> On every VCF import, CoGA reads the <code>##</code> lines. From them it derives which caller (e.g. DeepVariant, Sniffles, TRGT, GLIMPSE), which annotation tool (VEP, snpEff, bcftools) and which database versions (gnomAD, ClinVar, dbNSFP, SpliceAI, …) made the data. That is <em>best effort</em> and never fails: an unknown header yields less, but does not make the import fail. <strong>Where in the code:</strong> <code>backend/app/services/vcf_header_provenance.py</code>.</li>
@@ -7185,7 +7185,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>Allowlist and local folder</td>
 </tr>
 <tr>
-<td><code>backend/app/services/family_package_validation.py</code></td>
+<td><code>backend/app/services/family_package_validation.py</code> · <code>family_package_dataset_check.py</code> · <code>family_package_variant_checks.py</code> · <code>family_package_track_checks.py</code></td>
 <td>The dry-run checks</td>
 </tr>
 <tr>
