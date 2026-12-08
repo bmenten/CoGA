@@ -11,7 +11,6 @@ Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets 
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -31,19 +30,9 @@ def expected() -> dict:
 def facts(tmp_path_factory, request) -> dict:
     """Copy the committed fixture into an authorized temp root and run the import
     once for the whole module."""
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden") / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    # The importer rejects paths outside FAMILY_IMPORT_ROOTS; authorize the temp root.
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, _ = _harness.stage_golden_trio(tmp_path_factory, request, "golden")
 
     return _harness.run_async(lambda: _harness.import_golden_trio(root))
 

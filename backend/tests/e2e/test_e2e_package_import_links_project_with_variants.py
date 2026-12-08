@@ -46,7 +46,6 @@ from backend.tests.e2e.test_e2e_family_project_move_keeps_variants import (
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 _PROJECT_B = "e2e-import-link-b"
 _PROJECT_C = "e2e-import-link-c"
@@ -249,14 +248,11 @@ def run(tmp_path_factory, request) -> dict[str, Any]:
     from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
     base = tmp_path_factory.mktemp("golden_import_link")
     root = base / "trio" / FAMILY
-    shutil.copytree(_FIXTURE, root)
+    shutil.copytree(_harness.GOLDEN_TRIO, root)
     sv_only = base / "sv_only" / FAMILY
-    shutil.copytree(_FIXTURE, sv_only)
+    shutil.copytree(_harness.GOLDEN_TRIO, sv_only)
     (sv_only / "manifest.yaml").write_text(_SV_ONLY_MANIFEST, encoding="utf-8")
 
     mp = pytest.MonkeyPatch()

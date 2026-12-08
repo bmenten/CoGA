@@ -26,7 +26,6 @@ CI ``e2e`` job sets it. The values are synthetic.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +41,6 @@ from backend.tests.e2e.test_e2e_family_project_move_keeps_variants import (
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 _PROJECT_D = "e2e-project-delete-d"
 
@@ -131,19 +129,9 @@ async def _exercise(root: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory, request) -> dict[str, Any]:
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    base = tmp_path_factory.mktemp("golden_project_delete")
-    root = base / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, _ = _harness.stage_golden_trio(tmp_path_factory, request, "golden_project_delete")
 
     snapshot = _harness.run_async(lambda: _exercise(root))
     assert snapshot["facts"]["completed"] is True, snapshot["facts"]

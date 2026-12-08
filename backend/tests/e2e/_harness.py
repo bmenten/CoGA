@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, datetime, timezone
+import shutil
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+import pytest
 from sqlalchemy import text
 
 from backend.tests._kept_manifest import kept_manifest
@@ -32,6 +34,7 @@ ASSEMBLY = "GRCh38"
 SPECIES = "Homo sapiens"
 PROJECT_NAME = "e2e-golden"
 FAMILY_ID = "FAM_TRIO"
+GOLDEN_TRIO = Path(__file__).parent / "fixtures" / "golden_trio"
 # The drift and Sample-QC gates come before the import gates a module tests: a sign-out body
 # that acknowledges both, sent by the import, deletion and upload modules in every attempt.
 GATE_ACK = "e2e validation"
@@ -401,6 +404,33 @@ async def carrier_summary_up_to_date() -> None:
     from backend.app.services.variant_carrier_summary import reconcile_all_variant_carriers
 
     await reconcile_all_variant_carriers()
+
+
+def stage_golden_trio(
+    tmp_path_factory: pytest.TempPathFactory,
+    request: pytest.FixtureRequest,
+    label: str,
+    family: str = FAMILY_ID,
+) -> tuple[Path, pytest.MonkeyPatch]:
+    """Copy the committed golden-trio package into a temp folder of its own (``label``, named
+    ``family``) and authorize that folder's parent as an import root, until the requesting
+    fixture ends. Returns the package folder and the monkeypatch, so a module can patch more
+    and have it undone with the import root. Each module stages its own copy: the isolation of
+    its imports stays per module."""
+    from backend.app.core.config import settings
+
+    if not (GOLDEN_TRIO / "manifest.yaml").exists():
+        pytest.fail(
+            "golden_trio fixture missing: it is committed, so restore it "
+            "(scripts/generate_golden_trio.py rebuilds it)"
+        )
+    root = tmp_path_factory.mktemp(label) / family
+    shutil.copytree(GOLDEN_TRIO, root)
+    mp = pytest.MonkeyPatch()
+    # The importer rejects paths outside FAMILY_IMPORT_ROOTS.
+    mp.setattr(settings, "family_import_roots", [str(root.parent)])
+    request.addfinalizer(mp.undo)
+    return root, mp
 
 
 async def import_golden_trio(root: Path) -> dict[str, Any]:

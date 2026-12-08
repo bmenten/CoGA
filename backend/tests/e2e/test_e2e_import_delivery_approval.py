@@ -30,7 +30,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
-from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_outcome, one_sample_package
+from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_outcome, job_row, one_sample_package
 from backend.tests.e2e.test_e2e_import_watcher import write_package
 
 pytestmark = pytest.mark.integration
@@ -100,12 +100,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         await claim_import_job(job_id, worker)
         await package_import.run_family_import_job(job_id=job_id, worker_id=worker)
         out["job"] = await job_outcome(job_id)
-        async with sessionmaker() as session:
-            out["job_delivery"] = (
-                await session.execute(
-                    text("SELECT metadata -> 'delivery' FROM family_import_jobs WHERE id = CAST(:j AS uuid)"), {"j": job_id}
-                )
-            ).scalar_one()
+        out["job_delivery"] = (await job_row(job_id, "metadata -> 'delivery' AS delivery"))["delivery"]
         out["sync_round"] = await import_watcher.run_watch_round(sessionmaker, roots)
         out["new_after"] = await delivery_of(names["NEW"])
         async with sessionmaker() as session:

@@ -29,7 +29,6 @@ modules see the usual state. Skipped unless ``RUN_INTEGRATION=1`` (see conftest.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -38,7 +37,6 @@ from backend.tests.e2e._harness import capture
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 
 _DE_NOVO = "1-3000-G-A"
@@ -311,22 +309,13 @@ async def _exercise(root: Path) -> dict:
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.app.services import raw_import_files_pg
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    base = tmp_path_factory.mktemp("golden_callset_identity")
-    root = base / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
+    root, mp = _harness.stage_golden_trio(tmp_path_factory, request, "golden_callset_identity")
+    base = root.parent
     # The uploads keep a managed copy of each file; keep it out of the repository's data/.
     mp.setattr(raw_import_files_pg, "DATA_DIR", base / "data")
-    request.addfinalizer(mp.undo)
 
     snapshot = _harness.run_async(lambda: _exercise(root))
     assert snapshot["facts"]["completed"] is True, snapshot["facts"]

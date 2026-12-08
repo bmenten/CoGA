@@ -35,7 +35,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
-from backend.tests.e2e._import_jobs import acknowledged, claim_import_job
+from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_row
 from backend.app.services.family_package_records import suffixed_source
 
 pytestmark = pytest.mark.integration
@@ -73,19 +73,8 @@ def _pair(root: Path, family_id: str) -> Path:
 
 
 async def _job(job_id: str) -> dict[str, Any]:
-    from backend.app.core.postgres import get_postgres_sessionmaker
 
-    async with get_postgres_sessionmaker()() as session:
-        row = (
-            await session.execute(
-                text(
-                    "SELECT status, error, validation_errors, validation_warnings, dataset_summaries "
-                    "FROM family_import_jobs WHERE id = CAST(:j AS uuid)"
-                ),
-                {"j": job_id},
-            )
-        ).mappings().one()
-    return dict(row)
+    return await job_row(job_id, "status", "error", "validation_errors", "validation_warnings", "dataset_summaries")
 
 
 async def _run_job(ac: Any, delivery_id: str, *, revision: int, dry_run: bool) -> dict[str, Any]:

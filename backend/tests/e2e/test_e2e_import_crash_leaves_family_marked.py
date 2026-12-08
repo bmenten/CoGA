@@ -50,6 +50,7 @@ from sqlalchemy import text
 
 from backend.tests.e2e._harness import DRIFT_AND_QC_ACKNOWLEDGED, GATE_ACK, capture, ensure_postgres_schema, gate_refusal
 from backend.tests.e2e._import_jobs import (
+    job_row,
     claim_import_job,
     import_backups,
     one_sample_package,
@@ -116,18 +117,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
     mp.setattr(package_import, "_import_dataset", import_dataset)
 
     async def job(job_id: str) -> dict[str, Any]:
-        async with sm() as s:
-            row = (
-                await s.execute(
-                    text(
-                        "SELECT status, family_id, worker_id, error, logs, dataset_summaries, "
-                        "completed_at IS NOT NULL AS ended FROM family_import_jobs "
-                        "WHERE id = CAST(:j AS uuid)"
-                    ),
-                    {"j": job_id},
-                )
-            ).mappings().one()
-        return dict(row)
+        return await job_row(job_id, "status", "family_id", "worker_id", "error", "logs", "dataset_summaries", "completed_at IS NOT NULL AS ended")
 
     async def family(family_id: str) -> dict[str, Any]:
         async with sm() as s:
