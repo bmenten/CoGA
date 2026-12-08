@@ -63,7 +63,7 @@ async def _collect(nipt_root: Path, nipt_family_id: str) -> dict:
         ensure_clickhouse_variant_tables,
     )
     from backend.app.services.clickhouse_interval_tracks import count_interval_track_source_rows
-    from backend.app.services.import_watcher import assess_delivery
+    from backend.app.services.import_watcher_assess import assess_delivery
     from backend.app.services.nipt_artifact_pg import add_nipt_artifact
     from backend.app.services.nipt_service import run_family_nipt_analysis
     from backend.tests.e2e import _harness

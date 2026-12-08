@@ -198,7 +198,7 @@ Het voorstel noemt geen zwangerschap: die geeft het pakketbestand van de pipelin
 - **Eisen aan de SNV-bestanden:** elk bestand bevat het sample van zijn entry (het bestand van de partner wordt geweigerd) en minstens één record (anders geweigerd voor de opgeslagen callset gewist wordt). De bestanden hebben dezelfde volgorde van `##contig`-regels en zijn daarin gesorteerd. Een import die de opgeslagen callset vervangt, brengt het bestand van elk sample met calls daarin. Een SNV-callset per sample vraagt `analysis_type: monogenic_nipt` of een `source_format` die de caller noemt (zoals `deepvariant`); anders is ze een fout (zie de dry-run, stap 6).
 - **SV's:** de NeedlR-bestanden gaan onder `sv_needlr.per_sample`. Een bestand waarvan de `Query_ID` een ander sample noemt, of een bestand zonder record, wordt geweigerd voordat er iets geschreven is.
 
-**Waar in de code:** `backend/app/services/family_package_discovery.py` (ontdekken), `family_package_common.py` (de datasetlijst; `package_path_within` houdt een pad dat naar een ID genoemd is in de pakketmap, `_resolve_package_path` een pad uit het manifest), `family_package_manifest.py` (de PED en het manifest lezen), `family_package_nipt.py` (het NIPT-paar), `family_package_long_read.py` (de leden van een long-read-pakket zonder PED) en `per_sample_small_variants.py` (de SNV-bestanden per sample als één callset).
+**Waar in de code:** `backend/app/services/family_package_discovery.py` (ontdekken), `family_package_patterns.py` (de bestandsnamen per dataset), `family_package_availability.py` (wat per dataset gevonden is), `family_package_common.py` (de datasetlijst; `package_path_within` houdt een pad dat naar een ID genoemd is in de pakketmap, `_resolve_package_path` een pad uit het manifest), `family_package_manifest.py` (de PED en het manifest lezen), `family_package_nipt.py` (het NIPT-paar), `family_package_long_read.py` (de leden van een long-read-pakket zonder PED) en `per_sample_small_variants.py` (de SNV-bestanden per sample als één callset).
 
 ## De dry-run: alles controleren vóór er iets wordt weggeschreven
 
@@ -239,7 +239,7 @@ De controles, in volgorde:
 
 Elke bevinding heeft een vaste `code`, zodat de UI en een auditor een fout eenduidig kunnen benoemen. Bij één fout stopt de import met "Package validation failed; no data were imported." en wordt er niets weggeschreven.
 
-**Waar in de code:** `backend/app/services/family_package_validation.py`; de regel voor ID's in `family_identifiers.py`.
+**Waar in de code:** `backend/app/services/family_package_validation.py` (het pakket), `family_package_dataset_check.py`, `family_package_variant_checks.py` en `family_package_track_checks.py` (de datasets); de regel voor ID's in `family_identifiers.py`.
 
 ## Integriteit van de gegevens
 
@@ -539,7 +539,7 @@ De pagina *Package import* (`/package-import`) toont de leveringen en de importj
 | `backend/app/services/family_package_import.py` | Orkestratie, worker en de fail-clean-regels |
 | `backend/app/import_worker.py` | De importworkers in een eigen proces, zonder API (`python -m app.import_worker`) |
 | `backend/app/services/family_package_source.py` | Allowlist en lokale map |
-| `backend/app/services/family_package_validation.py` | De dry-run-controles |
+| `backend/app/services/family_package_validation.py` · `family_package_dataset_check.py` · `family_package_variant_checks.py` · `family_package_track_checks.py` | De dry-run-controles |
 | `backend/app/services/family_package_datasets*.py` | De importfunctie per dataset |
 | `backend/app/services/family_package_nipt.py` · `nipt_target_coverage.py` · `vcf_call_metrics.py` | Monogene NIPT: het paar ontdekken en in volgorde importeren met de filter op de VCF van de vader, de dekkingstabel lezen, de callermetrieken per call |
 | `backend/app/services/family_package_registration.py` | Familie en samples registreren, herkomst vastleggen |

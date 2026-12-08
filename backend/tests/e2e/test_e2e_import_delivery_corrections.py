@@ -47,6 +47,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
     from backend.app.main import app
     from backend.app.services import family_package_import as package_import
     from backend.app.services import import_watcher
+    from backend.app.services import import_watcher_common
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
     from backend.tests.e2e import _harness
 
@@ -108,7 +109,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
         out["verified"] = capture(
             await client.get(
                 "/api/admin/integrity/verify",
-                params={"table": "clinical_audit_events", "family_id": import_watcher.IMPORT_INBOX_CHAIN},
+                params={"table": "clinical_audit_events", "family_id": import_watcher_common.IMPORT_INBOX_CHAIN},
             )
         )
 
@@ -138,7 +139,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
                         "after -> 'changes' AS changes, after ->> 'state' AS state FROM clinical_audit_events "
                         "WHERE family_identifier = :chain AND metadata ->> 'delivery_id' = :d ORDER BY created_at, id"
                     ),
-                    {"chain": import_watcher.IMPORT_INBOX_CHAIN, "d": delivery_id},
+                    {"chain": import_watcher_common.IMPORT_INBOX_CHAIN, "d": delivery_id},
                 )
             ).mappings().all()
         ]

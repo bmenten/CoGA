@@ -41,6 +41,7 @@ from backend.app.services import (
     family_package_datasets_qc,
     family_package_datasets_small_variants,
     family_package_discovery,
+    family_package_patterns,
 )
 from backend.app.services import family_package_raw_files
 from backend.app.services import family_package_pgt, family_package_source
@@ -646,7 +647,7 @@ def test_every_file_role_discovery_writes_leaves_a_provenance_record() -> None:
     # raw_import_files row, so the traceability record would not name it.
     roles = {
         role
-        for dataset in family_package_discovery.DATASET_PATTERNS.values()
+        for dataset in family_package_patterns.DATASET_PATTERNS.values()
         for role in dataset
         # Pattern lists, not manifest keys: discovery writes what they find as `vcf` and
         # `index`, the pipeline's APCAD table as `file` and its segregation table as
