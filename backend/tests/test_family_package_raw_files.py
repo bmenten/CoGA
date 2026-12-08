@@ -29,13 +29,8 @@ from typing import Any
 import pytest
 
 from backend.app.core.config import settings
-<<<<<<< HEAD
 from backend.app.services import family_package_provenance, family_package_validation, raw_import_files_pg
-from backend.app.services import family_package_raw_files
-=======
-from backend.app.services import family_package_registration, family_package_validation, raw_import_files_pg
 from backend.app.services import family_package_dataset_check, family_package_raw_files, family_package_track_checks
->>>>>>> origin/main
 from backend.app.services.family_package_common import (
     SUPPORTED_DATASETS,
     FamilyPackageBundle,
