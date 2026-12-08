@@ -91,7 +91,3 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
 - **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
 
-### Tests
-
-- About 44 unit test files define their own fake rows beside the shared `MappingRows`.
-- Identical family-context builders across the ClinVar and penetrance tests.

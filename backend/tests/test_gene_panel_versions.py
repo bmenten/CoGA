@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import SingleRow
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.schemas import GeneLocation, GenePanelCreate, GenePanelUpdate, PanelAppImportRequest
 from backend.app.services import panel_metadata_service as pms
@@ -27,23 +28,12 @@ def test_mendeliome_predicates_are_causal_plus_associated() -> None:
     assert pms._MENDELIOME_PREDICATES == ("causes", "gene_associated_with_condition")
 
 
-class _Result:
-    def __init__(self, row):
-        self._row = row
-
-    def mappings(self):
-        return self
-
-    def first(self):
-        return self._row
-
-
 class _Session:
     def __init__(self, row):
         self._row = row
 
     async def execute(self, *args, **kwargs):
-        return _Result(self._row)
+        return SingleRow(self._row)
 
 
 def test_update_panel_data_404_when_missing() -> None:

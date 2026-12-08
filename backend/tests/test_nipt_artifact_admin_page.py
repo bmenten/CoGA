@@ -23,6 +23,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from backend.tests._query_results import MappingRows
 from backend.app.core.postgres import get_postgres_session
 from backend.app.dependencies import get_current_user
 from backend.app.main import app
@@ -50,17 +51,6 @@ def _no_clinvar_release_for_the_artifact_list(monkeypatch: pytest.MonkeyPatch) -
 ASSEMBLY = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
 
-class _Rows:
-    def __init__(self, rows: list[Any] | None = None) -> None:
-        self._rows = rows or []
-
-    def first(self) -> Any:
-        return self._rows[0] if self._rows else None
-
-    def all(self) -> list[Any]:
-        return list(self._rows)
-
-
 class _Session:
     """Answers a statement that contains one of ``found``'s markers with its rows, and every
     other with none; records each statement with its parameters, and each commit."""
@@ -70,13 +60,13 @@ class _Session:
         self.calls: list[tuple[str, Any]] = []
         self.commits = 0
 
-    async def execute(self, statement: Any, params: Any = None) -> _Rows:
+    async def execute(self, statement: Any, params: Any = None) -> MappingRows:
         sql = " ".join(str(statement).split())
         self.calls.append((sql, params))
         for marker, rows in self._found.items():
             if marker in sql:
-                return _Rows(rows)
-        return _Rows()
+                return MappingRows(rows)
+        return MappingRows([])
 
     async def commit(self) -> None:
         self.commits += 1

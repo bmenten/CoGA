@@ -16,6 +16,7 @@ import uuid
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import clickhouse_interval_tracks, coverage_read_depth
 from backend.app.services.bed_service import BED_UPLOAD_SOURCE
 from backend.app.services.coverage_content import declared_coverage_content
@@ -247,16 +248,7 @@ class _RecordedSession:
 
     async def execute(self, statement, params):
         self.asked.append((str(statement), params))
-        rows = self.rows
-
-        class _Result:
-            def mappings(self):
-                return self
-
-            def all(self):
-                return rows
-
-        return _Result()
+        return MappingRows(self.rows)
 
 
 @pytest.mark.asyncio

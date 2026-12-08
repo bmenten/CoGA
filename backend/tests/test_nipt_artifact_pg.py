@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import MappingRows
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
 from backend.app.services import clickhouse_family_variants, nipt_artifact_pg
 from backend.app.services.nipt_analysis import NiptQualityThresholds
@@ -40,14 +41,6 @@ def audit_events(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     return recorded
 
 
-class _FakeResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def all(self):
-        return self._rows
-
-
 class _FakeSession:
     def __init__(self, rows):
         self._rows = rows
@@ -55,7 +48,7 @@ class _FakeSession:
 
     async def execute(self, statement, params=None):
         self.executed.append((str(statement), params))
-        return _FakeResult(self._rows)
+        return MappingRows(self._rows)
 
 
 @pytest.mark.asyncio
@@ -281,13 +274,13 @@ class _AutoSeedSession:
         if "family_id::text FROM samples" in str(statement):
             # Each sample's family: the families the auto-seed reads the rows of.
             self.family_queries.append(params)
-            return _FakeResult([(f"FAMILY-{sample_id}",) for sample_id in params["sample_ids"]])
+            return MappingRows([(f"FAMILY-{sample_id}",) for sample_id in params["sample_ids"]])
         if "FROM samples" in str(statement):
             self.sample_queries.append(params)
-            return _FakeResult(self._cfdna_samples)
+            return MappingRows(self._cfdna_samples)
         if "SELECT variant_id, source" in str(statement):
             self.listed_queries.append(params)
-            return _FakeResult(self._listed)
+            return MappingRows(self._listed)
         self.bulk_rows = params
         return _AutoSeedResult(None)
 

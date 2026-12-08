@@ -7,7 +7,9 @@ given (a copy of the list), or the first of them, or None when there is none.
 
 ``FragmentSession(answers)`` is a session that answers each statement by a fragment of its
 SQL, with ``MappingRows``; a test file whose statements need more than that keeps its own
-fake session.
+fake session. A file also keeps its own result class where the code under test reads more
+of the result than these two give: ``one()``, ``scalar*()``, ``scalars()``, ``rowcount``, a
+``mappings()`` that is iterated, or an ``all()`` that differs from its ``first()``.
 """
 
 from __future__ import annotations

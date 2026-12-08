@@ -8,6 +8,7 @@ from uuid import UUID
 
 import pytest
 
+from backend.tests._query_results import MappingRows, SingleRow
 from backend.app.schemas import GeneBulkRefreshOut
 from backend.app.services import gene_info_jobs_pg
 from backend.app.services import reference_load_jobs as rlj
@@ -299,21 +300,13 @@ HGNC_RECORDS = {
 }
 
 
-class _RowsResult:
-    def mappings(self):
-        return self
-
-    def all(self):
-        return []
-
-
 class _GeneRowsSession:
     def __init__(self) -> None:
         self.sql: list[str] = []
 
     async def execute(self, statement, params=None):
         self.sql.append(str(statement))
-        return _RowsResult()
+        return MappingRows([])
 
 
 @pytest.mark.asyncio
@@ -469,18 +462,7 @@ def _account(*, is_active: bool = True, role: str = "admin") -> CurrentUser:
     )
 
 
-class _FirstResult:
-    def __init__(self, row) -> None:
-        self._row = row
-
-    def mappings(self):
-        return self
-
-    def first(self):
-        return self._row
-
-
-class _UpdateResult(_FirstResult):
+class _UpdateResult(SingleRow):
     """An UPDATE's result: the rows it matched."""
 
     def __init__(self, rowcount: int) -> None:
@@ -520,7 +502,7 @@ class _RefreshJob:
             async def execute(self, statement, params=None):
                 sql = " ".join(str(statement).split())
                 if sql.startswith("SELECT"):
-                    return _FirstResult(row)
+                    return SingleRow(row)
                 params = params or {}
                 job.updates.append((sql, params))
                 matched = "worker_id = :worker_id" not in sql or params.get("worker_id") == job.owner
