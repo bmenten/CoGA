@@ -1005,6 +1005,20 @@ client's own `_escaped` is dropped). A row without it is stored as the request s
 escape is not unique, since a request can send the characters `\x00` itself: `_escaped` says
 that a column holds an escape, not which one.
 
+**How the admin lists read them.** The two admin lists (`services/event_log_paging.py`) page by
+keyset on `(created_at, id)`, newest first, with the id as the tiebreaker, so no page costs more
+than the rows it returns: there is no `OFFSET` and no `COUNT(*)`. A list reads the last 7 days
+unless the admin widens the window (24 hours, 7, 30 or 90 days, all time) and filters only on what
+an index serves: the exact user (`lower(user_email)`), the request method (`audit_log_events`),
+the status code (`audit_log_events`), the event type (`ui_events`) and the start of the path.
+Each index but the path ones ends in `created_at DESC, id DESC`, so the page reads its rows in
+order and stops at its limit: `idx_*_created_at`, `idx_*_user_email`
+(`lower(user_email), created_at DESC, id DESC`), `idx_audit_log_events_status_code` and
+`idx_ui_events_event_type`. `idx_*_path` (`path text_pattern_ops`) serves the prefix `LIKE 'x%'`.
+A method filter has no index of its own: it filters the rows of the window in order. A row takes
+the `created_at` of its transaction's start, so a row committed after a page was read can carry an
+earlier time than that page's last row; a page that is read again from its start shows it.
+
 **Each event stored once.** The worker that writes `audit_log_events` and `ui_events`
 retries a batch after a failed attempt, and after its last attempt writes the batch's events
 one at a time (`services/event_pipeline.py`). A commit whose answer never reached the worker

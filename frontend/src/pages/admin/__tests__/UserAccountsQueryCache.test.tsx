@@ -59,7 +59,7 @@ const PROJECTS = [
   },
 ];
 
-const EMPTY_AUDIT_PAGE = { page: 1, page_size: 50, total: 0, items: [] };
+const EMPTY_AUDIT_PAGE = { page_size: 50, next_cursor: null, previous_cursor: null, window: '7d', since: null, items: [] };
 
 // The app keeps a result fresh for 30 seconds: a page opened within that time reads the list
 // from the cache instead of asking for it again.

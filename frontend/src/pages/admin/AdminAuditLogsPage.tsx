@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import PageState from '../../components/PageState';
@@ -15,6 +15,18 @@ import { userAccountsQuery } from '../../lib/users';
 type AuditView = 'requests' | 'interactions';
 
 const DEFAULT_PAGE_SIZE = 50;
+
+// The date windows the lists read (the server's `window` parameter); a list opens on the
+// narrowest useful one and the admin widens it explicitly.
+type EventWindow = AuditLogPageOut['window'];
+const WINDOW_OPTIONS: { value: EventWindow; label: string }[] = [
+  { value: '1d', label: 'Last 24 hours' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: '90d', label: 'Last 90 days' },
+  { value: 'all', label: 'All time' },
+];
+const DEFAULT_WINDOW: EventWindow = '7d';
 
 const summarizeDbUpdate = (dbUpdate?: Record<string, unknown> | null) => {
   if (!dbUpdate) return 'n/a';
@@ -146,53 +158,72 @@ const AuditFlags: React.FC<{ flags: AuditFlag[] }> = ({ flags }) =>
     <>—</>
   );
 
+const WindowSelect: React.FC<{ value: EventWindow; onChange: (value: EventWindow) => void }> = ({
+  value,
+  onChange,
+}) => (
+  <select aria-label="Date window" value={value} onChange={(event) => onChange(event.target.value as EventWindow)}>
+    {WINDOW_OPTIONS.map((option) => (
+      <option key={option.value} value={option.value}>
+        {option.label}
+      </option>
+    ))}
+  </select>
+);
+
 const AdminAuditLogsPage: React.FC = () => {
   const [view, setView] = useState<AuditView>('requests');
-  const [page, setPage] = useState(1);
+  // Where the page read starts: a cursor from the previous page (newer) or the next (older);
+  // undefined is the newest page.
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [draftWindow, setDraftWindow] = useState<EventWindow>(DEFAULT_WINDOW);
+  const [appliedWindow, setAppliedWindow] = useState<EventWindow>(DEFAULT_WINDOW);
 
   // API request filters
   const [draftMethod, setDraftMethod] = useState('');
   const [draftStatusCode, setDraftStatusCode] = useState('');
   const [draftUserEmail, setDraftUserEmail] = useState('');
-  const [draftPathContains, setDraftPathContains] = useState('');
+  const [draftPathPrefix, setDraftPathPrefix] = useState('');
   const [appliedFilters, setAppliedFilters] = useState({
     method: '',
     statusCode: '',
     userEmail: '',
-    pathContains: '',
+    pathPrefix: '',
   });
 
   // UI interaction filters
   const [draftEventType, setDraftEventType] = useState('');
   const [draftIntUserEmail, setDraftIntUserEmail] = useState('');
-  const [draftIntSearch, setDraftIntSearch] = useState('');
+  const [draftIntPathPrefix, setDraftIntPathPrefix] = useState('');
   const [appliedIntFilters, setAppliedIntFilters] = useState({
     eventType: '',
     userEmail: '',
-    search: '',
+    pathPrefix: '',
   });
 
   const requestsQuery = useQuery<AuditLogPageOut>({
     queryKey: [
       'admin',
       'audit-logs',
-      page,
+      cursor,
+      appliedWindow,
       appliedFilters.method,
       appliedFilters.statusCode,
       appliedFilters.userEmail,
-      appliedFilters.pathContains,
+      appliedFilters.pathPrefix,
     ],
     queryFn: async () => {
       const response = await api.get('/admin/audit-logs', {
         params: {
-          page,
+          cursor,
+          window: appliedWindow,
           page_size: DEFAULT_PAGE_SIZE,
           method: appliedFilters.method || undefined,
           status_code: appliedFilters.statusCode
             ? Number(appliedFilters.statusCode)
             : undefined,
           user_email: appliedFilters.userEmail.trim() || undefined,
-          path_contains: appliedFilters.pathContains.trim() || undefined,
+          path_prefix: appliedFilters.pathPrefix.trim() || undefined,
         },
       });
       return response.data as AuditLogPageOut;
@@ -205,19 +236,21 @@ const AdminAuditLogsPage: React.FC = () => {
     queryKey: [
       'admin',
       'ui-events',
-      page,
+      cursor,
+      appliedWindow,
       appliedIntFilters.eventType,
       appliedIntFilters.userEmail,
-      appliedIntFilters.search,
+      appliedIntFilters.pathPrefix,
     ],
     queryFn: async () => {
       const response = await api.get('/admin/ui-events', {
         params: {
-          page,
+          cursor,
+          window: appliedWindow,
           page_size: DEFAULT_PAGE_SIZE,
           event_type: appliedIntFilters.eventType || undefined,
           user_email: appliedIntFilters.userEmail.trim() || undefined,
-          path_contains: appliedIntFilters.search.trim() || undefined,
+          path_prefix: appliedIntFilters.pathPrefix.trim() || undefined,
         },
       });
       return response.data as UiEventPageOut;
@@ -230,20 +263,17 @@ const AdminAuditLogsPage: React.FC = () => {
   const { data: users = [] } = useQuery({ ...userAccountsQuery, retry: false });
 
   const activeQuery = view === 'requests' ? requestsQuery : interactionsQuery;
-  const total = activeQuery.data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
-
-  const pageSummary = useMemo(() => {
-    if (!total) return 'No matching events';
-    const start = (page - 1) * DEFAULT_PAGE_SIZE + 1;
-    const end = Math.min(page * DEFAULT_PAGE_SIZE, total);
-    return `${start}-${end} of ${total}`;
-  }, [page, total]);
+  const pageData = activeQuery.data;
+  const shownCount = pageData?.items.length ?? 0;
+  const windowLabel = WINDOW_OPTIONS.find((option) => option.value === appliedWindow)?.label.toLowerCase();
+  const pageSummary = shownCount
+    ? `${shownCount} events, newest first, ${windowLabel}${pageData?.next_cursor ? ' — older events follow' : ''}`
+    : `No matching events, ${windowLabel}`;
 
   const switchView = (next: AuditView) => {
     if (next === view) return;
     setView(next);
-    setPage(1);
+    setCursor(undefined);
   };
 
   const requestLogs = requestsQuery.data?.items ?? [];
@@ -332,10 +362,11 @@ const AdminAuditLogsPage: React.FC = () => {
               </select>
               <input
                 aria-label="Filter path"
-                placeholder="Path contains"
-                value={draftPathContains}
-                onChange={(event) => setDraftPathContains(event.target.value)}
+                placeholder="Path starts with"
+                value={draftPathPrefix}
+                onChange={(event) => setDraftPathPrefix(event.target.value)}
               />
+              <WindowSelect value={draftWindow} onChange={setDraftWindow} />
               <button
                 type="button"
                 className="button-secondary"
@@ -344,9 +375,10 @@ const AdminAuditLogsPage: React.FC = () => {
                     method: draftMethod,
                     statusCode: draftStatusCode,
                     userEmail: draftUserEmail,
-                    pathContains: draftPathContains,
+                    pathPrefix: draftPathPrefix,
                   });
-                  setPage(1);
+                  setAppliedWindow(draftWindow);
+                  setCursor(undefined);
                 }}
               >
                 Apply filters
@@ -358,14 +390,16 @@ const AdminAuditLogsPage: React.FC = () => {
                   setDraftMethod('');
                   setDraftStatusCode('');
                   setDraftUserEmail('');
-                  setDraftPathContains('');
+                  setDraftPathPrefix('');
+                  setDraftWindow(DEFAULT_WINDOW);
+                  setAppliedWindow(DEFAULT_WINDOW);
                   setAppliedFilters({
                     method: '',
                     statusCode: '',
                     userEmail: '',
-                    pathContains: '',
+                    pathPrefix: '',
                   });
-                  setPage(1);
+                  setCursor(undefined);
                 }}
               >
                 Clear filters
@@ -398,11 +432,12 @@ const AdminAuditLogsPage: React.FC = () => {
                 ))}
               </select>
               <input
-                aria-label="Filter label or path"
-                placeholder="Label or path contains"
-                value={draftIntSearch}
-                onChange={(event) => setDraftIntSearch(event.target.value)}
+                aria-label="Filter page path"
+                placeholder="Page path starts with"
+                value={draftIntPathPrefix}
+                onChange={(event) => setDraftIntPathPrefix(event.target.value)}
               />
+              <WindowSelect value={draftWindow} onChange={setDraftWindow} />
               <button
                 type="button"
                 className="button-secondary"
@@ -410,9 +445,10 @@ const AdminAuditLogsPage: React.FC = () => {
                   setAppliedIntFilters({
                     eventType: draftEventType,
                     userEmail: draftIntUserEmail,
-                    search: draftIntSearch,
+                    pathPrefix: draftIntPathPrefix,
                   });
-                  setPage(1);
+                  setAppliedWindow(draftWindow);
+                  setCursor(undefined);
                 }}
               >
                 Apply filters
@@ -423,9 +459,11 @@ const AdminAuditLogsPage: React.FC = () => {
                 onClick={() => {
                   setDraftEventType('');
                   setDraftIntUserEmail('');
-                  setDraftIntSearch('');
-                  setAppliedIntFilters({ eventType: '', userEmail: '', search: '' });
-                  setPage(1);
+                  setDraftIntPathPrefix('');
+                  setDraftWindow(DEFAULT_WINDOW);
+                  setAppliedWindow(DEFAULT_WINDOW);
+                  setAppliedIntFilters({ eventType: '', userEmail: '', pathPrefix: '' });
+                  setCursor(undefined);
                 }}
               >
                 Clear filters
@@ -529,21 +567,18 @@ const AdminAuditLogsPage: React.FC = () => {
             <button
               type="button"
               className="button-secondary"
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              disabled={page <= 1}
+              onClick={() => setCursor(pageData?.previous_cursor ?? undefined)}
+              disabled={!pageData?.previous_cursor}
             >
-              Previous
+              Newer
             </button>
-            <span className="badge-chip">
-              Page {page} / {totalPages}
-            </span>
             <button
               type="button"
               className="button-secondary"
-              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-              disabled={page >= totalPages}
+              onClick={() => setCursor(pageData?.next_cursor ?? undefined)}
+              disabled={!pageData?.next_cursor}
             >
-              Next
+              Older
             </button>
           </div>
         </section>

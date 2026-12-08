@@ -42,7 +42,14 @@ const uiEventRow = (id: string, label: string, detail: Record<string, unknown>, 
   ...overrides,
 });
 
-const page = (items: unknown[], total = items.length) => ({ page: 1, page_size: 50, total, items });
+const page = (items: unknown[], cursors: { next?: string; previous?: string } = {}) => ({
+  page_size: 50,
+  next_cursor: cursors.next ?? null,
+  previous_cursor: cursors.previous ?? null,
+  window: '7d',
+  since: '2026-04-21T20:00:00Z',
+  items,
+});
 
 /** Serves the accounts, the request rows and the UI interactions; any other GET fails the test. */
 const serve = (
@@ -114,7 +121,8 @@ describe('AdminAuditLogsPage', () => {
           params: expect.objectContaining({
             method: 'PATCH',
             user_email: 'admin@example.com',
-            page: 1,
+            cursor: undefined,
+            window: '7d',
             page_size: 50,
           }),
         })
@@ -122,40 +130,50 @@ describe('AdminAuditLogsPage', () => {
     });
   });
 
-  it('applies the status and path filters, pages through the rows, and clears every filter at once', async () => {
-    (api.get as unknown as Mock).mockImplementation((url: string) =>
-      url === '/admin/audit-logs'
-        ? Promise.resolve({ data: page([requestRow('evt-1', '/api/projects', {})], 120) })
-        : Promise.resolve({ data: [] }),
-    );
+  it('pages by cursor, widens the date window, applies the status and path filters, and clears them', async () => {
+    (api.get as unknown as Mock).mockImplementation((url: string, config?: { params?: { cursor?: string } }) => {
+      if (url !== '/admin/audit-logs') return Promise.resolve({ data: [] });
+      const row = requestRow('evt-1', '/api/projects', {});
+      return Promise.resolve({
+        data: config?.params?.cursor === 'older-cursor' ? page([row], { previous: 'newer-cursor' }) : page([row], { next: 'older-cursor' }),
+      });
+    });
     renderPage();
 
-    expect(await screen.findByText('1-50 of 120')).toBeInTheDocument();
-    expect(screen.getByText('Page 1 / 3')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    await waitFor(() => expect(lastParams('/admin/audit-logs')).toMatchObject({ page: 2 }));
-    expect(await screen.findByText('51-100 of 120')).toBeInTheDocument();
+    // The newest page: older events follow, nothing is newer, and no total is shown.
+    expect(await screen.findByText('1 events, newest first, last 7 days — older events follow')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Newer' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(lastParams('/admin/audit-logs')).toMatchObject({ cursor: 'older-cursor' }));
+    expect(await screen.findByText('1 events, newest first, last 7 days')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Older' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Newer' }));
+    await waitFor(() => expect(lastParams('/admin/audit-logs')).toMatchObject({ cursor: 'newer-cursor' }));
 
     fireEvent.change(screen.getByLabelText('Filter status'), { target: { value: '404' } });
     fireEvent.change(screen.getByLabelText('Filter path'), { target: { value: '  /families  ' } });
+    fireEvent.change(screen.getByLabelText('Date window'), { target: { value: '90d' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
-    // A filter starts at the first page again, the path trimmed and the status a number.
+    // A filter starts at the newest page again, the path trimmed and the status a number.
     await waitFor(() =>
       expect(lastParams('/admin/audit-logs')).toEqual({
-        page: 1,
+        cursor: undefined,
+        window: '90d',
         page_size: 50,
         method: undefined,
         status_code: 404,
         user_email: undefined,
-        path_contains: '/families',
+        path_prefix: '/families',
       }),
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(lastParams('/admin/audit-logs')).toMatchObject({ status_code: undefined, path_contains: undefined }));
+    await waitFor(() =>
+      expect(lastParams('/admin/audit-logs')).toMatchObject({ window: '7d', status_code: undefined, path_prefix: undefined }),
+    );
     expect(screen.getByLabelText('Filter status')).toHaveValue('');
     expect(screen.getByLabelText('Filter path')).toHaveValue('');
+    expect(screen.getByLabelText('Date window')).toHaveValue('7d');
   });
 
   // An audit trail that could not be read is not an empty one.
@@ -169,7 +187,7 @@ describe('AdminAuditLogsPage', () => {
     expect(screen.queryByText(/No audit log entries found/)).not.toBeInTheDocument();
   });
 
-  it('filters the UI interactions by type, user and text, and shows where a navigation went', async () => {
+  it('filters the UI interactions by type, user and page path, and shows where a navigation went', async () => {
     serve(
       [],
       [
@@ -191,21 +209,22 @@ describe('AdminAuditLogsPage', () => {
 
     fireEvent.change(screen.getByLabelText('Filter event type'), { target: { value: 'navigation' } });
     fireEvent.change(screen.getByLabelText('Filter user'), { target: { value: 'viewer@example.com' } });
-    fireEvent.change(screen.getByLabelText('Filter label or path'), { target: { value: ' family ' } });
+    fireEvent.change(screen.getByLabelText('Filter page path'), { target: { value: ' /families ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() =>
       expect(lastParams('/admin/ui-events')).toEqual({
-        page: 1,
+        cursor: undefined,
+        window: '7d',
         page_size: 50,
         event_type: 'navigation',
         user_email: 'viewer@example.com',
-        path_contains: 'family',
+        path_prefix: '/families',
       }),
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     await waitFor(() =>
-      expect(lastParams('/admin/ui-events')).toMatchObject({ event_type: undefined, user_email: undefined, path_contains: undefined }),
+      expect(lastParams('/admin/ui-events')).toMatchObject({ event_type: undefined, user_email: undefined, path_prefix: undefined }),
     );
     expect(screen.getByLabelText('Filter event type')).toHaveValue('');
   });
