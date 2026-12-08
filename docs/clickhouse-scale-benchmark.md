@@ -7,7 +7,7 @@ The benchmark is
 below comes from its results, measured on 2 and 3 November 2026, the Variant Explorer's on
 12 and 18 November 2026, the family search's and the variant statistics' on 18 November 2026, the
 callset recurrence filter's on 6 and 7 December 2026, the SV recurrence's on 7 December 2026
-(its own script, below).
+(its own script, below), the Explorer's gene and transcript views on 8 December 2026.
 The family search tests its
 per-transcript annotation filters on each `entries` row's own transcripts (`transcripts`), and
 narrows the subqueries that still read the shared annotation tables to the variants the family
@@ -61,6 +61,11 @@ carries (`_small_family_key_condition`); this page calls that *the family-key bo
   hold. Read window by window, its page takes 25–35 s and holds 320 MiB (6–9 s sorted by
   position), and the 5,300-gene panel's 150 MiB instead of 1.2 GiB in one query, in about the same
   time. A narrow filter stays one query.
+- **The Explorer's gene and transcript views are kept** per worker once summed: at 1,000 genomes
+  (a tenth of the variants) the next page and another sort read 6 rows in 0.01–0.34 s, where each
+  summed the cohort again, 3–7 s and 60–100 M rows a page. The synthetic cohort's unfiltered
+  transcript view (1.1 M transcripts, past the 500,000 rows a worker keeps) is still summed for
+  each page ([Gene and transcript views](#gene-and-transcript-views)).
 - **An overwrite of a whole-genome trio takes about a minute:** snapshot and restore of 6.3 M rows,
   20–35 s and 1.5 GiB each, whatever the family's size. The snapshot runs under the 110 s query
   limit; on the loaded test machine one passed it. The delete rewrites the family's parts, which
@@ -120,6 +125,7 @@ passes:
 | F | as B, each `entries` row with its own transcripts; on 18 November 2026, at a host load of about 5, the dev stack's containers idle beside it | 50, 100 and 250 genomes |
 | G | as F, for the variant statistics alone (`--operations statistics`); on 18 November 2026, at a host load of about 6 | 10 and 50 genomes |
 | H | every family, at a tenth of the variants per genome, without `variants/details` (`--variant-scale 0.1 --skip-details`), twice: with the `callset_recurrence` projection of `entries`, and with the table as the code at `365bb9a6` creates it, without; on 6 and 7 December 2026, at a host load of 3 to 8 | 50, 100 and 250 genomes |
+| I | as E, at a tenth of the variants per genome (`--variant-scale 0.1 --entries probes --skip-details --summary synthetic`), for the Explorer's gene and transcript views alone (`--operations explorer_views`); on 8 December 2026, the Docker VM shared with a dozen other containers (host load 6 to 20), ClickHouse in a container of 3.3 GB with a server limit of 2.4 GiB: the full-size cohort's generation was stopped twice by the memory left to it | 1,000 genomes |
 
 Pass B grows exactly what the family search's annotation filters read; passes A and C grow what the
 Variant Explorer, the overwrite and the integrity check read. The family-key bound changes the
@@ -145,6 +151,9 @@ family search only. The query code measured:
   was then given the projection (`ADD PROJECTION`, `MATERIALIZE PROJECTION`) and its 250-genome
   step measured again with the family searches, before and after each project's parts were
   merged into one (`OPTIMIZE TABLE … FINAL`).
+- pass I: the gene and transcript views with the code at `ee7f15d5`, which sums the cohort for
+  every page and sort, and with the code at `6879d900`, which keeps the sums and checks them
+  current against the summary's markers and the settled data versions.
 
 A 500-genome step of pass B was dropped: with every broad query passing the time limit on the
 overloaded machine, it would have measured the machine, not the code. Pass C was cut to one step
@@ -411,6 +420,34 @@ shared machine:
   for the rare and HIGH/MODERATE page, against 1.4 billion with the subqueries gathering the
   cohort's variants a third time.
 
+#### Gene and transcript views
+
+A gene or transcript view sums every variant its filters keep, one window at a time as a broad
+filter is read (71 windows at 1,000 genomes), before it sorts and pages its rows. Pass I (the
+61 M variants of 1,000 genomes at a tenth: 6.1 M, a summary of 8.8 M rows) reads each view as a
+user does: its first page by variants, the next page, then the first page sorted by name, each
+run starting with no view kept. Median of three runs; rows read are ClickHouse's for one page:
+
+| View at 1,000 genomes (tenth) | Rows | Summed for every page (`ee7f15d5`): first page, next page, by name | Kept (`6879d900`): first page | Kept: next page, by name |
+| --- | ---: | --- | --- | --- |
+| Genes, unfiltered | 40,000 | 6.8 s, 6.0 s, 5.4 s; 54 MiB, 60 M rows each | 2.7 s, 53 MiB, 60 M rows | 0.07 s, 0.03 s; 6 rows |
+| Genes, rare and HIGH/MODERATE | 16,633 | 3.8 s, 3.6 s, 3.3 s; 13 MiB, 101 M rows each | 1.6 s, 11 MiB, 101 M rows | 0.01 s, 0.04 s; 6 rows |
+| Transcripts, rare and HIGH/MODERATE | 224,350 | 7.2 s, 7.5 s, 5.1 s; 15 MiB, 101 M rows each | 3.7 s, 14 MiB, 101 M rows | 0.34 s, 0.34 s; 6 rows |
+| Transcripts, unfiltered | 1,118,087 | 58 s, 45 s, 43 s; 340 MiB, 60 M rows each | 20 s, 342 MiB, 60 M rows | 21 s, 20 s: past the rows a worker keeps, summed again |
+
+- **A page of a kept view** reads only what tells it the sums are current, then sorts the kept
+  rows in Python and builds the page's models. At `6879d900` that was the summary's markers and
+  the settled data versions, 6 rows; the carrier summary's cohort fingerprint the views read
+  (`cohort_fingerprint`) is one Postgres digest and one ClickHouse digest over the families'
+  data-version rows and the summary's marker rows. For 224,350 transcripts the page takes a
+  third of a second, the sort.
+- **The first page** reads what it read before. It builds only its own page's response models,
+  where every page built one per row: 1.1 M models take about 4.4 s on this machine. The rest of
+  the difference is the machine's load, which moved between the runs.
+- **What a worker keeps:** about 250 B a row, so its 500,000 rows take at most about 125 MB. The
+  synthetic cohort names 28 transcripts a gene, 1.1 M in all; Ensembl's GRCh38 annotation has
+  about 250,000, so a real cohort's unfiltered transcript view fits.
+
 ### Overwrite of a family
 
 An overwrite import snapshots the family's rows (`INSERT … SELECT` into backup tables), deletes them
@@ -593,6 +630,7 @@ After each step's merges have settled, the script calls the app's own functions,
 | — panel, rare and HIGH/MODERATE impact | both together |
 | — one gene | `gene = SG20000` |
 | Variant Explorer, unfiltered, rare and HIGH/MODERATE impact, one gene; rare only, by carriers and by position; the 5,300-gene panel | `search_global_small_variants`, every project in scope, once the carrier summary's merges have settled; its Postgres parts (scope, members shown, families pending, panel, review filter, reviews shown) stubbed |
+| Variant Explorer gene and transcript views, unfiltered and rare with HIGH/MODERATE impact: the first page, the next page and the first page sorted by name, each run starting with no view kept | `explorer_gene_view`, `explorer_transcript_view` (pages of 100); the variant search's Postgres parts, the same-individual links and the gene reference's symbols stubbed |
 | The carrier summary: each family added, one trio taken out and added again | the reconciler's refresh of one family (`variant_carrier_summary._refresh_family`) and the writers' hook (`detach_family_variant_carriers`), the Postgres parts (projects, members, locks) stubbed |
 | Overwrite of one trio | `snapshot_family_clickhouse_state`, `delete_family_small_variants`, `restore_family_clickhouse_state`, `discard_family_clickhouse_snapshot`, and the parts the mutations rewrote (`system.part_log`) |
 | Integrity check | `check_clickhouse_variant_integrity`, as the 6-hourly monitor runs it |
@@ -622,6 +660,7 @@ ends. Options:
 - The script stops before a step that would leave less than `--min-free-gb` free.
 - `--operations` runs some of the measurements alone: `family`, `recurrence` (the family
   searches with the callset recurrence filter), `explorer` (with the carrier summary),
+  `explorer_views` (the gene and transcript views),
   `overwrite`, `integrity` and `statistics`.
 - `--summary synthetic` writes the carrier summary straight from the variant pools (each common
   variant in every project, each rare one in one, with made-up counts) instead of from the
