@@ -48,7 +48,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.config import STRCHIVE_PINNED_RELEASE
 from .access_control import CurrentUser
 from .clinical_audit_service import audit_actor, record_clinical_event
-from .stored_values import json_object as _json_field
+from .stored_values import dict_or_empty
 
 # How close to a boundary a count is marked, in repeat units, at every locus. The largest
 # difference found that reads a count on the less severe side is FMR1's: up to 3 AGG
@@ -361,7 +361,7 @@ async def list_repeat_locus_count_units(session: AsyncSession) -> dict[str, Any]
             _CHANGES_SQL, {"chain": REPEAT_COUNT_UNITS_AUDIT_CHAIN, "limit": _CHANGES_LIMIT}
         )
     ).mappings().all():
-        after = _json_field(row.get("after"))
+        after = dict_or_empty(row.get("after"))
         changes.append(
             {
                 "changed_at": row["created_at"],

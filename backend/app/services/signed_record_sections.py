@@ -81,7 +81,6 @@ Adding a section (as the PGT and NIPT results were added):
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Collection, Mapping, Sequence, TypeVar
@@ -589,8 +588,6 @@ async def package_intake(
     family's analyses holds that analysis's delivery (``scope``)."""
     row = (await session.execute(_PACKAGE_RECORDS_SQL, {"family_uuid": context.family_uuid})).mappings().first()
     records = row.get("package_imports") if row is not None else None
-    if isinstance(records, str):
-        records = json.loads(records)
     return SnapshotPackageIntake(
         deliveries=[
             _intake_delivery(analysis, record["delivery"])

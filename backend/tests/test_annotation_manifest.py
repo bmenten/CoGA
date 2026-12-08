@@ -168,16 +168,14 @@ def test_a_family_without_a_recorded_manifest_states_no_pipeline_layer(monkeypat
 @pytest.mark.parametrize(
     ("stored", "source"),
     [
-        # A driver without the jsonb codec hands the recorded modules back as JSON text.
-        (json.dumps({"clinvar": {"version": "2026-09"}}), "pipeline"),
-        # Text that is no JSON object holds nothing recorded: the family states no pipeline layer.
-        ("{not json", None),
-        (json.dumps(["clinvar"]), None),
-        ("  ", None),
+        ({"clinvar": {"version": "2026-09"}}, "pipeline"),
+        # Modules that are no JSON object hold nothing recorded: the family states no pipeline layer.
+        (["clinvar"], None),
+        ({}, None),
     ],
-    ids=["json-text", "not-json", "json-not-an-object", "blank"],
+    ids=["object", "not-an-object", "empty"],
 )
-def test_a_recorded_manifest_read_back_as_text_is_read_as_the_object_it_is(monkeypatch, stored, source) -> None:
+def test_a_recorded_manifest_is_read_as_the_object_it_is(monkeypatch, stored, source) -> None:
     _patch_manifest_read(
         monkeypatch,
         rows=[

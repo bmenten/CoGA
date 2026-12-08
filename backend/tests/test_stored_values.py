@@ -1,5 +1,5 @@
 """The readers of loosely typed stored values (``services/stored_values.py``), shared by the
-services that read them: a stored JSON object, a whole number, and the text, times and strictly
+services that read them: a stored JSON object or array, a whole number, and the text, times and strictly
 read whole numbers the signed record freezes."""
 
 from __future__ import annotations
@@ -9,64 +9,50 @@ from datetime import datetime, timezone
 import pytest
 
 from backend.app.services import (
-    annotation_manifest_service,
     mitochondrial_analysis,
-    panel_metadata_service,
-    paraphase_pg,
-    reference_metadata_service,
-    repeat_count_units,
     repeat_expansion_pg,
     signed_record_findings,
     signed_record_sections,
     signed_record_variants,
 )
 from backend.app.services.stored_values import (
+    dict_or_empty,
     int_or_none,
     iso_or_text,
-    json_object,
+    list_or_empty,
     strict_int_or_none,
     text_or_none,
 )
 
-# --- json_object -----------------------------------------------------------------------------
+# --- dict_or_empty and list_or_empty ---------------------------------------------------------
 
 
 def test_a_dict_is_returned_as_it_is() -> None:
     stored = {"filename": "PROBAND.vcf.gz", "nested": {"a": 1}}
-    assert json_object(stored) is stored
-
-
-def test_json_text_holding_an_object_is_parsed() -> None:
-    assert json_object('{"source": "STRchive", "count": 3}') == {"source": "STRchive", "count": 3}
+    assert dict_or_empty(stored) is stored
 
 
 @pytest.mark.parametrize(
     "value",
-    ["", "   ", "not json", "{cut short", "[1, 2]", '"text"', "3", "null", None, 3, 2.5, [{"a": 1}], b'{"a": 1}'],
-    ids=[
-        "empty",
-        "blank",
-        "no-json",
-        "cut-short",
-        "json-list",
-        "json-string",
-        "json-number",
-        "json-null",
-        "none",
-        "int",
-        "float",
-        "list",
-        "bytes",
-    ],
+    ["", '{"a": 1}', "[1, 2]", "3", None, 3, 2.5, [{"a": 1}], b'{"a": 1}'],
+    ids=["empty", "json-text", "json-list-text", "number-text", "none", "int", "float", "list", "bytes"],
 )
-def test_anything_else_is_empty(value: object) -> None:
-    assert json_object(value) == {}
+def test_anything_but_a_dict_is_empty_and_text_is_never_parsed(value: object) -> None:
+    assert dict_or_empty(value) == {}
 
 
-def test_json_text_python_will_not_read_is_empty() -> None:
-    # An integer of more than 4,300 digits: Python's json refuses it with a plain ValueError,
-    # not a JSONDecodeError.
-    assert json_object('{"a": ' + "1" * 5_000 + "}") == {}
+def test_a_list_is_returned_as_it_is() -> None:
+    stored = [{"hpo_id": "HP:0000001"}, "x"]
+    assert list_or_empty(stored) is stored
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "[1, 2]", None, 3, {"a": 1}, (1, 2)],
+    ids=["empty", "json-text", "none", "int", "dict", "tuple"],
+)
+def test_anything_but_a_list_is_empty_and_text_is_never_parsed(value: object) -> None:
+    assert list_or_empty(value) == []
 
 
 # --- int_or_none -----------------------------------------------------------------------------
@@ -129,14 +115,6 @@ def test_a_bool_or_what_int_does_not_read_is_no_strict_whole_number(value: objec
 
 def test_every_service_reads_through_the_shared_readers() -> None:
     # Under the names each service's code and tests use; a copy of its own would differ again.
-    for reader in (
-        annotation_manifest_service._as_dict,
-        panel_metadata_service._jsonb_dict,
-        paraphase_pg._json_object,
-        reference_metadata_service._json_dict,
-        repeat_count_units._json_field,
-    ):
-        assert reader is json_object
     assert mitochondrial_analysis._int is repeat_expansion_pg._as_int is int_or_none
     # The signed record's sections read text, times and whole numbers one way.
     assert signed_record_sections._text is signed_record_findings._text is signed_record_variants._text is text_or_none
@@ -145,6 +123,5 @@ def test_every_service_reads_through_the_shared_readers() -> None:
 
 
 def test_a_repeat_catalogue_rows_metadata_is_read_as_a_json_object() -> None:
-    assert repeat_expansion_pg._row_metadata({"metadata": '{"source": "STRchive"}'}) == {"source": "STRchive"}
-    assert repeat_expansion_pg._row_metadata({"metadata": "not json"}) == {}
+    assert repeat_expansion_pg._row_metadata({"metadata": {"source": "STRchive"}}) == {"source": "STRchive"}
     assert repeat_expansion_pg._row_metadata({}) == {}

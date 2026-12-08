@@ -52,7 +52,6 @@ who made it, and is in the request audit too.
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -66,7 +65,7 @@ from ..core.sql import require_uuid
 from ..schemas import FamilyPackageImportJobOut, ImportDeliveryOut
 from .access_control import CurrentUser
 from .clinical_audit_service import audit_actor, record_clinical_event
-from .family_package_common import _json_list
+from .stored_values import list_or_empty
 from .family_package_fingerprint import PackageFolderTooLarge, package_fingerprint
 from .family_package_jobs import queue_family_import_job
 from .package_file_reads import forget_folder_reads
@@ -142,8 +141,7 @@ MEMBERS_DIFFER_NEED_AN_OVERWRITE = (
 
 
 def _issue_codes(value: Any) -> set[str]:
-    items = value if isinstance(value, list) else json.loads(value or "[]")
-    return {str(item.get("code")) for item in items if isinstance(item, dict)}
+    return {str(item.get("code")) for item in list_or_empty(value) if isinstance(item, dict)}
 
 
 async def _locked_delivery(session: AsyncSession, delivery_id: str) -> dict[str, Any]:
@@ -210,7 +208,7 @@ async def _corrections(session: AsyncSession, delivery_id: str) -> list[dict[str
     return [
         {
             "revision": int(row["revision"]),
-            "changes": row["changes"] if isinstance(row["changes"], list) else json.loads(row["changes"] or "[]"),
+            "changes": list_or_empty(row["changes"]),
             "reason": row["reason"],
             "by": row["created_by_name"],
             "at": row["created_at"].isoformat(),
@@ -271,7 +269,7 @@ async def approve_delivery(
         raise HTTPException(status_code=400, detail="The delivery is a new family: it is imported with cancel.")
     if codes & _RESOLVED_BY_AN_OVERWRITE and conflict_mode != "overwrite":
         raise HTTPException(status_code=400, detail=MEMBERS_DIFFER_NEED_AN_OVERWRITE)
-    has_warnings = bool(_json_list(delivery["warnings"]))
+    has_warnings = bool(list_or_empty(delivery["warnings"]))
     if has_warnings and not acknowledge_warnings:
         raise HTTPException(status_code=400, detail=WARNINGS_NOT_ACKNOWLEDGED)
     if has_warnings and warnings_sha256 is None:
@@ -285,9 +283,7 @@ async def approve_delivery(
         raise HTTPException(status_code=409, detail=DELIVERY_REVISED_SINCE)
     if await _folder_fingerprint(delivery["folder_path"]) != delivery["package_fingerprint"]:
         raise HTTPException(status_code=409, detail=delivery_changed(delivery["origin"]))
-    package = revised or (
-        delivery["package"] if isinstance(delivery["package"], dict) else json.loads(delivery["package"] or "null")
-    )
+    package = revised or delivery["package"]
     corrections = await _corrections(session, delivery["id"]) if current else []
 
     job = await queue_family_import_job(

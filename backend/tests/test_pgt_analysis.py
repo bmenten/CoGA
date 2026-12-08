@@ -391,9 +391,8 @@ def test_an_roi_with_more_sites_than_the_marker_review_reads_counts_no_qc(monkey
     ("pgt", "recorded", "applied"),
     [
         ({"inheritance_model": "XLR"}, "XLR", "XLR"),
-        ('{"inheritance_model": "AR"}', "AR", "AR"),  # a driver that hands back jsonb as text
+        ({"inheritance_model": "AR"}, "AR", "AR"),
         ({}, None, "AD"),
-        ("not json", None, "AD"),
         (["AD"], None, "AD"),
         ({"inheritance_model": "  "}, None, "AD"),
     ],

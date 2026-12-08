@@ -223,28 +223,17 @@ def test_a_strchive_file_that_is_no_catalogue_yields_no_locus() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_trid_lookup_reads_aliases_and_tracts_from_jsonb_text(monkeypatch) -> None:
-    """A driver without a jsonb codec returns the catalogue's aliases and metadata as text: the
-    TRID lookup names the same rows, and finds a gene's STRchive tracts, as from a list and a
-    mapping."""
+async def test_the_trid_lookup_reads_aliases_and_finds_a_genes_strchive_tracts(monkeypatch) -> None:
     from backend.tests._repeat_fakes import catalogue_after_a_start
 
     rows = list((await catalogue_after_a_start(monkeypatch)).values())
-    as_text = [{**row, "aliases": json.dumps(row["aliases"]), "metadata": json.dumps(row["metadata"])} for row in rows]
-    # An alias list that is no JSON is one alias; a metadata text that is no JSON is none.
-    as_text.append({**rows[0], "locus_id": "SYN_LOCUS", "gene": "SYN1", "aliases": "SYN-ALIAS", "metadata": "{"})
+    rows.append({**rows[0], "locus_id": "SYN_LOCUS", "gene": "SYN1", "aliases": ["SYN-ALIAS"], "metadata": {}})
 
-    parsed = await repeat_expansion_pg._build_repeat_locus_lookup(RowsSession(rows))  # type: ignore[arg-type]
-    from_text = await repeat_expansion_pg._build_repeat_locus_lookup(RowsSession(as_text))  # type: ignore[arg-type]
+    lookup = await repeat_expansion_pg._build_repeat_locus_lookup(RowsSession(rows))  # type: ignore[arg-type]
 
-    assert set(from_text) - set(parsed) == {"syn_locus", "syn1", "syn-alias"}
-    assert {key: row["locus_id"] for key, row in parsed.items()} == {
-        key: row["locus_id"] for key, row in from_text.items() if key not in {"syn_locus", "syn1", "syn-alias"}
-    }
-    assert {gene: [row["locus_id"] for row in tracts] for gene, tracts in from_text.tracts.items()} == {
-        gene: [row["locus_id"] for row in tracts] for gene, tracts in parsed.tracts.items()
-    }
-    assert [row["locus_id"] for row in from_text.tracts["arx"]] == ["EIEE1_ARX", "PRTS_ARX"]
+    assert [row["locus_id"] for row in lookup.tracts["arx"]] == ["EIEE1_ARX", "PRTS_ARX"]
+    # A locus's alias names it, as its locus ID does.
+    assert lookup["syn-alias"]["locus_id"] == lookup["syn_locus"]["locus_id"] == "SYN_LOCUS"
 
 
 def test_a_strchive_entry_is_normalized_into_a_catalogue_row() -> None:

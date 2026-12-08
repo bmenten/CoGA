@@ -596,7 +596,7 @@ def _job_row(logs: list[str]) -> dict[str, Any]:
         "dry_run": False,
         "requested_by_id": admin_user().id,
         "metadata": {"conflict_mode": "update", "requested_family_id": FAMILY},
-        "logs": json.dumps(logs),
+        "logs": logs,
     }
 
 

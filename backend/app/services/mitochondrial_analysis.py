@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Sequence
@@ -53,7 +52,7 @@ from .family_package_records import analyses_writing
 from .qc_threshold_service import evaluate_metric, resolve_analysis_qc_thresholds
 from .same_individual import links_per_person, same_individual_pairs
 from .small_variant_review_pg import get_small_variant_review_map
-from .stored_values import int_or_none as _int
+from .stored_values import dict_or_empty, int_or_none as _int
 
 MT_GENOME_LENGTH = 16_569
 # chrM's names in the interval tracks (a file writes chrM or chrMT): a coverage read asks for each.
@@ -109,20 +108,6 @@ MT_LOCI: tuple[dict[str, Any], ...] = (
     {"gene": "MT-TP", "region": "MT-TP", "category": "tRNA", "start": 15956, "end": 16023},
     {"gene": "MT-CR", "region": "control region", "category": "control", "start": 16024, "end": 16569},
 )
-
-
-def _metadata_dict(value: Any) -> dict[str, Any]:
-    if isinstance(value, dict):
-        return value
-    if value in (None, "", b""):
-        return {}
-    if isinstance(value, bytes):
-        value = value.decode()
-    try:
-        parsed = json.loads(str(value))
-    except (TypeError, ValueError, json.JSONDecodeError):
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
 
 
 def _text(value: Any) -> str | None:
@@ -991,7 +976,7 @@ def _sample_outs(
         sample_id = str(row.get("sample_id") or "").strip()
         if not sample_id:
             continue
-        metadata = _metadata_dict(row.get("sample_metadata"))
+        metadata = dict_or_empty(row.get("sample_metadata"))
         coverage = coverage_map.get(sample_id) or variant_depth_map.get(sample_id) or MitoDNACoverageOut()
         samples.append(
             MitoDNASampleOut(

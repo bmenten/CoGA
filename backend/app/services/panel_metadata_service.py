@@ -40,7 +40,7 @@ from .panelapp_service import (
     panelapp_selection_label,
 )
 from .sex_chromosomes import assembly_display_rank
-from .stored_values import json_object as _jsonb_dict
+from .stored_values import dict_or_empty, list_or_empty
 
 
 def _ensure_admin(user: CurrentUser) -> None:
@@ -70,11 +70,6 @@ def _member_symbols(members: Sequence[_PanelMember]) -> dict[str, str]:
 def _panel_base_fields(panel_row: dict[str, Any], gene_count: int) -> dict[str, Any]:
     """The fields ``GenePanelBase`` holds, from a ``_fetch_panel_rows`` row."""
     source_metadata = panel_row.get("source_metadata") or {}
-    if isinstance(source_metadata, str):
-        try:
-            source_metadata = json.loads(source_metadata)
-        except json.JSONDecodeError:
-            source_metadata = {}
     return {
         "id": panel_row["id"],
         "name": panel_row["name"],
@@ -1202,20 +1197,6 @@ async def delete_panel_data(
 # Gene-panel version history
 # ---------------------------------------------------------------------------
 
-def _jsonb_list(value: Any) -> list[Any]:
-    if isinstance(value, list):
-        return value
-    if isinstance(value, str) and value.strip():
-        try:
-            parsed = json.loads(value)
-            return parsed if isinstance(parsed, list) else []
-        except json.JSONDecodeError:
-            return []
-    return []
-
-
-
-
 async def list_panel_versions(session: AsyncSession, panel_id: str) -> GenePanelVersionListOut:
     panel_id = require_uuid(panel_id, "Invalid panel id")
     current = (
@@ -1277,12 +1258,12 @@ async def get_panel_version(
         gene_count=data["gene_count"],
         created_by_email=data.get("created_by_email"),
         created_at=data["created_at"],
-        genes=[str(gene) for gene in _jsonb_list(data.get("genes"))],
+        genes=[str(gene) for gene in list_or_empty(data.get("genes"))],
         gene_symbols={
-            str(gene): str(symbol) for gene, symbol in _jsonb_dict(data.get("gene_symbols")).items()
+            str(gene): str(symbol) for gene, symbol in dict_or_empty(data.get("gene_symbols")).items()
         },
-        regions=[GeneLocation(**region) for region in _jsonb_list(data.get("regions"))],
-        source_metadata=_jsonb_dict(data.get("source_metadata")),
+        regions=[GeneLocation(**region) for region in list_or_empty(data.get("regions"))],
+        source_metadata=dict_or_empty(data.get("source_metadata")),
     )
 
 

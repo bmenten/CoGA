@@ -63,12 +63,6 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Measure API replicas on the VM |
 
-## 4. Legacy
-
-| Item | Where | Approach |
-|---|---|---|
-| About 30 decoders for "JSONB may arrive as text", a case the driver never produces | `stored_values.py` and callers | Per call site: confirm the column is JSONB, delete the string branch |
-
 ## 5. Redundancy and structure
 
 One module per PR, no behaviour change, messages and signed text byte-identical.

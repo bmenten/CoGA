@@ -112,7 +112,7 @@ from .coga_package import (
 )
 from .coga_package_manifest import package_manifest, proposed_package, proposed_sections
 from .family_identifiers import identifier_problem
-from .family_package_common import _json_list, manifest_text_sha256
+from .family_package_common import manifest_text_sha256
 from .family_package_discovery import _detect_ped_path, discover_family_package_manifest
 from .family_package_fingerprint import PackageFolderTooLarge, PackageListing, package_fingerprint, package_listing
 from .family_package_manifest import (
@@ -147,7 +147,7 @@ from .family_package_registration import (
 )
 from .family_package_source import _authorized_local_roots, _listed_package_folder
 from .package_file_reads import forget_folder_reads, validated_package
-from .stored_values import dict_or_empty
+from .stored_values import dict_or_empty, list_or_empty
 from .sex_chromosomes import same_assembly
 from .worker_tasks import stop_worker
 
@@ -922,11 +922,6 @@ async def _listing(folder: Path) -> PackageListing | None:
 
 
 def _json_object(value: Any) -> dict[str, Any] | None:
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except json.JSONDecodeError:
-            return None
     return value if isinstance(value, dict) else None
 
 
@@ -990,7 +985,7 @@ def warnings_sha256(warnings: Any) -> str:
     changed since is refused (``import_delivery_review.approve_delivery``)."""
     listed = [
         [item.get("code"), item.get("message"), item.get("path"), item.get("sample_id")]
-        for item in _json_list(warnings)
+        for item in list_or_empty(warnings)
         if isinstance(item, dict)
     ]
     return hashlib.sha256(json.dumps(listed, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -1007,7 +1002,7 @@ async def _coga_side_changed(session: AsyncSession, delivery: Mapping[Any, Any])
     same-individual links name (a sample the family did not hold, which the import of another
     analysis's package added since; a link an update does not make). So a check that could not run, or a package file that could not be
     read, is never checked again: what it found holds until the folder changes."""
-    codes = {str(item.get("code")) for item in _json_list(delivery["issues"]) if isinstance(item, dict)}
+    codes = {str(item.get("code")) for item in list_or_empty(delivery["issues"]) if isinstance(item, dict)}
     # The project of the package as checked, or as corrected since; else the package file's.
     marker = _json_object(delivery.get("effective")) or _json_object(delivery["marker"])
     validation = _json_object(delivery["validation"])
@@ -1034,7 +1029,7 @@ async def _coga_side_changed(session: AsyncSession, delivery: Mapping[Any, Any])
                 held=await family_samples_held(session, family_id=_text(validation.get("family_id"))),
             )
             warning_codes = {
-                str(item.get("code")) for item in _json_list(delivery.get("warnings")) if isinstance(item, dict)
+                str(item.get("code")) for item in list_or_empty(delivery.get("warnings")) if isinstance(item, dict)
             }
             if (issue is not None) != (SAME_INDIVIDUAL_OUTSIDE in codes) or (warning is not None) != (
                 SAME_INDIVIDUAL_NOT_MADE in warning_codes
@@ -1758,7 +1753,7 @@ async def _update_checked_again(
                 "package_check": json.dumps(assessment.package_check) if assessment.package_check is not None else None,
             },
         )
-        previous = [str(item.get("code")) for item in _json_list(before["issues"]) if isinstance(item, dict)]
+        previous = [str(item.get("code")) for item in list_or_empty(before["issues"]) if isinstance(item, dict)]
         await _record(
             session,
             action=why.action,
@@ -2215,8 +2210,8 @@ def _delivery_out(row: Any) -> ImportDeliveryOut:
         pipeline_name=_text(pipeline.get("name")),
         pipeline_version=_text(pipeline.get("version")),
         request_id=_text(marker.get("request_id")),
-        issues=[ImportDeliveryIssue.model_validate(item) for item in _json_list(row["issues"])],
-        warnings=[ImportDeliveryIssue.model_validate(item) for item in _json_list(row["warnings"])],
+        issues=[ImportDeliveryIssue.model_validate(item) for item in list_or_empty(row["issues"])],
+        warnings=[ImportDeliveryIssue.model_validate(item) for item in list_or_empty(row["warnings"])],
         warnings_sha256=warnings_sha256(row["warnings"]),
         manifest_sha256=row["manifest_sha256"],
         revision=int(row["revision"]),

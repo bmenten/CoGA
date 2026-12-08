@@ -16,7 +16,6 @@ All samples and values here are synthetic.
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 from typing import Any
 
@@ -159,7 +158,7 @@ async def test_a_dry_run_is_recorded_and_leaves_the_delivery_as_it_was(queued: l
 @pytest.mark.asyncio
 async def test_a_delivery_of_an_existing_family_is_queued_into_it_with_the_choice(queued: list[dict[str, Any]]) -> None:
     issues = [{"code": "existing_family", "message": "x"}, {"code": "existing_samples", "message": "y"}]
-    session = _Session(_delivery(state="needs_attention", issues=json.dumps(issues)))
+    session = _Session(_delivery(state="needs_attention", issues=issues))
 
     await _approve(session, conflict_mode="update")
 
@@ -182,7 +181,7 @@ async def test_an_update_imported_delivery_is_approved_again_only_to_overwrite_a
         return under_a_change
 
     monkeypatch.setattr(review, "_imported_with_update_under_a_change", eligible)
-    session = _Session(_delivery(state="imported", issues=json.dumps([{"code": "existing_family", "message": "x"}])))
+    session = _Session(_delivery(state="imported", issues=[{"code": "existing_family", "message": "x"}]))
 
     if refused is not None:
         with pytest.raises(HTTPException) as exc:
@@ -250,11 +249,11 @@ async def test_a_delivery_whose_members_differ_from_its_family_is_queued_only_to
     issues = [{"code": "existing_family", "message": "x"}, {"code": "package_members_differ_from_family", "message": "y"}]
 
     with pytest.raises(HTTPException) as refused:
-        await _approve(_Session(_delivery(state="needs_attention", issues=json.dumps(issues))), conflict_mode="update")
+        await _approve(_Session(_delivery(state="needs_attention", issues=issues)), conflict_mode="update")
     assert (refused.value.status_code, refused.value.detail) == (400, review.MEMBERS_DIFFER_NEED_AN_OVERWRITE)
     assert queued == []
 
-    await _approve(_Session(_delivery(state="needs_attention", issues=json.dumps(issues))), conflict_mode="overwrite")
+    await _approve(_Session(_delivery(state="needs_attention", issues=issues)), conflict_mode="overwrite")
     assert (queued[0]["queue"]["requested_family_id"], queued[0]["queue"]["conflict_mode"]) == ("FAM1", "overwrite")
 
 

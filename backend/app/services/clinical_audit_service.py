@@ -79,12 +79,7 @@ def _criteria_codes(acmg: Any) -> list[str]:
 
 
 def _json_record(value: Any) -> dict[str, Any] | None:
-    """A stored JSON record as a dict (a JSON string is parsed), or None."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return None
+    """A stored JSON record as a dict, or None."""
     return value if isinstance(value, dict) else None
 
 

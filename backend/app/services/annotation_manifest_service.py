@@ -45,7 +45,7 @@ from .gene_penetrance import current_gene_penetrance_list
 from .gene_penetrance import reference_module as penetrance_reference_module
 from .hpo_service import get_loaded_hpo_release
 from .access_control import CurrentUser, is_admin_user
-from .stored_values import json_object as _as_dict
+from .stored_values import dict_or_empty
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +217,7 @@ _FAMILY_METADATA = text("SELECT metadata FROM families WHERE id = CAST(:family_u
 async def _family_metadata(session: AsyncSession, family_uuid: str) -> dict[str, Any]:
     """The family's ``families.metadata``: its analyses and its package records."""
     metadata = (await session.execute(_FAMILY_METADATA, {"family_uuid": family_uuid})).scalar_one_or_none()
-    return _as_dict(metadata)
+    return dict_or_empty(metadata)
 
 
 # Stands in for a module version the provenance lookup could not read.
@@ -381,7 +381,7 @@ def _module_list(
 
 
 def _holds_modules(row: Mapping[str, Any]) -> bool:
-    return bool(_as_dict(row.get("modules")))
+    return bool(dict_or_empty(row.get("modules")))
 
 
 def _stated_rows(
@@ -415,7 +415,7 @@ def _stated_modules(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, An
     release of a database wins over an upload's."""
     stated: dict[str, dict[str, Any]] = {}
     for row in rows:
-        for key, value in _as_dict(row.get("modules")).items():
+        for key, value in dict_or_empty(row.get("modules")).items():
             module = dict(_as_module(value))
             earlier = stated.get(key, {}).get("by_modality")
             later = module.get("by_modality")
@@ -600,7 +600,7 @@ async def merge_vcf_header_provenance(
             existing = await _family_manifest_row(session, family_uuid, key)
             if existing and existing.get("source") == "manual":
                 return  # respect admin-curated provenance
-            current = _as_dict(existing.get("modules")) if existing else {}
+            current = dict_or_empty(existing.get("modules")) if existing else {}
             merged = _refresh_modules(current, modules, modality=modality)
             await session.execute(
                 text(

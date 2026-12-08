@@ -22,7 +22,7 @@ from ..schemas import (
 from .clinical_status import is_affected
 from .family_identifiers import visible
 from .family_metadata_context import FamilyMetadataContext
-from .stored_values import json_object as _json_object
+from .stored_values import dict_or_empty
 
 REPO_PARAPHASE_MEDICAL_REGIONS_PATH = (
     Path(__file__).resolve().parents[3] / "data" / "ref-data" / "paraphase-medical-regions.json"
@@ -712,8 +712,8 @@ async def get_family_paraphase_table_response(
         )
         # Paraphase's result as stored, with a Paraphase 4 result's region-specific fields beside
         # its top-level ones; the import refused a result in neither layout.
-        payload = paraphase_result_fields(_json_object(row.get("payload")))
-        region_depth = _json_object(row.get("region_depth"))
+        payload = paraphase_result_fields(dict_or_empty(row.get("payload")))
+        region_depth = dict_or_empty(row.get("region_depth"))
         sample_uuid = row["sample_uuid"]
         sample_name = context.sample_uuid_to_name.get(sample_uuid, sample_uuid)
         meta = member_meta.get(sample_uuid, {})

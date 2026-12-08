@@ -206,19 +206,8 @@ async def read_structural_evidence_versions(
     return structural_evidence_versions(manifest.get("modules") or [])
 
 
-def _as_snapshot(value: Any) -> Any:
-    """The JSONB column decodes to a dict; read a driver's JSON text the same way."""
-    if isinstance(value, str):
-        try:
-            return json.loads(value)
-        except ValueError:
-            return None
-    return value
-
-
 def _frozen_evidence(snapshot: Any) -> dict[str, Any] | None:
     """The evidence a snapshot froze, or None when it cannot be read."""
-    snapshot = _as_snapshot(snapshot)
     frozen = snapshot.get("evidence") if isinstance(snapshot, Mapping) else None
     return dict(frozen) if isinstance(frozen, Mapping) else None
 
@@ -262,7 +251,6 @@ def diff_structural_evidence(
     family's data, whether or not another caller still calls it). The evidence is compared
     whole, by its hash.
     """
-    snapshot = _as_snapshot(snapshot)
     frozen_hash = snapshot.get("evidence_hash") if isinstance(snapshot, Mapping) else None
     evidence_from = _frozen_evidence(snapshot)
     if current_record is None:

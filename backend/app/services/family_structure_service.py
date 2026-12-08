@@ -48,6 +48,7 @@ from .family_structure_audit import (
     pedigree_state,
 )
 from .family_identifiers import visible
+from .stored_values import dict_or_empty
 from .family_metadata_context import fetch_family_relationship_rows
 from .family_project_variants import family_clickhouse_assemblies
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
@@ -1492,7 +1493,7 @@ def _link_payload(
             continue
         seen.add(key)
         kind = link.get("relationship_type")
-        metadata = dict(_json_metadata(link.get("metadata")))
+        metadata = dict_or_empty(link.get("metadata"))
         if kind == "parent_child":
             role = link.get("role_a")
             parent_child.append(
@@ -1527,18 +1528,6 @@ def _link_payload(
     return FamilyStructureRelationshipsUpdate(
         parent_child=parent_child, couples=couples, relatives=relatives, same_individual=same_individual
     )
-
-
-def _json_metadata(value: Any) -> Mapping[str, Any]:
-    if isinstance(value, Mapping):
-        return value
-    if isinstance(value, str) and value.strip():
-        try:
-            loaded = json.loads(value)
-        except ValueError:
-            return {}
-        return loaded if isinstance(loaded, Mapping) else {}
-    return {}
 
 
 def _package_member_fields(member: Mapping[str, Any]) -> dict[str, Any]:

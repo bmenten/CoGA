@@ -249,11 +249,6 @@ def _raise_on_stale_review(
 
 def _has_stored_record(value: Any) -> bool:
     """Is a JSON record stored here at all? Empty values and JSON null are not."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except (ValueError, TypeError):
-            return True  # something is stored, and it is not valid JSON
     return bool(value)
 
 
@@ -289,14 +284,6 @@ def _read_stored_classification(
     """
     if not value:
         return None
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except (ValueError, TypeError) as exc:
-            _log_unreadable_classification(kind, exc)
-            return None
-        if value is None:  # a stored JSON null is no record, not a broken one
-            return None
     try:
         return model.model_validate(value)
     except Exception as exc:  # noqa: BLE001 - served as unreadable, never raised

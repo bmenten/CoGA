@@ -276,11 +276,11 @@ def test_structural_state_records_the_scoring_and_every_stored_criterion() -> No
 
 
 def test_structural_state_reads_a_stored_json_record_and_survives_a_broken_one() -> None:
-    stored = json.dumps(_cnv("gain", ("2C", -1.0, True)))
+    stored = _cnv("gain", ("2C", -1.0, True))
     assert cas.structural_review_state(_sv_review(cnv_acmg=stored))["cnv_criteria"] == [
         {"code": "2C", "points": -1.0}
     ]
-    broken = cas.structural_review_state(_sv_review(cnv_acmg="{not json", cnv_class="cnv_class_1"))
+    broken = cas.structural_review_state(_sv_review(cnv_acmg=["not an object"], cnv_class="cnv_class_1"))
     assert (broken["cnv_kind"], broken["cnv_criteria"], broken["cnv_class"]) == (None, [], "cnv_class_1")
     assert cas.structural_review_state(None)["cnv_criteria"] == []
 
