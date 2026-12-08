@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import classification_drift_service as cds
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services import small_variant_review_acmg as acmg
@@ -123,31 +124,26 @@ def test_evaluate_classification_drift_reports_only_changed(monkeypatch) -> None
             scope=AnalysisScope(), sample_rows=[], relationship_rows=[], people=FamilyPeople(),
         )
 
-    class _Result:
-        def mappings(self):
-            return self
-
-        def all(self):
-            return [
-                {
-                    "variant_id": "1-100-A-G",
-                    "acmg_class": "acmg_class_4",
-                    "acmg_evidence_snapshot": _full_snapshot("OLD"),
-                    "updated_by": "alice",
-                    "updated_at": _WHEN,
-                },
-                {
-                    "variant_id": "2-200-C-T",  # unchanged -> excluded from the drifted list
-                    "acmg_class": "acmg_class_3",
-                    "acmg_evidence_snapshot": _full_snapshot("SAME"),
-                    "updated_by": "bob",
-                    "updated_at": _WHEN,
-                },
-            ]
+    drifted_rows = [
+        {
+            "variant_id": "1-100-A-G",
+            "acmg_class": "acmg_class_4",
+            "acmg_evidence_snapshot": _full_snapshot("OLD"),
+            "updated_by": "alice",
+            "updated_at": _WHEN,
+        },
+        {
+            "variant_id": "2-200-C-T",  # unchanged -> excluded from the drifted list
+            "acmg_class": "acmg_class_3",
+            "acmg_evidence_snapshot": _full_snapshot("SAME"),
+            "updated_by": "bob",
+            "updated_at": _WHEN,
+        },
+    ]
 
     class _Session:
         async def execute(self, *args, **kwargs):
-            return _Result()
+            return MappingRows(drifted_rows)
 
     current_by_variant = {
         "1-100-A-G": _record("NEW", "Pathogenic", version="v2"),
@@ -229,20 +225,13 @@ def test_the_drift_of_an_analysis_checks_the_classifications_it_reads(monkeypatc
         _review("3-300-G-A", "", "shared"),
     ]
 
-    class _Result:
-        def mappings(self):
-            return self
-
-        def all(self):
-            return rows
-
     class _Session:
         def __init__(self) -> None:
             self.params: list = []
 
         async def execute(self, statement, params=None):
             self.params.append(params)
-            return _Result()
+            return MappingRows(rows)
 
     async def _current(*, assembly_name, family_guid, variant_id, left_out_sources=()):
         # The evidence now is read from the analysis's own callsets: the other analysis's left out.
@@ -572,16 +561,9 @@ def test_evaluate_classification_drift_names_the_moved_value(monkeypatch) -> Non
         },
     ]
 
-    class _Result:
-        def mappings(self):
-            return self
-
-        def all(self):
-            return rows
-
     class _Session:
         async def execute(self, *args, **kwargs):
-            return _Result()
+            return MappingRows(rows)
 
     current_by_variant = {
         "1-100-A-G": _annotated("h2", _csq(transcript="ENST00000000001", mane=True, revel="0.951")),
@@ -642,17 +624,6 @@ def _profile(symbol: str, gene_id: str, missense_z: float, *, when: datetime) ->
     return {"hgnc_symbol": symbol, "gene_id": gene_id, "extra": {"mis_z": missense_z}, "source_status": {}, "updated_at": when}
 
 
-class _Rows:
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
-
-    def mappings(self):
-        return self
-
-    def all(self):
-        return self._rows
-
-
 class _GeneProfiles:
     """A session holding the gene profiles given (newest first, as the query reads them),
     recording each gene profile query; any other query reads ``other``."""
@@ -665,8 +636,8 @@ class _GeneProfiles:
     async def execute(self, statement, params=None):
         if "FROM gene_info" in str(statement):
             self.gene_queries.append(dict(params or {}))
-            return _Rows(self.profiles)
-        return _Rows(self.other)
+            return MappingRows(self.profiles)
+        return MappingRows(self.other)
 
 
 def test_the_snapshot_freezes_the_primary_transcripts_consequence_and_the_genes_missense_z() -> None:

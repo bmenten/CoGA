@@ -75,10 +75,4 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Chromosome view**: repeated filter parameters (review tags, classes, region flags) do not
-  reach the SV track; type the filters as `string | string[]` through the workspace.
 
-### Tests
-
-- About 44 unit test files define their own fake rows beside the shared `MappingRows`.
-- Identical family-context builders across the ClinVar and penetrance tests.

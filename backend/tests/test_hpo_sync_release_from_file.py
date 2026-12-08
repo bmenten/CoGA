@@ -25,6 +25,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from app.core import config
 from app.services import annotation_manifest_service, hpo_service
+from backend.tests._query_results import SingleRow
 
 _VENDORED_HPO = Path(__file__).resolve().parents[2] / "data" / "ref-data" / "hpo" / "hp.obo"
 
@@ -198,25 +199,14 @@ async def test_each_term_keeps_the_sha256_of_the_file_it_came_from(tmp_path: Pat
     assert {json.loads(row["metadata"])["release_sha256"] for row in rows} == {_digest(_OBO.encode())}
 
 
-class _ReleaseResult:
-    def __init__(self, row: dict[str, Any]) -> None:
-        self.row = row
-
-    def mappings(self) -> "_ReleaseResult":
-        return self
-
-    def first(self) -> dict[str, Any]:
-        return self.row
-
-
 class _ReleaseSession:
     def __init__(self, row: dict[str, Any]) -> None:
         self.row = row
         self.sql: list[str] = []
 
-    async def execute(self, statement: Any, params: Any = None) -> _ReleaseResult:
+    async def execute(self, statement: Any, params: Any = None) -> SingleRow:
         self.sql.append(str(statement))
-        return _ReleaseResult(self.row)
+        return SingleRow(self.row)
 
 
 @pytest.mark.asyncio

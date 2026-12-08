@@ -26,6 +26,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from backend.tests._query_results import MappingRows
 from backend.app import dependencies
 from backend.app.core.config import settings
 from backend.app.core.postgres import get_postgres_session
@@ -635,16 +636,9 @@ def test_the_project_list_says_which_projects_the_caller_only_reads(monkeypatch:
     async def projects(session: Any, *, project_ids: list[str] | None = None) -> list[dict[str, Any]]:
         return rows
 
-    class _Counts:
-        def mappings(self) -> "_Counts":
-            return self
-
-        def all(self) -> list[dict[str, Any]]:
-            return [{"project_id": PROJECT_A, "family_count": 2, "sample_count": 5}]
-
     class _Session:
-        async def execute(self, statement: Any, params: dict[str, Any]) -> _Counts:
-            return _Counts()
+        async def execute(self, statement: Any, params: dict[str, Any]) -> MappingRows:
+            return MappingRows([{"project_id": PROJECT_A, "family_count": 2, "sample_count": 5}])
 
     monkeypatch.setattr(family_catalog, "fetch_project_mappings", projects)
     listed = asyncio.run(family_catalog.list_project_catalog(_Session(), _users()[MIXED]))  # type: ignore[arg-type]

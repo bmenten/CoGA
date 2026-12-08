@@ -13,22 +13,9 @@ from typing import Any
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import reference_load_jobs as rlj
 from backend.app.services.reference_load_jobs import FAILED, REFUSED, JobClosed, JobTable
-
-
-class _Result:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> _Result:
-        return self
-
-    def all(self) -> list[dict[str, Any]]:
-        return list(self._rows)
-
-    def first(self) -> dict[str, Any] | None:
-        return self._rows[0] if self._rows else None
 
 
 class _Session:
@@ -46,9 +33,9 @@ class _Session:
     async def __aexit__(self, *_exc: object) -> None:
         return None
 
-    async def execute(self, statement: Any, params: Any = None) -> _Result:
+    async def execute(self, statement: Any, params: Any = None) -> MappingRows:
         self.statements.append((" ".join(str(statement).split()), dict(params or {})))
-        return _Result(self.returning)
+        return MappingRows(self.returning)
 
     async def commit(self) -> None:
         self.committed = True

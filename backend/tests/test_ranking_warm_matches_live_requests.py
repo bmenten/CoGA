@@ -26,25 +26,12 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.clinvar_coga import ClinvarCogaRead
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.app.services.variant_ranking_cache import canonical_filters
+from backend.tests._family_contexts import proband_context
 
 M = "backend.app.services.clickhouse_family_variants."
 
 # The gene the query leaves out, where the gene reference places it.
 _EXCLUDED_GENE_LOCUS = Region(chr="7", start=5_000, end=6_000)
-
-
-def _context() -> FamilyMetadataContext:
-    return FamilyMetadataContext(
-        family_uuid="family-uuid",
-        family_id="F1",
-        project_ids=["project-uuid"],
-        sample_rows=[{"sample_uuid": "uuid-S1", "sample_id": "S1", "role": "proband", "clinical_status": "affected"}],
-        sample_uuid_to_name={"uuid-S1": "S1"},
-        sample_name_to_uuid={"S1": "uuid-S1"},
-        affected_sample_names=["S1"],
-        assembly_id="assembly-uuid",
-        assembly_name="GRCh38",
-    )
 
 
 class _Session:
@@ -78,7 +65,7 @@ def warm(monkeypatch: pytest.MonkeyPatch):
         ranked.update(kwargs)
 
     async def context(*_args: Any, **_kwargs: Any) -> FamilyMetadataContext:
-        return _context()
+        return proband_context()
 
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None

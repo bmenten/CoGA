@@ -29,6 +29,7 @@ import { apiPath, raw } from '../../lib/apiPath';
 import { isSmallVariantListPage } from '../families/smallVariantResultUtils';
 import { routePath } from '../../lib/routePath';
 import { useFamilyRecord } from '../../lib/useFamilyRecord';
+import { trackFilterPairs, trackFiltersFromParams } from '../../lib/trackQuery';
 
 type ChromInfo = Pick<ChromosomeOut, 'chr' | 'size'>;
 
@@ -125,11 +126,7 @@ const ChromosomeViewPage: React.FC = () => {
     params.delete('origin');
     params.delete('prioritize');
     params.delete('rank_by');
-    const filters: Record<string, string> = Object.create(null);
-    params.forEach((value, key) => {
-      filters[key] = value;
-    });
-    return filters;
+    return trackFiltersFromParams(params);
   }, [location.search]);
 
   const projectIdParam = new URLSearchParams(location.search).get('project_id') || undefined;
@@ -235,7 +232,7 @@ const ChromosomeViewPage: React.FC = () => {
       include_small_variants: 'true',
     });
     if (resolvedProjectId) params.set('project_id', resolvedProjectId);
-    Object.entries(variantFilters).forEach(([key, value]) => params.append(key, value));
+    trackFilterPairs(variantFilters).forEach(([key, value]) => params.append(key, value));
     Object.values(sampleFilterMap).forEach((entry) => params.append('sample_filter', entry));
     return params.toString();
   }, [

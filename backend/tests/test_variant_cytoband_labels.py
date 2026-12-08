@@ -8,6 +8,7 @@ cytoband track at display time. A clinical CNV keeps the band its file stated.
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import reference_metadata_service
 from backend.app.services.cytoband_labels import fetch_cytoband_labels as _fetch_cytoband_label_map
 
@@ -19,20 +20,6 @@ CHR13_BANDS = [
 ]
 
 
-class _FakeResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return self
-
-    def all(self):
-        return self._rows
-
-    def first(self):
-        return self._rows[0] if self._rows else None
-
-
 class _FakeSession:
     def __init__(self, rows):
         self._rows = rows
@@ -40,7 +27,7 @@ class _FakeSession:
 
     async def execute(self, _query, params):
         self.params = params
-        return _FakeResult(self._rows)
+        return MappingRows(self._rows)
 
 
 @pytest.mark.asyncio
@@ -153,12 +140,12 @@ class _CatalogSession:
     async def execute(self, statement, params=None):
         sql = str(statement)
         if "FROM assemblies" in sql:
-            return _FakeResult([{"id": "11111111-1111-1111-1111-111111111111", "assembly_name": "GRCh38", "version": "p14"}])
+            return MappingRows([{"id": "11111111-1111-1111-1111-111111111111", "assembly_name": "GRCh38", "version": "p14"}])
         if "FROM clinical_cnvs" in sql:
-            return _FakeResult(self._cnv_rows)
+            return MappingRows(self._cnv_rows)
         if "FROM chromosomes" in sql:
             self.track_reads += 1
-            return _FakeResult(self._band_rows)
+            return MappingRows(self._band_rows)
         raise AssertionError(f"unexpected statement: {sql}")
 
 

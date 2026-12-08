@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.tests._query_results import MappingRows
 from backend.app.core.postgres import get_postgres_session
 from backend.app.dependencies import get_current_user
 from backend.app.main import app
@@ -42,20 +43,6 @@ SAVED_SEARCH = {
 }
 
 
-class _Result:
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_Result":
-        return self
-
-    def first(self) -> dict | None:
-        return self._rows[0] if self._rows else None
-
-    def all(self) -> list[dict]:
-        return list(self._rows)
-
-
 class _Session:
     """Records each statement with its parameters and answers the preset statements: the
     save with the row it stores, the list with ``listed``."""
@@ -70,7 +57,7 @@ class _Session:
         params = dict(params or {})
         self.executed.append((sql, params))
         if sql.startswith("INSERT INTO structural_variant_filter_presets"):
-            return _Result(
+            return MappingRows(
                 [
                     {
                         "id": PRESET_ID,
@@ -88,9 +75,9 @@ class _Session:
                 ]
             )
         if sql.startswith("SELECT") and "FROM structural_variant_filter_presets" in sql:
-            return _Result(self.listed)
+            return MappingRows(self.listed)
         if sql.startswith("DELETE FROM structural_variant_filter_presets"):
-            return _Result([])
+            return MappingRows([])
         raise AssertionError(f"unexpected statement: {sql}")
 
     async def commit(self) -> None:
