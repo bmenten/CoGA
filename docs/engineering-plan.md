@@ -60,7 +60,5 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 ### Frontend
 
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
-- **Files over the boundary**: `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
-  `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
-  `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
+- **Files over the boundary**: `FamilyReportPage.tsx`, `FamilyNiptReportPage.tsx`.
 

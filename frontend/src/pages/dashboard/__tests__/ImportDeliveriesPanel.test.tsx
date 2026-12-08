@@ -12,12 +12,13 @@ import api from '../../../lib/api';
 import { AUTH_STORAGE_KEYS } from '../../../lib/auth';
 import { storage } from '../../../lib/storage';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
-import ImportDeliveriesPanel, {
+import ImportDeliveriesPanel from '../ImportDeliveriesPanel';
+import {
   approvableAgainToOverwrite,
   isApprovable,
   needsAChoice,
   needsAnOverwrite,
-} from '../ImportDeliveriesPanel';
+} from '../importDeliveryState';
 
 vi.mock('../../../lib/api', () => ({
   default: { get: vi.fn(), post: vi.fn() },

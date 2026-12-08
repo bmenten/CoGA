@@ -1,0 +1,1753 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SignedFamilyReport > renders every section of a full record, in order 1`] = `
+<div>
+  <div
+    class="page-shell report-page report-page--signed space-y-6"
+  >
+    <section
+      class="surface-card page-top-card report-header"
+    >
+      <div
+        class="page-top-card-grid"
+      >
+        <div
+          class="page-top-card-copy"
+        >
+          <div
+            class="page-header"
+          >
+            <div
+              class="space-y-1"
+            >
+              <p
+                class="page-kicker"
+              >
+                Clinical report — signed version 2
+              </p>
+              <h1
+                class="catalog-card-title"
+              >
+                <a
+                  class="page-title-link"
+                  data-discover="true"
+                  href="/families/F1"
+                >
+                  Family F1
+                </a>
+              </h1>
+            </div>
+            <div
+              class="inline-actions"
+            >
+              <div
+                class="report-header-actions no-print"
+              >
+                <button
+                  class="form-button"
+                  type="button"
+                >
+                  Print signed version 
+                  2
+                </button>
+                <a
+                  class="button-secondary"
+                  data-discover="true"
+                  href="/families/F1/report?view=live"
+                >
+                  Open the live report
+                </a>
+              </div>
+            </div>
+          </div>
+          <div
+            class="page-top-card-body"
+          >
+            <p
+              class="report-header-meta"
+            >
+              Reference assembly as signed: 
+              GRCh38
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section
+      aria-label="Signed version 2"
+      class="surface-card report-signout report-signed-record"
+    >
+      <p
+        class="report-signout-line"
+      >
+        Signed version 
+        2
+         — signed out by 
+        <strong>
+          lab-signer
+        </strong>
+         on
+         
+        2026-06-25 10:00 UTC
+      </p>
+      <p
+        class="report-signout-code"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Report code
+        </span>
+         
+        <strong>
+          7KQM2X-2-4PHT
+        </strong>
+      </p>
+      <p
+        class="report-signout-status"
+      >
+        This record is the analytical sign-off in CoGA, which closes and freezes the analysis; the medical sign-off of the patient report happens in the EPD, which refers to this record by its report code.
+      </p>
+      <p
+        class="report-signout-status"
+      >
+        This is the record frozen when version 
+        2
+         was signed. Nothing on this page is read from the family’s current data.
+      </p>
+      <p
+        class="report-signout-status"
+      >
+        The stored record matches its content hash.
+      </p>
+      <p
+        class="report-signout-hash"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Content hash
+        </span>
+         
+        abc123def456
+      </p>
+      <p
+        class="report-signout-software"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Signed with
+        </span>
+         
+        CoGA 0.1.0 (abc1234)
+      </p>
+      <p
+        class="report-signout-qc"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Sample QC
+        </span>
+         
+        Warning
+         — override acknowledged: 
+        Rate explained by low coverage.
+      </p>
+      <p
+        class="report-signout-qc"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Evidence drift
+        </span>
+         override acknowledged:
+         
+        Reviewed at the case meeting.
+      </p>
+      <p
+        class="report-signout-qc"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Incomplete import
+        </span>
+         
+        sv not imported 
+        (import job job-1) 
+        — 
+        override acknowledged:
+         
+        SVs not requested.
+      </p>
+      <p
+        class="report-signout-status"
+      >
+        This is the latest signed version
+        .
+      </p>
+      <p
+        class="report-signed-current report-signed-current--matches no-print"
+      >
+        The family’s current data still matches this signed version.
+      </p>
+      <p
+        class="report-signout-actions no-print"
+      >
+        <button
+          class="button-secondary"
+          type="button"
+        >
+          Download signed version 
+          2
+           (JSON)
+        </button>
+      </p>
+    </section>
+    <section
+      class="surface-card report-intro"
+    >
+      <p
+        class="report-paragraph"
+      >
+        Signed version 
+        2
+         records 
+        2 reported small variants
+         and
+         
+        1 reported structural variant
+         in family
+         
+        <strong>
+          F1
+        </strong>
+        .
+      </p>
+      <p
+        class="report-disclaimer"
+      >
+        ACMG/AMP classifications are decision support and must be confirmed by a qualified clinical scientist before clinical use.
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-absent"
+      role="note"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Not in the signed record
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The record holds each reported variant’s classification, criteria, tags and note, its description as the analyst reviewed it, and the evidence frozen when it was classified. It does not hold the rest of what the live report shows, so this page leaves it out:
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          the population frequency and the in silico predictions the live report shows
+          ;
+        </li>
+        <li>
+          the segregation in the family
+          ;
+        </li>
+        <li>
+          the gene description, its associated conditions and its gene panels
+          ;
+        </li>
+        <li>
+          the phenotype (HPO) terms and their overlap with the gene
+          ;
+        </li>
+        <li>
+          the clinical audit trail and the analysis pipeline settings
+          .
+        </li>
+      </ul>
+      <p
+        class="report-paragraph no-print"
+      >
+        The 
+        <a
+          data-discover="true"
+          href="/families/F1/report?view=live"
+        >
+          live report
+        </a>
+         shows them from current data. It is not the signed version.
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-drift"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Evidence drift at sign-out
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        4 classifications
+         had evidence that changed, or could not be verified, when this version was signed:
+      </p>
+      <ul
+        class="report-drift-list"
+      >
+        <li>
+          <strong>
+            1-100-A-G
+          </strong>
+           — 
+          no frozen evidence (not saved through ACMG classify)
+        </li>
+        <li>
+          <strong>
+            sv-1
+          </strong>
+           (structural variant) —
+           
+          genes TCF4, TXNL1 → TCF4
+          <span
+            class="report-drift-meta"
+          >
+             (classified by 
+            bob
+            )
+          </span>
+        </li>
+        <li>
+          <strong>
+            sv-2
+          </strong>
+           (structural variant) —
+           
+          no frozen evidence (no CNV scoring saved)
+        </li>
+        <li>
+          <strong>
+            SMN1
+          </strong>
+           (
+          Paraphase region
+           review) —
+           
+          its calls changed since the review
+          : PROBAND: Total CN 4 → 3
+          <span
+            class="report-drift-meta"
+          >
+             (reviewed by 
+            analyst
+            )
+          </span>
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        Signed out over it, with the reason: Reviewed at the case meeting..
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Members
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The members whose samples the analysis read when this version was signed, with the tissue each sample was taken from where one was recorded.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            MOTHER
+          </strong>
+           — 
+          mother, female, unaffected
+        </li>
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+           — 
+          proband, female, affected, blood; same individual as PROBAND_M
+        </li>
+        <li>
+          <strong>
+            PROBAND_M
+          </strong>
+           — 
+          relative, female, affected status unknown, muscle; same individual as PROBAND
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        NIPT results
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The monogenic NIPT analysis of the maternal plasma 
+        CFDNA1
+         against the father 
+        FATHER1
+         of pregnancy ZW1
+        , as CoGA computed it when this version was signed.
+      </p>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Fetal fraction and quality checks
+        </h3>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            Fetal fraction: 
+            not estimated, from 3 category-7 sites
+             — 
+            Fail
+          </li>
+          <li>
+            Expected fetal reads: 
+            Fail
+             — 
+            30 expected fetal reads (median target depth 600x times half the fetal fraction of 10.0%), below 40. Bound: at least 40 (provisional: QA had not set it).
+          </li>
+          <li>
+            Paternity: 
+            Warning
+             — Too few paternal-informative sites.
+          </li>
+          <li>
+            Fetal sex: 
+            Indeterminate (the father's X alleles read indeterminate; the plasma's chrY coverage reads indeterminate)
+             — 
+            Warning
+          </li>
+          <li>
+            Maternal plasma sample: 
+            Fail
+             — Male DNA.
+          </li>
+          <li>
+            Target coverage:
+             
+            no per-target coverage table
+          </li>
+          <li>
+            Diagnostic gene panel:
+             
+            none was set: the analysis stated no scope
+          </li>
+          <li>
+            Diagnostic candidates:
+             
+            not in the record
+          </li>
+          <li>
+            Filters: 
+            10 cfDNA calls: 2 quality-filtered, 0 artifact-filtered, 8 analysed; 2 paternal alleles without a plasma call of their own
+            ; quality-filter failures: 1 too few alt reads, 2 allele fraction below 1%
+          </li>
+          <li>
+            Categories:
+             
+            De novo in fetus: 0; Paternal, transmitted: 3
+          </li>
+        </ul>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Reported variants in the NIPT analysis
+        </h3>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            <strong>
+              7-400-C-T
+            </strong>
+             (GENEB)
+            : 
+            Unclassified (undetermined), confidence 0.99: maternal hom_ref, fetal paternal_not_transmitted; VAF 0.0% (expected 10.0%); plasma reads no call at ~1500× (target coverage); father het · 50.0% · 300×. paternal inherited 0.0%. Other cfDNA samples: unexplained low-VAF in 4 other cfDNA samples (median 1.2%) · maternal in 1 · kept by the recurrence filter: ClinVar calls it (likely) pathogenic.
+          </li>
+          <li>
+            <strong>
+              7-300-A-G
+            </strong>
+            : not classified — 
+            it is on the assay’s recurrent-artifact list, which the analysis leaves out
+            .
+          </li>
+          <li>
+            <strong>
+              7-500-G-A
+            </strong>
+            : not classified — 
+            the plasma has no call of it, so the analysis does not classify it
+            .
+          </li>
+        </ul>
+        <p
+          class="report-paragraph"
+        >
+          Fetal status of the genes in which the reported variants make both parents carriers, and of the X-linked genes in which they make a son’s mother, one parent of a daughter, or either parent of a fetus whose sex is not known a carrier:
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            <strong>
+              GENEB
+            </strong>
+            : 
+            Unaffected: affected 0.0%, carrier 2.0%, unaffected 98.0%
+            ; an inheritance the cfDNA did not tell is read at its Mendelian prior
+          </li>
+        </ul>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          What the analysis ran with
+        </h3>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            Per-target coverage:
+             
+            no table was loaded
+          </li>
+          <li>
+            Artifact list: 
+            mnipt-v1
+            , 
+            3
+             alleles, digest
+             
+            dddddddddddd
+            ; 
+            1
+             left out of this analysis
+            ; kept in for this family: 7-300-A-G (ClinVar pathogenic)
+          </li>
+          <li>
+            Model: 
+            R NIPT-M v0.7.3
+            .
+          </li>
+        </ul>
+      </div>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Conventional NIPT results
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The conventional NIPT screening result of each maternal plasma
+         of pregnancy ZW1
+        , by the rule of z-score and fetal-fraction concordance, as CoGA computed it from ccnv’s output when this version was signed.
+      </p>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Maternal plasma 
+          CFDNA1
+        </h3>
+        <ul
+          aria-label="Result of CFDNA1"
+          class="report-signed-list"
+        >
+          <li>
+            Chromosome 21 (T21)
+            : 
+            High risk
+             — |z| 9.0 at or above 3
+          </li>
+          <li>
+            Chromosome 1
+             (outside the validated claim)
+            :
+             
+            Low risk
+          </li>
+        </ul>
+        <p
+          class="report-paragraph"
+        >
+          The validated claim covers trisomies 21, 18 and 13 and the sex-chromosome aneuploidies. The other autosomes and the segmental CNVs are shown outside it: screen them as findings outside the claim.
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            Fetal fraction: 
+            10.0%
+             (effective); 
+            active 8.0% ± 0.5% (FUSED), FFY 0.0%, FFX 9.0%, from fragment sizes 7.0%
+          </li>
+          <li>
+            Fetal sex: 
+            F
+            ; sex chromosomes 
+            XX
+             (confidence 99.80%)
+          </li>
+          <li>
+            Resolution: 
+            Segmental CNVs are assessed from 3 Mb.
+          </li>
+        </ul>
+        <h4
+          class="report-subheading"
+        >
+          Findings (
+          1
+          )
+        </h4>
+        <ul
+          aria-label="Findings of CFDNA1"
+          class="report-signed-list"
+        >
+          <li>
+            chr21:0–46,000,000 (46 Mb, aneuploidy (gain), log2 ratio 0.07, z 9, implied FF 10.0% (1 × FF), origin FETAL_CONSTITUTIONAL): High risk — |z| 9.0 at or above 3
+          </li>
+        </ul>
+        <h4
+          class="report-subheading"
+        >
+          Bounds of the rule
+        </h4>
+        <p
+          class="report-paragraph"
+          role="note"
+        >
+          The result rests on provisional bounds, which QA had not set when this version was signed:
+           
+          fetal fraction
+          .
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            cNIPT: fetal fraction
+            : 
+            error 
+            4.0%
+             (
+            provisional
+            )
+          </li>
+        </ul>
+        <h4
+          class="report-subheading"
+        >
+          Inputs
+        </h4>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            ccnv QC file: 
+            CFDNA1_qc.json
+             (as kept, digest 
+            aaaaaaaaaaaa
+            )
+          </li>
+          <li>
+            Segments read: 
+            2
+             (digest 
+            bbbbbbbbbbbb
+            )
+            , loaded from CFDNA1_segments.bed.gz (2 rows, 2026-11-19 09:30 UTC)
+          </li>
+        </ul>
+      </div>
+    </section>
+    <article
+      class="surface-card report-variant"
+    >
+      <div
+        class="report-variant-head"
+      >
+        <h2
+          class="section-title"
+        >
+          17-43000000-A-G
+        </h2>
+        <span
+          class="table-chip report-classification-chip"
+        >
+          Likely pathogenic - class 4
+           · 6 pts
+        </span>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Variant description as reviewed
+        </h3>
+        <div
+          class="report-signed-description"
+        >
+          <p
+            class="report-paragraph"
+          >
+            <strong>
+              GENE_PATH c.10A&gt;G p.(Lys4Arg), missense variant (MODERATE)
+            </strong>
+          </p>
+          <p
+            class="report-variant-locus"
+          >
+            17:43,000,000 A → G · NC_000017.11:g.43000000A&gt;G · transcript ENST01 (MANE Select) · callset clair3
+          </p>
+          <ul
+            class="report-signed-list"
+          >
+            <li>
+              MOTHER 0/0 (depth 28, GQ 60)
+            </li>
+            <li>
+              PROBAND 0/1 (depth 30, AD 15,15, VAF 0.5)
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Classification motivation
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          This variant was classified as
+           
+          <strong>
+            Likely pathogenic - class 4
+          </strong>
+           based on PS3.
+        </p>
+        <ul
+          class="report-criteria-list"
+        >
+          <li
+            class="report-criterion report-criterion--pathogenic"
+          >
+            <span
+              class="report-criterion-code"
+            >
+              PS3
+            </span>
+            <span
+              class="report-criterion-strength"
+            >
+              Strong
+            </span>
+            <span
+              class="report-criterion-text"
+            >
+              <strong>
+                Functional studies (damaging)
+                .
+              </strong>
+               
+              Well-established functional studies show a deleterious effect.
+               Evidence: Functional assay.
+            </span>
+          </li>
+        </ul>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Evidence when classified
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          The evidence was frozen when the variant was classified
+           (2026-06-20 08:30 UTC)
+          , with annotation version v1
+          .
+        </p>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Analyst note
+        </h3>
+        <p
+          class="report-paragraph report-note"
+        >
+          Signed interpretation.
+        </p>
+      </div>
+      <p
+        class="report-variant-locus"
+      >
+        Tags: 
+        acmg_class_4, report
+      </p>
+      <p
+        class="report-signed-absent-line"
+      >
+        Not in the signed record: the segregation, gene and phenotype.
+      </p>
+    </article>
+    <article
+      class="surface-card report-variant"
+    >
+      <div
+        class="report-variant-head"
+      >
+        <h2
+          class="section-title"
+        >
+          2-200-C-T
+        </h2>
+        <span
+          class="table-chip report-classification-chip"
+        >
+          VUS - class 3
+        </span>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Variant description as reviewed
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          The record holds no description of this variant: it was not in the family’s data when version 
+          2
+           was signed.
+        </p>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Classification motivation
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          The signed record holds no ACMG/AMP criteria for this variant.
+        </p>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Evidence when classified
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          No evidence was frozen for this classification: it was not saved through ACMG classify.
+        </p>
+      </div>
+      <p
+        class="report-variant-locus"
+      >
+        Tags: 
+        acmg_class_3, report
+      </p>
+      <p
+        class="report-signed-absent-line"
+      >
+        Not in the signed record: the segregation, gene and phenotype.
+      </p>
+    </article>
+    <article
+      class="surface-card report-variant"
+    >
+      <div
+        class="report-variant-head"
+      >
+        <h2
+          class="section-title"
+        >
+          Structural variant 
+          2-1000-50000-DEL---
+        </h2>
+        <span
+          class="table-chip report-classification-chip report-classification-chip--none"
+        >
+          Not classified
+           (CNV score: Pathogenic - class 5 · +1.00 pts)
+        </span>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Variant description as reviewed
+        </h3>
+        <div
+          class="report-signed-description"
+        >
+          <p
+            class="report-paragraph"
+          >
+            <strong>
+              Deletion (copy loss), 2:1,000-50,000, 49,000 bp, 2p25.3, caller needlr
+            </strong>
+          </p>
+          <p
+            class="report-variant-locus"
+          >
+            Exonic · 2 exons; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE
+          </p>
+          <ul
+            class="report-signed-list"
+          >
+            <li>
+              PROBAND 0/1 (copy number 1, 18 supporting reads)
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Classification motivation
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          The ClinGen CNV criteria 2A
+           
+          score this variant 
+          <strong>
+            Pathogenic - class 5
+          </strong>
+          ;
+           
+          it is not classified.
+        </p>
+        <ul
+          class="report-criteria-list"
+        >
+          <li
+            class="report-criterion"
+          >
+            <span
+              class="report-criterion-code"
+            >
+              2A
+            </span>
+            <span
+              class="report-criterion-strength"
+            >
+              +1.00 pts
+            </span>
+            <span
+              class="report-criterion-text"
+            >
+              <strong>
+                Complete overlap of an established haploinsufficient (HI) gene/region
+                .
+              </strong>
+               Evidence: Covers the HI region.
+            </span>
+          </li>
+        </ul>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Analyst note
+        </h3>
+        <p
+          class="report-paragraph report-note"
+        >
+          CNV note.
+        </p>
+      </div>
+      <p
+        class="report-variant-locus"
+      >
+        Tags: 
+        report
+      </p>
+      <p
+        class="report-signed-absent-line"
+      >
+        Not in the signed record: the segregation, gene and phenotype.
+      </p>
+    </article>
+    <section
+      aria-label="Reported repeat expansions and Paraphase findings"
+      class="surface-card report-findings"
+    >
+      <h2
+        class="section-title"
+      >
+        Reported repeat expansions and Paraphase findings
+      </h2>
+      <ul
+        class="report-findings-list"
+      >
+        <li
+          class="report-finding"
+        >
+          <p
+            class="report-finding-head"
+          >
+            <strong>
+              HTT
+            </strong>
+             
+            <span
+              class="table-subtle"
+            >
+              (
+              repeat locus
+              )
+            </span>
+             — 
+            Huntington disease
+          </p>
+          <p
+            class="report-paragraph"
+          >
+            Analyst's classification: 
+            <strong>
+              Pathogenic
+            </strong>
+          </p>
+          <ul
+            class="report-finding-calls"
+          >
+            <li>
+              PROBAND
+              : 
+              18 / 40 — 
+              Pathogenic
+            </li>
+          </ul>
+          <p
+            class="report-paragraph report-note"
+          >
+            Reviewed.
+          </p>
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        PGT embryo results
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        Each embryo’s call at the region of interest 
+        <strong>
+          GENE1
+        </strong>
+         (
+        7
+        :
+        30,500,000
+        –
+        30,600,000
+        ), as the family page showed it when version
+         
+        2
+         was signed. Inheritance model: 
+        not recorded; CoGA assumed AD
+        .
+         
+        Disease haplotype at the ROI: P2 (dominant).
+      </p>
+      <p
+        class="report-paragraph"
+        role="note"
+      >
+        ⚠ Phase corrected: 3 of 3 children switched together on the father's side between 30.40 Mb and 30.45 Mb, a switch in the father's phasing rather than crossovers. The father's two haplotypes are swapped from 30.40 Mb. This is inside or close to the ROI: where the phase switched is known only to within the children’s switches, so each call across the locus is less certain, and an embryo’s own crossover there may not show.
+      </p>
+      <p
+        class="report-paragraph"
+      >
+        Each embryo’s phasing QC at the ROI was checked against these thresholds:
+         
+        at least 50 informative sites, a Mendelian error rate of at most 2% and at least 6 markers on each flank of the ROI, on each parental side the call reads
+        . A call that did not meet them carries a warning and stands as called. 
+        An embryo whose markers at the ROI, on a parental side the call reads, were more than 10% off one homolog (or two either side of one crossover), over at least 20 of them, was not called: it may carry both of that parent's homologs, as in a trisomy, which its haplotype blocks cannot show.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            E1
+          </strong>
+           (female)
+          : 
+          <strong>
+            Affected / at risk
+          </strong>
+          .
+           Inherited at the ROI: M1 and P2 (29,000,000–32,000,000).
+           QC at the ROI: 40 informative sites, Mendelian error rate 2.5% (1 of 40); informative markers 22 paternal (10 left, 12 right of the ROI), 18 maternal (8 left, 9 right of the ROI); markers off one homolog 1% paternal, 2% maternal.
+           ⚠ The phasing QC at the ROI did not meet its thresholds (markers checked on the father's side): 40 informative sites (fewer than 50); Mendelian error rate 2.5% (above 2%).
+        </li>
+        <li>
+          <strong>
+            E2
+          </strong>
+           (und)
+          : 
+          <strong>
+            Uninformative
+          </strong>
+          .
+           This embryo’s haplotype does not cover the ROI on the parental side the call needs (missing data), so no call can be made.
+           ⚠ Recombination inside the ROI or within 250,000 bp of it, at 30,550,000.
+           QC at the ROI: not counted (the embryo is not recorded as a child of the couple).
+           ⚠ The call was not checked against the QC thresholds.
+        </li>
+        <li>
+          <strong>
+            E3
+          </strong>
+           (female)
+          : 
+          <strong>
+            Unaffected
+          </strong>
+          .
+           Inherited at the ROI: M2 and P1 (29,000,000–32,000,000).
+           QC at the ROI: 120 informative sites, Mendelian error rate 0.0% (0 of 120); informative markers 40 paternal (20 left, 20 right of the ROI), 35 maternal (17 left, 18 right of the ROI); markers off one homolog 0% paternal, 0% maternal.
+           The phasing QC at the ROI met its thresholds (markers checked on the father's side).
+        </li>
+      </ul>
+      <p
+        class="report-paragraph"
+      >
+        The members’ roles and statuses as the analysis read them: 
+        E1 (embryo), E2 (embryo), E3 (embryo), FATHER (father, affected), INDEX (proband, affected), MOTHER (mother, not a carrier)
+        .
+      </p>
+      <p
+        class="report-paragraph"
+      >
+        Read from 
+        the haplotype blocks of family.vcf.gz, loaded 2026-10-01 09:00 UTC (E1 and FATHER); 6 blocks read, digest abcdef012345
+        .
+      </p>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Gene panels applied
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The family’s searches applied 
+        this gene-panel version
+        :
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          Epilepsy, version 2, 120 genes; PanelApp panel 402, version 3.1 (confidence levels 3), imported 2026-09-01 08:00 UTC; first applied 2026-10-10 09:00 UTC by analyst
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Repeat expansions
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        Each call’s status as CoGA classified it when this version was signed, against the repeat catalogue of 
+        96 loci (CoGA built-in, STRchive), digest abcdef012345
+        .
+      </p>
+      <p
+        class="report-paragraph"
+      >
+        A count within 3 repeats of a classification boundary was marked ⚠ Near a boundary: TRGT’s count need not be the clinical repeat number the cut-offs count, and a difference of that size could change its status. The status stands as classified.
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            HTT
+             (HD_HTT)
+          </strong>
+          , Huntington disease
+          : 
+          Pathogenic
+           (
+          grey zone from 27, pathogenic from 36
+          ; motif CAG
+          ).
+           
+          PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC).
+        </li>
+        <li>
+          <strong>
+            FMR1
+             (FXS_FMR1)
+          </strong>
+          , Fragile X syndrome
+          : 
+          Grey zone
+           (
+          grey zone from 45, premutation from 55, pathogenic from 201
+          ; motif CGG
+          ).
+           
+          MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Paraphase
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        Each result’s status as CoGA read it when this version was signed, by the catalogue of
+         
+        14 regions, digest 0123456789ab
+        .
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            SMN1
+          </strong>
+           (SMN1/SMN2)
+           — status by smn1_cn: pathogenic = 0, carrier = 1, normal ≥ 2
+          .
+           
+          PROBAND: Carrier (SMN1 CN 1), copy-number change
+        </li>
+        <li>
+          <strong>
+            GBA
+          </strong>
+           (GBA/GBAP1)
+           — no automatic call
+          .
+           
+          No sample has a result.
+        </li>
+        <li>
+          <strong>
+            RCCX
+          </strong>
+           (RCCX module)
+           — review unless phasing_success and 2 labels in annotated_alleles, each one of WT, pseudogene_deletion, duplication_WT_plus_…
+          .
+           
+          PROBAND: Review (Total CN 4), alleles WT / deletion_P31L,G111Vfs
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Coverage tracks
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        What each coverage track of the family’s samples held when this version was signed, as CoGA read it: read depth, a log2 ratio, or unknown. A coverage BED holds what it declared when it was loaded; another caller’s track what its import recorded. Only a track of read depth is read as depth, 
+        by the mtDNA coverage and by the NIPT coverage check without a per-target table
+        .
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            MOTHER
+          </strong>
+           
+          coverage BED
+          :
+           
+          unknown: it declares neither read depth nor a log2 ratio, so it is not read as depth
+          . 
+          MOTHER.bed, from a package import, 2 rows, loaded 2026-10-01 09:00 UTC
+          .
+        </li>
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+           
+          coverage BED
+          :
+           
+          read depth
+          . 
+          PROBAND.upload.bed, from a single-file upload, 1,200 rows, loaded 2026-10-02 09:00 UTC
+          .
+        </li>
+        <li>
+          <strong>
+            PROBAND
+          </strong>
+           
+          WisecondorX
+          :
+           
+          log2 ratio, not read as depth
+          . 
+          PROBAND_bins.bed, from a package import, 3,000 rows, loaded 2026-10-01 09:00 UTC
+          .
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Package intake
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        The family’s 
+        monogenic NIPT 
+        data came from a delivered package
+         of pipeline run RUN1
+         (package file aaaaaaaaaaaa)
+        , imported
+         
+        as revision 2, corrected in CoGA before its import
+         (package cccccccccccc)
+        . The pipeline’s file itself was never changed.
+      </p>
+      <ol
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            Revision 
+            1
+          </strong>
+           by superuser
+          , 2026-11-10 11:00 UTC
+          : 
+          From the request form.
+          <ul>
+            <li>
+              <code>
+                members.PROBAND.clinical_status
+              </code>
+              : 
+              not set
+               → 
+              affected
+            </li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Reference-data releases
+      </h2>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          Gene reference, for the reported variants’ genes:
+           
+          ClinGen dosage 2026-09-30 and 2026-08-30 · HGNC 2026-09-01
+          <ul
+            class="report-signed-list"
+          >
+            <li>
+              ClinGen dosage
+               
+              2026-09-30
+               — success
+              : 
+              GENE_DEL
+            </li>
+            <li>
+              HGNC
+               
+              2026-09-01
+               — success
+              : 
+              GENE_DEL, GENE_PATH
+            </li>
+            <li>
+              ClinGen dosage
+               
+              2026-08-30
+               — missing
+              : 
+              GENE_PATH
+            </li>
+          </ul>
+           Not in the gene reference: NOT_LOADED.
+        </li>
+        <li>
+          Clinical CNV knowledgebase:
+           
+          clinical-cnv-kb, loaded 2026-10-01 09:00 UTC (release not stated)
+        </li>
+        <li>
+          ClinVar:
+           
+          2026-11-22 (clinvar_20261122.vcf.gz, SHA-256 0123abcd), loaded 2026-11-23 04:00 UTC, 3 alleles
+        </li>
+        <li>
+          PanelApp: each PanelApp panel’s version is listed with the panel, under Gene panels applied.
+        </li>
+      </ul>
+    </section>
+    <section
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Checks at sign-out
+      </h2>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Sample QC
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          Overall: 
+          <strong>
+            Warning
+          </strong>
+           (Trio WGS)
+          .
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            Sex of P1
+            : 
+            Pass
+             — Sex matches.
+          </li>
+          <li>
+            Mendelian consistency of P1
+            : 
+            Warning
+             — Elevated Mendelian-error rate.
+          </li>
+        </ul>
+        <p
+          class="report-paragraph"
+        >
+          Genotypes from the trio callset.
+        </p>
+        <p
+          class="report-paragraph"
+        >
+          Signed out over it, with the reason: Rate explained by low coverage..
+        </p>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Sequencing QC
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          judged against the cut-offs of Long-read WGS, each warning and error cut-off on its own.
+        </p>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            P1
+            : 
+            Warning
+             — Mean coverage 18 × (Warning; warning 20 ×, fail 10 ×)
+          </li>
+        </ul>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Repeat and Paraphase calls without a review
+        </h3>
+        <ul
+          class="report-signed-list"
+        >
+          <li>
+            FMR1 (repeat locus): MOTHER intermediate (near a boundary)
+          </li>
+        </ul>
+        <p
+          class="report-paragraph"
+        >
+          Signed out over it, with the reason: Not relevant to the referral..
+        </p>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Package folder after its import
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          The package folder the family’s monogenic NIPT data came from (FAM1) had changed: 1 file added and 1 changed in size or time since its import (fingerprint bbbbbbbbbbbb, imported as aaaaaaaaaaaa).
+           Found 2026-11-11 10:00 UTC.
+        </p>
+        <ul>
+          <li>
+            Added
+            :
+             
+            <code>
+              qc/report.html
+            </code>
+          </li>
+          <li>
+            Changed in size or time
+            :
+             
+            <code>
+              alignments/PROBAND.cram
+            </code>
+          </li>
+        </ul>
+        <p
+          class="report-paragraph"
+        >
+          Signed out over it, with the reason: CRAM re-aligned from the same reads..
+        </p>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Data import
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          The family’s data was incomplete:
+           
+          sv (long-read WGS) failed to import
+          ; snv did import
+           
+          (import of 
+          2026-06-01 09:00 UTC
+          ).
+           Import job job-1.
+           
+          An import of the long-read WGS data (begun 2026-10-02 09:12 UTC), import job job-2, had begun writing the family’s data and had not finished: haplotypes may have been partly written or missing (snv had finished).
+           
+          Signed out over it, with the reason: SVs not requested..
+        </p>
+      </div>
+    </section>
+    <footer
+      class="surface-card report-footer"
+    >
+      <p
+        class="report-footer-timestamp"
+      >
+        Signed version 
+        2
+         · signed out 
+        2026-06-25 10:00 UTC
+         · report code 7KQM2X-2-4PHT
+      </p>
+      <p
+        class="report-footer-software"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Signed with:
+        </span>
+         
+        CoGA 0.1.0 (abc1234)
+      </p>
+      <p
+        class="report-footer-software"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Rendered by:
+        </span>
+         
+        CoGA 0.2.0 (0123456)
+      </p>
+      <p
+        class="report-footer-device"
+      >
+        In-house IVD per IVDR Article 5(5) · Not CE-marked · For internal CMGG use only
+         · Manufacturer: 
+        Center for Medical Genetics, Ghent University Hospital, C. Heymanslaan 10, 9000 Ghent
+      </p>
+      <p
+        class="report-footer-versions"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Modules & versions as signed:
+        </span>
+         
+        Reference assembly GRCh38 (2013-12-01) · GENCODE 49 (snv), 45 (sv)
+      </p>
+      <p
+        class="report-footer-versions"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Reference data as signed:
+        </span>
+         
+        gene reference ClinGen dosage 2026-09-30 and 2026-08-30 · HGNC 2026-09-01; clinical CNV knowledgebase clinical-cnv-kb, loaded 2026-10-01 09:00 UTC (release not stated); ClinVar 2026-11-22 (clinvar_20261122.vcf.gz, SHA-256 0123abcd), loaded 2026-11-23 04:00 UTC, 3 alleles; PanelApp Epilepsy 3.1
+      </p>
+      <p
+        class="report-footer-versions"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Coverage tracks as signed:
+        </span>
+         
+        MOTHER coverage BED (package) — unknown; PROBAND coverage BED (upload) — read depth; PROBAND WisecondorX (package) — log2 ratio
+      </p>
+    </footer>
+  </div>
+</div>
+`;

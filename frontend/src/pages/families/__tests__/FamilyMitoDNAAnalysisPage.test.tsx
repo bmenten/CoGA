@@ -775,7 +775,7 @@ describe('mtDNA VarSome and MitImpact links', () => {
   };
 
   it('opens VarSome on rCRS, as MT on hg38, for any variant', async () => {
-    const { buildMitoVarsomeHref } = await import('../FamilyMitoDNAAnalysisPage');
+    const { buildMitoVarsomeHref } = await import('../mitoVariantFormat');
     expect(buildMitoVarsomeHref(coding)).toBe('https://varsome.com/variant/hg38/MT-8993-T-G');
     expect(buildMitoVarsomeHref({ position: 8270, ref: 'CACCCCCTCT', alt: 'C' })).toBe(
       'https://varsome.com/variant/hg38/MT-8270-CACCCCCTCT-C',
@@ -783,7 +783,7 @@ describe('mtDNA VarSome and MitImpact links', () => {
   });
 
   it('opens MitImpact only for a protein-changing single-base change in a protein-coding gene', async () => {
-    const { buildMitoMitimpactHref } = await import('../FamilyMitoDNAAnalysisPage');
+    const { buildMitoMitimpactHref } = await import('../mitoVariantFormat');
     expect(buildMitoMitimpactHref(coding)).toBe('https://mitimpact.mcb2lab.org/search?q=8993T%3EG');
     // MitImpact holds no indel, no variant outside the protein-coding genes and no
     // synonymous change.
@@ -802,7 +802,7 @@ describe('mtDNA VarSome and MitImpact links', () => {
 
 describe('mtDNA IGV link', () => {
   it('spans a deletion from its position over its reference allele, on chrM, with the project', async () => {
-    const { buildMitoIgvHref, getMitoIgvLocus } = await import('../FamilyMitoDNAAnalysisPage');
+    const { buildMitoIgvHref, getMitoIgvLocus } = await import('../mitoVariantFormat');
     expect(getMitoIgvLocus({ position: 8270, ref: 'CACCCCCTCT' })).toBe('chrM:8270-8279');
     // The IGV page opens the genome of this project's assembly, read from project_id.
     expect(buildMitoIgvHref('F 1', { position: 3243, ref: 'A' }, 'P1')).toBe(
