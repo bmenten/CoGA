@@ -1,44 +1,7 @@
-/* Repeat expansions: the toolbar and the cutoffs and count marks on a locus card. */
-
-.family-repeat-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.375rem;
-  padding: 0.4375rem;
-  border: 1px solid rgba(10, 11, 12, 0.07);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-muted);
-}
+/* Repeat expansions: the cutoffs and count marks on a locus card. */
 
 .family-repeat-filter-field {
   min-width: 11rem;
-  display: grid;
-  gap: 0.1875rem;
-}
-
-.family-repeat-filter-field > span,
-.family-repeat-filter-toggle,
-.family-repeat-filter-count {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
-
-.family-repeat-filter-toggle {
-  min-height: var(--control-height);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.4375rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-.family-repeat-filter-count {
-  margin-left: auto;
-  padding-bottom: 0.3125rem;
 }
 
 .repeat-cutoff-cell {
@@ -55,6 +18,6 @@
   font-size: var(--fs-2xs);
   font-weight: 600;
   line-height: 1.125rem;
-  color: #8d6020;
+  color: var(--color-caution-text);
   cursor: help;
 }

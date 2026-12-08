@@ -116,8 +116,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
 - **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
 - **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
-- **CSS**: the repeat, Paraphase and mtDNA toolbars are three near-copies; status tints are
-  literals where tokens exist; the selector test's suffix exclusion hides unused rules.
 
 ### Tests
 

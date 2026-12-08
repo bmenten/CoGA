@@ -566,8 +566,8 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
             <InfoIcon name="How to read the repeat calls" text={REPEAT_READING_GUIDE} />
           </div>
         </div>
-        <div className="family-repeat-toolbar">
-          <label className="family-repeat-filter-field">
+        <div className="analysis-toolbar">
+          <label className="analysis-filter-field family-repeat-filter-field">
             <span>Gene</span>
             <select value={geneFilter} onChange={(event) => setGeneFilter(event.target.value)}>
               <option value="">All genes</option>
@@ -578,7 +578,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
               ))}
             </select>
           </label>
-          <label className="family-repeat-filter-field">
+          <label className="analysis-filter-field family-repeat-filter-field">
             <span>Disease</span>
             <select
               value={diseaseFilter}
@@ -592,7 +592,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
               ))}
             </select>
           </label>
-          <label className="family-repeat-filter-toggle">
+          <label className="analysis-filter-toggle">
             <input
               type="checkbox"
               checked={aberrantOnly}
@@ -600,7 +600,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
             />
             <span>Aberrant only</span>
           </label>
-          <div className="family-repeat-filter-count">
+          <div className="analysis-filter-count">
             {filteredLoci.length} of {repeatTable.loci.length} loci
           </div>
         </div>
