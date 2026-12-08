@@ -1114,6 +1114,27 @@ prove only that nobody changed what a client claimed. The HTTP audit log beside 
 append-only without a chain for the same reason; the clinical actions are on the chained
 clinical audit trail.
 
+### Postgres indexes
+
+A baseline creates an index only for a query that filters or orders on it, or for a foreign key
+whose referenced rows are deleted (the cascade or the `RESTRICT` check reads the referencing
+column). Two kinds are left out:
+
+- an index whose columns are a leading prefix of a unique constraint on the same table (the
+  constraint's own index serves the lookup, and a `DESC` column is read backwards): the
+  `(family_id, version)` of the pedigree versions and of the report sign-outs, the
+  `(family_id, sample_id)` of `individual_hpo`, the `(sample_id, gene_symbol)` of
+  `sample_paraphase_results`, the `(sample_id, track_type)` of `sample_interval_track_sources`, the
+  `(assembly_id, assay_key)` of `nipt_artifact_variants`, the `profile_id` of `qc_thresholds` and the
+  `anchor_seq` of `integrity_anchors`;
+- an index no statement of the application can use: it costs a write on every insert and
+  serves nothing.
+
+The rows of failed sign-ins (`auth_login_attempts`) are removed by `last_failure_at` (the clean-up
+in `auth_rate_limit_pg.py`), which `idx_auth_login_attempts_last_failure_at` serves;
+`tests/integration/test_auth_login_attempts_index_integration.py` checks that the statement reads
+the index.
+
 ### 05_grants.sql: the runtime role
 
 Creates the restricted role `coga_app` and grants it normal access to every table, except:
