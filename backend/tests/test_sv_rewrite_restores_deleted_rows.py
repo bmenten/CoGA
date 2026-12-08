@@ -41,11 +41,11 @@ from backend.app.services import (
     clickhouse_variant_storage,
     family_package_datasets,
     family_package_import,
-    family_package_registration,
     sv_gene_index_service,
     variant_ranking_cache,
     variant_upload_service,
 )
+from backend.app.services import family_package_marks
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
     StructuralVariantCall,
@@ -307,7 +307,7 @@ def stores(monkeypatch):
         monkeypatch.setattr(sv_router, "build_family_metadata_context", family_context)
         monkeypatch.setattr(sv_router, "record_upload_file_obj", nothing)
         monkeypatch.setattr(
-            family_package_registration, "get_postgres_sessionmaker", lambda: database.connection, raising=False
+            family_package_marks, "get_postgres_sessionmaker", lambda: database.connection, raising=False
         )
         return clickhouse
 
@@ -635,7 +635,7 @@ def mito_update(monkeypatch, tmp_path):
     root = _mito_package(tmp_path / "package")
 
     async def register(session, *, import_mark=None, **_kwargs):
-        await family_package_registration._mark_family_import_unfinished(
+        await family_package_marks._mark_family_import_unfinished(
             session, family_uuid="family-uuid", mark=import_mark
         )
         return _FAMILY, False

@@ -31,14 +31,8 @@ from .clickhouse_variant_storage import (
     delete_family_small_variants,
     delete_family_structural_variants,
 )
-from .family_package_registration import (
-    INTERVAL_TRACK_DATA,
-    SMALL_VARIANT_DATA,
-    STRUCTURAL_VARIANT_DATA,
-    DataReach,
-    FamilyDeletion,
-    end_failed_deletions,
-)
+from .family_package_flags import INTERVAL_TRACK_DATA, SMALL_VARIANT_DATA, STRUCTURAL_VARIANT_DATA
+from .family_package_deletions import DataReach, FamilyDeletion, end_failed_deletions
 from .family_structure_audit import (
     PACKAGE_IMPORT,
     STRUCTURE_EDIT,
@@ -1579,7 +1573,7 @@ async def take_package_pedigree(
       links are the package's.
 
     ``merge``: the family holds another analysis (a monogenic and a conventional NIPT of one
-    pregnancy, each with its own package; ``family_package_registration.other_analyses_of``), whose
+    pregnancy, each with its own package; ``family_package_members.other_analyses_of``), whose
     members keep every value the family knows (the owner's decision of 2026-11-20). Then, in either
     mode, a member the family holds keeps its sex, role, statuses and links: the package fills a sex
     or a tissue the family does not know and adds the links the family lacks, but none that gives a child a

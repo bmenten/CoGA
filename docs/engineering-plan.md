@@ -18,24 +18,12 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | 1 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 2 | 2.7 NIPT | The pages analysts wait on |
-| 3 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
+| 3 | 2.10 audit tables | Background work |
 | 4 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 2. Scale
 
 ### 2.7 NIPT
-
-| Item | Where | Approach |
-|---|---|---|
-
-### 2.8 Variant Explorer and cohort reads
-
-| Item | Where | Approach |
-|---|---|---|
-| Gene and transcript views recompute the whole cohort join for every page, sort and offset | `variant_explorer_views.py` | Keep the aggregated rows per (projects, filter fingerprint, data version), or a per-gene summary beside the carrier summary; benchmark at 1,000 genomes |
-| The admin data inventory list (`GET /admin/data`, no client calls it) counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py` (`count_family_small_variants_by_family`), `admin_service.py` (`list_data_inventory_page`) | Goes with the route's removal ("Endpoints no client calls"). The family's inventory (`GET /admin/data/families/{id}`) reads the kept summary, and shows *Import running* or *Import incomplete* instead of a count |
-
-### 2.9 Writes, import and the watcher
 
 | Item | Where | Approach |
 |---|---|---|
@@ -60,19 +48,15 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Backend
 
-- **Import modules over the 1,000-line boundary**: `family_package_registration.py` (4,600),
-  `family_package_datasets.py` (3,600), validation, discovery, `import_watcher.py`,
-  `variant_upload_service.py`. Split registration into marks and flags, ROI, members and raw-file
-  records; datasets into one module per dataset family; turn the four flags of
-  `upload_family_small_variant_file` into a write-state object with explicit phases.
+- **Import modules over the 1,000-line boundary**: `family_package_datasets.py` (3,600),
+  validation, discovery, `import_watcher.py`, `variant_upload_service.py`. Split datasets into one
+  module per dataset family; turn the four flags of `upload_family_small_variant_file` into a write-state object with explicit phases.
 - **Discovery and validation** repeat one per-sample routine: fold the role-table validators into
   one with a per-dataset label and a registry.
 - **Six interval-track importers** repeat check, delete, store, record: one flow with a
   per-track reader. **Upload and package paths** keep near-copies of the same logic.
 - **Search modules**: `clickhouse_family_variants.py` (5,000) and `clickhouse_variant_queries.py`
-  (4,300) are next; the SV and small-variant review summaries and filters are near-copies that
-  have diverged (`structural_variant_review_pg.py`): share the matcher and the counting in
-  `review_pg_utils`.
+  (4,300) are next.
 
 ### Frontend
 
@@ -84,7 +68,4 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).
-- **Startup bundle**: the catch-all `vendor` chunk carries the Markdown stack (`vite.config.mts`); a separate chunk pulls React's core into it under the current bundler, so it needs the docs pages' Markdown import made lazy first.
-- **Small leftovers**: the SV table's Review, Exclude and Report buttons beside `ReviewQuickTags` (needs a per-tag title); the `formatBp` copies of the CNV pages; a review save on the variant pages does not mark the review summaries stale.
 

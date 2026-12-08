@@ -29,7 +29,8 @@ import yaml
 
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary, FamilyMemberOut, FamilyOut, FamilyPackageManifestBuildRequest
-from backend.app.services import family_package_datasets, family_package_discovery, family_package_registration
+from backend.app.services import family_package_datasets, family_package_discovery
+from backend.app.services import family_package_raw_files
 from backend.app.services import family_package_pgt, family_package_source
 from backend.app.services import family_package_tracks, family_package_validation
 from backend.app.services import metadata_service, qc_threshold_service
@@ -640,10 +641,10 @@ def test_every_file_role_discovery_writes_leaves_a_provenance_record() -> None:
         if role not in {"sample_vcf", "sample_index", "parental_table", "segregation_table"}
     }
 
-    assert roles - family_package_registration._PROVENANCE_PATH_KEYS == set()
+    assert roles - family_package_raw_files._PROVENANCE_PATH_KEYS == set()
     # A mito entry read from the mtDNA-Server table names it as `table`, and an embryo's
     # APCAD entry its segregation table as `segregation`.
-    assert {"table", "segregation"} <= family_package_registration._PROVENANCE_PATH_KEYS
+    assert {"table", "segregation"} <= family_package_raw_files._PROVENANCE_PATH_KEYS
 
 
 # ---------------------------------------------------------------------------

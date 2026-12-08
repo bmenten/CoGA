@@ -27,7 +27,7 @@ import pytest
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportValidationIssue
 from backend.app.services import family_package_import as package_import
-from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_roi
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._family_import_fakes import admin_user, no_family_import_hold
 from backend.tests._kept_manifest import kept_manifest
@@ -98,7 +98,7 @@ def _context(assembly_id: str | None = ASSEMBLY) -> Any:
 
 
 def _apply(session: _Session, roi: str | None, *, assembly_id: str | None = ASSEMBLY) -> FamilyImportValidationIssue | None:
-    return asyncio.run(registration._apply_manifest_roi(session, bundle=_bundle(roi), context=_context(assembly_id)))
+    return asyncio.run(family_package_roi._apply_manifest_roi(session, bundle=_bundle(roi), context=_context(assembly_id)))
 
 
 _CLEARED = {
@@ -124,7 +124,7 @@ def test_an_roi_the_import_does_not_find_clears_the_familys_and_says_which() -> 
     # The family's earlier region is no longer read by the PGT calls or the coverage check.
     assert session.updates() == [_CLEARED]
     assert session.commits == 1
-    assert issue is not None and issue.code == registration.MANIFEST_ROI_UNRESOLVED
+    assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
     assert issue.message == (
         "The manifest's region of interest (NOT_A_GENE) was not found: no gene of the assembly has "
         "that name, and it is not a region such as chr7:117480025-117668665. The family's region "
@@ -209,7 +209,7 @@ def test_the_import_and_the_family_page_look_a_gene_up_with_one_query() -> None:
     page, manifest = _Session({"FROM genes": [gene]}), _Session({"FROM genes": [gene]})
 
     on_the_page = asyncio.run(family_service._build_family_roi_payload(page, assembly_id=ASSEMBLY, query=" cftr "))  # type: ignore[arg-type]
-    in_the_manifest = asyncio.run(registration.resolve_roi(manifest, assembly_id=ASSEMBLY, query="cftr"))  # type: ignore[arg-type]
+    in_the_manifest = asyncio.run(family_package_roi.resolve_roi(manifest, assembly_id=ASSEMBLY, query="cftr"))  # type: ignore[arg-type]
 
     assert page.statements == manifest.statements
     assert on_the_page == in_the_manifest == {
@@ -236,7 +236,7 @@ def test_a_value_the_message_names_shows_its_control_characters() -> None:
 
 def _check(session: _Session, roi: str | None, *, project_id: str | None = PROJECT, family_id: str | None = "FAM001") -> Any:
     return asyncio.run(
-        registration.manifest_roi_issue(session, roi_query=roi, project_id=project_id, family_id=family_id)
+        family_package_roi.manifest_roi_issue(session, roi_query=roi, project_id=project_id, family_id=family_id)
     )
 
 
@@ -245,7 +245,7 @@ def test_the_validation_warns_of_an_roi_the_projects_assembly_does_not_have() ->
 
     issue = _check(session, "NOT_A_GENE")
 
-    assert issue is not None and issue.code == registration.MANIFEST_ROI_UNRESOLVED
+    assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
     assert issue.message == (
         "The manifest's region of interest (NOT_A_GENE) was not found: no gene of the assembly has "
         "that name, and it is not a region such as chr7:117480025-117668665. The import leaves "
@@ -277,7 +277,7 @@ def test_without_a_project_the_validation_looks_the_roi_up_in_the_existing_famil
 
     issue = _check(session, "NOT_A_GENE", project_id=None)
 
-    assert issue is not None and issue.code == registration.MANIFEST_ROI_UNRESOLVED
+    assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_UNRESOLVED
     assert [params for sql, params in session.statements if "FROM genes" in sql] == [
         {"assembly_id": ASSEMBLY, "query": "NOT_A_GENE"}
     ]
@@ -290,7 +290,7 @@ def test_with_no_assembly_to_look_it_up_in_the_validation_says_the_roi_was_not_c
 
         issue = _check(session, "CFTR", project_id=project_id)
 
-        assert issue is not None and issue.code == registration.MANIFEST_ROI_NOT_CHECKED
+        assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_NOT_CHECKED
         assert issue.message == (
             "The manifest's region of interest (CFTR) was not checked: it is looked up in the "
             "assembly of the family's project, and none is chosen. Choose the project the family "
@@ -304,7 +304,7 @@ def test_an_unknown_project_leaves_the_roi_unchecked() -> None:
 
     issue = _check(session, "CFTR")
 
-    assert issue is not None and issue.code == registration.MANIFEST_ROI_NOT_CHECKED
+    assert issue is not None and issue.code == family_package_roi.MANIFEST_ROI_NOT_CHECKED
 
 
 # --- The import job: the dry run and the import's result ---------------------------------------
@@ -361,13 +361,13 @@ async def test_the_dry_run_warns_of_an_roi_the_import_will_not_find(package: Pat
     )
 
     assert (result.completed, result.error) == (True, None)
-    assert _roi_warnings(result.validation.warnings) == [registration.MANIFEST_ROI_UNRESOLVED]
+    assert _roi_warnings(result.validation.warnings) == [family_package_roi.MANIFEST_ROI_UNRESOLVED]
     assert session.updates() == []
 
 
 @pytest.mark.asyncio
 async def test_the_import_puts_the_roi_warning_in_its_result(monkeypatch: pytest.MonkeyPatch, package: Path) -> None:
-    warning = FamilyImportValidationIssue(code=registration.MANIFEST_ROI_UNRESOLVED, message="The ROI was cleared.")
+    warning = FamilyImportValidationIssue(code=family_package_roi.MANIFEST_ROI_UNRESOLVED, message="The ROI was cleared.")
     seen: list[list[FamilyImportValidationIssue]] = []
 
     async def register(_session: Any, *, validation: Any, warnings: list[FamilyImportValidationIssue], **_kwargs: Any) -> Any:
@@ -418,7 +418,7 @@ def test_the_import_and_the_family_page_read_a_region_with_one_parser() -> None:
     page, manifest = _Session({}), _Session({})
 
     on_the_page = asyncio.run(family_service._build_family_roi_payload(page, assembly_id=ASSEMBLY, query=" chr7:2,000-1,000 "))  # type: ignore[arg-type]
-    in_the_manifest = asyncio.run(registration.resolve_roi(manifest, assembly_id=ASSEMBLY, query="chr7:2,000-1,000"))  # type: ignore[arg-type]
+    in_the_manifest = asyncio.run(family_package_roi.resolve_roi(manifest, assembly_id=ASSEMBLY, query="chr7:2,000-1,000"))  # type: ignore[arg-type]
 
     assert on_the_page == in_the_manifest == {
         "query": "chr7:2,000-1,000",

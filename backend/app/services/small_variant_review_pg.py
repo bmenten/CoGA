@@ -40,8 +40,9 @@ from .review_pg_utils import (
     _note_authorship,
     _save_time,
     _stored_classification,
-    review_class_filter,
-    review_shows_class,
+    ReviewFilter,
+    ReviewReading,
+    summarize_reviews,
 )
 from .small_variant_review_acmg import (
     freeze_evidence_snapshot,
@@ -129,9 +130,9 @@ def _serialize_review(document: dict[str, Any]) -> SmallVariantReviewOut:
 
 async def _effective_family_reviews(
     session: AsyncSession, *, family_uuid: str, scope: AnalysisScope
-) -> list[dict[str, Any]]:
-    """The family's reviews the scope reads, one per variant (``analysis_reviews``), the empty
-    ones left out: the columns the review summary and the review filters read."""
+) -> dict[str, dict[str, Any]]:
+    """By variant ID, the family's review the scope reads of each variant (``analysis_reviews``),
+    the empty ones left out: the columns the review summary and the review filters read."""
     params: dict[str, Any] = {"family_id": family_uuid}
     belongs = scope_review_clause(scope, params)
     result = await session.execute(
@@ -157,10 +158,21 @@ async def _effective_family_reviews(
         ),
         params,
     )
-    return list(
-        effective_reviews_with_content(
-            (dict(row) for row in result.mappings().all()), scope, _review_document_has_any_content
-        ).values()
+    return effective_reviews_with_content(
+        (dict(row) for row in result.mappings().all()), scope, _review_document_has_any_content
+    )
+
+
+def _review_readings(document: dict[str, Any]) -> tuple[ReviewReading, ReviewReading]:
+    """A small variant's review as the summary and the filters read it: its own review and its
+    compound-het pair review."""
+    return (
+        ReviewReading(document.get("classification"), document.get("tags", []), document.get("note")),
+        ReviewReading(
+            document.get("compound_het_classification"),
+            document.get("compound_het_tags", []),
+            document.get("compound_het_note"),
+        ),
     )
 
 
@@ -171,30 +183,13 @@ async def get_small_variant_review_summary(
     scope: AnalysisScope,
 ) -> SmallVariantReviewSummaryOut:
     """The counts of the family's reviews in the analysis ``scope`` reads them for: its own
-    and the shared ones (``analysis_reviews``)."""
-    # Every column _review_document_has_any_content reads: a review that holds only an ACMG
-    # record, or only a compound-het pairing, is a reviewed variant too.
-    reviewed_variant_ids: set[str] = set()
-    noted_variant_ids: set[str] = set()
-    tag_variant_ids: dict[str, set[str]] = {}
-    for document in await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope):
-        variant_key = str(document["variant_id"])
-        reviewed_variant_ids.add(variant_key)
-        if str(document.get("note") or "").strip() or str(document.get("compound_het_note") or "").strip():
-            noted_variant_ids.add(variant_key)
-        for tag in _normalize_tags(document.get("tags", [])):
-            tag_variant_ids.setdefault(tag, set()).add(variant_key)
-        for tag in _normalize_tags(document.get("compound_het_tags", [])):
-            tag_variant_ids.setdefault(tag, set()).add(variant_key)
-
-    return SmallVariantReviewSummaryOut(
-        reviewed_variant_count=len(reviewed_variant_ids),
-        note_count=len(noted_variant_ids),
-        tag_counts={
-            tag: len(variant_ids)
-            for tag, variant_ids in sorted(tag_variant_ids.items(), key=lambda entry: entry[0])
-            if variant_ids
-        },
+    and the shared ones (``analysis_reviews``). Every review that holds anything is a reviewed
+    variant (``_review_document_has_any_content``): one that holds only an ACMG record, or only
+    a compound-het pairing, too."""
+    return summarize_reviews(
+        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope),
+        _review_readings,
+        _review_document_has_any_content,
     )
 
 
@@ -208,7 +203,8 @@ async def list_matching_small_variant_review_ids(
     has_notes: bool = False,
 ) -> set[str]:
     """The variants of the family whose review, or compound-het pair review, the review filters
-    keep: a classification, a review tag, a saved note (each set filter must hold).
+    keep: a classification, a review tag, a saved note (each set filter must hold, in the
+    review or its pair review: ``review_pg_utils.ReviewFilter``).
 
     A classification keeps a review by the class it shows (``review_shows_class``, the family
     page's rule): a bare class word in its text, else its most severe class tag, else
@@ -218,37 +214,12 @@ async def list_matching_small_variant_review_ids(
     is the same rule in SQL (``_variant_ids_matching_reviews``). Each variant's review is the
     one the analysis ``scope`` reads (``analysis_reviews``).
     """
-    requested_classes = set(review_class_filter(classifications))
-    normalized_tags = {
-        value.strip() for value in (tags or []) if str(value).strip()
-    }
-    if not requested_classes and not normalized_tags and not has_notes:
+    review_filter = ReviewFilter.of(classifications=classifications, tags=tags, has_notes=has_notes)
+    if not review_filter.is_set:
         return set()
-
-    matching_ids: set[str] = set()
-    for document in await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope):
-        variant_id = str(document.get("variant_id") or "").strip()
-        if not variant_id:
-            continue
-        matches_classification = not requested_classes or (
-            review_shows_class(document.get("classification"), document.get("tags"), requested_classes)
-            or review_shows_class(
-                document.get("compound_het_classification"),
-                document.get("compound_het_tags"),
-                requested_classes,
-            )
-        )
-        matches_tags = not normalized_tags or bool(
-            set(_normalize_tags(document.get("tags", []))).intersection(normalized_tags)
-            or set(_normalize_tags(document.get("compound_het_tags", []))).intersection(normalized_tags)
-        )
-        matches_notes = not has_notes or bool(
-            str(document.get("note") or "").strip()
-            or str(document.get("compound_het_note") or "").strip()
-        )
-        if matches_classification and matches_tags and matches_notes:
-            matching_ids.add(variant_id)
-    return matching_ids
+    return review_filter.matching_ids(
+        await _effective_family_reviews(session, family_uuid=family_uuid, scope=scope), _review_readings
+    )
 
 
 async def get_small_variant_review_map(

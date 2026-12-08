@@ -415,7 +415,7 @@ async def _flags_cleared(run: str) -> dict[str, Any]:
     from sqlalchemy import text
 
     from backend.app.main import app
-    from backend.app.services.family_package_registration import ImportMark, merged_import_failure
+    from backend.app.services.family_package_flags import ImportMark, merged_import_failure
     from backend.tests.e2e import _harness
 
     sessionmaker, project_id = await _setup()

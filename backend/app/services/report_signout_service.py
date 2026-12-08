@@ -87,13 +87,13 @@ from .clinvar_releases import hold_current_clinvar_release
 from .family_analysis_types import analysis_type_of, family_analyses
 from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
 from .finding_review_pg import finding_reviews_for_record, unreviewed_finding_names
-from .family_package_registration import (
+from .family_package_flags import (
     MARK_ANALYSIS_KEY,
     analysis_import_flag,
     is_whole_family_entry,
     read_unfinished_entries,
-    unfinished_entry_writer,
 )
+from .family_package_marks import unfinished_entry_writer
 from .family_variant_write_lock import try_share_family_variant_writes
 from .hash_chain import ChainVerification, canonical_hash, canonical_json, chain_row_hash, verify_chain
 from .access_control import CurrentUser, RecordNotVisible, require_sign_out_authority
@@ -484,7 +484,7 @@ def frozen_import_flag(raw: Any, scope: SignoutScope) -> SnapshotImportIncomplet
     freezes it, or None when it holds nothing of that scope.
 
     A sign-out freezes the failures of its scope (``SignoutScope.holds_mark``,
-    ``family_package_registration.analysis_import_flag``): of one of the family's analyses, the
+    ``family_package_flags.analysis_import_flag``): of one of the family's analyses, the
     failures of that analysis and of no analysis -- each failure records the analysis of the
     import it failed in (an upload's none), as analyses share dataset types --; of the whole
     family, every failure. Its time, job and imported datasets are those of its latest failure,
@@ -498,7 +498,7 @@ def frozen_import_flag(raw: Any, scope: SignoutScope) -> SnapshotImportIncomplet
     failures are of (``failed_analysis_types``). A dataset that failed for more than one scope
     (another callset, other samples) is named once; the flag keeps every scope
     (``failed_scopes``), which is not frozen. Raises ``ImportMarkShapeError`` for a flag in
-    another shape (``family_package_registration.read_import_flag``)."""
+    another shape (``family_package_flags.read_import_flag``)."""
     flag = analysis_import_flag(raw, scope.holds_mark)
     if flag is None:
         return None
@@ -549,10 +549,10 @@ def frozen_unfinished_entries(raw: Any, scope: SignoutScope) -> dict[str, Snapsh
     Frozen: its job, when it began (``at``), the analysis it is of (``analysis_type``: an
     import's package record, None for an upload's or a deletion's mark), its datasets and
     those it finished, sorted for a stable hash; and ``whole_family`` true for a restore's
-    entry (``family_package_registration.whole_family_entry``), so the gate, its dialog and
+    entry (``family_package_flags.whole_family_entry``), so the gate, its dialog and
     the signed record describe it as that restore, not as an import that stopped. Only then
     is the key set. Raises ``ImportMarkShapeError`` for an entry in another shape
-    (``family_package_registration.read_unfinished_entries``)."""
+    (``family_package_flags.read_unfinished_entries``)."""
     frozen: dict[str, SnapshotUnfinishedImport] = {}
     for key, entry in read_unfinished_entries(raw).items():
         # An upload's or a deletion's mark lists its items the same way, but is no restore.
@@ -579,14 +579,14 @@ async def _import_unfinished_state(
 
     An import records its entry there before its first write of the family and removes it
     when it ends, completed, failed (and flagged import_incomplete) or put back
-    (``family_package_registration.ImportMark``). So an entry outlives only an import whose
+    (``family_package_flags.ImportMark``). So an entry outlives only an import whose
     process stopped part-way -- a restart, a crash, running out of memory -- and the
     datasets it had not finished may be partly written or missing. A later import of the
     same analysis removes it only by importing those again with overwrite. Frozen into the
     snapshot beside ``import_incomplete`` and gating sign-out with it, as one gate.
 
     A single-file upload marks the family the same way before its first ClickHouse write
-    (``family_package_registration.FamilyWriteMark``), and so does a deletion of the
+    (``family_package_marks.FamilyWriteMark``), and so does a deletion of the
     family's data that deletes or rewrites ClickHouse rows: an entry under a key
     that says which (``unfinished_entry_writer``), with no job and of no analysis, listing
     what may be partly written or missing. It reads and gates as an import's, for every
@@ -627,7 +627,7 @@ def _failed_dataset_words(name: str, analyses: Iterable[Any]) -> str:
 def _unfinished_import_clause(entry: SnapshotUnfinishedImport, key: str = "") -> str:
     """One unfinished import, as the gate message names it, with the analysis it was of. An
     entry a single-file upload, or a deletion of the family's data, left is named for what
-    wrote it, which its key says (``family_package_registration.unfinished_entry_writer``):
+    wrote it, which its key says (``family_package_marks.unfinished_entry_writer``):
     the snapshot freezes the key with the entry."""
     when = f" ({entry.at})"
     pending = [name for name in entry.datasets if name not in entry.finished_datasets]

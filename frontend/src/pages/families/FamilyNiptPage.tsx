@@ -437,16 +437,14 @@ const FamilyNiptPage: React.FC = () => {
 
   const reviewMutation = useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
     queryKey: niptVariantsKey,
+    // A tag added or removed changes the count "Show reported" gives.
+    summaryKey: reviewSummaryKey,
     reviewPath: familyId ? (variant) => buildSmallVariantReviewPath(familyId, variant.id, variantAnalysis) : null,
     projectId,
     updatePage: updateSmallVariantPageReview,
     // The analysis is run again only when the list's filters read reviews (a review tag or an
     // excluded tag can add a variant to it or drop one).
     readsReviews: () => searchReadsReviews(niptParamsSerializer(buildVariantParams(filters, page))),
-    // A tag added or removed changes the count "Show reported" gives.
-    onSaved: () => {
-      void queryClient.invalidateQueries({ queryKey: reviewSummaryKey });
-    },
   });
 
   // Unknown, not zero, while the summary could not be loaded.

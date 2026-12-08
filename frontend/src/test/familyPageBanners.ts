@@ -5,7 +5,7 @@ import type { ProjectSummaryOut } from '../lib/apiSchema.generated';
 /**
  * A family's metadata after a package import that partly failed (`import_incomplete`), with
  * another import that began writing the family and has not finished (`import_unfinished`),
- * each as the server writes it (family_package_registration._flag_payload, ImportMark).
+ * each as the server writes it (family_package_flags._flag_payload, ImportMark).
  * Every family page warns *Import incomplete* for either.
  */
 export const INCOMPLETE_IMPORT_METADATA = {

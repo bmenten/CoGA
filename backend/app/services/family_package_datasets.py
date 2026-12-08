@@ -102,7 +102,13 @@ from .family_package_qc import (
     record_sample_signal_tracks as _record_sample_signal_tracks,
     record_sample_qc_metadata as _record_sample_qc_metadata,
 )
-from .family_package_registration import UNRESOLVED_SNV_SOURCE, _interval_track_count, _paraphase_count, _register_only, _repeat_expansion_count
+from .family_package_registration import (
+    _interval_track_count,
+    _paraphase_count,
+    _register_only,
+    _repeat_expansion_count,
+)
+from .family_package_flags import UNRESOLVED_SNV_SOURCE
 from .family_package_tracks import _delete_sample_interval_source, _import_apcad_track_file, _import_bigwig_interval_track, _import_ccnv_track, _import_copy_number_track, _import_pcf_segment_file, _import_segregation_table, _import_wisecondorx_track
 from .family_package_validation import _manifest_hpo_rows, _pcf_role_path
 from .structural_variant_ingest import SkippedRecords

@@ -21,6 +21,7 @@ const apiMock = vi.hoisted(() => ({ put: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));
 
 const KEY = ['family', 'FAM1', 'small-variants'];
+const SUMMARY_KEY = ['family', 'FAM1', 'small-variant-review-summary', null];
 const variant = smallVariant({ id: 'v1', chr: '1', start: 100, end: 100, type: 'SNV' });
 const page = (v: SmallVariant): SmallVariantPage => ({ variants: [v], total: 1 }) as SmallVariantPage;
 const payload: SmallVariantReviewSavePayload = { classification: 'VUS', tags: ['report'] };
@@ -29,6 +30,7 @@ const cachedReview = (client: QueryClient) => client.getQueryData<SmallVariantPa
 const setup = (readsReviews: boolean) => {
   const client = createTestQueryClient();
   client.setQueryData(KEY, page(variant));
+  client.setQueryData(SUMMARY_KEY, { tag_counts: { report: 0 } });
   const onSaved = vi.fn();
   const onFailed = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -38,6 +40,7 @@ const setup = (readsReviews: boolean) => {
     () =>
       useVariantReviewMutation<SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload>({
         queryKey: KEY,
+        summaryKey: SUMMARY_KEY.slice(0, 3),
         reviewPath: (v) => `/families/FAM1/small-variants/${v.id}/review`,
         projectId: 'p1',
         updatePage: updateSmallVariantPageReview,
@@ -79,6 +82,25 @@ describe('useVariantReviewMutation', () => {
       { params: { project_id: 'p1' } },
     );
     expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it('marks the family’s review summary stale after a save, and leaves it after a failed one', async () => {
+    const stale = (client: QueryClient) => client.getQueryState(SUMMARY_KEY)?.isInvalidated;
+
+    apiMock.put.mockResolvedValue({ data: review({ variant_id: 'v1', tags: ['report'] }) });
+    const saved = setup(false);
+    expect(stale(saved.client)).toBe(false);
+    await act(async () => {
+      await saved.hook.result.current.mutateAsync({ variant, payload });
+    });
+    expect(stale(saved.client)).toBe(true);
+
+    apiMock.put.mockRejectedValue(new Error('down'));
+    const failed = setup(false);
+    await act(async () => {
+      await expect(failed.hook.result.current.mutateAsync({ variant, payload })).rejects.toThrow('down');
+    });
+    expect(stale(failed.client)).toBe(false);
   });
 
   it('rolls the lists back when the save fails', async () => {

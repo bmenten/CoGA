@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
@@ -14,9 +14,15 @@ const renderAt = (path: string) =>
     </MemoryRouter>,
   );
 
+// The Markdown stack loads lazily: a document is on the page once its body has rendered.
+const renderDoc = async (path: string) => {
+  renderAt(path);
+  await waitFor(() => expect(document.querySelector('article p')).not.toBeNull());
+};
+
 describe('ReferenceDocPage', () => {
-  it('renders the bundled Sample QC markdown (headings, table content)', () => {
-    renderAt('/docs/reference/sample-qc');
+  it('renders the bundled Sample QC markdown (headings, table content)', async () => {
+    await renderDoc('/docs/reference/sample-qc');
     expect(
       screen.getByRole('heading', { name: /Sample-integrity QC — reference/i }),
     ).toBeInTheDocument();
@@ -27,8 +33,8 @@ describe('ReferenceDocPage', () => {
     expect(document.querySelector('.content-table-wrap table')).toBeTruthy();
   });
 
-  it('heads the page with the document title, as every page is headed, above the document', () => {
-    renderAt('/docs/reference/sample-qc');
+  it('heads the page with the document title, as every page is headed, above the document', async () => {
+    await renderDoc('/docs/reference/sample-qc');
     const title = screen.getByRole('heading', { level: 1, name: 'Sample-integrity QC — reference' });
     expect(title.closest('.page-top-card')).not.toBeNull();
     expect(title).toHaveAttribute('id', 'sample-integrity-qc--reference');
@@ -45,8 +51,8 @@ describe('ReferenceDocPage', () => {
   // Every registered reference doc renders without error and exposes its title heading.
   it.each(referenceDocs.map((doc) => doc.slug))(
     'renders the "%s" reference doc with an h1 ending in "— reference"',
-    (slug) => {
-      renderAt(`/docs/reference/${slug}`);
+    async (slug) => {
+      await renderDoc(`/docs/reference/${slug}`);
       const heading = document.querySelector('h1');
       expect(heading).toBeTruthy();
       expect(heading?.textContent || '').toMatch(/— reference$/);
@@ -57,8 +63,8 @@ describe('ReferenceDocPage', () => {
   describe('heading ids', () => {
     const ids = () => Array.from(document.querySelectorAll('article [id]')).map((element) => element.id);
 
-    it('gives each heading the id GitHub gives it, so the haplotype reference’s own links jump', () => {
-      renderAt('/docs/reference/haplotype-segregation');
+    it('gives each heading the id GitHub gives it, so the haplotype reference’s own links jump', async () => {
+      await renderDoc('/docs/reference/haplotype-segregation');
 
       expect(screen.getByRole('heading', { level: 1, name: /Haplotype segregation analysis/ })).toHaveAttribute(
         'id',
@@ -77,8 +83,8 @@ describe('ReferenceDocPage', () => {
       expect(document.getElementById('phasing-qc-at-the-roi')).toHaveTextContent('Phasing QC at the ROI');
     });
 
-    it.each(referenceDocs.map((doc) => doc.slug))('leads each in-page link of "%s" to one heading', (slug) => {
-      renderAt(`/docs/reference/${slug}`);
+    it.each(referenceDocs.map((doc) => doc.slug))('leads each in-page link of "%s" to one heading', async (slug) => {
+      await renderDoc(`/docs/reference/${slug}`);
 
       const pageIds = ids();
       expect(new Set(pageIds).size).toBe(pageIds.length);

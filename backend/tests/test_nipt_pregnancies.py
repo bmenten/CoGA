@@ -26,6 +26,7 @@ from backend.app.services.family_analysis_types import (
     pregnancy_of,
 )
 from backend.app.services.family_package_common import PackageManifest
+from backend.app.services import family_package_manifest
 from backend.app.services.family_package_records import (
     analysis_data_words,
     analysis_label,
@@ -212,7 +213,7 @@ def _bundle(pregnancy: str, analysis_type: str, members: list[tuple[str, str, st
         pregnancy_id=pregnancy,
         samples={sample_id: {"assay": assay} for sample_id, _role, assay in members if assay},
     )
-    return SimpleNamespace(manifest=manifest, ped=registration._parse_ped_text_strict(ped)[0])
+    return SimpleNamespace(manifest=manifest, ped=family_package_manifest._parse_ped_text_strict(ped)[0])
 
 
 def test_a_plasma_or_a_fetus_is_one_pregnancys() -> None:
@@ -238,7 +239,7 @@ def test_a_plasma_without_an_assay_tag_is_read_as_the_import_reads_it() -> None:
     ped = "FAM1\tCFDNA1\t0\t0\t2\t-9\trole=mother\nFAM1\tFATHER2\t0\t0\t1\t-9\trole=father\nFAM1\tFETUS2\tFATHER2\tCFDNA1\t0\t-9\trole=fetus\n"
     untagged = SimpleNamespace(
         manifest=PackageManifest(family_id="FAM1", analysis_type="monogenic_nipt", pregnancy_id="ZW2"),
-        ped=registration._parse_ped_text_strict(ped)[0],
+        ped=family_package_manifest._parse_ped_text_strict(ped)[0],
     )
     refused = registration._shared_pregnancy_sample_message(family, untagged)
     assert refused is not None and "maternal plasma CFDNA1" in refused
@@ -250,7 +251,7 @@ def test_a_plasma_without_an_assay_tag_is_read_as_the_import_reads_it() -> None:
             pregnancy_id="ZW2",
             datasets={"ccnv": {"enabled": True, "per_sample": {"CFDNA1": {"qc": "CFDNA1_qc.json"}}}},
         ),
-        ped=registration._parse_ped_text_strict("FAM1\tCFDNA1\t0\t0\t2\t-9\trole=mother\n")[0],
+        ped=family_package_manifest._parse_ped_text_strict("FAM1\tCFDNA1\t0\t0\t2\t-9\trole=mother\n")[0],
     )
     refused = registration._shared_pregnancy_sample_message(family, ccnv)
     assert refused is not None and "maternal plasma CFDNA1" in refused
