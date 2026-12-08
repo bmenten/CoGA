@@ -253,14 +253,38 @@ def _family_out_from_mapping(
     )
 
 
-async def _fetch_user_mapping_by_email(session: AsyncSession, email: str) -> dict[str, Any] | None:
-    result = await session.execute(
-        text(
-            """
-            SELECT
+# A project with its species, its assembly and the users that can use it.
+_PROJECT_SELECT = """SELECT
+                p.id::text AS id,
+                p.name,
+                p.description,
+                p.species_id::text AS species_id,
+                p.assembly_id::text AS assembly_id,
+                p.metadata,
+                s.name AS species_name,
+                a.assembly_name,
+                a.version AS assembly_version,
+                COALESCE(
+                    ARRAY_AGG(DISTINCT pu.user_id::text)
+                    FILTER (WHERE pu.user_id IS NOT NULL),
+                    '{}'::text[]
+                ) AS user_ids,
+                COALESCE(
+                    ARRAY_AGG(DISTINCT pu.user_id::text)
+                    FILTER (WHERE pu.user_id IS NOT NULL AND pu.access_level = 'reader'),
+                    '{}'::text[]
+                ) AS reader_user_ids
+            FROM projects p
+            JOIN species s ON s.id = p.species_id
+            JOIN assemblies a ON a.id = p.assembly_id
+            LEFT JOIN project_users pu ON pu.project_id = p.id"""
+
+
+# The columns of a user read with the projects it can use (``_USER_PROJECT_ACCESS``): the
+# account's own fields, and for a sign-in the password hash and when its sessions ended.
+_USER_COLUMNS = """
                 u.id::text AS id,
                 u.username,
-                u.hashed_password,
                 u.role,
                 u.email,
                 u.first_name,
@@ -270,9 +294,10 @@ async def _fetch_user_mapping_by_email(session: AsyncSession, email: str) -> dic
                 u.created_at,
                 u.activated_at,
                 u.archived_at,
-                u.sessions_ended_at,
-                u.azure_object_id::text AS azure_object_id,
-                COALESCE(
+                u.azure_object_id::text AS azure_object_id"""
+_USER_SIGN_IN_COLUMNS = """u.hashed_password,
+                u.sessions_ended_at"""
+_USER_PROJECT_ACCESS = """COALESCE(
                     ARRAY_AGG(DISTINCT pu.project_id::text)
                     FILTER (WHERE pu.project_id IS NOT NULL),
                     '{}'::text[]
@@ -283,7 +308,16 @@ async def _fetch_user_mapping_by_email(session: AsyncSession, email: str) -> dic
                     '{}'::text[]
                 ) AS reader_project_ids
             FROM users u
-            LEFT JOIN project_users pu ON pu.user_id = u.id
+            LEFT JOIN project_users pu ON pu.user_id = u.id"""
+_SPECIES_COLUMNS = "id::text AS id, name, common_name, tax_id"
+_ASSEMBLY_COLUMNS = "id::text AS id, species_id::text AS species_id, assembly_name, version, release_date"
+
+
+async def _fetch_user_mapping_by_email(session: AsyncSession, email: str) -> dict[str, Any] | None:
+    result = await session.execute(
+        text(
+            f"""
+            SELECT {_USER_COLUMNS}, {_USER_SIGN_IN_COLUMNS}, {_USER_PROJECT_ACCESS}
             WHERE u.email = :email
             GROUP BY u.id
             """
@@ -297,34 +331,8 @@ async def _fetch_user_mapping_by_email(session: AsyncSession, email: str) -> dic
 async def _fetch_user_mapping_by_id(session: AsyncSession, user_id: str) -> dict[str, Any] | None:
     result = await session.execute(
         text(
-            """
-            SELECT
-                u.id::text AS id,
-                u.username,
-                u.hashed_password,
-                u.role,
-                u.email,
-                u.first_name,
-                u.last_name,
-                u.affiliation,
-                u.is_active,
-                u.created_at,
-                u.activated_at,
-                u.archived_at,
-                u.sessions_ended_at,
-                u.azure_object_id::text AS azure_object_id,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.project_id::text)
-                    FILTER (WHERE pu.project_id IS NOT NULL),
-                    '{}'::text[]
-                ) AS metadata_project_ids,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.project_id::text)
-                    FILTER (WHERE pu.project_id IS NOT NULL AND pu.access_level = 'reader'),
-                    '{}'::text[]
-                ) AS reader_project_ids
-            FROM users u
-            LEFT JOIN project_users pu ON pu.user_id = u.id
+            f"""
+            SELECT {_USER_COLUMNS}, {_USER_SIGN_IN_COLUMNS}, {_USER_PROJECT_ACCESS}
             WHERE u.id = CAST(:user_id AS uuid)
             GROUP BY u.id
             """
@@ -338,32 +346,8 @@ async def _fetch_user_mapping_by_id(session: AsyncSession, user_id: str) -> dict
 async def _fetch_all_user_mappings(session: AsyncSession) -> list[dict[str, Any]]:
     result = await session.execute(
         text(
-            """
-            SELECT
-                u.id::text AS id,
-                u.username,
-                u.role,
-                u.email,
-                u.first_name,
-                u.last_name,
-                u.affiliation,
-                u.is_active,
-                u.created_at,
-                u.activated_at,
-                u.archived_at,
-                u.azure_object_id::text AS azure_object_id,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.project_id::text)
-                    FILTER (WHERE pu.project_id IS NOT NULL),
-                    '{}'::text[]
-                ) AS metadata_project_ids,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.project_id::text)
-                    FILTER (WHERE pu.project_id IS NOT NULL AND pu.access_level = 'reader'),
-                    '{}'::text[]
-                ) AS reader_project_ids
-            FROM users u
-            LEFT JOIN project_users pu ON pu.user_id = u.id
+            f"""
+            SELECT {_USER_COLUMNS}, {_USER_PROJECT_ACCESS}
             GROUP BY u.id
             ORDER BY lower(u.email)
             """
@@ -806,8 +790,8 @@ async def delete_waiting_user_account(session: AsyncSession, *, user_id: str) ->
 async def list_species_records(session: AsyncSession) -> list[SpeciesOut]:
     result = await session.execute(
         text(
-            """
-            SELECT id::text AS id, name, common_name, tax_id
+            f"""
+            SELECT {_SPECIES_COLUMNS}
             FROM species
             ORDER BY lower(name)
             """
@@ -847,8 +831,8 @@ async def create_species_record(
 async def get_species_mapping(session: AsyncSession, species_id: str) -> dict[str, Any]:
     result = await session.execute(
         text(
-            """
-            SELECT id::text AS id, name, common_name, tax_id
+            f"""
+            SELECT {_SPECIES_COLUMNS}
             FROM species
             WHERE id = CAST(:species_id AS uuid)
             """
@@ -864,13 +848,8 @@ async def get_species_mapping(session: AsyncSession, species_id: str) -> dict[st
 async def get_assembly_mapping(session: AsyncSession, assembly_id: str) -> dict[str, Any]:
     result = await session.execute(
         text(
-            """
-            SELECT
-                id::text AS id,
-                species_id::text AS species_id,
-                assembly_name,
-                version,
-                release_date
+            f"""
+            SELECT {_ASSEMBLY_COLUMNS}
             FROM assemblies
             WHERE id = CAST(:assembly_id AS uuid)
             """
@@ -886,13 +865,8 @@ async def get_assembly_mapping(session: AsyncSession, assembly_id: str) -> dict[
 async def list_assembly_records(session: AsyncSession) -> list[AssemblyOut]:
     result = await session.execute(
         text(
-            """
-            SELECT
-                id::text AS id,
-                species_id::text AS species_id,
-                assembly_name,
-                version,
-                release_date
+            f"""
+            SELECT {_ASSEMBLY_COLUMNS}
             FROM assemblies
             ORDER BY assembly_name
             """
@@ -1015,31 +989,8 @@ async def fetch_project_mappings(
     if project_ids is None:
         result = await session.execute(
             text(
-                """
-                SELECT
-                    p.id::text AS id,
-                    p.name,
-                    p.description,
-                    p.species_id::text AS species_id,
-                    p.assembly_id::text AS assembly_id,
-                    p.metadata,
-                    s.name AS species_name,
-                    a.assembly_name,
-                    a.version AS assembly_version,
-                    COALESCE(
-                        ARRAY_AGG(DISTINCT pu.user_id::text)
-                        FILTER (WHERE pu.user_id IS NOT NULL),
-                        '{}'::text[]
-                    ) AS user_ids,
-                    COALESCE(
-                        ARRAY_AGG(DISTINCT pu.user_id::text)
-                        FILTER (WHERE pu.user_id IS NOT NULL AND pu.access_level = 'reader'),
-                        '{}'::text[]
-                    ) AS reader_user_ids
-                FROM projects p
-                JOIN species s ON s.id = p.species_id
-                JOIN assemblies a ON a.id = p.assembly_id
-                LEFT JOIN project_users pu ON pu.project_id = p.id
+                f"""
+                {_PROJECT_SELECT}
                 GROUP BY p.id, s.name, a.assembly_name, a.version
                 ORDER BY lower(p.name)
                 """
@@ -1049,31 +1000,8 @@ async def fetch_project_mappings(
         if not project_ids:
             return []
         stmt = text(
-            """
-            SELECT
-                p.id::text AS id,
-                p.name,
-                p.description,
-                p.species_id::text AS species_id,
-                p.assembly_id::text AS assembly_id,
-                p.metadata,
-                s.name AS species_name,
-                a.assembly_name,
-                a.version AS assembly_version,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.user_id::text)
-                    FILTER (WHERE pu.user_id IS NOT NULL),
-                    '{}'::text[]
-                ) AS user_ids,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.user_id::text)
-                    FILTER (WHERE pu.user_id IS NOT NULL AND pu.access_level = 'reader'),
-                    '{}'::text[]
-                ) AS reader_user_ids
-            FROM projects p
-            JOIN species s ON s.id = p.species_id
-            JOIN assemblies a ON a.id = p.assembly_id
-            LEFT JOIN project_users pu ON pu.project_id = p.id
+            f"""
+            {_PROJECT_SELECT}
             WHERE p.id IN :project_ids
             GROUP BY p.id, s.name, a.assembly_name, a.version
             ORDER BY lower(p.name)

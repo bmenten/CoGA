@@ -33,9 +33,9 @@ from typing import Any, Mapping
 import pytest
 from fastapi import HTTPException, UploadFile
 
+from backend.app.core import clickhouse as clickhouse_core
 from backend.app.services import (
     bed_service,
-    clickhouse_interval_tracks,
     family_package_datasets,
     variant_upload_service,
 )
@@ -120,7 +120,7 @@ class _Stores:
             {key[1:]: count for key, count in self.records.items() if key[0] == sample},
         )
 
-    async def clickhouse(self, query: str, parameters: Any = None) -> Any:
+    async def clickhouse(self, query: str, parameters: Any = None, **_kwargs: Any) -> Any:
         """The interval table, as ``clickhouse_interval_tracks`` addresses it."""
         sql = " ".join(query.split())
         if "INTERVAL/family_data_version" in sql:  # its table and each write's token
@@ -180,7 +180,7 @@ def _scalar(value: Any) -> SimpleNamespace:
 @pytest.fixture
 def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
     state = _Stores()
-    monkeypatch.setattr(clickhouse_interval_tracks, "execute_clickhouse", state.clickhouse)
+    monkeypatch.setattr(clickhouse_core, "execute_clickhouse", state.clickhouse)
     return state
 
 

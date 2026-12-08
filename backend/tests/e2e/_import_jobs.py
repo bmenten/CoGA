@@ -4,7 +4,7 @@ A job is queued as a delivery's approval queues it (``queue_family_import_job``)
 status, the worker, the start and the heartbeat), and run as the worker runs it
 (``run_family_import_job``), so that a test decides which job runs, when, and with what held
 or failing. The packages are synthetic. Used by the import, sign-out and deletion modules of
-this folder; each keeps its own reading of what a job and a family hold.
+this folder; ``job_row`` is the one reader of a job's row.
 """
 
 from __future__ import annotations
@@ -191,22 +191,27 @@ class WarningRecords(logging.Handler):
         return [record.getMessage() for record in self.records if words in record.getMessage()]
 
 
-async def job_outcome(job_id: str) -> dict[str, Any]:
-    """How the job ended: its status, the family it names, its error and validation errors,
-    and whether it was ended (``completed_at`` set)."""
+async def job_row(job_id: str, *columns: str) -> dict[str, Any]:
+    """One import job's row: the columns (or SQL expressions with an ``AS`` name) a test names,
+    keyed by column name. The columns are test-written literals, never a request's value."""
     from backend.app.core.postgres import get_postgres_sessionmaker
 
     async with get_postgres_sessionmaker()() as session:
         row = (
             await session.execute(
-                text(
-                    "SELECT status, family_id, error, validation_errors, completed_at IS NOT NULL AS ended "
-                    "FROM family_import_jobs WHERE id = CAST(:j AS uuid)"
-                ),
+                text(f"SELECT {', '.join(columns)} FROM family_import_jobs WHERE id = CAST(:j AS uuid)"),
                 {"j": job_id},
             )
         ).mappings().one()
     return dict(row)
+
+
+async def job_outcome(job_id: str) -> dict[str, Any]:
+    """How the job ended: its status, the family it names, its error and validation errors,
+    and whether it was ended (``completed_at`` set)."""
+    return await job_row(
+        job_id, "status", "family_id", "error", "validation_errors", "completed_at IS NOT NULL AS ended"
+    )
 
 
 async def run_import_job(folder: Path, project_id: str, worker_id: str) -> dict[str, Any]:

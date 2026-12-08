@@ -18,7 +18,7 @@ from app.services.family_package_bigwig import (
     iter_bigwig_intervals,
     open_bigwig,
 )
-from app.services.family_package_discovery import NAMING_SCHEMES
+from app.services.family_package_discovery import DATASET_PATTERNS
 from app.services.family_package_validation import _validate_dataset
 from app.services.family_package_common import ManifestDataset
 
@@ -156,7 +156,7 @@ def test_maf_bigwig_is_discovered_despite_the_doubled_sample_id(tmp_path: Path) 
     target.parent.mkdir(parents=True)
     target.write_bytes(b"")
 
-    pattern = NAMING_SCHEMES["standard_v1"]["datasets"]["cnv"]["maf_bigwig"][0]
+    pattern = DATASET_PATTERNS["cnv"]["maf_bigwig"][0]
     # HiFiCNV names the file after the run *and* the sample.
     assert _glob_candidate_paths(tmp_path, pattern.format(sample_id="HG002")) == [
         str(target.relative_to(tmp_path))

@@ -1056,16 +1056,6 @@ def _missing_scalar(value: Any) -> bool:
     return value is None or str(value).strip() in {"", "."}
 
 
-def _coerce_finite_float(value: Any) -> float | None:
-    if _missing_scalar(value):
-        return None
-    try:
-        parsed = float(str(value))
-    except (TypeError, ValueError):
-        return None
-    return parsed if math.isfinite(parsed) else None
-
-
 def _read_package_text(path: Path) -> str:
     # Bound the read + decompression so a crafted package `.gz` (decompression bomb)
     # can't inflate to exhaust the import worker's memory — mirrors the bounded path

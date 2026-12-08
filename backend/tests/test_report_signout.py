@@ -149,11 +149,11 @@ async def _source_as_imported(session, family_uuid):
 
 
 def test_canonical_hash_is_stable_and_order_independent() -> None:
-    a = rss._canonical_hash({"x": 1, "y": [1, 2], "z": "t"})
-    b = rss._canonical_hash({"z": "t", "y": [1, 2], "x": 1})
+    a = rss.canonical_hash({"x": 1, "y": [1, 2], "z": "t"})
+    b = rss.canonical_hash({"z": "t", "y": [1, 2], "x": 1})
     assert a == b
     assert len(a) == 64  # sha256 hex
-    assert a != rss._canonical_hash({"x": 2, "y": [1, 2], "z": "t"})
+    assert a != rss.canonical_hash({"x": 2, "y": [1, 2], "z": "t"})
 
 
 def _user():
@@ -190,7 +190,7 @@ def _patch_common(
     import_unfinished=None,
 ):
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", sample_rows=[])
+        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[])
 
     async def _manifest(session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": [module()]}
@@ -268,7 +268,7 @@ def test_sign_out_is_refused_below_supervisor_before_any_gate(monkeypatch, role:
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
         checked.append(family_identifier)
-        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="T2T-CHM13v2.0", sample_rows=[])
+        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="T2T-CHM13v2.0", sample_rows=[])
 
     async def _must_not_build(*args, **kwargs):
         raise AssertionError("a sign-out below supervisor must be refused before its snapshot is built")
@@ -303,7 +303,7 @@ def _patch_off_scope(monkeypatch, assembly_name):
     _patch_common(monkeypatch, drifted_count=0)
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name=assembly_name, sample_rows=[])
+        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name=assembly_name, sample_rows=[])
 
     async def _must_not_build(*args, **kwargs):
         raise AssertionError("an off-scope family must be refused before its snapshot is built")
@@ -358,7 +358,7 @@ def test_a_validated_assembly_is_configured_not_hard_coded(monkeypatch) -> None:
     _patch_common(monkeypatch, drifted_count=0)
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="T2T-CHM13v2.0", sample_rows=[])
+        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="T2T-CHM13v2.0", sample_rows=[])
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
@@ -649,7 +649,7 @@ def _sign_out_two_families(monkeypatch) -> _SignoutTable:
     family = {"uuid": "u1"}
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-        return types.SimpleNamespace(family_uuid=family["uuid"], family_id="FAM1", assembly_name="GRCh38", sample_rows=[])
+        return types.SimpleNamespace(family_uuid=family["uuid"], family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[])
 
     async def _complete_import(session, family_uuid, scope):
         return None
@@ -846,7 +846,7 @@ def test_software_identity_is_bound_into_content_hash(monkeypatch) -> None:
         monkeypatch.setattr(rss.settings, "app_version", version)
         monkeypatch.setattr(rss.settings, "git_sha", sha)
         body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
-        return rss._canonical_hash(body)
+        return rss.canonical_hash(body)
 
     assert _body_hash("1.0.0", "aaa") == _body_hash("1.0.0", "aaa")  # deterministic
     assert _body_hash("1.0.0", "aaa") != _body_hash("1.0.1", "aaa")  # bound to version
@@ -896,7 +896,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
 
     def _patch(drift_rows):
         async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-            return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", sample_rows=[])
+            return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[])
 
         async def _manifest(session, context, *, analysis):
             return {"assembly": "GRCh38", "modules": [module()]}
@@ -930,7 +930,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
     _patch(list(reversed(rows)))
     snap_b = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
-    assert rss._canonical_hash(snap_a) == rss._canonical_hash(snap_b)
+    assert rss.canonical_hash(snap_a) == rss.canonical_hash(snap_b)
     # The hashed snapshot orders the drift list by variant_id, not by input order.
     assert [d["variant_id"] for d in snap_b["drift"]["drifted"]] == [
         "1-100-A-G",
@@ -1045,7 +1045,7 @@ def test_sample_qc_is_bound_into_content_hash(monkeypatch) -> None:
         _patch_common(monkeypatch, drifted_count=0, qc_status=status)
         body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
         assert body["sample_qc"]["overall_status"] == status
-        return rss._canonical_hash(body)
+        return rss.canonical_hash(body)
 
     assert _body_hash("pass") == _body_hash("pass")  # deterministic
     assert _body_hash("pass") != _body_hash("fail")  # bound to the QC verdict
@@ -1716,6 +1716,7 @@ def _qc_context() -> object:
     return types.SimpleNamespace(
         family_uuid="u1",
         family_id="FAM1",
+        assembly_id=None,
         assembly_name="GRCh38",
         sample_rows=[
             {
@@ -1930,7 +1931,7 @@ def test_reported_structural_variants_are_frozen_and_hashed(monkeypatch) -> None
     without = _body([])
     assert with_cnv["reported_structural_variants"] == [cnv]
     assert without["reported_structural_variants"] == []
-    assert rss._canonical_hash(with_cnv) != rss._canonical_hash(without)
+    assert rss.canonical_hash(with_cnv) != rss.canonical_hash(without)
 
 
 class _CheckResult:
@@ -2186,7 +2187,7 @@ def test_acknowledged_incomplete_import_is_frozen_and_audited(monkeypatch) -> No
     assert snapshot["import_incomplete"] == _INCOMPLETE
     assert snapshot["acknowledged_import_incomplete"] is True
     assert snapshot["import_incomplete_acknowledgement_reason"] == _IMPORT_ACK_REASON
-    assert out["content_hash"] == rss._canonical_hash(snapshot)
+    assert out["content_hash"] == rss.canonical_hash(snapshot)
     # Surfaced at top level, as the list/detail endpoints do.
     assert out["import_incomplete_acknowledged"] is True
     assert out["import_incomplete_acknowledgement_reason"] == _IMPORT_ACK_REASON
@@ -2258,7 +2259,7 @@ def test_the_import_state_is_bound_into_the_content_hash(monkeypatch) -> None:
         _patch_common(monkeypatch, drifted_count=0, import_incomplete=flag)
         body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
         assert body["import_incomplete"] == flag
-        return rss._canonical_hash(body)
+        return rss.canonical_hash(body)
 
     assert _body_hash(None) == _body_hash(None)  # deterministic
     assert _body_hash(None) != _body_hash(_INCOMPLETE)
@@ -2407,7 +2408,7 @@ def test_an_acknowledged_package_folder_change_is_frozen_and_audited(monkeypatch
     assert snapshot["package_source_changes"] == [_SOURCE_CHANGED]
     assert snapshot["acknowledged_package_source_change"] is True
     assert snapshot["package_source_change_acknowledgement_reason"] == _SOURCE_ACK_REASON
-    assert out["content_hash"] == rss._canonical_hash(snapshot)
+    assert out["content_hash"] == rss.canonical_hash(snapshot)
     after = captured["after"]
     assert after["package_source_changes"] == [_SOURCE_CHANGED]
     assert after["acknowledged_package_source_change"] is True
@@ -2437,9 +2438,9 @@ def test_the_package_folder_change_is_bound_into_the_content_hash_and_compared(m
         _patch_source_change(monkeypatch, change)
         return json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
 
-    assert rss._canonical_hash(_body(None)) == rss._canonical_hash(_body(None))
-    assert rss._canonical_hash(_body(None)) != rss._canonical_hash(_body(_SOURCE_CHANGED))
-    assert rss._canonical_hash(_body(_SOURCE_CHANGED)) != rss._canonical_hash(_body(_SOURCE_GONE))
+    assert rss.canonical_hash(_body(None)) == rss.canonical_hash(_body(None))
+    assert rss.canonical_hash(_body(None)) != rss.canonical_hash(_body(_SOURCE_CHANGED))
+    assert rss.canonical_hash(_body(_SOURCE_CHANGED)) != rss.canonical_hash(_body(_SOURCE_GONE))
     # The sign-out check compares it as a section of its own.
     assert "package_source_changes" in rss.REPORT_CONTENT_SECTIONS
 
@@ -2718,7 +2719,7 @@ def test_an_acknowledged_stopped_import_is_frozen_and_audited(monkeypatch) -> No
     assert snapshot["import_incomplete"] is None
     assert snapshot["acknowledged_import_incomplete"] is True
     assert snapshot["import_incomplete_acknowledgement_reason"] == _IMPORT_ACK_REASON
-    assert out["content_hash"] == rss._canonical_hash(snapshot)
+    assert out["content_hash"] == rss.canonical_hash(snapshot)
     assert out["import_incomplete_acknowledged"] is True
     assert captured["after"]["import_unfinished"] == _UNFINISHED_FROZEN
     assert captured["after"]["acknowledged_import_incomplete"] is True
@@ -2770,7 +2771,7 @@ def test_the_unfinished_imports_are_bound_into_the_content_hash(monkeypatch) -> 
         _patch_common(monkeypatch, drifted_count=0, import_unfinished=unfinished)
         body = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
         assert body["import_unfinished"] == {key: unfinished_import(**entry) for key, entry in (unfinished or {}).items()}
-        return rss._canonical_hash(body)
+        return rss.canonical_hash(body)
 
     assert _body_hash(None) == _body_hash({})
     assert _body_hash(None) != _body_hash(_UNFINISHED)
@@ -3010,7 +3011,7 @@ _SIGNED_SNAPSHOT = {
     "acknowledged_unreviewed_findings": False,
     "unreviewed_findings_acknowledgement_reason": None,
 }
-_SIGNED_CONTENT_HASH = rss._canonical_hash(_SIGNED_SNAPSHOT)
+_SIGNED_CONTENT_HASH = rss.canonical_hash(_SIGNED_SNAPSHOT)
 _SIGNED_ROW_HASH = rss.chain_row_hash(
     None,
     rss._signout_chain_payload(
@@ -3083,7 +3084,7 @@ def test_a_signed_version_names_what_its_record_could_not_capture(monkeypatch) -
         ],
         "sequencing_qc": {"analyses": {}, "unavailable": "QC thresholds could not be resolved"},
     }
-    row = {**_stored_row(), "snapshot": snapshot, "content_hash": rss._canonical_hash(snapshot)}
+    row = {**_stored_row(), "snapshot": snapshot, "content_hash": rss.canonical_hash(snapshot)}
 
     detail = _detail_of(monkeypatch, row)
 
@@ -3111,7 +3112,7 @@ def test_a_signed_version_whose_record_was_changed_is_served_unverified(monkeypa
     assert detail["content_hash"] == _SIGNED_CONTENT_HASH
     [record] = [r for r in caplog.records if "content hash mismatch" in r.getMessage()]
     assert record.signout_version == 1 and record.stored_content_hash == _SIGNED_CONTENT_HASH
-    assert record.recomputed_content_hash == rss._canonical_hash(row["snapshot"])
+    assert record.recomputed_content_hash == rss.canonical_hash(row["snapshot"])
     # The family by its UUID, never its ID.
     assert record.family_uuid == "u1" and not hasattr(record, "family_id")
 
@@ -3330,7 +3331,7 @@ def test_acknowledged_findings_without_a_review_are_frozen_and_audited(monkeypat
     assert snapshot["unreviewed_findings"] == _UNREVIEWED
     assert snapshot["acknowledged_unreviewed_findings"] is True
     assert snapshot["unreviewed_findings_acknowledgement_reason"] == _UNREVIEWED_REASON
-    assert out["content_hash"] == rss._canonical_hash(snapshot)
+    assert out["content_hash"] == rss.canonical_hash(snapshot)
     assert (out["unreviewed_findings_acknowledged"], out["unreviewed_findings_acknowledgement_reason"]) == (
         True,
         _UNREVIEWED_REASON,
@@ -3613,7 +3614,7 @@ def test_the_reported_sv_evidence_is_frozen_into_the_content_hash(monkeypatch) -
     frozen = _body(_SV_EVIDENCE)
     assert frozen["reported_structural_variants"][0]["evidence_snapshot"] == _SV_EVIDENCE
     moved = _body({**_SV_EVIDENCE, "evidence_hash": "f" * 64})
-    assert rss._canonical_hash(frozen) != rss._canonical_hash(moved)
+    assert rss.canonical_hash(frozen) != rss.canonical_hash(moved)
 
 
 def _as_now(monkeypatch, *, reported: list, structural_drifted: list) -> None:
@@ -3724,7 +3725,7 @@ def test_the_record_of_a_family_holding_two_analyses_names_the_one_signed_out(mo
     )
     assert out["snapshot"]["analysis_type"] == "conventional_nipt"
     # Named in the record hashed and chained.
-    assert out["content_hash"] == rss._canonical_hash(out["snapshot"])
+    assert out["content_hash"] == rss.canonical_hash(out["snapshot"])
     with pytest.raises(HTTPException) as unnamed:
         asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
     assert unnamed.value.status_code == 422
@@ -3787,7 +3788,7 @@ def test_each_new_section_is_bound_into_the_content_hash_and_compared(monkeypatc
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _with_sections(monkeypatch, **change)
     current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
-    assert rss._canonical_hash(current) != rss._canonical_hash(signed)
+    assert rss.canonical_hash(current) != rss.canonical_hash(signed)
 
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
@@ -4042,7 +4043,7 @@ def test_a_nipt_familys_results_are_bound_into_the_content_hash_and_compared(mon
     moved["fetal_fraction"] = {**moved["fetal_fraction"], "ff": 0.13, "ff_computed": 0.13}
     _with_sections(monkeypatch, nipt=moved)
     current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
-    assert rss._canonical_hash(current) != rss._canonical_hash(signed)
+    assert rss.canonical_hash(current) != rss.canonical_hash(signed)
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4198,7 +4199,7 @@ def test_a_pgt_familys_sign_out_freezes_its_embryo_calls_into_the_hashed_record(
     [insert] = [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
     stored = json.loads(insert[1]["snapshot"])
     assert stored["pgt_analysis"] == _PGT_ANALYSIS
-    assert rss._canonical_hash(stored) == out["content_hash"]
+    assert rss.canonical_hash(stored) == out["content_hash"]
     assert captured["after"]["not_captured"] == []
 
 
@@ -4230,7 +4231,7 @@ def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monk
     changed["embryos"][0]["call"] = "unaffected_non_carrier"
     _with_sections(monkeypatch, pgt_analysis=changed)
     current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
-    assert rss._canonical_hash(current) != rss._canonical_hash(signed)
+    assert rss.canonical_hash(current) != rss.canonical_hash(signed)
     out = asyncio.run(
         rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
@@ -4598,7 +4599,7 @@ def test_a_report_code_another_record_has_is_never_given_again(monkeypatch) -> N
     [insert] = [args for args, _ in session.executed if "INSERT INTO report_signouts" in str(args[0])]
     stored = json.loads(insert[1]["snapshot"])
     assert stored["generated_at"] == out["signed_out_at"].isoformat()
-    assert rss._canonical_hash(stored) == out["content_hash"] == insert[1]["content_hash"]
+    assert rss.canonical_hash(stored) == out["content_hash"] == insert[1]["content_hash"]
     assert report_code("FAM1", 1, out["content_hash"]) == asked[1]
     # The lock every sign-out takes while it makes its code unique.
     locks = [args[1].get("k") for args, _ in session.executed if "pg_advisory_xact_lock" in str(args[0])]
@@ -4658,7 +4659,7 @@ def _visible_family(monkeypatch, *, family_uuid: str = _FAMILY_UUID, raises: Exc
         asked.append(family_identifier)
         if raises is not None:
             raise raises
-        return types.SimpleNamespace(family_uuid=family_uuid, family_id=family_identifier)
+        return types.SimpleNamespace(family_uuid=family_uuid, family_id=family_identifier, assembly_id=None, assembly_name=None)
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
     return asked
@@ -5230,7 +5231,7 @@ class _ReviewRowsSession:
 
 def _read_once(session: Any, scope: AnalysisScope) -> SignoutReviews:
     """The sign-out's one read of the family's reviews in ``scope`` (no repeat or Paraphase kind)."""
-    return asyncio.run(rss.read_signout_reviews(session, types.SimpleNamespace(family_uuid="u1", scope=scope), ()))
+    return asyncio.run(rss.read_signout_reviews(session, types.SimpleNamespace(family_uuid="u1", scope=scope, assembly_id=None, assembly_name=None), ()))
 
 
 def _reported_small(rows: list[dict], scope: AnalysisScope) -> list[dict]:
@@ -5620,7 +5621,7 @@ def test_the_class_shown_is_bound_into_the_content_hash(monkeypatch) -> None:
     _patch_reported(monkeypatch, rows=[_classified_row("1-300-A-G", "Likely benign", ["acmg_class_4", "report"])])
     as_likely_benign = _snapshot_now()
     assert as_likely_benign["reported_variants"][0].get("class_shown") == "Likely benign - class 2"
-    assert rss._canonical_hash(as_vus) != rss._canonical_hash(as_likely_benign)
+    assert rss.canonical_hash(as_vus) != rss.canonical_hash(as_likely_benign)
 
 
 def test_signout_check_reads_a_class_changed_by_its_text_alone_as_a_change(monkeypatch) -> None:

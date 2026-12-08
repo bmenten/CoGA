@@ -24,7 +24,6 @@ The module leaves nothing tagged and no flag behind. Skipped unless ``RUN_INTEGR
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,6 @@ from backend.tests.e2e._harness import capture
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 # Two golden small variants no other module reviews: each, tagged for the report without a
 # classification, is a classification whose evidence cannot be verified (no frozen snapshot).
@@ -238,18 +236,9 @@ async def _collect(root: Path) -> dict:
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden_acknowledged") / FAMILY
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, _ = _harness.stage_golden_trio(tmp_path_factory, request, "golden_acknowledged", FAMILY)
 
     out = _harness.run_async(lambda: _collect(root))
     assert out["facts"]["completed"] is True, out["facts"]

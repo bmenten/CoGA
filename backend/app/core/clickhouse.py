@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 import re
 import tempfile
-from typing import Any, AsyncIterator, Iterator
+from typing import Any, AsyncIterator, Iterator, Sequence
 import uuid
 
 import clickhouse_connect
@@ -402,6 +402,22 @@ async def insert_clickhouse(
                 _retire_client(client)
         await asyncio.sleep(0.25)
     return None
+
+
+async def execute_clickhouse_statement(
+    query: str,
+    params: dict[str, Any] | None = None,
+    data: Sequence[tuple[Any, ...]] | None = None,
+    *,
+    retry: bool = True,
+) -> Any:
+    """Run ``query`` with ``params``, or insert ``data`` (none: nothing is sent). ``retry``
+    False is for an ``INSERT … SELECT``, whose second run could store its rows twice."""
+    if data is not None:
+        if not data:
+            return None
+        return await execute_clickhouse(query, list(data))
+    return await execute_clickhouse(query, params or {}, retry=retry)
 
 
 def _is_retryable_error(exc: Exception, markers: tuple[str, ...]) -> bool:

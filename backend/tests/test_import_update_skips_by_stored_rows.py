@@ -32,10 +32,10 @@ from typing import Any, Mapping
 
 import pytest
 
+from backend.app.core import clickhouse as clickhouse_core
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
-    clickhouse_interval_tracks,
     family_package_datasets,
     family_package_import as package_import,
     family_package_registration as registration,
@@ -118,7 +118,7 @@ class _Stores:
         if recorded:
             self.records[key] = rows or 3
 
-    async def clickhouse(self, query: str, parameters: Any = None) -> Any:
+    async def clickhouse(self, query: str, parameters: Any = None, **_kwargs: Any) -> Any:
         """The interval table, as ``clickhouse_interval_tracks`` addresses it."""
         sql = " ".join(query.split())
         if "INTERVAL/family_data_version" in sql:  # its table and each write's token
@@ -196,7 +196,7 @@ def _scalar(value: Any) -> SimpleNamespace:
 @pytest.fixture
 def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
     state = _Stores()
-    monkeypatch.setattr(clickhouse_interval_tracks, "execute_clickhouse", state.clickhouse)
+    monkeypatch.setattr(clickhouse_core, "execute_clickhouse", state.clickhouse)
     return state
 
 

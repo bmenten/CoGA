@@ -63,7 +63,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
 
     def _context() -> SimpleNamespace:
         return SimpleNamespace(
-            family_uuid=holder["uuid"], family_id=label, assembly_name="GRCh38", sample_rows=[]
+            family_uuid=holder["uuid"], family_id=label, assembly_id=None, assembly_name="GRCh38", sample_rows=[]
         )
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):

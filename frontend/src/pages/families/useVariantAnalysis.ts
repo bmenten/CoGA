@@ -1,18 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router';
 
-import api from '../../lib/api';
-import { apiPath } from '../../lib/apiPath';
-import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import { structuralVariantAnalysisOf, variantAnalysisOf } from '../../lib/familyAnalyses';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 /** The family's metadata, from the family's record: the query every family page shares. */
 const useFamilyMetadata = (familyId: string | undefined): unknown => {
-  const { data } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    enabled: Boolean(familyId),
-    queryFn: async () => (await api.get(apiPath`/families/${familyId ?? ''}`)).data as ApiFamilyRecord,
-  });
+  const { data } = useFamilyRecord(familyId);
   return data?.metadata;
 };
 

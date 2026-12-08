@@ -25,6 +25,7 @@ const LAYOUT = {
 
 const track = (overrides: Partial<Props> = {}) => (
   <SvTrack
+    familyId="F1"
     url="/api/families/F1/structural-variants?sample=S1"
     layout={LAYOUT}
     sampleId="S1"

@@ -207,9 +207,9 @@ def test_the_members_are_bound_into_the_content_hash() -> None:
     retissued = copy.deepcopy(signed)
     retissued[3]["tissue"] = "skin_fibroblasts"
 
-    assert rss._canonical_hash(_body(signed)) != rss._canonical_hash(_body(retissued))
+    assert rss.canonical_hash(_body(signed)) != rss.canonical_hash(_body(retissued))
     # Through the JSONB round trip the section hashes as it was frozen.
-    assert rss._canonical_hash(json.loads(json.dumps(_body(signed)))) == rss._canonical_hash(_body(signed))
+    assert rss.canonical_hash(json.loads(json.dumps(_body(signed)))) == rss.canonical_hash(_body(signed))
 
 
 def test_the_check_matches_the_members_as_signed(monkeypatch) -> None:

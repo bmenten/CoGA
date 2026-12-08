@@ -28,7 +28,6 @@ Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets 
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -36,11 +35,10 @@ import pytest
 from sqlalchemy import text
 
 from backend.tests.e2e._harness import capture, gate_refusal
-from backend.tests.e2e._import_jobs import claim_import_job, queue_import
+from backend.tests.e2e._import_jobs import claim_import_job, job_row, queue_import
 
 pytestmark = pytest.mark.integration
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "golden_trio"
 FAMILY = "FAM_TRIO"
 _WORKER = "e2e-signout-worker"
 # Every acknowledgement a sign-out can give: none of them opens this gate.
@@ -73,17 +71,7 @@ async def _count(table: str) -> int:
 
 
 async def _job_status(job_id: str) -> str:
-    from backend.app.core.postgres import get_postgres_sessionmaker
-
-    async with get_postgres_sessionmaker()() as session:
-        return str(
-            (
-                await session.execute(
-                    text("SELECT status FROM family_import_jobs WHERE id = CAST(:j AS uuid)"),
-                    {"j": job_id},
-                )
-            ).scalar_one()
-        )
+    return str((await job_row(job_id, "status"))["status"])
 
 
 async def _wait_for(predicate, *, timeout: float = 60.0) -> None:
@@ -222,18 +210,9 @@ async def _collect(root: Path, mp: pytest.MonkeyPatch) -> dict:
 
 @pytest.fixture(scope="module")
 def snap(tmp_path_factory, request) -> dict:
-    from backend.app.core.config import settings
     from backend.tests.e2e import _harness
 
-    if not (_FIXTURE / "manifest.yaml").exists():
-        pytest.fail("golden_trio fixture missing: it is committed, so restore it (scripts/generate_golden_trio.py rebuilds it)")
-
-    root = tmp_path_factory.mktemp("golden_signout_import") / "FAM_TRIO"
-    shutil.copytree(_FIXTURE, root)
-
-    mp = pytest.MonkeyPatch()
-    mp.setattr(settings, "family_import_roots", [str(root.parent)])
-    request.addfinalizer(mp.undo)
+    root, mp = _harness.stage_golden_trio(tmp_path_factory, request, "golden_signout_import")
 
     out = _harness.run_async(lambda: _collect(root, mp))
     assert out["facts"]["completed"] is True, out["facts"]

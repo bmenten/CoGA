@@ -25,8 +25,14 @@ from .clickhouse_variant_ids import (
     _structural_table_name,
     _xpos,
 )
-from .data_scope import chromosome_aliases, normalize_chromosome
+from .data_scope import (
+    chromosome_aliases,
+    chromosome_sort_key,
+    is_mitochondrial_chromosome,
+    normalize_chromosome,
+)
 from .variant_annotation_parser import MANE_REFSEQ_KEY, _spliceai_delta
+from .access_control import unique_strings
 from .family_metadata_context import FamilyMetadataContext
 from .family_people import FamilyPeople, Person
 from .family_package_records import PREGNANCY_SOURCE_PATTERN
@@ -287,19 +293,10 @@ def _small_annotation_gene_index_table_name(assembly_name: str) -> str:
     return _small_table_name(assembly_name, "variants/gene_index")
 
 
-def _append_unique(values: list[str], value: Any) -> None:
-    text_value = str(value or "").strip()
-    if text_value and text_value not in values:
-        values.append(text_value)
-
-
 def _clickhouse_sample_ids(sample_names: Iterable[str]) -> list[str]:
     """The IDs the calls of these samples are stored under in ClickHouse: each sample's
     ID, once."""
-    sample_ids: list[str] = []
-    for sample_name in sample_names:
-        _append_unique(sample_ids, sample_name)
-    return sample_ids
+    return unique_strings(sample_names, strip=True)
 
 
 def _visible_clickhouse_sample_ids(context: FamilyMetadataContext) -> list[str]:
@@ -899,24 +896,10 @@ def _gene_count(key_sets: Iterable[GeneMatchKeys]) -> int:
     return len(set(_joined_genes([keys for keys in key_sets if keys])))
 
 
-def _chromosome_sort_key(chromosome: str) -> tuple[int, int, str]:
-    cleaned = normalize_chromosome(chromosome).upper()
-    numeric = field_int(cleaned)
-    if numeric is not None:
-        return 0, numeric, cleaned
-    if cleaned == "X":
-        return 1, 23, cleaned
-    if cleaned == "Y":
-        return 1, 24, cleaned
-    if cleaned in {"MT", "M"}:
-        return 1, 25, cleaned
-    return 9, 0, cleaned
-
-
 def _small_record_sort_key(record: SmallVariantRecord) -> tuple[int, int, str, int, int, str, str]:
     gene, gene_id = _primary_gene_keys(record)
     return (
-        *_chromosome_sort_key(record.chr),
+        *chromosome_sort_key(record.chr),
         record.start,
         record.end,
         _casefold(gene_id or gene),
@@ -1399,10 +1382,6 @@ def _carrier_partners(
     return partners[0], partners[1]
 
 
-def _is_mitochondrial_chromosome(chromosome: str | None) -> bool:
-    return _chromosome_match_key(str(chromosome or "")) == "MT"
-
-
 # chrM under the names a stored row may carry, for the carrier screen's SQL prefilter.
 _MITOCHONDRIAL_CHROMOSOMES = ("M", "MT", "chrM", "chrMT")
 
@@ -1457,7 +1436,7 @@ def _carrier_screening_genes(
     candidates: list[_CarrierCandidate] = []
     carrier_sets: dict[tuple[str, str], set[int]] = {}
     for record in records:
-        if _is_mitochondrial_chromosome(record.chr):
+        if is_mitochondrial_chromosome(record.chr):
             continue
         keys = _gene_match_keys(record)
         if not keys:

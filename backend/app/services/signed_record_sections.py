@@ -404,7 +404,7 @@ async def reference_data(
 ) -> SnapshotReferenceData:
     """The releases of the reference data the analysis read, each part frozen as unavailable
     on its own when it cannot be read."""
-    assembly_id = getattr(context, "assembly_id", None)
+    assembly_id = context.assembly_id
     return SnapshotReferenceData(
         gene_reference=await _guarded(
             session,

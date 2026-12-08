@@ -1,9 +1,9 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { FamilyOut } from '../lib/apiSchema.generated';
 import type { ApiClinicalCnv, GenePanel } from '../lib/apiTypes';
 import { linkedProject, useProjectSummaries } from '../lib/reference';
+import { useFamilyRecord } from '../lib/useFamilyRecord';
 
 /** Words a route spells in lower case that read as acronyms or brand names. */
 const ROUTE_WORDS: Record<string, string> = {
@@ -76,13 +76,7 @@ const Breadcrumbs: React.FC = () => {
   // between "Families" and the family: one of the projects of the family record the page loads
   // (no fetch of our own), named by the project list.
   const workspaceFamilyId = segments[0] === 'families' && segments[1] ? idLabel(segments[1]) : null;
-  const { data: workspaceFamily } = useQuery<Pick<FamilyOut, 'projects'>>({
-    queryKey: ['family', workspaceFamilyId],
-    enabled: false,
-    queryFn: () => {
-      throw new Error('disabled');
-    },
-  });
+  const { data: workspaceFamily } = useFamilyRecord(workspaceFamilyId ?? undefined, { enabled: false });
   const { data: projectSummaries } = useProjectSummaries(Boolean(workspaceFamily?.projects.length));
   const workspaceProject =
     workspaceFamily && projectSummaries

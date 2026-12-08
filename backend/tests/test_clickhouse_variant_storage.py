@@ -30,6 +30,7 @@ from typing import Any, NamedTuple
 
 import pytest
 
+from backend.app.core import clickhouse as clickhouse_core
 from backend.app.services import clickhouse_variant_storage as cvs
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.clickhouse_variant_rows import ENTRY_TRANSCRIPT_FIELDS, SmallVariantRows, prepare_small_variants
@@ -564,7 +565,7 @@ async def test_an_insert_of_no_rows_sends_no_statement(monkeypatch: pytest.Monke
         sent.append((query, payload))
         return []
 
-    monkeypatch.setattr(cvs, "execute_clickhouse", execute_clickhouse)
+    monkeypatch.setattr(clickhouse_core, "execute_clickhouse", execute_clickhouse)
 
     assert await cvs._execute("INSERT INTO t (a) VALUES", data=[]) is None
     assert sent == []

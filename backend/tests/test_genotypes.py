@@ -127,3 +127,17 @@ def test_the_x_linked_sql_admits_haploid_alt_calls() -> None:
     assert gts, "the X-linked clauses bind genotype vocabularies"
     assert all("1" in value and "1/2" in value for value in gts.values())
     assert any("length(gt) > 3" in clause for clause in clauses)
+
+
+def test_the_call_readers_agree_on_phased_unphased_haploid_and_missing_calls() -> None:
+    assert g.phased_haplotype_alleles("1|0") == ("1", "0")
+    assert g.phased_haplotype_alleles("0/1") is None
+    assert g.phased_haplotype_alleles(".|1") is None
+    assert g.call_alleles(" 0/1 ") == ("0", "1")
+    assert g.call_alleles("1") == ("1",)
+    assert g.call_alleles("0|.") is None
+    assert g.call_alleles("0/1/2") is None
+    assert g.one_copy_alleles("1") == ("1", "1")
+    assert g.one_copy_alleles("1|1") == ("1", "1")
+    assert g.one_copy_alleles("0|1") is None
+    assert g.one_copy_alleles(None) is None

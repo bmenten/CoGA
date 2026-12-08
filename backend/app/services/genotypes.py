@@ -171,3 +171,34 @@ def clickhouse_genotype_condition(
         every_called = frozenset({HOM_ALT, HET, HOM_REF})
         parts.append(f"NOT {_called_condition(column, every_called, f'{param}_called', params)}")
     return parts[0] if len(parts) == 1 else "(" + " OR ".join(parts) + ")"
+
+
+def phased_haplotype_alleles(gt: str | None) -> tuple[str, str] | None:
+    """The two alleles of a phased call (``0|1``) as the text it writes them in; None for an
+    unphased or a missing call, and for one with an allele missing (``.|1``)."""
+    if not gt or "|" not in gt:
+        return None
+    hap1, hap2 = gt.split("|", 1)
+    if not hap1 or not hap2 or hap1 == "." or hap2 == ".":
+        return None
+    return hap1, hap2
+
+
+def call_alleles(gt: str | None) -> tuple[str, ...] | None:
+    """The alleles of a call written with one allele (``1``) or two (``0|1``, ``0/1``); None
+    for a no-call, a half call (``0|.``) or anything else."""
+    alleles = tuple(_ALLELE_SEPARATOR.split((gt or "").strip()))
+    if len(alleles) > 2 or not all(allele.isdigit() for allele in alleles):
+        return None
+    return alleles
+
+
+def one_copy_alleles(gt: str | None) -> tuple[str, str] | None:
+    """A male's call where he has one X, as the pair the Mendelian rules read: one allele
+    written alone (``1``) or twice (``1|1``, ``1/1``) is that allele, read as ``(1, 1)``.
+    None for a no-call and for a call of two different alleles, which a male cannot carry
+    there."""
+    alleles = call_alleles(gt)
+    if alleles is None or len(set(alleles)) != 1:
+        return None
+    return alleles[0], alleles[0]

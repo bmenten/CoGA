@@ -119,7 +119,7 @@ def family(monkeypatch) -> _Family:
     state = _Family()
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_name="GRCh38", sample_rows=[])
+        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[])
 
     async def _manifest(session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": [module()]}

@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { phaseCorrectionsFromMetadata } from '../../lib/haplotypePhaseCorrections';
-import type { ApiFamilyRecord, ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
+import type { ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
 import type { CcnvTrackSummaryOut, ChromosomeOut, FamilyTrackAvailabilityOut } from '../../lib/apiSchema.generated';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
@@ -28,6 +28,7 @@ import { clampRegionWindow, roiOnAssembly, searchWithResolvedProject, useTrackWi
 import { apiPath, raw } from '../../lib/apiPath';
 import { isSmallVariantListPage } from '../families/smallVariantResultUtils';
 import { routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 type ChromInfo = Pick<ChromosomeOut, 'chr' | 'size'>;
 
@@ -59,17 +60,7 @@ const ChromosomeViewPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { data, isLoading, isError, error, refetch } = useQuery<
-    Pick<ApiFamilyRecord, 'family_id' | 'members' | 'projects' | 'roi' | 'metadata'> &
-      Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>
-  >({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as Pick<ApiFamilyRecord, 'family_id' | 'members' | 'projects' | 'roi' | 'metadata'> &
-      Partial<Pick<ApiFamilyRecord, 'package_source_changes'>>;
-    },
-  });
+  const { data, isLoading, isError, error, refetch } = useFamilyRecord(familyId);
 
   const orderedMembers = useMemo(() => sortFamilyMembersProbandFirst(data?.members || []), [data?.members]);
 

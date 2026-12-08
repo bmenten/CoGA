@@ -297,7 +297,9 @@ def test_structural_variant_review_saves_are_chained_and_verify() -> None:
                 fam = await fresh_family(s, label)
                 await s.commit()
             # A family that holds no analysis: its reviews are stored under none.
-            context = SimpleNamespace(family_uuid=fam, family_id=label, project_ids=[], scope=AnalysisScope())
+            context = SimpleNamespace(
+                family_uuid=fam, family_id=label, project_ids=[], scope=AnalysisScope(), assembly_id=None, assembly_name=None
+            )
             user = SimpleNamespace(id=None, username="sv-reviewer", email="svr@x.org", role="supervisor")
 
             for index, payload in enumerate(saves):
@@ -467,7 +469,9 @@ def test_criterion_level_changes_are_chained_and_verify() -> None:
                     await s.commit()
                 previous = state
             # A family that holds no analysis: its reviews are stored under none.
-            context = SimpleNamespace(family_uuid=fam, family_id=label, project_ids=[], scope=AnalysisScope())
+            context = SimpleNamespace(
+                family_uuid=fam, family_id=label, project_ids=[], scope=AnalysisScope(), assembly_id=None, assembly_name=None
+            )
             for payload in sv_saves:
                 async with sm() as s:
                     await upsert_structural_variant_review(
@@ -516,7 +520,7 @@ def test_report_signout_verifier_detects_tampering_and_survives_family_deletion(
     signed_at = datetime(2026, 1, 2, 3, 4, 5, 123456, tzinfo=timezone.utc)
 
     async def _insert_signout(session, fam_uuid, fam_label, version, snapshot, prev_hash):
-        content_hash = rss._canonical_hash(snapshot)
+        content_hash = rss.canonical_hash(snapshot)
         row_hash = hash_chain.chain_row_hash(
             prev_hash,
             rss._signout_chain_payload(
@@ -633,7 +637,7 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
 
     async def _stub_ctx(session, *, family_identifier, user, project_id=None):
         return SimpleNamespace(
-            family_uuid=holder["uuid"], family_id=holder["label"], assembly_name="GRCh38"
+            family_uuid=holder["uuid"], family_id=holder["label"], assembly_id=None, assembly_name="GRCh38"
         )
 
     async def _stub_snapshot(session, *, family_id, user, project_id=None, analysis_type=None):

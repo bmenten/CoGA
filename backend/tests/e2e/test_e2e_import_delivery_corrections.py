@@ -33,7 +33,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from backend.tests.e2e._harness import capture, ensure_postgres_schema
-from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_outcome
+from backend.tests.e2e._import_jobs import acknowledged, claim_import_job, job_outcome, job_row
 from backend.tests.e2e.test_e2e_import_watcher import package_folder, write_package
 
 pytestmark = pytest.mark.integration
@@ -128,11 +128,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
                 text("SELECT (SELECT r.value FROM jsonb_each(metadata -> 'package_imports') AS r LIMIT 1) -> 'delivery' FROM families WHERE family_id = :f"), {"f": family}
             )
         ).scalar_one()
-        out["job_delivery"] = (
-            await session.execute(
-                text("SELECT metadata -> 'delivery' FROM family_import_jobs WHERE id = CAST(:j AS uuid)"), {"j": job_id}
-            )
-        ).scalar_one()
+        out["job_delivery"] = (await job_row(job_id, "metadata -> 'delivery' AS delivery"))["delivery"]
         out["events"] = [
             dict(row)
             for row in (

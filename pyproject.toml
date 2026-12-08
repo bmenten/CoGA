@@ -99,6 +99,7 @@ files = [
     "backend/app/services/monarch_semsim.py",
     "backend/app/services/nipt_analysis.py",
     "backend/app/services/nipt_analysis_cache.py",
+    "backend/app/services/nipt_diagnostic_bound.py",
     "backend/app/services/nipt_list_annotation.py",
     "backend/app/services/nipt_quality_checks.py",
     "backend/app/services/nipt_query_filters.py",

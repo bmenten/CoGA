@@ -250,9 +250,9 @@ a.variant-card-chip:focus-visible {
 }
 
 .variant-card-chip--warning {
-  border-color: rgba(180, 125, 45, 0.22);
-  background: rgba(180, 125, 45, 0.12);
-  color: #8d6020;
+  border-color: var(--color-caution-border);
+  background: var(--color-caution-fill);
+  color: var(--color-caution-text);
 }
 
 .variant-card-chip--success {
@@ -852,7 +852,7 @@ a.variant-card-gene:hover {
    homozygous or homoplasmic, amber for heterozygous, grey zone, carrier or heteroplasmic,
    blue for not assessed or to review, muted for reference or normal, faded for no call. */
 .variant-card-gtline--warn .variant-card-gtline-gt {
-  color: #8d6020;
+  color: var(--color-caution-text);
 }
 
 .variant-card-gtline--alert .variant-card-gtline-gt {

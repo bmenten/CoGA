@@ -23,6 +23,7 @@ from .clickhouse_variant_records import (
     _annotation_text,
 )
 from .clinvar_coga import clinvar_coga_by_id, clinvar_coga_read
+from .data_scope import is_mitochondrial_chromosome
 from .gene_constraint_metrics import fetch_gene_constraint_metrics
 from .hash_chain import jsonb_float
 from .review_pg_utils import _json_payload, _read_stored_classification
@@ -183,14 +184,6 @@ def _frozen_int(annotation: dict[str, Any], *keys: str) -> int | None:
         return _annotation_int(annotation, *keys)
     except OverflowError:
         return None
-
-
-def is_mitochondrial_chromosome(chrom: Any) -> bool:
-    """Whether ``chrom`` names the mitochondrial genome (``MT``, ``M``, ``chrM``)."""
-    name = str(chrom or "").strip()
-    if name.lower().startswith("chr"):
-        name = name[3:]
-    return name.upper() in {"M", "MT"}
 
 
 def _primary_annotation(record: Any) -> dict[str, Any]:
