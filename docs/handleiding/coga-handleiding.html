@@ -1914,7 +1914,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>Een dekkingstabel wordt de track <code>target_coverage</code> van het sample, in de plaats van de vorige.</li>
 </ul>
 <p>De <strong>runparameters</strong> van de pipeline (genoombuild, welke caller welke variantklasse maakte, welke stappen liepen) staan in de inklapbare sectie <em>Analysis pipeline settings</em> op de familiewerkruimte en in dezelfde sectie van het rapport, per analyse: een familie met kortelees- en daarna langelees-WGS heeft een sectie van elke run, met de analyse in de titel (<code>families.metadata.pipeline</code>, per analyse). In een familie met meerdere analyses noemt elke sectie haar analyse, ook als er maar één een runrecord meebracht; het rapport toont alleen het runrecord van de analyse die het aftekent. Een import van een analyse vervangt het runrecord van die analyse, en een nieuwe import zonder runrecord laat er geen. De <strong>toolversies</strong> verschijnen in de herkomstvoettekst en in de regel <em>Modules &amp; versions</em> van het rapport.</p>
-<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/family_package_datasets.py</code> (de importfuncties per dataset) en <code>family_package_registration.py</code> (familie, samples en herkomst registreren); de weergave in <code>frontend/src/pages/families/PipelineSettingsPanel.tsx</code>.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>backend/app/services/family_package_datasets*.py</code> (de importfuncties per dataset) en <code>family_package_registration.py</code> (familie, samples en herkomst registreren); de weergave in <code>frontend/src/pages/families/PipelineSettingsPanel.tsx</code>.</p>
 <h2>Jobs volgen en fouten afhandelen</h2>
 <p>Elke import is een rij in <code>family_import_jobs</code>, met een status die de databank bewaakt: <code>queued → validating → running → completed | failed</code>. De rij bewaart ook de validatiefouten en -waarschuwingen, de logregels, een samenvatting per dataset en de tijdstippen.</p>
 <p><strong>ClinVar-concordantie.</strong> De ClinVar van de annotatie wordt alleen hier gebruikt: CoGA toont en gebruikt voor een small variant alleen zijn eigen release (hoofdstuk 8). Een small-variant-dataset die geannoteerd werd met een ClinVar-release die CoGA zelf bewaart (de huidige of de vorige, hoofdstuk 15), vergelijkt per allel de classificatie, review-status en VariationID van de annotatie met die van CoGA, op de allel-sleutel die elke rij van <code>entries</code> per ALT draagt (<code>allele_keys</code>). Beide kanten zijn de allelen die de load bewaarde: een dataset die per sample geladen wordt (de monogene NIPT, het mtDNA), vergelijkt per sample, op de allelen van dat sample alleen. De job bewaart bij de dataset, per load en met zijn samples, hoeveel allelen overeenkomen en elk verschil met zijn reden (<code>clinvar_concordances</code>, de eerste 100); de importpagina toont ze onder <em>ClinVar concordance</em>. Bewaart CoGA die release niet, dan staat er <em>not compared</em>, met de release. Een vergelijking die mislukt, laat de import nooit mislukken: ze leest Postgres in een savepoint, zodat de transactie van de import bruikbaar blijft (<code>backend/app/services/clinvar_concordance.py</code>; <span class="deadref">data-import.md</span>).</p>
@@ -1971,7 +1971,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>De import slaat het bestand op als die callset. Leest het bestand als een andere callset wanneer zijn dataset aan de beurt is, dan veranderde het terwijl de import liep; het wordt geweigerd voor er iets van geschreven is.</li>
 <li>Een registratie waarvan de callset <code>auto</code> luidt, noemt geen callset, en geen import of upload vervolledigt ze, welke callset die ook opslaat. Zo'n registratie komt van een import die zijn familie-VCF niet kon lezen toen hij begon (die faalt dan op het bestand, of registreert het alleen). Een familie die zo gemarkeerd is, blijft gemarkeerd, en haar ondertekening vraagt de erkenning.</li>
 </ul>
-<p class="waar"><strong>Waar in de code:</strong> <code>family_package_datasets.py</code> (<code>snv_dataset_callset</code>, en de SNV-importer) en <code>family_package_flags.py</code> (<code>dataset_scopes</code>, <code>_scope_covers</code>).</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>family_package_datasets_small_variants.py</code> (<code>snv_dataset_callset</code>, en de SNV-importer) en <code>family_package_flags.py</code> (<code>dataset_scopes</code>, <code>_scope_covers</code>).</p>
 </li>
 <li>
 <p>Bij elke fout eindigt de job op <code>failed</code>, nooit op een stille <code>completed</code>.</p>
@@ -2051,7 +2051,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>De dry-run-controles</td>
 </tr>
 <tr>
-<td><code>backend/app/services/family_package_datasets.py</code></td>
+<td><code>backend/app/services/family_package_datasets*.py</code></td>
 <td>De importfunctie per dataset</td>
 </tr>
 <tr>
@@ -7048,7 +7048,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>A coverage table becomes the sample's track <code>target_coverage</code>, in place of the previous one.</li>
 </ul>
 <p>The pipeline's <strong>run parameters</strong> (genome build, which caller made which variant class, which steps ran) are in the collapsible section <em>Analysis pipeline settings</em> on the family workspace and in the same section of the report, per analysis: a family with short-read and then long-read WGS has a section of each run, with the analysis in its title (<code>families.metadata.pipeline</code>, per analysis). In a family of several analyses every section names its analysis, also when only one carried a run record; the report shows only the run record of the analysis it signs out. An import of an analysis replaces that analysis's run record, and a re-import without one leaves none. The <strong>tool versions</strong> appear in the provenance footer and in the line <em>Modules &amp; versions</em> of the report.</p>
-<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/family_package_datasets.py</code> (the import functions per dataset) and <code>family_package_registration.py</code> (registering the family, samples and provenance); the display in <code>frontend/src/pages/families/PipelineSettingsPanel.tsx</code>.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>backend/app/services/family_package_datasets*.py</code> (the import functions per dataset) and <code>family_package_registration.py</code> (registering the family, samples and provenance); the display in <code>frontend/src/pages/families/PipelineSettingsPanel.tsx</code>.</p>
 <h2>Following jobs and handling errors</h2>
 <p>Every import is a row in <code>family_import_jobs</code>, with a status that the database guards: <code>queued → validating → running → completed | failed</code>. The row also keeps the validation errors and warnings, the log lines, a summary per dataset and the timestamps.</p>
 <p><strong>ClinVar concordance.</strong> This is the only use of the annotation's ClinVar: for a small variant CoGA shows and uses its own release alone (chapter 8). A small-variant dataset annotated with a ClinVar release that CoGA keeps itself (the current or the previous one, chapter 15) compares per allele the classification, review status and VariationID of the annotation with CoGA's, on the allele key that each row of <code>entries</code> carries per ALT (<code>allele_keys</code>). Both sides are the alleles the load stored: a dataset loaded one sample at a time (the monogenic NIPT, the mtDNA) compares per sample, on that sample's alleles alone. The job keeps with the dataset, per load and with its samples, how many alleles agree and each difference with its reason (<code>clinvar_concordances</code>, the first 100); the import page shows them under <em>ClinVar concordance</em>. If CoGA does not keep that release, it says <em>not compared</em>, with the release. A comparison that fails never makes the import fail: it reads Postgres in a savepoint, so that the import's transaction stays usable (<code>backend/app/services/clinvar_concordance.py</code>; <span class="deadref">data-import.md</span>).</p>
@@ -7105,7 +7105,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li>The import stores the file as that callset. If the file reads as another callset when its dataset's turn comes, it changed while the import was running; it is refused before anything of it is written.</li>
 <li>A registration whose callset reads <code>auto</code> names no callset, and no import or upload completes it, whatever callset that import or upload stores. Such a registration comes from an import that could not read its family VCF when it began (that import then fails on the file, or only registers it). A family that is marked like that stays marked, and its sign-out requires the acknowledgement.</li>
 </ul>
-<p class="waar"><strong>Where in the code:</strong> <code>family_package_datasets.py</code> (<code>snv_dataset_callset</code>, and the SNV importer) and <code>family_package_flags.py</code> (<code>dataset_scopes</code>, <code>_scope_covers</code>).</p>
+<p class="waar"><strong>Where in the code:</strong> <code>family_package_datasets_small_variants.py</code> (<code>snv_dataset_callset</code>, and the SNV importer) and <code>family_package_flags.py</code> (<code>dataset_scopes</code>, <code>_scope_covers</code>).</p>
 </li>
 <li>
 <p>On every error the job ends <code>failed</code>, never a silent <code>completed</code>.</p>
@@ -7185,7 +7185,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>The dry-run checks</td>
 </tr>
 <tr>
-<td><code>backend/app/services/family_package_datasets.py</code></td>
+<td><code>backend/app/services/family_package_datasets*.py</code></td>
 <td>The import function per dataset</td>
 </tr>
 <tr>

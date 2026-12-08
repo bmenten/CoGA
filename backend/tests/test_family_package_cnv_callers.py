@@ -17,6 +17,7 @@ from app.services.family_package_discovery import (
     DATASET_PATTERNS,
     _choose_candidate_path,
 )
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 
 QDNASEQ = DATASET_PATTERNS["qdnaseq"]
@@ -128,12 +129,12 @@ class _Recorder:
 async def _run_guard(
     monkeypatch: pytest.MonkeyPatch, recorder: _Recorder, conflict_mode: str
 ) -> dict[str, Any]:
-    from app.services import family_package_datasets as datasets
+    from app.services import family_package_dataset_job
 
-    monkeypatch.setattr(datasets, "_interval_track_count", recorder.count)
-    monkeypatch.setattr(datasets, "_stored_track_rows", recorder.stored_rows)
-    monkeypatch.setattr(datasets, "_delete_sample_interval_source", recorder.delete)
-    return await datasets._import_interval_track_unless_present(
+    monkeypatch.setattr(family_package_dataset_job, "_interval_track_count", recorder.count)
+    patch_dataset_modules(monkeypatch, "_stored_track_rows", recorder.stored_rows)
+    patch_dataset_modules(monkeypatch, "_delete_sample_interval_source", recorder.delete)
+    return await family_package_dataset_job._import_interval_track_unless_present(
         None,
         sample_context=object(),
         track_type="coverage",
