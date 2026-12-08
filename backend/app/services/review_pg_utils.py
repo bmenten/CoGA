@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Collection, Iterable, Mapping, Sequence, TypeVar
 
@@ -18,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 
 from ..core.coga_logging import scrub_log
+from ..schemas import SmallVariantReviewSummaryOut
 from . import acmg_points
 
 logger = logging.getLogger(__name__)
@@ -85,6 +88,78 @@ def review_shows_class(
     """
     shown = review_class_label(classification, tags)
     return shown is not None and shown.lower() in requested
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewReading:
+    """One reading of a variant's review that the review summary counts and the review filters
+    match: a classification text, its tags and a note. A small variant's review has two, its own
+    and its compound-het pair review; an SV's has one."""
+
+    classification: str | None
+    tags: Iterable[Any]
+    note: str | None
+
+
+def _holds_note(reading: ReviewReading) -> bool:
+    return bool(str(reading.note or "").strip())
+
+
+def summarize_reviews(
+    reviews: Mapping[str, dict[str, Any]],
+    readings: Callable[[dict[str, Any]], Sequence[ReviewReading]],
+    counts_as_reviewed: Callable[[dict[str, Any]], bool],
+) -> SmallVariantReviewSummaryOut:
+    """The review summary of a family's effective reviews (by variant ID, the empty ones left
+    out: ``analysis_reviews``): the variants ``counts_as_reviewed`` counts, the variants with a
+    note in any reading, and per tag the variants that hold it in any reading."""
+    held = [readings(document) for document in reviews.values()]
+    tag_counts = Counter(tag for review in held for tag in {t for r in review for t in _normalize_tags(r.tags)})
+    return SmallVariantReviewSummaryOut(
+        reviewed_variant_count=sum(1 for document in reviews.values() if counts_as_reviewed(document)),
+        note_count=sum(1 for review in held if any(_holds_note(r) for r in review)),
+        tag_counts=dict(sorted(tag_counts.items())),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewFilter:
+    """The review filters of a variant search: the classes (:func:`review_class_filter`), the
+    review tags and the note filter it asks for."""
+
+    classes: frozenset[str]
+    tags: frozenset[str]
+    has_notes: bool
+
+    @classmethod
+    def of(cls, *, classifications: Sequence[str] | None, tags: Sequence[str] | None, has_notes: bool) -> ReviewFilter:
+        return cls(
+            classes=frozenset(review_class_filter(classifications)),
+            tags=frozenset(value.strip() for value in tags or [] if str(value).strip()),
+            has_notes=has_notes,
+        )
+
+    @property
+    def is_set(self) -> bool:
+        return bool(self.classes or self.tags or self.has_notes)
+
+    def keeps(self, held: Sequence[ReviewReading]) -> bool:
+        """Whether a review is kept: each filter that is set holds in some reading of it, not
+        necessarily the same one. A classification keeps a reading by the class it shows
+        (:func:`review_shows_class`)."""
+        return (
+            (not self.classes or any(review_shows_class(r.classification, r.tags, self.classes) for r in held))
+            and (not self.tags or any(self.tags.intersection(_normalize_tags(r.tags)) for r in held))
+            and (not self.has_notes or any(_holds_note(r) for r in held))
+        )
+
+    def matching_ids(
+        self,
+        reviews: Mapping[str, dict[str, Any]],
+        readings: Callable[[dict[str, Any]], Sequence[ReviewReading]],
+    ) -> set[str]:
+        """The variants among a family's effective reviews (by variant ID) the filters keep."""
+        return {variant_id for variant_id, document in reviews.items() if self.keeps(readings(document))}
 
 
 # The characters ``str.strip()`` removes (those ``str.isspace()`` holds; none lies past U+3000),

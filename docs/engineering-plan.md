@@ -71,9 +71,7 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Six interval-track importers** repeat check, delete, store, record: one flow with a
   per-track reader. **Upload and package paths** keep near-copies of the same logic.
 - **Search modules**: `clickhouse_family_variants.py` (5,000) and `clickhouse_variant_queries.py`
-  (4,300) are next; the SV and small-variant review summaries and filters are near-copies that
-  have diverged (`structural_variant_review_pg.py`): share the matcher and the counting in
-  `review_pg_utils`.
+  (4,300) are next.
 
 ### Frontend
 
