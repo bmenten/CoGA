@@ -36,11 +36,19 @@ export const useVariantCardList = (
   }, []);
   // An excluded card is folded until it is shown; any other card until the analyst folded it.
   // One caret folds and opens both.
-  const foldOf = (cardKey: string, excluded: boolean) => ({
-    folded: excluded ? !excludedCards.isUnfolded(cardKey) : collapsedCards.isCollapsed(cardKey),
-    toggle: () => (excluded ? excludedCards.toggle(cardKey) : collapsedCards.toggle(cardKey)),
-  });
-  return { readOnly, tagMap, openCardIds, setCardDetailsOpen, foldOf, geneDiseases };
+  const foldOf = useCallback(
+    (cardKey: string, excluded: boolean) => ({
+      folded: excluded ? !excludedCards.isUnfolded(cardKey) : collapsedCards.isCollapsed(cardKey),
+      toggle: () => (excluded ? excludedCards.toggle(cardKey) : collapsedCards.toggle(cardKey)),
+    }),
+    [excludedCards, collapsedCards],
+  );
+  // One object until something the cards read changes, so a memoised card is not rendered again
+  // by a render of the page around it.
+  return useMemo(
+    () => ({ readOnly, tagMap, openCardIds, setCardDetailsOpen, foldOf, geneDiseases }),
+    [readOnly, tagMap, openCardIds, setCardDetailsOpen, foldOf, geneDiseases],
+  );
 };
 
 export type VariantCardList = ReturnType<typeof useVariantCardList>;
