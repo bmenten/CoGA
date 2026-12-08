@@ -8,9 +8,9 @@ small variant's own, an ACMG record or a CNV scoring alone, reviews in two analy
 by two reviewers at different times. For each analysis scope and each combination of filters,
 the summary and the kept variants are the rule's.
 
-The two rules differ where the data does (an SV has no compound-het pair review) and in one
-place where it does not: the SV summary does not count a review holding only a CNV scoring as
-a reviewed variant, while the small-variant summary counts one holding only an ACMG record.
+The two rules differ only where the data does: an SV has no compound-het pair review. Each
+summary counts every review that holds anything as a reviewed variant, one that holds only an
+ACMG record (small variant) or only a CNV scoring (SV) too.
 """
 
 from __future__ import annotations
@@ -130,14 +130,15 @@ def _sv_rule(rows: list[dict[str, Any]], scope: AnalysisScope) -> dict[str, dict
     return effective_reviews_with_content(rows, scope, structural_variant_review_pg._review_has_content)
 
 
-def _summary(reviews: dict[str, dict[str, Any]], pair: bool, reviewed: Any) -> dict[str, Any]:
+def _summary(reviews: dict[str, dict[str, Any]], pair: bool) -> dict[str, Any]:
     prefixes = ("", "compound_het_") if pair else ("",)
     tag_counts: dict[str, int] = {}
     for document in reviews.values():
         for tag in {tag for prefix in prefixes for tag in _normalize_tags(document.get(f"{prefix}tags", []))}:
             tag_counts[tag] = tag_counts.get(tag, 0) + 1
     return {
-        "reviewed_variant_count": sum(1 for document in reviews.values() if reviewed(document)),
+        # Every review that holds anything: an ACMG record, a pairing or a CNV scoring alone too.
+        "reviewed_variant_count": len(reviews),
         "note_count": sum(
             1 for document in reviews.values() if any(_has_text(document.get(f"{p}note")) for p in prefixes)
         ),
@@ -146,17 +147,11 @@ def _summary(reviews: dict[str, dict[str, Any]], pair: bool, reviewed: Any) -> d
 
 
 def _small_summary(rows: list[dict[str, Any]], scope: AnalysisScope) -> dict[str, Any]:
-    # Every review that holds anything counts: an ACMG record or a pairing alone too.
-    return _summary(_small_rule(rows, scope), pair=True, reviewed=lambda document: True)
+    return _summary(_small_rule(rows, scope), pair=True)
 
 
 def _sv_summary(rows: list[dict[str, Any]], scope: AnalysisScope) -> dict[str, Any]:
-    # A classification, a tag or a note counts; a CNV scoring alone does not.
-    return _summary(
-        _sv_rule(rows, scope),
-        pair=False,
-        reviewed=lambda d: _has_text(d.get("classification")) or _has_text(d.get("note")) or _normalize_tags(d["tags"]),
-    )
+    return _summary(_sv_rule(rows, scope), pair=False)
 
 
 def _kept(
@@ -251,16 +246,20 @@ def test_the_filters_keep_by_each_lists_rule(kind: str, scope: AnalysisScope) ->
     assert kept_any
 
 
-def test_the_lists_differ_only_where_named() -> None:
-    # The pair review is read for small variants only; a CNV scoring alone is a review in the SV
-    # lists but no reviewed variant in their summary, where an ACMG record alone is one.
+def test_a_review_holding_only_a_scoring_or_a_pairing_is_a_reviewed_variant() -> None:
+    # An ACMG record alone (small variant), a CNV scoring alone (SV) and a pairing alone are
+    # reviews, each counted as a reviewed variant. The pair review is read for small variants
+    # only: its note counts, and the note filter keeps the variant by it.
     scope = AnalysisScope()
     base = {"analysis": NO_ANALYSIS, "classification": None, "tags": [], "note": None, "updated_by": "a"}
     small = [
         {**base, "variant_id": "1-1-A-G", "acmg": {"criteria": [{"code": "PM2"}]}},
         {**base, "variant_id": "1-2-A-G", "compound_het_partner_variant_ids": ["1-3-A-G"], "compound_het_note": "x"},
     ]
-    sv = [{**base, "variant_id": "DEL_1", "cnv_acmg": {"criteria": [{"code": "1A"}]}}]
+    sv = [
+        {**base, "variant_id": "DEL_1", "cnv_acmg": {"criteria": [{"code": "1A"}]}},
+        {**base, "variant_id": "DEL_2", "classification": "  ", "tags": [" "], "note": " "},
+    ]
 
     small_summary = asyncio.run(
         small_variant_review_pg.get_small_variant_review_summary(_session(small), family_uuid="f", scope=scope)
@@ -276,5 +275,5 @@ def test_the_lists_differ_only_where_named() -> None:
 
     assert (small_summary.reviewed_variant_count, small_summary.note_count) == (2, 1)
     assert noted == {"1-2-A-G"}
-    assert sv_summary.reviewed_variant_count == 0
-    assert set(_sv_rule(sv, scope)) == {"DEL_1"}
+    # DEL_2 holds only blanks: no review.
+    assert (sv_summary.reviewed_variant_count, sv_summary.note_count) == (1, 0)
