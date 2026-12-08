@@ -1,0 +1,821 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the SV filter form: requests and URLs > applies each inheritance, removes a chip and clears the filters 1`] = `
+[
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&prioritize=true",
+    "step": "inheritance ",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&type=DEL&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&prioritize=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&prioritize=true",
+    "step": "inheritance de_novo",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=de_novo&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=de_novo&prioritize=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=de_novo&prioritize=true",
+    "step": "inheritance maternal",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=maternal&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=maternal&prioritize=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=maternal&prioritize=true",
+    "step": "inheritance paternal",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=paternal&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=paternal&prioritize=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=paternal&prioritize=true",
+    "step": "inheritance inherited",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=inherited&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&type=DEL&inheritance=inherited&prioritize=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&inheritance=inherited&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=inherited&prioritize=true",
+    "step": "remove chip",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "",
+    ],
+    "request": "page=1&page_size=100&prioritize=true",
+    "step": "clear all",
+  },
+]
+`;
+
+exports[`the SV filter form: requests and URLs > applies the built-in preset any_affected from the menu 1`] = `
+[
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A4%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A4%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the SV filter form: requests and URLs > applies the built-in preset dominant from the menu 1`] = `
+[
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A4%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A4%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the SV filter form: requests and URLs > applies the built-in preset mendeliome from the menu 1`] = `
+[
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&panel_id=mendeliome-1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&panel_id=mendeliome-1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the SV filter form: requests and URLs > applies the built-in preset recessive from the menu 1`] = `
+[
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A4%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&max_population_af=0.01&max_other_families=3&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A4%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the SV filter form: requests and URLs > applies the family saved search from the menu 1`] = `
+[
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "pick saved search",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    ],
+    "request": "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    "step": "apply",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    "step": "no preset",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    ],
+    "request": "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the SV filter form: requests and URLs > applies the global saved search from the menu 1`] = `
+[
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&prioritize=true",
+    "step": "pick saved search",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    ],
+    "request": "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    "step": "apply",
+  },
+  {
+    "active_preset": null,
+    "navigated": [],
+    "request": "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    "step": "no preset",
+  },
+  {
+    "active_preset": null,
+    "navigated": [
+      "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    ],
+    "request": "page=1&page_size=100&type=DEL&panel_id=panel-2&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3APASS",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the SV filter form: requests and URLs > renders as recorded: closed, with the save panel and feedback, and opened > closed 1`] = `"<form id="sv-filters" class="space-y-4 variant-search-workspace"><div class="variant-search-header"><div class="variant-search-meta"><div class="variant-search-toolbar"><button type="submit" class="form-button">Apply filters</button><select class="variant-saved-filter-select" aria-label="Preset or saved search"><option value="">Preset or saved search</option><optgroup label="Inheritance presets (rare, &lt;1% population AF)"><option value="built-in:mendeliome">Mendeliome</option><option value="built-in:dominant">Dominant</option><option value="built-in:recessive">Recessive-like</option><option value="built-in:any_affected">Any affected</option></optgroup><optgroup label="Saved searches"><option value="saved:sv-preset-family">A family SV preset (Family, 4)</option><option value="saved:sv-preset-global">A global SV preset (Reusable, 4)</option></optgroup></select><button type="button" class="button-secondary">Clear all filters</button><button type="button" class="button-secondary">Save current</button></div></div></div><div class="variant-workspace-feedback variant-workspace-feedback--success">Saved.</div><section class="variant-search-section"><div class="variant-search-section-copy"><p class="analysis-section-title">Active filters</p></div><div class="variant-filter-chip-list"><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">SV type: DEL</button><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">Gene: GENE1</button><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">Has notes</button></div></section><section class="variant-search-section"><div class="variant-filter-accordion-bar"><button type="button" class="variant-advanced-toggle" aria-expanded="false" aria-controls="_r_sj_"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-advanced-toggle-title">Advanced filters</span><span class="variant-advanced-toggle-meta">(7 categories, 4 with filters set)</span></button></div><div id="_r_sj_" class="variant-filter-dropdown-grid" hidden=""><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Phenotype</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="analysis-checkbox"><input type="checkbox" checked=""><span>Phenotype prioritization</span></label></span></summary><div class="variant-filter-dropdown-content"><p class="table-subtle">Rank structural variants by how well their overlapped gene(s) match the affected individuals’ HPO phenotypes (Monarch / Exomiser-style), blended with event class, gene constraint, rarity, and segregation.</p><label class="analysis-field-label">Rank by<select aria-label="Rank prioritised variants by"><option value="">Combined score (variant and phenotype)</option><option value="variant_score">Variant score (novel-gene candidates)</option></select></label><p class="table-subtle">By the variant score the phenotype match is left out of the order: a variant in a gene without Monarch phenotype data, which scores 0 on phenotype, ranks with equally deleterious variants in phenotype-matched genes. The scores stay the same.</p></div></details><details class="variant-filter-dropdown"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Inheritance and support</span><span class="variant-filter-dropdown-meta">No filters</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="variant-summary-select-field"><span>Inheritance</span><select name="inheritance"><option value="">Any</option><option value="de_novo">De novo</option><option value="maternal">Maternal</option><option value="paternal">Paternal</option><option value="inherited">Inherited (both parents)</option></select></label></span></summary><div class="variant-filter-dropdown-content"><div class="variant-sample-grid"><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♀ PROBAND</span><div class="variant-sample-meta"><span class="table-chip">proband</span><span class="table-chip badge-chip--signature">affected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value=""></div></div></div><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♂ FATHER1</span><div class="variant-sample-meta"><span class="table-chip">father</span><span class="table-chip ">unaffected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value=""></div></div></div><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♀ MOTHER</span><div class="variant-sample-meta"><span class="table-chip">mother</span><span class="table-chip ">unaffected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value=""></div></div></div></div></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Locations</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="variant-summary-select-field"><span>Panel</span><select name="panel_id"><option value="">Any gene panel</option><option value="mendeliome-1">Mendeliome</option><option value="panel-2">Epilepsy</option></select></label></span></summary><div class="variant-filter-dropdown-content"><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="Gene or region" value="" name="locus"><input placeholder="Gene symbol" value="GENE1" name="gene"><input placeholder="Chromosome" value="" name="chr"><input placeholder="Start ≥" value="" name="start"><input placeholder="End ≤" value="" name="end"></div><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Over exons only: leave out SVs that lie only in introns or between genes</label></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Class and breakpoints</span><span class="variant-filter-dropdown-meta">1 active</span></span></summary><div class="variant-filter-dropdown-content"><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">SV type</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">DEL</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">DUP</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">INS</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">INV</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">CNV</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">BND</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">TRA</label></div></div><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="Callset / source" value="" name="source"><input placeholder="Min length" value="" name="minLength"><input placeholder="Exact length" value="" name="length"><input placeholder="Remote chr" value="" name="remote_chr"><input placeholder="Remote start ≥" value="" name="remote_start"></div></div></details><details class="variant-filter-dropdown"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Needlr annotations</span><span class="variant-filter-dropdown-meta">No filters</span></span></summary><div class="variant-filter-dropdown-content"><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="OMIM or GenCC phenotype" value="" name="phenotype"><input placeholder="HPO term" value="" name="hpo"><input placeholder="MOI" value="" name="moi"><input placeholder="GenCC support" value="" name="gencc_support"></div><div class="variant-frequency-slider-grid"><div class="variant-frequency-slider-row"><div class="variant-frequency-slider-header"><span>Control cohort AF</span><span>Any</span></div><input min="0" max="10" step="0.1" type="range" value="0"><button type="button" class="button-secondary variant-frequency-clear">Clear</button></div><div class="variant-frequency-slider-row"><div class="variant-frequency-slider-header"><span>Population AF</span><span>Any</span></div><input min="0" max="10" step="0.1" type="range" value="0"><button type="button" class="button-secondary variant-frequency-clear">Clear</button></div></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="Min pLI" value="" name="min_pli"></div><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">CDS</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">UTR</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">ORegAnno</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">TRE</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Centromeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Pericentromeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Telomeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Segdup</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Repeat</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Gap</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Homopolymer</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">HiConf</label></div></div></details><details class="variant-filter-dropdown"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Recurrence in CoGA</span><span class="variant-filter-dropdown-meta">Off</span></span></summary><div class="variant-filter-dropdown-content"><label class="analysis-field-label">Leave out an SV that more than … other families carry<input aria-label="Max other families (CoGA)" inputmode="numeric" min="0" step="1" placeholder="off" type="number" value="" name="max_other_families"></label><p class="table-subtle">Other families in CoGA, in every project, with a call of this SV: of the same kind on the same chromosome, overlapping by at least 80% of the longer span, or for an insertion or breakend within 1 kb (its mate too). Only the counts are shown.</p></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Review</span><span class="variant-filter-dropdown-meta">1 active</span></span></summary><div class="variant-filter-dropdown-content"><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Classification</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Pathogenic - class 5</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Likely pathogenic - class 4</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">VUS - class 3</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Likely benign - class 2</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Benign - class 1</label></div></div><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Tags</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Candidate</label></div></div><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Exclude tags</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Candidate</label></div></div><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Has notes</label></div></details></div></section></form>"`;
+
+exports[`the SV filter form: requests and URLs > renders as recorded: closed, with the save panel and feedback, and opened > every category open 1`] = `"<form id="sv-filters" class="space-y-4 variant-search-workspace"><div class="variant-search-header"><div class="variant-search-meta"><div class="variant-search-toolbar"><button type="submit" class="form-button">Apply filters</button><select class="variant-saved-filter-select" aria-label="Preset or saved search"><option value="">Preset or saved search</option><optgroup label="Inheritance presets (rare, &lt;1% population AF)"><option value="built-in:mendeliome">Mendeliome</option><option value="built-in:dominant">Dominant</option><option value="built-in:recessive">Recessive-like</option><option value="built-in:any_affected">Any affected</option></optgroup><optgroup label="Saved searches"><option value="saved:sv-preset-family">A family SV preset (Family, 4)</option><option value="saved:sv-preset-global">A global SV preset (Reusable, 4)</option></optgroup></select><button type="button" class="button-secondary">Clear all filters</button><button type="button" class="button-secondary">Save current</button><button type="button" class="button-secondary">Delete saved search</button></div></div></div><section class="variant-search-section"><div class="variant-save-panel"><div class="variant-save-panel-row"><input placeholder="Filter name" value=""><button type="button" class="form-button" disabled="">Save</button></div><input placeholder="Description" value=""><fieldset class="variant-save-scope"><legend>Use it for</legend><label><input type="radio" value="family" checked="" name="sv-preset-scope">This family</label><label><input type="radio" value="global" name="sv-preset-scope">Every family I open (reusable)</label></fieldset></div></section><div class="variant-workspace-feedback variant-workspace-feedback--success">Saved.</div><section class="variant-search-section"><div class="variant-search-section-copy"><p class="analysis-section-title">Active filters</p></div><div class="variant-filter-chip-list"><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">SV type: DEL</button><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">Gene: GENE1</button><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">Has notes</button></div></section><section class="variant-search-section"><div class="variant-filter-accordion-bar"><button type="button" class="variant-advanced-toggle" aria-expanded="true" aria-controls="_r_sj_"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-advanced-toggle-title">Advanced filters</span><span class="variant-advanced-toggle-meta">(7 categories, 4 with filters set)</span></button><span class="variant-filter-accordion-actions"><button type="button" class="button-link">Expand all</button><span aria-hidden="true">|</span><button type="button" class="button-link">Collapse all</button></span></div><div id="_r_sj_" class="variant-filter-dropdown-grid"><details class="variant-filter-dropdown variant-filter-dropdown--active" open=""><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Phenotype</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="analysis-checkbox"><input type="checkbox" checked=""><span>Phenotype prioritization</span></label></span></summary><div class="variant-filter-dropdown-content"><p class="table-subtle">Rank structural variants by how well their overlapped gene(s) match the affected individuals’ HPO phenotypes (Monarch / Exomiser-style), blended with event class, gene constraint, rarity, and segregation.</p><label class="analysis-field-label">Rank by<select aria-label="Rank prioritised variants by"><option value="">Combined score (variant and phenotype)</option><option value="variant_score">Variant score (novel-gene candidates)</option></select></label><p class="table-subtle">By the variant score the phenotype match is left out of the order: a variant in a gene without Monarch phenotype data, which scores 0 on phenotype, ranks with equally deleterious variants in phenotype-matched genes. The scores stay the same.</p></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active" open=""><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Inheritance and support</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="variant-summary-select-field"><span>Inheritance</span><select name="inheritance"><option value="">Any</option><option value="de_novo">De novo</option><option value="maternal">Maternal</option><option value="paternal">Paternal</option><option value="inherited">Inherited (both parents)</option></select></label></span></summary><div class="variant-filter-dropdown-content"><div class="variant-sample-grid"><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♀ PROBAND</span><div class="variant-sample-meta"><span class="table-chip">proband</span><span class="table-chip badge-chip--signature">affected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value="PASS"></div></div></div><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♂ FATHER1</span><div class="variant-sample-meta"><span class="table-chip">father</span><span class="table-chip ">unaffected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value=""></div></div></div><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♀ MOTHER</span><div class="variant-sample-meta"><span class="table-chip">mother</span><span class="table-chip ">unaffected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value=""></div></div></div></div></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active" open=""><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Locations</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="variant-summary-select-field"><span>Panel</span><select name="panel_id"><option value="">Any gene panel</option><option value="mendeliome-1">Mendeliome</option><option value="panel-2">Epilepsy</option></select></label></span></summary><div class="variant-filter-dropdown-content"><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="Gene or region" value="" name="locus"><input placeholder="Gene symbol" value="" name="gene"><input placeholder="Chromosome" value="" name="chr"><input placeholder="Start ≥" value="" name="start"><input placeholder="End ≤" value="" name="end"></div><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Over exons only: leave out SVs that lie only in introns or between genes</label></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active" open=""><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Class and breakpoints</span><span class="variant-filter-dropdown-meta">1 active</span></span></summary><div class="variant-filter-dropdown-content"><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">SV type</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">DEL</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">DUP</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">INS</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">INV</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">CNV</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">BND</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">TRA</label></div></div><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="Callset / source" value="" name="source"><input placeholder="Min length" value="" name="minLength"><input placeholder="Exact length" value="" name="length"><input placeholder="Remote chr" value="" name="remote_chr"><input placeholder="Remote start ≥" value="" name="remote_start"></div></div></details><details class="variant-filter-dropdown" open=""><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Needlr annotations</span><span class="variant-filter-dropdown-meta">No filters</span></span></summary><div class="variant-filter-dropdown-content"><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="OMIM or GenCC phenotype" value="" name="phenotype"><input placeholder="HPO term" value="" name="hpo"><input placeholder="MOI" value="" name="moi"><input placeholder="GenCC support" value="" name="gencc_support"></div><div class="variant-frequency-slider-grid"><div class="variant-frequency-slider-row"><div class="variant-frequency-slider-header"><span>Control cohort AF</span><span>Any</span></div><input min="0" max="10" step="0.1" type="range" value="0"><button type="button" class="button-secondary variant-frequency-clear">Clear</button></div><div class="variant-frequency-slider-row"><div class="variant-frequency-slider-header"><span>Population AF</span><span>Any</span></div><input min="0" max="10" step="0.1" type="range" value="0"><button type="button" class="button-secondary variant-frequency-clear">Clear</button></div></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="Min pLI" value="" name="min_pli"></div><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">CDS</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">UTR</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">ORegAnno</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">TRE</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Centromeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Pericentromeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Telomeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Segdup</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Repeat</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Gap</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Homopolymer</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">HiConf</label></div></div></details><details class="variant-filter-dropdown" open=""><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Recurrence in CoGA</span><span class="variant-filter-dropdown-meta">Off</span></span></summary><div class="variant-filter-dropdown-content"><label class="analysis-field-label">Leave out an SV that more than … other families carry<input aria-label="Max other families (CoGA)" inputmode="numeric" min="0" step="1" placeholder="off" type="number" value="" name="max_other_families"></label><p class="table-subtle">Other families in CoGA, in every project, with a call of this SV: of the same kind on the same chromosome, overlapping by at least 80% of the longer span, or for an insertion or breakend within 1 kb (its mate too). Only the counts are shown.</p></div></details><details class="variant-filter-dropdown" open=""><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Review</span><span class="variant-filter-dropdown-meta">No filters</span></span></summary><div class="variant-filter-dropdown-content"><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Classification</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Pathogenic - class 5</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Likely pathogenic - class 4</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">VUS - class 3</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Likely benign - class 2</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Benign - class 1</label></div></div><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Tags</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Candidate</label></div></div><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Exclude tags</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Candidate</label></div></div><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Has notes</label></div></details></div></section></form>"`;
+
+exports[`the SV filter form: requests and URLs > renders as recorded: closed, with the save panel and feedback, and opened > save panel, a saved search picked 1`] = `"<form id="sv-filters" class="space-y-4 variant-search-workspace"><div class="variant-search-header"><div class="variant-search-meta"><div class="variant-search-toolbar"><button type="submit" class="form-button">Apply filters</button><select class="variant-saved-filter-select" aria-label="Preset or saved search"><option value="">Preset or saved search</option><optgroup label="Inheritance presets (rare, &lt;1% population AF)"><option value="built-in:mendeliome">Mendeliome</option><option value="built-in:dominant">Dominant</option><option value="built-in:recessive">Recessive-like</option><option value="built-in:any_affected">Any affected</option></optgroup><optgroup label="Saved searches"><option value="saved:sv-preset-family">A family SV preset (Family, 4)</option><option value="saved:sv-preset-global">A global SV preset (Reusable, 4)</option></optgroup></select><button type="button" class="button-secondary">Clear all filters</button><button type="button" class="button-secondary">Save current</button><button type="button" class="button-secondary">Delete saved search</button></div></div></div><section class="variant-search-section"><div class="variant-save-panel"><div class="variant-save-panel-row"><input placeholder="Filter name" value=""><button type="button" class="form-button" disabled="">Save</button></div><input placeholder="Description" value=""><fieldset class="variant-save-scope"><legend>Use it for</legend><label><input type="radio" value="family" checked="" name="sv-preset-scope">This family</label><label><input type="radio" value="global" name="sv-preset-scope">Every family I open (reusable)</label></fieldset></div></section><div class="variant-workspace-feedback variant-workspace-feedback--success">Saved.</div><section class="variant-search-section"><div class="variant-search-section-copy"><p class="analysis-section-title">Active filters</p></div><div class="variant-filter-chip-list"><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">SV type: DEL</button><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">Gene: GENE1</button><button type="button" class="badge-chip variant-filter-chip" title="Remove filter">Has notes</button></div></section><section class="variant-search-section"><div class="variant-filter-accordion-bar"><button type="button" class="variant-advanced-toggle" aria-expanded="false" aria-controls="_r_sj_"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-advanced-toggle-title">Advanced filters</span><span class="variant-advanced-toggle-meta">(7 categories, 4 with filters set)</span></button></div><div id="_r_sj_" class="variant-filter-dropdown-grid" hidden=""><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Phenotype</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="analysis-checkbox"><input type="checkbox" checked=""><span>Phenotype prioritization</span></label></span></summary><div class="variant-filter-dropdown-content"><p class="table-subtle">Rank structural variants by how well their overlapped gene(s) match the affected individuals’ HPO phenotypes (Monarch / Exomiser-style), blended with event class, gene constraint, rarity, and segregation.</p><label class="analysis-field-label">Rank by<select aria-label="Rank prioritised variants by"><option value="">Combined score (variant and phenotype)</option><option value="variant_score">Variant score (novel-gene candidates)</option></select></label><p class="table-subtle">By the variant score the phenotype match is left out of the order: a variant in a gene without Monarch phenotype data, which scores 0 on phenotype, ranks with equally deleterious variants in phenotype-matched genes. The scores stay the same.</p></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Inheritance and support</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="variant-summary-select-field"><span>Inheritance</span><select name="inheritance"><option value="">Any</option><option value="de_novo">De novo</option><option value="maternal">Maternal</option><option value="paternal">Paternal</option><option value="inherited">Inherited (both parents)</option></select></label></span></summary><div class="variant-filter-dropdown-content"><div class="variant-sample-grid"><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♀ PROBAND</span><div class="variant-sample-meta"><span class="table-chip">proband</span><span class="table-chip badge-chip--signature">affected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value="PASS"></div></div></div><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♂ FATHER1</span><div class="variant-sample-meta"><span class="table-chip">father</span><span class="table-chip ">unaffected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value=""></div></div></div><div class="variant-sample-row"><div class="variant-sample-heading"><span class="variant-sample-title">♀ MOTHER</span><div class="variant-sample-meta"><span class="table-chip">mother</span><span class="table-chip ">unaffected</span></div></div><div class="variant-sample-controls"><div class="variant-gt-toggle-row"><label class="analysis-checkbox" title="Homozygous alt, including hemizygous/haploid calls (1) and 2/2 at multi-allelic sites"><input type="checkbox">Hom</label><label class="analysis-checkbox" title="Heterozygous, including multi-allelic calls such as 1/2 and half calls such as ./1"><input type="checkbox">Het</label><label class="analysis-checkbox" title="Reference, including haploid 0, no-calls and samples without a call at the site"><input type="checkbox">WT</label></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="QUAL ≥" value=""><input placeholder="Read support ≥" value=""><input placeholder="Filter text" value=""></div></div></div></div></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Locations</span><span class="variant-filter-dropdown-meta">1 active</span></span><span class="variant-filter-dropdown-summary-controls" role="presentation"><label class="variant-summary-select-field"><span>Panel</span><select name="panel_id"><option value="">Any gene panel</option><option value="mendeliome-1">Mendeliome</option><option value="panel-2">Epilepsy</option></select></label></span></summary><div class="variant-filter-dropdown-content"><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="Gene or region" value="" name="locus"><input placeholder="Gene symbol" value="" name="gene"><input placeholder="Chromosome" value="" name="chr"><input placeholder="Start ≥" value="" name="start"><input placeholder="End ≤" value="" name="end"></div><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Over exons only: leave out SVs that lie only in introns or between genes</label></div></details><details class="variant-filter-dropdown variant-filter-dropdown--active"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Class and breakpoints</span><span class="variant-filter-dropdown-meta">1 active</span></span></summary><div class="variant-filter-dropdown-content"><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">SV type</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">DEL</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">DUP</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">INS</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">INV</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">CNV</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">BND</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">TRA</label></div></div><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="Callset / source" value="" name="source"><input placeholder="Min length" value="" name="minLength"><input placeholder="Exact length" value="" name="length"><input placeholder="Remote chr" value="" name="remote_chr"><input placeholder="Remote start ≥" value="" name="remote_start"></div></div></details><details class="variant-filter-dropdown"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Needlr annotations</span><span class="variant-filter-dropdown-meta">No filters</span></span></summary><div class="variant-filter-dropdown-content"><div class="analysis-filter-grid analysis-filter-grid--5"><input placeholder="OMIM or GenCC phenotype" value="" name="phenotype"><input placeholder="HPO term" value="" name="hpo"><input placeholder="MOI" value="" name="moi"><input placeholder="GenCC support" value="" name="gencc_support"></div><div class="variant-frequency-slider-grid"><div class="variant-frequency-slider-row"><div class="variant-frequency-slider-header"><span>Control cohort AF</span><span>Any</span></div><input min="0" max="10" step="0.1" type="range" value="0"><button type="button" class="button-secondary variant-frequency-clear">Clear</button></div><div class="variant-frequency-slider-row"><div class="variant-frequency-slider-header"><span>Population AF</span><span>Any</span></div><input min="0" max="10" step="0.1" type="range" value="0"><button type="button" class="button-secondary variant-frequency-clear">Clear</button></div></div><div class="analysis-filter-grid analysis-filter-grid--3"><input placeholder="Min pLI" value="" name="min_pli"></div><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">CDS</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">UTR</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">ORegAnno</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">TRE</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Centromeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Pericentromeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Telomeric</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Segdup</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Repeat</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Gap</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Homopolymer</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">HiConf</label></div></div></details><details class="variant-filter-dropdown"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Recurrence in CoGA</span><span class="variant-filter-dropdown-meta">Off</span></span></summary><div class="variant-filter-dropdown-content"><label class="analysis-field-label">Leave out an SV that more than … other families carry<input aria-label="Max other families (CoGA)" inputmode="numeric" min="0" step="1" placeholder="off" type="number" value="" name="max_other_families"></label><p class="table-subtle">Other families in CoGA, in every project, with a call of this SV: of the same kind on the same chromosome, overlapping by at least 80% of the longer span, or for an insertion or breakend within 1 kb (its mate too). Only the counts are shown.</p></div></details><details class="variant-filter-dropdown"><summary class="variant-filter-dropdown-summary"><span class="variant-filter-dropdown-caret" aria-hidden="true">▾</span><span class="variant-filter-dropdown-summary-copy"><span class="variant-filter-dropdown-title">Review</span><span class="variant-filter-dropdown-meta">No filters</span></span></summary><div class="variant-filter-dropdown-content"><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Classification</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Pathogenic - class 5</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Likely pathogenic - class 4</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">VUS - class 3</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Likely benign - class 2</label><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Benign - class 1</label></div></div><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Tags</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Candidate</label></div></div><div class="variant-filter-choice-group"><p class="variant-filter-choice-title">Exclude tags</p><div class="variant-checkbox-grid variant-checkbox-grid--small"><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Candidate</label></div></div><label class="analysis-checkbox variant-compact-checkbox"><input type="checkbox">Has notes</label></div></details></div></section></form>"`;
+
+exports[`the small-variant filter form: requests and URLs > applies PASS-only on and off 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pass only",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true&pass_only=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true&pass_only=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true&pass_only=true",
+    "step": "show all",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies each quick inheritance choice 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "inheritance all",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "inheritance all_compound_het_grouped",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&inheritance=all_compound_het_grouped&clinvar_pathogenic_override=true&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=all_compound_het_grouped&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=all_compound_het_grouped&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "inheritance de_novo_dominant",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&inheritance=de_novo_dominant&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=de_novo_dominant&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=de_novo_dominant&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "step": "inheritance dominant_incomplete_penetrance",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&inheritance=dominant_incomplete_penetrance&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=dominant_incomplete_penetrance&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=dominant_incomplete_penetrance&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "step": "inheritance recessive_homozygous",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&inheritance=recessive_homozygous&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=recessive_homozygous&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=recessive_homozygous&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "step": "inheritance compound_het",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=compound_het&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "step": "inheritance x_linked",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&inheritance=x_linked&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&inheritance=x_linked&clinvar_pathogenic_override=true&prioritize=true&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset any_affected from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Any affected",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Any affected",
+    "navigated": [
+      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3",
+    ],
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset clinvar_review from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: ClinVar review",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: ClinVar review",
+    "navigated": [
+      "page=1&page_size=100&clinvar=Pathogenic&clinvar_pathogenic_override=true&prioritize=false&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&has_notes=true&classification=Pathogenic+-+class+5&classification=Likely+pathogenic+-+class+4&classification=VUS+-+class+3&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&clinvar=Pathogenic&clinvar_pathogenic_override=true&prioritize=false&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&has_notes=true&classification=Pathogenic+-+class+5&classification=Likely+pathogenic+-+class+4&classification=VUS+-+class+3&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset compound_het from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Compound het",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Compound het",
+    "navigated": [
+      "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&inheritance=compound_het&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset dominant_relaxed from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Dominant relaxed",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Dominant relaxed",
+    "navigated": [
+      "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&min_cadd=15&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset dominant_strict from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Dominant strict",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Dominant strict",
+    "navigated": [
+      "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.001&max_gnomad_popmax_af=0.001&max_callset_families=1&min_cadd=20&min_revel=0.5&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.001&max_gnomad_popmax_af=0.001&max_callset_families=1&min_cadd=20&min_revel=0.5&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%3A%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset expanded_carrier_screening from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Expanded carrier screening",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Expanded carrier screening",
+    "navigated": [
+      "page=1&page_size=100&expanded_carrier_screening=true&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=false&max_gnomad_af=0.05&max_gnomad_popmax_af=0.05&max_callset_families=1",
+    ],
+    "request": "page=1&page_size=100&expanded_carrier_screening=true&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=false&max_gnomad_af=0.05&max_gnomad_popmax_af=0.05&max_callset_families=1",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset phenotype_priority from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Phenotype priority (Exomiser-style)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Phenotype priority (Exomiser-style)",
+    "navigated": [
+      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    ],
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset recessive_hom from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Recessive hom",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Recessive hom",
+    "navigated": [
+      "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A20%3A8%3A0.75%3A5&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A",
+    ],
+    "request": "page=1&page_size=100&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.01&max_gnomad_popmax_af=0.01&max_callset_families=1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%3A20%3A8%3A0.75%3A5&sample_filter=MOTHER%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A&sample_filter=FATHER1%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A15%3A8%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the built-in preset recessive_permissive from the menu 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Recessive broad",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick preset",
+  },
+  {
+    "active_preset": "Active filter: Recessive broad",
+    "navigated": [
+      "page=1&page_size=100&inheritance=recessive&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&inheritance=recessive&impact=HIGH&impact=MODERATE&clinvar_pathogenic_override=true&prioritize=false&canonical_only=true&max_gnomad_af=0.02&max_gnomad_popmax_af=0.02&max_callset_families=1&sample_filter=PROBAND%3A0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%7C1%2F1%7C1%7C1%3A15%3A6%3A0.18%3A3&sample_filter=MOTHER%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=FATHER1%3A0%2F0%7C0%7C0%7C.%2F.%7Cabsent%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A%3A%3A%3A",
+    "step": "apply",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the family saved search from the menu, changed and put back 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: A family preset",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick saved search",
+  },
+  {
+    "active_preset": "Active filter: A family preset",
+    "navigated": [
+      "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&pass_only=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&pass_only=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: A family presetmodifiedReset to preset",
+    "navigated": [],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&pass_only=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "switch to Show all variants",
+  },
+  {
+    "active_preset": "Active filter: A family preset",
+    "navigated": [],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&pass_only=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "reset to preset",
+  },
+  {
+    "active_preset": "Active filter: A family preset",
+    "navigated": [
+      "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&pass_only=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&pass_only=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&pass_only=true&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "no preset",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > applies the global saved search from the menu, changed and put back 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: A global preset",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "pick saved search",
+  },
+  {
+    "active_preset": "Active filter: A global preset",
+    "navigated": [
+      "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: A global presetmodifiedReset to preset",
+    "navigated": [],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "switch to Pass variants only",
+  },
+  {
+    "active_preset": "Active filter: A global preset",
+    "navigated": [],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "reset to preset",
+  },
+  {
+    "active_preset": "Active filter: A global preset",
+    "navigated": [
+      "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    ],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&impact=HIGH&clinvar_pathogenic_override=true&prioritize=false&panel_id=panel-2&sample_filter=PROBAND%3A0%2F1%7C0%7C1%7C1%7C0%3A%3A%3A%3A&sample_filter=MOTHER%3A0%2F0%7C0%7C0%3A25%3A%3A%3A",
+    "step": "no preset",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > opens on the default preset, changes it, puts it back and clears it 1`] = `
+[
+  {
+    "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefault",
+    "navigated": [],
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefaultmodifiedReset to preset",
+    "navigated": [],
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "step": "pass only",
+  },
+  {
+    "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefault",
+    "navigated": [],
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "step": "reset to preset",
+  },
+  {
+    "active_preset": "Active filter: Phenotype priority, Mendeliome paneldefault",
+    "navigated": [
+      "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    ],
+    "request": "page=1&page_size=100&inheritance=all_compound_het_grouped&impact=HIGH&impact=MODERATE&exclude_clinvar=Benign&exclude_clinvar=Likely+benign&clinvar_pathogenic_override=true&prioritize=true&max_gnomad_exomes_af=0.01&max_gnomad_genomes_af=0.01&max_gnomad_popmax_af=0.01&max_gnomad_hom_count=10&max_gnomad_hemi_count=10&max_callset_families=1&panel_id=mendeliome-1&sample_filter=PROBAND%3A1%2F1%7C1%7C1%7C0%2F1%7C1%2F0%7C0%7C1%7C1%7C0%3A20%3A10%3A0.2%3A4",
+    "step": "apply",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "",
+    ],
+    "request": "page=1&page_size=100&clinvar_pathogenic_override=true&prioritize=false",
+    "step": "clear all",
+  },
+]
+`;
+
+exports[`the small-variant filter form: requests and URLs > removes a chip, and saves the current search 1`] = `
+[
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&impact=HIGH&clinvar_pathogenic_override=true&prioritize=true&pass_only=true",
+    "step": "open",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [
+      "page=1&page_size=100&gene=GENE1&impact=HIGH&clinvar_pathogenic_override=true&prioritize=true",
+    ],
+    "request": "page=1&page_size=100&gene=GENE1&impact=HIGH&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "remove chip",
+  },
+  {
+    "active_preset": "Active filter: custom (no preset loaded)",
+    "navigated": [],
+    "request": "page=1&page_size=100&gene=GENE1&impact=HIGH&clinvar_pathogenic_override=true&prioritize=true",
+    "step": "open save",
+  },
+]
+`;
