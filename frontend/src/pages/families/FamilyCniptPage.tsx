@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import { raw, routePath } from '../../lib/routePath';
-import type { ApiFamilyRecord } from '../../lib/apiTypes';
 import type { CniptSampleResultOut, CniptTargetOut, FamilyCniptOut } from '../../lib/apiSchema.generated';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import FamilyCaseHeader from './FamilyCaseHeader';
@@ -25,6 +24,7 @@ import {
   OUTSIDE_CLAIM,
   percent,
 } from './cniptResult';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const VerdictChip: React.FC<{ verdict: CniptTargetOut['verdict'] }> = ({ verdict }) => (
   <span className={CNIPT_VERDICT_CHIP[verdict]}>{CNIPT_VERDICT_LABEL[verdict]}</span>
@@ -316,10 +316,7 @@ const FamilyCniptPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => (await api.get(apiPath`/families/${familyId}`)).data as ApiFamilyRecord,
-  });
+  } = useFamilyRecord(familyId);
   const {
     assemblyName,
     assemblyValidated,

@@ -102,7 +102,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
-- **The family record query** is defined in 21 places with four types: one `useFamilyRecord`.
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
 - **71 hand-written API interfaces** mirror the generated types (`lib/apiTypes.ts`): replace
   them with aliases, module by module.
@@ -110,7 +109,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
   `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
-- **Per-family track queries** stay cached after a re-import: invalidate them with the family.
 - **Chromosome view**: repeated filter parameters (review tags, classes, region flags) do not
   reach the SV track; type the filters as `string | string[]` through the workspace.
 - **Canonical URLs** for the page pairs that answer on two routes (`index.tsx`).

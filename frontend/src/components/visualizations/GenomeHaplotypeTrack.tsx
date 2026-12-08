@@ -27,6 +27,7 @@ import VizErrorOverlay from './VizErrorOverlay';
 import type { GenomeLayout } from './genomeBinLayout';
 import { NUCLEAR_CHROMOSOMES, formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import { isDeletedHaplotype } from '../../lib/phasedMarkers';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 // Stable fallback for the optional familyMembers prop. An inline `= []` default
 // is a fresh array every render, which would defeat the memos that depend on it.
@@ -47,6 +48,8 @@ interface GenomeHaplotypes {
 const NO_HAPLOTYPES: GenomeHaplotypes = { segments: {}, outdated: false };
 
 interface Props {
+  /** The family the track belongs to: its query is kept under the family's, so a re-import clears it. */
+  familyId: string;
   urls: string[];
   sampleId: string;
   role: string;
@@ -70,6 +73,7 @@ interface Props {
 }
 
 const GenomeHaplotypeTrack: React.FC<Props> = ({
+  familyId,
   urls,
   sampleId,
   role,
@@ -95,7 +99,7 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
     isError,
     refetch,
   } = useQuery<GenomeHaplotypes>({
-    queryKey: ['genome-haplotypes', urls.join(','), chroms.join(',')],
+    queryKey: familyTrackKey(familyId, 'genome-haplotypes', urls.join(','), chroms.join(',')),
     queryFn: async () => {
       if (!layout) return NO_HAPLOTYPES;
       // Every source must load: a disease-haplotype model and a risk state built from the

@@ -8,6 +8,7 @@ import VizErrorOverlay from './VizErrorOverlay';
 import type { GenomeLayout } from './genomeBinLayout';
 import { RepeatLocusTooltip, describeRepeatLoci, repeatTrackColors } from './repeatExpansionHelpers';
 import { apiPath, raw } from '../../lib/apiPath';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 interface Props {
   familyId: string;
@@ -42,7 +43,7 @@ const GenomeRepeatExpansionTrack: React.FC<Props> = ({
   projectId,
 }) => {
   const { data, isLoading, isError, refetch } = useQuery<ApiRepeatExpansionTrackResponse>({
-    queryKey: ['genome-repeat-expansions', familyId, sampleId, chroms.join(','), projectId],
+    queryKey: familyTrackKey(familyId, 'genome-repeat-expansions', sampleId, chroms.join(','), projectId),
     queryFn: async () => {
       const params = new URLSearchParams();
       chroms.forEach((chrom) => params.append('chr', chrom));

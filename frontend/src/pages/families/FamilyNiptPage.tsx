@@ -42,10 +42,9 @@ import {
   type NiptSmallVariantPage,
   type SmallFilterState,
   type SmallVariant,
-  type SmallVariantFamily,
   type SmallVariantFilterPreset,
   type SmallVariantPage,
-  type SmallVariantReviewSavePayload,
+  type SmallVariantReviewSavePayload
 } from './smallVariantSearch';
 import {
   useVariantReviewMutation,
@@ -73,6 +72,7 @@ import { apiPath } from '../../lib/apiPath';
 import NiptCoverageNotes from './NiptCoverageNotes';
 import { NIPT_NOT_CLASSIFIED_REASONS } from './signedNiptWording';
 import { raw, routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 const PAGE_SIZE = 50;
 
@@ -205,14 +205,7 @@ const FamilyNiptPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<SmallVariantFamily>({
-    queryKey: ['family', familyId],
-    enabled: Boolean(familyId),
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as SmallVariantFamily;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const isMonogenicNipt = holdsMonogenicNipt(family?.metadata);
 

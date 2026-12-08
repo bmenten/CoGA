@@ -11,6 +11,7 @@ import VizTooltip from './VizTooltip';
 import { countOf } from '../../lib/countOf';
 import { deriveLayoutFromBins, splitKey, type GenomeLayout } from './genomeBinLayout';
 import type { BedApcadTrackOut } from '../../lib/apiSchema.generated';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 interface ApcadBin {
   chr: string;
@@ -45,6 +46,8 @@ const describeView = (chroms: string[], regionStart?: number, regionEnd?: number
 };
 
 interface Props {
+  /** The family the track belongs to: its query is kept under the family's, so a re-import clears it. */
+  familyId: string;
   apcadUrls: string[];
   pcfUrls?: string[];
   width?: number;
@@ -68,6 +71,7 @@ interface Props {
 }
 
 const ApcadChart: React.FC<Props> = ({
+  familyId,
   apcadUrls,
   maxValue = 1,
   sampleId,
@@ -106,7 +110,7 @@ const ApcadChart: React.FC<Props> = ({
     isError,
     refetch,
   } = useQuery<ApcadTrackData>({
-    queryKey: ['genome-apcad', apcadUrlKey, pcfUrlKey, chromKey],
+    queryKey: familyTrackKey(familyId, 'genome-apcad', apcadUrlKey, pcfUrlKey, chromKey),
     enabled: stableApcadUrls.length > 0 || stablePcfUrls.length > 0,
     staleTime: Infinity,
     queryFn: async ({ signal }) => {

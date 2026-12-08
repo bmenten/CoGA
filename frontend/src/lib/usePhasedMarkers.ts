@@ -3,6 +3,7 @@ import api from './api';
 import { apiPath } from './apiPath';
 import type { PhasedMarkerResponse } from './apiSchema.generated';
 import { useSameSpanFallbackData } from './useSameSpanFallbackData';
+import { familyTrackKey } from './useFamilyRecord';
 
 /**
  * The family's raw phased markers in a window, as the haplotype track draws them and its head
@@ -31,7 +32,7 @@ export const usePhasedMarkers = ({
   enabled: boolean;
 }): { data: PhasedMarkerResponse | null; isError: boolean } => {
   const { data, isError } = useQuery<PhasedMarkerResponse>({
-    queryKey: ['phased-markers', familyId, chrom, regionStart, regionEnd],
+    queryKey: familyTrackKey(familyId, 'phased-markers', chrom, regionStart, regionEnd),
     queryFn: async () => {
       const res = await api.get(apiPath`/families/${familyId}/phased-markers`, {
         params: { chr: chrom, start: regionStart, end: regionEnd },

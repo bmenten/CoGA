@@ -28,6 +28,7 @@ import { routePath } from '../../lib/routePath';
 import { SequencingQcCell, sequencingQcColumns, sequencingQcNote } from './sequencingQcColumns';
 import { analysisLabel } from '../../lib/familyAnalyses';
 import type { ApiSampleSequencingQcEvaluation } from '../../lib/apiTypes';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 /** A member's sequencing QC verdicts, one per analysis, in the analyses' order. */
 const sequencingEntries = (
@@ -439,14 +440,7 @@ const FamilySampleQcPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    enabled: Boolean(familyId),
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
   // The pregnancy whose QC is read, of a family that holds the monogenic NIPT of several (the URL
   // names it, else the last imported); none for any other family, whose QC is the family's.
   const niptAnalyses = pregnancyAnalyses(family?.metadata, 'monogenic_nipt');

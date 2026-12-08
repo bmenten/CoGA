@@ -29,8 +29,7 @@ import {
   type FamilyMember,
   type NiptSmallVariantPage,
   type SmallVariant,
-  type SmallVariantFamily,
-  type SmallVariantPage,
+  type SmallVariantPage
 } from './smallVariantSearch';
 import { apiPath } from '../../lib/apiPath';
 import { describeDiagnosticPanel, niptDiagnosticPanelKey } from './NiptDiagnosticPanel';
@@ -58,6 +57,7 @@ import {
   liveReportSignedState,
 } from './signedReportRecord';
 import { raw, routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // A report lists one page of candidates, the first ones in genomic order.
 const REPORT_PAGE_SIZE = 500;
@@ -248,14 +248,7 @@ const FamilyNiptReportPage: React.FC = () => {
     isLoading: familyLoading,
     isError: familyFailed,
     refetch: refetchFamily,
-  } = useQuery<SmallVariantFamily>({
-    queryKey: ['family', familyId],
-    enabled: Boolean(familyId),
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as SmallVariantFamily;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const isMonogenicNipt = holdsMonogenicNipt(family?.metadata);
 

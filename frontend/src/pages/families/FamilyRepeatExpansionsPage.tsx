@@ -4,12 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import type {
   ApiFamilyMember,
-  ApiFamilyRecord,
   ApiFamilyRepeatExpansionTable,
   ApiRepeatExpansionAllele,
   ApiRepeatExpansionRow,
   ApiRepeatExpansionSampleCall,
-  ApiRepeatStatus,
+  ApiRepeatStatus
 } from '../../lib/apiTypes';
 import type { RepeatCountUnitWarningOut } from '../../lib/apiSchema.generated';
 import FamilyCaseHeader from './FamilyCaseHeader';
@@ -38,6 +37,7 @@ import { raw, routePath } from '../../lib/routePath';
 import { SV_IGV_FLANK_BP, familyIgvHref } from './structuralVariantNavigation';
 import type { FindingReview } from './findingReview';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 
 
@@ -386,13 +386,7 @@ const FamilyRepeatExpansionsPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     assemblyName,
