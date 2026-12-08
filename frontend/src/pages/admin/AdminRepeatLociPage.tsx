@@ -193,7 +193,7 @@ const AdminRepeatLociPage: React.FC = () => {
               The loci the stored calls name come first: they are the rows the laboratory&apos;s TRGT catalogue resolves to.
             </p>
           </div>
-          <label className="family-repeat-filter-toggle">
+          <label className="analysis-filter-toggle">
             <input
               type="checkbox"
               checked={withCallsOnly}
