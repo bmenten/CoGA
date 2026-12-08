@@ -15,7 +15,61 @@ from typing import Any, Sequence
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .clickhouse_variant_queries import _extract_gene_constraint_metrics
+
+def _coerce_numeric_metric(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        return float(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _extract_nested_metric(payload: Any, candidate_keys: tuple[str, ...]) -> float | None:
+    if isinstance(payload, dict):
+        for key in candidate_keys:
+            if key in payload:
+                value = _coerce_numeric_metric(payload.get(key))
+                if value is not None:
+                    return value
+        for value in payload.values():
+            metric = _extract_nested_metric(value, candidate_keys)
+            if metric is not None:
+                return metric
+        return None
+    if isinstance(payload, list):
+        for item in payload:
+            metric = _extract_nested_metric(item, candidate_keys)
+            if metric is not None:
+                return metric
+    return None
+
+
+def _extract_gene_constraint_metrics(doc: dict[str, Any]) -> dict[str, float | None]:
+    extra = doc.get("extra") or {}
+    source_status = doc.get("source_status") or {}
+    payloads = [extra] + [
+        status.get("payload")
+        for status in source_status.values()
+        if isinstance(status, dict)
+    ]
+    pli_keys = ("pLI", "pli", "gene_pli", "lof_pLI", "LOF_PLI")
+    missense_keys = ("missense_z", "MISSENSE_Z", "missenseZ", "mis_z", "MIS_Z", "gene_missense_z")
+    pli = next(
+        (metric for payload in payloads if (metric := _extract_nested_metric(payload, pli_keys)) is not None),
+        None,
+    )
+    missense_z = next(
+        (
+            metric
+            for payload in payloads
+            if (metric := _extract_nested_metric(payload, missense_keys)) is not None
+        ),
+        None,
+    )
+    return {"gene_pli": pli, "gene_missense_z": missense_z}
 
 
 async def fetch_gene_constraint_metrics(

@@ -32,7 +32,7 @@ from backend.app.services.clickhouse_family_variants import (
     export_family_small_variants,
     get_family_small_variants_page,
 )
-from backend.app.services.clickhouse_variant_queries import _small_variant_out
+from backend.app.services.variant_record_builders import _small_variant_out
 from backend.app.services.clickhouse_variant_rows import _annotation_payload_hash
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,

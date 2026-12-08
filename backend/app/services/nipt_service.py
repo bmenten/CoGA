@@ -50,13 +50,8 @@ from .clickhouse_family_variants import (
     count_other_cfdna_samples,
     resolve_review_selection,
 )
-from .clickhouse_variant_queries import (
-    _gene_match_keys,
-    _joined_genes,
-    _parse_interval_regions,
-    _primary_gene_keys,
-    _split_gene_terms,
-)
+from .small_variant_gene_keys import _gene_match_keys, _joined_genes, _primary_gene_keys
+from .variant_query_common import _parse_interval_regions, _split_gene_terms
 from .clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,

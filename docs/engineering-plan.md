@@ -52,16 +52,12 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   one with a per-dataset label and a registry.
 - **Six interval-track importers** repeat check, delete, store, record: one flow with a
   per-track reader. **Upload and package paths** keep near-copies of the same logic.
-- **Search modules**: `clickhouse_family_variants.py` (5,000) and `clickhouse_variant_queries.py`
-  (4,300) are next.
+- **Search modules**: `clickhouse_family_variants.py` (5,000) is next.
 
 ### Frontend
 
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
-- **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
 - **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
-  (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
-  `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
-  `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`, `FamilyNiptReportPage.tsx`.
+  (2,200).
 

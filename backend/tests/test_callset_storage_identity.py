@@ -27,7 +27,7 @@ from backend.app.services.clickhouse_variant_ids import (
     small_variant_key,
     structural_variant_key,
 )
-from backend.app.services.clickhouse_variant_queries import IMPUTED_SMALL_VARIANT_SOURCES
+from backend.app.services.variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES
 from backend.app.services.clickhouse_variant_records import (
     SmallVariantCall,
     SmallVariantRecord,

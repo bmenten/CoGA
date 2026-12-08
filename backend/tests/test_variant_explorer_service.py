@@ -23,12 +23,14 @@ import pytest
 from clickhouse_connect.driver.binding import bind_query
 from fastapi import HTTPException
 
-from backend.app.services.clickhouse_variant_queries import (
+from backend.app.services.clickhouse_variant_queries import _small_query_filter_parts
+from backend.app.services.small_variant_annotation_filters import (
     _small_annotation_scope_clauses,
     _small_annotation_filter_condition,
     _small_native_sample_filter_clauses,
+)
+from backend.app.services.small_variant_locus_filters import (
     _small_panel_filter_condition,
-    _small_query_filter_parts,
     _small_region_filter_condition,
 )
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region

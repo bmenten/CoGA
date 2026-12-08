@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schemas import AcmgClassificationPayload, ClinvarCogaOut
 from . import acmg_points
-from .clickhouse_variant_queries import _normalize_alpha_missense_class, _select_primary_annotation
+from .variant_query_common import _select_primary_annotation
+from .variant_record_builders import _normalize_alpha_missense_class
 from .clickhouse_variant_records import (
     _annotation_effect,
     _annotation_float,

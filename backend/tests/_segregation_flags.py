@@ -96,7 +96,7 @@ def flag(records: Iterable[SmallVariantRecord], **members: Any) -> list[SmallVar
 def members_of(context: FamilyMetadataContext) -> dict[str, Any]:
     """``segregation_flags``'s keywords for a family's context, as the SQL reads it: its
     affected and unaffected people, their sexes and its assembly."""
-    from backend.app.services.clickhouse_variant_queries import _sample_sex_map
+    from backend.app.services.small_variant_inheritance_pairs import _sample_sex_map
 
     people = context.people
     return {

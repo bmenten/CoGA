@@ -134,7 +134,7 @@ Alle routers staan in `backend/app/routers/__init__.py` en hangen onder `/api`. 
 
 | Groep | Voorbeelden | Doel |
 | --- | --- | --- |
-| ClickHouse-variantlaag | `clickhouse_variant_storage.py`, `clickhouse_variant_queries.py`, `clickhouse_family_variants.py`, `clickhouse_interval_tracks.py` | Tabellen, query-opbouw en het uitvoeren van variantvragen |
+| ClickHouse-variantlaag | `clickhouse_variant_storage.py`, `clickhouse_variant_queries.py` (met `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py` en `structural_variant_sql_filters.py`), `clickhouse_family_variants.py`, `clickhouse_interval_tracks.py` | Tabellen, query-opbouw en het uitvoeren van variantvragen |
 | Familie en toegang | `family_metadata_context.py`, `metadata_service.py`, `access_control.py`, `family_structure_service.py` | Families, leden en structuur, met toegangsscoping. (`data_scope.py` gaat ondanks de naam over chromosoomnamen, niet over toegang.) |
 | Import | `family_package_*.py`, `import_watcher.py`, `coga_package*.py`, `import_delivery_*.py`, `variant_upload_service.py`, `variant_upload_files.py`, `haplotype_block_storage.py`, `structural_variant_upload.py`, `raw_import_files_pg.py`, `vcf_header_provenance.py` | Leveringen, pakketimport en herkomst (hoofdstuk 6) |
 | Filters en prioritering | `family_variant_filters.py`, `variant_prioritization.py`, `variant_ranking_cache.py`, `variant_explorer_service.py`, `variant_carrier_summary.py` | Filters, scoring, ranking, de ranking-cache en de dragerssamenvatting van de Variant Explorer (hoofdstukken 3, 8, 12 en 14) |

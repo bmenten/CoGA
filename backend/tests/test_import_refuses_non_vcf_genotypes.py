@@ -27,7 +27,7 @@ import pytest
 
 from backend.app.services import genotypes, per_sample_small_variants, variant_upload_service
 from backend.app.services.clickhouse_small_variants import SmallVariantFamilyRecord, has_affected_het_call
-from backend.app.services.clickhouse_variant_queries import _normalize_gt
+from backend.app.services.variant_query_common import _normalize_gt
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.per_sample_small_variants import PerSampleVcf
 

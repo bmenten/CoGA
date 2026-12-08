@@ -8,11 +8,7 @@ from typing import Any, Collection, Sequence
 from ..core.clickhouse import execute_clickhouse_statement as _execute
 from ..core.coga_logging import describe_error
 from ..core.config import settings
-from .clickhouse_variant_queries import (
-    IMPUTED_SMALL_VARIANT_SOURCES,
-    _collect_annotations,
-    _decode_json_payload,
-)
+from .variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES, _collect_annotations, _decode_json_payload
 from .clickhouse_variant_records import (
     SmallVariantRecord,
     StoredStructuralVariantRow,

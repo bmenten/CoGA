@@ -54,7 +54,7 @@ def _rows() -> list[tuple[int, str, int, int, str, str, int, int]]:
     """(key, chromosome, position, REF length, family, project, sign, xpos): each shape once
     for the family, in one of its two projects in turn, and once as another family's row, as
     a row of a project the search does not read, and as a collapsed row of the family."""
-    from backend.app.services.clickhouse_variant_queries import _xpos
+    from backend.app.services.clickhouse_variant_ids import _xpos
 
     rows = []
     placements = [
@@ -124,9 +124,9 @@ _SEARCHES: dict[str, dict[str, Any]] = {
 
 def test_the_family_region_join_keeps_exactly_what_the_per_row_test_keeps() -> None:
     from backend.app.core.clickhouse import close_clickhouse_client, execute_clickhouse, init_clickhouse_schema
-    from backend.app.services import clickhouse_variant_queries as queries
+    from backend.app.services import small_variant_locus_filters as queries
     from backend.app.services.clickhouse_variant_ids import _small_table_name
-    from backend.app.services.clickhouse_variant_queries import (
+    from backend.app.services.small_variant_locus_filters import (
         _small_family_region_condition,
         _small_region_filter_condition,
         _small_variant_where_clauses,

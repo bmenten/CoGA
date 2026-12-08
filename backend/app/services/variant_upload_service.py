@@ -72,7 +72,7 @@ from .variant_annotation_parser import (
     extract_small_variant_annotations,
     update_annotation_header_state,
 )
-from .clickhouse_variant_queries import NIPT_SMALL_VARIANT_SOURCE as _NIPT_SOURCE
+from .variant_query_common import NIPT_SMALL_VARIANT_SOURCE as _NIPT_SOURCE
 from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
 # Under the names this module's readers, per_sample_small_variants and the tests use.
 from .vcf_fields import parse_format as _parse_format, parse_info as _parse_info

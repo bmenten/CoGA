@@ -19,11 +19,8 @@ from typing import Any
 
 import pytest
 
-from backend.app.services.clickhouse_variant_queries import (
-    _clinvar_benign,
-    _clinvar_diamond,
-    _small_annotation_filter_clauses,
-)
+from backend.app.services.clickhouse_variant_queries import _small_annotation_filter_clauses
+from backend.app.services.small_variant_annotation_filters import _clinvar_benign, _clinvar_diamond
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._family_contexts import proband_context
