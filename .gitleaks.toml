@@ -22,6 +22,10 @@ regexes = [
   # random identifier, not a credential. Tests write fixed ones (`DELETION_KEY = …`), which
   # the default generic-api-key rule flags on the `KEY =` assignment shape.
   '''(?:upload|deletion)-[0-9a-f]{32}''',
+  # False positive: a ClickHouse table name of an assembly (`SV/key_lookup`, `INTERVAL/entries`)
+  # in a list after one with "key" in it, which the default generic-api-key rule reads as a
+  # key's value. Letters, `_` and `/` only: not a credential.
+  '''^(?:SNV_INDEL|SV|INTERVAL)/[a-z_/]+$''',
   # False positive: the Secret Manager secret ids `clickhouse_password` and `admin_password`,
   # the values of the `CLICKHOUSE_PASSWORD` and `ADMIN_PASSWORD` entries of
   # `backend_runtime_secrets` (terraform/cloudrun.tf): the name of a secret the container reads

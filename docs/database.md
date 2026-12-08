@@ -1418,13 +1418,13 @@ erDiagram
     SV_entries ||..o| SV_cohort_sites : "key: the carried SVs, a family under two projects once"
 
     SV_key_lookup["SV/key_lookup"] {
-        String family_guid PK
+        String family_guid PK "its hash, modulo 32, the partition"
         String variantId PK
         String source PK "the caller"
         UInt64 key
     }
     SV_details["SV/variants/details"] {
-        String family_guid PK
+        String family_guid PK "its hash, modulo 32, the partition"
         UInt64 key PK "hash of the assembly, family, variant ID and source"
         String variantId
         String source
@@ -1434,8 +1434,8 @@ erDiagram
         String annotationsJson "the full annotation"
     }
     SV_entries["SV/entries"] {
-        String project_guid PK "the partition"
-        String family_guid PK
+        String project_guid PK
+        String family_guid PK "its hash, modulo 32, the partition"
         String svType PK
         String chrom PK
         UInt32 start PK
@@ -1464,9 +1464,9 @@ erDiagram
         Array carriers "the samples with an alt call"
     }
     INTERVAL_entries["INTERVAL/entries"] {
-        String family_guid PK
+        String family_guid PK "its hash, modulo 32, the partition"
         String sample_guid PK
-        String track_type PK "the partition"
+        String track_type PK
         String chrom PK
         UInt64 start PK
         UInt64 end PK
@@ -1934,6 +1934,22 @@ carrier summary reads a family's rows with `FINAL`, so a contribution is the sam
 has merged, and takes its own rows out by negation, not by a delete. A new writer deletes synchronously before it
 inserts. One that stored cancel rows, or a replacement that relies on a merge to drop the old
 row, would need `FINAL` on all of those reads.
+
+A delete rewrites every part that holds a row it deletes, and gives each other part of the table a
+new version (a hard link). So the family-scoped SV tables (`SV/entries`, `SV/variants/details`,
+`SV/key_lookup`) and `INTERVAL/entries` are partitioned by a bucket of families,
+`modulo(cityHash64(family_guid), 32)` (`FAMILY_BUCKET_PARTITION` in
+[clickhouse_variant_ids.py](../backend/app/services/clickhouse_variant_ids.py)). Merges join parts
+within a partition only, so a family's rows share parts with the other families of its bucket, a
+32nd of the cohort, and a delete of the family, of one of its sources or of one sample's track
+rewrites those parts alone. The old parts leave the disk once ClickHouse removes inactive parts, as
+for any mutation; no lightweight delete is used, as it would keep the rows on disk until a merge.
+One partition per family would keep a part or more per family: every read and every delete passes
+over the parts, and at 1,000 families both became slower than the rewrites spared. Every sort key of these tables holds
+`family_guid`, so a merge never had rows of two families to join, and the partition changes no
+row a merge keeps. `SV/cohort_sites` stays in its cohort order (below, "The SV cohort sites"), so a
+family's delete rewrites its parts as merges left them. The measurements are in
+[clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md#a-familys-delete-from-the-sv-and-interval-tables).
 
 ### Inserts are synchronous
 
