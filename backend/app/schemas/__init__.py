@@ -305,7 +305,8 @@ from .variants import (
     VariantCarrierSampleOut,
     VariantCarrierFamilyGroupOut,
     VariantCarriersOut,
-    VariantLengthOut,
+    StructuralVariantSummaryCellOut,
+    StructuralVariantSummaryOut,
     SharedStructuralVariantCountsOut,
 )
 from .nipt import (
@@ -792,7 +793,8 @@ __all__ = [
     "VariantCarrierSampleOut",
     "VariantCarrierFamilyGroupOut",
     "VariantCarriersOut",
-    "VariantLengthOut",
+    "StructuralVariantSummaryCellOut",
+    "StructuralVariantSummaryOut",
     "SharedStructuralVariantCountsOut",
     "NiptExpectedFetalReadsOut",
     "NiptFetalFractionOut",
