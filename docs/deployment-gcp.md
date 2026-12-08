@@ -61,11 +61,11 @@ Terraform creates one self-contained CoGA environment in a GCP project:
        └─────────────┘ └───────────────┘
 ```
 
-**The application** is two stateless containers:
+**The application** is two stateless containers, and a worker pool of the backend image that runs the imports (§11):
 
 | Piece | What it is | Runs on |
 |-------|-----------|---------|
-| **backend** | FastAPI API (variant queries, review, auth, imports). Serves everything under `/api`. | Cloud Run |
+| **backend** | FastAPI API (variant queries, review, auth). Serves everything under `/api`. | Cloud Run |
 | **frontend** | React single-page app (the UI in the browser). | Cloud Run |
 
 **The data** lives in three places:
@@ -578,17 +578,34 @@ the signal tracks through the backend's endpoints, with HTTP range requests, and
 opens through a short-lived link to the backend. CoGA writes nothing into a package folder, and
 the mount is read-only.
 
-**Sizing.** `/tmp` on Cloud Run is memory, and counts against `backend_memory` (2 GiB by default).
+**Where the imports run.** The imports, the import watcher, the variant-carrier summary and the
+ancestry PCA run in the `coga-import-worker` Cloud Run worker pool
+([`terraform/import-worker.tf`](../terraform/import-worker.tf)): the backend image started as
+`python -m app.import_worker`, as Docker Compose runs its `import-worker` service
+([application-scheme.md](application-scheme.md#import-worker-processes)). The API service sets
+`FAMILY_IMPORT_WORKER_COUNT=0`, so an import's CPU work neither holds up the API's requests nor
+shares its core. A worker pool, not a service, because the process polls Postgres for queued
+jobs and listens on no port (a service needs a port, ingress and a health check, and scales on
+requests it never gets), and not a job, which ends where the process runs for as long as it is
+deployed. Its CPU is always allocated and it scales manually. It has its own service account
+(`coga-import-worker`: Cloud SQL client, log writer, the secrets the API's settings read and the
+imports/ folder read-only), the API's VPC connector and the same mount; it has no reference-data
+bucket, metrics token or Microsoft sign-in settings. With `import_worker_instances = 0` every
+import waits, queued. A deploy or a scale-down stops an instance with SIGTERM: its running import
+stops where it is, and its job is taken over, or ended as interrupted, once its heartbeat is stale
+([data-import.md](data-import.md), "The import job").
+
+**Sizing.** `/tmp` on Cloud Run is memory, and counts against the memory of the instance that
+runs the import: `import_worker_memory` (8 GiB by default).
 
 - The import parses the VEP table into a temporary database in `/tmp`, and reads each SV and
   CNV VCF whole into memory (up to `MAX_UPLOAD_BYTES`, 1 GiB, and
   `MAX_DECOMPRESSED_UPLOAD_BYTES`, 2 GiB once decompressed).
-- Each backend instance runs up to `FAMILY_IMPORT_WORKER_COUNT` jobs at once (1 by default),
-  all on its one core: `terraform/` runs the imports and the watcher in the API's instances,
-  not in import-worker processes of their own as Docker Compose does
-  ([application-scheme.md](application-scheme.md#import-worker-processes)).
+- Each worker instance runs up to `import_worker_concurrency` jobs at once (`FAMILY_IMPORT_WORKER_COUNT`,
+  1 by default), all on one core: raise `import_worker_instances` (1 by default) to import more
+  families at once, each on cores of its own.
 
-Set `backend_memory` to fit that parsing for every import that may run at once.
+Set `import_worker_memory` to fit that parsing for every import that may run at once on an instance.
 
 **Reference data.** The **reference-data** bucket (`refdata`) is mounted into the backend at
 `/data/ref-data`, **read-only**. The backend image holds no

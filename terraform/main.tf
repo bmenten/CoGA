@@ -18,6 +18,7 @@ locals {
   # rights and therefore cannot grant itself privileges. Defaults follow the central
   # repo's naming convention; set the vars if it differs.
   backend_sa_email       = var.backend_service_account_email != "" ? var.backend_service_account_email : "${local.name_prefix}-backend-run@${var.project_id}.iam.gserviceaccount.com"
+  import_worker_sa_email = var.import_worker_service_account_email != "" ? var.import_worker_service_account_email : "${local.name_prefix}-import-worker@${var.project_id}.iam.gserviceaccount.com"
   frontend_sa_email      = var.frontend_service_account_email != "" ? var.frontend_service_account_email : "${local.name_prefix}-frontend-run@${var.project_id}.iam.gserviceaccount.com"
   clickhouse_vm_sa_email = var.clickhouse_vm_service_account_email != "" ? var.clickhouse_vm_service_account_email : "${local.name_prefix}-clickhouse-vm@${var.project_id}.iam.gserviceaccount.com"
   db_migrate_sa_email    = var.db_migrate_service_account_email != "" ? var.db_migrate_service_account_email : "${local.name_prefix}-db-migrate@${var.project_id}.iam.gserviceaccount.com"

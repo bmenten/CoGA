@@ -172,8 +172,9 @@ listens on no port. Docker Compose runs it as the `import-worker` service, from 
 image with the backend's settings and its `/data`, and starts the API with no import worker
 (`FAMILY_IMPORT_WORKER_COUNT=0` on the `backend` service). Each replica is one process running
 `FAMILY_IMPORT_WORKER_COUNT` jobs at a time (1 by default); `IMPORT_WORKER_REPLICAS` (1 by
-default) sets how many replicas run. On Google Cloud the imports run in the API's instances:
-`terraform/` has no worker service. The process also runs:
+default) sets how many replicas run. On Google Cloud it is the `coga-import-worker` Cloud Run
+worker pool (`terraform/import-worker.tf`, `import_worker_instances`), and the API service sets
+`FAMILY_IMPORT_WORKER_COUNT=0`. The process also runs:
 
 - the worker of the exploratory ancestry PCA ([ancestry-pca.md](ancestry-pca.md)), which queues
   a projection for each family whose stored genotypes changed and reads them at the reference
@@ -270,7 +271,6 @@ and queries scale towards 1,000 whole genomes, where they fail and the hardware 
 done:
 
 - the refresh worker in a process of its own;
-- import-worker processes on Google Cloud, where the imports run in the API's instances;
 - the ranked view's limit of 5,000 SVs, which a family with more than 50,000 SVs can reach: a
   gene panel on the SV page keeps every SV it matches, not only those among the
   first 50,000.
