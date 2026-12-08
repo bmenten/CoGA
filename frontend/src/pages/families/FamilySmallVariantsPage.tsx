@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useCallback, useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -299,6 +299,16 @@ const FamilySmallVariantsPage: React.FC = () => {
     },
   });
 
+  // Stable, so the memoised cards are not rendered again by a render of the page.
+  const { mutateAsync: saveReview, reset: resetReview } = reviewMutation;
+  const toggleReviewTag = useCallback(
+    async (variant: SmallVariant, tagKey: string) => {
+      await saveReview({ variant, payload: quickTagTogglePayload(variant.review, tagKey) });
+    },
+    [saveReview],
+  );
+  const openReview = useCallback(() => resetReview(), [resetReview]);
+
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / SMALL_VARIANT_PAGE_SIZE));
 
   // The family failed: the search waits for it, and would otherwise wait for good. Without
@@ -511,10 +521,8 @@ const FamilySmallVariantsPage: React.FC = () => {
         speciesName={speciesName}
         tags={tags}
         totalPages={totalPages}
-        onToggleReviewTag={async (variant, tagKey) => {
-          await reviewMutation.mutateAsync({ variant, payload: quickTagTogglePayload(variant.review, tagKey) });
-        }}
-        onOpenReview={() => reviewMutation.reset()}
+        onToggleReviewTag={toggleReviewTag}
+        onOpenReview={openReview}
         onSaveReview={async (variant, payload) => {
           await reviewMutation.mutateAsync({ variant, payload });
         }}

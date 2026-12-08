@@ -13,7 +13,10 @@ The reads, and the shared table each looks its variants up in:
   its population frequency. Its ClinVar, and the auto-seed's
   (``fetch_recurrent_artifact_candidates``), is CoGA's release's, looked up by allele key: the
   auto-seed reads no shared annotation table, and another family's annotation calling a variant
-  pathogenic protects nothing.
+  pathogenic protects nothing;
+* the auto-seed's count of the assay's plasma calls (``fetch_recurrent_artifact_candidates``):
+  ``SNV_INDEL/entries``, in the rows of the families that own the plasmas alone, where its
+  reference reads every family's rows.
 
 A trio's small variants and SVs, three NIPT families' cfDNA calls and another family's
 annotations of some of the same variants are written through the import's write path. The
@@ -71,6 +74,8 @@ _SV_TWO_CALLERS = "7-2000001-2005000-DEL"
 _SV_ONE_CALLER = "7-2100001-2100500-DUP"
 
 _CFDNA = ("CFDNA1", "CFDNA2", "CFDNA3")
+# The NIPT families, one per plasma: the families the auto-seed reads the rows of.
+_CFDNA_FAMILIES = tuple(str(uuid4()) for _cfdna in _CFDNA)
 _RECURRENT = "9-3000101-C-A"
 _RECURRENT_PATHOGENIC_ELSEWHERE = "9-3000201-G-T"
 _COMMON_ELSEWHERE = "9-3000301-A-C"
@@ -227,11 +232,11 @@ async def _write_families(
     )
     # Three NIPT families: each plasma carries both recurrent variants at 5%, which the
     # father (a reference call) does not explain; their own rows have no ClinVar record.
-    for index, cfdna in enumerate(_CFDNA, start=1):
+    for index, (cfdna, family) in enumerate(zip(_CFDNA, _CFDNA_FAMILIES, strict=True), start=1):
         calls = [_low_vaf(cfdna), _reference_call(f"FATHER{index}")]
         await insert_small_variant_records(
             assembly_name,
-            str(uuid4()),
+            family,
             [str(uuid4())],
             [_small(_RECURRENT, calls), _small(_RECURRENT_PATHOGENIC_ELSEWHERE, calls)],
         )
@@ -424,6 +429,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         _NOT_STORED,
     ]
     small_details = _small_table_name(assembly_name, "variants/details")
+    small_entries = _small_table_name(assembly_name, "entries")
     sv_details = _structural_table_name(assembly_name, "variants/details")
     annotation_index = _small_table_name(assembly_name, "variants/annotation_index")
     bound = _MAX_GRANULES * _GRANULE
@@ -571,14 +577,18 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
                 assembly_name,
                 clinvar_coga=NO_CLINVAR_COGA,
                 carrier_samples=set(_CFDNA),
+                families=_CFDNA_FAMILIES,
                 rules=rules,
                 min_unexplained_samples=2,
             ),
         )
         assert recurrent == await measured(label("recurrent-whole"), _reference_recurrent(assembly_name, rules))
         assert recurrent == [(_RECURRENT, 3), (_RECURRENT_PATHOGENIC_ELSEWHERE, 3)]
-        # The auto-seed reads every plasma's calls in ``entries`` and no shared annotation table.
+        # The auto-seed reads every plasma's calls in ``entries`` and no shared annotation table:
+        # the plasmas' families' rows, never the other families' that fill the table.
         assert await queries_reading(label("recurrent"), annotation_index) == 0
+        assert await read_rows(label("recurrent")) <= bound, await read_rows(label("recurrent"))
+        assert await read_rows(label("recurrent-whole")) >= await _row_count(small_entries)
 
     async def _run() -> None:
         await ensure_clickhouse_variant_tables(assembly_name)

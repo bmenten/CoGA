@@ -42,7 +42,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| cfDNA recurrence and artifact candidates scan the entries of every family on the assembly | `clickhouse_family_variants.py` (`count_cfdna_recurrence`, `_count_other_fathers`, `fetch_recurrent_artifact_candidates`) | Bind `family_guid IN` the assay's families, resolved in Postgres; first show the count stays identical (sample IDs across families, a family under several projects counts once) |
 | The list re-reads its search's up to 5,001 entries rows (grouped per key over every row of the scope) and re-classifies them for every page, sort and export; it annotates only the records a step reads | `nipt_service.py` (`get_family_nipt_variants`), `clickhouse_family_variants.py` (`_fetch_small_variant_rows`) | The two-stage read of 2.4 serves this read too. A kept list would be keyed on the family's analysis inputs, the search, the resolved review selection, the panel's content and the assay's other families, whose rows the recurrence counts read; the assembly's settled version lags another family's running import, so serving a kept list during one is the owner's decision |
 
 ### 2.8 Variant Explorer and cohort reads
@@ -64,7 +63,7 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | The audit tables grow with every request and are never trimmed (SEC-6) | `04_traceability.sql` | Retention and monthly partitions of `audit_log_events` and `ui_events` (SEC-6) |
-| `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Only with a cache keyed on every input of the snapshot |
+| `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Blocked: a kept answer is safe only under a version of every input of the snapshot, and three have none. The interval table (`clickhouse_interval_tracks.py`: coverage, segments, haplotype blocks, aPCAD), which the PGT, cNIPT and NIPT QC sections read, moves no data version when it is written. The family's Postgres rows the record reads (small-variant, SV, repeat and Paraphase reviews and tags, pair reviews, the repeat and Paraphase calls, members, coverage files, intake, import jobs, panel use) carry no per-family revision, and a review is deleted outright, so neither a row count nor a latest `updated_at` sees every change. The package folders are fingerprinted only by a stat walk of the folder, which is part of the check's own cost. The other inputs have one: the small-variant and SV data versions, the pedigree structure version, the held ClinVar release and the reference releases, the QC thresholds (`qc_threshold_changes`), the build, and, for the NIPT section's recurrence counts over other families' plasmas, the assembly's settled small-variant version. First a per-family revision that every writer of those rows and of the interval table moves (a trigger on the Postgres tables, a bump on each interval writer); then keep the check per worker (`KeptComputations`) under all of them, with a test per input that changing it reports the drift |
 | The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Remaining: an `analysis_type` column on `report_signouts` (a traceability baseline change, owner decision: not now) if the list proves slow; the list now reads only the paths it uses of the latest versions' snapshots, and no unused review columns |
 
 ### 2.11 Other reads
@@ -72,7 +71,6 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | Sample QC re-reads about 110,000 genotype sites per request | `sample_integrity_service.py` | Measure; then keep the report per data version, structure version and thresholds |
-| A filter change re-renders up to 100 cards | `FamilySmallVariantsPage.tsx` | Profile; memoise the results with stable callbacks |
 
 ### 2.12 Deployment
 

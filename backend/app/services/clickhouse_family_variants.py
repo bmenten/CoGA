@@ -1011,6 +1011,7 @@ async def count_cfdna_recurrence(
     *,
     carrier_samples: Collection[str],
     father_samples: Collection[str] = (),
+    families: Collection[str],
     exclude_family_uuid: str,
     rules: CfdnaRecurrenceRules,
     chunk_size: int = 5_000,
@@ -1020,13 +1021,16 @@ async def count_cfdna_recurrence(
     (``CfdnaRecurrence.fathers``).
 
     ``carrier_samples`` are sample IDs: the cfDNA samples of the family's assay;
-    ``father_samples`` the fathers of the assay's families. Each plasma call is read by
+    ``father_samples`` the fathers of the assay's families; ``families`` the UUIDs of the
+    families that own those samples (``nipt_artifact_pg.sample_families``), the only families
+    whose rows hold their calls: only their rows are read. Each plasma call is read by
     ``rules`` as ``_cfdna_sample_calls`` reads it: whether it carries the allele, its allele
     fraction and whether that family's father explains it; each father's call as
     ``_father_carries`` reads it. A family stored under more than one project counts once.
     Variants nobody else carries are not listed.
     """
-    if not assembly_name or not variant_ids or not carrier_samples:
+    other_families = tuple(sorted(set(families) - {exclude_family_uuid}))
+    if not assembly_name or not variant_ids or not carrier_samples or not other_families:
         return {}
     entries_table = _small_table_name(assembly_name, "entries")
     carrier_ids = tuple(sorted(carrier_samples))
@@ -1036,11 +1040,11 @@ async def count_cfdna_recurrence(
         params: dict[str, Any] = {
             "variant_ids": tuple(unique_ids[offset : offset + chunk_size]),
             "carrier_ids": carrier_ids,
-            "family_guid": exclude_family_uuid,
+            "families": other_families,
         }
         sample_calls = _cfdna_sample_calls(
             entries_table,
-            "family_guid != %(family_guid)s AND variantId IN %(variant_ids)s",
+            "family_guid IN %(families)s AND variantId IN %(variant_ids)s",
             rules,
             params,
         )
@@ -1077,9 +1081,9 @@ async def count_cfdna_recurrence(
 async def _count_other_fathers(
     entries_table: str, father_samples: Collection[str], rules: CfdnaRecurrenceRules, params: dict[str, Any]
 ) -> dict[str, int]:
-    """By variant ID, how many families other than ``params["family_guid"]`` hold a call of one
-    of ``father_samples`` that carries it (``_father_carries``), among ``params["variant_ids"]``;
-    a variant no other father carries is not listed."""
+    """By variant ID, how many of the families ``params["families"]`` hold a call of one of
+    ``father_samples`` that carries it (``_father_carries``), among ``params["variant_ids"]``;
+    a variant no father there carries is not listed."""
     params = {**params, "father_ids": tuple(sorted(father_samples))}
     father_carries = _father_carries(rules, params)
     rows = await _execute_clickhouse(
@@ -1087,7 +1091,7 @@ async def _count_other_fathers(
         SELECT variantId, uniqExact(family_guid)
         FROM {entries_table}
         WHERE sign = 1
-          AND family_guid != %(family_guid)s
+          AND family_guid IN %(families)s
           AND variantId IN %(variant_ids)s
           AND arrayExists((s, g, a, m, q, d) -> s IN %(father_ids)s AND {father_carries}, {_FATHER_CALLS})
         GROUP BY variantId
@@ -1102,6 +1106,7 @@ async def fetch_recurrent_artifact_candidates(
     *,
     clinvar_coga: ClinvarCogaRead,
     carrier_samples: Collection[str],
+    families: Collection[str],
     rules: CfdnaRecurrenceRules,
     min_unexplained_samples: int,
     limit: int = 100_000,
@@ -1110,7 +1115,9 @@ async def fetch_recurrent_artifact_candidates(
     ``min_unexplained_samples`` of ``carrier_samples``, the artifact list's auto-seed
     candidates, as ``(variant_id, unexplained_samples)`` pairs, most recurrent first.
 
-    ``carrier_samples`` are the cfDNA samples of an assay; every family's calls count.
+    ``carrier_samples`` are the cfDNA samples of an assay; every family's calls count, read in
+    the rows of ``families``, the UUIDs of the families that own those samples
+    (``nipt_artifact_pg.sample_families``), the only rows that hold their calls.
     Each call is read by ``rules`` as ``_cfdna_sample_calls`` reads it, and only a call
     below the maternal boundary that its family's father does not explain counts
     (``CfdnaRecurrence.unexplained_low_vaf``). A maternal het or the fetus's paternal
@@ -1127,16 +1134,18 @@ async def fetch_recurrent_artifact_candidates(
       conflicting record; ``_clinvar_protected``). A familial founder variant recurs in a
       disease-focused panel below 5%, and is the last thing an artifact list may hold.
     """
-    if not assembly_name or min_unexplained_samples < 1 or not carrier_samples:
+    if not assembly_name or min_unexplained_samples < 1 or not carrier_samples or not families:
         return []
     params: dict[str, Any] = {
         "carrier_ids": tuple(sorted(carrier_samples)),
+        "families": tuple(sorted(families)),
         "min_samples": int(min_unexplained_samples),
         "limit": int(limit),
     }
     sample_calls = _cfdna_sample_calls(
         _small_table_name(assembly_name, "entries"),
-        "NOT is_gnomad_gt_5_percent AND arrayExists(s -> s IN %(carrier_ids)s, `calls.sampleId`)",
+        "family_guid IN %(families)s AND NOT is_gnomad_gt_5_percent "
+        "AND arrayExists(s -> s IN %(carrier_ids)s, `calls.sampleId`)",
         rules,
         params,
     )
