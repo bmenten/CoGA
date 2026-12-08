@@ -1695,6 +1695,18 @@ synchronously once the next one is in.
   names how many of the families in scope are, and counts them as the table holds them (left
   out while a write runs, as before a member or project change until the next round).
 
+**The gene and transcript views kept.** A gene or transcript view sums every variant its filters
+keep before it sorts and pages, so each API process keeps the sums of its last 16 views, of at
+most 500,000 rows in all, each for 10 minutes
+([variant_explorer_kept.py](../backend/app/services/variant_explorer_kept.py)), and their next
+page or another sort reads no variant. A kept view serves only the same view over exactly the
+same projects, read with the same filters, gene panel (its genes and regions), review filter
+variants, members shown, same-individual links and ClinVar release; and only while the markers
+of the contributions the table holds (family, generation and sum) and the assembly's settled data
+version (`family_data_version`, below) are as they were when it was summed: a writer takes a
+family's contribution out before its first write, and the reconciler adds it again with a new
+generation. A view during whose sum either moved is answered and not kept.
+
 ### One write at a time per family
 
 ClickHouse has no transactions, and a write of a family's variants replaces rows it has read:

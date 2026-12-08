@@ -203,6 +203,9 @@ MODULE_FLOORS: dict[str, float] = {
     # contributions, the writers' hook and the reconciler; its counts against the rows are
     # compared on real stores in the smoke job)
     "backend/app/services/variant_carrier_summary.py": 88.0,
+    # (100.0 measured locally: the Explorer's gene and transcript views a worker keeps,
+    # served only for the same projects and inputs at the same cohort version)
+    "backend/app/services/variant_explorer_kept.py": 97.0,
     "backend/app/services/variant_ranking_cache.py": 86.0,  # (89.5, 2026-11-03)
     # (100.0 measured locally: the stop of the package-import, import-watcher,
     # gene-reference and ancestry workers, which they share)

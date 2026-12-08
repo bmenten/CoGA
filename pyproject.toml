@@ -137,6 +137,7 @@ files = [
     "backend/app/services/sv_gene_ranking.py",
     "backend/app/services/sv_prioritization.py",
     "backend/app/services/variant_carrier_summary.py",
+    "backend/app/services/variant_explorer_kept.py",
     "backend/app/services/variant_ranking_cache.py",
     "backend/app/services/worker_tasks.py",
 ]

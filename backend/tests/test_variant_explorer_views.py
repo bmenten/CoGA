@@ -15,6 +15,7 @@ from clickhouse_connect.driver.binding import bind_query
 
 from backend.app.services import variant_explorer_service as explorer
 from backend.app.services import variant_explorer_views as views
+from backend.app.services.variant_explorer_kept import KeptViewVersion
 from backend.app.services.variant_explorer_service import ExplorerScope, GlobalVariantFilters
 
 _SCOPE = ExplorerScope(assembly_id="a1", assembly_name="GRCh38", project_ids=["p1"])
@@ -33,6 +34,8 @@ class _ClickHouse:
         self.extent = extent
         self.by_window = by_window
         self.queries: list[tuple[str, dict[str, Any]]] = []
+        # The cohort's variants as the kept views read them (``kept_view_version``).
+        self.version = KeptViewVersion(contributions=(("f1", 1, 1),), settled="1:1")
 
     async def execute(self, query: str, params: Any = None, **_kwargs: Any) -> Any:
         self.queries.append((" ".join(query.split()), dict(params or {})))
@@ -40,6 +43,13 @@ class _ClickHouse:
             return self.extent
         chromosome = params["window_chromosomes"][0]
         return self.by_window.get((chromosome, params.get("window_start")), [])
+
+
+@pytest.fixture(autouse=True)
+def nothing_kept() -> Any:
+    views.forget_kept_explorer_views()
+    yield
+    views.forget_kept_explorer_views()
 
 
 @pytest.fixture
@@ -68,7 +78,15 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> Any:
         monkeypatch.setattr(views, "_panel_constraints", nothing)
         monkeypatch.setattr(views, "_review_filter_variant_ids", no_review_filter)
         monkeypatch.setattr(views, "_shown_members", members)
+        async def no_links(*_args: Any) -> list[tuple[str, str]]:
+            return []
+
+        async def version(_assembly: str) -> KeptViewVersion:
+            return fake.version
+
         monkeypatch.setattr(views, "_pending_families", pending)
+        monkeypatch.setattr(views, "same_individual_links", no_links)
+        monkeypatch.setattr(views, "kept_view_version", version)
         return fake
 
     return install
@@ -263,3 +281,138 @@ def test_a_gene_is_shown_by_its_symbol_in_the_gene_reference() -> None:
     # No lookup for an assembly that is no UUID, or no gene.
     assert asyncio.run(views._reference_symbols(None, "a1", {"x"})) == {}  # type: ignore[arg-type]
     assert asyncio.run(views._reference_symbols(None, assembly, set())) == {}  # type: ignore[arg-type]
+
+
+# --------------------------------------------------------------------------- #
+# The views kept between requests                                              #
+# --------------------------------------------------------------------------- #
+
+_GENES = [("SYNGENE1", 3, 0, 0, 0, 3, 3, 3, 0), ("SYNGENE2", 1, 0, 0, 0, 1, 9, 9, 0), ("SYNGENE3", 2, 1, 1, 0, 0, 4, 2, 2)]
+_TRANSCRIPTS = [
+    ("ENST00000600001", "SYNGENE1", True, False, 2, 1, 1, 0, 0, 0, 4),
+    ("ENST00000600002", "SYNGENE2", False, True, 1, 0, 0, 0, 1, 0, 9),
+]
+_PAGES = [
+    (sort, order, offset)
+    for sort in ("variants", "carriers", "gene", "transcript")
+    for order in ("asc", "desc")
+    for offset in (0, 1, 2)
+]
+
+
+def _gene_page(sort: str = "variants", order: str = "desc", offset: int = 0, **kwargs: Any) -> Any:
+    return asyncio.run(
+        views.explorer_gene_view(
+            None, user=None, filters=GlobalVariantFilters(**kwargs), sort=sort, order=order, offset=offset, page_size=1  # type: ignore[arg-type]
+        )
+    )
+
+
+def _transcript_page(sort: str = "variants", order: str = "desc", offset: int = 0, transcripts: str = "all") -> Any:
+    return asyncio.run(
+        views.explorer_transcript_view(
+            None, user=None, filters=GlobalVariantFilters(), transcripts=transcripts, sort=sort, order=order,  # type: ignore[arg-type]
+            offset=offset, page_size=1,
+        )
+    )
+
+
+@pytest.mark.parametrize(("sort", "order", "offset"), _PAGES)
+def test_a_kept_view_pages_and_sorts_as_its_own_sum_would(stores: Any, sort: str, order: str, offset: int) -> None:
+    # Every page and sort of a kept view is the page its own sum gives, and reads no variant.
+    fake = stores([(1, ["1"], 1, 10)], {("1", None): _GENES})
+
+    def transcript_page(*args: Any) -> Any:
+        fake.by_window = {("1", None): _TRANSCRIPTS}
+        try:
+            return _transcript_page(*args)
+        finally:
+            fake.by_window = {("1", None): _GENES}
+
+    genes, transcripts = _gene_page(sort, order, offset), transcript_page(sort, order, offset)
+    views.forget_kept_explorer_views()
+    _gene_page("gene", "asc", 2)
+    transcript_page("transcript", "asc", 2)
+    read = len(fake.queries)
+    assert _gene_page(sort, order, offset) == genes
+    assert _transcript_page(sort, order, offset) == transcripts
+    assert len(fake.queries) == read
+
+
+def test_a_view_is_summed_again_for_another_project_set(stores: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A user whose projects differ in any way is never served another's sums.
+    fake = stores([(1, ["1"], 1, 10)], {("1", None): _GENES})
+    _gene_page()
+    # _SCOPE reads ["p1"].
+    for projects in (["p1", "p2"], ["p2"], ["p0"]):
+        scope = ExplorerScope(assembly_id="a1", assembly_name="GRCh38", project_ids=projects)
+
+        async def resolved(*_args: Any, scope: Any = scope) -> Any:
+            return scope
+
+        monkeypatch.setattr(views, "resolve_scope", resolved)
+        read = len(fake.queries)
+        _gene_page()
+        assert len(fake.queries) > read, projects
+        assert any(params.get("scope_projects") == projects for _query, params in fake.queries[read:]), projects
+    # The first scope again: its own sums, kept.
+    async def first(*_args: Any) -> Any:
+        return _SCOPE
+
+    monkeypatch.setattr(views, "resolve_scope", first)
+    read = len(fake.queries)
+    _gene_page()
+    assert len(fake.queries) == read
+
+
+def _summed_again(fake: _ClickHouse, read: Any) -> bool:
+    before = len(fake.queries)
+    read()
+    return len(fake.queries) > before
+
+
+def test_a_change_of_what_a_view_reads_sums_it_again(stores: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = stores([(1, ["1"], 1, 10)], {})
+    _gene_page()
+    _transcript_page()
+    assert not _summed_again(fake, _gene_page)
+    # Another transcript selection, other filters: another view.
+    assert _summed_again(fake, lambda: _transcript_page(transcripts="mane"))
+    assert _summed_again(fake, lambda: _gene_page(max_gnomad_af=0.01))
+    # A write of a family in scope: the contributions the summary holds moved.
+    fake.version = KeptViewVersion(contributions=(("f1", 2, 1),), settled="1:1")
+    assert _summed_again(fake, _gene_page)
+    # A write step of any family of the assembly ended.
+    fake.version = KeptViewVersion(contributions=(("f1", 2, 1),), settled="2:5")
+    assert _summed_again(fake, _gene_page)
+    assert not _summed_again(fake, _gene_page)
+
+    async def other_members(*_args: Any) -> list[Any]:
+        return [
+            explorer._ShownMember(family_uuid="f1", sample_id="PROBAND", sample_uuid="u1"),
+            explorer._ShownMember(family_uuid="f1", sample_id="MOTHER", sample_uuid="u2"),
+        ]
+
+    monkeypatch.setattr(views, "_shown_members", other_members)
+    assert _summed_again(fake, _gene_page)
+
+    async def linked(*_args: Any) -> list[tuple[str, str]]:
+        return [("MOTHER", "MOTHER2")]
+
+    monkeypatch.setattr(views, "same_individual_links", linked)
+    assert _summed_again(fake, _gene_page)
+
+    async def reviewed(*_args: Any) -> tuple[list[str], bool]:
+        return ["1-100-A-T"], False
+
+    monkeypatch.setattr(views, "_review_filter_variant_ids", reviewed)
+    assert _summed_again(fake, _gene_page)
+
+    async def panel(*_args: Any) -> Any:
+        from backend.app.services.clickhouse_variant_records import PanelFilterConstraints
+
+        return PanelFilterConstraints(genes=("SYNGENE1",), regions=())
+
+    monkeypatch.setattr(views, "_panel_constraints", panel)
+    assert _summed_again(fake, _gene_page)
+    assert not _summed_again(fake, _gene_page)

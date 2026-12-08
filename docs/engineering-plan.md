@@ -71,7 +71,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Gene and transcript views recompute the whole cohort join for every page, sort and offset | `variant_explorer_views.py` | Keep the aggregated rows per (projects, filter fingerprint, data version), or a per-gene summary beside the carrier summary; benchmark at 1,000 genomes |
 | Every request and every 5 s worker round re-reads the state of all families | `variant_carrier_summary.py` | A cheap fingerprint first; the full comparison only when it moved |
 | Annotation display and the callset recurrence filter read cohort tables without the position (OPS-9) | `variant_explorer_service.py` (`_fetch_annotation_display`), `clickhouse_variant_queries.py` | Add the position to the key lookup and chunk an export's keys; a projection for the recurrence read |
 | No index on `small_variant_reviews.variant_id` | `03_assay.sql` | A partial index, if measured |
