@@ -282,11 +282,21 @@ _FLANKING_GENES_SQL = text(
 )
 
 
+# Where a session keeps the longest transcript of each assembly it read (``longest_transcript``).
+_LONGEST_TRANSCRIPT_INFO = "sv_gene_location.longest_transcript"
+
+
 async def longest_transcript(session: AsyncSession, assembly_id: str) -> int | None:
     """The length of the assembly's longest transcript, which bounds every read of its genes by
-    locus; None when it holds none."""
-    longest = (await session.execute(_LONGEST_TRANSCRIPT_SQL, {"assembly_id": assembly_id})).scalar()
-    return None if longest is None else int(longest)
+    locus; None when it holds none. Read once per session, a request's: the exon filter, the
+    ranking's genes and the page's genes of one SV search all bound their reads with the one
+    value, kept in ``session.info``. A gene reference load replaces the ``genes`` rows in a
+    session of its own."""
+    known: dict[str, int | None] = session.info.setdefault(_LONGEST_TRANSCRIPT_INFO, {})
+    if assembly_id not in known:
+        longest = (await session.execute(_LONGEST_TRANSCRIPT_SQL, {"assembly_id": assembly_id})).scalar()
+        known[assembly_id] = None if longest is None else int(longest)
+    return known[assembly_id]
 
 
 def _loci_params(loci_by_variant: dict[str, list[Locus]]) -> dict[str, list[str] | list[int]]:
@@ -305,15 +315,12 @@ async def fetch_sv_gene_locations(
     *,
     assembly_id: str | None,
     records: Sequence[StructuralVariantRecord],
-    longest: int | None = None,
 ) -> dict[str, SvGeneLocation]:
     """Each record's location, keyed by its variant id; empty when the assembly holds no
-    transcripts. ``longest`` is the assembly's ``longest_transcript`` where the caller has
-    read it; it is read here otherwise."""
+    transcripts."""
     if not assembly_id or not records:
         return {}
-    if longest is None:
-        longest = await longest_transcript(session, assembly_id)
+    longest = await longest_transcript(session, assembly_id)
     if longest is None:
         return {}
     loci_by_variant = {record.variant_id: sv_loci(record) for record in records}
@@ -347,17 +354,14 @@ async def fetch_flanking_genes(
     *,
     assembly_id: str | None,
     records: Sequence[StructuralVariantRecord],
-    longest: int | None = None,
 ) -> dict[str, list[str]]:
     """The genes beside each record: at each of its loci, the nearest gene the module reads on
     each side, within ``FLANKING_REACH``. Keyed by variant id, each gene once, a locus's left
     gene before its right one; a record with none beside it is left out, and so is every
-    record where the assembly holds no transcripts. ``longest`` as in
-    ``fetch_sv_gene_locations``."""
+    record where the assembly holds no transcripts."""
     if not assembly_id or not records:
         return {}
-    if longest is None:
-        longest = await longest_transcript(session, assembly_id)
+    longest = await longest_transcript(session, assembly_id)
     if longest is None:
         return {}
     loci_by_variant = {record.variant_id: sv_loci(record) for record in records}

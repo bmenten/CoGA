@@ -36,6 +36,7 @@ from .clickhouse_variant_rows import (
     small_variant_rows,
 )
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, clickhouse_genotype_condition
+from .sv_annotation_info import SV_ANNOTATION_FILTER_COLUMNS
 from .sv_cohort_recurrence import COHORT_SITE_COLUMNS, cohort_site_rows
 from .variant_carrier_summary import (
     carrier_generations_table_ddl,
@@ -413,6 +414,9 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
         PRIMARY KEY ({', '.join(_STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY)})
         ORDER BY ({', '.join(_STRUCTURAL_VARIANT_KEY_LOOKUP_SORT_KEY)})
         """,
+        # The columns from ``phenotypeText`` to ``pli`` hold what the SV search's annotation
+        # filters and ranking read, from the annotation (``sv_annotation_info``): no search
+        # decodes the annotation JSON to filter.
         f"""
         CREATE TABLE IF NOT EXISTS {database}.`{dataset}/SV/entries`
         (
@@ -433,6 +437,15 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
             `calls.filter` Array(Nullable(String)),
             `calls.ps` Array(Nullable(UInt64)),
             `calls.cn` Array(Nullable(UInt16)),
+            `phenotypeText` String,
+            `hpoText` String,
+            `moiText` String,
+            `genccSupportText` String,
+            `regionFlags` Array(LowCardinality(String)),
+            `controlAf` Nullable(Float64),
+            `populationAf` Nullable(Float64),
+            `maxPopulationAf` Nullable(Float64),
+            `pli` Nullable(Float64),
             `sign` Int8
         )
         ENGINE = CollapsingMergeTree(sign)
@@ -1117,6 +1130,7 @@ async def insert_structural_variant_records(
                 `calls.filter`,
                 `calls.ps`,
                 `calls.cn`,
+                {', '.join(SV_ANNOTATION_FILTER_COLUMNS)},
                 sign
             ) VALUES
             """,
@@ -1403,6 +1417,7 @@ STRUCTURAL_VARIANT_ENTRY_COLUMNS: tuple[str, ...] = (
     "calls.filter",
     "calls.ps",
     "calls.cn",
+    *SV_ANNOTATION_FILTER_COLUMNS,
     "sign",
 )
 _SMALL = "small"

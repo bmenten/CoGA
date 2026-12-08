@@ -201,6 +201,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/structural_variant_inheritance.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/structural_variant_review_pg.py": 95.0,  # (98.3, 2026-11-03) CNV ACMG persistence
+    # (91.0 measured locally: what an SV's annotation says, which the SV page shows and the
+    # writer stores for the SV search's annotation filters and ranking)
+    "backend/app/services/sv_annotation_info.py": 88.0,
     # (100.0 measured locally: the copy-loss rule of the SV
     # second hit and the SV ranking)
     "backend/app/services/sv_copy_change.py": 97.0,

@@ -25,7 +25,7 @@ from backend.app.services import family_package_datasets
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_package_datasets import DatasetImportJob
 from backend.app.schemas import FamilyImportDatasetSummary, FamilyPackageManifestBuildRequest
-from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
+from backend.app.services.sv_annotation_info import SV_ANNOTATION_FILTER_COLUMNS, sv_annotation_filter_values
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.import_progress import DatasetTimer
 from backend.app.services.family_package_source import package_folder_path
@@ -871,7 +871,7 @@ def test_needlr_annotations_are_exposed_for_structural_variants() -> None:
     assert variant.annotation_extra["region_flags"] == ["CDS", "Segdup"]
 
 
-def test_structural_variant_annotation_filters_match_needlr_fields() -> None:
+def test_the_sv_annotation_filter_columns_read_needlr_fields() -> None:
     ped, errors = family_package_manifest._parse_ped_text_strict("FAM001 PROBAND 0 0 1 2\n")
     assert errors == []
     text_value = (
@@ -888,21 +888,20 @@ def test_structural_variant_annotation_filters_match_needlr_fields() -> None:
         ped=ped,
         sample_contexts={"PROBAND": _sample_context("PROBAND")},
     )[0]
-    filters = StructuralVariantQueryFilters(
-        page=1,
-        page_size=100,
-        phenotype="muscular",
-        hpo="HP:0001250",
-        gencc_support="Definitive",
-        region_flags=["CDS"],
-        max_control_af=0.001,
-        min_pli=0.9,
-    )
-
-    assert family_variants._structural_record_matches(record, filters, [], pedigree=FamilyPedigree()) is True
-
-    filters.max_control_af = 0.0001
-    assert family_variants._structural_record_matches(record, filters, [], pedigree=FamilyPedigree()) is False
+    # What the SV search's annotation filters read in SQL, from the NeedLR INFO fields: the
+    # terms case-folded, the flags present, the frequencies and the pLI.
+    values = dict(zip(SV_ANNOTATION_FILTER_COLUMNS, sv_annotation_filter_values(record), strict=True))
+    assert values == {
+        "phenotypeText": "spinal_muscular_atrophy",
+        "hpoText": "hp:0001250",
+        "moiText": "",
+        "genccSupportText": "definitive",
+        "regionFlags": ["cds"],
+        "controlAf": 0.0005,
+        "populationAf": None,
+        "maxPopulationAf": 0.0005,
+        "pli": 0.98,
+    }
 
 
 def test_paraphase_rows_store_gene_level_json_payload(tmp_path: Path) -> None:

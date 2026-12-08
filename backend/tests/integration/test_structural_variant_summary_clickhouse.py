@@ -1,9 +1,8 @@
 """The SV summary counts every SV of the family on real ClickHouse, with no row cap.
 
 SVs of several chromosomes, types, callers and sizes (one without a stored SVLEN, one without a
-caller) are written to a family; the summary read (``_fetch_structural_variant_rows`` in track
-mode, then ``summarize_structural_variants``, as ``get_family_structural_variant_summary_for_user``
-does) holds the counts the browser computed from the rows: the total, each (chromosome, type,
+caller) are written to a family; the summary read (``_fetch_structural_variant_rows``, then
+``summarize_structural_variants``, as ``get_family_structural_variant_summary_for_user`` does) holds the counts the browser computed from the rows: the total, each (chromosome, type,
 caller, size bin) cell. A family of more SVs than the browser's 100,000-row cap is counted by
 the same read (no limit is passed).
 
@@ -75,9 +74,7 @@ def test_the_summary_counts_every_sv_of_the_family() -> None:
         ]
         await insert_structural_variant_records(_ASSEMBLY, family_uuid, [project], records)
         try:
-            rows = await _fetch_structural_variant_rows(
-                context, StructuralVariantQueryFilters(page=1, page_size=1), track_mode=True
-            )
+            rows = await _fetch_structural_variant_rows(context, StructuralVariantQueryFilters(page=1, page_size=1))
             return summarize_structural_variants(rows), copies
         finally:
             await delete_family_structural_variants(_ASSEMBLY, family_uuid)

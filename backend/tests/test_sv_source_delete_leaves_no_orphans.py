@@ -29,6 +29,7 @@ import pytest
 from backend.app.core.config import settings
 from backend.app.services import clickhouse_variant_storage as cvs
 from backend.app.services.clickhouse_variant_ids import structural_variant_key
+from backend.app.services.sv_annotation_info import SV_ANNOTATION_FILTER_COLUMNS
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
     StructuralVariantCall,
@@ -66,6 +67,7 @@ _COLUMNS: dict[str, tuple[str, ...]] = {
         "calls.filter",
         "calls.ps",
         "calls.cn",
+        *SV_ANNOTATION_FILTER_COLUMNS,
         "sign",
     ),
     "SV/variants/details": (

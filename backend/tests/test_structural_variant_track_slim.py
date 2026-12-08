@@ -21,12 +21,10 @@ from backend.app.middleware import request_logging
 from backend.app.routers import families_structural_variants as sv_router
 from backend.app.schemas import VariantPage
 from backend.app.services.access_control import CurrentUser
-from backend.app.services.clickhouse_variant_queries import (
-    _structural_annotation_extra,
-    _structural_variant_out,
-)
+from backend.app.services.clickhouse_variant_queries import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
+from backend.app.services.sv_annotation_info import _structural_annotation_extra
 from backend.tests._sv_fakes import proband_family
 
 

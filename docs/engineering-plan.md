@@ -18,7 +18,7 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
-| 3 | 2.4 family search, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
+| 3 | 2.4 family search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
 
@@ -38,13 +38,6 @@ and each one starts with a measurement under OPS-9.
 | The position bound on the filter-transcript lookup, the `xpos` bounds of the X-linked mode and the intervals filter, and the narrowed call arrays of a sample filter are row-identical in the parity tests; their gain is unmeasured | `clickhouse_variant_queries.py`, `clickhouse_family_variants.py` | `EXPLAIN indexes = 1` and timings on a loaded instance (OPS-9) |
 | The chain-head reads of the audit, sign-out and pedigree chains compare with `=`; index use is unconfirmed | `clinical_audit_service.py`, `report_signout_service.py`, `family_structure_audit.py` | An integration check with `enable_seqscan = off` |
 | Four skip indexes on `SNV_INDEL/entries` serve no reader | `clickhouse_variant_storage.py` | Drop after `EXPLAIN indexes = 1` on a loaded instance |
-
-### 2.6 Structural variants
-
-| Item | Where | Approach |
-|---|---|---|
-| Any filtered search reads and decodes the annotation JSON of up to 50,001 SVs on every page | `clickhouse_family_variants.py` (`_can_use_structural_native_page` and the candidate read) | Filter in SQL first, read annotations for the page only; the values filters read become columns (baseline edit) |
-| The longest-transcript read repeats per SV gene lookup across the filter, the gene read and the page | `sv_gene_location.py`, `sv_prioritization.py` | One read per request, or a per-assembly cache keyed by the gene reference load |
 
 ### 2.7 NIPT
 

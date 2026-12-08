@@ -145,7 +145,10 @@ def _sniffles_upload(*, variant_id: str = _SV_ID, sample: str = "PROBAND"):
 
 def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
     from backend.app.core.clickhouse import close_clickhouse_client
-    from backend.app.services.clickhouse_family_variants import _fetch_structural_variant_rows
+    from backend.app.services.clickhouse_family_variants import (
+        _fetch_structural_variant_rows,
+        _with_structural_annotations,
+    )
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,
@@ -174,8 +177,8 @@ def test_the_evidence_is_read_as_the_sv_page_reads_the_sv() -> None:
             [fetched] = await fetch_structural_variant_records(ctx, _SV_ID, source="needlr")
             page = {
                 (record.variant_id, record.source): record
-                for record in await _fetch_structural_variant_rows(
-                    ctx, StructuralVariantQueryFilters(page=1, page_size=10)
+                for record in await _with_structural_annotations(
+                    ctx, await _fetch_structural_variant_rows(ctx, StructuralVariantQueryFilters(page=1, page_size=10))
                 )
             }
             # What is frozen is what the page gives the classification dialog, row by row,
@@ -490,7 +493,10 @@ def _upload_keyed_lower() -> str:
 async def _two_caller_family(sessionmaker, family_uuid: str, label: str, project: str) -> dict:
     """The family, with the deletion NeedlR and the upload both call and one NeedlR alone
     calls; returns the shared deletion's rows as the SV page reads them, by caller."""
-    from backend.app.services.clickhouse_family_variants import _fetch_structural_variant_rows
+    from backend.app.services.clickhouse_family_variants import (
+        _fetch_structural_variant_rows,
+        _with_structural_annotations,
+    )
     from backend.app.services.clickhouse_variant_storage import insert_structural_variant_records
     from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 
@@ -513,10 +519,11 @@ async def _two_caller_family(sessionmaker, family_uuid: str, label: str, project
         [project],
         [_sv(["TCF4", "TXNL1"]), _sniffles_upload(), _sv(["DCC"], variant_id=_NEEDLR_ONLY)],
     )
+    context = _context(family_uuid, label, project)
     rows = {
         record.source: record
-        for record in await _fetch_structural_variant_rows(
-            _context(family_uuid, label, project), StructuralVariantQueryFilters(page=1, page_size=10)
+        for record in await _with_structural_annotations(
+            context, await _fetch_structural_variant_rows(context, StructuralVariantQueryFilters(page=1, page_size=10))
         )
         if record.variant_id == _SV_ID
     }

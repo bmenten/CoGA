@@ -5,7 +5,8 @@ The reads, and the shared table each looks its variants up in:
 
 * the variant record a review save and the sign-out drift check read
   (``get_small_variant_family_record``): ``SNV_INDEL/variants/details``;
-* a family's SV page (``_fetch_structural_variant_rows``) and an SV's classification evidence
+* a family's SV page (``_fetch_structural_variant_rows``), the annotations of its SVs
+  (``_with_structural_annotations``) and an SV's classification evidence
   (``fetch_structural_variant_records``): ``SV/variants/details``;
 * the NIPT artifact list's protections (``fetch_artifact_protection_flags``):
   ``SNV_INDEL/variants/annotation_index``, every annotation of the variant on the assembly, for
@@ -21,8 +22,8 @@ every read answers as its reference, the same read of the whole table, and reads
 few granules (``read_rows`` in ``system.query_log``, found by the read's ``log_comment``),
 with the same bound after the second fill; the reference reads every row of the table.
 
-A family with more than four granules' worth of SVs is written the same way. Its SV page,
-an SV's evidence and the write path's read of its stored rows
+A family with more than four granules' worth of SVs is written the same way. Its SV page, the
+annotations of its SVs, an SV's evidence and the write path's read of its stored rows
 (``fetch_family_structural_variant_rows``) answer as the whole table does, and read the
 family's own rows, in ``SV/entries`` and in ``SV/variants/details`` (sorted by the family
 first), with at most a granule at either end: less than the details table holds.
@@ -390,6 +391,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
     from backend.app.services import clickhouse_family_variants, structural_variant_evidence
     from backend.app.services.clickhouse_family_variants import (
         _fetch_structural_variant_rows,
+        _with_structural_annotations,
         fetch_artifact_protection_flags,
         fetch_recurrent_artifact_candidates,
     )
@@ -465,6 +467,7 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         # evidence.
         in_region = PanelFilterConstraints(regions=(Region(chr="7", start=2_100_000, end=2_100_200),))
         page = await measured(label("sv-page"), _fetch_structural_variant_rows(context, sv_page))
+        annotated = await measured(label("sv-annotations"), _with_structural_annotations(context, page))
         region_page = await measured(
             label("sv-region-page"), _fetch_structural_variant_rows(context, sv_page, gene=in_region)
         )
@@ -487,7 +490,11 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             (_SV_TWO_CALLERS, "spectre"),
             (_SV_ONE_CALLER, "sniffles"),
         ]
-        assert all(record.annotations and record.sv_len for record in page)
+        assert all(record.sv_len and not record.annotations for record in page)
+        assert [(record.variant_id, record.source) for record in annotated] == [
+            (record.variant_id, record.source) for record in page
+        ]
+        assert all(record.annotations for record in annotated)
         assert region_page == region_page_reference
         assert [(record.variant_id, record.source) for record in region_page] == [(_SV_ONE_CALLER, "sniffles")]
         assert evidence == evidence_reference
@@ -496,10 +503,14 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
         for read in ("sv-page", "sv-region-page", "sv-evidence"):
             assert await read_rows(label(read)) <= bound, (read, await read_rows(label(read)))
             assert await read_rows(label(f"{read}-whole")) >= await _row_count(sv_details)
+        assert await read_rows(label("sv-annotations")) <= bound
 
         # The family with many SVs: its page, an SV's evidence and the write path's read of
         # its stored rows read the family's own details, not every family's.
         many_page = await measured(label("many-page"), _fetch_structural_variant_rows(many_context, sv_page))
+        many_annotated = await measured(
+            label("many-annotations"), _with_structural_annotations(many_context, many_page)
+        )
         many_evidence = await measured(
             label("many-evidence"), fetch_structural_variant_records(many_context, many_evidence_id)
         )
@@ -518,7 +529,9 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
             )
         assert many_page == many_page_reference
         assert len(many_page) == _MANY_SVS
-        assert all(record.annotations == [{"gene": "MANYSV", "index": index}] for index, record in enumerate(many_page))
+        assert all(
+            record.annotations == [{"gene": "MANYSV", "index": index}] for index, record in enumerate(many_annotated)
+        )
         assert many_evidence == many_evidence_reference
         assert [record.variant_id for record in many_evidence] == [many_evidence_id]
 
@@ -528,11 +541,11 @@ def test_shared_variant_reads_read_their_variants_rows_only() -> None:
 
         assert len(many_stored) == _MANY_SVS
         assert {(row.record.variant_id, row.record.source): details(row.record) for row in many_stored} == {
-            (record.variant_id, record.source): details(record) for record in many_page
+            (record.variant_id, record.source): details(record) for record in many_annotated
         }
         # The bound is less than the details table holds: a read of the whole table exceeds it.
         assert many_bound < await _row_count(sv_details)
-        for read in ("many-page", "many-evidence", "many-stored"):
+        for read in ("many-page", "many-annotations", "many-evidence", "many-stored"):
             assert await read_rows(label(read)) <= many_bound, (read, await read_rows(label(read)))
         for read in ("many-page", "many-evidence"):
             assert await read_rows(label(f"{read}-whole")) >= await _row_count(sv_details)

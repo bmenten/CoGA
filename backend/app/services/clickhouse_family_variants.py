@@ -127,8 +127,10 @@ from .clickhouse_variant_queries import (
     _can_use_small_native_page,
     _can_use_structural_native_page,
     _carrier_screening_genes,
+    _collect_annotations,
     _clamp_small_variant_page,
     _clickhouse_sample_ids,
+    _decode_json_payload,
     _dedupe_regions,
     _family_pedigree,
     _filter_expanded_carrier_screening,
@@ -159,7 +161,6 @@ from .clickhouse_variant_queries import (
     _stored_sample_id,
     _stored_set_annotations,
     _string_list,
-    _structural_annotation_extra,
     _structural_record,
     _structural_record_columns,
     _structural_record_matches,
@@ -213,10 +214,10 @@ _CLICKHOUSE_QUERY_TOO_HEAVY_MARKERS = (
     "set_size_limit",
 )
 
-# Safety cap on the non-native structural-variant page, where every meaningful
-# filter forces a fetch-all-then-filter-in-Python path. Far above any realistic
-# per-family SV count, so results are identical below the cap; above it the total
-# is reported as estimated.
+# Safety cap on the non-native structural-variant page, where a filter no SQL applies (the
+# calls, the type, the length, the exons) forces a fetch-all-then-filter-in-Python path. Far
+# above any realistic per-family SV count, so results are identical below the cap; above it
+# the total is reported as estimated.
 _SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP = 50000
 _SMALL_TRACK_RESULT_LIMIT = 10000
 # Upper bound on a single variant page. Set to the track-result ceiling because the
@@ -281,6 +282,48 @@ async def _fetch_structural_recurrence_map(
     }
 
 
+async def _with_structural_annotations(
+    context: FamilyMetadataContext, records: Sequence[StructuralVariantRecord]
+) -> list[StructuralVariantRecord]:
+    """``records``, which the SV read gives without their annotation
+    (``_fetch_structural_variant_rows``), each with it: the JSON of these SVs alone, read from
+    their details rows by the details' sort key, the family and then the key. A record without
+    a details row has none."""
+    keys = sorted({record.variant_key for record in records if record.variant_key is not None})
+    rows = (
+        await _execute_clickhouse(
+            f"SELECT key, any(annotationsJson) FROM {_structural_table_name(context.assembly_name, 'variants/details')}"
+            " WHERE family_guid = %(family_guid)s AND key IN %(sv_annotation_keys)s GROUP BY key",
+            {"family_guid": context.family_uuid, "sv_annotation_keys": keys},
+        )
+        if keys and context.assembly_name
+        else []
+    )
+    payloads: dict[int | None, Any] = {int(key): payload for key, payload in rows}
+    return [
+        replace(record, annotations=_collect_annotations(_decode_json_payload(payloads.get(record.variant_key))))
+        for record in records
+    ]
+
+
+async def _structural_rank_frequencies(
+    context: FamilyMetadataContext, records: Sequence[StructuralVariantRecord]
+) -> list[tuple[float | None, float | None]]:
+    """The control and population frequencies the SV ranking scores (``controlAf``,
+    ``populationAf``: ``sv_annotation_info``) of each of the family's ``records``, in their
+    order; None where the annotation states none."""
+    keys = sorted({record.variant_key for record in records if record.variant_key is not None})
+    frequencies: dict[int | None, tuple[float | None, float | None]] = {}
+    if keys and context.assembly_name:
+        rows = await _execute_clickhouse(
+            f"SELECT key, any(controlAf), any(populationAf) FROM {_structural_table_name(context.assembly_name, 'entries')}"
+            " WHERE family_guid = %(family_guid)s AND sign = 1 AND key IN %(sv_rank_keys)s GROUP BY key",
+            {"family_guid": context.family_uuid, "sv_rank_keys": keys},
+        )
+        frequencies = {int(key): (_coerce_float(control), _coerce_float(population)) for key, control, population in rows}
+    return [frequencies.get(record.variant_key, (None, None)) for record in records]
+
+
 async def _structural_page_variants(
     session: AsyncSession,
     *,
@@ -290,7 +333,8 @@ async def _structural_page_variants(
     pedigree: FamilyPedigree,
     track_mode: bool = False,
 ) -> list[VariantOut]:
-    """A page's SVs as served, in the order of ``records``: each with its review, its
+    """A page's SVs as served, in the order of ``records``, which are read without their
+    annotation (``_fetch_structural_variant_rows``): each with its annotation, its review, its
     cytoband, where it lies against the genes (``sv_gene_location``) with those genes ranked for
     reading (``sv_gene_ranking``), and how many other families in CoGA carry it
     (``sv_cohort_recurrence``). A track shows none of these, so its rows read none of them:
@@ -324,13 +368,15 @@ async def _structural_page_variants(
         )
         return reviews, cytobands, gene_locations, references
 
-    # The recurrence is read from ClickHouse while Postgres answers the rest.
-    (review_map, cytoband_map, gene_locations, references), recurrence_map = await asyncio.gather(
-        postgres_lookups(), _fetch_structural_recurrence_map(context, records)
+    # The recurrence and the annotations are read from ClickHouse while Postgres answers the rest.
+    (review_map, cytoband_map, gene_locations, references), recurrence_map, annotated = await asyncio.gather(
+        postgres_lookups(),
+        _fetch_structural_recurrence_map(context, records),
+        _with_structural_annotations(context, records),
     )
 
     rows: list[VariantOut] = []
-    for record in records:
+    for record in annotated:
         row = _structural_variant_out(
             record,
             selected_samples,
@@ -2463,7 +2509,6 @@ async def _fetch_structural_variant_rows(
     *,
     limit: int | None = None,
     offset: int = 0,
-    track_mode: bool = False,
     gene: PanelFilterConstraints | None = None,
     call_sample_names: Sequence[str] = (),
     include_variant_ids: Collection[str] | None = None,
@@ -2476,7 +2521,12 @@ async def _fetch_structural_variant_rows(
     ``gene`` (the gene filter, ``_fetch_structural_gene_filter``) and ``panel`` (a gene
     panel) are each applied by the panel rule (``_structural_panel_filter_condition``): the
     SVs whose annotation names one of its genes or that overlap one of its regions. The SVs
-    ``recurrent_keys`` names (``_recurrent_structural_variant_keys``) are left out.
+    ``recurrent_keys`` names (``_recurrent_structural_variant_keys``) are left out, and the
+    annotation filters apply to the columns the writer fills (``sv_annotation_info``).
+
+    The records hold no annotation: a reader that shows it reads the (multi-KB-per-variant)
+    annotation JSON of the records it shows alone (``_with_structural_annotations``), and
+    ClickHouse reads it off disk for no other row.
 
     For display only. A write path that rewrites stored rows reads them with
     ``clickhouse_variant_storage.fetch_family_structural_variant_rows`` instead: this read
@@ -2504,21 +2554,14 @@ async def _fetch_structural_variant_rows(
             context, filters, gene, panel, recurrent_keys=recurrent_keys, params=params
         ),
     ]
-    # The genome track never uses the (multi-KB-per-variant) annotation JSON, and its
-    # records hold none; not selecting the column means ClickHouse never reads
-    # it off disk — the bulk of the remaining per-member fetch time for tens of
-    # thousands of SVs.
-    annotations = "''" if track_mode else "any(d.annotationsJson)"
     detail_columns = ["remoteChrom", "remoteStart", "svLen", "filters"]
-    if not track_mode:
-        detail_columns.append("annotationsJson")
     # The details of the rows of the page's scope: without its regions and panel, which keep
     # fewer rows, they hold every key the page joins, and the panel's region join, which
     # ClickHouse would build again for a second copy of it, runs once.
     details = _structural_row_details(context.assembly_name, scope_clauses, detail_columns)
     query = f"""
         SELECT
-            {_structural_record_columns(annotations)}
+            {_structural_record_columns("''")}
         FROM {entries_table} AS e
         LEFT JOIN {details} AS d ON d.key = e.key
         WHERE {' AND '.join(where_clauses)}
@@ -2529,10 +2572,7 @@ async def _fetch_structural_variant_rows(
     rows = await _execute_clickhouse(query, params)
     records: list[StructuralVariantRecord] = []
     for row in rows:
-        # Track mode never reads annotations downstream (annotation_extra is zeroed);
-        # skipping the multi-KB-per-variant JSON decode is the bulk of the speed-up for
-        # tens of thousands of SVs.
-        record = _structural_record(context, row, with_annotations=not track_mode)
+        record = _structural_record(context, row)
         if record.calls:
             records.append(record)
     return records
@@ -4657,13 +4697,14 @@ async def _structural_candidates(
     when none can: an empty gene panel, a gene filter the reference knows no gene of, a review
     selection no review meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
 
-    The read is narrowed in SQL by the gene filter, the panel and the review selection,
-    and capped only after them: capping first would decide which rows a filter may see, so a
-    gene-filtered search would return nothing whenever that gene's SV fell outside the first rows,
-    which reads as "no such SV" rather than "only part of the callset was read". The report's
-    list of reported SVs is such a review search. The other filters run in Python over the read,
-    and the exon filter last, on the gene locations Postgres gives the SVs left
-    (``sv_gene_location``)."""
+    The read is narrowed in SQL by the gene filter, the panel, the review selection, the
+    in-house recurrence and the annotation filters, and capped only after them: capping first
+    would decide which rows a filter may see, so a gene-filtered search would return nothing
+    whenever that gene's SV fell outside the first rows, which reads as "no such SV" rather than
+    "only part of the callset was read". The report's list of reported SVs is such a review
+    search. The read holds no annotation: the filters that read the calls, the type, the source,
+    the length and the mate run in Python over it, and the exon filter last, on the gene
+    locations Postgres gives the SVs left (``sv_gene_location``)."""
     panel = await _structural_search_panel(session, filters, context)
     if panel is not None and not panel.genes and not panel.regions:
         return None
@@ -4701,7 +4742,6 @@ async def _structural_candidates(
         context,
         filters,
         limit=_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP + 1,
-        track_mode=track_mode,
         gene=gene,
         include_variant_ids=review_variant_ids if include_review_filter_active else None,
         exclude_variant_ids=excluded_review_variant_ids,
@@ -4803,9 +4843,10 @@ async def _prioritized_structural_variants_page(
         else {}
     )
 
+    frequencies = await _structural_rank_frequencies(context, filtered)
+
     scored_records: list[tuple[StructuralVariantRecord, VariantPriorityOut]] = []
-    for record in filtered:
-        annotation_extra = _structural_annotation_extra(record)
+    for record, (control_af, population_af) in zip(filtered, frequencies, strict=True):
         best_gene: str | None = None
         best_gene_score = None
         for symbol in sv_genes.phenotype_genes(record.variant_id):
@@ -4829,8 +4870,8 @@ async def _prioritized_structural_variants_page(
             sv_type=record.sv_type,
             copy_change=change,
             location=sv_genes.located(record.variant_id, change),
-            control_af=_coerce_float(annotation_extra.get("control_af")),
-            population_af=_coerce_float(annotation_extra.get("population_af")),
+            control_af=control_af,
+            population_af=population_af,
             segregation_modes=structural_segregation_modes(record, pedigree),
             segregation_evaluated=segregation_evaluated,
             phenotype_score=phenotype_value,

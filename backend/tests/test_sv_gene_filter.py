@@ -159,7 +159,7 @@ async def test_the_sql_holds_the_genes_symbol_and_loci_never_the_typed_term(
 
     await _page(term)
 
-    query, params = next((query, params) for query, params in sent if "any(d.annotationsJson)" in query)
+    query, params = next((query, params) for query, params in sent if "ORDER BY chrom, start, key" in query)
     assert "arrayExists(gene -> lower(gene) IN %(sv_gene_gene_terms)s, e.gene_symbols)" in query
     assert set(params["sv_gene_gene_terms"]) == {"genex"}
     # The two transcripts' loci, the shorter inside the longer: one region.

@@ -1022,6 +1022,8 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
         queries.append((query, dict(params)))
         if "GROUP BY sv_type, source_value" in query:
             return [("DEL", "sniffles", 2), ("DUP", "spectre", 1)]
+        if "sv_annotation_keys" in params:
+            return [(2, '{"annotations":[]}')]
         return [
             (
                 2,
@@ -1085,7 +1087,8 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
     assert page.total == 3
     assert page.summary == {"DEL": {"sniffles": 2}, "DUP": {"spectre": 1}}
     assert [str(variant.id) for variant in page.variants] == ["sv2"]
-    assert len(queries) == 2
+    # The summary, the page without its annotations, and the page's annotations alone.
+    assert len(queries) == 3
     assert "hasAny(e.calls.sampleId, %(visible_sample_ids)s)" in queries[0][0]
     assert queries[0][1]["visible_sample_ids"] == [
         "PROBAND",
@@ -1096,6 +1099,8 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
     assert "LIMIT %(limit)s OFFSET %(offset)s" in queries[1][0]
     assert queries[1][1]["limit"] == 1
     assert queries[1][1]["offset"] == 1
+    assert "annotationsJson" not in queries[1][0]
+    assert queries[2][1]["sv_annotation_keys"] == [2]
 
 
 @pytest.mark.asyncio
@@ -1108,6 +1113,8 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
     async def fake_execute_clickhouse(query: str, params: dict[str, object]):
         if "GROUP BY sv_type, source_value" in query:
             return [("DEL", "sniffles", 1)]
+        if "sv_annotation_keys" in params:
+            return [(1, '{"annotations":[]}')]
         return [
             (1, "sv1", "1", 100, 250, "DEL", "sniffles", None, None, -150, ["PASS"], '{"annotations":[]}',
              ["NEIGHBOUR"], ["PROBAND"], ["0/1"], [42.0], [8], ["PASS"], [None])
@@ -1258,6 +1265,9 @@ async def _run_non_native_structural_page(
     async def fake_execute_clickhouse(query: str, params: dict[str, object]):
         if queries is not None:
             queries.append((query, dict(params)))
+        # The page's annotations and the ranking's frequencies: none stored.
+        if "sv_annotation_keys" in params or "sv_rank_keys" in params:
+            return []
         # The non-native path issues a single SV rows fetch (limit = cap + 1).
         return [_structural_del_row(i) for i in range(1, returned_rows + 1)]
 
