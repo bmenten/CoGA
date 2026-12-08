@@ -97,6 +97,8 @@ from .nipt_artifact_pg import (
     load_nipt_artifacts,
     recurrence_rules,
 )
+from .nipt_list_annotation import ListAnnotation
+from .nipt_query_filters import build_nipt_query_filters
 from .nipt_qc_gate import NiptGateBound, fetal_read_depth, load_nipt_gate_bound
 from .nipt_coverage import (
     DEFAULT_MIN_DEPTH,
@@ -1394,63 +1396,6 @@ def _classify_candidates(
     return classified
 
 
-def _build_nipt_query_filters(query_filters: dict) -> SmallVariantQueryFilters:
-    """Build a SmallVariantQueryFilters from the NIPT filter set.
-
-    NIPT reuses the full small-variant filter form, so the same annotation /
-    frequency / in-silico / pathogenicity / location filters apply. Per-sample
-    genotype and phenotype-prioritisation filters do not apply to cfDNA (the
-    maternal/fetal call is inferred) and are not forwarded, nor are the review
-    classification and saved-notes filters; the review tags are applied by variant id in
-    the variant load (``get_family_nipt_variants``), as the family search applies them. The
-    callset recurrence (``max_callset_families``) reads the other families of the ``nipt``
-    callset, every pregnancy's (``_small_callset_recurrence_clause``).
-    The maternal/fetal `category` filter and `inheritance` preset are applied on the
-    classification afterwards rather than here.
-    """
-    return SmallVariantQueryFilters(
-        page=1,
-        page_size=100,
-        chromosome=query_filters.get("chr"),
-        start=query_filters.get("start"),
-        end=query_filters.get("end"),
-        intervals=query_filters.get("intervals"),
-        phase_set=query_filters.get("ps"),
-        variant_type=query_filters.get("type"),
-        source=query_filters.get("source"),
-        gene=query_filters.get("gene"),
-        transcript=query_filters.get("transcript"),
-        exclude_gene=query_filters.get("exclude_gene"),
-        exclude_intervals=query_filters.get("exclude_intervals"),
-        rsid=query_filters.get("rsid"),
-        hgvsc=query_filters.get("hgvsc"),
-        hgvsp=query_filters.get("hgvsp"),
-        impact=query_filters.get("impact") or [],
-        effect=query_filters.get("effect") or [],
-        clinvar=query_filters.get("clinvar") or [],
-        exclude_clinvar=query_filters.get("exclude_clinvar") or [],
-        clinvar_pathogenic_override=bool(query_filters.get("clinvar_pathogenic_override", False)),
-        sift=query_filters.get("sift"),
-        polyphen=query_filters.get("polyphen"),
-        max_gnomad_af=query_filters.get("max_gnomad_af"),
-        max_gnomad_exomes_af=query_filters.get("max_gnomad_exomes_af"),
-        max_gnomad_genomes_af=query_filters.get("max_gnomad_genomes_af"),
-        max_gnomad_popmax_af=query_filters.get("max_gnomad_popmax_af"),
-        max_topmed_af=query_filters.get("max_topmed_af"),
-        max_gnomad_ac=query_filters.get("max_gnomad_ac"),
-        max_gnomad_hom_count=query_filters.get("max_gnomad_hom_count"),
-        max_gnomad_hemi_count=query_filters.get("max_gnomad_hemi_count"),
-        min_cadd=query_filters.get("min_cadd"),
-        min_revel=query_filters.get("min_revel"),
-        min_spliceai=query_filters.get("min_spliceai"),
-        canonical_only=bool(query_filters.get("canonical_only", False)),
-        mane_only=bool(query_filters.get("mane_only", False)),
-        lof_only=bool(query_filters.get("lof_only", False)),
-        panel_id=query_filters.get("panel_id"),
-        max_callset_families=query_filters.get("max_callset_families"),
-    )
-
-
 def _trusted_father(item: NiptClassifiedVariant, qc: NiptQualityThresholds) -> str:
     return trusted_father_state(item.site, qc) if item.site is not None else "missing"
 
@@ -1691,6 +1636,14 @@ def hidden_as_recurrent(item: NiptClassifiedVariant, max_unexplained: int) -> bo
     return recurrence.protection is None and recurrence.counts.unexplained_low_vaf > max_unexplained
 
 
+def _de_novo_candidates(classified: Iterable[NiptClassifiedVariant]) -> list[NiptClassifiedVariant]:
+    """The de novo candidates among ``classified`` (``is_de_novo_candidate``), whatever their
+    triage."""
+    return [
+        item for item in classified if item.site is not None and is_de_novo_candidate(item.site, item.classification)
+    ]
+
+
 async def _triage_de_novo_candidates(
     classified: list[NiptClassifiedVariant],
     ff_estimate: FetalFractionEstimate,
@@ -1703,11 +1656,7 @@ async def _triage_de_novo_candidates(
     The de novo view lists them from a priority up; the signed record freezes the triage of
     each reported one."""
     window = de_novo_window(ff_estimate)
-    candidates = [
-        item
-        for item in classified
-        if item.site is not None and is_de_novo_candidate(item.site, item.classification)
-    ]
+    candidates = _de_novo_candidates(classified)
     if window is None or not candidates:
         return []
     await _attach_recurrence(candidates, scope)
@@ -1820,7 +1769,7 @@ async def get_family_nipt_variants(
     # The location filters, as the family search applies them: the interval list, the
     # excluded intervals and the excluded genes. Read before the cohort work, so an
     # unreadable interval fails fast.
-    filters = _build_nipt_query_filters(query_filters or {})
+    filters = build_nipt_query_filters(query_filters or {})
     include_regions = _parse_interval_regions(filters.intervals)
     exclude_regions = _parse_interval_regions(filters.exclude_intervals, label="Excluded interval")
     exclude_gene_regions = (
@@ -1892,10 +1841,15 @@ async def get_family_nipt_variants(
         exclude_gene_terms=_split_gene_terms(filters.exclude_gene),
         limit=fetch_limit + 1,
         carrier_calls=carrier_calls,
+        annotated=False,
     )
     capped = len(records) > fetch_limit
     if capped:
         records = records[:fetch_limit]
+    # Read without their annotation: each step that reads a record's annotation annotates it
+    # first (nipt_list_annotation), the listed artefacts' protection here.
+    annotation = ListAnnotation(context)
+    records = await annotation.records(records, family.inputs.listed)
     classified = await family.classify(records, trio, qc, min_confidence=min_confidence)
 
     recurrence_scope = await _recurrence_scope(session, context, assay_key, qc)
@@ -1905,11 +1859,12 @@ async def get_family_nipt_variants(
         # The pairing reads every carrier variant of the search, as the report and the signed
         # record pair them; the categories and the recurrence filter choose the genes listed,
         # each with every carrier variant of its own. A page holds genes.
+        await annotation.items(classified)
         genes = _recessive_view(classified, qc)
         carriers = [item for gene in genes for item in gene.variants]
         shown = {
             item.record.variant_id
-            for item in await _shown(carriers, wanted, max_unexplained_recurrence, recurrence_scope)
+            for item in await _shown(carriers, wanted, max_unexplained_recurrence, recurrence_scope, annotation)
         }
         genes = [gene for gene in genes if any(item.record.variant_id in shown for item in gene.variants)]
         page_genes = _page_of(genes, page, page_size)
@@ -1923,13 +1878,15 @@ async def get_family_nipt_variants(
         elif inheritance == MATERNAL_INHERITED:
             classified = _maternal_view(classified, include_not_inherited=include_not_inherited)
         elif inheritance == DE_NOVO:
+            await annotation.items(_de_novo_candidates(classified))
             classified = await _de_novo_view(
                 classified, ff_estimate, scope=recurrence_scope, min_priority=de_novo_priority
             )
-        classified = await _shown(classified, wanted, max_unexplained_recurrence, recurrence_scope)
+        classified = await _shown(classified, wanted, max_unexplained_recurrence, recurrence_scope, annotation)
         page_genes = []
         listed = page_items = _page_of(classified, page, page_size)
         total = len(classified)
+    await annotation.items(page_items)
     await _attach_recurrence(page_items, recurrence_scope)
     await _serve_variant_outs(session, context, filters, page_items, family.inputs.clinvar_coga)
 
@@ -1953,12 +1910,15 @@ async def _shown(
     wanted: set[int],
     max_unexplained_recurrence: int | None,
     scope: _RecurrenceScope,
+    annotation: ListAnnotation,
 ) -> list[NiptClassifiedVariant]:
     """The ``items`` in one of the ``wanted`` categories (every item without), less those the
-    recurrence filter leaves out (``hidden_as_recurrent``)."""
+    recurrence filter leaves out (``hidden_as_recurrent``), whose protection reads their
+    annotation."""
     shown = [item for item in items if item.classification.category in wanted] if wanted else items
     if max_unexplained_recurrence is None:
         return shown
+    await annotation.items(shown)
     await _attach_recurrence(shown, scope)
     return [item for item in shown if not hidden_as_recurrent(item, max_unexplained_recurrence)]
 
@@ -2152,7 +2112,7 @@ async def _scoped_diagnostic_candidates(
     (``_FamilyAnalysis.classify``). The NIPT report's list and the signed record's both come
     from here."""
     ff_estimate = family.summary.analysis.fetal_fraction
-    filters = _build_nipt_query_filters({"panel_id": panel_id or None, "gene": gene or None})
+    filters = build_nipt_query_filters({"panel_id": panel_id or None, "gene": gene or None})
     panel_constraints = PanelFilterConstraints()
     if panel_id:
         panel_constraints = await _fetch_panel_constraints(session, panel_id, assembly_id=context.assembly_id)

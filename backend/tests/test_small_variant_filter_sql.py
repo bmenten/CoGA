@@ -277,10 +277,10 @@ def test_the_callset_of_a_pregnancy_is_the_one_it_is_kept_for() -> None:
 
 
 def test_the_nipt_list_reads_the_callset_recurrence_as_the_family_search_does() -> None:
-    from backend.app.services.nipt_service import _build_nipt_query_filters
+    from backend.app.services.nipt_query_filters import build_nipt_query_filters
 
-    assert _build_nipt_query_filters({"max_callset_families": 1}).max_callset_families == 1
-    assert _build_nipt_query_filters({}).max_callset_families is None
+    assert build_nipt_query_filters({"max_callset_families": 1}).max_callset_families == 1
+    assert build_nipt_query_filters({}).max_callset_families is None
 
 
 def test_the_clinvar_override_lifts_the_callset_recurrence_filter() -> None:

@@ -19,7 +19,9 @@ in the population, one neither; and a de novo candidate of HIGH impact), this sh
 * the details read one annotation set per query are those read at once;
 * the NIPT summary with what the artifact list did to it, the variant list and the signed
   record's NIPT analysis are those computed over the family's records read whole, each with its
-  annotation.
+  annotation. The variant list annotates its records where a step reads their annotation
+  (``nipt_list_annotation``); in every view, on each page, with the recurrence filter and in
+  the export, it is the list of its search's records read whole.
 
 The run's plasma is on an assay panel of its own (``_nipt_demo.prepare_copy``), the scope of its
 artifact list, whose entries are removed at the end.
@@ -103,23 +105,46 @@ def _added_records(source: str, father: str, plasma: str) -> list:
 
 @contextmanager
 def _family_read_whole() -> Iterator[None]:
-    """The NIPT analysis over the family's records read whole, each with its annotation, none
-    annotated apart."""
-    from backend.app.services import nipt_service
+    """The NIPT analysis and the variant list over the family's records read whole, each with
+    its annotation, none annotated apart."""
+    from backend.app.services import nipt_list_annotation, nipt_service
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
+    fetch = nipt_service._fetch_small_variant_rows
+
+    async def read_whole(*args: Any, annotated: bool = True, **kwargs: Any) -> list:
+        return await fetch(*args, **kwargs)
+
     async def whole(context: Any) -> list:
-        return await nipt_service._fetch_small_variant_rows(
-            context, SmallVariantQueryFilters(page=1, page_size=100), limit=None
-        )
+        return await fetch(context, SmallVariantQueryFilters(page=1, page_size=100), limit=None)
 
     async def as_read(_context: Any, records: Any) -> list:
         return list(records)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(nipt_service, "_load_family_records", whole)
+        patch.setattr(nipt_service, "_fetch_small_variant_rows", read_whole)
         patch.setattr(nipt_service, "annotate_small_variant_records", as_read)
+        patch.setattr(nipt_list_annotation, "annotate_small_variant_records", as_read)
         yield
+
+
+# The variant list's searches compared: each view, a page past the first, the recurrence filter,
+# the categories and the export (every page), with and without the ClinVar override.
+_LIST_SEARCHES: dict[str, dict[str, Any]] = {
+    "export": {"page_size": None},
+    "page_2": {"page": 2, "page_size": 2},
+    "de_novo": {"inheritance": "de_novo", "page_size": None},
+    "paternal": {"inheritance": "paternal_dominant", "include_not_inherited": True, "page_size": None},
+    "maternal": {"inheritance": "maternal_dominant", "page_size": None},
+    "recessive": {"inheritance": "recessive_at_risk", "page_size": None},
+    "recurrence": {"max_unexplained_recurrence": 0, "page_size": None},
+    "categories": {"categories": [1, 7], "page": 2, "page_size": 3},
+    "clinvar_override": {
+        "query_filters": {"impact": ["HIGH"], "clinvar_pathogenic_override": True},
+        "page_size": None,
+    },
+}
 
 
 async def _analyses(family_id: str, project_id: str, admin: Any) -> dict[str, Any]:
@@ -131,9 +156,12 @@ async def _analyses(family_id: str, project_id: str, admin: Any) -> dict[str, An
         summary, counts = await nipt_service.get_family_nipt_summary_with_artifacts(
             session, family_id=family_id, user=admin, project_id=project_id
         )
-        variants = await nipt_service.get_family_nipt_variants(
-            session, family_id=family_id, user=admin, project_id=project_id, page_size=None
-        )
+        variants = {
+            name: await nipt_service.get_family_nipt_variants(
+                session, family_id=family_id, user=admin, project_id=project_id, **search
+            )
+            for name, search in _LIST_SEARCHES.items()
+        }
         trio, context, assay_key = await nipt_service._resolve_trio_and_context(
             session, family_id=family_id, user=admin, project_id=project_id, analysis=None
         )
@@ -278,9 +306,15 @@ def test_the_summary_and_the_artifact_counts_are_those_of_the_records_read_whole
 
 def test_the_variant_list_is_that_of_the_records_read_whole(loaded) -> None:
     served, whole = loaded["served"]["variants"], loaded["read_whole"]["variants"]
-    assert served == whole
-    listed = {item.record.variant_id for item in served.variants}
+    for name in _LIST_SEARCHES:
+        assert served[name] == whole[name], name
+    listed = {item.record.variant_id: item for item in served["export"].variants}
     assert DE_NOVO_HIGH in listed and ARTIFACT_PLAIN not in listed
+    # Each listed variant with its annotation, read apart from its calls.
+    assert listed[DE_NOVO_HIGH].record.annotations[0]["impact"] == "HIGH"
+    [de_novo] = [item for item in served["de_novo"].variants if item.record.variant_id == DE_NOVO_HIGH]
+    assert de_novo.de_novo is not None and "impact HIGH" in de_novo.de_novo.reasons
+    assert served["page_2"].variants and served["clinvar_override"].variants
 
 
 def test_the_signed_records_analysis_is_that_of_the_records_read_whole(loaded) -> None:

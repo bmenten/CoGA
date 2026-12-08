@@ -64,8 +64,7 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | cfDNA recurrence and artifact candidates scan the entries of every family on the assembly | `clickhouse_family_variants.py` (`count_cfdna_recurrence`, `_count_other_fathers`, `fetch_recurrent_artifact_candidates`) | Bind `family_guid IN` the assay's families, resolved in Postgres; first show the count stays identical (sample IDs across families, a family under several projects counts once) |
-| The list recomputes the whole search (5,001 annotated records, classification, recurrence) for every page, sort and export | `nipt_service.py` (`get_family_nipt_variants`) | Classify on un-annotated rows and annotate the page; a kept list must be keyed on reviews, panel version, ClinVar release, data version and artifact list |
-| Analysis inputs are re-read and re-parsed per request; statistics run on the event loop | `nipt_service.py` | Move the statistics to a thread; keep the full input comparison for sign-out |
+| The list re-reads its search's up to 5,001 entries rows (grouped per key over every row of the scope) and re-classifies them for every page, sort and export; it annotates only the records a step reads | `nipt_service.py` (`get_family_nipt_variants`), `clickhouse_family_variants.py` (`_fetch_small_variant_rows`) | The two-stage read of 2.4 serves this read too. A kept list would be keyed on the family's analysis inputs, the search, the resolved review selection, the panel's content and the assay's other families, whose rows the recurrence counts read; the assembly's settled version lags another family's running import, so serving a kept list during one is the owner's decision |
 
 ### 2.8 Variant Explorer and cohort reads
 

@@ -122,6 +122,10 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the NIPT analyses a worker process keeps, served only
     # from equal inputs)
     "backend/app/services/nipt_analysis_cache.py": 97.0,
+    # (the NIPT list's records annotated where a step reads their annotation)
+    "backend/app/services/nipt_list_annotation.py": 97.0,
+    # (the NIPT list's search filters)
+    "backend/app/services/nipt_query_filters.py": 97.0,
     # (100.0 measured locally: the NIPT quality checks' verdicts, which
     # the NIPT page shows and the signed record freezes)
     "backend/app/services/nipt_quality_checks.py": 97.0,

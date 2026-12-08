@@ -27,7 +27,7 @@ import pytest
 
 from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
 from backend.app.services.analysis_scope import AnalysisScope
-from backend.app.services import nipt_service
+from backend.app.services import nipt_list_annotation, nipt_service
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
 from backend.app.services.nipt_artifact_pg import recurrence_rules
 from backend.app.services.nipt_qc_gate import NiptGateBound, resolve_nipt_gate_bound
@@ -75,6 +75,7 @@ def wire_annotation(monkeypatch: pytest.MonkeyPatch, records: list[SmallVariantR
         return [replace(record, annotations=list(stored[record.variant_id])) for record in loaded]
 
     monkeypatch.setattr(nipt_service, "annotate_small_variant_records", annotate)
+    monkeypatch.setattr(nipt_list_annotation, "annotate_small_variant_records", annotate)
 
 
 def wire_clinvar_release(
