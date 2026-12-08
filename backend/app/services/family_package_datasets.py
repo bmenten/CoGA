@@ -57,10 +57,10 @@ from .repeat_expansion_pg import (
 )
 from .upload_safety import read_path_text_bounded
 from .annotation_table_parser import VepAnnotationLookup, parse_mutserve_annotation_lines, parse_mutserve_annotation_path
+from .variant_upload_files import _detect_small_variant_format_from_upload
 from .variant_upload_service import (
     NIPT_SMALL_VARIANT_SOURCE,
     SmallVariantWriteState,
-    _detect_small_variant_format_from_upload,
     upload_family_small_variant_file,
 )
 

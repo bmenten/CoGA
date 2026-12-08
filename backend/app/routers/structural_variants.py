@@ -7,7 +7,7 @@ from ..schemas import StructuralVariantUploadResult
 from ..services.family_metadata_context import build_family_metadata_context, build_sample_metadata_context
 from ..services.access_control import CurrentUser
 from ..services.raw_import_files_pg import record_upload_file_obj
-from ..services.variant_upload_service import upload_structural_variant_file
+from ..services.structural_variant_upload import upload_structural_variant_file
 
 router = APIRouter(prefix="/structural-variants", tags=["structural_variants"])
 

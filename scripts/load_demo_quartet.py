@@ -102,10 +102,8 @@ from backend.app.services.repeat_expansion_pg import (
     seed_builtin_repeat_catalog,
     store_trgt_sample_calls,
 )
-from backend.app.services.variant_upload_service import (
-    upload_family_small_variant_file,
-    upload_structural_variant_file,
-)
+from backend.app.services.structural_variant_upload import upload_structural_variant_file
+from backend.app.services.variant_upload_service import upload_family_small_variant_file
 
 DEFAULT_BUNDLE_ROOT = ROOT / "demo" / "quartet_family"
 SPECIES_DEFAULTS = {

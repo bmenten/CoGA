@@ -426,7 +426,7 @@ def test_the_same_event_uploaded_from_sniffles_has_the_same_id(needlr: str, snif
         "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tPROBAND\n" + sniffles + "\n",
         "sniffles",
     )
-    # As the SV upload names its call (variant_upload_service.upload_structural_variant_file):
+    # As the SV upload names its call (structural_variant_upload.upload_structural_variant_file):
     # one event, one id, and so one review of it whichever caller's row it is read on.
     uploaded_id = build_structural_variant_id(
         parsed.chrom,

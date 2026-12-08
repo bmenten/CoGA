@@ -27,7 +27,7 @@ from backend.app.services.small_variant_callsets import (
     is_direct_callset,
     is_family_vcf_callset,
 )
-from backend.app.services.variant_upload_service import (
+from backend.app.services.variant_upload_files import (
     UnnamedCallerHTTPError,
     _detect_small_variant_format_from_upload,
 )

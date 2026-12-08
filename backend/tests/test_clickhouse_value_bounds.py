@@ -40,6 +40,7 @@ from backend.app.services import (
     clickhouse_variant_storage,
     family_package_common,
     per_sample_small_variants,
+    structural_variant_upload,
     variant_upload_service,
     vcf_fields,
 )
@@ -144,7 +145,7 @@ def clickhouse(monkeypatch: pytest.MonkeyPatch) -> _TypedClickHouse:
         return None
 
     # Postgres's side: the family's write lock, and the provenance the VCF header names.
-    for module in (variant_upload_service, per_sample_small_variants):
+    for module in (variant_upload_service, structural_variant_upload, per_sample_small_variants):
         monkeypatch.setattr(module, "lock_family_variant_writes", nothing)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
     return fake
@@ -467,11 +468,11 @@ async def test_an_sv_upload_stores_values_no_column_holds_as_missing(clickhouse,
     async def no_genes(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
 
-    monkeypatch.setattr(variant_upload_service, "known_vcf_sample_ids", family_samples)
-    monkeypatch.setattr(variant_upload_service, "_fetch_genes_for_chroms", no_genes)
+    monkeypatch.setattr(structural_variant_upload, "known_vcf_sample_ids", family_samples)
+    monkeypatch.setattr(structural_variant_upload, "_fetch_genes_for_chroms", no_genes)
 
     # The SVLEN beyond Int32 (and the positions beyond UInt32) do not fail the upload.
-    result = await variant_upload_service.upload_structural_variant_file(
+    result = await structural_variant_upload.upload_structural_variant_file(
         _Session(),  # type: ignore[arg-type]
         family_context=_family(),
         sample_context=_sample("S1"),

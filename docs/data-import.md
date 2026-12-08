@@ -2271,7 +2271,7 @@ owner's decisions of 2026-11-20 and 2026-11-21):
 
 A package's `snv` dataset and an upload name their callset (`source_format`), and that name is used
 as given. With `auto`, the default, the loader reads it from the family VCF
-(`variant_upload_service._detect_small_variant_format_from_upload`):
+(`variant_upload_files._detect_small_variant_format_from_upload`):
 
 1. The caller the header names (`caller_from_vcf_header`, read without regard to case). It decides
    even for a GATK callset whose header says it was phased and whose first record is physically

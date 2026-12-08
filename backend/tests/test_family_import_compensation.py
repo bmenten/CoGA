@@ -1072,7 +1072,7 @@ def uploads(monkeypatch):
     from app.routers import families_small_variants as snv_router
     from app.routers import repeat_expansions as trgt_router
     from app.routers import structural_variants as sv_router
-    from app.services import annotation_manifest_service, bed_service, variant_upload_service
+    from app.services import annotation_manifest_service, bed_service, structural_variant_upload, variant_upload_service
     from app.services.family_metadata_context import SampleMetadataContext
 
     family = SimpleNamespace(
@@ -1120,6 +1120,7 @@ def uploads(monkeypatch):
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
     # The small-variant and structural-variant stores.
     monkeypatch.setattr(variant_upload_service, "lock_family_variant_writes", lock)
+    monkeypatch.setattr(structural_variant_upload, "lock_family_variant_writes", lock)
     monkeypatch.setattr(
         variant_upload_service, "count_family_small_variants", recorder("count", lambda: existing["rows"])
     )
@@ -1139,10 +1140,10 @@ def uploads(monkeypatch):
     monkeypatch.setattr(variant_upload_service, "_insert_haplotype_rows", nothing)
     monkeypatch.setattr(variant_upload_service, "record_haplotype_phase_corrections", nothing)
     monkeypatch.setattr(
-        variant_upload_service, "fetch_family_structural_variant_rows", recorder("fetch", lambda: [])
+        structural_variant_upload, "fetch_family_structural_variant_rows", recorder("fetch", lambda: [])
     )
-    monkeypatch.setattr(variant_upload_service, "_fetch_genes_for_chroms", recorder("genes", lambda: {}))
-    monkeypatch.setattr(variant_upload_service, "rewrite_family_structural_variants", recorder("rewrite"))
+    monkeypatch.setattr(structural_variant_upload, "_fetch_genes_for_chroms", recorder("genes", lambda: {}))
+    monkeypatch.setattr(structural_variant_upload, "rewrite_family_structural_variants", recorder("rewrite"))
     # The TRGT upload's route reads and clears the sample's calls itself.
     monkeypatch.setattr(trgt_router, "lock_family_variant_writes", lock, raising=False)
     monkeypatch.setattr(trgt_router, "clear_sample_repeat_expansions", recorder("clear"))

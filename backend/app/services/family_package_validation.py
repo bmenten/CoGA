@@ -350,7 +350,7 @@ def _check_snv_callset_named(
     # Imported here: the loader imports the package modules this one is read by.
     from fastapi import UploadFile
 
-    from .variant_upload_service import UnnamedCallerHTTPError, _detect_small_variant_format_from_upload
+    from .variant_upload_files import UnnamedCallerHTTPError, _detect_small_variant_format_from_upload
 
     try:
         with vcf_path.open("rb") as handle:
