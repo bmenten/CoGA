@@ -215,8 +215,8 @@ _CLICKHOUSE_QUERY_TOO_HEAVY_MARKERS = (
 
 # Safety cap on the non-native structural-variant page, where a filter no SQL applies (the
 # calls, the type, the length, the exons) forces a fetch-all-then-filter-in-Python path. Far
-# above any realistic per-family SV count, so results are identical below the cap; above it the total
-# is reported as estimated.
+# above any realistic per-family SV count, so results are identical below the cap; above it
+# the total is reported as estimated.
 _SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP = 50000
 _SMALL_TRACK_RESULT_LIMIT = 10000
 # Upper bound on a single variant page. Set to the track-result ceiling because the
@@ -4688,13 +4688,13 @@ async def _structural_candidates(
     selection no review meets. The inheritance filter reads each SV's inheritance through the family's ``pedigree``.
 
     The read is narrowed in SQL by the gene filter, the panel, the review selection, the
-    in-house recurrence and the annotation filters, and capped only after them: capping first would decide which rows a filter may see, so a
-    gene-filtered search would return nothing whenever that gene's SV fell outside the first rows,
-    which reads as "no such SV" rather than "only part of the callset was read". The report's
-    list of reported SVs is such a review search. The read holds no annotation: the filters
-    that read the calls, the type, the source, the length and the mate run in Python over it,
-    and the exon filter last, on the gene locations Postgres gives the SVs left
-    (``sv_gene_location``)."""
+    in-house recurrence and the annotation filters, and capped only after them: capping first
+    would decide which rows a filter may see, so a gene-filtered search would return nothing
+    whenever that gene's SV fell outside the first rows, which reads as "no such SV" rather than
+    "only part of the callset was read". The report's list of reported SVs is such a review
+    search. The read holds no annotation: the filters that read the calls, the type, the source,
+    the length and the mate run in Python over it, and the exon filter last, on the gene
+    locations Postgres gives the SVs left (``sv_gene_location``)."""
     panel = await _structural_search_panel(session, filters, context)
     if panel is not None and not panel.genes and not panel.regions:
         return None
