@@ -1,10 +1,11 @@
-"""A page of the family's small-variant rows, read in two stages (the page's keys, then their
-stored rows: ``small_variant_rows_query``), holds the records the one-stage read held: all
-the matching rows grouped, ordered and then cut to the page. On real ClickHouse.
+"""A page of the family's small-variant rows, read in two queries (the page's stored rows named
+from the filter and sort columns, then their stored columns: ``read_small_variant_rows``),
+holds the records the one-query read held: all the matching rows grouped, ordered and then cut
+to the page. On real ClickHouse.
 
 For every request of the filter-parity test, in its trio, its second family (a second callset
-holding imputed twins of some keys) and the trio written into two projects (each key stored
-once per project), each page (first, middle, last, beyond the last, and one larger than the
+holding imputed twins of some keys) and the trio written into two projects in two callsets (each
+key stored four times), each page (first, middle, last, beyond the last, and one larger than the
 whole list) holds the same records in the same order, their segregation flags included. Read
 page by page, the pages hold the unpaged read once each, in its order: none overlaps or skips.
 
@@ -43,16 +44,22 @@ _PAGE_SIZE = 2
 
 @pytest.fixture(scope="module")
 def stored_in_two_projects(stored_family: dict[str, str]) -> dict[str, str]:
-    """The trio's variants written for a family linked to two projects: a copy in each."""
+    """The trio's variants written for a family linked to two projects (a copy in each), in two
+    callsets: the trio's (``clair3``, and its imputed ``glimpse2`` rows) and a second whose name
+    sorts after it, of the trio's ``clair3`` rows at a lower quality, so a page that read the
+    second's row of a key would show it."""
     from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
 
     family_uuid, second_project = str(uuid4()), str(uuid4())
+    projects = [stored_family["project"], second_project]
+    second_callset = [
+        replace(record, source="deepvariant", qual=40.0) for record in _records() if record.source == "clair3"
+    ]
 
     async def _write() -> None:
         try:
-            await insert_small_variant_records(
-                _ASSEMBLY, family_uuid, [stored_family["project"], second_project], _records()
-            )
+            for records in (_records(), second_callset):
+                await insert_small_variant_records(_ASSEMBLY, family_uuid, projects, records)
         finally:
             await _close_stores()
 
@@ -60,21 +67,30 @@ def stored_in_two_projects(stored_family: dict[str, str]) -> dict[str, str]:
     return {**stored_family, "family_uuid": family_uuid, "second_project": second_project}
 
 
-def _one_stage(
-    entries_table: str,
-    where_clauses: Any,
-    params: dict[str, Any],
-    *,
-    flag_columns: Any = (),
-    limit: int | None,
-    offset: int,
-) -> str:
-    """The read the two stages replace: every matching key's rows grouped, then the page."""
+def _one_query(read: Any) -> Any:
+    """``read_small_variant_rows`` as the list read a page before: every matching key's rows
+    grouped in one query, then the page (its ``LIMIT`` and ``OFFSET``)."""
     from backend.app.services.clickhouse_variant_queries import _append_limit_offset
-    from backend.app.services.small_variant_rows_query import small_variant_rows_query
 
-    query = small_variant_rows_query(entries_table, where_clauses, params, flag_columns=flag_columns, limit=None, offset=0)
-    return _append_limit_offset(query, params, limit=limit, offset=offset)
+    async def _read(
+        execute: Any, entries_table: str, context: Any, where_clauses: Any, params: dict[str, Any], **page: Any
+    ) -> Any:
+        async def _paged(query: str, query_params: dict[str, Any]) -> Any:
+            query = _append_limit_offset(query, query_params, limit=page["limit"], offset=page["offset"])
+            return await execute(query, query_params)
+
+        return await read(
+            _paged,
+            entries_table,
+            context,
+            where_clauses,
+            params,
+            flag_columns=page["flag_columns"],
+            limit=None,
+            offset=0,
+        )
+
+    return _read
 
 
 def _pages(total: int) -> dict[str, tuple[int, int]]:
@@ -104,7 +120,10 @@ def reads(
         project_ids=[stored_in_two_projects["project"], stored_in_two_projects["second_project"]],
     )
     contexts = {
-        "trio": [("trio", _context(stored_family["family_uuid"], stored_family["project"], stored_family["assembly_id"]))],
+        "trio": [
+            ("trio", _context(stored_family["family_uuid"], stored_family["project"], stored_family["assembly_id"])),
+            ("two projects", two_projects),
+        ],
         "divergences": [
             (
                 "divergences",
@@ -112,18 +131,18 @@ def reads(
             )
         ],
     }
-    contexts["trio"].append(("two projects", two_projects))
-    two_stage = family_variants.small_variant_rows_query
+    two_queries = family_variants.read_small_variant_rows
+    one_query = _one_query(two_queries)
 
-    async def _read(context: Any, filters: Any, scope: Any, build: Any, **page: int | None) -> list[Any]:
-        family_variants.small_variant_rows_query = build
+    async def _read(context: Any, filters: Any, scope: Any, read: Any, **page: int | None) -> list[Any]:
+        family_variants.read_small_variant_rows = read
         try:
             # Without the annotation, which is read for the records the rows query returns.
             return await family_variants._fetch_small_variant_rows(
                 context, filters, segregation_flags=True, annotated=False, **page, **scope.row_filters()
             )
         finally:
-            family_variants.small_variant_rows_query = two_stage
+            family_variants.read_small_variant_rows = two_queries
 
     async def _run() -> dict[Any, Any]:
         out: dict[Any, Any] = {}
@@ -145,15 +164,15 @@ def reads(
                         ))[0]
                         for page, (limit, offset) in _pages(total).items():
                             out[(label, name, page)] = (
-                                await _read(context, filters, scope, _one_stage, limit=limit, offset=offset),
-                                await _read(context, filters, scope, two_stage, limit=limit, offset=offset),
+                                await _read(context, filters, scope, one_query, limit=limit, offset=offset),
+                                await _read(context, filters, scope, two_queries, limit=limit, offset=offset),
                             )
                         if total <= _PAGE_SIZE:
                             continue
-                        unpaged = await _read(context, filters, scope, two_stage, limit=None)
+                        unpaged = await _read(context, filters, scope, two_queries, limit=None)
                         walked: list[Any] = []
                         for offset in range(0, total, _PAGE_SIZE):
-                            walked += await _read(context, filters, scope, two_stage, limit=_PAGE_SIZE, offset=offset)
+                            walked += await _read(context, filters, scope, two_queries, limit=_PAGE_SIZE, offset=offset)
                         out[(label, name, "walked")] = (unpaged, walked)
                 finally:
                     monkeypatch.undo()
@@ -164,7 +183,7 @@ def reads(
     return asyncio.run(_run())
 
 
-def test_each_page_holds_what_the_one_stage_read_held(reads: dict[Any, Any]) -> None:
+def test_each_page_holds_what_the_one_query_read_held(reads: dict[Any, Any]) -> None:
     pages = {key: answer for key, answer in reads.items() if key[2] != "walked"}
     assert {key: answer for key, answer in pages.items() if answer[0] != answer[1]} == {}
     # The matrix reaches pages with records in each family, and empty pages beyond the last.

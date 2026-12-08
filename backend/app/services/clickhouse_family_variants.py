@@ -55,7 +55,7 @@ from .small_variant_review_pg import (
     get_small_variant_review_map,
     list_matching_small_variant_review_ids,
 )
-from .small_variant_rows_query import STORED_COLUMNS, small_variant_rows_query
+from .small_variant_rows import STORED_COLUMNS, read_small_variant_rows
 from .monarch_phenotype_score import score_genes_for_hpo
 from .structural_variant_inheritance import structural_segregation_modes
 from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts
@@ -1903,11 +1903,18 @@ async def _fetch_small_variant_rows(
     if segregation_flags:
         flag_columns, flag_params = _small_segregation_flag_columns(context)
         _merge_params(params, flag_params)
-    query = small_variant_rows_query(
-        entries_table, where_clauses, params, flag_columns=flag_columns, limit=limit, offset=offset
+    rows = await read_small_variant_rows(
+        _execute_clickhouse,
+        entries_table,
+        context,
+        where_clauses,
+        params,
+        flag_columns=flag_columns,
+        limit=limit,
+        offset=offset,
     )
     records: list[SmallVariantRecord] = []
-    for row in _drained(await _execute_clickhouse(query, params)):
+    for row in _drained(rows):
         (
             variant_key,
             variant_id,
