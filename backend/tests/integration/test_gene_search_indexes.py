@@ -125,6 +125,14 @@ def test_gene_search_indexes_serve_their_real_queries() -> None:
                     "genes",
                     None,
                 ),
+                # the shared name lookup — one overlap test, served by its GIN index
+                (
+                    f"SELECT g.hgnc_symbol FROM genes g WHERE g.assembly_id IN (CAST('{assembly}' AS uuid)) "
+                    f"AND gene_lookup_keys(g.hgnc_symbol, g.gene_id, g.extra) && "
+                    f"CAST(ARRAY['{_MARK_GENE_ID.lower()}', 'nm_testmark.1'] AS text[])",
+                    "genes",
+                    "idx_genes_lookup_keys",
+                ),
                 # genes case-insensitive single-symbol lookup — lower(hgnc_symbol) = lower(:s)
                 (
                     f"SELECT hgnc_symbol FROM genes WHERE assembly_id IN (CAST('{assembly}' AS uuid)) "

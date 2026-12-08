@@ -913,12 +913,14 @@ async def insert_small_variant_records(
             """,
             data=rows.annotation_index,
         )
-    if rows.entries and staged_from is None:
+    if not rows.entries:
+        return
+    if staged_from is None:
         await _execute(
             f"INSERT INTO {_small_table_name(assembly_name, 'entries')} ({_SMALL_VARIANT_ENTRY_COLUMN_LIST}) VALUES",
             data=rows.entries,
         )
-    elif rows.entries:
+    else:
         await _execute(
             f"INSERT INTO {_small_table_name(assembly_name, 'entries_staging')} "
             f"({_SMALL_VARIANT_ENTRY_COLUMN_LIST}, staged, seq) VALUES",

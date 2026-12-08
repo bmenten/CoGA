@@ -405,9 +405,10 @@ class _Read:
 _kept: dict[str, _Read] = {}
 
 
-async def _fingerprint(session: AsyncSession, assembly_id: str, assembly_name: str) -> tuple[tuple[str, ...], bool]:
+async def cohort_fingerprint(session: AsyncSession, assembly_id: str, assembly_name: str) -> tuple[tuple[str, ...], bool]:
     """The fingerprint of the comparison's inputs now (two statements), and whether the summary
-    was asked to be emptied."""
+    was asked to be emptied. The Variant Explorer's kept gene and transcript views are served
+    only while it is the one they were summed under (``variant_explorer_views``)."""
     postgres = (
         await session.execute(
             text(f"{_POSTGRES_INPUTS} SELECT {_POSTGRES_DIGEST} FROM inputs"), _inputs_params(assembly_id)
@@ -445,7 +446,7 @@ async def cohort_comparison(session: AsyncSession, assembly_id: str, assembly_na
     """The comparison of every family of the assembly: the whole read kept when its fingerprint
     is the fingerprint now, else a whole read again (and kept). Two statements when nothing
     changed."""
-    fingerprint, rebuild = await _fingerprint(session, assembly_id, assembly_name)
+    fingerprint, rebuild = await cohort_fingerprint(session, assembly_id, assembly_name)
     read = _kept.get(assembly_name)
     if read is None or read.fingerprint != fingerprint:
         read = await _read_comparison(session, assembly_id, assembly_name)

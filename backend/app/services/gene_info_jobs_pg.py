@@ -33,7 +33,7 @@ from .gene_info_bulk_sources import (
     find_local_dbnsfp_gene_path,
     load_human_gene_bulk_context,
 )
-from .gene_info_external import fetch_external_gene_bundle
+from .gene_info_external import NCBI_SUMMARY_BATCH_SIZE, fetch_external_gene_bundle, prefetch_ncbi_summaries
 from .reference_load_jobs import STARTUP_REQUESTER, RequesterRefusals, requester_refusal
 from .sex_chromosomes import assembly_display_rank
 from .worker_tasks import stop_worker
@@ -891,11 +891,21 @@ async def _refresh_grouped_human_gene_info(
 
     last_commit_at = datetime.now(timezone.utc)
     symbols_since_commit = 0
+    ncbi_summaries: dict[str, dict[str, Any]] = {}
     for index, symbol in enumerate(sorted_symbols, start=1):
+        if (index - 1) % NCBI_SUMMARY_BATCH_SIZE == 0:
+            # One esummary request for the next batch of genes, not one per gene; only that
+            # batch's summaries are held.
+            ncbi_summaries = await prefetch_ncbi_summaries(
+                sorted_symbols[index - 1 : index - 1 + NCBI_SUMMARY_BATCH_SIZE],
+                human_context.species,
+                bulk_context,
+            )
         external_bundle = await fetch_external_gene_bundle(
             symbol=symbol,
             species_document=human_context.species,
             bulk_context=bulk_context,
+            ncbi_summaries=ncbi_summaries,
         )
         now = datetime.now(timezone.utc)
         for doc in grouped_by_symbol[symbol]:

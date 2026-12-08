@@ -332,7 +332,8 @@ with it.
 
 ```bash
 cd /srv/coga
-sudo install -d -m 0700 /srv/coga-import-tmp
+sudo install -d -m 0700 -o 10001 -g 10001 /srv/coga-import-tmp
+mkdir -p data && sudo chown -R 10001:10001 data
 export GIT_SHA="$(git rev-parse --short=12 HEAD)"
 docker compose up --build -d
 docker compose logs -f backend
@@ -346,10 +347,15 @@ docker compose logs -f backend
   `-f docker-compose.yml -f docker-compose.vm.yml` to every command. Check that
   `docker compose ps` shows `127.0.0.1:3000->3000/tcp` for the frontend: without the override,
   port 3000 is open on every interface.
+- The backend and the import worker run as uid 10001, not root. That uid owns `data/` (made in
+  the commands above; `docker compose` creates a missing `data/` as root, so make it first) and
+  `/srv/coga-import-tmp`; a mounted share needs only to be readable by it
+  ([step 8](#a-network-share): `file_mode=0444,dir_mode=0555`). `data/` is `/srv/coga/data` on the
+  data disk, so your own account reads it through `sudo`.
 - `/srv/coga-import-tmp` holds the import worker's temporary files. The largest is the index of a
   package's separate VEP annotation table, about 1 KB per annotation row: tens of gigabytes for a
-  whole genome. Without the mount they would land on the system disk (step 3). Only root reads the
-  folder. An import removes its files when it ends, so files left there while no import runs
+  whole genome. Without the mount they would land on the system disk (step 3). Only uid 10001
+  reads the folder. An import removes its files when it ends, so files left there while no import runs
   can go.
 - The first start downloads and loads the GRCh38 reference (its cytobands and genes), HPO's
   newest release and Monarch's, which takes several minutes. The backend turns healthy when they
@@ -651,6 +657,27 @@ set, a Prometheus on the VM scrapes `http://127.0.0.1:8000/metrics`
 import worker is killed for lack of memory, `docker compose ps` shows it restarting, and
 `dmesg` names the OOM kill. An import stopped by a worker's restart is ended as interrupted once
 its heartbeat is ten minutes old ([data-import.md](data-import.md#the-import-job)).
+
+### Memory
+
+`docker-compose.vm.yml` sets how much RAM Postgres and ClickHouse take, for a 32 GB VM; each
+value is a setting in `.env` ([`.env.example`](../.env.example)). The sums leave the rest to the
+API, the import workers and the kernel's page cache, which serves the ClickHouse columns that
+are read again.
+
+| Setting | Default | Why |
+| --- | --- | --- |
+| `CLICKHOUSE_MAX_SERVER_MEMORY_RATIO` | 0.5 | ClickHouse's own limit is 0.9 of the RAM it sees. Half is 16 GB on 32 GB: four of the 4 GB queries the memory guards allow, with the merges. It scales with the RAM, so 64 GB gives 32 GB. A query over the cap fails alone, instead of the kernel killing ClickHouse or an import worker |
+| `POSTGRES_SHARED_BUFFERS` | 2GB | Postgres holds metadata and the audit tables, a few gigabytes at most; the usual 25 % of the RAM would take memory ClickHouse needs. Raise it only when `pg_stat_database` shows a low hit ratio |
+| `POSTGRES_EFFECTIVE_CACHE_SIZE` | 8GB | A planner hint, nothing is allocated: what the buffers and the page cache can hold of Postgres's files, about a quarter of the RAM, since ClickHouse shares the cache |
+| `POSTGRES_WORK_MEM` | 16MB | Per sort or hash of a statement. At most 45 connections (the API and a worker's pools of 5 + 10, [step 10](#10-tuning-at-scale)) with a few such nodes each stay under 2 GB; the stock 4 MB spills the audit and ranking sorts to disk |
+
+The rest, about 14 GB on 32 GB: Postgres's buffers and work memory (2 to 4 GB), the API (1 to
+2 GB) and each import worker (several GB while a genome imports), with the kernel's cache.
+`docker stats` shows whether the split holds; a change to `.env` applies after
+`docker compose up -d`, which restarts the two databases. Check the settings with
+`docker compose exec postgres psql -U "$POSTGRES_USER" -c "show shared_buffers"` and
+`docker compose exec clickhouse clickhouse-client --password "$CLICKHOUSE_PASSWORD" -q "select value from system.server_settings where name='max_server_memory_usage_to_ram_ratio'"`.
 
 ## Troubleshooting
 

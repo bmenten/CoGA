@@ -57,7 +57,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Gene and transcript views recompute the whole cohort join for every page, sort and offset | `variant_explorer_views.py` | Keep the aggregated rows per (projects, filter fingerprint, data version), or a per-gene summary beside the carrier summary; benchmark at 1,000 genomes |
 | Annotation display and the callset recurrence filter read cohort tables without the position (OPS-9) | `variant_explorer_service.py` (`_fetch_annotation_display`), `clickhouse_variant_queries.py` | Add the position to the key lookup and chunk an export's keys; a projection for the recurrence read |
 | No index on `small_variant_reviews.variant_id` | `03_assay.sql` | A partial index, if measured |
 | The admin data inventory list (`GET /admin/data`, no client calls it) counts by `GROUP BY (family, key)` over entries | `clickhouse_variant_storage.py` (`count_family_small_variants_by_family`), `admin_service.py` (`list_data_inventory_page`) | Goes with the route's removal ("Endpoints no client calls"). The family's inventory (`GET /admin/data/families/{id}`) reads the kept summary, and shows *Import running* or *Import incomplete* instead of a count |
@@ -87,16 +86,12 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | Sample QC re-reads about 110,000 genotype sites per request | `sample_integrity_service.py` | Measure; then keep the report per data version, structure version and thresholds |
-| Gene lookup by symbol or ID scans `genes`; the predicate exists twice | `gene_metadata_service.py`, ROI resolution | One shared fragment and an index that serves it |
-| The gene reference refresh asks NCBI one gene at a time | `gene_info_external.py` | Batch `esummary` |
 | A filter change re-renders up to 100 cards | `FamilySmallVariantsPage.tsx` | Profile; memoise the results with stable callbacks |
 
 ### 2.12 Deployment
 
 | Item | Where | Approach |
 |---|---|---|
-| On the single VM Postgres runs with stock memory settings and ClickHouse may take 90 % of the RAM it shares | `docker-compose.vm.yml`, `clickhouse/` | `max_server_memory_usage_to_ram_ratio` and Postgres `shared_buffers`, `effective_cache_size`, `work_mem`; validate on the VM |
-| The VM stack runs the API and import workers as root | `docker-compose.yml`, `docker-compose.vm.yml` | Run as uid 10001; make `./data` and the import temp folder writable for it |
 | One uvicorn process per container; Google Cloud runs imports inside the API (OPS-9) | `backend/Dockerfile`, Terraform | A Cloud Run import-worker service; measure API replicas on the VM |
 
 ## 3. Schema (baseline edits)

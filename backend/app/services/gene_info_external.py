@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping
 
 import httpx
 
@@ -95,11 +95,34 @@ async def _ncbi_get(endpoint: str, params: Dict[str, Any]) -> httpx.Response:
     return await resilient_request("GET", f"{_NCBI_EUTILS}/{endpoint}", params=params)
 
 
+# NCBI documents an esummary request for up to 200 IDs by GET (more go by POST).
+NCBI_SUMMARY_BATCH_SIZE = 200
+
+
+async def fetch_ncbi_summaries(gene_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """NCBI Gene's summaries of the genes ``gene_ids`` (NCBI Gene IDs), one esummary request
+    per NCBI_SUMMARY_BATCH_SIZE of them. Each ID is a key of the result: its summary as NCBI
+    returns it, ``{}`` for an ID NCBI does not return, as a lookup of the one gene gives."""
+    summaries: Dict[str, Dict[str, Any]] = {}
+    for start in range(0, len(gene_ids), NCBI_SUMMARY_BATCH_SIZE):
+        batch = gene_ids[start : start + NCBI_SUMMARY_BATCH_SIZE]
+        response = await _ncbi_get("esummary.fcgi", {"db": "gene", "id": ",".join(batch), "retmode": "json"})
+        response.raise_for_status()
+        result = response.json().get("result", {})
+        for gene_id in batch:
+            summaries[gene_id] = result.get(gene_id, {})
+    return summaries
+
+
 async def fetch_ncbi_gene(
-    symbol: str, species_name: str, *, ncbi_gene_id: str | None = None
+    symbol: str,
+    species_name: str,
+    *,
+    ncbi_gene_id: str | None = None,
+    summaries: Mapping[str, Dict[str, Any]] | None = None,
 ) -> Dict[str, Any]:
-    """NCBI Gene's summary of a gene: by its NCBI Gene ID when HGNC gives one (one request),
-    else found by symbol and species first (two)."""
+    """NCBI Gene's summary of a gene: by its NCBI Gene ID when HGNC gives one (one request,
+    none when ``summaries`` already holds it), else found by symbol and species first (two)."""
     gene_id = str(ncbi_gene_id or "").strip()
     if not gene_id.isdigit():
         search_response = await _ncbi_get(
@@ -115,10 +138,44 @@ async def fetch_ncbi_gene(
         if not ids:
             return {}
         gene_id = str(ids[0])
+    if summaries is not None and gene_id in summaries:
+        return summaries[gene_id]
     summary_response = await _ncbi_get("esummary.fcgi", {"db": "gene", "id": gene_id, "retmode": "json"})
     summary_response.raise_for_status()
     summary_data = summary_response.json().get("result", {})
     return summary_data.get(gene_id, {})
+
+
+def _ncbi_gene_id_asked_for(
+    symbol: str, species_document: Dict[str, Any], bulk_context: HumanGeneBulkContext | None
+) -> str | None:
+    """The NCBI Gene ID a refresh of ``symbol`` asks NCBI's summary by: the one HGNC gives,
+    for a gene the bulk dbNSFP set does not already describe (it makes no NCBI request)."""
+    bulk_bundle = build_bulk_gene_bundle(symbol=symbol.strip(), bulk_context=bulk_context)
+    is_human = str(species_document.get("name", "")).lower() == "homo sapiens"
+    if is_human and bulk_bundle.get("primary_source") == "dbnsfp_gene":
+        return None
+    gene_id = str((bulk_bundle.get("profile") or {}).get("ncbi_gene_id") or "").strip()
+    return gene_id if gene_id.isdigit() else None
+
+
+async def prefetch_ncbi_summaries(
+    symbols: List[str], species_document: Dict[str, Any], bulk_context: HumanGeneBulkContext | None
+) -> Dict[str, Dict[str, Any]]:
+    """The NCBI summaries ``fetch_external_gene_bundle`` asks for ``symbols``, fetched in
+    batches (pass the result as its ``ncbi_summaries``). Empty when a batch fails: each gene
+    then asks, and records a failure, as it would alone."""
+    gene_ids = sorted(
+        {
+            gene_id
+            for symbol in symbols
+            if (gene_id := _ncbi_gene_id_asked_for(symbol, species_document, bulk_context))
+        }
+    )
+    try:
+        return await fetch_ncbi_summaries(gene_ids)
+    except Exception:  # noqa: BLE001 - each gene's own request then reports its failure
+        return {}
 
 
 async def fetch_external_gene_bundle(
@@ -126,6 +183,7 @@ async def fetch_external_gene_bundle(
     symbol: str,
     species_document: Dict[str, Any],
     bulk_context: HumanGeneBulkContext | None = None,
+    ncbi_summaries: Mapping[str, Dict[str, Any]] | None = None,
 ) -> Dict[str, Any]:
     cleaned_symbol = symbol.strip()
     is_human = str(species_document.get("name", "")).lower() == "homo sapiens"
@@ -185,6 +243,7 @@ async def fetch_external_gene_bundle(
             cleaned_symbol,
             str(species_document.get("name")),
             ncbi_gene_id=(bulk_bundle.get("profile") or {}).get("ncbi_gene_id"),
+            summaries=ncbi_summaries,
         )
         source_status_map["ncbi"] = source_status(
             status="success" if ncbi_payload else "missing",

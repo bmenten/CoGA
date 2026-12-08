@@ -318,7 +318,7 @@ erDiagram
 
 | Table | Holds |
 | --- | --- |
-| `genes` | gene loci per assembly, one row per transcript (GENCODE for GRCh38). A GENCODE row keeps its gene's Ensembl gene ID in `extra` (`ensembl_gene_id`, without its version; indexed by `idx_genes_ensembl_gene_id`), a RefSeq-derived one (T2T's) none. The SV list reads its `exons`, `extra.gene_type` and `extra.tags` (MANE Select, Ensembl canonical) for where each SV lies against the genes (`sv_gene_location.py`) |
+| `genes` | gene loci per assembly, one row per transcript (GENCODE for GRCh38). A GENCODE row keeps its gene's Ensembl gene ID in `extra` (`ensembl_gene_id`, without its version; indexed by `idx_genes_ensembl_gene_id`), a RefSeq-derived one (T2T's) none. The gene page and the region of interest find a gene by name (symbol, gene ID, Ensembl transcript and gene IDs, RefSeq accessions with and without the version, in any capitals) with one test, `gene_lookup_keys(hgnc_symbol, gene_id, extra) && names` (`gene_lookup_sql.py`); the immutable function `gene_lookup_keys` returns those names in lower case and the GIN index `idx_genes_lookup_keys` serves it The SV list reads its `exons`, `extra.gene_type` and `extra.tags` (MANE Select, Ensembl canonical) for where each SV lies against the genes (`sv_gene_location.py`) |
 | `gene_info` | the cached gene reference per human gene: identifiers, disease links, dosage, constraint, the gene's entry on the ACMG secondary-findings list (`extra.acmg_secondary_finding`), and a status and release per source |
 | `gene_info_refresh_jobs` | queued and running gene-reference syncs. `requested_by_id` is the account that asked for the job: a worker runs the job only while that account is an active administrator; otherwise it ends the job `failed`, with the reason, before writing any gene record. `requested_by` is the e-mail address it was asked under, shown with the job, or `startup-bootstrap` for the sync a start queues (no account's; it runs). Deleting the account keeps the job, linked to no account; it can then no longer run. `worker_id` and `heartbeat_at` mark the worker running a job: it writes the heartbeat while it loads the sources and with its progress. Another worker takes up a running job whose heartbeat is five minutes old; the first then stops, and ends a job failed only while it is still its own |
 | `blacklist` | problem regions per assembly |
@@ -1788,6 +1788,19 @@ synchronously once the next one is in.
 - A family whose contribution the table does not hold as it is now is *pending*: the explorer
   names how many of the families in scope are, and counts them as the table holds them (left
   out while a write runs, as before a member or project change until the next round).
+
+**The gene and transcript views kept.** A gene or transcript view sums every variant its filters
+keep before it sorts and pages, so each API process keeps the sums of its last 16 views, of at
+most 500,000 rows in all (about 125 MB; a larger view is answered but not kept)
+([variant_explorer_views.py](../backend/app/services/variant_explorer_views.py), on
+[kept_computations.py](../backend/app/services/kept_computations.py)), and their next page or
+another sort reads no variant. A kept view serves only the same view over exactly the same
+projects, read with the same filters, gene panel (its genes and regions), review filter variants
+and ClinVar release; and only while the comparison's fingerprint (above) is the one it was summed
+under. That fingerprint moves with every write of a family's variants (each insert batch too),
+every contribution added or taken out, every link of a family to a project and every member or
+same-individual link taken in or out. It is read before the members the view reads and again
+once the view is summed: a view during whose sum it moved is answered and not kept.
 
 ### One write at a time per family
 
