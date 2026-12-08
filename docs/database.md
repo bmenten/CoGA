@@ -2181,6 +2181,29 @@ pregnancy. The projection takes 6 to 9 % of the table's disk; the costs and the 
   as the family's rows are copied in.
 - A read with `FINAL` (the carrier summary's) reads the table, not the projection.
 
+### The skip indexes of `entries`
+
+`SNV_INDEL/entries` is sorted by project, family, position, allele and callset. A read of a
+family's rows by position needs nothing more; four skip indexes serve the readers whose bound
+the sort key leaves open, each over four granules
+([clickhouse_variant_storage.py](../backend/app/services/clickhouse_variant_storage.py)):
+
+| Index | Column | Readers it narrows |
+| --- | --- | --- |
+| `idx_entry_variant` | `variantId` (bloom filter) | a variant's rows in its family (its detail, a review's record); the counts of a page's variants over the families of the projects (the internal cohort of the ACMG evidence, `_fetch_internal_cohort_map`) or of the assay (the cfDNA recurrence), where the sort key reaches only each family's whole range |
+| `idx_entry_annotation_set` | `annotationSetHash` (bloom filter) | a transcript or HGVS text filter, whose annotations' keys and sets the family's rows are matched against (`(e.key, e.annotationSetHash) IN …`) |
+| `idx_entry_source` | `source` (set) | one callset's rows of a family: the mitochondrial callset, a ClinVar concordance's callset |
+| `idx_entry_sample_ids` | `calls.sampleId` (bloom filter) | a family's rows read without its projects, at the edges of its range, where the granules hold another family's rows |
+
+No reader filters the annotation version, and none can use an index on the rsID or the gene
+symbols: the rsID filter matches part of the text (`positionCaseInsensitive`) and the gene
+filter each symbol lowercased (`arrayExists(gene -> lower(gene) IN …)`). The table has no
+index on them. On a synthetic cohort of 100 genomes (60 M rows), every reader's query under
+`EXPLAIN indexes = 1`: a variant's family record reads 5 of its family's 204 granules, the
+counts by variant two in three of their families' granules, a transcript filter a
+third of the family's range and the mitochondrial callset one granule; the figures are in
+[clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md#skip-indexes-of-entries).
+
 ### The SV cohort sites
 
 The "In CoGA" count of an SV ([sv_cohort_recurrence.py](../backend/app/services/sv_cohort_recurrence.py))
