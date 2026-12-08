@@ -12,9 +12,7 @@ import {
   clinvarRecordHref,
   clinvarSupportSummary,
 } from '../../lib/clinicalCnvSupport';
-import { formatRegionSize } from '../../lib/format';
-
-const formatBp = (bp: number) => bp.toLocaleString();
+import { formatCount, formatRegionSize } from '../../lib/format';
 
 const chromNumber = (chr: string) => chr.replace(/^chr/i, '');
 
@@ -110,7 +108,7 @@ const CnvDetailsPage: React.FC = () => {
           <div>
             <dt>Location</dt>
             <dd>
-              {cnv.chr}:{formatBp(cnv.start)}–{formatBp(cnv.end)} ({formatRegionSize(size)})
+              {cnv.chr}:{formatCount(cnv.start)}–{formatCount(cnv.end)} ({formatRegionSize(size)})
             </dd>
           </div>
           <div>

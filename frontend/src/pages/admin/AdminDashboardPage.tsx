@@ -30,14 +30,14 @@ const adminGroups: AdminGroup[] = [
     modules: [
       {
         label: 'Species & assemblies',
-        to: '/admin/reference/assemblies',
+        to: '/reference-data',
         description:
           'Per-assembly reference datasets (cytobands, genes, clinical CNVs, SegDups), gene metadata sync, dataset status, and updates.',
       },
       {
         label: 'Gene panels',
         superuser: true,
-        to: '/admin/reference/gene-panels',
+        to: '/panels',
         description: 'Panel catalog, source metadata, and panel membership.',
       },
       {
@@ -100,7 +100,7 @@ const adminGroups: AdminGroup[] = [
       {
         label: 'Package import',
         superuser: true,
-        to: '/admin/data/upload',
+        to: '/package-import',
         description: 'Validate manifests and run package-based initial or incremental imports.',
       },
     ],

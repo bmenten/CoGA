@@ -64,7 +64,7 @@ describe('Dashboard', () => {
       '/admin/data/families',
     );
     const packageImport = screen.getByRole('link', { name: /package import/i });
-    expect(packageImport).toHaveAttribute('href', '/admin/data/upload');
+    expect(packageImport).toHaveAttribute('href', '/package-import');
     // Package import leads the admin toolbar as its one primary button.
     expect(packageImport).toHaveClass('form-button');
     expect(packageImport.parentElement?.firstElementChild).toBe(packageImport);

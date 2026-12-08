@@ -300,15 +300,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
                   element={routeElement(<AdminDashboardPage />)}
                 />
                 <Route
-                  path="/admin/reference/gene-panels"
-                  element={routeElement(<GenePanelsPage />)}
-                />
-                <Route
                   path="/package-import"
-                  element={routeElement(<PackageImportPage />)}
-                />
-                <Route
-                  path="/admin/data/upload"
                   element={routeElement(<PackageImportPage />)}
                 />
                 <Route
@@ -326,10 +318,6 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
               </Route>
               {/* The rest of the administration: an admin's alone (get_current_admin_user). */}
               <Route element={<RequireAdmin />}>
-                <Route
-                  path="/admin/reference/assemblies"
-                  element={routeElement(<ReferenceCatalogPage />)}
-                />
                 <Route
                   path="/admin/reference/gene-reference"
                   element={routeElement(<GeneReferenceAdminPage />)}

@@ -7,7 +7,7 @@
 //
 // Regenerate only for an intended content change, and review the fixture diff:
 // COGA_REGENERATE_GOLDEN=1 npx vitest run src/pages/docs/__tests__/UserGuideContent.test.tsx
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MemoryRouter } from 'react-router';
@@ -73,11 +73,18 @@ const describeSection = (section: Element) => {
   };
 };
 
-test('every section of the guide says what its reviewed snapshot says', () => {
+test('every section of the guide says what its reviewed snapshot says', async () => {
   const { container } = render(
     <MemoryRouter>
       <UserGuidePage />
     </MemoryRouter>,
+  );
+  // The Markdown stack loads lazily: wait until every section's prose has rendered.
+  await waitFor(() =>
+    container
+      .querySelectorAll('.user-guide-section-prose')
+      .forEach((prose) => expect(prose.childElementCount).toBeGreaterThan(0)),
+    { timeout: 10000 },
   );
   const sections = Array.from(container.querySelectorAll('section.user-guide-section'));
   const observed = Object.fromEntries(sections.map((section) => [section.id, describeSection(section)]));

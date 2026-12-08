@@ -8,13 +8,12 @@ import type { AssemblyOut } from '../../lib/apiSchema.generated';
 import { apiPath } from '../../lib/apiPath';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { CLINVAR_SUPPORT_NOT_RECORDED, clinvarSupportSummary } from '../../lib/clinicalCnvSupport';
-import { formatRegionSize } from '../../lib/format';
+import { formatCount, formatRegionSize } from '../../lib/format';
 import { routePath } from '../../lib/routePath';
 
 // The catalogue request's page size; reaching it means there may be more.
 const CATALOG_LIMIT = 1000;
 
-const formatBp = (bp: number) => bp.toLocaleString();
 
 const ClinicalCnvExplorerPage = () => {
   const [assembly, setAssembly] = useState('');
@@ -183,7 +182,7 @@ const ClinicalCnvExplorerPage = () => {
                       {cnv.cytoband || <span className="table-empty">—</span>}
                     </td>
                     <td className="table-mono">
-                      {cnv.chr}:{formatBp(cnv.start)}–{formatBp(cnv.end)}
+                      {cnv.chr}:{formatCount(cnv.start)}–{formatCount(cnv.end)}
                     </td>
                     <td className="table-mono">{formatRegionSize(Math.max(cnv.end - cnv.start, 0))}</td>
                     <td className="table-mono">

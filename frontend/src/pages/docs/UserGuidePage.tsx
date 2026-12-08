@@ -1,9 +1,9 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router';
-import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import type { Components } from 'react-markdown';
 
 import PageHeader from '../../components/PageHeader';
+import { lazyPage } from '../../lib/lazyPage';
 import { guideSections, type GuideLink } from './userGuideSections';
 
 // Links a guide section to an in-depth, in-app reference document (rendered from a
@@ -78,10 +78,12 @@ const guideComponents: Components = {
   ),
 };
 
+const MarkdownBody = lazyPage(() => import('./MarkdownBody'));
+
 const GuideMarkdown: React.FC<{ markdown: string }> = ({ markdown }) => (
-  <ReactMarkdown remarkPlugins={[remarkGfm]} components={guideComponents}>
-    {markdown}
-  </ReactMarkdown>
+  <React.Suspense fallback={null}>
+    <MarkdownBody markdown={markdown} components={guideComponents} />
+  </React.Suspense>
 );
 
 const formatSectionIndex = (index: number) => String(index + 1).padStart(2, '0');
