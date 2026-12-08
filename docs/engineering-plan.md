@@ -56,9 +56,3 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   per-track reader. **Upload and package paths** keep near-copies of the same logic.
 - **Search modules**: `clickhouse_family_variants.py` (5,000) and `clickhouse_variant_queries.py`
   (4,300) are next.
-
-### Frontend
-
-- **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
-- **Files over the boundary**: `FamilyReportPage.tsx`, `FamilyNiptReportPage.tsx`.
-
