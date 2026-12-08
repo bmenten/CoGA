@@ -10,13 +10,13 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
-from uuid import UUID
 
 import pytest
 from clickhouse_connect.driver.binding import bind_query
 
+from backend.app.services import variant_carrier_state as carrier_state
 from backend.app.services import variant_carrier_summary as summary
-from backend.app.services.variant_carrier_summary import FamilyCarrierState, _Generation
+from backend.app.services.variant_carrier_state import CarrierComparison, CarrierSummaryInconsistent, FamilyCarrierState, Generation
 
 _STATE = FamilyCarrierState(
     projects=("p1", "p2"),
@@ -24,7 +24,7 @@ _STATE = FamilyCarrierState(
     shared_samples=("MOTHER",),
     data_version="3:99",
 )
-_APPLIED = _Generation(generation=42, state=_STATE, source_project="p1")
+_APPLIED = Generation(generation=42, state=_STATE, source_project="p1")
 
 
 def test_the_table_sums_rows_of_one_identity_sorted_by_variant() -> None:
@@ -75,7 +75,7 @@ def test_a_contribution_counts_a_carrier_by_the_person_it_is() -> None:
         persons=(("MOTHER2", "MOTHER"),),
     )
     query, params = summary._contribution_insert(
-        "GRCh38", "coga.`stage`", _Generation(generation=5, state=persons, source_project="p1"), family_uuid="f1", sign=1
+        "GRCh38", "coga.`stage`", Generation(generation=5, state=persons, source_project="p1"), family_uuid="f1", sign=1
     )
     flat = " ".join(query.split())
     assert (params["person_samples"], params["person_keys"]) == (["MOTHER2"], ["MOTHER"])
@@ -115,7 +115,7 @@ def test_the_explorer_counts_a_person_homozygous_in_any_kept_row_once() -> None:
 
 
 def test_a_family_without_rows_under_its_projects_contributes_its_marker_alone() -> None:
-    empty = _Generation(generation=7, state=_STATE, source_project="")
+    empty = Generation(generation=7, state=_STATE, source_project="")
     query, params = summary._contribution_insert("GRCh38", "coga.`stage`", empty, family_uuid="f1", sign=1)
     assert "entries" not in query
     assert "%(generation)s" in query and params["sign"] == 1
@@ -150,6 +150,7 @@ class _ClickHouse:
 def clickhouse(monkeypatch: pytest.MonkeyPatch) -> _ClickHouse:
     fake = _ClickHouse()
     monkeypatch.setattr(summary, "execute_clickhouse", fake.execute)
+    monkeypatch.setattr(carrier_state, "execute_clickhouse", fake.execute)
     return fake
 
 
@@ -188,7 +189,7 @@ def test_a_staging_table_that_is_not_one_part_with_one_marker_is_not_attached(
     clickhouse: _ClickHouse, checks: tuple[int, int, int]
 ) -> None:
     clickhouse.answers = [_stage_checks(*checks)]
-    with pytest.raises(summary.CarrierSummaryInconsistent):
+    with pytest.raises(CarrierSummaryInconsistent):
         asyncio.run(summary._write_contribution("GRCh38", "f1", _APPLIED, sign=1))
     assert not any(statement.startswith("ALTER") for statement in clickhouse.statements)
     assert clickhouse.statements[-1].startswith("DROP TABLE IF EXISTS")
@@ -226,7 +227,7 @@ def test_an_attach_that_failed_is_read_back_from_the_markers(
     ],
 )
 def test_a_contribution_is_stale_when_the_family_differs_from_what_it_was_computed_from(
-    desired: FamilyCarrierState | None, applied: _Generation | None, stale: bool
+    desired: FamilyCarrierState | None, applied: Generation | None, stale: bool
 ) -> None:
     assert summary._stale(desired, applied) is stale
 
@@ -245,7 +246,7 @@ def no_postgres(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return taken
 
 
-def _detach_fakes(monkeypatch: pytest.MonkeyPatch, *, version: str, applied: dict[str, _Generation]) -> dict[str, Any]:
+def _detach_fakes(monkeypatch: pytest.MonkeyPatch, *, version: str, applied: dict[str, Generation]) -> dict[str, Any]:
     from backend.app.services import clickhouse_variant_storage as storage
 
     seen: dict[str, Any] = {"written": [], "rebuild": []}
@@ -259,10 +260,10 @@ def _detach_fakes(monkeypatch: pytest.MonkeyPatch, *, version: str, applied: dic
     async def applied_generations(assembly_name: str, family_uuids: Any = None) -> dict[str, dict[int, int]]:
         return {family: {generation.generation: 1} for family, generation in applied.items()}
 
-    async def applied_records(assembly_name: str, family_uuids: Any = None) -> dict[str, _Generation]:
+    async def applied_records(assembly_name: str, family_uuids: Any = None) -> dict[str, Generation]:
         return dict(applied)
 
-    async def write(assembly_name: str, family_uuid: str, generation: _Generation, *, sign: int) -> None:
+    async def write(assembly_name: str, family_uuid: str, generation: Generation, *, sign: int) -> None:
         seen["written"].append((family_uuid, generation.generation, sign))
 
     async def rebuild(assembly_name: str, reason: str) -> None:
@@ -270,8 +271,8 @@ def _detach_fakes(monkeypatch: pytest.MonkeyPatch, *, version: str, applied: dic
 
     monkeypatch.setattr(storage, "ensure_clickhouse_variant_tables", ensure)
     monkeypatch.setattr(storage, "get_family_small_variant_data_version", data_version)
-    monkeypatch.setattr(summary, "_applied_generations", applied_generations)
-    monkeypatch.setattr(summary, "_applied", applied_records)
+    monkeypatch.setattr(summary, "applied_generations", applied_generations)
+    monkeypatch.setattr(summary, "applied_contributions", applied_records)
     monkeypatch.setattr(summary, "_write_contribution", write)
     monkeypatch.setattr(summary, "_request_rebuild", rebuild)
     return seen
@@ -318,137 +319,34 @@ def test_a_failure_to_take_a_contribution_out_has_the_summary_rebuilt(
     assert len(seen["rebuild"]) == 1
 
 
-def test_markers_that_sum_to_more_than_one_generation_are_inconsistent(clickhouse: _ClickHouse) -> None:
-    clickhouse.answers = [("HAVING n != 0", [("f1", 1, 1), ("f1", 2, 1)])]
-    with pytest.raises(summary.CarrierSummaryInconsistent):
-        asyncio.run(summary._applied("GRCh38", ["f1"]))
-
-
-def test_a_generation_reads_back_what_it_was_computed_from(clickhouse: _ClickHouse) -> None:
-    clickhouse.answers = [
-        ("HAVING n != 0", [("f1", 42, 1)]),
-        ("carrier_generations", [("f1", 42, ["p1", "p2"], ["MOTHER", "PROBAND"], ["MOTHER"], [], [], "p1", "3:99")]),
-    ]
-    assert asyncio.run(summary._applied("GRCh38", ["f1"])) == {"f1": _APPLIED}
-    clickhouse.answers = [
-        ("HAVING n != 0", [("f1", 42, 1)]),
-        ("carrier_generations", [("f1", 42, ["p1"], ["M", "M2"], [], ["M2"], ["M"], "p1", "3:99")]),
-    ]
-    applied = asyncio.run(summary._applied("GRCh38", ["f1"]))["f1"]
-    assert applied.state.persons == (("M2", "M"),)
-
-
-class _Session:
-    """A Postgres session whose statements answer ``rows`` in turn (mappings or tuples)."""
-
-    def __init__(self, *answers: list[Any]) -> None:
-        self.answers = list(answers)
-        self.statements: list[tuple[str, dict[str, Any]]] = []
-
-    async def execute(self, statement: Any, params: Any = None) -> Any:
-        self.statements.append((" ".join(str(statement).split()), dict(params or {})))
-        rows = self.answers.pop(0) if self.answers else []
-
-        class _Result:
-            def mappings(self) -> Any:
-                return type("M", (), {"all": staticmethod(lambda: rows)})()
-
-            def all(self) -> Any:
-                return [tuple(row.values()) if isinstance(row, dict) else row for row in rows]
-
-        return _Result()
-
-
-def test_a_familys_state_is_its_projects_on_the_assembly_its_shown_members_and_those_shown_twice() -> None:
-    f1, f2 = "00000000-0000-0000-0000-0000000000f1", "00000000-0000-0000-0000-0000000000f2"
-    session = _Session(
-        [
-            {"family_uuid": f1, "project_id": "p2"},
-            {"family_uuid": f1, "project_id": "p1"},
-            {"family_uuid": f2, "project_id": "p1"},
-        ],
-        [
-            {"family_uuid": f1, "sample_id": "PROBAND"},
-            {"family_uuid": f1, "sample_id": "MOTHER"},
-            {"family_uuid": f2, "sample_id": "MOTHER"},
-        ],
-        [],
-        [("MOTHER", f1), ("MOTHER", f2), ("PROBAND", f1)],
-    )
-    states = asyncio.run(summary._desired_states(session, "a1"))
-    assert states == {
-        f1: (("p1", "p2"), ("MOTHER", "PROBAND"), ("MOTHER",), ()),
-        f2: (("p1",), ("MOTHER",), ("MOTHER",), ()),
-    }
-    projects, members, links, shared = session.statements
-    assert "p.assembly_id = CAST(:assembly_id AS uuid)" in projects[0]
-    # The families as one array parameter, however many the assembly holds.
-    assert "WHERE fm.active AND fm.family_id = ANY(CAST(:family_uuids AS uuid[]))" in members[0]
-    assert members[1] == {"family_uuids": [UUID(f1), UUID(f2)]}
-    # The same-individual links of every family on the assembly.
-    assert "fr.relationship_type = :same_individual" in links[0] and links[1]["same_individual"] == "same_individual"
-    # Shown twice: in two families linked to the assembly; the IDs as one array parameter.
-    assert "s.sample_id = ANY(CAST(:sample_ids AS text[]))" in shared[0]
-    assert shared[1]["sample_ids"] == ["MOTHER", "PROBAND"]
-
-
-def test_the_families_asked_for_are_bound_as_one_array_parameter() -> None:
-    f1, f2 = "00000000-0000-0000-0000-0000000000f1", "00000000-0000-0000-0000-0000000000f2"
-    session = _Session([])
-    assert asyncio.run(summary._desired_states(session, "a1", [f1, f2])) == {}
-    ((projects, params),) = session.statements
-    assert "fp.family_id = ANY(CAST(:family_uuids AS uuid[]))" in projects
-    assert params == {"assembly_id": "a1", "family_uuids": [UUID(f1), UUID(f2)]}
-
-
-def test_a_person_sampled_twice_is_one_carrier_in_and_across_families() -> None:
-    # f1 links MOTHER2 to MOTHER; f2 shows MOTHER2 alone. The person is MOTHER in both, and
-    # shown by both families.
-    f1, f2 = "00000000-0000-0000-0000-0000000000f1", "00000000-0000-0000-0000-0000000000f2"
-    session = _Session(
-        [{"family_uuid": f1, "project_id": "p1"}, {"family_uuid": f2, "project_id": "p1"}],
-        [
-            {"family_uuid": f1, "sample_id": "MOTHER"},
-            {"family_uuid": f1, "sample_id": "MOTHER2"},
-            {"family_uuid": f1, "sample_id": "PROBAND"},
-            {"family_uuid": f2, "sample_id": "MOTHER2"},
-        ],
-        [("MOTHER2", "MOTHER")],
-        [("MOTHER", f1), ("MOTHER2", f1), ("MOTHER2", f2), ("PROBAND", f1)],
-    )
-    states = asyncio.run(summary._desired_states(session, "a1"))
-    assert states == {
-        f1: (("p1",), ("MOTHER", "MOTHER2", "PROBAND"), ("MOTHER",), (("MOTHER2", "MOTHER"),)),
-        f2: (("p1",), ("MOTHER2",), ("MOTHER",), (("MOTHER2", "MOTHER"),)),
-    }
-    # Each sample of the persons shown is looked up in every family.
-    assert session.statements[3][1]["sample_ids"] == ["MOTHER", "MOTHER2", "PROBAND"]
-
-
 def _reconcile_fakes(
     monkeypatch: pytest.MonkeyPatch,
     *,
     desired: dict[str, FamilyCarrierState],
-    applied: dict[str, _Generation],
+    applied: dict[str, Generation],
     busy: frozenset[str] = frozenset(),
     rebuild: bool = False,
 ) -> dict[str, Any]:
     from backend.app.services import clickhouse_variant_storage as storage
 
-    seen: dict[str, Any] = {"attached": [], "detached": [], "truncated": [], "rebuild": []}
+    seen: dict[str, Any] = {"attached": [], "detached": [], "truncated": [], "rebuild": [], "compared": []}
 
     async def ensure(assembly_name: str) -> None:
         return None
 
-    async def states(*_args: Any) -> dict[str, FamilyCarrierState]:
-        return dict(desired)
+    asked = {"rebuild": rebuild}
+
+    async def compare(assembly_id: str, assembly_name: str, family_uuids: Any) -> CarrierComparison:
+        seen["compared"].append(family_uuids)
+        return CarrierComparison(dict(desired), dict(applied), asked["rebuild"])
+
+    async def cohort(session: Any, assembly_id: str, assembly_name: str) -> CarrierComparison:
+        return await compare(assembly_id, assembly_name, None)
 
     async def family_states(session: Any, assembly_id: str, assembly_name: str, family_uuids: Any) -> Any:
         return {family: desired[family] for family in family_uuids if family in desired}
 
-    async def applied_records(assembly_name: str, family_uuids: Any = None) -> dict[str, _Generation]:
-        if family_uuids is None:
-            return dict(applied)
+    async def applied_records(assembly_name: str, family_uuids: Any) -> dict[str, Generation]:
         return {family: applied[family] for family in family_uuids if family in applied}
 
     async def try_lock(session: Any, family_uuid: str) -> bool:
@@ -457,17 +355,15 @@ def _reconcile_fakes(
     async def attach(assembly_name: str, family_uuid: str, state: FamilyCarrierState) -> None:
         seen["attached"].append(family_uuid)
 
-    async def detach(assembly_name: str, family_uuid: str, generation: _Generation, version: str) -> None:
+    async def detach(assembly_name: str, family_uuid: str, generation: Generation, version: str) -> None:
         seen["detached"].append(family_uuid)
 
     async def data_version(assembly_name: str, family_uuid: str) -> str:
         return "3:99"
 
-    async def requested(assembly_name: str) -> bool:
-        return rebuild
-
     async def empty(assembly_name: str) -> bool:
         seen["truncated"].append(assembly_name)
+        asked["rebuild"] = False
         return True
 
     async def request(assembly_name: str, reason: str) -> None:
@@ -475,13 +371,13 @@ def _reconcile_fakes(
 
     monkeypatch.setattr(storage, "ensure_clickhouse_variant_tables", ensure)
     monkeypatch.setattr(storage, "get_family_small_variant_data_version", data_version)
-    monkeypatch.setattr(summary, "_current_states", states)
-    monkeypatch.setattr(summary, "_family_states", family_states)
-    monkeypatch.setattr(summary, "_applied", applied_records)
+    monkeypatch.setattr(summary, "_compare", compare)
+    monkeypatch.setattr(summary, "cohort_comparison", cohort)
+    monkeypatch.setattr(summary, "family_states", family_states)
+    monkeypatch.setattr(summary, "applied_contributions", applied_records)
     monkeypatch.setattr(summary, "_try_lock_family", try_lock)
     monkeypatch.setattr(summary, "_attach", attach)
     monkeypatch.setattr(summary, "_detach", detach)
-    monkeypatch.setattr(summary, "_rebuild_requested", requested)
     monkeypatch.setattr(summary, "_empty_summary", empty)
     monkeypatch.setattr(summary, "_request_rebuild", request)
     return seen
@@ -525,6 +421,8 @@ def test_a_summary_asked_to_be_rebuilt_is_emptied_first(
     seen = _reconcile_fakes(monkeypatch, desired={"a": _STATE}, applied={}, rebuild=True)
     status = asyncio.run(summary.reconcile_variant_carriers("a1", "GRCh38"))
     assert (status.emptied, seen["truncated"], seen["attached"]) == (True, ["GRCh38"], ["a"])
+    # The comparison is read again once the summary is empty.
+    assert seen["compared"] == [None, None]
 
 
 def test_an_inconsistency_found_while_reconciling_has_the_summary_rebuilt(
@@ -532,10 +430,10 @@ def test_an_inconsistency_found_while_reconciling_has_the_summary_rebuilt(
 ) -> None:
     seen = _reconcile_fakes(monkeypatch, desired={"a": _STATE}, applied={})
 
-    async def inconsistent(*_args: Any, **_kwargs: Any) -> Any:
-        raise summary.CarrierSummaryInconsistent("family a: markers [(1, 1), (2, 1)]")
+    async def inconsistent(*_args: Any) -> CarrierComparison:
+        return CarrierComparison({"a": _STATE}, CarrierSummaryInconsistent("family a: markers [(1, 1), (2, 1)]"), False)
 
-    monkeypatch.setattr(summary, "_applied", inconsistent)
+    monkeypatch.setattr(summary, "_compare", inconsistent)
     status = asyncio.run(summary.reconcile_variant_carriers("a1", "GRCh38"))
     assert (status.refreshed, seen["rebuild"]) == ([], ["family a: markers [(1, 1), (2, 1)]"])
 
@@ -545,17 +443,12 @@ def test_the_pending_families_are_those_of_the_scope_that_differ(
 ) -> None:
     in_p2 = FamilyCarrierState(("p2",), ("PROBAND",), (), "1:1")
     moved_out = FamilyCarrierState(("p2",), ("PROBAND",), (), "1:1")
-    counted_in_p1 = _Generation(generation=1, state=FamilyCarrierState(("p1",), ("PROBAND",), (), "1:1"), source_project="p1")
+    counted_in_p1 = Generation(generation=1, state=FamilyCarrierState(("p1",), ("PROBAND",), (), "1:1"), source_project="p1")
     _reconcile_fakes(
         monkeypatch,
         desired={"stale": _STATE, "fresh": _STATE, "other-scope": in_p2, "moved": moved_out},
         applied={"fresh": _APPLIED, "moved": counted_in_p1},
     )
-
-    async def family_states(session: Any, assembly_id: str, assembly_name: str, family_uuids: Any) -> Any:
-        return {"stale": _STATE, "fresh": _STATE, "other-scope": in_p2, "moved": moved_out}
-
-    monkeypatch.setattr(summary, "_family_states", family_states)
     pending = asyncio.run(summary.pending_variant_carrier_families(None, "a1", "GRCh38", ["p1"]))
     # "moved" left P1 but its contribution still counts it there.
     assert pending == ["moved", "stale"]
@@ -754,7 +647,7 @@ def test_an_attach_records_its_generation_writes_it_and_drops_older_records(
 ) -> None:
     written: list[tuple[str, int, str]] = []
 
-    async def write(assembly_name: str, family_uuid: str, generation: _Generation, *, sign: int) -> None:
+    async def write(assembly_name: str, family_uuid: str, generation: Generation, *, sign: int) -> None:
         written.append((family_uuid, sign, generation.source_project))
 
     monkeypatch.setattr(summary, "_write_contribution", write)
@@ -775,19 +668,9 @@ def test_a_family_without_projects_reads_no_rows_for_its_source(clickhouse: _Cli
     assert clickhouse.statements == []
 
 
-def test_the_data_versions_are_count_and_sum_of_each_familys_tokens(clickhouse: _ClickHouse) -> None:
-    clickhouse.answers = [("family_data_version", [("f1", 3, 99), ("f2", 1, 7)])]
-    assert asyncio.run(summary._data_versions("GRCh38", ["f1", "f2"])) == {"f1": "3:99", "f2": "1:7"}
-    assert "WHERE family_guid IN %(families)s" in clickhouse.statements[0]
-    assert asyncio.run(summary._data_versions("GRCh38", [])) == {}
-
-
 def test_asking_for_a_rebuild_writes_a_record_of_no_family(clickhouse: _ClickHouse) -> None:
     asyncio.run(summary._request_rebuild("GRCh38", "family f1: CarrierSummaryInconsistent"))
     assert "carrier_generations" in clickhouse.statements[0]
-    clickhouse.answers = [("WHERE family_guid = ''", [(1,)])]
-    assert asyncio.run(summary._rebuild_requested("GRCh38")) is True
-    assert asyncio.run(summary._rebuild_requested("GRCh38")) is False
 
 
 @pytest.mark.parametrize("granted", [True, False])
@@ -823,13 +706,6 @@ def test_one_round_reconciles_every_assembly_with_a_project(monkeypatch: pytest.
     monkeypatch.setattr(summary, "reconcile_variant_carriers", reconcile)
     asyncio.run(summary.reconcile_all_variant_carriers(time_budget_seconds=5.0))
     assert rounds == [("a1", "GRCh38", 5.0), ("a2", "T2T", 5.0)]
-
-
-def test_markers_are_read_by_family_from_the_head_of_the_table(clickhouse: _ClickHouse) -> None:
-    clickhouse.answers = [("HAVING n != 0", [("f1", 42, 1), ("f2", 7, -1)])]
-    assert asyncio.run(summary._applied_generations("GRCh38")) == {"f1": {42: 1}, "f2": {7: -1}}
-    assert "WHERE c.xpos = 0 AND c.key = 0 GROUP BY" in clickhouse.statements[0]
-    assert asyncio.run(summary._applied_generations("GRCh38", [])) == {}
 
 
 class _LockSession:
@@ -896,23 +772,14 @@ def test_while_the_summary_is_rebuilt_every_written_family_in_scope_is_pending(
         applied={},
         rebuild=True,
     )
-
-    async def family_states(*_args: Any) -> Any:
-        return {"written": _STATE, "never": FamilyCarrierState(("p1",), (), (), "0:0")}
-
-    monkeypatch.setattr(summary, "_family_states", family_states)
     assert asyncio.run(summary.pending_variant_carrier_families(None, "a1", "GRCh38", ["p1"])) == ["written"]
 
 
 def test_an_inconsistent_summary_leaves_every_family_in_scope_pending(monkeypatch: pytest.MonkeyPatch) -> None:
     _reconcile_fakes(monkeypatch, desired={"a": _STATE}, applied={})
 
-    async def family_states(*_args: Any) -> Any:
-        return {"a": _STATE}
+    async def inconsistent(*_args: Any) -> CarrierComparison:
+        return CarrierComparison({"a": _STATE}, CarrierSummaryInconsistent("markers"), False)
 
-    async def inconsistent(*_args: Any, **_kwargs: Any) -> Any:
-        raise summary.CarrierSummaryInconsistent("markers")
-
-    monkeypatch.setattr(summary, "_family_states", family_states)
-    monkeypatch.setattr(summary, "_applied", inconsistent)
+    monkeypatch.setattr(summary, "cohort_comparison", inconsistent)
     assert asyncio.run(summary.pending_variant_carrier_families(None, "a1", "GRCh38", ["p1"])) == ["a"]

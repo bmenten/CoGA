@@ -47,16 +47,17 @@ lock, recomputing it from the rows it was computed from: the data version proves
 changed. The reconciler (:func:`reconcile_variant_carriers`) adds the contribution of every
 family whose rows, members, same-individual links or projects differ from what the table holds,
 under the family's write lock; the variant-carrier worker runs it every few seconds where the
-imports run. A family that a writer holds (an import in progress) waits for it, and the
-explorer names the families its page leaves out or counts as before (``pending``). A
-contribution that cannot be taken out exactly (rows changed while it was in) empties the whole
-table, after which the reconciler adds every family again.
+imports run. Both it and the explorer read what they compare again only when its fingerprint
+moved (``variant_carrier_state``). A family that a writer holds (an import in progress) waits
+for it, and the explorer names the families its page leaves out or counts as before
+(``pending``). A contribution that cannot be taken out exactly (rows changed while it was in)
+empties the whole table, after which the reconciler adds every family again.
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Collection, Iterable, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 import logging
@@ -72,26 +73,34 @@ from ..core.clickhouse import execute_clickhouse
 from ..core.coga_logging import describe_error, error_text
 from ..core.config import settings
 from ..core.postgres import get_postgres_sessionmaker
-from ..core.sql import uuid_values
 from .clickhouse_variant_ids import _require_clickhouse_identifier, _small_table_name
 from .family_variant_write_lock import SMALL_VARIANTS, family_variant_lock_key
 from .genotypes import ALT_CLASSES, HOM_ALT, clickhouse_genotype_condition
-from .same_individual import SAME_INDIVIDUAL_LINK, person_of
+from .variant_carrier_state import (
+    CARRIERS_SUFFIX,
+    DATA_VERSION_NEVER_WRITTEN,
+    GENERATIONS_SUFFIX,
+    CarrierComparison,
+    CarrierSummaryInconsistent,
+    FamilyCarrierState,
+    Generation,
+    applied_contributions,
+    applied_generations,
+    carriers_table,
+    cohort_comparison,
+    family_comparison,
+    family_states,
+    generations_table,
+)
 from .worker_tasks import stop_worker
 
 logger = logging.getLogger(__name__)
 
-CARRIERS_SUFFIX = "carriers"
-GENERATIONS_SUFFIX = "carrier_generations"
 # A staging table's name: ``<dataset>/SNV_INDEL/carriers_stage/<unix seconds>-<hex>``.
 _STAGE_SUFFIX = "carriers_stage"
 _STAGE_NAME = re.compile(r"^(?P<dataset>[A-Za-z0-9._-]+)/SNV_INDEL/carriers_stage/(?P<created>\d+)-[0-9a-f]+$")
 # A staging table older than this belongs to a write that stopped: dropped by the worker.
 _STAGE_MAX_AGE_SECONDS = 3600
-# The callset names of imputed genotypes (``clickhouse_variant_queries``); read lazily.
-_DATA_VERSION_NEVER_WRITTEN = "0:0"
-# The marker rows' place in the table: no variant has key 0 (keys are 64-bit hashes).
-_MARKER = "c.xpos = 0 AND c.key = 0"
 
 # How a contribution is read and written: in small blocks (the arrays of calls make a block of
 # a whole-genome family's rows large), aggregated in the order ``entries`` is sorted in.
@@ -189,47 +198,6 @@ def carrier_generations_table_ddl(database: str, dataset: str) -> str:
         """
 
 
-def _carriers(assembly_name: str) -> str:
-    return _small_table_name(assembly_name, CARRIERS_SUFFIX)
-
-
-def _generations(assembly_name: str) -> str:
-    return _small_table_name(assembly_name, GENERATIONS_SUFFIX)
-
-
-# --------------------------------------------------------------------------- #
-# What a family's contribution is computed from                               #
-# --------------------------------------------------------------------------- #
-
-
-@dataclass(frozen=True, slots=True)
-class FamilyCarrierState:
-    """A family as its contribution reads it: the projects it is linked to on the assembly
-    (sorted), the sample IDs of the members it shows (sorted), the persons among them another
-    family of the assembly shows too (by person, sorted), its data version
-    (``get_family_small_variant_data_version``), and the person each shown sample linked as the
-    same individual as another is (``persons``, sorted ``(sample, person)`` pairs).
-
-    A person is named by the first of their sample IDs (``same_individual.person_of``), over the
-    same-individual links of every family of the assembly: a person sampled twice counts once."""
-
-    projects: tuple[str, ...]
-    shown_samples: tuple[str, ...]
-    shared_samples: tuple[str, ...]
-    data_version: str
-    persons: tuple[tuple[str, str], ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class _Generation:
-    """A generation of a family's contribution: its id, the state it was computed from, and
-    the project whose copy of the rows it read ('' when the family had none)."""
-
-    generation: int
-    state: FamilyCarrierState
-    source_project: str
-
-
 @dataclass(slots=True)
 class CarrierSummaryStatus:
     """The outcome of a reconciliation: the families whose contribution it brought up to date,
@@ -240,242 +208,13 @@ class CarrierSummaryStatus:
     emptied: bool = False
 
 
-class CarrierSummaryInconsistent(RuntimeError):
-    """A family's contribution cannot be taken out exactly: the table holds more than one
-    generation of it, or its rows changed while it was in."""
-
-
-def _sorted_unique(values: Iterable[Any]) -> tuple[str, ...]:
-    return tuple(sorted({str(value) for value in values if str(value or "").strip()}))
-
-
-_DesiredState = tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[tuple[str, str], ...]]
-
-
-async def _desired_states(
-    session: AsyncSession, assembly_id: str, family_uuids: Collection[str] | None = None
-) -> dict[str, _DesiredState]:
-    """Per family linked to a project of the assembly: its projects on the assembly, the
-    sample IDs of its active members (the samples the family page shows,
-    ``build_family_metadata_context``), the persons among them another family of the assembly
-    shows too, and the person each of them linked as the same individual as another sample is
-    (``FamilyCarrierState``). With ``family_uuids``, those families alone; the persons are read
-    over the links of every family of the assembly."""
-    clauses = ["p.assembly_id = CAST(:assembly_id AS uuid)"]
-    params: dict[str, Any] = {"assembly_id": assembly_id}
-    if family_uuids is not None:
-        if not family_uuids:
-            return {}
-        clauses.append("fp.family_id = ANY(CAST(:family_uuids AS uuid[]))")
-        params["family_uuids"] = uuid_values(list(family_uuids))
-    projects = await session.execute(
-        text(
-            f"""
-            SELECT fp.family_id::text AS family_uuid, fp.project_id::text AS project_id
-            FROM family_projects fp
-            JOIN projects p ON p.id = fp.project_id
-            WHERE {' AND '.join(clauses)}
-            """
-        ),
-        params,
-    )
-    linked: dict[str, set[str]] = {}
-    for row in projects.mappings().all():
-        linked.setdefault(str(row["family_uuid"]), set()).add(str(row["project_id"]))
-    if not linked:
-        return {}
-    members = await session.execute(
-        text(
-            """
-            SELECT fm.family_id::text AS family_uuid, s.sample_id
-            FROM family_members fm
-            JOIN samples s ON s.id = fm.sample_id
-            WHERE fm.active AND fm.family_id = ANY(CAST(:family_uuids AS uuid[]))
-            """
-        ),
-        # One array parameter: asyncpg takes at most 32,767 parameters a statement.
-        {"family_uuids": uuid_values(sorted(linked))},
-    )
-    shown: dict[str, set[str]] = {}
-    for row in members.mappings().all():
-        shown.setdefault(str(row["family_uuid"]), set()).add(str(row["sample_id"]))
-    person = person_of(await same_individual_links(session, assembly_id))
-    # The persons shown by more than one family of the assembly. With ``family_uuids``, those
-    # families' persons are looked up in every family that shows one of their samples.
-    shared = await _persons_shown_twice(
-        session, assembly_id, set().union(*shown.values()) if shown else set(), person
-    )
-    states: dict[str, _DesiredState] = {}
-    for family, projects_of in linked.items():
-        samples = shown.get(family, set())
-        states[family] = (
-            _sorted_unique(projects_of),
-            _sorted_unique(samples),
-            _sorted_unique(person.get(sample, sample) for sample in samples if person.get(sample, sample) in shared),
-            tuple(sorted((sample, person[sample]) for sample in samples if person.get(sample, sample) != sample)),
-        )
-    return states
-
-
-async def same_individual_links(session: AsyncSession, assembly_id: str) -> list[tuple[str, str]]:
-    """The same-individual links of every family linked to a project of the assembly, as pairs
-    of sample IDs: two samples one family links are one person in every family."""
-    result = await session.execute(
-        text(
-            """
-            SELECT sa.sample_id, sb.sample_id
-            FROM family_relationships fr
-            JOIN samples sa ON sa.id = fr.sample_id_a
-            JOIN samples sb ON sb.id = fr.sample_id_b
-            WHERE fr.active
-              AND fr.relationship_type = :same_individual
-              AND EXISTS (
-                  SELECT 1 FROM family_projects fp JOIN projects p ON p.id = fp.project_id
-                  WHERE fp.family_id = fr.family_id AND p.assembly_id = CAST(:assembly_id AS uuid)
-              )
-            """
-        ),
-        {"same_individual": SAME_INDIVIDUAL_LINK, "assembly_id": assembly_id},
-    )
-    return [(str(first), str(second)) for first, second in result.all()]
-
-
-async def _persons_shown_twice(
-    session: AsyncSession, assembly_id: str, sample_ids: Collection[str], person: dict[str, str]
-) -> set[str]:
-    """Of the persons ``sample_ids`` are (``person``, sample to person), those that active
-    memberships of more than one family linked to a project of the assembly show, by any of
-    their samples."""
-    if not sample_ids:
-        return set()
-    samples_of: dict[str, set[str]] = {}
-    for sample, key in person.items():
-        samples_of.setdefault(key, set()).add(sample)
-    wanted = {
-        sample for shown in sample_ids for sample in samples_of.get(person.get(shown, shown), {shown})
-    }
-    result = await session.execute(
-        text(
-            """
-            SELECT s.sample_id, fm.family_id::text
-            FROM family_members fm
-            JOIN samples s ON s.id = fm.sample_id
-            WHERE fm.active
-              AND s.sample_id = ANY(CAST(:sample_ids AS text[]))
-              AND EXISTS (
-                  SELECT 1 FROM family_projects fp JOIN projects p ON p.id = fp.project_id
-                  WHERE fp.family_id = fm.family_id AND p.assembly_id = CAST(:assembly_id AS uuid)
-              )
-            """
-        ),
-        # One array parameter: asyncpg takes at most 32,767 parameters a statement.
-        {"sample_ids": sorted(wanted), "assembly_id": assembly_id},
-    )
-    families: dict[str, set[str]] = {}
-    for sample, family in result.all():
-        families.setdefault(person.get(str(sample), str(sample)), set()).add(str(family))
-    return {key for key, showing in families.items() if len(showing) > 1}
-
-
-async def _data_versions(assembly_name: str, family_uuids: Collection[str] | None = None) -> dict[str, str]:
-    """Each written family's data version, as ``get_family_small_variant_data_version``
-    reads it (``count:sum`` of its tokens); a family never written is not listed."""
-    table = _small_table_name(assembly_name, "family_data_version")
-    where = ""
-    params: dict[str, Any] = {}
-    if family_uuids is not None:
-        if not family_uuids:
-            return {}
-        where = "WHERE family_guid IN %(families)s"
-        params["families"] = tuple(family_uuids)
-    rows = await execute_clickhouse(
-        f"SELECT family_guid, count(), sum(token) FROM {table} {where} GROUP BY family_guid",
-        params,
-    )
-    return {str(family): f"{int(count or 0)}:{int(total or 0)}" for family, count, total in rows or []}
-
-
-async def _applied_generations(
-    assembly_name: str, family_uuids: Collection[str] | None = None
-) -> dict[str, dict[int, int]]:
-    """Per family, the generations its marker rows sum to other than zero, with their sums:
-    ``{generation: 1}`` for a family whose contribution the table holds."""
-    where = [_MARKER]
-    params: dict[str, Any] = {}
-    if family_uuids is not None:
-        if not family_uuids:
-            return {}
-        where.append("c.family_guid IN %(families)s")
-        params["families"] = tuple(family_uuids)
-    rows = await execute_clickhouse(
-        f"""
-        SELECT c.family_guid, c.generation, sum(c.applied) AS n
-        FROM {_carriers(assembly_name)} AS c
-        WHERE {' AND '.join(where)}
-        GROUP BY c.family_guid, c.generation
-        HAVING n != 0
-        """,
-        params,
-    )
-    applied: dict[str, dict[int, int]] = {}
-    for family, generation, net in rows or []:
-        applied.setdefault(str(family), {})[int(generation)] = int(net)
-    return applied
-
-
-async def _generation_records(
-    assembly_name: str, wanted: Collection[tuple[str, int]]
-) -> dict[tuple[str, int], _Generation]:
-    if not wanted:
-        return {}
-    rows = await execute_clickhouse(
-        f"""
-        SELECT family_guid, generation, projects, shown_samples, shared_samples, person_samples, person_keys,
-               source_project, data_version
-        FROM {_generations(assembly_name)} FINAL
-        WHERE (family_guid, generation) IN %(wanted)s
-        """,
-        {"wanted": tuple(wanted)},
-    )
-    records: dict[tuple[str, int], _Generation] = {}
-    for family, generation, projects, shown, shared, person_samples, person_keys, source_project, data_version in rows or []:
-        records[(str(family), int(generation))] = _Generation(
-            generation=int(generation),
-            state=FamilyCarrierState(
-                projects=tuple(str(value) for value in projects or ()),
-                shown_samples=tuple(str(value) for value in shown or ()),
-                shared_samples=tuple(str(value) for value in shared or ()),
-                data_version=str(data_version),
-                persons=tuple(zip((str(value) for value in person_samples), (str(value) for value in person_keys))),
-            ),
-            source_project=str(source_project),
-        )
-    return records
-
-
-async def _applied(assembly_name: str, family_uuids: Collection[str] | None = None) -> dict[str, _Generation]:
-    """The generation of each family's contribution the table holds, with what it was
-    computed from. Raises :class:`CarrierSummaryInconsistent` when the markers of a family sum
-    to anything but one generation once, or a generation's record is missing."""
-    applied = await _applied_generations(assembly_name, family_uuids)
-    for family, generations in applied.items():
-        if len(generations) != 1 or next(iter(generations.values())) != 1:
-            raise CarrierSummaryInconsistent(f"family {family}: markers {sorted(generations.items())}")
-    wanted = [(family, next(iter(generations))) for family, generations in applied.items()]
-    records = await _generation_records(assembly_name, wanted)
-    missing = [pair for pair in wanted if pair not in records]
-    if missing:
-        raise CarrierSummaryInconsistent(f"generation records missing: {len(missing)}")
-    return {family: records[(family, generation)] for family, generation in wanted}
-
-
 # --------------------------------------------------------------------------- #
 # A family's contribution                                                     #
 # --------------------------------------------------------------------------- #
 
 
 def _contribution_insert(
-    assembly_name: str, stage: str, generation: _Generation, *, family_uuid: str, sign: int
+    assembly_name: str, stage: str, generation: Generation, *, family_uuid: str, sign: int
 ) -> tuple[str, dict[str, Any]]:
     """The ``INSERT … SELECT`` writing the family's contribution of ``generation``, times
     ``sign``, with its marker, into the staging table ``stage``.
@@ -611,7 +350,7 @@ def _stage_name(assembly_name: str) -> str:
 
 
 async def _write_contribution(
-    assembly_name: str, family_uuid: str, generation: _Generation, *, sign: int
+    assembly_name: str, family_uuid: str, generation: Generation, *, sign: int
 ) -> None:
     """Add (``sign`` 1) or take out (``sign`` -1) the family's contribution of ``generation``,
     with its marker, in one step, or raise having changed nothing.
@@ -620,7 +359,7 @@ async def _write_contribution(
     checked to hold the marker once, and attached to the summary (``ATTACH PARTITION … FROM``,
     one part, so all of it or nothing). No statement is retried: a retried insert could write
     its rows twice. When the attach itself fails, the markers tell whether it took effect."""
-    carriers = _carriers(assembly_name)
+    carriers = carriers_table(assembly_name)
     stage = _stage_name(assembly_name)
     await execute_clickhouse(f"CREATE TABLE {stage} AS {carriers}", retry=False)
     try:
@@ -647,7 +386,7 @@ async def _write_contribution(
             await execute_clickhouse(f"ALTER TABLE {carriers} ATTACH PARTITION tuple() FROM {stage}", retry=False)
         except Exception:
             # Whether it took effect is in the markers: the part holds the marker.
-            net = (await _applied_generations(assembly_name, [family_uuid])).get(family_uuid, {})
+            net = (await applied_generations(assembly_name, [family_uuid])).get(family_uuid, {})
             if net.get(generation.generation, 0) != expected:
                 raise
     finally:
@@ -681,15 +420,15 @@ async def _source_project(assembly_name: str, family_uuid: str, projects: Sequen
 
 async def _attach(
     assembly_name: str, family_uuid: str, state: FamilyCarrierState
-) -> _Generation:
+) -> Generation:
     """Add the family's contribution of ``state`` (the table holds none of it)."""
-    generation = _Generation(
+    generation = Generation(
         generation=secrets.randbits(63) or 1,
         state=state,
         source_project=await _source_project(assembly_name, family_uuid, state.projects),
     )
     await execute_clickhouse(
-        f"INSERT INTO {_generations(assembly_name)} "
+        f"INSERT INTO {generations_table(assembly_name)} "
         "(family_guid, generation, projects, shown_samples, shared_samples, person_samples, person_keys, "
         "source_project, data_version) VALUES",
         [
@@ -709,14 +448,14 @@ async def _attach(
     await _write_contribution(assembly_name, family_uuid, generation, sign=1)
     # The records of the generations the table no longer holds.
     await execute_clickhouse(
-        f"ALTER TABLE {_generations(assembly_name)} DELETE "
+        f"ALTER TABLE {generations_table(assembly_name)} DELETE "
         "WHERE family_guid = %(family)s AND generation != %(generation)s SETTINGS mutations_sync = 1",
         {"family": family_uuid, "generation": generation.generation},
     )
     return generation
 
 
-async def _detach(assembly_name: str, family_uuid: str, applied: _Generation, data_version: str) -> None:
+async def _detach(assembly_name: str, family_uuid: str, applied: Generation, data_version: str) -> None:
     """Take the family's contribution ``applied`` out, recomputed from the rows it was
     computed from: ``data_version`` is the family's now, which must be the one it was computed
     at, or the rows changed while it was in (:class:`CarrierSummaryInconsistent`)."""
@@ -777,17 +516,10 @@ async def _request_rebuild(assembly_name: str, reason: str) -> None:
     contribution that cannot be taken out exactly leaves its rows in the sums."""
     logger.error("The variant carrier summary of %s is emptied and rebuilt: %s", assembly_name, reason)
     await execute_clickhouse(
-        f"INSERT INTO {_generations(assembly_name)} "
+        f"INSERT INTO {generations_table(assembly_name)} "
         "(family_guid, generation, projects, shown_samples, shared_samples, source_project, data_version) VALUES",
         [("", secrets.randbits(63), [], [], [], "", "")],
     )
-
-
-async def _rebuild_requested(assembly_name: str) -> bool:
-    rows = await execute_clickhouse(
-        f"SELECT count() FROM {_generations(assembly_name)} WHERE family_guid = ''", {}
-    )
-    return bool(rows and int(rows[0][0]))
 
 
 async def _empty_summary(assembly_name: str) -> bool:
@@ -796,8 +528,8 @@ async def _empty_summary(assembly_name: str) -> bool:
     async with _summary_session(assembly_name, exclusive=True, wait=False) as (_session, granted):
         if not granted:
             return False
-        await execute_clickhouse(f"TRUNCATE TABLE {_carriers(assembly_name)}")
-        await execute_clickhouse(f"TRUNCATE TABLE {_generations(assembly_name)}")
+        await execute_clickhouse(f"TRUNCATE TABLE {carriers_table(assembly_name)}")
+        await execute_clickhouse(f"TRUNCATE TABLE {generations_table(assembly_name)}")
     return True
 
 
@@ -821,10 +553,10 @@ async def detach_family_variant_carriers(assembly_name: str, family_uuid: str) -
 
     try:
         await ensure_clickhouse_variant_tables(assembly_name)
-        if not await _applied_generations(assembly_name, [family_uuid]):
+        if not await applied_generations(assembly_name, [family_uuid]):
             return
         async with _summary_session(assembly_name):
-            applied = (await _applied(assembly_name, [family_uuid])).get(family_uuid)
+            applied = (await applied_contributions(assembly_name, [family_uuid])).get(family_uuid)
             if applied is None:
                 return
             version = await get_family_small_variant_data_version(assembly_name, family_uuid)
@@ -843,39 +575,25 @@ async def detach_family_variant_carriers(assembly_name: str, family_uuid: str) -
 # --------------------------------------------------------------------------- #
 
 
-def _stale(desired: FamilyCarrierState | None, applied: _Generation | None) -> bool:
+def _stale(desired: FamilyCarrierState | None, applied: Generation | None) -> bool:
     """Whether the table's contribution of a family differs from what it should hold: none
     for a family not on the assembly or never written, the family's present state else."""
     if desired is None:
         return applied is not None
     if applied is None:
-        return desired.data_version != _DATA_VERSION_NEVER_WRITTEN
+        return desired.data_version != DATA_VERSION_NEVER_WRITTEN
     return applied.state != desired
 
 
-async def _family_states(
-    session: AsyncSession, assembly_id: str, assembly_name: str, family_uuids: Collection[str] | None
-) -> dict[str, FamilyCarrierState]:
-    desired = await _desired_states(session, assembly_id, family_uuids)
-    versions = await _data_versions(assembly_name, list(desired) if family_uuids is not None else None)
-    return {
-        family: FamilyCarrierState(
-            projects=projects,
-            shown_samples=shown,
-            shared_samples=shared,
-            data_version=versions.get(family, _DATA_VERSION_NEVER_WRITTEN),
-            persons=persons,
-        )
-        for family, (projects, shown, shared, persons) in desired.items()
-    }
-
-
-async def _current_states(
+async def _compare(
     assembly_id: str, assembly_name: str, family_uuids: Collection[str] | None
-) -> dict[str, FamilyCarrierState]:
-    """:func:`_family_states`, read in a session of its own."""
+) -> CarrierComparison:
+    """The comparison of every family of the assembly (kept while its fingerprint holds), or of
+    ``family_uuids`` alone, read in a session of its own."""
     async with get_postgres_sessionmaker()() as session:
-        return await _family_states(session, assembly_id, assembly_name, family_uuids)
+        if family_uuids is None:
+            return await cohort_comparison(session, assembly_id, assembly_name)
+        return await family_comparison(session, assembly_id, assembly_name, family_uuids)
 
 
 async def pending_variant_carrier_families(
@@ -889,15 +607,14 @@ async def pending_variant_carrier_families(
 
     await ensure_clickhouse_variant_tables(assembly_name)
     scope = set(project_ids)
-    desired = await _family_states(session, assembly_id, assembly_name, None)
+    comparison = await cohort_comparison(session, assembly_id, assembly_name)
+    desired, applied = comparison.desired, comparison.applied
     in_scope = {family: state for family, state in desired.items() if scope.intersection(state.projects)}
-    if await _rebuild_requested(assembly_name):
+    if comparison.rebuild_requested:
         return sorted(
-            family for family, state in in_scope.items() if state.data_version != _DATA_VERSION_NEVER_WRITTEN
+            family for family, state in in_scope.items() if state.data_version != DATA_VERSION_NEVER_WRITTEN
         )
-    try:
-        applied = await _applied(assembly_name)
-    except CarrierSummaryInconsistent:
+    if isinstance(applied, CarrierSummaryInconsistent):
         return sorted(in_scope)
     counted = {family for family, generation in applied.items() if scope.intersection(generation.state.projects)}
     return sorted(
@@ -917,14 +634,14 @@ async def _refresh_family(
     async with _summary_session(assembly_name) as (session, _granted):
         if not await _try_lock_family(session, family_uuid):
             return False
-        desired = (await _family_states(session, assembly_id, assembly_name, [family_uuid])).get(family_uuid)
-        applied = (await _applied(assembly_name, [family_uuid])).get(family_uuid)
+        desired = (await family_states(session, assembly_id, assembly_name, [family_uuid])).get(family_uuid)
+        applied = (await applied_contributions(assembly_name, [family_uuid])).get(family_uuid)
         if not _stale(desired, applied):
             return True
         if applied is not None:
             version = await get_family_small_variant_data_version(assembly_name, family_uuid)
             await _detach(assembly_name, family_uuid, applied, version)
-        if desired is not None and desired.data_version != _DATA_VERSION_NEVER_WRITTEN:
+        if desired is not None and desired.data_version != DATA_VERSION_NEVER_WRITTEN:
             await _attach(assembly_name, family_uuid, desired)
     return True
 
@@ -946,16 +663,16 @@ async def reconcile_variant_carriers(
 
     await ensure_clickhouse_variant_tables(assembly_name)
     status = CarrierSummaryStatus()
-    if await _rebuild_requested(assembly_name):
+    comparison = await _compare(assembly_id, assembly_name, family_uuids)
+    if comparison.rebuild_requested:
         if not await _empty_summary(assembly_name):
             return status
         status.emptied = True
+        comparison = await _compare(assembly_id, assembly_name, family_uuids)
     started = time.monotonic()
-    desired = await _current_states(assembly_id, assembly_name, family_uuids)
-    try:
-        applied = await _applied(assembly_name, family_uuids)
-    except CarrierSummaryInconsistent as exc:
-        await _request_rebuild(assembly_name, error_text(exc))
+    desired, applied = comparison.desired, comparison.applied
+    if isinstance(applied, CarrierSummaryInconsistent):
+        await _request_rebuild(assembly_name, error_text(applied))
         return status
     candidates = sorted(
         family for family in set(desired) | set(applied) if _stale(desired.get(family), applied.get(family))
