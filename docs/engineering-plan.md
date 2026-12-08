@@ -20,7 +20,7 @@ and each one starts with a measurement under OPS-9.
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 3 | 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables | Cohort-wide and background work |
-| 5 | Sections 4 and 5 (legacy, redundancy) | One module per PR, no behaviour change |
+| 5 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 1. Correctness: decisions needed
 
