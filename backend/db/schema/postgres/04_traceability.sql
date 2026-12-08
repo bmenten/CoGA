@@ -5,9 +5,11 @@
 -- ---------------------------------------------------------------------------
 -- One row: the Alembic revision (backend/db/migrations/versions) the database is at. Only
 -- the migration step writes it, as the owner (backend/app/core/postgres_migrations.py);
--- 05_grants.sql leaves coga_app read access only. Alembic would create the same table; it is
--- created here so that 05_grants.sql finds it. The ledger is empty only in an empty database,
--- which revision 0001 makes from these baselines.
+-- 05_grants.sql leaves coga_app read access only. The ledger is empty only in an empty database,
+-- which revision 0001 makes from these baselines. Alembic creates this same table before it runs
+-- revision 0001, so it exists already in a migration and is the one table created only if it does
+-- not; it is defined here as well so that the baselines alone, without Alembic, make it and
+-- 05_grants.sql finds it.
 CREATE TABLE IF NOT EXISTS alembic_version (
     version_num VARCHAR(32) NOT NULL,
     CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
@@ -23,7 +25,7 @@ CREATE TABLE IF NOT EXISTS alembic_version (
 -- database is made again from empty rather than migrated (docs/database.md, "Schema
 -- Migrations"). Only the migration step writes it, as the owner; 05_grants.sql leaves coga_app
 -- read access only.
-CREATE TABLE IF NOT EXISTS schema_baselines (
+CREATE TABLE schema_baselines (
     singleton boolean DEFAULT true NOT NULL,
     digest text NOT NULL,
     created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
@@ -35,7 +37,7 @@ CREATE TABLE IF NOT EXISTS schema_baselines (
 -- ---------------------------------------------------------------------------
 -- audit_log_events — HTTP access audit trail (append-only)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS audit_log_events (
+CREATE TABLE audit_log_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -65,18 +67,18 @@ CREATE TABLE IF NOT EXISTS audit_log_events (
 -- The admin list pages on (created_at, id), newest first (services/event_log_paging.py); each
 -- filter it offers has an index that ends in the same two columns, so the page reads its rows
 -- in order and stops at the limit. A filter a plain index cannot serve (a substring) is not offered.
-CREATE INDEX IF NOT EXISTS idx_audit_log_events_created_at
+CREATE INDEX idx_audit_log_events_created_at
     ON audit_log_events (created_at DESC, id DESC);
 
 -- The exact user (compared as lower(user_email)).
-CREATE INDEX IF NOT EXISTS idx_audit_log_events_user_email
+CREATE INDEX idx_audit_log_events_user_email
     ON audit_log_events (lower(user_email), created_at DESC, id DESC);
 
 -- The path prefix (LIKE 'x%').
-CREATE INDEX IF NOT EXISTS idx_audit_log_events_path
+CREATE INDEX idx_audit_log_events_path
     ON audit_log_events (path text_pattern_ops);
 
-CREATE INDEX IF NOT EXISTS idx_audit_log_events_status_code
+CREATE INDEX idx_audit_log_events_status_code
     ON audit_log_events (status_code, created_at DESC, id DESC);
 
 -- Make the access audit trail append-only at the database level so the record
@@ -89,7 +91,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_events_status_code
 -- triggers a cascade UPDATE that nulls `user_id` on their audit rows. We allow
 -- exactly that nulling (and nothing else) so account removal still works; the
 -- denormalised user_email / user_role columns preserve the actor's identity.
-CREATE OR REPLACE FUNCTION audit_log_events_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION audit_log_events_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'audit_log_events is append-only; DELETE is not permitted';
@@ -105,7 +107,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS audit_log_events_immutable ON audit_log_events;
 CREATE TRIGGER audit_log_events_immutable
     BEFORE UPDATE OR DELETE ON audit_log_events
     FOR EACH ROW EXECUTE FUNCTION audit_log_events_block_mutation();
@@ -119,7 +120,7 @@ CREATE TRIGGER audit_log_events_immutable
 -- so platform usage can be inspected and optimised. Values are masked client- and
 -- server-side (identifiers reduced to id, query strings to keys) by
 -- routers/ui_events.py before storage.
-CREATE TABLE IF NOT EXISTS ui_events (
+CREATE TABLE ui_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
     occurred_at TIMESTAMPTZ,
@@ -145,16 +146,16 @@ CREATE TABLE IF NOT EXISTS ui_events (
 
 -- As for audit_log_events: the admin list pages on (created_at, id) and each filter has an
 -- index that ends in the same two columns.
-CREATE INDEX IF NOT EXISTS idx_ui_events_created_at
+CREATE INDEX idx_ui_events_created_at
     ON ui_events (created_at DESC, id DESC);
 
-CREATE INDEX IF NOT EXISTS idx_ui_events_user_email
+CREATE INDEX idx_ui_events_user_email
     ON ui_events (lower(user_email), created_at DESC, id DESC);
 
-CREATE INDEX IF NOT EXISTS idx_ui_events_event_type
+CREATE INDEX idx_ui_events_event_type
     ON ui_events (event_type, created_at DESC, id DESC);
 
-CREATE INDEX IF NOT EXISTS idx_ui_events_path
+CREATE INDEX idx_ui_events_path
     ON ui_events (path text_pattern_ops);
 
 -- Append-only like audit_log_events, which it complements: the application only
@@ -163,7 +164,7 @@ CREATE INDEX IF NOT EXISTS idx_ui_events_path
 -- removed (user_email and user_role keep the actor). It is not hash-chained: its rows are
 -- what the browser reports of itself, not the device's own record of a clinical action,
 -- and the HTTP audit log beside it is not chained either.
-CREATE OR REPLACE FUNCTION ui_events_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION ui_events_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'ui_events is append-only; DELETE is not permitted';
@@ -176,7 +177,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS ui_events_immutable ON ui_events;
 CREATE TRIGGER ui_events_immutable
     BEFORE UPDATE OR DELETE ON ui_events
     FOR EACH ROW EXECUTE FUNCTION ui_events_block_mutation();
@@ -187,7 +187,7 @@ CREATE TRIGGER ui_events_immutable
 -- Raw import file provenance: tracks every source file used to import data for a
 -- family or one of its samples. Supports download, file-size display, and
 -- SHA-256 integrity verification from the Admin -> Data -> Families page.
-CREATE TABLE IF NOT EXISTS raw_import_files (
+CREATE TABLE raw_import_files (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     family_id UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     sample_id UUID REFERENCES samples(id) ON DELETE CASCADE,
@@ -205,12 +205,12 @@ CREATE TABLE IF NOT EXISTS raw_import_files (
 );
 
 
-CREATE INDEX IF NOT EXISTS idx_raw_import_files_sample
+CREATE INDEX idx_raw_import_files_sample
     ON raw_import_files (sample_id);
 
 -- A given physical file is recorded once per (family, sample, storage path).
 -- Re-imports refresh the existing row instead of accumulating duplicates.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_raw_import_files_identity
+CREATE UNIQUE INDEX uq_raw_import_files_identity
     ON raw_import_files (
         family_id,
         COALESCE(sample_id, '00000000-0000-0000-0000-000000000000'::uuid),
@@ -225,7 +225,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_raw_import_files_identity
 -- URL carries it (services/raw_file_download_tickets.py). Only the ticket's SHA-256 is kept.
 -- The download consumes the row (DELETE ... RETURNING), so a ticket works once, and only
 -- before expires_at; minting removes the expired rows.
-CREATE TABLE IF NOT EXISTS raw_file_download_tickets (
+CREATE TABLE raw_file_download_tickets (
     ticket_hash TEXT PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     raw_import_file_id UUID NOT NULL REFERENCES raw_import_files(id) ON DELETE CASCADE,
@@ -234,7 +234,7 @@ CREATE TABLE IF NOT EXISTS raw_file_download_tickets (
     expires_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_raw_file_download_tickets_expires_at
+CREATE INDEX idx_raw_file_download_tickets_expires_at
     ON raw_file_download_tickets (expires_at);
 
 -- ---------------------------------------------------------------------------
@@ -255,7 +255,7 @@ CREATE INDEX IF NOT EXISTS idx_raw_file_download_tickets_expires_at
 -- sources can be recorded without a schema change. One row per family and
 -- analysis (the current manifest); history lives in the audit trail / report
 -- snapshots.
-CREATE TABLE IF NOT EXISTS family_annotation_manifest (
+CREATE TABLE family_annotation_manifest (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     family_id     UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     analysis_type TEXT NOT NULL,
@@ -275,7 +275,7 @@ CREATE TABLE IF NOT EXISTS family_annotation_manifest (
 -- family and analysis, the current choice; who set it and every change are on the family's
 -- clinical audit trail (`diagnostic_panel_set`), and a sign-out freezes the panel's version
 -- and gene list. A panel that is an analysis's scope cannot be deleted (RESTRICT).
-CREATE TABLE IF NOT EXISTS family_analysis_gene_panels (
+CREATE TABLE family_analysis_gene_panels (
     family_id   UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     analysis    TEXT NOT NULL,
     panel_id    UUID NOT NULL REFERENCES gene_panels(id) ON DELETE RESTRICT,
@@ -283,7 +283,7 @@ CREATE TABLE IF NOT EXISTS family_analysis_gene_panels (
     PRIMARY KEY (family_id, analysis)
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_analysis_gene_panels_panel ON family_analysis_gene_panels (panel_id);
+CREATE INDEX idx_family_analysis_gene_panels_panel ON family_analysis_gene_panels (panel_id);
 
 -- ---------------------------------------------------------------------------
 -- clinical_audit_events — immutable, hash-chained clinical action log
@@ -300,7 +300,7 @@ CREATE INDEX IF NOT EXISTS idx_family_analysis_gene_panels_panel ON family_analy
 -- each row's immutable content to the previous row's hash (per family), so
 -- deleting/reordering/editing a row becomes detectable. prev_hash is NULL in the
 -- first event of a chain.
-CREATE TABLE IF NOT EXISTS clinical_audit_events (
+CREATE TABLE clinical_audit_events (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at        TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
     family_id         UUID REFERENCES families(id) ON DELETE SET NULL,
@@ -317,13 +317,13 @@ CREATE TABLE IF NOT EXISTS clinical_audit_events (
     prev_hash         TEXT
 );
 
-CREATE INDEX IF NOT EXISTS idx_clinical_audit_events_family
+CREATE INDEX idx_clinical_audit_events_family
     ON clinical_audit_events (family_id, created_at DESC);
 
 -- The chain is partitioned + ordered on the IMMUTABLE family_identifier (not family_id,
 -- which the ON DELETE SET NULL cascade nulls). Index it to keep the per-write chain-head
 -- read and the verifier walk cheap.
-CREATE INDEX IF NOT EXISTS idx_clinical_audit_events_chain
+CREATE INDEX idx_clinical_audit_events_chain
     ON clinical_audit_events (family_identifier, created_at DESC, id DESC);
 
 -- Append-only at the database level: DELETE is blocked outright; UPDATE is blocked
@@ -331,7 +331,7 @@ CREATE INDEX IF NOT EXISTS idx_clinical_audit_events_chain
 -- account or family is removed (the denormalised actor / family_identifier preserve
 -- the record). Compare the rest of the row column-agnostically so new columns stay
 -- protected automatically.
-CREATE OR REPLACE FUNCTION clinical_audit_events_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION clinical_audit_events_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'clinical_audit_events is append-only; DELETE is not permitted';
@@ -346,7 +346,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS clinical_audit_events_immutable ON clinical_audit_events;
 CREATE TRIGGER clinical_audit_events_immutable
     BEFORE UPDATE OR DELETE ON clinical_audit_events
     FOR EACH ROW EXECUTE FUNCTION clinical_audit_events_block_mutation();
@@ -364,7 +363,7 @@ CREATE TRIGGER clinical_audit_events_immutable
 -- content_hash is the SHA-256 of the canonical snapshot, so tampering is detectable.
 -- row_hash / prev_hash chain content_hash + the immutable identity across a
 -- family's sign-out versions; prev_hash is NULL in a family's first version.
-CREATE TABLE IF NOT EXISTS report_signouts (
+CREATE TABLE report_signouts (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     family_id         UUID REFERENCES families(id) ON DELETE SET NULL,
     family_identifier TEXT NOT NULL,
@@ -387,13 +386,13 @@ CREATE TABLE IF NOT EXISTS report_signouts (
 -- version names one signed record of the family ID, and so does its report code. This
 -- unique index holds that: UNIQUE (family_id, version) above cannot, as the family's
 -- deletion nulls family_id. It also serves the chain-head read and the verifier walk.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_report_signouts_family_identifier_version
+CREATE UNIQUE INDEX uq_report_signouts_family_identifier_version
     ON report_signouts (family_identifier, version);
 
 -- Append-only at the database level (a signed-out report must never change). DELETE
 -- is blocked; UPDATE is blocked except the ON DELETE SET NULL cascades that null
 -- signed_out_by_id / family_id when an account or family is removed.
-CREATE OR REPLACE FUNCTION report_signouts_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION report_signouts_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'report_signouts is append-only; DELETE is not permitted';
@@ -408,7 +407,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS report_signouts_immutable ON report_signouts;
 CREATE TRIGGER report_signouts_immutable
     BEFORE UPDATE OR DELETE ON report_signouts
     FOR EACH ROW EXECUTE FUNCTION report_signouts_block_mutation();
@@ -432,7 +430,7 @@ CREATE TRIGGER report_signouts_immutable
 -- deletion/replacement of an INTERIOR anchor detectable; deletion of the TAIL anchors is
 -- only caught by an out-of-band retained copy (the deferred export seam). See
 -- services/integrity_anchor_service.py for the honest trust boundary.
-CREATE TABLE IF NOT EXISTS integrity_anchors (
+CREATE TABLE integrity_anchors (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     anchor_seq       BIGINT NOT NULL UNIQUE,             -- total order over anchors (clock-independent)
     created_at       TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
@@ -450,7 +448,7 @@ CREATE TABLE IF NOT EXISTS integrity_anchors (
 
 -- Append-only: a signed anchor must never change. No FK carve-out (no nullable FKs), so
 -- ANY update or delete is rejected.
-CREATE OR REPLACE FUNCTION integrity_anchors_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION integrity_anchors_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'integrity_anchors is append-only; DELETE is not permitted';
@@ -459,7 +457,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS integrity_anchors_immutable ON integrity_anchors;
 CREATE TRIGGER integrity_anchors_immutable
     BEFORE UPDATE OR DELETE ON integrity_anchors
     FOR EACH ROW EXECUTE FUNCTION integrity_anchors_block_mutation();
@@ -477,7 +474,7 @@ CREATE TRIGGER integrity_anchors_immutable
 -- something other than what was actually in force when a case was released.
 -- The FK-to-NULL unlink on user deletion is the one permitted change, mirroring
 -- the carve-out the clinical-audit guard makes.
-CREATE OR REPLACE FUNCTION qc_threshold_changes_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION qc_threshold_changes_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'qc_threshold_changes is append-only; DELETE is not permitted';
@@ -490,7 +487,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS qc_threshold_changes_immutable ON qc_threshold_changes;
 CREATE TRIGGER qc_threshold_changes_immutable
     BEFORE UPDATE OR DELETE ON qc_threshold_changes
     FOR EACH ROW EXECUTE FUNCTION qc_threshold_changes_block_mutation();
@@ -503,7 +499,7 @@ CREATE TRIGGER qc_threshold_changes_immutable
 -- package it ends with, and the family's record names it. It must not be rewritable. DELETE is
 -- blocked; UPDATE is blocked but for the ON DELETE SET NULL that nulls created_by when an account
 -- is removed (created_by_name keeps who it was).
-CREATE OR REPLACE FUNCTION import_delivery_revisions_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION import_delivery_revisions_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'import_delivery_revisions is append-only; DELETE is not permitted';
@@ -516,7 +512,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS import_delivery_revisions_immutable ON import_delivery_revisions;
 CREATE TRIGGER import_delivery_revisions_immutable
     BEFORE UPDATE OR DELETE ON import_delivery_revisions
     FOR EACH ROW EXECUTE FUNCTION import_delivery_revisions_block_mutation();
@@ -531,7 +526,7 @@ CREATE TRIGGER import_delivery_revisions_immutable
 -- ON DELETE SET NULL cascades that null created_by or family_id when an account or the
 -- family is removed (family_identifier keeps the family, and the chain is partitioned on
 -- it).
-CREATE OR REPLACE FUNCTION family_structure_versions_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION family_structure_versions_block_mutation() RETURNS trigger AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'family_structure_versions is append-only; DELETE is not permitted';
@@ -546,7 +541,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS family_structure_versions_immutable ON family_structure_versions;
 CREATE TRIGGER family_structure_versions_immutable
     BEFORE UPDATE OR DELETE ON family_structure_versions
     FOR EACH ROW EXECUTE FUNCTION family_structure_versions_block_mutation();
@@ -554,12 +548,12 @@ CREATE TRIGGER family_structure_versions_immutable
 -- The exploratory ancestry PCA (outside the intended purpose; docs/ancestry-pca.md): its
 -- public reference snapshots, jobs and results. A projection reads the family's stored
 -- callsets. Nothing here enters a sign-out. The references and results are append-only.
-CREATE TABLE IF NOT EXISTS ancestry_reference_panels (
+CREATE TABLE ancestry_reference_panels (
     sha256 text PRIMARY KEY CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     snapshot jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS ancestry_runs (
+CREATE TABLE ancestry_runs (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     family_uuid uuid NOT NULL,
     family_identifier text NOT NULL,
@@ -577,9 +571,9 @@ CREATE TABLE IF NOT EXISTS ancestry_runs (
     started_at timestamptz,
     finished_at timestamptz
 );
-CREATE INDEX IF NOT EXISTS ancestry_runs_queue ON ancestry_runs(status, requested_at);
-CREATE INDEX IF NOT EXISTS ancestry_runs_family ON ancestry_runs(family_uuid, project_id, requested_at DESC);
-CREATE TABLE IF NOT EXISTS ancestry_results (
+CREATE INDEX ancestry_runs_queue ON ancestry_runs(status, requested_at);
+CREATE INDEX ancestry_runs_family ON ancestry_runs(family_uuid, project_id, requested_at DESC);
+CREATE TABLE ancestry_results (
     run_id uuid PRIMARY KEY REFERENCES ancestry_runs(id),
     -- The family's small-variant data version the projection read.
     storage_version text,
@@ -589,26 +583,24 @@ CREATE TABLE IF NOT EXISTS ancestry_results (
     assumptions jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE OR REPLACE FUNCTION ancestry_reference_panels_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION ancestry_reference_panels_block_mutation() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'ancestry_reference_panels is append-only; % is not permitted', TG_OP;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS ancestry_reference_panels_no_mutation ON ancestry_reference_panels;
 CREATE TRIGGER ancestry_reference_panels_no_mutation BEFORE UPDATE OR DELETE ON ancestry_reference_panels
     FOR EACH ROW EXECUTE FUNCTION ancestry_reference_panels_block_mutation();
-CREATE OR REPLACE FUNCTION ancestry_results_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION ancestry_results_block_mutation() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'ancestry_results is append-only; % is not permitted', TG_OP;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS ancestry_results_no_mutation ON ancestry_results;
 CREATE TRIGGER ancestry_results_no_mutation BEFORE UPDATE OR DELETE ON ancestry_results
     FOR EACH ROW EXECUTE FUNCTION ancestry_results_block_mutation();
 -- A user's choice, per individual, of how the ancestry PCA reads it (ancestry_choices.py):
 -- CoGA's own reading (auto), one callset, possibly with the regions it covers, or left out.
 -- The latest choice of an individual holds; append-only, so each calculation's is kept.
-CREATE TABLE IF NOT EXISTS ancestry_sample_choices (
+CREATE TABLE ancestry_sample_choices (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     family_uuid uuid NOT NULL,
     project_id uuid NOT NULL,
@@ -624,31 +616,28 @@ CREATE TABLE IF NOT EXISTS ancestry_sample_choices (
     CONSTRAINT ancestry_sample_choices_callset_mode_check CHECK ((mode = 'callset') = (callset IS NOT NULL)),
     CONSTRAINT ancestry_sample_choices_regions_check CHECK (regions IS NULL OR mode = 'callset')
 );
-CREATE INDEX IF NOT EXISTS ancestry_sample_choices_family
+CREATE INDEX ancestry_sample_choices_family
     ON ancestry_sample_choices(family_uuid, project_id, sample_id, chosen_at DESC);
-CREATE OR REPLACE FUNCTION ancestry_sample_choices_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION ancestry_sample_choices_block_mutation() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'ancestry_sample_choices is append-only; % is not permitted', TG_OP;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS ancestry_sample_choices_no_mutation ON ancestry_sample_choices;
 CREATE TRIGGER ancestry_sample_choices_no_mutation BEFORE UPDATE OR DELETE ON ancestry_sample_choices
     FOR EACH ROW EXECUTE FUNCTION ancestry_sample_choices_block_mutation();
 -- The gene penetrance lists (02_reference.sql) are kept as each load stored them: which list
 -- named a gene, and from which HPO release and PanelApp read, stays readable.
-CREATE OR REPLACE FUNCTION gene_penetrance_lists_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION gene_penetrance_lists_block_mutation() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'gene_penetrance_lists is append-only; % is not permitted', TG_OP;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS gene_penetrance_lists_no_mutation ON gene_penetrance_lists;
 CREATE TRIGGER gene_penetrance_lists_no_mutation BEFORE UPDATE OR DELETE ON gene_penetrance_lists
     FOR EACH ROW EXECUTE FUNCTION gene_penetrance_lists_block_mutation();
-CREATE OR REPLACE FUNCTION gene_penetrance_genes_block_mutation() RETURNS trigger AS $$
+CREATE FUNCTION gene_penetrance_genes_block_mutation() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'gene_penetrance_genes is append-only; % is not permitted', TG_OP;
 END;
 $$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS gene_penetrance_genes_no_mutation ON gene_penetrance_genes;
 CREATE TRIGGER gene_penetrance_genes_no_mutation BEFORE UPDATE OR DELETE ON gene_penetrance_genes
     FOR EACH ROW EXECUTE FUNCTION gene_penetrance_genes_block_mutation();

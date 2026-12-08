@@ -1170,7 +1170,13 @@ its start instead (below). The step is one transaction, so it applies whole or n
 empty. A schema change is an edit of its baseline, never a migration of an existing database:
 revision `0001` is the only revision, and a database made from the earlier baselines is refused
 at its next start (step 3). Make it again from empty ([development.md](development.md#stop-and-reset))
-and import the test data again. The integration test
+and import the test data again. As the baselines run once, on an empty database, they create
+every table, index, function and trigger with a plain `CREATE`: no `IF NOT EXISTS`, no
+`OR REPLACE`, no `DROP … IF EXISTS` before a create, so a name made twice fails the migration.
+Only what can exist already is guarded: the `pgcrypto` extension, the ledger `alembic_version`
+(Alembic creates it before it runs revision `0001`) and the `coga_app` role, which is
+cluster-wide ([test_postgres_migrations.py](../backend/tests/test_postgres_migrations.py)).
+The integration test
 [test_postgres_migrations.py](../backend/tests/integration/test_postgres_migrations.py) shows that
 an empty database ends with exactly the schema the baseline files create (the same catalogue
 fingerprint of its columns, constraints, indexes, triggers, functions, sequences, views,
