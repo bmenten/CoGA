@@ -33,11 +33,17 @@ class _HoldsRecord(Protocol):
 
 
 class ListAnnotation:
-    """The list's records annotated so far, by variant id."""
+    """The list's records annotated so far, by variant id: with ``annotated``, a kept list's
+    page, whose records of those ids hold their annotation already."""
 
-    def __init__(self, context: FamilyMetadataContext) -> None:
+    def __init__(self, context: FamilyMetadataContext, *, annotated: frozenset[str] = frozenset()) -> None:
         self._context = context
-        self._annotated: set[str] = set()
+        self._annotated: set[str] = set(annotated)
+
+    @property
+    def annotated(self) -> frozenset[str]:
+        """The variant ids annotated so far."""
+        return frozenset(self._annotated)
 
     async def records(
         self, records: Sequence[SmallVariantRecord], wanted: Container[str]
