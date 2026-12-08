@@ -71,32 +71,59 @@ async def test_track_rows_of_some_genes_are_read_by_record_id(monkeypatch: pytes
 
 
 @pytest.mark.asyncio
-async def test_a_track_delete_is_synchronous_bound_and_never_unfiltered(monkeypatch: pytest.MonkeyPatch) -> None:
-    sent: list[tuple[str, dict[str, object] | None]] = []
+async def test_a_track_delete_is_synchronous_bound_and_names_the_family(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[tuple[str, dict[str, object] | None, object]] = []
 
     async def fake_execute(query: str, params=None, data=None):
-        sent.append((" ".join(query.split()), params))
+        sent.append((" ".join(query.split()), params, data))
         return None
 
     monkeypatch.setattr(clickhouse_interval_tracks, "_execute", fake_execute)
 
-    # Without a filter it would delete every track of the assembly: refused before it is sent.
-    with pytest.raises(ValueError, match="At least one interval-track delete filter is required"):
-        await clickhouse_interval_tracks.delete_interval_tracks("GRCh38")
-    assert not [query for query, _params in sent if query.startswith("ALTER TABLE")]
-
     await clickhouse_interval_tracks.delete_interval_tracks(
-        "GRCh38", sample_uuid="uuid-S1", track_type="coverage", source="web", filename="S1.bed"
+        "GRCh38", family_uuid="family-uuid", sample_uuid="uuid-S1", track_type="coverage", source="web", filename="S1.bed"
     )
 
-    query, params = sent[-1]
-    # Returns once the rows are gone (AGENTS.md, "Deletes are synchronous"), every value bound.
+    (query, params, _), (bump, _, tokens) = sent[-2:]
+    # Returns once the rows are gone (AGENTS.md, "Deletes are synchronous"), every value bound,
+    # always within one family, whose interval data version it then moves.
     assert query == (
-        "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE sample_guid = %(sample_uuid)s "
-        "AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s "
-        "SETTINGS mutations_sync = 1"
+        "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s "
+        "AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s "
+        "AND filename = %(filename)s SETTINGS mutations_sync = 1"
     )
-    assert params == {"sample_uuid": "uuid-S1", "track_type": "coverage", "source": "web", "filename": "S1.bed"}
+    assert params == {
+        "family_uuid": "family-uuid",
+        "sample_uuid": "uuid-S1",
+        "track_type": "coverage",
+        "source": "web",
+        "filename": "S1.bed",
+    }
+    assert bump == "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES"
+    assert [family for family, _token in tokens] == ["family-uuid"]  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_track_write_still_moves_the_familys_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An insert can have stored some of its blocks, a delete's mutation can have run.
+    bumped: list[str] = []
+
+    async def fake_execute(query: str, params=None, data=None):
+        if "family_data_version" in query and query.lstrip().startswith("INSERT"):
+            bumped.extend(family for family, _token in data)
+            return None
+        if query.lstrip().startswith(("INSERT", "ALTER")):
+            raise RuntimeError("write failed")
+        return None
+
+    monkeypatch.setattr(clickhouse_interval_tracks, "_execute", fake_execute)
+    row = {"family_id": "family-a", "sample_id": "uuid-S1", "track_type": "coverage", "chr": "chr1", "start": 0, "end": 10}
+
+    with pytest.raises(RuntimeError):
+        await clickhouse_interval_tracks.insert_interval_track_rows("GRCh38", [row, {**row, "family_id": "family-b"}])
+    with pytest.raises(RuntimeError):
+        await clickhouse_interval_tracks.delete_interval_tracks("GRCh38", family_uuid="family-c")
+    assert bumped == ["family-a", "family-b", "family-c"]
 
 
 @pytest.mark.asyncio
@@ -141,7 +168,9 @@ async def test_no_track_rows_send_no_insert_and_a_row_without_a_position_is_left
         "GRCh38",
         [{**row, "start": 0, "end": 1000}, {**row, "start": -5, "end": 1000}, {**row, "start": 1000, "end": None}],
     )
-    [rows] = inserted
+    # The rows, then the token that moves the family's interval data version.
+    rows, [(family, _token)] = inserted
+    assert family == "family-uuid"
     assert [(stored[5], stored[6], stored[7]) for stored in rows] == [("1", 0, 1000)]
     # A file name kept in the row's metadata is the row's file name; metadata that is no
     # JSON names none.
@@ -152,7 +181,7 @@ async def test_no_track_rows_send_no_insert_and_a_row_without_a_position_is_left
             {**row, "start": 0, "end": 10, "metadata_json": "{not json"},
         ],
     )
-    assert [stored[4] for stored in inserted[-1]] == ["S1.bed", ""]
+    assert [stored[4] for stored in inserted[-2]] == ["S1.bed", ""]
 
 
 @pytest.mark.asyncio
