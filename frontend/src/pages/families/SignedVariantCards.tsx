@@ -1,0 +1,254 @@
+import React from 'react';
+import type { SnapshotVariantDescriptions } from '../../lib/apiSchema.generated';
+import { formatCnvPoints } from '../../lib/cnvAcmg/format';
+import { ClassificationMotivationSentence, ReportClassificationChip } from './ReportClassification';
+import { formatUtcMinute } from '../../lib/format';
+import type { ReportedClass } from './reportNarrative';
+import {
+  describeCompoundHetPair,
+  type SignedRecordSection,
+  type SignedSmallVariant,
+  type SignedStructuralVariant,
+} from './signedReportRecord';
+import { describeClinvarCoga, describeFrozenEvidenceValues } from './signedSmallVariantEvidence';
+import {
+  describeGenotype,
+  describeSmallVariantDescription,
+  describeSmallVariantLocus,
+  describeStructuralVariantDescription,
+  describeStructuralVariantGenes,
+  type SignedGenotype,
+} from './signedVariantDescriptions';
+
+const NOT_IN_RECORD_PER_VARIANT = 'Not in the signed record: the segregation, gene and phenotype.';
+
+const GenotypeList: React.FC<{ genotypes: SignedGenotype[] }> = ({ genotypes }) =>
+  genotypes.length ? (
+    <ul className="report-signed-list">
+      {genotypes.map((genotype, index) => (
+        <li key={`${genotype.sample}-${index}`}>{describeGenotype(genotype)}</li>
+      ))}
+    </ul>
+  ) : (
+    <p className="report-paragraph">No genotypes are recorded for it.</p>
+  );
+
+/** A reported variant's description as reviewed, from the record; or why the record has none. */
+const VariantDescription: React.FC<{
+  variantId: string;
+  kind: 'small' | 'structural';
+  descriptions: SignedRecordSection<SnapshotVariantDescriptions>;
+  version: number;
+}> = ({ variantId, kind, descriptions, version }) => {
+  // One entry per callset or caller that calls the variant: what it is, a small variant's locus
+  // or an SV's genes, and the genotypes the analyst saw.
+  const entries =
+    descriptions.state !== 'recorded'
+      ? []
+      : kind === 'small'
+        ? descriptions.value.small
+            .filter((entry) => entry.variant_id === variantId)
+            .map((entry) => ({
+              source: entry.source,
+              headline: describeSmallVariantDescription(entry),
+              detail: describeSmallVariantLocus(entry),
+              genotypes: entry.genotypes,
+            }))
+        : descriptions.value.structural
+            .filter((entry) => entry.variant_id === variantId)
+            .map((entry) => ({
+              source: entry.source,
+              headline: describeStructuralVariantDescription(entry),
+              detail: describeStructuralVariantGenes(entry),
+              genotypes: entry.genotypes,
+            }));
+  return (
+    <div className="report-section">
+      <h3 className="report-subheading">Variant description as reviewed</h3>
+      {descriptions.state === 'unavailable' ? (
+        <p className="report-paragraph" role="note">
+          The variant descriptions could not be read when version {version} was signed (
+          {descriptions.reason}).
+        </p>
+      ) : !entries.length ? (
+        <p className="report-paragraph">
+          The record holds no description of this variant: it was not in the family’s data when
+          version {version} was signed.
+        </p>
+      ) : (
+        entries.map((entry, index) => (
+          <div key={`${entry.source ?? 'entry'}-${index}`} className="report-signed-description">
+            <p className="report-paragraph">
+              <strong>{entry.headline}</strong>
+            </p>
+            <p className="report-variant-locus">{entry.detail}</p>
+            <GenotypeList genotypes={entry.genotypes} />
+          </div>
+        ))
+      )}
+    </div>
+  );
+};
+
+type CardContext = {
+  descriptions: SignedRecordSection<SnapshotVariantDescriptions>;
+  version: number;
+};
+
+// A reported variant's class as its record holds it: the class shown, the score beside
+// it when the record holds another, and the scoring's points.
+const smallVariantClass = (variant: SignedSmallVariant): ReportedClass => ({
+  shown: variant.classification,
+  score: variant.score,
+  points: variant.pointTotal !== null ? String(variant.pointTotal) : null,
+});
+
+const structuralVariantClass = (variant: SignedStructuralVariant): ReportedClass => ({
+  shown: variant.classification,
+  score: variant.score,
+  points: variant.pointTotal !== null ? formatCnvPoints(variant.pointTotal) : null,
+});
+
+export const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardContext> = ({
+  variant,
+  descriptions,
+  version,
+}) => (
+  <article className="surface-card report-variant">
+    <div className="report-variant-head">
+      <h2 className="section-title">{variant.variantId}</h2>
+      <ReportClassificationChip value={smallVariantClass(variant)} scoring="acmg" />
+    </div>
+    <VariantDescription
+      variantId={variant.variantId}
+      kind="small"
+      descriptions={descriptions}
+      version={version}
+    />
+    <div className="report-section">
+      <h3 className="report-subheading">Classification motivation</h3>
+      {variant.criteria.length ? (
+        <>
+          <ClassificationMotivationSentence
+            value={smallVariantClass(variant)}
+            scoring="acmg"
+            codes={variant.criteria.map((criterion) => criterion.code)}
+          />
+          <ul className="report-criteria-list">
+            {variant.criteria.map((criterion) => (
+              <li
+                key={criterion.code}
+                className={`report-criterion report-criterion--${criterion.direction}`}
+              >
+                <span className="report-criterion-code">{criterion.code}</span>
+                <span className="report-criterion-strength">{criterion.strengthLabel}</span>
+                <span className="report-criterion-text">
+                  <strong>{criterion.name}.</strong> {criterion.description}
+                  {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="report-paragraph">
+          The signed record holds no ACMG/AMP criteria for this variant.
+        </p>
+      )}
+    </div>
+    <div className="report-section">
+      <h3 className="report-subheading">Evidence when classified</h3>
+      {variant.evidence ? (
+        <p className="report-paragraph">
+          The evidence was frozen when the variant was classified
+          {variant.evidence.capturedAt ? ` (${formatUtcMinute(variant.evidence.capturedAt)})` : ''}
+          {variant.evidence.annotationVersion
+            ? `, with annotation version ${variant.evidence.annotationVersion}`
+            : ''}
+          .
+        </p>
+      ) : (
+        <p className="report-paragraph">
+          No evidence was frozen for this classification: it was not saved through ACMG
+          classify.
+        </p>
+      )}
+      {variant.evidence && describeClinvarCoga(variant.evidence.clinvarCoga) ? (
+        <p className="report-paragraph">{describeClinvarCoga(variant.evidence.clinvarCoga)}.</p>
+      ) : null}
+      {variant.evidence && describeFrozenEvidenceValues(variant.evidence) ? (
+        <p className="report-paragraph">{describeFrozenEvidenceValues(variant.evidence)}</p>
+      ) : null}
+    </div>
+    {variant.note ? (
+      <div className="report-section">
+        <h3 className="report-subheading">Analyst note</h3>
+        <p className="report-paragraph report-note">{variant.note}</p>
+      </div>
+    ) : null}
+    {variant.compoundHet ? (
+      // The pair review whose report tag reports the variant, whatever its own tags.
+      <div className="report-section">
+        <h3 className="report-subheading">Compound-het pair</h3>
+        <p className="report-paragraph">{describeCompoundHetPair(variant.compoundHet)}</p>
+        {variant.compoundHet.note ? (
+          <p className="report-paragraph report-note">{variant.compoundHet.note}</p>
+        ) : null}
+      </div>
+    ) : null}
+    <p className="report-variant-locus">Tags: {variant.tags.join(', ') || 'none'}</p>
+    <p className="report-signed-absent-line">{NOT_IN_RECORD_PER_VARIANT}</p>
+  </article>
+);
+
+export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant } & CardContext> = ({
+  variant,
+  descriptions,
+  version,
+}) => (
+  <article className="surface-card report-variant">
+    <div className="report-variant-head">
+      <h2 className="section-title">Structural variant {variant.variantId}</h2>
+      <ReportClassificationChip value={structuralVariantClass(variant)} scoring="cnv" />
+    </div>
+    <VariantDescription variantId={variant.variantId} kind="structural" descriptions={descriptions} version={version} />
+    <div className="report-section">
+      <h3 className="report-subheading">Classification motivation</h3>
+      {variant.criteria.length ? (
+        <>
+          <ClassificationMotivationSentence
+            value={structuralVariantClass(variant)}
+            scoring="cnv"
+            codes={variant.criteria.map((criterion) => criterion.code)}
+          />
+          <ul className="report-criteria-list">
+            {variant.criteria.map((criterion) => (
+              <li key={criterion.code} className="report-criterion">
+                <span className="report-criterion-code">{criterion.code}</span>
+                <span className="report-criterion-strength">
+                  {criterion.points !== null ? `${formatCnvPoints(criterion.points)} pts` : 'points not recorded'}
+                </span>
+                <span className="report-criterion-text">
+                  <strong>{criterion.name}.</strong>
+                  {criterion.evidence ? ` Evidence: ${criterion.evidence}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="report-paragraph">
+          The signed record holds no ClinGen CNV criteria for this variant.
+        </p>
+      )}
+    </div>
+    {variant.note ? (
+      <div className="report-section">
+        <h3 className="report-subheading">Analyst note</h3>
+        <p className="report-paragraph report-note">{variant.note}</p>
+      </div>
+    ) : null}
+    <p className="report-variant-locus">Tags: {variant.tags.join(', ') || 'none'}</p>
+    <p className="report-signed-absent-line">{NOT_IN_RECORD_PER_VARIANT}</p>
+  </article>
+);

@@ -62,7 +62,5 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
-  (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
-  `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
-  `FamilyIntakePanel.tsx`, `DeliveryCorrectionDialog.tsx`.
+  (2,200).
 

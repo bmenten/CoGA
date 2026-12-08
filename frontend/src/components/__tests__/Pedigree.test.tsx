@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 
-import Pedigree, { estimateLabelWidth } from '../visualizations/Pedigree';
+import Pedigree from '../visualizations/Pedigree';
+import { estimateLabelWidth } from '../visualizations/pedigreeModel';
 
 const baseRows = [
   { fid: 'F1', iid: 'DAD', pid: '0', mid: '0', sex: '1', phen: '1' },
