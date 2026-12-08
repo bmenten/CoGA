@@ -110,7 +110,7 @@ def reads(
 ) -> dict[Any, Any]:
     """Every request's pages read both ways, and its unpaged read page by page, in one loop."""
     import backend.app.services.clickhouse_family_variants as family_variants
-    from backend.app.services.clickhouse_variant_queries import _normalize_small_variant_inheritance
+    from backend.app.services.small_variant_inheritance_pairs import _normalize_small_variant_inheritance
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     two_projects = replace(

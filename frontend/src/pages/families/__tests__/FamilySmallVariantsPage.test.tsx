@@ -1629,7 +1629,7 @@ describe('FamilySmallVariantsPage', () => {
   // as de novo / dominant, and no NIPT-only filter is chipped or counted, as the list never
   // applies them.
   describe('a search saved on the NIPT page, or a link with its filters', () => {
-    // What the server reads as an inheritance (clickhouse_variant_queries: its modes, and the
+    // What the server reads as an inheritance (variant_query_common: its modes, and the
     // spellings it reads as one of them). It refuses any other, and with it the whole search.
     const LIST_INHERITANCE = new Set([
       'de_novo_dominant',

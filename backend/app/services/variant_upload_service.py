@@ -96,7 +96,7 @@ from .variant_annotation_parser import (
     extract_small_variant_annotations,
     update_annotation_header_state,
 )
-from .clickhouse_variant_queries import NIPT_SMALL_VARIANT_SOURCE as _NIPT_SOURCE
+from .variant_query_common import NIPT_SMALL_VARIANT_SOURCE as _NIPT_SOURCE
 from .small_variant_callsets import (
     AMBIGUOUS_CALLER_MESSAGE,
     UNNAMED_CALLER_MESSAGE,

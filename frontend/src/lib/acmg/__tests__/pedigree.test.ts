@@ -1,6 +1,6 @@
 // The proband's parents for the de novo criteria (PM6/PS2) come from the pedigree's
 // parent-child links, read as the backend's de novo mode reads them
-// (clickhouse_variant_queries._parent_child_links). The member roles cannot tell a parent
+// (small_variant_inheritance_pairs._parent_child_links). The member roles cannot tell a parent
 // from a grandparent: a PED import stores everyone who has a child as 'father' or 'mother'.
 
 import { describe, expect, it } from 'vitest';

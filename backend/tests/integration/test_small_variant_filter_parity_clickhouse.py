@@ -882,7 +882,7 @@ def _stub_lookups(monkeypatch: pytest.MonkeyPatch, case: _Case) -> None:
         return panels[panel_id]
 
     async def _gene_regions(_session, *, gene_query, assembly_id):
-        from backend.app.services.clickhouse_variant_queries import _split_gene_terms
+        from backend.app.services.variant_query_common import _split_gene_terms
 
         return [region for term in _split_gene_terms(gene_query) for region in loci.get(term.upper(), [])]
 
@@ -915,7 +915,7 @@ async def _sql_answer(context: Any, case: _Case) -> dict[str, Any]:
     """What the family search's SQL keeps of one request, with its count; for a search that
     pairs, what the pairing keeps of the SQL's rows."""
     import backend.app.services.clickhouse_family_variants as family_variants
-    from backend.app.services.clickhouse_variant_queries import _normalize_small_variant_inheritance
+    from backend.app.services.small_variant_inheritance_pairs import _normalize_small_variant_inheritance
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     filters = SmallVariantQueryFilters(page=1, page_size=100, **case.filters)
@@ -1009,7 +1009,7 @@ def stored_family() -> Any:
 def answers(stored_family: dict[str, str]) -> dict[str, Any]:
     """Every case through the SQL, in one event loop."""
     import backend.app.services.clickhouse_family_variants as family_variants
-    from backend.app.services.clickhouse_variant_queries import IMPUTED_SMALL_VARIANT_SOURCES
+    from backend.app.services.variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
     context = _context(stored_family["family_uuid"], stored_family["project"], stored_family["assembly_id"])
@@ -1850,7 +1850,7 @@ def test_each_transcript_read_back_hashes_to_its_stored_row(
     import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.services.clickhouse_variant_ids import _small_table_name
-    from backend.app.services.clickhouse_variant_queries import _select_primary_annotation
+    from backend.app.services.variant_query_common import _select_primary_annotation
     from backend.app.services.clickhouse_variant_rows import _annotation_payload_hash
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 

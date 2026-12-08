@@ -15,7 +15,7 @@ Voor elk variantdatatype verloopt zoeken op dezelfde manier:
 5. **Koppeling met Postgres:** de variantrijen worden aangevuld met reviewtoestand, tags, genmetadata en de frequentie in het eigen cohort.
 6. **Weergave:** de browser toont het resultaat als tabel of kaarten.
 
-**Waar in de code:** de routers in `backend/app/routers/`, de filterservices in `backend/app/services/clickhouse_family_variants.py` en `clickhouse_variant_queries.py`, de pagina's in `frontend/src/pages/families/`.
+**Waar in de code:** de routers in `backend/app/routers/`, de filterservices in `backend/app/services/clickhouse_family_variants.py` en `clickhouse_variant_queries.py` (met `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py` en `structural_variant_sql_filters.py`), de pagina's in `frontend/src/pages/families/`.
 
 ## Deel A — Small variants
 
@@ -60,7 +60,7 @@ De pagina `FamilySmallVariantsPage.tsx` laadt de familie en de genpanels; de zoe
 - **Eén bestand per sample:** elke call heeft zijn eigen FILTER (`calls.filters`), en alleen die van de calls met het ALT-allel telt. De RefCall- of NoCall-record van een ouder, die de import als zijn 0/0- of ./.-call bewaart, houdt een de-novovariant dus niet tegen.
 - **Multi-sample-VCF:** die bewaart geen FILTER per call; daar geldt de FILTER van de site (`filters`).
 
-Zodra één call van een rij een eigen FILTER heeft, wordt de rij op de eerste manier gelezen. De voorwaarde is `_small_pass_only_condition` in `clickhouse_variant_queries.py`. De snelkeuzes *High quality* en *Passing* zetten het filter aan, zoals in seqr; *All variants* zet het uit; de ingebouwde presets zetten het niet. De NIPT-lijst en de Variant Explorer passen het niet toe.
+Zodra één call van een rij een eigen FILTER heeft, wordt de rij op de eerste manier gelezen. De voorwaarde is `_small_pass_only_condition` in `small_variant_locus_filters.py`. De snelkeuzes *High quality* en *Passing* zetten het filter aan, zoals in seqr; *All variants* zet het uit; de ingebouwde presets zetten het niet. De NIPT-lijst en de Variant Explorer passen het niet toe.
 
 Opent de pagina zonder zoekopdracht in de URL, dan past ze binnen het Mendeliome-panel het ingebouwde preset *Phenotype priority (Exomiser-style)* toe:
 
@@ -78,7 +78,7 @@ Opent de pagina zonder zoekopdracht in de URL, dan past ze binnen het Mendeliome
 **Elke rij met haar eigen annotatie.** Een rij van `entries` wordt gelezen met de annotatie waarmee ze geïmporteerd werd: haar variantsleutel en haar annotatieset (`annotationSetHash`, de hash van haar annotatie), onder welke versie ook (de bron, bv. `vcf_info` of `vep_tsv`). Rijen van één sleutel en één set dragen dezelfde annotatie.
 
 - De familiezoekopdracht leest de transcripten van die annotatie mee met de rij (`entries.transcripts`; zie *Het endpoint en de filterservice*).
-- Leest een zoekopdracht de gedeelde annotatietabellen (de Variant Explorer; de familiezoekopdracht voor een gen, panel, rsID of tekst), dan vergelijkt ze sleutel en set, niet de versie: die maakt de verzameling die ClickHouse per filter bouwt twee tot drie keer trager. In een meting in de Variant Explorer duurde een zoekopdracht met een frequentie-, impact- of CADD-filter op 4 miljoen rijen met de versie 0,6 tot 1,0 s, zonder 0,23 tot 0,47 s (`_OWN_ANNOTATION` in `clickhouse_variant_queries.py`).
+- Leest een zoekopdracht de gedeelde annotatietabellen (de Variant Explorer; de familiezoekopdracht voor een gen, panel, rsID of tekst), dan vergelijkt ze sleutel en set, niet de versie: die maakt de verzameling die ClickHouse per filter bouwt twee tot drie keer trager. In een meting in de Variant Explorer duurde een zoekopdracht met een frequentie-, impact- of CADD-filter op 4 miljoen rijen met de versie 0,6 tot 1,0 s, zonder 0,23 tot 0,47 s (`_OWN_ANNOTATION` in `small_variant_annotation_filters.py`).
 - De rsID uit de VCF staat naast de annotatie: een rij vindt ook de rsID die een andere import van dezelfde variant met dezelfde annotatie schreef, onder welke versie ook.
 
 Per soort filter:
@@ -102,7 +102,7 @@ De weergave:
 - de transcriptenlijst van de kaart merkt het transcript *Filters met*;
 - de CSV geeft het in haar laatste kolommen, *Filter-matched transcript* tot *Filter-matched PolyPhen*, na alle andere kolommen.
 
-**Waar in de code:** `frontend/src/pages/families/SmallVariantFilterForm.tsx`, `smallVariantFilterSections.tsx` en `smallVariantSearch.ts`; het transcript waarop de filters gelden in `_filter_transcript_matches` en `_small_variant_outs` (`clickhouse_family_variants.py`), `_filter_transcript_annotation` (`clickhouse_variant_queries.py`) en `describeFilterTranscript` (`smallVariantResultUtils.ts`).
+**Waar in de code:** `frontend/src/pages/families/SmallVariantFilterForm.tsx`, `smallVariantFilterSections.tsx` en `smallVariantSearch.ts`; het transcript waarop de filters gelden in `_filter_transcript_matches` en `_small_variant_outs` (`clickhouse_family_variants.py`), `_filter_transcript_annotation` (`variant_record_builders.py`) en `describeFilterTranscript` (`smallVariantResultUtils.ts`).
 
 ### Van formulier naar verzoek
 
@@ -150,7 +150,7 @@ De backend leest genotypes als **klassen**, niet als letterlijke tekst: *hom_alt
 
 De rijen worden per variant ontdubbeld, elke variant uit één opgeslagen rij (die van de callset waarvan de naam eerst komt, met al haar kolommen), en op genomische positie gesorteerd, bij gelijke positie op hun opslagsleutel. Een klik op de kop *Chr* of *Start* van de tabel keert die volgorde om (`sort=position&order=desc`) en weer terug; de server leest de pagina's in die volgorde (`small_variant_order_by` in `variant_list_sort.py`), zodat elke pagina een stuk is van één vaste volgorde, die geen rij herhaalt of overslaat, en de CSV-export volgt ze. De andere kolommen sorteren niet: het gen en de impact komen uit het transcript dat CoGA na het lezen per rij kiest, dus de SQL kan er niet op sorteren. Een gerangschikte lijst staat in de volgorde van haar rangschikking en neemt geen sortering: `sort` bij `prioritize=true` geeft `422`, net als een onbekende kolom of richting. De volledige annotatie per variant komt per pagina apart, op de sorteersleutel van `variants/details`, alleen voor de varianten van die pagina. De **telling** is begrensd: boven een grens toont de UI een "+"-teller in plaats van een dure volledige telling. Een te zware query geeft `422`, met de vraag de zoekopdracht te verfijnen.
 
-**Waar in de code:** `backend/app/routers/families_small_variants.py`; `get_family_small_variants_page` in `backend/app/services/clickhouse_family_variants.py`; de WHERE-bouwers in `clickhouse_variant_queries.py`; de filterset in `family_variant_filters.py`.
+**Waar in de code:** `backend/app/routers/families_small_variants.py`; `get_family_small_variants_page` in `backend/app/services/clickhouse_family_variants.py`; de WHERE-bouwers in `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py` en `structural_variant_sql_filters.py`, samengesteld in `clickhouse_variant_queries.py`; de filterset in `family_variant_filters.py`.
 
 ### Aanvullen met Postgres
 
@@ -170,7 +170,7 @@ Voor elke pagina worden de rijen aangevuld met:
 
 `candidate_limit` zegt na hoeveel kandidaten de zoekopdracht stopte. De teller is dan een ondergrens, en de waarschuwing vraagt de filters te verfijnen met een regio, een genpanel of een gen. De genen met compound-heterozygote paren en de genen van de dragerscreening staan bovenaan, elk in een kader met zijn varianten als kaarten of als rijen van de tabel, ook bij prioritering: een gen staat dan op de plaats van zijn best gerangschikte variant, en elke variant toont zijn eigen rang. Een aflopende sortering keert de volgorde van de genen en die van de losse varianten elk om; de genen blijven bovenaan (`_items_in_list_order`). In die kaders, en op de NIPT-pagina, sorteert de tabel (`SmallVariantTable.tsx`) alleen de getoonde rijen, in de browser, op positie, gen, impact en, bij prioritering, de score; de koptekst zegt dat in een tooltip.
 
-Naast die teller telt de pagina wat de filters behouden: `variant_total`, de varianten, en `gene_total`, de genen waarin ze liggen. Elke variant telt mee voor het gen dat zijn kaart noemt, het gen van zijn primaire annotatie; varianten met hetzelfde gen-ID of symbool zijn één gen, zoals de dragerscreening ze samenvoegt (`_gene_count` in `clickhouse_variant_queries.py`), en een variant zonder gen telt voor geen enkel gen. Het zijn ondergrenzen wanneer de teller er een is. Een zoekopdracht zonder paren en zonder prioritering leest daarvoor de rijen die ze telt nog eens, tot 10.001; een gerangschikte zoekopdracht uit de cache telt de genen uit wat de rangschikking per variant bijhield (`gene_keys`).
+Naast die teller telt de pagina wat de filters behouden: `variant_total`, de varianten, en `gene_total`, de genen waarin ze liggen. Elke variant telt mee voor het gen dat zijn kaart noemt, het gen van zijn primaire annotatie; varianten met hetzelfde gen-ID of symbool zijn één gen, zoals de dragerscreening ze samenvoegt (`_gene_count` in `small_variant_gene_keys.py`), en een variant zonder gen telt voor geen enkel gen. Het zijn ondergrenzen wanneer de teller er een is. Een zoekopdracht zonder paren en zonder prioritering leest daarvoor de rijen die ze telt nog eens, tot 10.001; een gerangschikte zoekopdracht uit de cache telt de genen uit wat de rangschikking per variant bijhield (`gene_keys`).
 
 Een kaart, ook op de NIPT-pagina, noemt in een regel onder haar kop de ziekten van het gen met hun bron, en de overerving, de ClinGen-dosiscuratie en de ACMG SF-status van het gen (`VariantGeneDiseases.tsx`; hoofdstuk 13). *HGVS.g* is de HGVSg van VEP; heeft de annotatie er geen, dan leidt de kaart de verandering af uit het VCF-record, niet HGVS-genormaliseerd. De voorspellers krijgen gekleurde punten op de grenzen van seqr (hoofdstuk 10). De achtergrond van de kaart volgt ClinVar zoals `clinvarClass` het leest: lichtrood bij (likely) pathogenic, lichtgroen bij (likely) benign; classificaties die elkaar tegenspreken (een waarde die er meerdere opsomt, zoals `uncertain_significance&likely_pathogenic`) zijn een conflict, lichtoranje als er een (likely) pathogenic bij is; elk ander conflict en een onzekere of andere status laten de kaart wit (`getClinvarHighlightTone`, `.small-variant-card` in `variant-tables.css`).
 
@@ -203,7 +203,7 @@ Het resultaat staat **per gen**, zoals een paar: elk gen is één resultaat, met
 
 Het ingebouwde preset *Expanded carrier screening* zet de keuze aan, samen met het genpanel *BeGECS v3* (het panel met die naam in CoGA, in zijn huidige versie; zonder zo'n panel leest de screening elk gen), een populatiefrequentie onder 5% (ook popmax), impact HIGH of MODERATE, hoogstens 1 andere familie met het allel in dezelfde callset, en ClinVar pathogeen of waarschijnlijk pathogeen als uitzondering op de impact-, de frequentie- en de terugkeergrens. Zo blijft een founder-variant staan die in een populatie boven 5% ligt, net als een pathogene synonieme of splice-regionvariant. ClinVar benigne en waarschijnlijk benigne laat het preset weg: zo'n variant maakt een gen nooit tot een gen waarin beide partners een variant dragen. Zonder impactfilter bevat een long-read-genoom honderdduizenden varianten onder die grens: de zoekopdracht stopt dan aan haar kandidatengrens lang vóór chrX, en de X-gebonden regel ziet de varianten van de partners nooit.
 
-**Waar in de code:** de paren in `clickhouse_variant_queries.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de SV-index in `backend/app/services/sv_gene_index_service.py`; de dragerscreening in `clickhouse_variant_queries.py`, `smallVariantSearch.ts` en `SmallVariantGroupCards.tsx`.
+**Waar in de code:** de paren in `small_variant_inheritance_pairs.py` en `SmallVariantGroupCards.tsx`; de faseregel via de ouders in `backend/app/services/compound_het_phase.py`; de SV-index in `backend/app/services/sv_gene_index_service.py`; de dragerscreening in `small_variant_inheritance_pairs.py`, `smallVariantSearch.ts` en `SmallVariantGroupCards.tsx`.
 
 ## Deel A — Structurele varianten
 
@@ -223,7 +223,7 @@ Die ene regel staat in `structural_variant_length_filters_match` (`family_varian
 
 **Het genpanel.** Een genpanel houdt een SV over waarvan de annotatie een van zijn genen noemt (de gensymbolen van de SV, in hoofd- of kleine letters; een gen dat het panel bij zijn Ensembl-gen-ID noemt, telt met zijn symbool, want de annotatie van een SV noemt genen alleen bij symbool), of die een van zijn regio's overlapt. Die regio's zijn de regio's van PanelApp voor de assembly van de familie en de loci van zijn genen in de genreferentie. Overlappen betekent: op hetzelfde chromosoom, met het begin van de SV op of vóór het einde van de regio en zijn einde op of na het begin ervan. De partner van een breakend telt daarbij niet. Dat geldt voor elk panel, hoe groot ook, het Mendeliome inbegrepen, zoals bij small variants (beslissing van de eigenaar van 20 oktober 2026).
 
-De regel staat in SQL (`_structural_panel_filter_condition` in `clickhouse_variant_queries.py`) en in Python (`_StructuralPanelMatch`).
+De regel staat in SQL (`_structural_panel_filter_condition` in `structural_variant_sql_filters.py`) en in Python (`_StructuralPanelMatch`).
 
 - In SQL zoekt een join op vensters van 64 kb de regio's bij de eigen SV-rijen van de familie (`_structural_family_region_condition`), zoals de small-variantpagina. Een zoekopdracht op één chromosoom, zoals die van een track, bindt alleen de regio's van dat chromosoom.
 - De regio's gaan naar ClickHouse zonder de regio's die binnen een andere liggen (`_structural_region_bounds`). Anders dan bij small variants worden regio's die een base delen niet samengevoegd: een SV die met zijn END vóór zijn POS is opgeslagen, overlapt volgens de regel een regio die beide bevat, en een keten van samengevoegde regio's kan dat waar geen van die regio's het doet.
@@ -569,7 +569,7 @@ Elke vraag loopt via het toegangscheckpoint van de familie, zoals de andere endp
 | --- | --- |
 | `backend/app/routers/families_small_variants.py` · `families_structural_variants.py` | Endpoints voor small en structurele varianten |
 | `backend/app/services/clickhouse_family_variants.py` | De filterservices en de weg van een vraag |
-| `backend/app/services/clickhouse_variant_queries.py` | Geparametriseerde WHERE-bouwers, paren, dragerscreening |
+| `backend/app/services/clickhouse_variant_queries.py`, `small_variant_locus_filters.py`, `small_variant_annotation_filters.py`, `small_variant_inheritance_conditions.py`, `structural_variant_sql_filters.py` | Geparametriseerde WHERE-bouwers, paren, dragerscreening |
 | `backend/app/services/clickhouse_variant_rows.py` | De eigen transcripten van een rij (`ENTRY_TRANSCRIPT_FIELDS`) |
 | `backend/app/services/family_variant_filters.py` · `genotypes.py` | De filterset en de genotypeklassen |
 | `backend/app/routers/families_tracks.py` · `families_nipt.py` · `families_reports.py` | mtDNA, Paraphase, repeats, haplotypes; NIPT; sample-QC |

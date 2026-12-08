@@ -258,10 +258,8 @@ async def _reference(session: Any, scope: Any, filters: Any) -> dict[str, tuple[
     otherwise."""
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.services import variant_explorer_service as explorer
-    from backend.app.services.clickhouse_variant_queries import (
-        _small_annotation_filter_clauses,
-        _small_row_filter_clauses,
-    )
+    from backend.app.services.clickhouse_variant_queries import _small_annotation_filter_clauses
+    from backend.app.services.small_variant_locus_filters import _small_row_filter_clauses
     from backend.app.services.genotypes import ALT_CLASSES, HOM_ALT, clickhouse_genotype_condition
 
     members = await explorer._shown_members(session, scope.project_ids)

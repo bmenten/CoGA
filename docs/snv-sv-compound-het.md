@@ -49,6 +49,6 @@ implementation.
   (`sv_prioritization.structural_pathogenicity_score`); the SV list serves it with each
   SV (`copy_change`) for the genome, chromosome and Circos views to draw.
   SNV + SNV pairs go through the same `segregation_phase` after read phasing, in
-  `_compound_het_pair_verdict` (`clickhouse_variant_queries.py`), which also sets `phase_evidence`
+  `_compound_het_pair_verdict` (`small_variant_inheritance_pairs.py`), which also sets `phase_evidence`
   (`read` or `segregation`); a pair traced to one parent is dropped. The in-app reference describes
   the rule for lab users.

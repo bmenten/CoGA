@@ -150,15 +150,19 @@ _SEARCHES: dict[str, dict[str, Any]] = {
 
 def test_the_sv_panel_join_keeps_what_each_region_or_gene_keeps() -> None:
     from backend.app.core.clickhouse import close_clickhouse_client, execute_clickhouse, init_clickhouse_schema
-    from backend.app.services import clickhouse_variant_queries as queries
+    from backend.app.services import structural_variant_sql_filters as queries
     from backend.app.services.clickhouse_variant_ids import _structural_table_name
-    from backend.app.services.clickhouse_variant_queries import (
+    from backend.app.services.small_variant_locus_filters import (
         _small_gene_filter_condition,
         _small_region_bounds,
+    )
+    from backend.app.services.structural_variant_record_matching import (
         _structural_record_matches,
+        _StructuralPanelMatch,
+    )
+    from backend.app.services.structural_variant_sql_filters import (
         _structural_region_filter_condition,
         _structural_variant_where_clauses,
-        _StructuralPanelMatch,
     )
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, StructuralVariantRecord
     from backend.app.services.compound_het_phase import FamilyPedigree

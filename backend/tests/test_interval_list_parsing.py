@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from backend.app.services.clickhouse_variant_queries import _parse_interval_regions
+from backend.app.services.variant_query_common import _parse_interval_regions
 from backend.app.services.clickhouse_variant_records import Region
 
 

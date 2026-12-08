@@ -47,7 +47,7 @@ from .review_pg_utils import (
     summarize_reviews,
 )
 from .small_variant_review_tags import list_small_variant_tag_definitions
-from .clickhouse_variant_queries import _family_pedigree
+from .small_variant_inheritance_pairs import _family_pedigree
 from .clickhouse_variant_records import StructuralVariantRecord
 from .structural_variant_evidence import (
     build_structural_evidence_snapshot,

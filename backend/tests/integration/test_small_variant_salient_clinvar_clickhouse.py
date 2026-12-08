@@ -58,7 +58,7 @@ def test_the_salient_condition_reads_clinvar_in_the_release_as_the_track_marks_i
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.core.config import settings
     from backend.app.services.clickhouse_variant_ids import _require_clickhouse_identifier
-    from backend.app.services.clickhouse_variant_queries import _small_salient_condition
+    from backend.app.services.small_variant_annotation_filters import _small_salient_condition
     from backend.app.services.clickhouse_variant_records import _status_terms
     from backend.app.services.clinvar_release_store import ensure_clinvar_table, insert_clinvar_rows
     from backend.app.services.clinvar_vcf import ClinvarRow

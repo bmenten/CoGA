@@ -14,7 +14,7 @@ applies the rule after its SQL prefilter
 
 from __future__ import annotations
 
-from backend.app.services.clickhouse_variant_queries import (
+from backend.app.services.small_variant_inheritance_pairs import (
     _carrier_partners,
     _carrier_screening_genes,
     _filter_expanded_carrier_screening,

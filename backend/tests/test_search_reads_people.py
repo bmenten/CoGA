@@ -17,13 +17,12 @@ import pytest
 
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.clickhouse_small_variants import SmallVariantFamilyRecord, has_affected_het_call
-from backend.app.services.clickhouse_variant_queries import (
-    _compound_het_pair_verdict,
-    _family_pedigree,
+from backend.app.services.small_variant_annotation_filters import _small_native_sample_filter_clauses
+from backend.app.services.small_variant_inheritance_conditions import (
     _small_native_inheritance_clauses,
-    _small_native_sample_filter_clauses,
     _small_segregation_flag_columns,
 )
+from backend.app.services.small_variant_inheritance_pairs import _compound_het_pair_verdict, _family_pedigree
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_people import FamilyPeople, family_people

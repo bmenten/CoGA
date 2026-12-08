@@ -33,7 +33,7 @@ _SITES = [
 @pytest.mark.parametrize("assembly", ["GRCh38", "GRCh37", "T2T-CHM13v2.0"])
 def test_sql_hemizygous_positions_match_python(assembly: str) -> None:
     from backend.app.core.clickhouse import close_clickhouse_client, execute_clickhouse
-    from backend.app.services.clickhouse_variant_queries import _small_hemizygous_position_condition
+    from backend.app.services.small_variant_inheritance_conditions import _small_hemizygous_position_condition
     from backend.app.services.sex_chromosomes import hemizygous_chromosome
 
     params: dict = {

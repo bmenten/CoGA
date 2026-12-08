@@ -50,10 +50,8 @@ from typing import Callable
 import pytest
 
 from backend.app.services.clickhouse_variant_ids import build_structural_variant_id
-from backend.app.services.clickhouse_variant_queries import (
-    _structural_record_matches,
-    _structural_variant_out,
-)
+from backend.app.services.structural_variant_record_matching import _structural_record_matches
+from backend.app.services.variant_record_builders import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import SampleMetadataContext

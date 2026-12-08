@@ -9,7 +9,7 @@ import pytest
 from clickhouse_connect.driver.binding import bind_query
 
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
-from backend.app.services.clickhouse_variant_queries import (
+from backend.app.services.structural_variant_sql_filters import (
     _structural_region_filter_condition,
     _structural_variant_where_clauses,
 )
@@ -33,7 +33,7 @@ class _Context:
 @pytest.fixture()
 def context(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        "backend.app.services.clickhouse_variant_queries._visible_clickhouse_sample_ids",
+        "backend.app.services.structural_variant_sql_filters._visible_clickhouse_sample_ids",
         lambda _ctx: ["S1"],
     )
     return _Context()

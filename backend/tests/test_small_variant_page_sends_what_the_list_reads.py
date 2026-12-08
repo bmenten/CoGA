@@ -31,9 +31,9 @@ from backend.app.main import app
 from backend.app.routers import families_small_variants as route
 from backend.app.schemas import VariantPage
 from backend.app.services import clickhouse_family_variants as cfv
-from backend.app.services import clickhouse_variant_queries, nipt_service
+from backend.app.services import nipt_service, variant_query_common
 from backend.app.services.access_control import CurrentUser
-from backend.app.services.clickhouse_variant_queries import _normalize_small_variant_inheritance
+from backend.app.services.small_variant_inheritance_pairs import _normalize_small_variant_inheritance
 
 _FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "src"
 _SMALL_VARIANT_SEARCH_TS = _FRONTEND / "pages" / "families" / "smallVariantSearch.ts"
@@ -91,10 +91,10 @@ def test_the_list_refuses_the_nipt_views_rather_than_read_one_as_another_mode(va
 
 
 def test_the_list_still_reads_its_modes_and_the_other_spellings_of_them() -> None:
-    for mode in clickhouse_variant_queries._SUPPORTED_SMALL_INHERITANCE:
+    for mode in variant_query_common._SUPPORTED_SMALL_INHERITANCE:
         assert _normalize_small_variant_inheritance(mode) == mode
-    for alias, mode in clickhouse_variant_queries._SMALL_INHERITANCE_ALIASES.items():
-        assert mode in clickhouse_variant_queries._SUPPORTED_SMALL_INHERITANCE
+    for alias, mode in variant_query_common._SMALL_INHERITANCE_ALIASES.items():
+        assert mode in variant_query_common._SUPPORTED_SMALL_INHERITANCE
         assert _normalize_small_variant_inheritance(alias) == mode
     assert _normalize_small_variant_inheritance("Dominant") == "de_novo_dominant"
     assert _normalize_small_variant_inheritance("de novo dominant") == "de_novo_dominant"
@@ -191,8 +191,8 @@ def test_the_page_reads_an_inheritance_as_the_list_does() -> None:
     aliases = _ts_string_record(source, "SMALL_VARIANT_INHERITANCE_ALIASES")
 
     assert len(modes) == len(set(modes))
-    assert set(modes) == clickhouse_variant_queries._SUPPORTED_SMALL_INHERITANCE
-    assert aliases == clickhouse_variant_queries._SMALL_INHERITANCE_ALIASES
+    assert set(modes) == variant_query_common._SUPPORTED_SMALL_INHERITANCE
+    assert aliases == variant_query_common._SMALL_INHERITANCE_ALIASES
     # None of the NIPT list's views: the page does not send them, and the route refuses them.
     assert not set(nipt_service._INHERITANCE_VIEWS) & (set(modes) | set(aliases))
 
