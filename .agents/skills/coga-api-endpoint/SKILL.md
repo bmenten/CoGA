@@ -50,7 +50,7 @@ Use this skill whenever adding, changing, or wiring a backend `/api` route, Pyda
    ```ts
    api.get<MyResponseOut>(apiPath`/families/${familyId}/items${raw(queryString)}`);
    ```
-2. **Types:** Read responses directly through generated types from `frontend/src/lib/apiSchema.generated.ts`. If updating an existing hand-written type in `frontend/src/lib/apiTypes.ts`, ensure `frontend/src/lib/apiContract.ts` still type-checks clean (no `any` casts; `npm run lint` enforces `--max-warnings 0`).
+2. **Types:** Read responses directly through generated types from `frontend/src/lib/apiSchema.generated.ts`. A name in `frontend/src/lib/apiTypes.ts` is an alias of the generated type (extended only for a narrower client reading), never a hand-written copy: change the backend model, regenerate, and fix the code `npm run tsc` then flags (no `any` casts; `npm run lint` enforces `--max-warnings 0`).
 3. **In-app routes:** Build every route carrying an identifier with ``routePath`…` `` from `frontend/src/lib/routePath.ts` (and validate return links with `familyPagePath`).
 4. **Styles:** Reuse shared classes from `frontend/src/styles/theme/` (`base.css`, `controls.css`, `tables.css`, `layout.css`). Put feature-specific rules in that feature's CSS module and **never reorder `@import` lines** in `frontend/src/styles/theme.css` (`frontend/src/styles/__tests__/themeSelectors.test.ts` relies on cascade order).
 

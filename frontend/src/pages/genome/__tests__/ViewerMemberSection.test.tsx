@@ -1,14 +1,15 @@
 // Pins the per-member panel of the genome viewers: the sample id heading, a star titled
 // "Affected" (and read out as "affected") for affected members only, the pedigree role,
 // and the member's tracks inside.
+import { familyMember } from '../../../test/familyMember';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import ViewerMemberSection from '../ViewerMemberSection';
 import type { ApiFamilyMember } from '../../../lib/apiTypes';
 
-const PROBAND: ApiFamilyMember = { sample_id: 'S1', role: 'proband', affected: true, sex: 'male' };
-const MOTHER: ApiFamilyMember = { sample_id: 'S2', role: 'mother', affected: false, sex: 'female' };
+const PROBAND: ApiFamilyMember = familyMember({ sample_id: 'S1', role: 'proband', affected: true, sex: 'male' });
+const MOTHER: ApiFamilyMember = familyMember({ sample_id: 'S2', role: 'mother', affected: false, sex: 'female' });
 
 describe('ViewerMemberSection', () => {
   it('heads the panel with the sample id and role, and renders the member’s tracks inside it', () => {

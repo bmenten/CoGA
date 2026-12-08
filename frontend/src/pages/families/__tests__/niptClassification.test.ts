@@ -42,6 +42,7 @@ describe('why a panel gene failed the coverage check', () => {
   const region = (fields: Partial<Parameters<typeof lowCoverageDetail>[0]>) => ({
     label: 'GENEA',
     chr: '1',
+    median_coverage: null,
     covered_fraction: 1,
     reason: 'low_depth' as const,
     ...fields,

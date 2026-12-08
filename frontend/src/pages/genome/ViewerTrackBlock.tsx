@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef } from 'react';
+import type { TrackFilters } from '../../lib/trackQuery';
 import RoiMarkerOverlay from '../../components/visualizations/RoiMarkerOverlay';
 import { useViewerInteractionSurface } from './ViewerInteractionSurface';
 import { buildTrackFilterSummary, clampRegionWindow } from './viewerShared';
@@ -11,7 +12,7 @@ export interface ViewerRoiRange {
 
 /** A variant track's filters, for its `meta` slot; nothing when none apply. */
 export const TrackMeta: React.FC<{
-  variantFilters: Record<string, string>;
+  variantFilters: TrackFilters;
   sampleFilter?: string;
 }> = ({ variantFilters, sampleFilter }) => {
   const summary = buildTrackFilterSummary(variantFilters, sampleFilter);
