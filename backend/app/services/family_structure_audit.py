@@ -370,12 +370,7 @@ async def verify_family_structure_chain(
 
 
 def _json_object(value: Any) -> dict[str, Any]:
-    """A stored JSON object as a dict (JSON text is parsed); anything else is empty."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return {}
+    """A stored JSON object as a dict; anything else is empty."""
     return dict(value) if isinstance(value, Mapping) else {}
 
 

@@ -5,7 +5,6 @@ The band is not carried in any of their payloads — it is looked up against the
 cytoband track at display time. A clinical CNV keeps the band its file stated.
 """
 
-import json
 
 import pytest
 
@@ -68,19 +67,6 @@ async def test_span_across_two_bands_is_written_as_a_range() -> None:
     )
 
     assert labels == {"sv1": "13q13.1-13q13.2"}
-
-
-@pytest.mark.asyncio
-async def test_bands_stored_as_json_text_are_parsed() -> None:
-    session = _FakeSession([{"chr": "13", "bands": json.dumps(CHR13_BANDS)}])
-
-    labels = await _fetch_cytoband_label_map(
-        session,
-        assembly_id="assembly",
-        loci=[("brca2-var", "13", 32316461, 32316461)],
-    )
-
-    assert labels == {"brca2-var": "13q13.1"}
 
 
 @pytest.mark.asyncio

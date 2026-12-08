@@ -330,7 +330,7 @@ async def test_hpo_admin_summary_describes_the_ontology_that_is_loaded(
 
 # ---- The admin's term list and the term search ---------------------------------------------------
 
-# A term as the admin list's query answers it: its synonyms and relatives as JSON text.
+# A term as the admin list's query answers it: its synonyms and relatives as decoded JSON.
 _SEIZURE_ADMIN_ROW = {
     "hpo_id": "HP:0001250",
     "label": "Seizure",
@@ -339,9 +339,9 @@ _SEIZURE_ADMIN_ROW = {
     "replaced_by": None,
     "release_version": "test",
     "release_date": None,
-    "synonyms": '["Epileptic seizure"]',
-    "parents": '[{"hpo_id":"HP:0000118","label":"Phenotypic abnormality","relation":"is_a"}]',
-    "children": "[]",
+    "synonyms": ["Epileptic seizure"],
+    "parents": [{"hpo_id": "HP:0000118", "label": "Phenotypic abnormality", "relation": "is_a"}],
+    "children": [],
     "parent_count": 1,
     "child_count": 0,
     "match_rank": 0,

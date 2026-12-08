@@ -199,18 +199,16 @@ _UNREADABLE_ACMG = {"criteria": [{"code": {"note": "private curation text"}, "st
 def test_an_unreadable_stored_classification_is_logged_without_its_values(caplog) -> None:
     # Never a silent None, which would read as "never classified".
     with caplog.at_level(logging.ERROR):
-        assert _deserialize_acmg(json.dumps(_UNREADABLE_ACMG)) is None
-        assert _deserialize_acmg("{not json") is None
+        assert _deserialize_acmg(_UNREADABLE_ACMG) is None
     messages = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
-    assert len(messages) == 2
+    assert len(messages) == 1
     assert "criteria.0.code: string_type" in messages[0]
-    assert "JSONDecodeError" in messages[1]
     assert "private curation text" not in caplog.text
 
 
 def test_a_stored_json_null_is_no_classification_and_not_an_error(caplog) -> None:
     with caplog.at_level(logging.ERROR):
-        assert _deserialize_acmg("null") is None
+        assert _deserialize_acmg(None) is None
     assert not [r for r in caplog.records if r.levelno == logging.ERROR]
 
 
@@ -225,7 +223,7 @@ def test_the_review_marks_an_unreadable_classification_instead_of_dropping_it(ca
         "note_updated_at": None,
     }
     with caplog.at_level(logging.ERROR):
-        broken = _serialize_review({**stored, "acmg": json.dumps(_UNREADABLE_ACMG)})
+        broken = _serialize_review({**stored, "acmg": _UNREADABLE_ACMG})
     assert broken.acmg is None
     assert broken.acmg_unreadable is True
     # The editor can warn before an overwrite; the class itself is still served.
@@ -236,7 +234,7 @@ def test_the_review_marks_an_unreadable_classification_instead_of_dropping_it(ca
 
     payload = AcmgClassificationPayload(criteria=[crit("PVS1", "very_strong")])
     blob, _, _ = _normalize_acmg_payload(payload)
-    readable = _serialize_review({**stored, "acmg": _json_payload_or_none(blob)})
+    readable = _serialize_review({**stored, "acmg": blob})
     assert readable.acmg is not None and readable.acmg_unreadable is False
 
 

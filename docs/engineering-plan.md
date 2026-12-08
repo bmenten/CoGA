@@ -68,7 +68,6 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | Read paths for hand-written manifests, although CoGA writes every manifest | `import_watcher.py`, `coga_package_manifest.py`, validation | One PR: the draft parameter, the member sections, the phenotype-file block and their parsers |
-| About 30 decoders for "JSONB may arrive as text", a case the driver never produces | `stored_values.py` and callers | Per call site: confirm the column is JSONB, delete the string branch |
 
 ## 5. Redundancy and structure
 

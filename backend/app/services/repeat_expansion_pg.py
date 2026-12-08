@@ -31,7 +31,7 @@ from .clinical_status import is_affected
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from .family_package_records import UNSPECIFIED_ANALYSIS
-from .stored_values import int_or_none as _as_int, json_object
+from .stored_values import dict_or_empty, int_or_none as _as_int, list_or_empty
 from .upload_safety import decode_upload_text
 from .family_package_common import (
     VcfSampleColumnError,
@@ -888,18 +888,8 @@ _REPEAT_LOCI_LOOKUP_SQL = text(
 
 
 def _coerce_locus_aliases(value: Any) -> list[str]:
-    """Decode a ``repeat_loci.aliases`` JSONB value (a list, or a JSON string
-    depending on the driver) into a list of strings for in-memory matching."""
-    if value in (None, ""):
-        return []
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except (TypeError, ValueError):
-            return [value]
-    if isinstance(value, list):
-        return [str(item) for item in value if isinstance(item, (str, int, float))]
-    return []
+    """A ``repeat_loci.aliases`` JSONB value (a list) as a list of strings for in-memory matching."""
+    return [str(item) for item in list_or_empty(value) if isinstance(item, (str, int, float))]
 
 
 class RepeatLocusLookup(dict[str, dict[str, Any]]):
@@ -917,8 +907,8 @@ class RepeatLocusLookup(dict[str, dict[str, Any]]):
 
 
 def _row_metadata(row: dict[str, Any]) -> dict[str, Any]:
-    """A catalogue row's metadata as a dict (a JSON string, depending on the driver)."""
-    return json_object(row.get("metadata"))
+    """A catalogue row's metadata as a dict."""
+    return dict_or_empty(row.get("metadata"))
 
 
 def _is_strchive_row(row: dict[str, Any]) -> bool:

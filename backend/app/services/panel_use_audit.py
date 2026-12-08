@@ -21,7 +21,6 @@ is not applied.
 
 from __future__ import annotations
 
-import json
 from typing import Any, Mapping
 
 from sqlalchemy import text
@@ -89,11 +88,6 @@ _APPLIED_SQL = text(
 
 
 def _record(value: Any) -> dict[str, Any]:
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return {}
     return dict(value) if isinstance(value, Mapping) else {}
 
 

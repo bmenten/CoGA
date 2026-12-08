@@ -28,12 +28,11 @@ from .family_package_validation import take_package_fingerprint
 from .family_package_common import (
     _dataset_summary_list,
     _issue_list,
-    _json_list,
     _model_list_json,
     manifest_text_problem,
     manifest_text_sha256,
 )
-from .stored_values import json_object
+from .stored_values import dict_or_empty, list_or_empty
 
 
 # A job's heartbeat is stamped, and its age judged, by the database's clock (`now()`), never
@@ -76,9 +75,9 @@ def _serialize_job(mapping: dict[str, Any]) -> FamilyPackageImportJobOut:
         completed_at=mapping.get("completed_at"),
         validation_errors=_issue_list(mapping.get("validation_errors")),
         validation_warnings=_issue_list(mapping.get("validation_warnings")),
-        logs=[str(item) for item in _json_list(mapping.get("logs"))],
+        logs=[str(item) for item in list_or_empty(mapping.get("logs"))],
         datasets=_dataset_summary_list(mapping.get("dataset_summaries")),
-        metadata=json_object(mapping.get("metadata")),
+        metadata=dict_or_empty(mapping.get("metadata")),
         error=mapping.get("error"),
         manifest_sha256=mapping.get("manifest_sha256"),
         package_fingerprint=mapping.get("package_fingerprint"),
@@ -99,7 +98,7 @@ def _serialize_job_summary(mapping: dict[str, Any]) -> FamilyPackageImportJobSum
         started_at=mapping.get("started_at"),
         heartbeat_at=mapping.get("heartbeat_at"),
         completed_at=mapping.get("completed_at"),
-        running_dataset=FamilyImportRunningDataset.model_validate(json_object(running)) if running else None,
+        running_dataset=FamilyImportRunningDataset.model_validate(dict_or_empty(running)) if running else None,
     )
 
 

@@ -1833,7 +1833,6 @@ def test_the_warnings_digest_follows_each_warning_and_their_order() -> None:
     one = {"code": "package_qc_warned", "message": "The pipeline's QC warned.", "path": None}
     two = {"code": "package_files_proposed", "message": "CoGA listed a file.", "path": None}
 
-    assert watcher.warnings_sha256([one, two]) == watcher.warnings_sha256(json.dumps([one, two]))
     assert watcher.warnings_sha256([one, two]) != watcher.warnings_sha256([two, one])
     assert watcher.warnings_sha256([one]) != watcher.warnings_sha256([{**one, "message": "Another."}])
     assert watcher._delivery_out(_listed_row(warnings=[one])).warnings_sha256 == watcher.warnings_sha256([one])

@@ -64,7 +64,8 @@ from ..schemas import (
 from .access_control import CurrentUser
 from .clinical_audit_service import audit_actor
 from .coga_package import CogaPackage, package_document, package_document_sha256
-from .family_package_common import _json_list, manifest_text_sha256
+from .family_package_common import manifest_text_sha256
+from .stored_values import list_or_empty
 from .import_delivery_review import (
     DELIVERY_NOT_FOUND,
     _delivery,
@@ -72,7 +73,7 @@ from .import_delivery_review import (
     _record,
     delivery_changed,
 )
-from .import_watcher import DeliveryAssessment, assess_content, latest_revision
+from .import_watcher import DeliveryAssessment, _json_object, assess_content, latest_revision
 
 ChangeKind = Literal["laboratory", "pipeline_used"]
 
@@ -126,7 +127,7 @@ def addable_samples(issues: Any) -> list[str]:
     return sorted(
         {
             str(issue["sample_id"])
-            for issue in _json_list(issues)
+            for issue in list_or_empty(issues)
             if isinstance(issue, dict) and issue.get("code") == ADDABLE_SAMPLE_ISSUE and issue.get("sample_id")
         }
     )
@@ -350,12 +351,6 @@ def package_changes(before: dict[str, Any], after: Any) -> list[ImportDeliveryCh
     return changes
 
 
-def _json_object(value: Any) -> dict[str, Any] | None:
-    if isinstance(value, str):
-        value = json.loads(value)
-    return value if isinstance(value, dict) else None
-
-
 async def _locked_delivery(session: AsyncSession, delivery_id: str) -> dict[str, Any]:
     delivery_uuid = require_uuid(delivery_id, DELIVERY_NOT_FOUND, status_code=404)
     row = (
@@ -396,7 +391,7 @@ async def revisions_of(session: AsyncSession, delivery_id: str) -> list[ImportDe
     return [
         ImportDeliveryRevisionOut(
             revision=int(row["revision"]),
-            changes=[ImportDeliveryRevisionChange.model_validate(item) for item in _json_list(row["changes"])],
+            changes=[ImportDeliveryRevisionChange.model_validate(item) for item in list_or_empty(row["changes"])],
             reason=str(row["reason"]),
             created_by_name=str(row["created_by_name"]),
             created_at=row["created_at"],
@@ -563,7 +558,7 @@ async def revise_delivery(
             "manifest_sha256": manifest_text_sha256(assessment.manifest_text) if assessment.manifest_text is not None else None,
         },
     )
-    previous = sorted({str(item.get("code")) for item in _json_list(delivery["issues"]) if isinstance(item, dict)})
+    previous = sorted({str(item.get("code")) for item in list_or_empty(delivery["issues"]) if isinstance(item, dict)})
     await _record(
         session,
         user=user,

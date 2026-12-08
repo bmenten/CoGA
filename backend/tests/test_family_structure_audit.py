@@ -288,9 +288,9 @@ def test_same_individual_links_are_in_the_audited_pedigree_and_named_when_they_c
     ]
 
 
-def test_stored_json_text_and_links_to_no_member_are_read_as_the_pedigree_holds_them() -> None:
-    # A link's metadata a driver hands back as JSON text reads as the object it is (and text
-    # that is no JSON as none); a parent link to a child that is no member is no part of it.
+def test_stored_link_metadata_and_links_to_no_member_are_read_as_the_pedigree_holds_them() -> None:
+    # A link's metadata that is no object reads as none; a parent link to a child that is no
+    # member is no part of it.
     members, relationships = _trio()
     members.append(_member("R1", "relative", "female"))
     relative_of_the_father = {
@@ -301,14 +301,14 @@ def test_stored_json_text_and_links_to_no_member_are_read_as_the_pedigree_holds_
         "role_b": "relative",
         "metadata": {},
     }
-    relationships[2] = {**relationships[2], "metadata": json.dumps({"context": "consanguineous"})}
+    relationships[2] = {**relationships[2], "metadata": {"context": "consanguineous"}}
     relationships += [_parent("F1", "GONE", "father"), _parent("X1", "R1", "parent"), relative_of_the_father]
     before = audit.pedigree_state(members, relationships)
     assert before["couples"] == [{"partners": ["F1", "M1"], "metadata": {"context": "consanguineous"}}]
     assert sorted(before["members"]) == ["F1", "M1", "P1", "R1"]
 
     changed = [dict(link) for link in relationships]
-    changed[2]["metadata"] = "{not json"
+    changed[2]["metadata"] = ["not an object"]
     changed += [_parent("X2", "R1", "parent"), {**relative_of_the_father, "sample_id_a": "M1"}]
     after = audit.pedigree_state(members, changed)
 

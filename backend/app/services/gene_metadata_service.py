@@ -41,7 +41,7 @@ from .monarch_ingest import (
     summarize_disease_phenotypes,
 )
 from .sex_chromosomes import grc_build, is_t2t_chm13
-from .stored_values import json_object
+from .stored_values import dict_or_empty
 
 
 def _gene_symbol_candidates(symbol: str) -> list[str]:
@@ -847,7 +847,7 @@ async def build_gene_profile(
         {
             gene_id
             for doc in gene_docs
-            if (gene_id := ensembl_gene_id(json_object(doc.get("extra")).get("ensembl_gene_id")))
+            if (gene_id := ensembl_gene_id(dict_or_empty(doc.get("extra")).get("ensembl_gene_id")))
         }
     )
     panel_result = await session.execute(

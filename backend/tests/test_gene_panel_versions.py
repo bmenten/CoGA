@@ -22,16 +22,6 @@ def _admin():
     return types.SimpleNamespace(role="admin", id=str(uuid.uuid4()), email="admin@x.org")
 
 
-def test_jsonb_helpers_parse_list_dict_str_none() -> None:
-    assert pms._jsonb_list(["A", "B"]) == ["A", "B"]
-    assert pms._jsonb_list('["A","B"]') == ["A", "B"]
-    assert pms._jsonb_list(None) == []
-    assert pms._jsonb_list("not json") == []
-    assert pms._jsonb_dict({"a": 1}) == {"a": 1}
-    assert pms._jsonb_dict('{"a": 1}') == {"a": 1}
-    assert pms._jsonb_dict(None) == {}
-
-
 def test_mendeliome_predicates_are_causal_plus_associated() -> None:
     # The clinical choice: disease-causing + disease-associated, excluding risk modifiers.
     assert pms._MENDELIOME_PREDICATES == ("causes", "gene_associated_with_condition")
@@ -127,6 +117,14 @@ _UPDATED_COLUMN = {
 }
 
 
+_JSONB_COLUMNS = ("genes", "gene_symbols", "regions", "source_metadata")
+
+
+def _decoded(row: dict[str, Any]) -> dict[str, Any]:
+    """A stored row as the driver reads it: each jsonb column decoded from the text bound."""
+    return {key: json.loads(value) if key in _JSONB_COLUMNS and isinstance(value, str) else value for key, value in row.items()}
+
+
 class _Rows:
     def __init__(self, rows: list[dict[str, Any]] | None = None, scalar: Any = None) -> None:
         self._rows = [dict(row) for row in rows or []]
@@ -155,9 +153,9 @@ class _Rows:
 class _PanelDb:
     """The panel tables in memory, answering the statements the panel service sends.
 
-    jsonb comes back as text, as asyncpg returns it without a codec, so what a version
-    archives is read back through the service's own parsing. A statement this stand-in
-    does not know fails the test rather than answering nothing.
+    jsonb comes back decoded, as the application's asyncpg connection returns it: a column is
+    stored as the JSON text the service binds and read back as the value it holds. A statement
+    this stand-in does not know fails the test rather than answering nothing.
     """
 
     def __init__(self, admin: Any, *, monarch: tuple[list[str], str] | None = None) -> None:
@@ -216,7 +214,7 @@ class _PanelDb:
         return self._read(sql, params) if sql.startswith("SELECT") else self._write(sql, params)
 
     def _panel_row(self, panel_id: str) -> dict[str, Any]:
-        row = dict(self.panels[panel_id])
+        row = _decoded(self.panels[panel_id])
         row["created_by_email"] = self.emails.get(row["created_by"])
         return row
 
@@ -273,7 +271,7 @@ class _PanelDb:
         if "FROM gene_panel_versions" in sql:
             rows = [row for row in self.versions if row["panel_id"] == params["panel_id"]]
             if "AND version = :version" in sql:
-                return _Rows([row for row in rows if row["version"] == params["version"]])
+                return _Rows([_decoded(row) for row in rows if row["version"] == params["version"]])
             if "ORDER BY version DESC" in sql:
                 rows.sort(key=lambda row: row["version"], reverse=True)
             columns = ("version", "name", "source", "external_version", "gene_count", "created_by_email", "created_at")

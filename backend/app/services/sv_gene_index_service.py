@@ -345,8 +345,7 @@ async def get_sv_second_hits(
     ).mappings().all()
     result: dict[str, dict[str, Any]] = {}
     for row in rows:
-        svs = row["svs"] if isinstance(row["svs"], list) else json.loads(row["svs"] or "[]")
-        result[row["gene_symbol"]] = {"sv_count": row["sv_count"], "svs": svs}
+        result[row["gene_symbol"]] = {"sv_count": row["sv_count"], "svs": row["svs"]}
     return result
 
 

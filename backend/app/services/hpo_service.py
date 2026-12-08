@@ -35,6 +35,7 @@ from . import hpo_release_download
 from .bounded_download import DownloadTooLargeError
 from .clinical_audit_service import audit_actor, record_clinical_event
 from .family_identifiers import visible as visible_text
+from .stored_values import list_or_empty
 
 HPO_ID_PATTERN = re.compile(r"^HP:[0-9]{7}$", re.IGNORECASE)
 HPO_ID_SEARCH_PATTERN = re.compile(r"(?:HP[:_])([0-9]{7})", re.IGNORECASE)
@@ -148,28 +149,13 @@ def _configured_hpo_ontology_path() -> str | None:
     return settings.hpo_ontology_path or None
 
 
-def _json_list(value: Any) -> list[Any]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except json.JSONDecodeError:
-            return []
-    if isinstance(value, tuple):
-        return list(value)
-    if isinstance(value, list):
-        return value
-    return []
-
-
 def _text_list(value: Any) -> list[str]:
-    return [str(item) for item in _json_list(value) if item is not None]
+    return [str(item) for item in list_or_empty(value) if item is not None]
 
 
 def _relation_list(value: Any) -> list[dict[str, str]]:
     relations: list[dict[str, str]] = []
-    for item in _json_list(value):
+    for item in list_or_empty(value):
         if not isinstance(item, Mapping):
             continue
         hpo_id = item.get("hpo_id")
