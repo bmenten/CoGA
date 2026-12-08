@@ -26,7 +26,7 @@ from fastapi import HTTPException, UploadFile
 import pytest
 
 from backend.app.schemas import ManualPedFamilyCreate, ManualPedMemberCreate
-from backend.app.services import family_package_registration, family_structure_service, ped_service
+from backend.app.services import family_package_deletions, family_structure_service, ped_service
 from backend.tests._deletion_mark_fakes import UnmarkedDeletion
 
 _STORED = {"family_uuid": "uuid-old", "family_id": "FAM1"}
@@ -104,7 +104,7 @@ def events(monkeypatch) -> list[tuple[Any, ...]]:
 
     monkeypatch.setattr(ped_service, "record_phenotypes_deleted_with_family", record_phenotypes)
     # The replaced family's mark is test_deletions_mark_the_family.py's.
-    monkeypatch.setattr(family_package_registration, "FamilyDeletion", UnmarkedDeletion)
+    monkeypatch.setattr(family_package_deletions, "FamilyDeletion", UnmarkedDeletion)
     return recorded
 
 

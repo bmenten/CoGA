@@ -464,7 +464,7 @@ class DatasetLeftMissing(RuntimeError):
     """A dataset failed after its write had deleted rows of samples beyond those it names,
     which it could not put back: ``samples`` (sample ids) are those whose data of
     the dataset may now be missing too. The import flags the dataset for them as well as for
-    its own samples (``family_package_registration.scope_with_samples``)."""
+    its own samples (``family_package_flags.scope_with_samples``)."""
 
     def __init__(self, message: str, *, samples: Iterable[str]) -> None:
         super().__init__(message)

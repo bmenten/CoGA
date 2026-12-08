@@ -52,7 +52,8 @@ from .family_package_qc import (
     parse_haplotype_origin_text,
     record_family_haplotype_origin as _record_family_haplotype_origin,
 )
-from .family_package_registration import UNRESOLVED_SNV_SOURCE, _register_only
+from .family_package_registration import _register_only
+from .family_package_flags import UNRESOLVED_SNV_SOURCE
 from .family_package_validation import _manifest_hpo_rows
 from .import_progress import FilesReadInTurn
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE

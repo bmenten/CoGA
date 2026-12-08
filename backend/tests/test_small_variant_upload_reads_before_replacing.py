@@ -30,7 +30,8 @@ from fastapi import HTTPException, UploadFile
 import pytest
 
 from app.routers import families_small_variants as snv_router
-from app.services import annotation_manifest_service, family_package_registration, variant_upload_service
+from app.services import annotation_manifest_service, variant_upload_service
+from app.services import family_package_marks
 from app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
 from backend.tests._bgzf import bgzip_cut_after
 from backend.tests._family_import_state_fakes import FamilyImportState
@@ -128,7 +129,7 @@ class _Postgres(FamilyImportState):
     state (``_family_import_state_fakes``), the haplotype blocks' records and the phase
     corrections. A write is the transaction's until it commits; a rollback discards it. The
     upload writes its mark on a connection of its own before its first ClickHouse write
-    (``family_package_registration.mark_family_upload``): ``mark_connection()``,
+    (``family_package_marks.mark_family_upload``): ``mark_connection()``,
     committed at once, so the upload's transaction sees it, and its rollback keeps it."""
 
     def __init__(self, *, flag=None, unfinished=None) -> None:
@@ -215,7 +216,7 @@ async def _upload(
     data = body.encode() if isinstance(body, str) else body
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
-            family_package_registration, "get_postgres_sessionmaker", lambda: database.mark_connection
+            family_package_marks, "get_postgres_sessionmaker", lambda: database.mark_connection
         )
         return await snv_router.upload_family_small_variants(
             family_id="F1",

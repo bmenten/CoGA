@@ -1,3 +1,4 @@
+import { familyMember } from '../../../test/familyMember';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -377,7 +378,7 @@ describe('SmallVariantCards', () => {
             genotypes: [genotype({ sample: 'P1', gt: '0/1', dp: 30, ad: [15, 15] })],
           }),
         ]}
-        members={[{ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' }]}
+        members={[familyMember({ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' })]}
         familyId="F1"
         projectId="P1"
         locationSearch=""
@@ -1768,7 +1769,7 @@ describe('SmallVariantCards excluded variant', () => {
     const { container } = renderCards(
       <SmallVariantCards
         variants={[excluded]}
-        members={[{ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' }]}
+        members={[familyMember({ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' })]}
         familyId="F1"
         locationSearch=""
         tags={[]}
@@ -1813,7 +1814,7 @@ describe('SmallVariantCards collapse', () => {
     renderCards(
       <SmallVariantCards
         variants={[brca2('first', 'c.100A>G', 'p.Lys34Glu'), brca2('second', 'c.200A>G', 'p.Asn67Asp')]}
-        members={[{ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' }]}
+        members={[familyMember({ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' })]}
         familyId="F1"
         locationSearch=""
         tags={[]}

@@ -36,7 +36,7 @@ from fastapi import HTTPException, UploadFile
 from backend.app.routers import bed as bed_router
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import bed_service, family_package_dataset_job
-from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_flags
 from backend.app.services import family_package_validation
 from backend.app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
 from backend.app.services.family_package_common import (
@@ -326,7 +326,7 @@ def test_what_a_package_imported_says_what_each_coverage_bed_declared(tmp_path: 
     )
     bundle = _job(_Stores(), tmp_path, dataset).bundle
 
-    scopes = registration.dataset_scopes(bundle, ["coverage"])
+    scopes = family_package_flags.dataset_scopes(bundle, ["coverage"])
 
     assert scopes == {
         "coverage": {
@@ -336,7 +336,7 @@ def test_what_a_package_imported_says_what_each_coverage_bed_declared(tmp_path: 
         }
     }
     # Recorded one sample at a time in what the family holds, each with its own declaration.
-    assert registration.merged_imported_scopes(None, scopes.items()) == {
+    assert family_package_flags.merged_imported_scopes(None, scopes.items()) == {
         "coverage": [
             {"source": None, "samples": ["S1"], "content": "read_depth"},
             {"source": None, "samples": ["S2"], "content": "unknown"},
@@ -345,13 +345,13 @@ def test_what_a_package_imported_says_what_each_coverage_bed_declared(tmp_path: 
 
 
 def test_a_later_record_of_a_samples_bed_replaces_what_the_family_holds_of_it() -> None:
-    held = registration.merged_imported_scopes(
+    held = family_package_flags.merged_imported_scopes(
         None, [("bed_coverage", {"source": None, "samples": ["S1"], "content": "read_depth"})]
     )
 
     # The sample's BED uploaded again, declared as a log2 ratio: what the family holds is the
     # new declaration, not both.
-    again = registration.merged_imported_scopes(
+    again = family_package_flags.merged_imported_scopes(
         held, [("bed_coverage", {"source": None, "samples": ["S1"], "content": "log2_ratio"})]
     )
 
@@ -361,11 +361,11 @@ def test_a_later_record_of_a_samples_bed_replaces_what_the_family_holds_of_it() 
 def test_no_overwrite_compares_what_a_bed_declared() -> None:
     # A restore that failed part-way names the sample's BED, declared as read depth; uploading it
     # again declared as a log2 ratio brings that BED again, and strikes it off.
-    mark = registration.ImportMark.begin(
+    mark = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
         job_id="job-1", datasets=["snv"], scopes={"snv": {"source": "clair3", "samples": None}}
     )
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark,
         imported={"bed_coverage": [{"source": None, "samples": ["S1"], "content": "read_depth"}]},
         unfinished={},
@@ -375,7 +375,7 @@ def test_no_overwrite_compares_what_a_bed_declared() -> None:
         "whole_family"
     ]
 
-    left = registration.whole_family_left(
+    left = family_package_flags.whole_family_left(
         entry, {"bed_coverage": {"source": None, "samples": ["S1"], "content": "log2_ratio"}}
     )
 

@@ -266,6 +266,12 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/family_package_import.py": 93.0,  # (96.0)
     "backend/app/services/family_package_jobs.py": 96.0,  # (99.3, 2026-11-03)
     "backend/app/services/family_package_registration.py": 85.0,  # (88.6, 2026-11-03)
+    "backend/app/services/family_package_deletions.py": 85.0,
+    "backend/app/services/family_package_flags.py": 85.0,
+    "backend/app/services/family_package_marks.py": 85.0,
+    "backend/app/services/family_package_members.py": 85.0,
+    "backend/app/services/family_package_raw_files.py": 85.0,
+    "backend/app/services/family_package_roi.py": 85.0,
     # (95.4 measured locally: the reviews of repeat loci and Paraphase
     # regions, whose saves and record the e2e tests exercise)
     "backend/app/services/finding_review_pg.py": 93.0,  # (96.0, 2026-11-03)

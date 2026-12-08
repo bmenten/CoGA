@@ -84,6 +84,8 @@ const ff = {
   n_sites: 2000,
   method: 'category7_pooled',
   low_confidence: false,
+  vaf_q05: null,
+  vaf_q95: null,
 };
 
 // The checks' own verdicts, under the summary's overall one.

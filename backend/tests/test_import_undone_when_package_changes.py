@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import family_package_import, family_package_registration, imported_package_folders
+from backend.app.services import family_package_import, family_package_raw_files, family_package_registration, imported_package_folders
 
 
 def _dataset(dataset_type: str, status: str, message: str | None = None) -> FamilyImportDatasetSummary:
@@ -188,10 +188,10 @@ async def test_the_package_record_is_put_back_as_it_was(monkeypatch: pytest.Monk
         unlinked.extend(files)
         return len(unlinked)
 
-    monkeypatch.setattr(family_package_registration, "unlink_managed_files", unlink)
+    monkeypatch.setattr(family_package_raw_files, "unlink_managed_files", unlink)
     session = _PutBack()
 
-    await family_package_registration.put_back_family_package_record(
+    await family_package_raw_files.put_back_family_package_record(
         session,  # type: ignore[arg-type]
         _FAMILY_UUID,
         "conventional_nipt",
@@ -227,7 +227,7 @@ async def test_a_record_put_back_to_its_own_folder_keeps_the_folders_raw_files(m
     async def unlink(_files: Any) -> int:
         return 0
 
-    monkeypatch.setattr(family_package_registration, "unlink_managed_files", unlink)
+    monkeypatch.setattr(family_package_raw_files, "unlink_managed_files", unlink)
     session = _PutBack()
     # A second import of the conventional NIPT from the same folder, undone: its record goes back
     # to the first import's, which names that folder and manifest.
@@ -236,7 +236,7 @@ async def test_a_record_put_back_to_its_own_folder_keeps_the_folders_raw_files(m
         "manifest_sha256": _CNIPT_MANIFEST,
     }
 
-    await family_package_registration.put_back_family_package_record(
+    await family_package_raw_files.put_back_family_package_record(
         session,  # type: ignore[arg-type]
         _FAMILY_UUID,
         "conventional_nipt",
@@ -250,7 +250,7 @@ async def test_a_family_without_the_record_is_left_as_it_is() -> None:
     session = _PutBack()
     session.records = {"monogenic_nipt": session.records["monogenic_nipt"]}
 
-    await family_package_registration.put_back_family_package_record(
+    await family_package_raw_files.put_back_family_package_record(
         session,  # type: ignore[arg-type]
         _FAMILY_UUID,
         "conventional_nipt",

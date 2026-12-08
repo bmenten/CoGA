@@ -1,3 +1,4 @@
+import { familyMember } from '../../../test/familyMember';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -68,12 +69,12 @@ vi.mock('../ViewerTrackBlock', () => ({
 
 type Props = ComponentProps<typeof GenomeOverviewWorkspace>;
 
-const MEMBER = {
+const MEMBER = familyMember({
   sample_id: 'PROBAND',
   role: 'proband',
   affected: true,
   sex: 'male',
-} as const;
+});
 
 /** The tracks the sidebar shows: coverage only, unless a test turns another on. */
 const tracksShown = (fields: Partial<Props['trackVisibility']> = {}): Props['trackVisibility'] => ({

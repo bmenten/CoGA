@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { formatGt } from '../../lib/genotypes';
 import { isFiniteNumber } from '../../lib/number';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
+import ReviewQuickTags from './ReviewQuickTags';
 import ReviewTagChip from './ReviewTagChip';
 import {
   formatFrequency,
@@ -25,7 +26,7 @@ import { SV_IGV_FLANK_BP, buildStructuralVariantNavigation } from './structuralV
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
 import VariantScoreCell from './VariantScoreCell';
 import { SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
-import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
+import { useFamilyReadOnly } from '../../lib/familyAccess';
 import { raw, routePath } from '../../lib/routePath';
 import { formatStructuralLengthText } from './reportNarrative';
 import SortableHeader from './SortableHeader';
@@ -167,9 +168,7 @@ export default function StructuralVariantTable({
           {variants.length ? (
             variants.map((variant) => {
               const sortedReviewTags = sortReviewTagKeys(variant.review?.tags || [], tagMap);
-              const hasReviewTag = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.review);
               const isExcluded = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.excluded);
-              const hasReportTag = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.report);
               // The review's class once, by the one rule of the family page;
               // a class tag that is not the class shown is no chip.
               const reviewClass = reviewClassChips(
@@ -282,42 +281,15 @@ export default function StructuralVariantTable({
                 <td className="sv-review-cell">
                   <div className="variant-table-review">
                     <div className="variant-table-review-actions">
-                      <button
-                        type="button"
-                        className={`variant-quick-toggle${hasReviewTag ? ' variant-quick-toggle--active' : ''}`}
-                        aria-pressed={hasReviewTag}
-                        disabled={readOnly || reviewIsPending || !onToggleReviewTag}
-                        title={readOnly ? READ_ONLY_HINT : undefined}
-                        onClick={() => {
-                          void onToggleReviewTag?.(variant, COLLABORATION_QUICK_TAGS.review);
-                        }}
-                      >
-                        Review
-                      </button>
-                      <button
-                        type="button"
-                        className={`variant-quick-toggle${isExcluded ? ' variant-quick-toggle--active' : ''}`}
-                        aria-pressed={isExcluded}
-                        disabled={readOnly || reviewIsPending || !onToggleReviewTag}
-                        title={readOnly ? READ_ONLY_HINT : undefined}
-                        onClick={() => {
-                          void onToggleReviewTag?.(variant, COLLABORATION_QUICK_TAGS.excluded);
-                        }}
-                      >
-                        Exclude
-                      </button>
-                      <button
-                        type="button"
-                        className={`variant-quick-toggle${hasReportTag ? ' variant-quick-toggle--active' : ''}`}
-                        aria-pressed={hasReportTag}
-                        disabled={readOnly || reviewIsPending || !onToggleReviewTag}
-                        title={readOnly ? READ_ONLY_HINT : 'Flag this SV for the family report'}
-                        onClick={() => {
-                          void onToggleReviewTag?.(variant, COLLABORATION_QUICK_TAGS.report);
-                        }}
-                      >
-                        Report
-                      </button>
+                      <ReviewQuickTags
+                        tagKeys={sortedReviewTags}
+                        readOnly={readOnly}
+                        pending={reviewIsPending}
+                        titles={{ [COLLABORATION_QUICK_TAGS.report]: 'Flag this SV for the family report' }}
+                        onToggle={
+                          onToggleReviewTag ? (tagKey) => void onToggleReviewTag(variant, tagKey) : undefined
+                        }
+                      />
                       <button
                         type="button"
                         className="variant-review-link"

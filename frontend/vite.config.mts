@@ -1,6 +1,43 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// The Markdown stack of react-markdown and remark-gfm, with the small packages it alone uses. It
+// is imported only by `pages/docs/MarkdownBody.tsx`, which the docs pages load lazily.
+const MARKDOWN_PACKAGES = new RegExp(
+  '/node_modules/(?:' +
+    [
+      'react-markdown',
+      'remark-[^/]+',
+      'unified',
+      'bail',
+      'trough',
+      'vfile(?:-message)?',
+      'micromark[^/]*',
+      'mdast-[^/]+',
+      'hast-[^/]+',
+      'unist-[^/]+',
+      'devlop',
+      'ccount',
+      'comma-separated-tokens',
+      'space-separated-tokens',
+      'decode-named-character-reference',
+      'estree-util-is-identifier-name',
+      'extend',
+      'html-url-attributes',
+      'inline-style-parser',
+      'is-plain-obj',
+      'longest-streak',
+      'markdown-table',
+      'property-information',
+      'style-to-js',
+      'style-to-object',
+      'trim-lines',
+      '@ungap/structured-clone',
+      'escape-string-regexp',
+    ].join('|') +
+    ')/',
+);
+
 const apiProxyTarget =
   process.env.VITE_DEV_API_PROXY_TARGET || process.env.BACKEND_URL || 'http://localhost:8000';
 
@@ -49,6 +86,12 @@ export default defineConfig({
           // MSAL (Microsoft sign-in): its own chunk, loaded only where it is used.
           if (id.includes('/node_modules/@azure/')) {
             return 'msal-vendor';
+          }
+          // Left to the bundler: only the lazy MarkdownBody imports them, so they follow it into
+          // its own chunk. A named chunk of their own makes the bundler place React's core in it,
+          // and every startup chunk then imports that one.
+          if (MARKDOWN_PACKAGES.test(id)) {
+            return undefined;
           }
           return 'vendor';
         },

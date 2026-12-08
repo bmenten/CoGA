@@ -29,7 +29,7 @@ import pytest
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import family_package_import as package_import
-from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services import sv_gene_index_service, variant_ranking_cache
 from backend.app.services.access_control import CurrentUser
 from backend.tests._family_import_fakes import (
@@ -134,7 +134,7 @@ def family(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Family:
 
     async def register(session: Any, *, import_mark: Any = None, **_kwargs: Any):
         state.marks.append(import_mark)  # type: ignore[attr-defined]
-        await registration._mark_family_import_unfinished(
+        await family_package_marks._mark_family_import_unfinished(
             session, family_uuid="family-uuid", mark=import_mark
         )
         state.events.append(("registered",))
@@ -241,7 +241,7 @@ async def test_an_import_stopped_inside_a_dataset_leaves_its_entry_naming_what_i
     entry = family.unfinished["job-1"]
     assert entry["datasets"] == ["coverage", "repeats_trgt", "snv"]
     assert entry["finished_datasets"] == ["snv"]
-    assert registration.pending_datasets(entry) == {"coverage", "repeats_trgt"}
+    assert family_package_flags.pending_datasets(entry) == {"coverage", "repeats_trgt"}
     assert family.incomplete is None
     assert not any(event[0] in {"flagged", "cleared", "ended"} for event in family.events)
 
@@ -258,7 +258,7 @@ async def test_a_dataset_that_fails_stays_pending_until_the_import_ends(family, 
 
     # A failed dataset's own clean-up is best-effort, so it is not recorded as finished;
     # a skipped one wrote nothing.
-    assert registration.pending_datasets(family.unfinished["job-1"]) == {"coverage", "snv"}
+    assert family_package_flags.pending_datasets(family.unfinished["job-1"]) == {"coverage", "snv"}
 
 
 @pytest.mark.asyncio
@@ -281,7 +281,7 @@ async def test_an_entry_another_import_removed_while_this_one_waited_is_written_
     await _stopped_in(family, held)
 
     # Written again as the first dataset starts, so a stop in it leaves the family marked.
-    assert registration.pending_datasets(family.unfinished["job-1"]) == {"snv"}
+    assert family_package_flags.pending_datasets(family.unfinished["job-1"]) == {"snv"}
 
 
 @pytest.mark.asyncio
@@ -314,7 +314,7 @@ async def test_a_stop_while_a_failed_overwrite_is_put_back_leaves_every_dataset_
     # and the entry names the SV calls too.
     entry = family.unfinished["job-1"]
     assert entry["finished_datasets"] == []
-    assert registration.pending_datasets(entry) == {"coverage", "snv", "sv_needlr"}
+    assert family_package_flags.pending_datasets(entry) == {"coverage", "snv", "sv_needlr"}
 
 
 @pytest.mark.asyncio
@@ -466,7 +466,7 @@ async def test_an_update_after_a_stop_completes_but_leaves_the_family_marked(fam
     # The update completes, but the family stays marked for the half-written coverage, and
     # the log says so.
     assert set(family.unfinished) == {"job-1"}
-    assert registration.pending_datasets(family.unfinished["job-1"]) == {"coverage"}
+    assert family_package_flags.pending_datasets(family.unfinished["job-1"]) == {"coverage"}
     note = next(line for line in result.logs if "stays marked import-incomplete" in line)
     assert "import job job-1" in note and "coverage" in note and "overwrite" in note
 

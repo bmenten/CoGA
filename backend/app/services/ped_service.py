@@ -504,13 +504,8 @@ async def _replace_existing_families(
         await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES)
     if deletions is not None:
         # Imported here: family_package_registration imports this module.
-        from .family_package_registration import (
-            INTERVAL_TRACK_DATA,
-            SMALL_VARIANT_DATA,
-            STRUCTURAL_VARIANT_DATA,
-            DataReach,
-            FamilyDeletion,
-        )
+        from .family_package_flags import INTERVAL_TRACK_DATA, SMALL_VARIANT_DATA, STRUCTURAL_VARIANT_DATA
+        from .family_package_deletions import DataReach, FamilyDeletion
 
         for family_id, family_uuid in sorted(family_uuid_by_id.items(), key=lambda item: item[1]):
             deletions.append(
@@ -584,7 +579,7 @@ async def _end_replacement(session: AsyncSession, deletions: list[Any]) -> None:
     """After a PED upload or a manual family that failed once it had marked the families it
     replaces: the transaction is rolled back, which brings them back, and each one's mark goes,
     or lists what the deletes it began may have left partly written or missing."""
-    from .family_package_registration import end_failed_deletions
+    from .family_package_deletions import end_failed_deletions
 
     await end_failed_deletions(session, deletions)
 

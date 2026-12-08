@@ -65,7 +65,7 @@ from .family_package_common import (
     known_vcf_sample_ids,
     per_sample_vcf_column,
 )
-from .family_package_registration import (
+from .family_package_marks import (
     FamilyWriteMark,
     end_family_write_mark,
     mark_family_upload,

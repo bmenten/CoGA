@@ -257,6 +257,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     StructuralVariantReviewSavePayload
   >({
     queryKey: ['family', familyId, 'structural-variants'],
+    summaryKey: ['family', familyId, 'structural-variant-review-summary'],
     reviewPath: familyId ? (variant) => buildStructuralVariantReviewPath(familyId, variant.id, analysis) : null,
     projectId,
     updatePage: updateStructuralVariantPageReview,

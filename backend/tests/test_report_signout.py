@@ -38,12 +38,12 @@ from backend.app.schemas.signed_record import (
 )
 from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_jobs
-from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services import report_signout_service as rss
 from backend.app.services.access_control import SIGN_OUT_ROLE_DETAIL
 from backend.app.services.finding_review_pg import FindingReviews
 from backend.app.services.access_control import RecordNotVisible
-from backend.app.services.family_package_registration import ImportMarkShapeError
+from backend.app.services.family_package_flags import ImportMarkShapeError
 from backend.app.services.nipt_quality_checks import PLASMA_PROFILE_VERDICTS
 from backend.app.services.report_code import parse_report_code, report_code
 from backend.app.services.signed_record_findings import FINDING_KINDS
@@ -2076,7 +2076,7 @@ _INCOMPLETE = {
 
 
 def _failure(scope: dict, job_id: str | None, analysis_type: str | None = "unspecified") -> dict:
-    """One failure of a flag as the import writes it (family_package_registration._flag_payload)."""
+    """One failure of a flag as the import writes it (family_package_flags._flag_payload)."""
     return {
         "scope": scope,
         "job_id": job_id,
@@ -2651,7 +2651,7 @@ _UNFINISHED = {
 }
 # As the sign-out freezes each entry (frozen_unfinished_entries).
 _UNFINISHED_FROZEN = {key: unfinished_import(**entry) for key, entry in _UNFINISHED.items()}
-# As family_package_registration.ImportMark records it: with each dataset's scope too, which
+# As family_package_flags.ImportMark records it: with each dataset's scope too, which
 # is not frozen.
 _UNFINISHED_ENTRIES = {
     _STOPPED_JOB_ID: {
@@ -4810,8 +4810,8 @@ def _two_nipt_records() -> dict:
 # The family's import marks as the writers write them (family_package_registration): the
 # monogenic NIPT's import (job-1) failed for its callset, having imported its coverage; then the
 # conventional NIPT's (job-2) failed for ccnv.
-_NIPTS_FLAG = registration.merged_import_failure(
-    registration.merged_import_failure(
+_NIPTS_FLAG = family_package_flags.merged_import_failure(
+    family_package_flags.merged_import_failure(
         None,
         at="2026-11-19T08:00:00+00:00",
         job_id="job-1",
@@ -4833,7 +4833,7 @@ _NIPTS_FLAG = registration.merged_import_failure(
 # and a monogenic NIPT overwrite (job-4) whose restore did not finish, which rewrote the whole
 # family's rows.
 _NIPTS_ENTRIES = {
-    "job-3": registration.ImportMark(
+    "job-3": family_package_flags.ImportMark(
         key="job-3",
         job_id="job-3",
         at="2026-11-19T10:00:00+00:00",
@@ -4841,13 +4841,13 @@ _NIPTS_ENTRIES = {
         analysis_type="monogenic_nipt",
         scopes={"snv": {"source": "nipt", "samples": None}},
     ).entry(),
-    "upload-u1": registration.FamilyWriteMark(
+    "upload-u1": family_package_marks.FamilyWriteMark(
         key="upload-u1",
         at="2026-11-19T11:00:00+00:00",
         items=({"dataset": "mito", "scope": {"source": None, "samples": ["PLASMA"]}},),
     ).entry(),
     "job-4": {
-        **registration.ImportMark(
+        **family_package_flags.ImportMark(
             key="job-4",
             job_id="job-4",
             at="2026-11-19T12:00:00+00:00",
@@ -5022,7 +5022,7 @@ def test_the_other_analysis_s_sign_out_holds_its_own_part_of_the_same_family(mon
 def test_an_import_that_failed_only_another_analysis_s_datasets_leaves_this_one_complete(monkeypatch) -> None:
     seen: dict = {}
     _scoped_patches(monkeypatch, seen)
-    only_mnipt = registration.merged_import_failure(
+    only_mnipt = family_package_flags.merged_import_failure(
         None,
         at="2026-11-19T08:00:00+00:00",
         job_id="job-1",
@@ -5080,7 +5080,7 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
     # those of no analysis) alone, so a later failure of another analysis, or the striking of
     # one, leaves its record matching.
     scope = SignoutScope(analysis="monogenic_nipt", own={}, held=frozenset({"conventional_nipt", "monogenic_nipt"}))
-    first = registration.merged_import_failure(
+    first = family_package_flags.merged_import_failure(
         None,
         at="2026-11-19T08:00:00+00:00",
         job_id="job-1",
@@ -5092,7 +5092,7 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
     )
     before = json_of(rss.frozen_import_flag(first, scope))
     # The conventional NIPT's import fails later, for a dataset of the same type and scope.
-    later = registration.merged_import_failure(
+    later = family_package_flags.merged_import_failure(
         first,
         at="2026-11-19T09:00:00+00:00",
         job_id="job-2",
@@ -5106,13 +5106,13 @@ def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was()
     assert json_of(rss.frozen_import_flag(later, scope)) == before
     # Its failure struck again by its own import: the flag's time and job stay the later
     # import's, the monogenic NIPT's record stays as it was.
-    struck = registration.failures_left_after(
+    struck = family_package_flags.failures_left_after(
         later, {"qc": {"source": None, "samples": ["PLASMA"]}}, analysis_type="conventional_nipt"
     ).flag
     assert struck is not None and struck["at"] == "2026-11-19T09:00:00+00:00"
     assert json_of(rss.frozen_import_flag(struck, scope)) == before
     # An upload's failure (of no analysis) is every analysis's.
-    upload = registration.merged_import_failure(
+    upload = family_package_flags.merged_import_failure(
         later,
         at="2026-11-19T10:00:00+00:00",
         job_id=None,

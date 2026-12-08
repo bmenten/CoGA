@@ -44,6 +44,7 @@ from backend.app.services import (
     report_signout_service,
     variant_upload_service,
 )
+from backend.app.services import family_package_marks
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.signout_scope import WHOLE_FAMILY
 from backend.tests._family_import_state_fakes import FamilyImportState
@@ -217,7 +218,7 @@ def stores(monkeypatch):
         monkeypatch.setattr(bed_router, "lock_family_variant_writes", nothing)
         monkeypatch.setattr(bed_router, "record_upload_file_obj", nothing)
         monkeypatch.setattr(
-            family_package_registration, "get_postgres_sessionmaker", lambda: database.connection, raising=False
+            family_package_marks, "get_postgres_sessionmaker", lambda: database.connection, raising=False
         )
         return clickhouse
 
@@ -332,7 +333,7 @@ async def test_a_small_variant_upload_that_cannot_mark_the_family_writes_nothing
     def unavailable():
         raise ConnectionError("database unavailable")
 
-    monkeypatch.setattr(family_package_registration, "get_postgres_sessionmaker", unavailable, raising=False)
+    monkeypatch.setattr(family_package_marks, "get_postgres_sessionmaker", unavailable, raising=False)
 
     with pytest.raises(ConnectionError):
         await _small_variants(database, _HEADER + _calls(3))
@@ -529,8 +530,8 @@ def test_the_gate_message_names_a_deletion_and_an_import_apart() -> None:
 
 @pytest.mark.asyncio
 async def test_the_sign_out_freezes_an_uploads_mark_as_an_unfinished_entry() -> None:
-    mark = family_package_registration.FamilyWriteMark.begin(
-        family_package_registration.UPLOAD_MARK_PREFIX, [("sv_sniffles", {"source": None, "samples": ["S1", "S2"]})]
+    mark = family_package_marks.FamilyWriteMark.begin(
+        family_package_marks.UPLOAD_MARK_PREFIX, [("sv_sniffles", {"source": None, "samples": ["S1", "S2"]})]
     )
 
     class _Session:
@@ -550,13 +551,13 @@ async def test_the_sign_out_freezes_an_uploads_mark_as_an_unfinished_entry() -> 
             "whole_family": False,
         }
     }
-    assert family_package_registration.unfinished_entry_writer(mark.key) == "upload"
+    assert family_package_marks.unfinished_entry_writer(mark.key) == "upload"
 
 
 @pytest.mark.asyncio
 async def test_an_import_that_brings_an_uploads_data_again_strikes_it_off_the_mark_and_says_so() -> None:
-    mark = family_package_registration.FamilyWriteMark.begin(
-        family_package_registration.UPLOAD_MARK_PREFIX, [("snv", _CLAIR3), ("bed_coverage", _COVERAGE_S1)]
+    mark = family_package_marks.FamilyWriteMark.begin(
+        family_package_marks.UPLOAD_MARK_PREFIX, [("snv", _CLAIR3), ("bed_coverage", _COVERAGE_S1)]
     )
     database = _Postgres(unfinished={mark.key: mark.entry()})
     context = SimpleNamespace(family_uuid="family-uuid", family_id="F1")

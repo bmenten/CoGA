@@ -26,6 +26,7 @@ import pytest
 
 from backend.app.services import family_package_import as fpi
 from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_deletions, family_package_flags, family_package_marks
 
 _APP = Path(__file__).resolve().parents[1] / "app"
 _LEVELS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
@@ -112,22 +113,22 @@ def _context() -> SimpleNamespace:
     return SimpleNamespace(family_uuid=FAMILY_UUID, family_id=FAMILY_ID, assembly_name="GRCh38")
 
 
-def _mark() -> registration.ImportMark:
-    return registration.ImportMark.begin(analysis_type="unspecified", job_id="job-1", datasets=["snv"])
+def _mark() -> family_package_flags.ImportMark:
+    return family_package_flags.ImportMark.begin(analysis_type="unspecified", job_id="job-1", datasets=["snv"])
 
 
-def _write_mark() -> registration.FamilyWriteMark:
-    return registration.FamilyWriteMark.begin(registration.UPLOAD_MARK_PREFIX, [("snv", {"source": "clair3", "samples": None})])
+def _write_mark() -> family_package_marks.FamilyWriteMark:
+    return family_package_marks.FamilyWriteMark.begin(family_package_marks.UPLOAD_MARK_PREFIX, [("snv", {"source": "clair3", "samples": None})])
 
 
 _WRITES: dict[str, Callable[[_FailingSession], Awaitable[Any]]] = {
-    "the finished datasets": lambda session: registration._record_family_import_finished(
+    "the finished datasets": lambda session: family_package_marks._record_family_import_finished(
         session, _context(), _mark(), ["snv"]  # type: ignore[arg-type]
     ),
-    "the failure of an import before its datasets": lambda session: registration._end_import_failed_before_datasets(
+    "the failure of an import before its datasets": lambda session: family_package_marks._end_import_failed_before_datasets(
         session, family_id=FAMILY_ID, mark=_mark()  # type: ignore[arg-type]
     ),
-    "the end of an import put back": lambda session: registration._end_family_import_unfinished(
+    "the end of an import put back": lambda session: family_package_marks._end_family_import_unfinished(
         session, _context(), import_key="job-1"  # type: ignore[arg-type]
     ),
     "the import-incomplete flag": lambda session: registration._flag_family_import_incomplete(
@@ -142,16 +143,20 @@ _WRITES: dict[str, Callable[[_FailingSession], Awaitable[Any]]] = {
     "the clear of a completed import": lambda session: fpi._clear_family_import_incomplete(
         session, _context(), import_key="job-1", analysis_type="unspecified"  # type: ignore[arg-type]
     ),
-    "the end of an upload's mark": lambda session: registration.end_family_write_mark(
+    "the end of an upload's mark": lambda session: family_package_marks.end_family_write_mark(
         session, family_uuid=FAMILY_UUID, mark=_write_mark()  # type: ignore[arg-type]
     ),
-    "the flag of an upload that failed": lambda session: registration.record_family_upload_failure(
+    "the flag of an upload that failed": lambda session: family_package_marks.record_family_upload_failure(
         session, family_uuid=FAMILY_UUID, dataset="snv", scope={"source": "clair3", "samples": None}  # type: ignore[arg-type]
     ),
-    "the narrowed mark of a deletion that failed": lambda session: registration.FamilyDeletion(
+    "the narrowed mark of a deletion that failed": lambda session: family_package_deletions.FamilyDeletion(
         family_uuid=FAMILY_UUID, family_id=FAMILY_ID, mark=_write_mark()
     ).failed(session),  # type: ignore[arg-type]
 }
+
+
+# The modules whose bookkeeping writes the cases above run: each logs under its own name.
+_LOGGING_MODULES = (registration, family_package_marks, family_package_deletions)
 
 
 @pytest.mark.asyncio
@@ -159,11 +164,12 @@ _WRITES: dict[str, Callable[[_FailingSession], Awaitable[Any]]] = {
 async def test_a_bookkeeping_write_that_fails_logs_the_family_by_its_uuid(
     write: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.WARNING, logger=registration.logger.name)
+    for module in _LOGGING_MODULES:
+        caplog.set_level(logging.WARNING, logger=module.logger.name)
 
     await _WRITES[write](_FailingSession())
 
-    messages = [record.getMessage() for record in caplog.records if record.name == registration.logger.name]
+    messages = [record.getMessage() for record in caplog.records if record.name in {module.logger.name for module in _LOGGING_MODULES}]
     assert messages, "the failed write leaves its trace"
     # Each line names the family by its UUID, or by the import whose failure it records, never
     # by its ID.
