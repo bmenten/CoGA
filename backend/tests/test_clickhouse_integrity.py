@@ -79,6 +79,27 @@ def test_integrity_ok_when_clean(monkeypatch) -> None:
     assert all(t["passed"] for t in report["table_checks"] if t["exists"])
 
 
+@pytest.mark.parametrize(
+    "table",
+    [
+        f"{DATASET}/INTERVAL/entries",
+        f"{DATASET}/SNV_INDEL/family_data_version",
+        f"{DATASET}/SV/family_data_version",
+    ],
+)
+def test_the_interval_and_data_version_tables_are_checked_like_the_others(monkeypatch, table) -> None:
+    monkeypatch.setattr(
+        cvs, "_execute",
+        _integrity_execute(existing=DATA_TABLES, check_results={table: [("all_1_1_0", False, "bad")]},
+                           detached=[(table, "broken-on-start", 1)], gene_keys=100, annotation_keys=100),
+    )
+    report = asyncio.run(cvs.check_clickhouse_variant_integrity(DATASET))
+    assert report["status"] == "corrupt"
+    checked = {check["name"]: check for check in report["table_checks"]}
+    assert checked[table]["passed"] is False
+    assert report["detached_broken_parts"] == [{"table": table, "reason": "broken-on-start", "count": 1}]
+
+
 def test_integrity_degraded_on_detached_parts(monkeypatch) -> None:
     monkeypatch.setattr(
         cvs, "_execute",

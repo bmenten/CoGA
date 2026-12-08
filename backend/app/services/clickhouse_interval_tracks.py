@@ -60,8 +60,13 @@ async def ensure_clickhouse_interval_table(assembly_name: str) -> None:
 
 
 async def _ensure_clickhouse_interval_table_ddl(table_name: str) -> None:
-    await _execute(
-        f"""
+    await _execute(interval_table_ddl(table_name))
+
+
+def interval_table_ddl(table_name: str) -> str:
+    """The statement that creates the interval table ``table_name`` (database-qualified), also
+    among the tables ``ensure_clickhouse_variant_tables`` creates for an assembly."""
+    return f"""
         CREATE TABLE IF NOT EXISTS {table_name}
         (
             `family_guid` String,
@@ -85,7 +90,6 @@ async def _ensure_clickhouse_interval_table_ddl(table_name: str) -> None:
         PARTITION BY track_type
         ORDER BY (family_guid, sample_guid, track_type, chrom, start, end, source)
         """
-    )
 
 
 def _metadata_filename(row: dict[str, Any]) -> str:

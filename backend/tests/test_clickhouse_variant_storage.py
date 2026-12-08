@@ -242,14 +242,20 @@ async def test_get_clickhouse_variant_storage_status_reports_missing_tables_and_
     assert status["assembly_name"] == "GRCh38"
     assert status["health"] == "missing"
     # The small-variant tables (with the Variant Explorer's carrier summary and its
-    # generations) and the SV tables (with the cohort sites).
-    assert status["expected_table_count"] == 13
+    # generations), the SV tables (with the cohort sites), each family-data-version table
+    # and the interval-track table.
+    assert status["expected_table_count"] == 16
     assert status["existing_table_count"] == 3
     assert status["small_variant_rows"] == 5000
     assert status["structural_variant_rows"] == 1200
     assert status["pending_mutations"] == 2
     assert "GRCh38/SNV_INDEL/variants/annotation_index" in status["missing_tables"]
     assert "GRCh38/SNV_INDEL/family_variant_summary" in status["missing_tables"]
+    assert {
+        "GRCh38/SNV_INDEL/family_data_version",
+        "GRCh38/SV/family_data_version",
+        "GRCh38/INTERVAL/entries",
+    } <= set(status["missing_tables"])
     assert any(
         table["name"] == "GRCh38/SV/entries" and table["pending_mutations"] == 2 for table in status["tables"]
     )
@@ -268,7 +274,7 @@ async def test_optimize_clickhouse_variant_tables_skips_materialized_views(
 
     assert status["assembly_name"] == "GRCh38"
     queries = [sent.query for sent in clickhouse.sent]
-    assert len(queries) == 13
+    assert len(queries) == 16
     assert all("OPTIMIZE TABLE" in query for query in queries)
     assert all("FINAL" in query for query in queries)
     assert not any("_mv" in query for query in queries)

@@ -165,6 +165,14 @@ _REPORT_CODE_ATTEMPTS = 8
 # One lock for every family's sign-out while it makes its report code unique.
 _REPORT_CODE_LOCK = "report-code"
 
+# The head of a family ID's chain: its newest record, which the unique (family_identifier,
+# version) index serves.
+_SIGNOUT_CHAIN_HEAD = text(
+    "SELECT row_hash FROM report_signouts "
+    "WHERE family_identifier = :fident "
+    "ORDER BY version DESC LIMIT 1"
+)
+
 # The 404 a report code gets when no record has it, and when its record is outside the
 # caller's projects: the two must read the same.
 _UNKNOWN_REPORT_CODE = "No signed record has this report code."
@@ -1728,14 +1736,7 @@ async def sign_out_report(
         {"k": f"rs:{context.family_id}"},
     )
     prev_hash = (
-        await session.execute(
-            text(
-                "SELECT row_hash FROM report_signouts "
-                "WHERE family_identifier = :fident "
-                "ORDER BY version DESC LIMIT 1"
-            ),
-            {"fident": context.family_id},
-        )
+        await session.execute(_SIGNOUT_CHAIN_HEAD, {"fident": context.family_id})
     ).scalar_one_or_none()
 
     now = datetime.now(timezone.utc)
