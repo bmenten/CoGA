@@ -204,8 +204,6 @@ CREATE TABLE IF NOT EXISTS raw_import_files (
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now())
 );
 
-CREATE INDEX IF NOT EXISTS idx_raw_import_files_family
-    ON raw_import_files (family_id, scope);
 
 CREATE INDEX IF NOT EXISTS idx_raw_import_files_sample
     ON raw_import_files (sample_id);
@@ -321,8 +319,6 @@ CREATE TABLE IF NOT EXISTS clinical_audit_events (
 
 CREATE INDEX IF NOT EXISTS idx_clinical_audit_events_family
     ON clinical_audit_events (family_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_clinical_audit_events_variant
-    ON clinical_audit_events (variant_id);
 
 -- The chain is partitioned + ordered on the IMMUTABLE family_identifier (not family_id,
 -- which the ON DELETE SET NULL cascade nulls). Index it to keep the per-write chain-head
@@ -383,8 +379,6 @@ CREATE TABLE IF NOT EXISTS report_signouts (
     UNIQUE (family_id, version)
 );
 
-CREATE INDEX IF NOT EXISTS idx_report_signouts_family
-    ON report_signouts (family_id, version DESC);
 
 -- The chain is partitioned on the IMMUTABLE family_identifier (not family_id, which the
 -- ON DELETE SET NULL cascade nulls) so a deleted family's signed history stays
@@ -453,7 +447,6 @@ CREATE TABLE IF NOT EXISTS integrity_anchors (
     signature        TEXT                                -- base64 Ed25519 signature over canonical_json(signed_core)
 );
 
-CREATE INDEX IF NOT EXISTS idx_integrity_anchors_seq ON integrity_anchors (anchor_seq DESC);
 
 -- Append-only: a signed anchor must never change. No FK carve-out (no nullable FKs), so
 -- ANY update or delete is rejected.
