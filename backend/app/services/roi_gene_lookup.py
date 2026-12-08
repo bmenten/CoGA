@@ -16,33 +16,20 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .data_scope import normalize_chromosome
+from .gene_lookup_sql import gene_name_match_sql
+
+_ROI_NAME_MATCH = gene_name_match_sql(alias="genes", names="ARRAY[lower(:query)]")
 
 _ROI_GENE_SQL = text(
-    """
+    f"""
     SELECT hgnc_symbol, gene_id, chr, start, "end"
     FROM genes
     WHERE assembly_id = CAST(:assembly_id AS uuid)
-      AND (
-        lower(hgnc_symbol) = lower(:query)
-        OR lower(gene_id) = lower(:query)
-        -- Under GENCODE, gene_id is an Ensembl transcript accession. Match the
-        -- unversioned form, the Ensembl gene, and the gene's RefSeq accessions, so a
-        -- query naming any of them resolves.
-        OR lower(COALESCE(extra->>'ensembl_transcript_id', '')) = lower(:query)
-        OR lower(COALESCE(extra->>'ensembl_gene_id', '')) = lower(:query)
-        OR EXISTS (
-            SELECT 1
-            FROM jsonb_array_elements_text(
-                COALESCE(extra->'refseq_accessions', '[]'::jsonb)
-            ) AS accession
-            WHERE lower(accession) = lower(:query)
-               OR lower(split_part(accession, '.', 1)) = lower(:query)
-        )
-      )
+      AND {_ROI_NAME_MATCH}
     -- Resolve to the effective chromosome (1-22, X, Y, M/MT) before any
     -- ALT/scaffold contig (e.g. "1_KI270766v1_alt", "Un_GL000195v1").
     ORDER BY
-      (CASE WHEN chr ~* '^(chr)?([0-9]{1,2}|X|Y|M|MT)$' THEN 0 ELSE 1 END),
+      (CASE WHEN chr ~* '^(chr)?([0-9]{{1,2}}|X|Y|M|MT)$' THEN 0 ELSE 1 END),
       ("end" - start) DESC,
       hgnc_symbol
     LIMIT 1
