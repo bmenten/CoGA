@@ -5,9 +5,8 @@ import api from '../../lib/api';
 import type {
   ApiFamilyMember,
   ApiFamilyParaphaseTable,
-  ApiFamilyRecord,
   ApiParaphaseGeneResult,
-  ApiParaphaseSampleResult,
+  ApiParaphaseSampleResult
 } from '../../lib/apiTypes';
 import FamilyCaseHeader from './FamilyCaseHeader';
 import PageState from '../../components/PageState';
@@ -27,6 +26,7 @@ import FamilyGenotypeGrid, { type GenotypeTone } from './FamilyGenotypeGrid';
 import SampleLabel from '../../components/SampleLabel';
 import type { FindingReview } from './findingReview';
 import { useFindingReviewCards, type FindingReviewCardParts } from './useFindingReviewCards';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 
 
@@ -667,13 +667,7 @@ const FamilyParaphasePage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     assemblyName,
@@ -839,8 +833,8 @@ const FamilyParaphasePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="family-paraphase-toolbar">
-          <label className="family-paraphase-filter-field" htmlFor="paraphase-gene-search">
+        <div className="analysis-toolbar">
+          <label className="analysis-filter-field family-paraphase-filter-field" htmlFor="paraphase-gene-search">
             <span>Gene</span>
             <input
               id="paraphase-gene-search"
@@ -850,7 +844,7 @@ const FamilyParaphasePage: React.FC = () => {
               placeholder="Search gene"
             />
           </label>
-          <label className="family-paraphase-filter-toggle">
+          <label className="analysis-filter-toggle">
             <input
               type="checkbox"
               checked={onlyCopyNumberSignals}
@@ -858,7 +852,7 @@ const FamilyParaphasePage: React.FC = () => {
             />
             <span>Copy-number changes and abnormal calls only</span>
           </label>
-          <div className="family-paraphase-scope-toggle" aria-label="Region display scope">
+          <div className="analysis-scope-toggle" aria-label="Region display scope">
             <button
               type="button"
               className={regionScope === 'clinical' ? 'is-active' : ''}
@@ -874,7 +868,7 @@ const FamilyParaphasePage: React.FC = () => {
               Show all
             </button>
           </div>
-          <div className="family-paraphase-filter-count">
+          <div className="analysis-filter-count">
             {filteredGenes.length} of {paraphaseTable.genes.length} regions ·{' '}
             {medicallyRelevantCount} clinical · {copyNumberSignalCount} with CN signals
           </div>

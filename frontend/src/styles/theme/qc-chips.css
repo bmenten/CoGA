@@ -19,9 +19,9 @@
 }
 
 .table-chip--warning {
-  border-color: rgba(180, 125, 45, 0.22);
-  background: rgba(180, 125, 45, 0.12);
-  color: #8d6020;
+  border-color: var(--color-caution-border);
+  background: var(--color-caution-fill);
+  color: var(--color-caution-text);
 }
 
 .table-chip--critical {
@@ -90,9 +90,9 @@
    and `--critical`, and would paint the hovered chip dark grey. */
 .family-qc-chip.table-chip--warning:hover:not(:disabled),
 .family-qc-chip.table-chip--warning:focus-visible {
-  border-color: rgba(180, 125, 45, 0.22);
-  background: rgba(180, 125, 45, 0.12);
-  color: #8d6020;
+  border-color: var(--color-caution-border);
+  background: var(--color-caution-fill);
+  color: var(--color-caution-text);
 }
 
 .family-qc-chip.table-chip--critical:hover:not(:disabled),

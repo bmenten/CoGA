@@ -50,7 +50,7 @@ type Site = { pos: number; ref: string; alt: string; gts: string[] };
 
 const mockData = (opts: { segments?: typeof segments; truncated?: boolean; sites?: Site[] }) => {
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) => {
-    if (queryKey[0] === 'phased-markers') {
+    if (queryKey[3] === 'phased-markers') {
       // A truncated fetch returns no markers/sites (the server suppresses the
       // partial overlay) and flags truncated so the client shows a zoom-in hint.
       if (opts.truncated) {
@@ -85,7 +85,7 @@ const mockData = (opts: { segments?: typeof segments; truncated?: boolean; sites
         },
       };
     }
-    if (queryKey[0] === 'haplotypes') {
+    if (queryKey[3] === 'haplotypes') {
       // Segments for whichever member's track is rendered (the relative gets the
       // same shape so it has a hoverable, non-empty block track).
       const samples = ['CHILD', 'RELATIVE'].map((sample) => ({
@@ -232,7 +232,7 @@ test('does not fetch phased markers when the overlay is off', () => {
   mockData({ segments });
   renderTrack(false);
   const phasedCall = useQueryMock.mock.calls.find(
-    (call) => (call[0] as { queryKey: unknown[] }).queryKey[0] === 'phased-markers',
+    (call) => (call[0] as { queryKey: unknown[] }).queryKey[3] === 'phased-markers',
   );
   expect((phasedCall?.[0] as { enabled?: boolean } | undefined)?.enabled).toBe(false);
 });
@@ -240,7 +240,7 @@ test('does not fetch phased markers when the overlay is off', () => {
 test('a failed haplotype request shows the failure, not "no haplotype data" or a risk state', () => {
   const refetch = vi.fn();
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'haplotypes'
+    queryKey[3] === 'haplotypes'
       ? { data: undefined, isLoading: false, isError: true, refetch }
       : { data: undefined, isLoading: false, isError: false },
   );
@@ -255,7 +255,7 @@ test('a failed haplotype request shows the failure, not "no haplotype data" or a
 
 test('a failed marker request is flagged while the blocks stay drawn', () => {
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'phased-markers'
+    queryKey[3] === 'phased-markers'
       ? { data: undefined, isLoading: false, isError: true }
       : {
           data: { samples: members.map((m) => ({ sample: m.sample_id, segments })) },
@@ -278,7 +278,7 @@ test('is named with whose haplotypes, where, and the risk state at the ROI', () 
     { sample_id: 'CHILD', role: 'proband', affected: true },
   ];
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'haplotypes'
+    queryKey[3] === 'haplotypes'
       ? {
           data: {
             chr: '1',
@@ -344,7 +344,7 @@ test('a loading, empty or failed track claims no risk state it does not have', (
   empty.unmount();
 
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'haplotypes'
+    queryKey[3] === 'haplotypes'
       ? { data: undefined, isLoading: false, isError: true, refetch: vi.fn() }
       : { data: undefined, isLoading: false, isError: false },
   );
@@ -356,7 +356,7 @@ test('a loading, empty or failed track claims no risk state it does not have', (
 
 test('the name says when the phased-marker overlay failed to load', () => {
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'phased-markers'
+    queryKey[3] === 'phased-markers'
       ? { data: undefined, isLoading: false, isError: true }
       : {
           data: { samples: members.map((m) => ({ sample: m.sample_id, segments })) },
@@ -417,7 +417,7 @@ test('reads no risk state from outdated blocks, and says why', () => {
     { sample_id: 'CHILD', role: 'proband', affected: true },
   ];
   useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'haplotypes'
+    queryKey[3] === 'haplotypes'
       ? {
           data: {
             chr: '1',
@@ -485,7 +485,7 @@ describe('the marker tooltip at an X-linked locus', () => {
   ];
   const mockX = (ranges: number[][]) =>
     useQueryMock.mockImplementation(({ queryKey }: { queryKey: unknown[] }) => {
-      if (queryKey[0] === 'phased-markers') {
+      if (queryKey[3] === 'phased-markers') {
         return {
           data: {
             samples: xMembers.map((member) => ({
@@ -498,7 +498,7 @@ describe('the marker tooltip at an X-linked locus', () => {
           },
         };
       }
-      if (queryKey[0] === 'haplotypes') {
+      if (queryKey[3] === 'haplotypes') {
         return { data: { chr: 'X', start: 0, end: 1000, samples: [] }, isLoading: false };
       }
       return { data: undefined, isLoading: false };

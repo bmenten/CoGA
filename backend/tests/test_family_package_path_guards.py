@@ -212,16 +212,8 @@ def test_a_tilde_after_the_start_of_a_manifest_path_is_part_of_the_name(tmp_path
         assert _resolve_package_path(root, value) == Path(os.path.normpath(root.resolve() / value)), value
 
 
-@pytest.mark.parametrize(
-    "manifest",
-    [
-        {"datasets": {"snv": {"family_vcf": f"{UNKNOWN_HOME}/x.vcf"}}},
-        {"phenotypes": {"file": f"{UNKNOWN_HOME}/x.tsv"}},
-    ],
-    ids=["dataset", "phenotypes"],
-)
-def test_validation_refuses_a_manifest_path_starting_with_a_tilde(imports: Path, manifest: dict[str, Any]) -> None:
-    package = _package(imports, manifest=manifest)
+def test_validation_refuses_a_manifest_path_starting_with_a_tilde(imports: Path) -> None:
+    package = _package(imports, manifest={"datasets": {"snv": {"family_vcf": f"{UNKNOWN_HOME}/x.vcf"}}})
 
     with pytest.raises(HTTPException) as refused:
         validated(package)
@@ -268,16 +260,11 @@ def test_a_package_folder_that_loops_is_refused(imports: Path, resolve_as: str) 
 
 
 @pytest.mark.parametrize("looping", ["a folder on the path", "the file itself"])
-@pytest.mark.parametrize("where", ["dataset", "phenotypes"])
 def test_validation_refuses_a_manifest_path_through_a_symlink_loop(
-    imports: Path, resolve_as: str, where: str, looping: str
+    imports: Path, resolve_as: str, looping: str
 ) -> None:
     value = "loop/x" if looping == "a folder on the path" else "loop"
-    manifests: dict[str, dict[str, Any]] = {
-        "dataset": {"datasets": {"snv": {"family_vcf": value}}},
-        "phenotypes": {"phenotypes": {"file": value}},
-    }
-    package = _package(imports, manifest=manifests[where])
+    package = _package(imports, manifest={"datasets": {"snv": {"family_vcf": value}}})
     _loop(package / "loop")
 
     with pytest.raises(HTTPException) as refused:
@@ -616,21 +603,13 @@ def test_a_manifest_path_holding_a_nul_is_refused(tmp_path: Path) -> None:
     assert _package_path_or_none(root, "snv/x\x00.vcf") is None
 
 
-@pytest.mark.parametrize(
-    ("manifest", "written"),
-    [
-        ({"datasets": {"snv": {"family_vcf": "x\x00.vcf"}}}, "x\\x00.vcf"),
-        ({"phenotypes": {"file": "x\x00.tsv"}}, "x\\x00.tsv"),
-    ],
-    ids=["dataset", "phenotypes"],
-)
-def test_validation_refuses_a_manifest_path_holding_a_nul(imports: Path, manifest: dict[str, Any], written: str) -> None:
-    package = _package(imports, manifest=manifest)
+def test_validation_refuses_a_manifest_path_holding_a_nul(imports: Path) -> None:
+    package = _package(imports, manifest={"datasets": {"snv": {"family_vcf": "x\x00.vcf"}}})
 
     with pytest.raises(HTTPException) as refused:
         validated(package)
 
-    assert (refused.value.status_code, refused.value.detail) == (400, _nul_message(written))
+    assert (refused.value.status_code, refused.value.detail) == (400, _nul_message("x\\x00.vcf"))
 
 
 def test_a_package_folder_holding_a_nul_is_refused(imports: Path) -> None:

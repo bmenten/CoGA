@@ -42,6 +42,7 @@ def _package(*members: dict[str, Any]) -> dict[str, Any]:
         "pregnancy_id": "ZW1",
         "family": {"family_id": "FAM001"},
         "members": list(members),
+        "datasets": {},
         "files": [{"path": "ccnv/PLASMA2_segments.bed.gz", "size": 1, "sha256": "0" * 64}],
     }
 
@@ -62,7 +63,7 @@ def test_a_member_may_name_a_sample_of_another_analysis_as_the_same_person() -> 
 
     assert read.issues == []
     assert read.package is not None
-    assert package_manifest(read.package, None)["family"]["relationships"] == {
+    assert package_manifest(read.package)["family"]["relationships"] == {
         "same_individual": [{"samples": ["PLASMA1", "PLASMA2"]}]
     }
 
@@ -76,7 +77,7 @@ def test_two_members_naming_each_other_are_one_link() -> None:
     read = read_coga_package(json.dumps(payload).encode())
 
     assert read.package is not None
-    assert package_manifest(read.package, None)["family"]["relationships"]["same_individual"] == [
+    assert package_manifest(read.package)["family"]["relationships"]["same_individual"] == [
         {"samples": ["PLASMA1", "PLASMA2"]}
     ]
 

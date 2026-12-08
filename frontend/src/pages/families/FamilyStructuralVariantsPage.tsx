@@ -24,16 +24,16 @@ import {
   useStructuralVariantSearchState,
   withProjectId,
   type StructuralVariant,
-  type StructuralVariantFamily,
   type StructuralVariantFilterPreset,
   type StructuralVariantPage,
   type StructuralVariantReview,
-  type StructuralVariantReviewSavePayload,
+  type StructuralVariantReviewSavePayload
 } from './structuralVariantSearch';
 import { addableTagDefinitions } from './smallVariantSearch';
 import { useFamilyReviewTags, quickTagTogglePayload, searchReadsReviews, useVariantReviewMutation } from './smallVariantReview';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // A review is the analysis's the page reads, of a family with several analyses with structural
 // variants (`structuralVariantAnalysisOf`).
@@ -71,13 +71,7 @@ const FamilyStructuralVariantsPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<StructuralVariantFamily>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as StructuralVariantFamily;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     data: panels = [],

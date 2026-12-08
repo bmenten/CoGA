@@ -41,6 +41,7 @@ import {
   nucleotideColor,
   rowAlleles,
 } from '../../lib/phasedMarkers';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 // A block as the haplotype endpoint serves it. `hap1_lineage`/`hap2_lineage` are the
 // pedigree-aware colour class per lane (paternal/maternal -> coloured, untransmitted/unknown
@@ -211,7 +212,7 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     isError: haplotypeError,
     refetch: refetchHaplotypes,
   } = useQuery<HaplotypeResponse>({
-    queryKey: ['haplotypes', familyId, chrom, regionStart, regionEnd],
+    queryKey: familyTrackKey(familyId, 'haplotypes', chrom, regionStart, regionEnd),
     queryFn: async () => {
       const res = await api.get(apiPath`/families/${familyId}/haplotypes`, {
         params: { chr: chrom, start: regionStart, end: regionEnd },

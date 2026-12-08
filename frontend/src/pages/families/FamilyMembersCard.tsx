@@ -63,6 +63,7 @@ import {
   TissueSelect,
 } from './FamilyMemberFields';
 import { tissueLabel } from '../../lib/sampleTissue';
+import { familyQueryKey } from '../../lib/useFamilyRecord';
 
 type Status = { tone: 'success' | 'error'; message: string } | null;
 
@@ -283,7 +284,7 @@ const FamilyMembersCard: React.FC<FamilyMembersCardProps> = ({
         structureUpdateFromDraft(draft, saved),
       );
       const payload = response.data as FamilyStructureUpdateOut;
-      queryClient.setQueryData(['family', familyId], payload.family);
+      queryClient.setQueryData(familyQueryKey(familyId), payload.family);
       setDraft(null);
       resetNewMember();
       setStatus({

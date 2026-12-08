@@ -105,10 +105,8 @@ const AdminRepeatLociPage: React.FC = () => {
       ).data,
     onSuccess: async (_record, change) => {
       await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-      // The repeat page and the tracks read the correction with their calls.
+      // The repeat page and the tracks read the correction with their calls; every family query, the tracks included, is kept under ['family'].
       await queryClient.invalidateQueries({ queryKey: ['family'] });
-      await queryClient.invalidateQueries({ queryKey: ['repeat-expansions'] });
-      await queryClient.invalidateQueries({ queryKey: ['genome-repeat-expansions'] });
       setStatus({
         tone: 'success',
         message: `Recorded the count correction at ${change.locusId}: ${
@@ -193,7 +191,7 @@ const AdminRepeatLociPage: React.FC = () => {
               The loci the stored calls name come first: they are the rows the laboratory&apos;s TRGT catalogue resolves to.
             </p>
           </div>
-          <label className="family-repeat-filter-toggle">
+          <label className="analysis-filter-toggle">
             <input
               type="checkbox"
               checked={withCallsOnly}

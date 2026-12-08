@@ -163,7 +163,7 @@ Example entries:
 - *Pedigree changed: P1 renamed P2: affected status unknown → affected*
 - *Annotation manifest replaced (was vcf_header, now manual): VEP 110 → 112*
 - *Phenotype changed for S1: HP:0001250 Seizure: status present → absent*
-- *Phenotypes imported for S1 by a package import of FAM1 (phenotypes.tsv): added HP:0001250 Seizure (present)*
+- *Phenotypes imported for S1 by a package import of FAM1 (manifest kept in CoGA (sha256 …)): added HP:0001250 Seizure (present)*
 - *Gene panel Epilepsy version 2 (PanelApp panel 402, version 3.1) first applied to the small-variant search*
 - *Report signed out (v2, report code 7KQM2X-2-4PHT) — 3 reported variant(s)*
 

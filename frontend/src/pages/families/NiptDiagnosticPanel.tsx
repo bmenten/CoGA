@@ -5,6 +5,7 @@ import { apiPath } from '../../lib/apiPath';
 import { getErrorMessage } from '../../lib/errorMessage';
 import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
 import type { GenePanel } from './smallVariantSearch';
+import { familyQueryKey } from '../../lib/useFamilyRecord';
 
 /** The query key of a monogenic NIPT's diagnostic panel (one per pregnancy's analysis). */
 export const niptDiagnosticPanelKey = (familyId: string | undefined, analysis: string | null) =>
@@ -62,7 +63,7 @@ const NiptDiagnosticPanel: React.FC<NiptDiagnosticPanelProps> = ({
       queryClient.setQueryData(niptDiagnosticPanelKey(familyId, analysisKey), data);
       setChoice('');
       // The record the sign-out would freeze changed: its check and the report read it again.
-      void queryClient.invalidateQueries({ queryKey: ['family', familyId] });
+      void queryClient.invalidateQueries({ queryKey: familyQueryKey(familyId) });
     },
   });
   const selectable = panels.filter((panel) => panel.id !== current?.panel_id);

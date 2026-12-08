@@ -74,6 +74,7 @@ describe('CoverageSegmentsChart', () => {
 
     const { rerender } = renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         segmentsUrls={['https://example.test/segments']}
         chroms={['1']}
@@ -86,6 +87,7 @@ describe('CoverageSegmentsChart', () => {
 
     rerender(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         segmentsUrls={['https://example.test/segments']}
         chroms={['1']}
@@ -118,6 +120,7 @@ describe('CoverageSegmentsChart', () => {
 
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         chroms={['1']}
         regionStart={0}
@@ -143,7 +146,7 @@ describe('CoverageSegmentsChart', () => {
     storage.removeItem('coverageUpperThreshold');
     storage.removeItem('coverageLowerThreshold');
     const { unmount } = renderWithClient(
-      <CoverageSegmentsChart coverageUrls={['https://example.test/coverage']} chroms={['1']} width={320} height={120} />,
+      <CoverageSegmentsChart familyId="F1" coverageUrls={['https://example.test/coverage']} chroms={['1']} width={320} height={120} />,
     );
     expect(screen.getByText('gain > +0.35 · loss < -0.35 (log2)')).toBeInTheDocument();
     // Drawn, the name carries no state: only the thresholds that colour it.
@@ -155,7 +158,7 @@ describe('CoverageSegmentsChart', () => {
     storage.setItem('coverageUpperThreshold', '0.5');
     try {
       renderWithClient(
-        <CoverageSegmentsChart coverageUrls={['https://example.test/coverage']} chroms={['1']} width={320} height={120} />,
+        <CoverageSegmentsChart familyId="F1" coverageUrls={['https://example.test/coverage']} chroms={['1']} width={320} height={120} />,
       );
       expect(screen.getByText(/gain > \+0\.5 · loss < -0\.35 \(log2\) · custom \(this browser\)/)).toBeInTheDocument();
     } finally {
@@ -183,6 +186,7 @@ describe('CoverageSegmentsChart', () => {
 
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         chroms={['1']}
         width={320}
@@ -211,6 +215,7 @@ describe('CoverageSegmentsChart', () => {
 
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         segmentsUrls={['https://example.test/segments']}
         chroms={['1']}
@@ -242,6 +247,7 @@ describe('CoverageSegmentsChart', () => {
 
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         segmentsUrls={['https://example.test/segments']}
         chroms={['1']}
@@ -270,6 +276,7 @@ describe('CoverageSegmentsChart', () => {
 
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         segmentsUrls={['https://example.test/segments']}
         chroms={['1']}
@@ -289,7 +296,7 @@ describe('CoverageSegmentsChart', () => {
   it('is named as loading while its sources load, and as empty when they hold nothing', async () => {
     serveTrackFetchFrom(vi.fn(() => new Promise<never>(() => {})));
     const { unmount } = renderWithClient(
-      <CoverageSegmentsChart coverageUrls={['https://example.test/coverage']} chroms={['1']} width={320} height={120} />,
+      <CoverageSegmentsChart familyId="F1" coverageUrls={['https://example.test/coverage']} chroms={['1']} width={320} height={120} />,
     );
     expect(screen.getByRole('img', { name: /^Coverage log2 ratio: loading; gain > / })).toBeInTheDocument();
     unmount();
@@ -297,6 +304,7 @@ describe('CoverageSegmentsChart', () => {
     serveTrackFetchFrom(vi.fn(() => Promise.resolve({ ok: false, status: 404, json: async () => ({}) })));
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage-404']}
         chroms={['1']}
         width={320}
@@ -329,6 +337,7 @@ describe('CoverageSegmentsChart', () => {
 
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         segmentsUrls={['https://example.test/segments']}
         scale="read_depth"
@@ -370,6 +379,7 @@ describe('CoverageSegmentsChart', () => {
 
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         scale="unknown"
         chroms={['1']}
@@ -400,6 +410,7 @@ describe('CoverageSegmentsChart', () => {
     const onRegionSelect = vi.fn();
     const { container } = renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         chroms={['1']}
         regionStart={1000}
@@ -450,6 +461,7 @@ describe('CoverageSegmentsChart', () => {
     const onChromosomeClick = vi.fn();
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         chroms={['1', '2']}
         layout={{ offsets: { '1': 0, '2': 100 }, lengths: { '1': 100, '2': 100 }, total: 200 }}
@@ -533,6 +545,7 @@ describe('CoverageSegmentsChart of a maternal plasma (ccnv)', () => {
   const renderPlasma = (fetalFraction: number | null) =>
     renderWithClient(
       <CoverageSegmentsChart
+        familyId="F1"
         coverageUrls={['https://example.test/coverage']}
         segmentsUrls={['https://example.test/segments']}
         chroms={['1', 'Y']}

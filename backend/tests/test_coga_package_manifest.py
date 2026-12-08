@@ -2,8 +2,8 @@
 
 The file's members are the pedigree: each becomes a row of ``family.add_members`` and no PED is
 read; carrier fields, HPO terms and assays land where a manifest keeps them. What the file leaves
-out (its members, its datasets) is taken from Discover's draft of the folder, and what it gives
-always wins. A member without a role gets one from the pedigree, as a PED row does. The whole
+out (its members, its datasets) is taken from Discover's draft of the folder, written into the
+package (``proposed_package``), and what it gives always wins. A member without a role gets one from the pedigree, as a PED row does. The whole
 chain is checked on a synthetic copgtm package: the import watcher's check of a full package file
 reads the members from the file, never from the folder's PED. The reference genome the run used
 (its FASTA) becomes the Reference assembly of the family's annotation manifest, beside a VCF
@@ -62,13 +62,16 @@ def _package(**fields: Any) -> CogaPackage:
     return CogaPackage.model_validate(body)
 
 
+_COMPLETE: dict[str, Any] = {"members": [{"sample_id": "PROBAND", "sex": "male"}], "datasets": {}}
+
+
 # --- the translation -------------------------------------------------------------------------
 
 
 def test_a_full_pgt_package_file_is_the_whole_manifest() -> None:
     package = _example("pgt-m.json")
 
-    manifest = package_manifest(package, None)
+    manifest = package_manifest(package)
 
     assert proposed_sections(package) == []
     assert "ped" not in manifest
@@ -109,7 +112,7 @@ def test_a_members_assay_carrier_fields_and_hpo_terms_land_where_a_manifest_keep
         datasets={},
     )
 
-    manifest = package_manifest(package, None)
+    manifest = package_manifest(package)
 
     assert manifest["family"]["members"] == {"FATHER1": {"carrier_status": "carrier", "carrier_type": "obligate"}}
     assert manifest["family"]["add_members"][2] == {
@@ -125,53 +128,13 @@ def test_a_members_assay_carrier_fields_and_hpo_terms_land_where_a_manifest_keep
     assert manifest["datasets"] == {} and "roi" not in manifest and "metadata" not in manifest
 
 
-def test_what_a_minimal_file_leaves_out_is_taken_from_the_draft_and_what_it_gives_wins() -> None:
-    package = _package(family={"family_id": "FAM001", "pgt": {"inheritance_model": "AD"}})
-    draft = {
-        "schema_version": 1,
-        "family_id": "FOLDER_NAME",
-        "ped": "FAM001.ped",
-        "roi": "chr7:1000-2000",
-        "metadata": {"pgt": {"inheritance_model": "AR", "affected_parents": ["MOTHER"]}, "other": 1},
-        "family": {"members": {"EMB1": {"role": "embryo"}}},
-        "samples": {"PROBAND": {}},
-        "individuals": None,
-        "datasets": {"snv": {"family_vcf": "snv/FAM001.vcf.gz"}},
-    }
-
-    manifest = package_manifest(package, draft)
-
-    assert proposed_sections(package) == ["members", "datasets"]
-    assert manifest == {
-        "schema_version": 1,
-        "family_id": "FAM001",
-        "analysis_type": "long_read_wgs",
-        "roi": "chr7:1000-2000",
-        "metadata": {"pgt": {"inheritance_model": "AD", "affected_parents": ["MOTHER"]}, "other": 1},
-        "ped": "FAM001.ped",
-        "family": {"members": {"EMB1": {"role": "embryo"}}},
-        "samples": {"PROBAND": {}},
-        "datasets": {"snv": {"family_vcf": "snv/FAM001.vcf.gz"}},
-    }
-
-
-def test_a_file_with_members_but_no_datasets_takes_only_the_datasets_from_the_draft() -> None:
-    package = _package(members=[{"sample_id": "PROBAND", "sex": "male"}])
-    draft = {"ped": "FAM001.ped", "family": {"members": {}}, "datasets": {"snv": {"family_vcf": "a.vcf.gz"}}}
-
-    manifest = package_manifest(package, draft)
-
-    assert proposed_sections(package) == ["datasets"]
-    assert "ped" not in manifest
-    assert manifest["family"] == {"add_members": [{"sample_id": "PROBAND", "sex": "male"}]}
-    assert manifest["datasets"] == {"snv": {"family_vcf": "a.vcf.gz"}}
-    assert package_manifest(package, None)["datasets"] == {}
-
-
-def test_without_a_family_the_drafts_family_id_is_kept() -> None:
-    package = _package(status="failed", family=None)
-    assert package_manifest(package, {"family_id": "FOLDER"})["family_id"] == "FOLDER"
-    assert "family_id" not in package_manifest(package, None)
+def test_a_manifest_is_made_of_a_complete_package_only() -> None:
+    for left_out in ("members", "datasets"):
+        assert proposed_sections(_package(**{**_COMPLETE, left_out: None})) == [left_out]
+        with pytest.raises(ValueError, match="complete package"):
+            package_manifest(_package(**{**_COMPLETE, left_out: None}))
+    with pytest.raises(ValueError, match="complete package"):
+        package_manifest(_package(status="failed", family=None, **_COMPLETE))
 
 
 def test_what_discover_proposes_is_written_into_the_package() -> None:
@@ -264,7 +227,7 @@ def _recorded_reference(monkeypatch: pytest.MonkeyPatch, package: CogaPackage) -
 
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", merge)
     session = _CommitSession()
-    bundle = SimpleNamespace(manifest=PackageManifest.model_validate(package_manifest(package, None)))
+    bundle = SimpleNamespace(manifest=PackageManifest.model_validate(package_manifest(package)))
     context = SimpleNamespace(family_uuid=FAMILY_UUID, assembly_id=ASSEMBLY_ID)
     asyncio.run(registration._record_package_reference(session, bundle=bundle, context=context))  # type: ignore[arg-type]
     return merged, session.commits
@@ -281,8 +244,8 @@ def _recorded_reference(monkeypatch: pytest.MonkeyPatch, package: CogaPackage) -
 def test_the_packages_reference_is_the_reference_assembly_of_the_familys_annotation_manifest(
     monkeypatch: pytest.MonkeyPatch, given: str, recorded: str
 ) -> None:
-    package = _package(reference=given)
-    assert package_manifest(package, None)["reference"] == given
+    package = _package(reference=given, **_COMPLETE)
+    assert package_manifest(package)["reference"] == given
 
     merged, commits = _recorded_reference(monkeypatch, package)
 
@@ -302,8 +265,8 @@ def test_the_packages_reference_is_the_reference_assembly_of_the_familys_annotat
 
 
 def test_a_package_without_a_reference_records_none(monkeypatch: pytest.MonkeyPatch) -> None:
-    package = _package()
-    assert "reference" not in package_manifest(package, None)
+    package = _package(**_COMPLETE)
+    assert "reference" not in package_manifest(package)
     assert _recorded_reference(monkeypatch, package) == ([], 0)
 
 
@@ -323,7 +286,7 @@ def test_the_packages_fasta_and_a_vcfs_reference_are_both_kept() -> None:
 
 
 def _validated(folder: Path, package: CogaPackage) -> Any:
-    validation, bundle = load_validated_family_package(folder, manifest_text=json.dumps(package_manifest(package, None)))
+    validation, bundle = load_validated_family_package(folder, manifest_text=json.dumps(package_manifest(package)))
     assert bundle is not None, validation.errors
     return validation, bundle
 

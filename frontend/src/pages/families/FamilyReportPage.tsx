@@ -56,8 +56,7 @@ import {
   type FamilyMember,
   type FamilySmallVariantPage,
   type SmallVariant,
-  type SmallVariantFamily,
-  type SmallVariantPage,
+  type SmallVariantPage
 } from './smallVariantSearch';
 import {
   structuralVariantRowKey,
@@ -90,6 +89,7 @@ import { auditTrailPrintNotice, auditTrailShownNotice, clinicalAuditTrail } from
 import { routePath } from '../../lib/routePath';
 import type { ApiFamilyParaphaseTable, ApiFamilyRepeatExpansionTable } from '../../lib/apiTypes';
 import ReportedFindings, { reportedParaphaseFinding, reportedRepeatFinding } from './ReportedFindings';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 interface GeneHpoTerm {
   hpo_id?: string | null;
@@ -182,20 +182,6 @@ const describeStructuralDrift = (item: ApiStructuralClassificationDriftItem): st
   );
 };
 
-/**
- * The live report: current data, and where the case is signed out. Labelled on screen and in
- * print as not the signed version.
- */
-/** The family's record, as every family page reads it. */
-const useFamilyRecord = (familyId: string | undefined) =>
-  useQuery<SmallVariantFamily>({
-    queryKey: ['family', familyId],
-    enabled: Boolean(familyId),
-    queryFn: async () => {
-      const res = await api.get(apiPath`/families/${familyId}`);
-      return res.data as SmallVariantFamily;
-    },
-  });
 
 /**
  * The signed version the Report page opens on: the latest of the analyses it signs out
@@ -213,6 +199,10 @@ const reportPageLatest = (list: ReportSignoutListOut | undefined, metadata: unkn
   );
 };
 
+/**
+ * The live report: current data, and where the case is signed out. Labelled on screen and in
+ * print as not the signed version.
+ */
 const LiveFamilyReport: React.FC = () => {
   const { familyId } = useParams<{ familyId: string }>();
   const location = useLocation();

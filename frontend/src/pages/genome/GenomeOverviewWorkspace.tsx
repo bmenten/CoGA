@@ -401,6 +401,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                               testId={`genome-region-select-coverage-${member.sample_id}-${coverageSource}`}
                             >
                               <CoverageSegmentsChart
+                                familyId={familyId}
                                 coverageUrls={coverageUrls}
                                 scale={scale}
                                 // Segments are log2 ratios: drawn on the log2-ratio axis only.
@@ -448,6 +449,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                           testId={`genome-region-select-apcad-${member.sample_id}`}
                         >
                           <ApcadChart
+                            familyId={familyId}
                             sampleId={member.sample_id}
                             maxValue={apcadAxisMax(availability[member.sample_id]?.apcadSources)}
                             apcadUrls={urlMaps.apcad[member.sample_id]}
@@ -474,6 +476,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                   >
                     {layout && (
                       <ParentalOriginChart
+                        familyId={familyId}
                         urls={urlMaps.apcadSegregation?.[member.sample_id] ?? []}
                         sampleId={member.sample_id}
                         chroms={layout.chroms}
@@ -504,6 +507,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                         testId={`genome-region-select-sv-${member.sample_id}`}
                       >
                         <SvTrack
+                          familyId={familyId}
                           url={urlMaps.sv[member.sample_id]}
                           layout={layout}
                           sampleId={member.sample_id}
@@ -536,6 +540,7 @@ const GenomeOverviewWorkspace: React.FC<GenomeOverviewWorkspaceProps> = ({
                         testId={`genome-region-select-haplotype-${member.sample_id}`}
                       >
                         <GenomeHaplotypeTrack
+                          familyId={familyId}
                           urls={urlMaps.haplotypes[member.sample_id]}
                           sampleId={member.sample_id}
                           role={member.role}

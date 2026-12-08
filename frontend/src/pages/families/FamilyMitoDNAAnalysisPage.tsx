@@ -7,10 +7,9 @@ import { QC_STATUS_LABEL } from '../../lib/qcStatus';
 import type {
   ApiFamilyMitoDNAAnalysis,
   ApiFamilyMember,
-  ApiFamilyRecord,
   ApiMitoDNASample,
   ApiMitoDNAVariant,
-  ApiMitoDNAVariantSampleCall,
+  ApiMitoDNAVariantSampleCall
 } from '../../lib/apiTypes';
 import FamilyCaseHeader from './FamilyCaseHeader';
 import PageState from '../../components/PageState';
@@ -53,6 +52,7 @@ import { geneInfoHref } from '../../lib/geneInfo';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
 import FindingCard, { FindingLinks, type FindingRail } from './FindingCard';
 import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeRow, type GenotypeTone } from './FamilyGenotypeGrid';
+import { useFamilyRecord } from '../../lib/useFamilyRecord';
 
 // gnomAD allele-frequency cut-offs offered in the "common variant" filter.
 const GNOMAD_AF_OPTIONS: Array<{ value: string; label: string }> = [
@@ -463,13 +463,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     isError: familyFailed,
     error: familyError,
     refetch: refetchFamily,
-  } = useQuery<ApiFamilyRecord>({
-    queryKey: ['family', familyId],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}`);
-      return response.data as ApiFamilyRecord;
-    },
-  });
+  } = useFamilyRecord(familyId);
 
   const {
     assemblyName,
@@ -899,8 +893,8 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="family-mtdna-toolbar">
-          <label className="family-mtdna-filter-field" htmlFor="mtdna-search">
+        <div className="analysis-toolbar">
+          <label className="analysis-filter-field family-mtdna-filter-field" htmlFor="mtdna-search">
             <span>Search</span>
             <input
               id="mtdna-search"
@@ -910,7 +904,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
               placeholder="Variant, gene or disorder"
             />
           </label>
-          <div className="family-mtdna-scope-toggle" aria-label="mtDNA variant scope">
+          <div className="analysis-scope-toggle family-mtdna-scope-toggle" aria-label="mtDNA variant scope">
             <button
               type="button"
               className={scope === 'all' ? 'is-active' : ''}
@@ -947,7 +941,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
               Maternal review
             </button>
           </div>
-          <label className="family-mtdna-filter-field" htmlFor="mtdna-gnomad-af">
+          <label className="analysis-filter-field family-mtdna-filter-field" htmlFor="mtdna-gnomad-af">
             <span>Population frequency</span>
             <select
               id="mtdna-gnomad-af"
@@ -969,7 +963,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
             />
             <span>Hide synonymous</span>
           </label>
-          <div className="family-mtdna-filter-count">
+          <div className="analysis-filter-count family-mtdna-filter-count">
             {filteredVariants.length} of {mtDNA.variants.length} variants · {clinicalCount} clinical · {homoplasmicCount} homoplasmic
           </div>
         </div>

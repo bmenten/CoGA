@@ -29,6 +29,7 @@ import {
 } from '../../lib/ccnvTracks';
 import { deriveLayoutFromBins, splitKey, type GenomeLayout } from './genomeBinLayout';
 import VizTooltip from './VizTooltip';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 interface CoverageBin {
   chr: string;
@@ -168,6 +169,8 @@ const log2Axis = (): CoverageAxis => {
 };
 
 interface Props {
+  /** The family the track belongs to: its query is kept under the family's, so a re-import clears it. */
+  familyId: string;
   coverageUrls: string[];
   segmentsUrls?: string[];
   /**
@@ -199,6 +202,7 @@ const formatSpan = (bases: number): string =>
       : `${bases} bp`;
 
 const CoverageSegmentsChart: React.FC<Props> = ({
+  familyId,
   coverageUrls,
   segmentsUrls,
   scale = 'log2_ratio',
@@ -236,7 +240,7 @@ const CoverageSegmentsChart: React.FC<Props> = ({
     isError,
     refetch,
   } = useQuery<CoverageTrackData>({
-    queryKey: ['genome-coverage', coverageUrlKey, segmentUrlKey, chromKey],
+    queryKey: familyTrackKey(familyId, 'genome-coverage', coverageUrlKey, segmentUrlKey, chromKey),
     enabled: stableCoverageUrls.length > 0,
     staleTime: Infinity,
     queryFn: async ({ signal }) => {

@@ -23,6 +23,7 @@ import {
   svTypeLabel,
   type SvTypeKey,
 } from './svTypes';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 // The SV list in track mode leaves out every null field (WithoutNulls): an SV that changes no
 // copy number comes without `copy_change`, a call without a read count without `read_support`.
@@ -74,16 +75,16 @@ const VariantTrack: React.FC<Props> = ({
   const pageSize = React.useMemo(() => getTrackVariantLimit(quantiseTrackLimitWidth(width)), [width]);
   const regionInView = hasRegionInView(regionStart, regionEnd);
   const { data: rawData, isLoading, isError, refetch } = useQuery<TrackPage>({
-    queryKey: [
-      'variants',
+    queryKey: familyTrackKey(
       familyId,
+      'variants',
       sampleId,
       chrom,
       regionStart,
       regionEnd,
       pageSize,
       filters,
-    ],
+    ),
     queryFn: async () => {
       const params: Record<string, unknown> = {
         chr: chrom,

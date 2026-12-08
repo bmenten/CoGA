@@ -2337,7 +2337,7 @@ def test_a_dataset_that_carries_nothing_coga_imports_is_marked_empty(tmp_path) -
             haplotypes={"per_sample": files},
             apcad={"bed": "family.bed"},
             pipeline_info={"execution_trace": "trace.txt"},
-            individuals={"S1": {"hpo": []}},
+            individuals={"S1": {"hpo": {"present": [], "absent": []}}},
         ),
         ["haplotypes", "apcad", "pipeline_info", "phenotypes"],
     )
@@ -2359,7 +2359,7 @@ def test_a_dataset_that_carries_nothing_coga_imports_is_marked_empty(tmp_path) -
             pipeline_info={"versions": "versions.yml"},
             qc={"kinship": "family.kin0"},
             paraphase={},
-            individuals={"S1": {"hpo": ["HP:0001250"]}},
+            individuals={"S1": {"hpo": {"present": ["HP:0001250"], "absent": []}}},
         ),
         ["haplotypes", "apcad", "pipeline_info", "qc", "paraphase", "phenotypes"],
     )
@@ -2487,23 +2487,19 @@ async def test_phenotypes_without_an_hpo_row_are_registered(monkeypatch) -> None
     from app.schemas import FamilyImportDatasetSummary
     from app.services import family_package_datasets
 
-    read = {"rows": [], "issues": []}
-    monkeypatch.setattr(
-        family_package_datasets,
-        "_manifest_hpo_rows",
-        lambda **_kwargs: (read["rows"], read["issues"], [], []),
-    )
+    read = {"rows": []}
+    monkeypatch.setattr(family_package_datasets, "_manifest_hpo_rows", lambda *_args: read["rows"])
 
-    async def import_rows(_session, *, rows, issues, **_kwargs):
-        # Each row stored; each issue a row refused.
-        return {"imported": len(rows), "skipped": len(issues), "samples": {}, "errors": list(issues)}
+    async def import_rows(_session, *, rows, **_kwargs):
+        # Each row stored but the last, which is refused.
+        return {"imported": len(rows) - 1, "skipped": 1, "samples": {}, "errors": ["an issue"]}
 
     monkeypatch.setattr(family_package_datasets, "import_family_hpo_annotations", import_rows)
 
     async def run():
         return await family_package_datasets._import_dataset(
             SimpleNamespace(),
-            bundle=SimpleNamespace(root=None, manifest=None),
+            bundle=SimpleNamespace(manifest=None, manifest_sha256="0" * 64),
             summary=FamilyImportDatasetSummary(dataset_type="phenotypes", status="valid"),
             family_context=SimpleNamespace(family_uuid="uuid-1", family_id="F1"),
             sample_contexts={},
@@ -2513,7 +2509,7 @@ async def test_phenotypes_without_an_hpo_row_are_registered(monkeypatch) -> None
     # Nothing to import: registered.
     assert (await run()).status == "registered"
     # Rows, one of them refused: imported with warnings, which brings the phenotypes again.
-    read["rows"], read["issues"] = ["a row"], ["an issue"]
+    read["rows"] = ["a row", "a refused row"]
     assert (await run()).status == "warning"
 
 

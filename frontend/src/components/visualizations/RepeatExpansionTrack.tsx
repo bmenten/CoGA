@@ -9,6 +9,7 @@ import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
 import { NO_REGION_IN_VIEW, describeTrackRegion, hasRegionInView } from './trackRegion';
 import { RepeatLocusTooltip, describeRepeatLoci, repeatTrackColors } from './repeatExpansionHelpers';
 import { apiPath } from '../../lib/apiPath';
+import { familyTrackKey } from '../../lib/useFamilyRecord';
 
 interface Props {
   familyId: string;
@@ -38,9 +39,9 @@ const RepeatExpansionTrack: React.FC<Props> = ({
   // nothing, and is neither loading nor "none".
   const regionInView = overviewMode || hasRegionInView(regionStart, regionEnd);
   const { data: rawData, isLoading, isError, refetch } = useQuery<ApiRepeatExpansionTrackResponse>({
-    queryKey: [
-      'repeat-expansions',
+    queryKey: familyTrackKey(
       familyId,
+      'repeat-expansions',
       sampleId,
       chrom,
       overviewMode ? 'chromosome' : 'region',
@@ -50,7 +51,7 @@ const RepeatExpansionTrack: React.FC<Props> = ({
       // payload each time region.end changes — mirrors the regionStart guard above.
       overviewMode ? null : regionEnd,
       projectId,
-    ],
+    ),
     queryFn: async () => {
       const params: Record<string, string | number | undefined> = {
         chr: chrom,

@@ -80,7 +80,7 @@ test.each([
   ['a bounded region', 100],
 ])('requests %s and shows too many when over the cap', (_label, regionEnd) => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : {
           data: { total: 10000, total_is_estimated: true, count_limit: 10000, variants: [] },
@@ -166,7 +166,7 @@ test.each([
 
 test('a wide window says it draws the salient variants alone, also when it holds none', () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : { data: { total: 0, variants: [] }, isLoading: false },
   );
@@ -221,7 +221,7 @@ test('preserves an explicit small-variant sample filter', async () => {
 
 test('rings a tagged variant in the tag colour and keeps its ClinVar mark', async () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [{ key: 'priority', color: '#123456' }], isLoading: false }
       : {
           data: {
@@ -278,7 +278,7 @@ test('rings a tagged variant in the tag colour and keeps its ClinVar mark', asyn
 
 test('colors ClinVar benign/pathogenic; other ClinVar falls through to impact', async () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : {
           data: {
@@ -337,7 +337,7 @@ test('colors ClinVar benign/pathogenic; other ClinVar falls through to impact', 
 
 test('colors variants by functional impact when no ClinVar override applies', async () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : {
           data: {
@@ -377,7 +377,7 @@ test('colors variants by functional impact when no ClinVar override applies', as
 
 test('ClinVar pathogenic overrides functional impact', async () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : {
           data: {
@@ -411,7 +411,7 @@ test('ClinVar pathogenic overrides functional impact', async () => {
 
 test('splits variants into parental-origin rows when parents are provided', async () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : {
           data: {
@@ -486,7 +486,7 @@ test('splits variants into parental-origin rows when parents are provided', asyn
 
 test('shows a hover tooltip with the gene and variant', async () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : {
           data: {
@@ -545,7 +545,7 @@ test.each([
   ['M', 'MT', 3243, 'A', 'G', 'chrM:3243 A>G SNV'],
 ])('names a variant stored on %s on the chromosome as the viewer does', async (chr, chrom, start, ref, alt, text) => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : {
           data: {
@@ -577,7 +577,7 @@ test.each([
 
 test('names the review tags in the tooltip, since a ring gives only a colour', async () => {
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? {
           data: [
             { key: 'priority', label: 'Priority', color: '#123456' },
@@ -650,7 +650,7 @@ test('a failed request shows the failure, never "no small variants"', () => {
 // The chart's accessible name summarises what it draws now.
 const serveVariants = (state: Record<string, unknown>) =>
   useQueryMock.mockImplementation(({ queryKey }) =>
-    queryKey[0] === 'small-variant-track-tags'
+    queryKey[3] === 'small-variant-tags'
       ? { data: [], isLoading: false }
       : { data: undefined, isLoading: false, isError: false, refetch: vi.fn(), ...state },
   );
