@@ -7,7 +7,8 @@ The benchmark is
 below comes from its results, measured on 2 and 3 November 2026, the Variant Explorer's on
 12 and 18 November 2026, the family search's and the variant statistics' on 18 November 2026, the
 callset recurrence filter's on 6 and 7 December 2026, the SV recurrence's on 7 December 2026
-(its own script, below), the Explorer's gene and transcript views on 8 December 2026.
+(its own script, below), the Explorer's gene and transcript views and a family's delete from the
+SV and interval-track tables (its own script, below) on 8 December 2026.
 The family search tests its
 per-transcript annotation filters on each `entries` row's own transcripts (`transcripts`), and
 narrows the subqueries that still read the shared annotation tables to the variants the family
@@ -71,6 +72,15 @@ carries (`_small_family_key_condition`); this page calls that *the family-key bo
   limit; on the loaded test machine one passed it. The delete rewrites the family's parts, which
   merges share with the rest of its project: 7.4 GB for one trio at 100 genomes in four projects,
   about 50 GB at 1,000.
+- **A family's delete from the SV and interval-track tables rewrites a 32nd of each table.** Those
+  tables are partitioned by a bucket of families (`FAMILY_BUCKET_PARTITION`). At 1,000 trios
+  (240 M interval rows, 22 M SV rows), deleting a family's interval tracks took 6 s and read
+  0.36 GB, where partitioned by track type it took 38 s and read 29 GB: merges had put every
+  family's tracks of a type in a few large parts. A family's SVs took 13 s before and 18 s after
+  on this busy machine, as the cohort-ordered `SV/cohort_sites` is rewritten either way and a
+  delete visits each of the ~160 parts. One partition per family made every family read 5 to 40
+  times slower and passed the 110 s limit with one sample's delete
+  ([A family's delete](#a-familys-delete-from-the-sv-and-interval-tables)).
 - **The integrity check reads every byte of the variant tables:** 0.7–1.4 GB a second on a quiet
   machine, so 4 to 8 minutes every 6 hours at 1,000 genomes.
 - **The storage writer writes about 2,600 records a second**, the import reading each annotation
@@ -477,6 +487,56 @@ delete's cost grows with the project's size, not the family's. In pass C it rewr
 The delete waits for its mutation (`mutations_sync = 1`) within the client's 120 s read timeout: at
 that rate a project of more than about 70 GB, some 350 genomes, would pass it.
 
+### A family's delete from the SV and interval tables
+
+The script is [`scripts/benchmark_family_delete.py`](../scripts/benchmark_family_delete.py), on
+the same throwaway server (ClickHouse 26.8, Docker Desktop with 10 CPUs and 7.75 GiB). The host's
+load average was about 16 on its 10 cores throughout (other projects' containers), so the times
+are inflated and spread; rows and bytes are the measures to trust. The cohort: 1,000 trio families,
+each with the 20,000 SVs of the SV recurrence's benchmark (one family in ten under a second
+project) and, per sample, a coverage track of 30,000 bins, an APCAD track of 50,000 markers and 100
+segments: 22 M `SV/entries` rows (0.75 GB), 20 M `SV/variants/details` rows (0.77 GB), 19.7 M
+`SV/cohort_sites` rows (0.61 GB) and 240 M `INTERVAL/entries` rows (2.9 GB). It was generated
+once, then copied into each layout's tables (`--copy-from`) and left to merge, so the layouts were
+measured on the same rows, one after the other. Deletes run as the app runs them, each with
+`mutations_sync = 1`; the parts and bytes they rewrote come from `system.part_log`.
+
+| At 1,000 trios | By project (`SV/entries`), none (details, lookup), by track type (`INTERVAL/entries`) | 32 buckets of families |
+| --- | --- | --- |
+| Parts: `INTERVAL/entries`, `SV/entries`, `SV/variants/details` | 18, 20, 4 | 163, 161, 156 |
+| One sample's APCAD track, by the sample alone | 50.0 s; read 88 M rows, 19.9 GB; wrote 1.37 GB | 6.0 s; read 4.8 M rows, 1.0 GB; wrote 59 MB |
+| A family's interval tracks | 38.4 s; read 136 M rows, 29.2 GB; wrote 1.67 GB | 6.1 s; read 1.7 M rows, 0.36 GB; wrote 18 MB |
+| A family's SVs: `entries`, `details`, `cohort_sites` | 4.1, 3.3 and 4.3 s (12.6 s); read 5.7, 6.4 and 6.3 M rows | 5.3, 5.3 and 5.5 s (17.9 s); read 0.16, 0.4 and 19.0 M rows |
+| SV list page (100 rows), whole callset | 0.28 s, 0.87 s; 156 K rows | 0.08 s, 0.57 s; 143 K rows |
+| Coverage rows on chromosome 1, with the family and by the sample alone | 0.05 s, 0.08 s; 8 K rows | 0.04 s, 0.03 s; 8 K rows |
+| Coverage windows, genome-wide (1 Mb) | 0.13 s; 41 K rows | 0.03 s; 33 K rows |
+| APCAD downsample (2,000 points) | 1.1 s; 1.0 M rows | 1.1 s; 1.0 M rows |
+| "In CoGA" counts of a page (100 SVs) | 0.24 s; 632 K rows | 0.07 s; 620 K rows |
+| `max_other_families = 3` over the family's SVs | 4.0 s; 19.6 M rows | 1.7 s; 18.7 M rows |
+
+- **A delete rewrites every part that holds a row it deletes.** Partitioned by track type, the
+  interval tracks of every family lie in a few large parts per type, so a family's delete rewrote
+  most of the table, and one sample's track a whole part: tens of GB read for a family whose
+  tracks are 240,000 rows. In 32 buckets it rewrites the parts of its bucket, about 31 families. A
+  first run on freshly generated data (19 interval parts) gave the same picture: 20.6 s and
+  12.1 GB read for a family's tracks, 13.8 s and 5.0 GB for one sample's coverage.
+- **A delete also visits every part of the table.** ClickHouse gives each part not touched a new
+  version (a hard link, `MutatePart` with no rows read), and `DELETE IN PARTITION` does not spare
+  them. On this machine that took 10 to 60 ms a part: about 5 s for the ~160 parts of a bucketed
+  SV table, as much as rewriting a project's part of `SV/entries` cost at this size. That cost
+  stays with the part count; the rewrite of the other layout grows with the project (the SVs) or
+  the whole cohort (the tracks), and once merges have joined each project's or type's parts, a
+  delete rewrites all of it.
+- **One partition per family** was measured first, on the cohort generated afresh: 1,000
+  partitions held 3,220 interval parts and 1,043 SV parts. Every family read took 5 to 40 times
+  longer (the SV page 2.5 s, coverage rows 1.6–2.2 s, the `max_other_families` read 36 s), and a
+  delete visiting every part passed the 110 s query limit with one sample's track.
+- **`SV/cohort_sites` keeps its cohort order.** The "In CoGA" counts read it by chromosome, kind
+  and bin across every family ([SV recurrence](#sv-recurrence)); in buckets each bin read would
+  cost a granule of every part. Its rows lie along the genome in every part, so a family's delete
+  rewrites the parts as merges left them: 4–6 s and up to all its 0.6 GB at 1,000 trios.
+- After each delete, no row of the family is left in any of the five tables.
+
 ### Integrity check
 
 The 6-hourly check (`check_clickhouse_variant_integrity`) runs `CHECK TABLE` on every variant table,
@@ -560,8 +620,10 @@ This benchmark generates each shared row once and does not measure that merge lo
   recurrence filter](#callset-recurrence-filter)). A count of the families per allele and callset,
   kept as the rows are written as the carrier summary keeps its carriers, would make their cost
   that of the family's own rows.
-- **A family's delete** rewrites the parts it shares with the rest of its project; partitioning
-  `entries` finer than by project would bound what one delete rewrites.
+- **A family's delete of its small variants** rewrites the parts it shares with the rest of its
+  project; partitioning `entries` finer than by project would bound what one delete rewrites, as
+  the bucket of families does for the SV and interval tables
+  ([A family's delete](#a-familys-delete-from-the-sv-and-interval-tables)).
 - **The import** writes each variant's shared rows once per family; writing only the variants the
   shared tables lack would cut the writes and the merges.
 - **The GCP deployment's ClickHouse disk** (200 GB) and VM (`e2-standard-4`) are below what 1,000
@@ -676,4 +738,13 @@ The SV recurrence has its own script. It starts its own server, or uses one of y
 
 ```bash
 python scripts/benchmark_sv_recurrence.py --families 250,1000 --results /tmp/sv-recurrence.json
+```
+
+A family's delete from the SV and interval tables has its own script too. It generates the cohort
+in the measured backend's tables, or with `--copy-from <database>` copies a cohort a run left on
+the same server into another `--database`, so that two layouts (`--backend-dir <other
+checkout>/backend`) are measured on the same rows:
+
+```bash
+python scripts/benchmark_family_delete.py --families 1000 --results /tmp/family-delete.json
 ```

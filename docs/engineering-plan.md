@@ -55,7 +55,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Family deletes rewrite cohort-wide parts of the interval and SV tables (OPS-9) | `clickhouse_interval_tracks.py`, `clickhouse_variant_storage.py` | Measure first; then a finer partition. A lightweight delete leaves patient rows on disk until a merge |
 
 ### 2.10 Audit and traceability tables
 
