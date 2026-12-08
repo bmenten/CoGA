@@ -140,7 +140,7 @@ def test_only_known_kinds_are_read_out_of_the_recorded_metadata() -> None:
 
 from typing import Any  # noqa: E402
 
-from app.services import family_package_datasets  # noqa: E402
+from app.services import family_package_datasets_structural_variants  # noqa: E402
 from app.services.family_package_common import FamilyPackageBundle, PackageManifest, ParsedPed  # noqa: E402
 
 DEPTH = "cnv/HG002/HG002.Sample0.depth.bw"
@@ -170,7 +170,7 @@ def test_the_importer_records_the_package_relative_path_of_each_file_present(tmp
         kept_manifest_text='{"schema_version": 1}',
     )
 
-    assert family_package_datasets._signal_track_entry(bundle, paths) == {"depth_bigwig": DEPTH}
+    assert family_package_datasets_structural_variants._signal_track_entry(bundle, paths) == {"depth_bigwig": DEPTH}
 
 
 @pytest.mark.asyncio

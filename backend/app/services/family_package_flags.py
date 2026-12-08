@@ -181,8 +181,8 @@ def dataset_scopes(
 
     A dataset that carries nothing CoGA imports (``dataset_carries_nothing``) is marked
     ``empty`` (``EMPTY_SCOPE_KEY``): it brings nothing, and nothing of it can be missing."""
-    # Imported here: family_package_datasets imports this module.
-    from .family_package_datasets import dataset_carries_nothing, snv_dataset_callset
+    # Imported here: family_package_datasets_small_variants imports this module.
+    from .family_package_datasets_small_variants import dataset_carries_nothing, snv_dataset_callset
 
     scopes: dict[str, dict[str, Any]] = {}
     for dataset_type in dataset_types:

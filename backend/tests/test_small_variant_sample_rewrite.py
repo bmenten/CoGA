@@ -29,15 +29,20 @@ from fastapi import HTTPException, UploadFile
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import clickhouse_variant_storage, family_package_datasets, variant_upload_service
+from backend.app.services import clickhouse_variant_storage, family_package_datasets_mito, variant_upload_service
 from backend.app.services.annotation_table_parser import parse_mutserve_annotation_lines
 from backend.app.services.clickhouse_variant_storage import (
     SMALL_VARIANT_ENTRY_COLUMNS,
     SmallVariantsNotRestored,
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services.family_package_common import DatasetLeftMissing, ManifestDataset, VcfSampleColumnError, PackageManifest
-from backend.app.services.family_package_datasets import DatasetImportJob
+from backend.app.services.family_package_common import (
+    DatasetLeftMissing,
+    ManifestDataset,
+    VcfSampleColumnError,
+    PackageManifest,
+)
+from backend.app.services.family_package_dataset_job import DatasetImportJob
 
 
 class _FakeSession:
@@ -391,7 +396,7 @@ def recorded_mtdna(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, Any]]
     async def record(_session, *, sample_context, mtdna):
         recorded[sample_context.sample_id] = mtdna
 
-    monkeypatch.setattr(family_package_datasets, "record_sample_mtdna_metadata", record)
+    monkeypatch.setattr(family_package_datasets_mito, "record_sample_mtdna_metadata", record)
     return recorded
 
 
@@ -416,7 +421,7 @@ def _mito_job(root: Path, vcf: str, annotation: str = _MUTSERVE_TSV) -> DatasetI
 async def test_the_mito_import_records_the_samples_haplogroup_and_removes_its_lookup(
     storage, scratch: Path, recorded_mtdna, tmp_path: Path
 ) -> None:
-    summary = await family_package_datasets._import_mito_dataset(_mito_job(tmp_path / "package", _PROBAND_VCF))
+    summary = await family_package_datasets_mito._import_mito_dataset(_mito_job(tmp_path / "package", _PROBAND_VCF))
 
     assert summary.status == "imported"
     assert summary.summary["PROBAND"]["inserted"] == 2
@@ -450,7 +455,7 @@ async def test_a_chrm_vcf_without_a_record_fails_the_dataset_with_the_calls_as_t
     # failed analysis, not "no chrM variants called": the proband's stored call stays, and
     # the dataset fails.
     with pytest.raises(RuntimeError, match=r"the chrM VCF of PROBAND \(PROBAND\.vcf\) holds no variant record"):
-        await family_package_datasets._import_mito_dataset(_mito_job(tmp_path / "package", vcf))
+        await family_package_datasets_mito._import_mito_dataset(_mito_job(tmp_path / "package", vcf))
 
     assert storage["rewrites"] == [] and storage["deletes"] == []
     assert recorded_mtdna == {}
@@ -477,7 +482,7 @@ async def test_a_chrm_vcf_without_a_record_fails_the_dataset_before_any_samples_
     )
 
     with pytest.raises(RuntimeError, match="No mitochondrial call was replaced"):
-        await family_package_datasets._import_mito_dataset(job)
+        await family_package_datasets_mito._import_mito_dataset(job)
 
     # Neither the mother's calls nor the proband's are replaced.
     assert storage["rewrites"] == [] and storage["shared_writes"] == []
@@ -489,7 +494,7 @@ async def test_a_failed_mito_upload_leaves_no_lookup(storage, scratch: Path, rec
     storage["fail_rewrite"] = RuntimeError("ClickHouse went away")
 
     with pytest.raises(RuntimeError, match="ClickHouse went away"):
-        await family_package_datasets._import_mito_dataset(_mito_job(tmp_path / "package", _PROBAND_VCF))
+        await family_package_datasets_mito._import_mito_dataset(_mito_job(tmp_path / "package", _PROBAND_VCF))
 
     assert recorded_mtdna == {}
     assert list(scratch.iterdir()) == []
@@ -504,7 +509,7 @@ async def test_a_file_naming_another_sample_is_refused_before_its_annotation_is_
     mothers_file = _PROBAND_VCF.replace("FORMAT\tPROBAND", "FORMAT\tMOTHER")
 
     with pytest.raises(VcfSampleColumnError, match="'MOTHER' is MOTHER"):
-        await family_package_datasets._import_mito_dataset(_mito_job(tmp_path / "package", mothers_file))
+        await family_package_datasets_mito._import_mito_dataset(_mito_job(tmp_path / "package", mothers_file))
 
     assert storage["rewrites"] == [] and recorded_mtdna == {}
     assert list(scratch.iterdir()) == []
@@ -521,7 +526,7 @@ async def test_a_per_sample_mito_file_gives_its_sample_its_own_column_only(
         [lines[0], lines[1] + "\tSTRANGER"] + [line + "\t0/1:500:400,100:0.2" for line in lines[2:]]
     ) + "\n"
 
-    summary = await family_package_datasets._import_mito_dataset(_mito_job(tmp_path / "package", two_samples))
+    summary = await family_package_datasets_mito._import_mito_dataset(_mito_job(tmp_path / "package", two_samples))
 
     assert summary.status == "imported"
     assert summary.summary["PROBAND"]["inserted"] == 2

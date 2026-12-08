@@ -9,7 +9,7 @@
  * All three are stored as a log2 ratio against the sample's own baseline, so a
  * single-copy loss sits at -1 in every track and the stacked view is readable
  * across callers. (HiFiCNV reports absolute read depth; the importer normalises
- * it — see `family_package_datasets._log2_ratio_transform` — and records that it
+ * it — see `family_package_datasets_structural_variants._log2_ratio_transform` — and records that it
  * did, or that it could not.) A coverage BED holds what it declared when it was
  * loaded, read depth or a log2 ratio. What each track holds is served
  * with the track availability (`coverage_contents`), and decides its axis:
