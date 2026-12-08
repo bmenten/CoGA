@@ -6355,6 +6355,24 @@ export interface StructuralVariantSampleCountsOut {
   by_type: Record<string, number>;
 }
 
+/** How many of the family's SVs share a chromosome, type, caller and size bin. */
+export interface StructuralVariantSummaryCellOut {
+  chr: string;
+  type: string;
+  source: string;
+  length_bin: number;
+  count: number;
+}
+
+/**
+ * Every SV of the family's view counted by chromosome, type, caller and size bin, with no
+ * row cap: ``total`` is the sum of the cells.
+ */
+export interface StructuralVariantSummaryOut {
+  total: number;
+  cells: StructuralVariantSummaryCellOut[];
+}
+
 /** What a sample's structural-variant upload stored. */
 export interface StructuralVariantUploadResult {
   processed: number;
@@ -6630,14 +6648,6 @@ export interface VariantInternalCohortOut {
   het: number;
   hom: number;
   families: number;
-}
-
-/** Length of a variant with optional type and source annotations. */
-export interface VariantLengthOut {
-  length: number;
-  type: string;
-  source: string | null;
-  chr: string;
 }
 
 export interface VariantOut {

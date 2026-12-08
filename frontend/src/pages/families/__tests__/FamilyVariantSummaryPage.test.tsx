@@ -28,14 +28,16 @@ import {
 vi.mock('../../../lib/api', () => ({ default: { get: vi.fn() } }));
 
 // Drawing the bars is Histogram's concern (it has its own test); what the page decides is
-// which lengths each histogram is fed, on which size bins and scale.
+// which bin counts each histogram is fed, on which size bins and scale.
 vi.mock('../../../components/visualizations/Histogram', () => ({
   default: ({
     data,
+    counts,
     binLabels,
     logScale,
   }: {
     data: number[];
+    counts?: number[];
     binLabels?: string[];
     logScale?: boolean;
   }) => (
@@ -44,7 +46,7 @@ vi.mock('../../../components/visualizations/Histogram', () => ({
       data-bins={binLabels?.join('|')}
       data-log-scale={String(logScale)}
     >
-      {data.join(' ')}
+      {(counts ?? data).join(' ')}
     </div>
   ),
 }));
@@ -93,7 +95,7 @@ describe('FamilyVariantSummaryPage', () => {
     mockedGet.mockReset();
   });
 
-  it("asks for the family's SV lengths (capped at 100k), sharing and per-sample counts, with the id encoded", async () => {
+  it("asks for the family's SV summary, sharing and per-sample counts, with the id encoded", async () => {
     // A family id with a path separator must stay one segment, not reach another endpoint.
     serve('FAM%201%2F2', {
       lengths: [sv('1', 'DEL')],
@@ -103,10 +105,7 @@ describe('FamilyVariantSummaryPage', () => {
 
     expect(await screen.findByText(/Total variants: 1\b/)).toBeInTheDocument();
     expect(mockedGet).toHaveBeenCalledWith(
-      '/families/FAM%201%2F2/structural-variant-lengths',
-      {
-        params: { limit: 100000 },
-      }
+      '/families/FAM%201%2F2/structural-variant-summary'
     );
     expect(mockedGet).toHaveBeenCalledWith(
       '/families/FAM%201%2F2/shared-structural-variant-counts'
@@ -171,7 +170,7 @@ describe('FamilyVariantSummaryPage', () => {
     // A tab not opened is not loaded, and a kind the family lacks is not asked for.
     await settle(mockedGet);
     const asked = () => mockedGet.mock.calls.map(([url]) => url as string);
-    expect(asked()).not.toContain('/families/F1/structural-variant-lengths');
+    expect(asked()).not.toContain('/families/F1/structural-variant-summary');
     expect(asked()).not.toContain('/families/F1/mitochondrial-dna');
     expect(asked()).not.toContain('/families/F1/repeat-expansions');
     expect(asked()).not.toContain('/families/F1/paraphase');
@@ -340,7 +339,13 @@ describe('FamilyVariantSummaryPage', () => {
   // first; never the last one silently.
   it('offers the analyses with small variants and counts the one chosen', async () => {
     const record = (smallVariants: string[], registeredAt: string) => ({
-      sources: { small_variants: smallVariants, structural_variants: [], tracks: [], repeats: [], paraphase: [] },
+      sources: {
+        small_variants: smallVariants,
+        structural_variants: [],
+        tracks: [],
+        repeats: [],
+        paraphase: [],
+      },
       registered_at: registeredAt,
     });
     serve('F1', {
@@ -358,28 +363,38 @@ describe('FamilyVariantSummaryPage', () => {
     });
     renderPage();
 
-    const select = await screen.findByRole('combobox', { name: 'Analysis whose data are shown' });
+    const select = await screen.findByRole('combobox', {
+      name: 'Analysis whose data are shown',
+    });
     expect(select).toHaveValue('long_read_wgs');
-    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'short-read WGS',
-      'long-read WGS',
-    ]);
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['short-read WGS', 'long-read WGS']);
     await waitFor(() =>
-      expect(mockedGet).toHaveBeenCalledWith('/families/F1/small-variant-statistics', {
-        params: { analysis: 'long_read_wgs' },
-      })
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/families/F1/small-variant-statistics',
+        {
+          params: { analysis: 'long_read_wgs' },
+        }
+      )
     );
     fireEvent.change(select, { target: { value: 'short_read_wgs' } });
     await waitFor(() =>
-      expect(mockedGet).toHaveBeenCalledWith('/families/F1/small-variant-statistics', {
-        params: { analysis: 'short_read_wgs' },
-      })
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/families/F1/small-variant-statistics',
+        {
+          params: { analysis: 'short_read_wgs' },
+        }
+      )
     );
     // The statistics are never asked for without naming the analysis.
     const unnamed = mockedGet.mock.calls.filter(
       ([url, options]) =>
         url === '/families/F1/small-variant-statistics' &&
-        !(options as { params?: { analysis?: string } } | undefined)?.params?.analysis
+        !(options as { params?: { analysis?: string } } | undefined)?.params
+          ?.analysis
     );
     expect(unnamed).toEqual([]);
   });
@@ -458,16 +473,17 @@ describe('FamilyVariantSummaryPage', () => {
     ]);
   });
 
-  it('says when the 100,000-SV cap was reached, so the counts are known to be partial', async () => {
+  it('shows the true total of a family of more than 100,000 SVs, with no partial-count note', async () => {
     serve('F1', {
-      lengths: Array.from({ length: 100000 }, () => sv('1', 'DEL', 50)),
-      shared: { S1: { S1: 100000 } },
+      lengths: Array.from({ length: 150000 }, () => sv('1', 'DEL', 50)),
+      shared: { S1: { S1: 150000 } },
     });
     renderPage();
 
     expect(
-      await screen.findByText(/Total variants: 100000 \(showing first 100000\)/)
+      await screen.findByText(/Total variants: 150000\./)
     ).toBeInTheDocument();
+    expect(screen.queryByText(/showing first/)).not.toBeInTheDocument();
   });
 
   it('tabulates SVs unique to each sample on the diagonal and pairwise-shared ones off it', async () => {
@@ -544,22 +560,32 @@ describe('FamilyVariantSummaryPage', () => {
         name: 'All lengths',
       }).parentElement as HTMLElement
     ).getByTestId('histogram');
-    expect(all).toHaveTextContent('1500 3000 250 20000');
+    expect(all).toHaveTextContent('0 0 0 1 2 1 0 0');
     expect(all).toHaveAttribute(
       'data-bins',
       '0|1-10|10-100|100-1k|1k-10k|10k-100k|100k-1M|>1M'
     );
 
-    expect(histogramUnder('DEL', 'type')).toHaveTextContent(/^1500 250$/);
-    expect(histogramUnder('DUP', 'type')).toHaveTextContent(/^3000$/);
-    expect(histogramUnder('INV', 'type')).toHaveTextContent(/^20000$/);
+    expect(histogramUnder('DEL', 'type')).toHaveTextContent(
+      /^0 0 0 1 1 0 0 0$/
+    );
+    expect(histogramUnder('DUP', 'type')).toHaveTextContent(
+      /^0 0 0 0 1 0 0 0$/
+    );
+    expect(histogramUnder('INV', 'type')).toHaveTextContent(
+      /^0 0 0 0 0 1 0 0$/
+    );
 
     // A call without a recorded caller is grouped as "unknown", not lost.
     expect(histogramUnder('sniffles', 'caller')).toHaveTextContent(
-      /^1500 20000$/
+      /^0 0 0 0 1 1 0 0$/
     );
-    expect(histogramUnder('cnvkit', 'caller')).toHaveTextContent(/^3000$/);
-    expect(histogramUnder('unknown', 'caller')).toHaveTextContent(/^250$/);
+    expect(histogramUnder('cnvkit', 'caller')).toHaveTextContent(
+      /^0 0 0 0 1 0 0 0$/
+    );
+    expect(histogramUnder('unknown', 'caller')).toHaveTextContent(
+      /^0 0 0 1 0 0 0 0$/
+    );
   });
 
   it('switches every length histogram between log and linear scale', async () => {
@@ -605,7 +631,7 @@ describe('FamilyVariantSummaryPage', () => {
           name: 'All lengths',
         }).parentElement as HTMLElement
       ).getByTestId('histogram')
-    ).toBeEmptyDOMElement();
+    ).toHaveTextContent(/^0 0 0 0 0 0 0 0$/);
   });
 
   it('does not present a failed SV load as a zero-count summary, and keeps the other sections', async () => {
@@ -670,8 +696,7 @@ describe('FamilyVariantSummaryPage', () => {
       expect(screen.queryByText(/Total variants/)).not.toBeInTheDocument();
       // No section's data is asked for before then.
       expect(mockedGet).not.toHaveBeenCalledWith(
-        '/families/F1/structural-variant-lengths',
-        expect.anything()
+        '/families/F1/structural-variant-summary'
       );
 
       // The family alone is not enough: without its reference, the scope warning is unknown.

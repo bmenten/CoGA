@@ -188,7 +188,13 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/signout_reviews.py": 97.0,
     # (100.0 measured locally: each small-variant callset named by its caller)
     "backend/app/services/small_variant_callsets.py": 97.0,
+    # (100.0 measured locally: a rewrite of a family's small-variant rows inside ClickHouse,
+    # its steps and its restore)
+    "backend/app/services/small_variant_entry_rewrite.py": 97.0,
     "backend/app/services/small_variant_review_tags.py": 90.0,  # (93.8, 2026-11-03)
+    # (100.0 measured locally: the family's small-variant rows a list reads, a page named
+    # and then read by the table's sort key)
+    "backend/app/services/small_variant_rows.py": 97.0,
     # (100.0 measured locally: the stored-value readers the
     # mitochondrial, repeat and annotation-manifest services share)
     "backend/app/services/stored_values.py": 97.0,
@@ -210,6 +216,8 @@ MODULE_FLOORS: dict[str, float] = {
     # compared on real stores in the smoke job)
     "backend/app/services/variant_carrier_state.py": 88.0,
     "backend/app/services/variant_carrier_summary.py": 88.0,
+    # (100.0 measured locally: the Explorer's gene and transcript views a worker keeps,
+    # served only for the same projects and inputs at the same cohort version)
     "backend/app/services/variant_ranking_cache.py": 86.0,  # (89.5, 2026-11-03)
     # (100.0 measured locally: the stop of the package-import, import-watcher,
     # gene-reference and ancestry workers, which they share)

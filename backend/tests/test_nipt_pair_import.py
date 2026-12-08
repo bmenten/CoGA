@@ -23,6 +23,7 @@ import pytest
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import clinvar_concordance, family_package_datasets, variant_upload_service
 from backend.app.services.clickhouse_variant_records import SmallVariantCall
+from backend.app.services.clickhouse_variant_rows import _small_variant_entry_rows
 from backend.app.services.clickhouse_variant_storage import SMALL_VARIANT_ENTRY_COLUMNS
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 from backend.app.services.family_package_common import (
@@ -160,27 +161,29 @@ _FATHER_VCF = (
 
 @pytest.fixture()
 def storage(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """Fake storage around the real upload: the callset's rows, rewritten per sample."""
-    state: dict[str, Any] = {"stored": [], "rewrites": []}
+    """Fake storage around the real upload: the ``entries`` rows each upload stages for its
+    rewrite, and each rewrite as (callset, the samples whose calls it swaps). The rewrite's
+    merge itself runs in ClickHouse (``test_small_variant_entry_rewrite_clickhouse``)."""
+    state: dict[str, Any] = {"staged": [], "rewrites": []}
 
-    async def fetch(_assembly, _family, *, source=None):
-        state["fetched_source"] = source
-        return [dict(row) for row in state["stored"]]
+    async def stage(_assembly, _family, *, source=None):
+        state["staged"] = []
+        return set()
 
-    async def insert(*_args, **_kwargs):
-        return None
+    async def insert(assembly, family, project_ids, records, *, annotation_version=None, staged_from=None):
+        rows = _small_variant_entry_rows(assembly, family, project_ids, records, annotation_version=annotation_version)
+        state["staged"].extend(dict(zip(SMALL_VARIANT_ENTRY_COLUMNS, row)) for row in rows.entries)
 
-    async def rewrite(_assembly, _family, entries, *, source=None):
-        state["rewrites"].append(source)
-        state["stored"] = [dict(row) for row in entries]
+    async def rewrite(_assembly, _family, *, source, replaced):
+        state["rewrites"].append((source, set(replaced)))
 
     async def no_op(*_args, **_kwargs):
         return None
 
     for name, fn in {
-        "fetch_family_small_variant_entries": fetch,
+        "stage_family_small_variant_entries": stage,
         "insert_small_variant_records": insert,
-        "rewrite_family_small_variant_entries": rewrite,
+        "rewrite_staged_family_small_variants": rewrite,
         "delete_family_small_variants": no_op,
         "lock_family_variant_writes": no_op,
     }.items():
@@ -214,14 +217,14 @@ async def _upload(text: str, name: str, **kwargs: Any) -> dict[str, Any]:
 async def test_a_one_sample_record_keeps_its_filter_and_metrics_with_the_call(storage) -> None:
     result = await _upload(_PLASMA_VCF, "CFDNA1.vcf")
     assert result["inserted"] == 2 and result["source_format"] == "nipt"
-    rows = {row["pos"]: row for row in storage["stored"]}
+    rows = {row["pos"]: row for row in storage["staged"]}
     assert set(rows) == {1000, 2000}
     plasma = _calls(rows[1000])["CFDNA1"]
     assert plasma["filters"] == ["PASS"]
     assert plasma["metrics"] == {"FS": 1.1, "MMQ_REF": 60.0, "MMQ": 60.0, "TLOD": 310.2}
     assert _calls(rows[2000])["CFDNA1"]["filters"] == ["weak_evidence"]
-    # Every stored row has a value of each per-call column for each of its calls.
-    for row in storage["stored"]:
+    # Every staged row has a value of each per-call column for each of its calls.
+    for row in storage["staged"]:
         assert set(SMALL_VARIANT_ENTRY_COLUMNS) <= set(row)
         assert len(row["calls.filters"]) == len(row["calls.metrics"]) == len(row["calls.sampleId"])
 
@@ -232,14 +235,16 @@ async def test_the_record_filter_leaves_out_records_and_counts_them(storage) -> 
     keep = paternal_record_filter({("7", 1000), ("7", 2000)})
     result = await _upload(_FATHER_VCF, "FATHER1.vcf", record_filter=keep)
     assert result["inserted"] == 3 and result["skipped_by_filter"] == 1
-    rows = {row["pos"]: _calls(row) for row in storage["stored"]}
-    # One row per variant, holding each sample's call where its file had one.
-    assert set(rows) == {1000, 2000, 4000}
-    assert set(rows[1000]) == {"CFDNA1", "FATHER1"}
-    assert set(rows[2000]) == {"CFDNA1", "FATHER1"}
-    assert set(rows[4000]) == {"FATHER1"}
+    rows = {row["pos"]: _calls(row) for row in storage["staged"]}
+    # The father's calls the filter kept, each staged in a row of its own; the rewrite merges
+    # them into the callset's rows in place of the father's calls, keeping the plasma's.
+    assert {pos: set(calls) for pos, calls in rows.items()} == {
+        1000: {"FATHER1"},
+        2000: {"FATHER1"},
+        4000: {"FATHER1"},
+    }
     assert rows[1000]["FATHER1"]["metrics"] == {"TLOD": 500.0}
-    assert rows[1000]["CFDNA1"]["metrics"]["TLOD"] == 310.2
+    assert storage["rewrites"] == [("nipt", {"CFDNA1"}), ("nipt", {"FATHER1"})]
 
 
 @pytest.mark.asyncio
@@ -276,7 +281,7 @@ async def test_a_multi_sample_record_describes_the_site_not_the_calls(storage) -
         format_hint="clair3",
         overwrite_scope="samples",
     )
-    [row] = storage["stored"]
+    [row] = storage["staged"]
     assert row["calls.filters"] == [[], []]
     assert row["calls.metrics"] == [{}, {}]
 
@@ -535,8 +540,9 @@ async def test_the_importer_loads_the_plasma_first_and_filters_the_paternal_file
     assert list(summary.summary) == ["CFDNA1", "FATHER1"]
     assert summary.summary["CFDNA1"]["role"] == "cfdna"
     assert summary.summary["FATHER1"]["skipped_by_filter"] == 1
-    assert storage["rewrites"] == ["nipt", "nipt"]
-    assert {row["pos"] for row in storage["stored"]} == {1000, 2000, 4000}
+    # The plasma first, then the father, whose kept records were the last staged.
+    assert storage["rewrites"] == [("nipt", {"CFDNA1"}), ("nipt", {"FATHER1"})]
+    assert {row["pos"] for row in storage["staged"]} == {1000, 2000, 4000}
     # Each sample's load reports the ClinVar concordance of its own alleles, which the package
     # import keeps as the dataset's, one per sample.
     lifted = clinvar_concordance.with_clinvar_concordances(summary)

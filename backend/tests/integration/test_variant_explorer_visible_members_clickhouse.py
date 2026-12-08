@@ -35,6 +35,7 @@ from backend.tests.integration._datastores import (
     admin_account,
     named_assembly,
     run_closing_stores,
+    write_small_variants,
 )
 
 pytestmark = pytest.mark.integration
@@ -89,7 +90,6 @@ def stored() -> dict[str, Any]:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        insert_small_variant_records,
     )
 
     tag = uuid4().hex[:8]
@@ -160,7 +160,7 @@ def stored() -> dict[str, Any]:
 
         await ensure_clickhouse_variant_tables(_ASSEMBLY)
         quad = (samples["proband"], samples["mother"], samples["father"], samples["sibling"])
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["A"],
             [project],
@@ -171,10 +171,10 @@ def stored() -> dict[str, Any]:
                 _record(_FATHER_ROW, {samples["father"]: "0/1"}, source="deepvariant"),
             ],
         )
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY, families["B"], [project], [_record(_PROBAND, {samples["proband_b"]: "1/1"})]
         )
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY, families["C"], [project], [_record(_MOVED, {samples["father"]: "0/1"})]
         )
         return {

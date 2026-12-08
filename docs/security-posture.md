@@ -892,7 +892,12 @@ What the application relies on there:
   keeping `https://login.microsoftonline.com` with Microsoft sign-in (the browser fetches its
   tokens there). `style-src` keeps `'unsafe-inline'` because IGV injects inline styles.
 - ✅ **Docker Compose** publishes Postgres, ClickHouse and the backend on loopback only, and the
-  frontend container gets only the settings its server reads.
+  frontend container gets only the settings its server reads. The API and the import workers
+  run as the unprivileged uid 10001 of the production image (`backend/Dockerfile`), in Compose
+  and on the VM as on Cloud Run: a flaw in either reaches only `/data`, the import temp folder
+  and the app tree, not the host's other files, and no process of CoGA can write a delivered
+  package on a share mounted read-only. The development stack runs the dev image as root, on
+  the developer's own checkout.
 
 ## 5. CI enforcement of the gates
 

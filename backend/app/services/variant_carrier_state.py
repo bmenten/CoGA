@@ -59,7 +59,7 @@ class FamilyCarrierState:
     """A family as its contribution reads it: the projects it is linked to on the assembly
     (sorted), the sample IDs of the members it shows (sorted), the persons among them another
     family of the assembly shows too (by person, sorted), its data version
-    (``get_family_small_variant_data_version``), and the person each shown sample linked as the
+    (``get_family_small_variant_written_version``), and the person each shown sample linked as the
     same individual as another is (``persons``, sorted ``(sample, person)`` pairs).
 
     A person is named by the first of their sample IDs (``same_individual.person_of``), over the
@@ -230,7 +230,7 @@ def _data_version(count: Any, total: Any) -> str:
 
 
 def _version_rows(assembly_name: str, where: str = "") -> str:
-    """Each written family's data version as ``get_family_small_variant_data_version`` reads it
+    """Each written family's data version as ``get_family_small_variant_written_version`` reads it
     (``count:sum`` of its tokens), as ``(family_guid, n, total)`` rows."""
     table = _small_table_name(assembly_name, "family_data_version")
     return f"SELECT family_guid, count() AS n, sum(token) AS total FROM {table} {where} GROUP BY family_guid"
@@ -405,9 +405,10 @@ class _Read:
 _kept: dict[str, _Read] = {}
 
 
-async def _fingerprint(session: AsyncSession, assembly_id: str, assembly_name: str) -> tuple[tuple[str, ...], bool]:
+async def cohort_fingerprint(session: AsyncSession, assembly_id: str, assembly_name: str) -> tuple[tuple[str, ...], bool]:
     """The fingerprint of the comparison's inputs now (two statements), and whether the summary
-    was asked to be emptied."""
+    was asked to be emptied. The Variant Explorer's kept gene and transcript views are served
+    only while it is the one they were summed under (``variant_explorer_views``)."""
     postgres = (
         await session.execute(
             text(f"{_POSTGRES_INPUTS} SELECT {_POSTGRES_DIGEST} FROM inputs"), _inputs_params(assembly_id)
@@ -445,7 +446,7 @@ async def cohort_comparison(session: AsyncSession, assembly_id: str, assembly_na
     """The comparison of every family of the assembly: the whole read kept when its fingerprint
     is the fingerprint now, else a whole read again (and kept). Two statements when nothing
     changed."""
-    fingerprint, rebuild = await _fingerprint(session, assembly_id, assembly_name)
+    fingerprint, rebuild = await cohort_fingerprint(session, assembly_id, assembly_name)
     read = _kept.get(assembly_name)
     if read is None or read.fingerprint != fingerprint:
         read = await _read_comparison(session, assembly_id, assembly_name)

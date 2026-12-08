@@ -14,7 +14,7 @@ explorer's results and its CSV export too: one variant whose only MANE transcrip
 Clinical (its canonical transcript not MANE) is kept by *MANE only*, beside the MANE Select
 ones, and a variant with neither is dropped.
 
-Eight variants go in once, through the import's write path (``insert_small_variant_records``),
+Eight variants go in once, through the import's write path (``write_small_variants``),
 annotated as the import parses VEP's CSQ, most with transcripts that disagree. For each
 filter set the test runs, on the same rows:
 
@@ -53,6 +53,7 @@ from backend.tests.integration._datastores import (
     run_closing_stores,
     small_variant,
     vep_annotations,
+    write_small_variants,
 )
 
 pytestmark = pytest.mark.integration
@@ -188,7 +189,6 @@ def stored_family() -> Iterator[dict[str, str]]:
     of their alleles; the release's partition is dropped after the module."""
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        insert_small_variant_records,
     )
     from backend.app.services.clinvar_release_store import (
         drop_clinvar_release,
@@ -204,7 +204,7 @@ def stored_family() -> Iterator[dict[str, str]]:
 
     async def _write() -> None:
         await ensure_clickhouse_variant_tables(_ASSEMBLY)
-        await insert_small_variant_records(_ASSEMBLY, family_uuid, [project], records)
+        await write_small_variants(_ASSEMBLY, family_uuid, [project], records)
         await ensure_clinvar_table(_ASSEMBLY)
         await insert_clinvar_rows(_ASSEMBLY, _RELEASE, release_rows(_ASSEMBLY, _HELD))
 

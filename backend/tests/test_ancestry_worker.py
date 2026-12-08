@@ -99,7 +99,7 @@ def test_the_sweep_reads_the_data_versions_of_the_families_in_scope_alone(monkey
         return {}
 
     monkeypatch.setattr(service, "configured_reference", lambda: type("R", (), {"public": object()})())
-    monkeypatch.setattr(service, "family_small_variant_data_versions", versions)
+    monkeypatch.setattr(service, "family_small_variant_written_versions", versions)
 
     # No family in scope: nothing is read from ClickHouse.
     assert asyncio.run(service.queue_changed_families(_Session([]))) == 0

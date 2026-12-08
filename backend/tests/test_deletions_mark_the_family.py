@@ -159,8 +159,9 @@ _STORED_SV = [
 class _ClickHouse:
     """The family's rows in ClickHouse, written at once and kept whatever becomes of the
     request: its small-variant rows, its SV rows and each sample's tracks. A rewrite of the
-    small variants deletes them, then writes; ``small_rewrite_failures`` such writes fail, or
-    with ``stop_small`` the next stops the process. ``sv_insert_failures`` SV inserts fail, or
+    small variants (``rewrite_staged_family_small_variants``) deletes them, then writes, and a
+    failed write deletes and writes the staged rows back; ``small_rewrite_failures`` such
+    writes fail, or with ``stop_small`` the next stops the process. ``sv_insert_failures`` SV inserts fail, or
     with ``stop_sv`` the next stops the process. ``events`` (shared with Postgres) is what was
     done, in order."""
 
@@ -174,10 +175,25 @@ class _ClickHouse:
         self.sv_insert_failures = 0
         self.stop_sv = False
 
-    async def fetch_small(self, _assembly, _family) -> list[dict[str, Any]]:
-        return copy.deepcopy(self.small)
+    async def stage_small(self, _assembly, _family, *, source=None) -> set[str]:
+        self.staged = copy.deepcopy(self.small)
+        return {sample for entry in self.staged for sample in entry["calls.sampleId"]}
 
-    async def rewrite_small(self, _assembly, _family, entries, *, source=None) -> None:
+    async def rewrite_small(self, _assembly, _family, *, source, replaced) -> None:
+        kept = [
+            _entry(entry["key"], {s: gt for s, gt in zip(entry["calls.sampleId"], entry["calls.gt"]) if s not in replaced})
+            for entry in self.staged
+        ]
+        try:
+            self._write_small([entry for entry in kept if entry["calls.sampleId"]])
+        except RuntimeError as write_error:
+            try:
+                self._write_small(self.staged)
+            except RuntimeError:
+                raise clickhouse_variant_storage.SmallVariantsNotRestored(source=source) from write_error
+            raise
+
+    def _write_small(self, entries: list[dict[str, Any]]) -> None:
         self.events.append(("rewrite small variants", len(entries)))
         self.small = []
         if self.stop_small:
@@ -185,7 +201,7 @@ class _ClickHouse:
         if self.small_rewrite_failures:
             self.small_rewrite_failures -= 1
             raise RuntimeError("ClickHouse insert failed")
-        self.small = copy.deepcopy(list(entries))
+        self.small = copy.deepcopy(entries)
 
     async def delete_small(self, _assembly, _family, *, source=None) -> None:
         self.events.append(("delete small variants",))
@@ -401,8 +417,8 @@ def stores(monkeypatch):
             "record_family_deleted": nothing,
             "delete_interval_track_sources": none_counted,
             "delete_interval_tracks": clickhouse.delete_tracks,
-            "fetch_family_small_variant_entries": clickhouse.fetch_small,
-            "rewrite_family_small_variant_entries": clickhouse.rewrite_small,
+            "stage_family_small_variant_entries": clickhouse.stage_small,
+            "rewrite_staged_family_small_variants": clickhouse.rewrite_small,
             "fetch_family_structural_variant_rows": clickhouse.fetch_sv,
             "count_family_small_variants": clickhouse.count_small,
             "count_family_structural_variants": clickhouse.count_sv,

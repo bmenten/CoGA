@@ -55,6 +55,7 @@ from .small_variant_review_pg import (
     get_small_variant_review_map,
     list_matching_small_variant_review_ids,
 )
+from .small_variant_rows import STORED_COLUMNS, read_small_variant_rows
 from .monarch_phenotype_score import score_genes_for_hpo
 from .structural_variant_inheritance import structural_segregation_modes
 from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts
@@ -187,6 +188,7 @@ from .clickhouse_variant_storage import (
     ensure_clickhouse_variant_tables,
     get_assembly_small_variant_settled_version,
     get_family_small_variant_data_version,
+    small_variant_data_version_being_written,
     get_family_structural_variant_data_version,
 )
 from .genotypes import ALT_CLASSES, HET, HOM_ALT, HOM_REF, clickhouse_genotype_condition
@@ -1898,42 +1900,22 @@ async def _fetch_small_variant_rows(
     if carrier_calls is not None:
         # First, so the transcript filters run on the rows it keeps alone.
         where_clauses.insert(0, _carrier_call_condition(carrier_calls, params))
-    flag_columns = ""
-    flag_names = ""
+    flag_columns: list[str] = []
     if segregation_flags:
-        columns, flag_params = _small_segregation_flag_columns(context)
+        flag_columns, flag_params = _small_segregation_flag_columns(context)
         _merge_params(params, flag_params)
-        flag_columns = "".join(f",\n                {column}" for column in columns)
-        flag_names = "".join(f", {column.rsplit(' AS ', 1)[1]}" for column in columns)
-    # One row per key, as the count path (_count_small_variant_rows_bounded) groups them, so the
-    # list and the deduped total always agree. A key the reading's callsets hold more than once
-    # (two callsets of the analysis read, or, transiently, a CollapsingMergeTree row an
-    # ALTER…DELETE mutation or replica lag left) is read from one stored row, whole: every
-    # column is taken from the row of the callset whose name sorts first (argMin over one
-    # tuple, which keeps a NULL as it is, as any() per column would not), so its calls, source
-    # and annotation are one callset's and the same on every read.
-    stored_columns = (
-        "e.key, e.variantId, e.annotation_version, e.annotationSetHash, e.chrom, e.pos, e.ref, e.alt, "
-        "e.source, e.rsid, e.filters, e.gene_symbols, e.calls.sampleId, e.calls.gt, e.calls.gq, "
-        "e.calls.dp, e.calls.ab, e.calls.af, e.calls.ad, e.calls.ps, e.qual, e.calls.filters, "
-        "e.calls.metrics"
+    rows = await read_small_variant_rows(
+        _execute_clickhouse,
+        entries_table,
+        context,
+        where_clauses,
+        params,
+        flag_columns=flag_columns,
+        limit=limit,
+        offset=offset,
     )
-    query = f"""
-        SELECT untuple(picked){flag_names}
-        FROM (
-            SELECT
-                argMin(tuple({stored_columns}), e.source) AS picked,
-                any(e.xpos) AS xpos,
-                e.key AS key{flag_columns}
-            FROM {entries_table} AS e
-            WHERE {' AND '.join(where_clauses)}
-            GROUP BY e.key
-        )
-        ORDER BY xpos, key
-    """
-    query = _append_limit_offset(query, params, limit=limit, offset=offset)
     records: list[SmallVariantRecord] = []
-    for row in _drained(await _execute_clickhouse(query, params)):
+    for row in _drained(rows):
         (
             variant_key,
             variant_id,
@@ -1958,10 +1940,8 @@ async def _fetch_small_variant_rows(
             qual,
             sample_filters,
             sample_metrics,
-        ) = row[:23]
-        segregation = (
-            _segregation_flags_from_row(row[23 : 23 + len(_SEGREGATION_FLAG_MODES)]) if segregation_flags else None
-        )
+        ) = row[: len(STORED_COLUMNS)]
+        segregation = _segregation_flags_from_row(row[len(STORED_COLUMNS) :]) if segregation_flags else None
         calls: list[SmallVariantCall] = []
         sample_id_list = _listify(sample_ids)
         for index, sample_id in enumerate(sample_id_list):
@@ -3032,11 +3012,12 @@ async def _ranked_small_variant_data_version(
     context: FamilyMetadataContext, filters: SmallVariantQueryFilters
 ) -> str | None:
     """The small-variant data a ranking reads, as its cache key holds it: the family's version,
-    which every write of its rows moves, insert batches included. With the callset recurrence
-    filter, which reads every family's rows, also the assembly's settled version, which a write
-    of another family moves once a step of it ends, not per insert batch: the recurrence a
-    cached ranking applies may lag another family's running import, never the family's own
-    rows."""
+    which every write of its rows moves when it begins and when it ends. With the callset
+    recurrence filter, which reads every family's rows, also the assembly's settled version,
+    which a write of another family moves once a step of it ends, not when it begins: the
+    recurrence a cached ranking applies may lag another family's running import, never the
+    family's own rows. While a write of the family's own rows runs, its version is one no other
+    read gives, and no ranking is stored (``store_ranking``)."""
     family = await _family_small_variant_data_version(context)
     if filters.max_callset_families is None or not context.assembly_name:
         return family
@@ -3390,6 +3371,7 @@ async def _prioritized_small_variants_page(
             session,
             family_uuid=context.family_uuid,
             inputs_hash=inputs_hash,
+            variant_data_version=variant_data_version,
             base_hash=base_hash,
             panel_id=filters.panel_id,
             total=0,
@@ -3452,6 +3434,7 @@ async def _prioritized_small_variants_page(
         session,
         family_uuid=context.family_uuid,
         inputs_hash=inputs_hash,
+        variant_data_version=variant_data_version,
         base_hash=base_hash,
         panel_id=filters.panel_id,
         total=min(total, _SMALL_COUNT_LIMIT),
@@ -4421,7 +4404,13 @@ async def get_family_small_variants_page(
     )
     before = await _family_small_variant_data_version(context)
     result = await search()
-    if before is not None and await _family_small_variant_data_version(context) != before:
+    # Read again when a write moved the version meanwhile; not while one runs, whose every
+    # read gives a version of its own.
+    if (
+        before is not None
+        and not small_variant_data_version_being_written(before)
+        and await _family_small_variant_data_version(context) != before
+    ):
         result = await search()
     return result
 

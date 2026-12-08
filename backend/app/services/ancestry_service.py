@@ -67,8 +67,8 @@ from .ancestry_projection import (
     load_reference,
 )
 from .clickhouse_variant_storage import (
-    family_small_variant_data_versions,
-    get_family_small_variant_data_version,
+    family_small_variant_written_versions,
+    get_family_small_variant_written_version,
 )
 from .family_metadata_context import FamilyMetadataContext, _resolve_family_assembly, build_family_metadata_context
 from .family_variant_write_lock import try_share_family_variant_writes
@@ -185,7 +185,7 @@ async def _members(session: AsyncSession, family_uuid: str) -> list[dict[str, An
 
 async def _storage_version(family_uuid: str) -> str | None:
     try:
-        return await get_family_small_variant_data_version("GRCh38", family_uuid)
+        return await get_family_small_variant_written_version("GRCh38", family_uuid)
     except Exception as exc:  # noqa: BLE001 - shown as "not known to be current"; no values logged
         logger.warning("Ancestry data-version check failed: %s", describe_error(exc))
         return None
@@ -356,7 +356,7 @@ async def queue_changed_families(session: AsyncSession, family_uuids: list[str] 
     in_scope = (await session.execute(text(_SWEEP_SCOPE), {"only": None if family_uuids is None else sorted(family_uuids)})).scalars().all()
     if not in_scope:
         return 0
-    versions = await family_small_variant_data_versions("GRCh38", in_scope)
+    versions = await family_small_variant_written_versions("GRCh38", in_scope)
     if not versions:
         return 0
     # One sweep at a time across the worker processes: two would queue the same runs.
@@ -490,7 +490,7 @@ async def calculate_run(run_id: str) -> None:
                 await _check_family(check, run)
                 members = await _members(check, family_uuid)
                 choices = await choices_store.current_choices(check, family_uuid, project)
-                version = await get_family_small_variant_data_version("GRCh38", family_uuid)
+                version = await get_family_small_variant_written_version("GRCh38", family_uuid)
                 await check.rollback()
             await hold.execute(text("UPDATE ancestry_runs SET storage_version = :version WHERE id = CAST(:id AS uuid)"),
                                {"id": run_id, "version": version})
@@ -503,7 +503,7 @@ async def calculate_run(run_id: str) -> None:
             # under the family's variant-write locks in the transaction that writes the result.
             await _check_family(hold, run)
             again = await read_marker_rows(family_uuid, project, reference)
-            if (await get_family_small_variant_data_version("GRCh38", family_uuid) != version
+            if (await get_family_small_variant_written_version("GRCh38", family_uuid) != version
                     or rows_digest(again) != rows_digest(rows)):
                 raise AncestryInputError("Genotypes were written during calculation; no results were published.")
             if await _members(hold, family_uuid) != members:

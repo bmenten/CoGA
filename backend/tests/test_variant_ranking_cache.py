@@ -99,6 +99,7 @@ def test_the_filters_a_ranking_stores_are_json_with_cogas_clinvar_release(monkey
             _Session(),  # type: ignore[arg-type]
             family_uuid="00000000-0000-4000-8000-0000000000f1",
             inputs_hash="a" * 64,
+            variant_data_version="1:111",
             total=0,
             total_is_estimated=False,
             ranking_truncated=False,
@@ -109,6 +110,40 @@ def test_the_filters_a_ranking_stores_are_json_with_cogas_clinvar_release(monkey
     assert json.loads(executed[0]["provenance"])["filters"]["clinvar_coga_release"] == "2026-11-22"
     as_text = _default_filters(clinvar_coga_release="2026-11-22")  # type: ignore[arg-type]
     assert _hash(monkeypatch, filters=released) == _hash(monkeypatch, filters=as_text)
+
+
+def test_a_ranking_computed_while_the_familys_rows_are_written_is_not_stored() -> None:
+    # Between the bumps that begin and end a write, each read of the family's data version is
+    # a value of its own: no later read gives the ranking's key, and a ranking of rows half
+    # written must not be served. A settled version, or the assembly's (no version), stores.
+    executed: list[dict] = []
+
+    class _Session:
+        async def execute(self, statement, params=None):
+            executed.append(params or {})
+
+        async def commit(self) -> None:
+            return None
+
+    def store(version: str | None) -> None:
+        asyncio.run(
+            vrc.store_ranking(
+                _Session(),  # type: ignore[arg-type]
+                family_uuid="00000000-0000-4000-8000-0000000000f1",
+                inputs_hash="a" * 64,
+                variant_data_version=version,
+                total=0,
+                total_is_estimated=False,
+                ranking_truncated=False,
+                ranking=[],
+            )
+        )
+
+    store("3:99:being-written:" + "0" * 16)
+    assert executed == []
+    store("4:120")
+    store(None)
+    assert [params["inputs_hash"] for params in executed if "inputs_hash" in params] == ["a" * 64] * 2
 
 
 def test_hash_is_stable_and_hpo_order_independent(monkeypatch) -> None:

@@ -194,6 +194,7 @@ async def _blocks(
     monkeypatch.setattr(variant_upload_service, "count_family_small_variants", zero)
     monkeypatch.setattr(variant_upload_service, "get_track_presence_by_sample", no_tracks)
     monkeypatch.setattr(variant_upload_service, "insert_small_variant_records", nothing)
+    monkeypatch.setattr(variant_upload_service, "begin_family_small_variant_write", nothing)
     monkeypatch.setattr(variant_upload_service, "refresh_family_small_variant_summaries", nothing)
     monkeypatch.setattr(variant_upload_service, "insert_interval_track_rows", capture)
     monkeypatch.setattr(variant_upload_service, "upsert_interval_track_source", nothing)

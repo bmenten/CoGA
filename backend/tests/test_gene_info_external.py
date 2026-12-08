@@ -160,3 +160,167 @@ async def test_every_ncbi_request_waits_its_turn(monkeypatch: pytest.MonkeyPatch
     await gene_info_external.fetch_ncbi_gene("TP53", "Homo sapiens")
 
     assert turns == ["wait", "esearch.fcgi", "wait", "esummary.fcgi"]
+
+
+# --- Summaries asked in batches (synthetic responses, no network) ---------------------------
+
+
+def _bulk_context(profiles: dict[str, dict], *, dbnsfp: tuple[str, ...] = ()):
+    from backend.app.services.gene_info_bulk_sources import GeneBulkSourceDataset, HumanGeneBulkContext
+
+    datasets = {
+        "hgnc": GeneBulkSourceDataset(
+            name="HGNC",
+            source_url="https://example.test/hgnc",
+            status="success",
+            records_by_symbol={symbol: {"profile": profile} for symbol, profile in profiles.items()},
+        )
+    }
+    if dbnsfp:
+        datasets["dbnsfp_gene"] = GeneBulkSourceDataset(
+            name="dbNSFP gene",
+            source_url="/tmp/dbnsfp",
+            status="success",
+            records_by_symbol={symbol: {"profile": profiles[symbol]} for symbol in dbnsfp},
+        )
+    return HumanGeneBulkContext(datasets=datasets)
+
+
+@pytest.mark.asyncio
+async def test_summaries_are_asked_in_batches_within_ncbis_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[dict] = []
+
+    async def fake_request(method: str, url: str, **kwargs):
+        params = kwargs["params"]
+        asked.append(params)
+        ids = params["id"].split(",")
+        # NCBI does not return the ID "13".
+        return _FakeResponse({"result": {"uids": ids, **{i: {"uid": i, "summary": f"s{i}"} for i in ids if i != "13"}}})
+
+    monkeypatch.setattr(gene_info_external, "resilient_request", fake_request)
+    monkeypatch.setattr(gene_info_external._ncbi_pacer, "interval", 0.0)
+    ids = [str(n) for n in range(1, 451)]
+
+    summaries = await gene_info_external.fetch_ncbi_summaries(ids)
+
+    assert [len(params["id"].split(",")) for params in asked] == [200, 200, 50]
+    assert all(params["db"] == "gene" and params["retmode"] == "json" for params in asked)
+    assert gene_info_external.NCBI_SUMMARY_BATCH_SIZE <= 200
+    assert set(summaries) == set(ids)
+    assert summaries["7"] == {"uid": "7", "summary": "s7"}
+    assert summaries["13"] == {}  # the same as a single lookup of a gene NCBI does not return
+
+
+@pytest.mark.asyncio
+async def test_a_prefetched_summary_is_the_summary_a_single_lookup_gives(
+    captured_requests: list[tuple[str, dict]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = {"uid": "7157", "summary": "x", "otheraliases": "P53"}
+
+    async def fake_request(method: str, url: str, **kwargs):
+        return _FakeResponse({"result": {"uids": ["7157"], "7157": payload}})
+
+    monkeypatch.setattr(gene_info_external, "resilient_request", fake_request)
+    single = await gene_info_external.fetch_ncbi_gene("TP53", "Homo sapiens", ncbi_gene_id="7157")
+    captured_requests.clear()
+
+    monkeypatch.setattr(gene_info_external, "resilient_request", lambda *a, **k: pytest.fail("a request"))
+    batched = await gene_info_external.fetch_ncbi_gene(
+        "TP53", "Homo sapiens", ncbi_gene_id="7157", summaries={"7157": payload}
+    )
+
+    assert batched == single == payload
+
+
+@pytest.mark.asyncio
+async def test_a_gene_ncbi_does_not_return_is_missing_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    bulk = _bulk_context({"GONE1": {"ncbi_gene_id": "999"}})
+
+    async def fail(*_args, **_kwargs):
+        raise AssertionError("no request: the batch answered")
+
+    monkeypatch.setattr(gene_info_external, "resilient_request", fail)
+    bundle = await gene_info_external.fetch_external_gene_bundle(
+        symbol="GONE1",
+        species_document={"name": "Homo sapiens"},
+        bulk_context=bulk,
+        ncbi_summaries={"999": {}},
+    )
+
+    assert bundle["source_status"]["ncbi"]["status"] == "missing"
+    assert bundle["source_status"]["ncbi"]["message"] == "No NCBI Gene record returned"
+    assert bundle["ncbi_gene_id"] == "999"
+
+
+@pytest.mark.asyncio
+async def test_the_bundle_is_the_same_from_a_batch_as_from_a_single_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = {"uid": "7157", "summary": "S", "otheraliases": "P53, LFS1", "maplocation": "17p13.1"}
+    bulk = _bulk_context({"TP53": {"ncbi_gene_id": "7157", "display_name": "tumor protein p53"}})
+
+    async def fake_request(method: str, url: str, **kwargs):
+        return _FakeResponse({"result": {"uids": ["7157"], "7157": payload}})
+
+    monkeypatch.setattr(gene_info_external, "resilient_request", fake_request)
+    monkeypatch.setattr(gene_info_external._ncbi_pacer, "interval", 0.0)
+    species = {"name": "Homo sapiens"}
+    single = await gene_info_external.fetch_external_gene_bundle(
+        symbol="TP53", species_document=species, bulk_context=bulk
+    )
+    summaries = await gene_info_external.prefetch_ncbi_summaries(["TP53"], species, bulk)
+    batched = await gene_info_external.fetch_external_gene_bundle(
+        symbol="TP53", species_document=species, bulk_context=bulk, ncbi_summaries=summaries
+    )
+
+    for bundle in (single, batched):
+        bundle["source_status"]["ncbi"].pop("fetched_at")
+        for status in bundle["source_status"].values():
+            status.pop("fetched_at", None)
+    assert batched == single
+    assert batched["location"] == "17p13.1"
+
+
+@pytest.mark.asyncio
+async def test_only_genes_that_ask_ncbi_by_id_are_prefetched(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    async def fake_request(method: str, url: str, **kwargs):
+        asked.append(kwargs["params"]["id"])
+        return _FakeResponse({"result": {}})
+
+    monkeypatch.setattr(gene_info_external, "resilient_request", fake_request)
+    monkeypatch.setattr(gene_info_external._ncbi_pacer, "interval", 0.0)
+    bulk = _bulk_context(
+        {
+            "A": {"ncbi_gene_id": "10"},
+            "B": {"ncbi_gene_id": "20"},  # dbNSFP describes it: no NCBI request
+            "C": {"ncbi_gene_id": "not-a-number"},  # searched by symbol, one by one
+            "D": {},
+            "E": {"ncbi_gene_id": "10"},  # the same ID once
+        },
+        dbnsfp=("B",),
+    )
+
+    summaries = await gene_info_external.prefetch_ncbi_summaries(
+        ["A", "B", "C", "D", "E", "UNKNOWN"], {"name": "Homo sapiens"}, bulk
+    )
+
+    assert asked == ["10"]
+    assert summaries == {"10": {}}
+
+
+@pytest.mark.asyncio
+async def test_a_failed_batch_leaves_each_gene_to_ask_for_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def failing(method: str, url: str, **kwargs):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(gene_info_external, "resilient_request", failing)
+    monkeypatch.setattr(gene_info_external._ncbi_pacer, "interval", 0.0)
+    bulk = _bulk_context({"A": {"ncbi_gene_id": "10"}})
+
+    assert await gene_info_external.prefetch_ncbi_summaries(["A"], {"name": "Homo sapiens"}, bulk) == {}
+    bundle = await gene_info_external.fetch_external_gene_bundle(
+        symbol="A", species_document={"name": "Homo sapiens"}, bulk_context=bulk, ncbi_summaries={}
+    )
+    assert bundle["source_status"]["ncbi"]["status"] == "error"
