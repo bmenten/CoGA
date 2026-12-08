@@ -86,12 +86,12 @@ const setOnly = (filters: object) =>
  * A per-sample filter map with each sample's defaults left out: every genotype (`ALL`), empty
  * thresholds and no person scope. The genotypes keep their order.
  */
-const samplesSet = (sampleFilters: Record<string, { gt: string[] } & object>, allGenotypes: readonly string[]) =>
+const samplesSet = (sampleFilters: Record<string, object>, allGenotypes: readonly string[]) =>
   Object.fromEntries(
     Object.entries(sampleFilters).map(([sample, filter]) => [
       sample,
       Object.fromEntries(
-        Object.entries(filter)
+        Object.entries(filter as Record<string, unknown>)
           .filter(([key, value]) => value !== '' && value !== false && !(key === 'gt' && sameList(value, allGenotypes)))
           .map(([key, value]) => [key, key === 'gt' ? (value as string[]).join('|') : value]),
       ),

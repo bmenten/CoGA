@@ -1,6 +1,7 @@
 // The small-variant filter form's sections, one component each, in the shared accordion
 // row (FilterSection). Each reads what it needs from the form through FilterSectionForm and
 // computes its own summary count and quick filters.
+import type { GtGroupId } from './useDraftFilterSearch';
 import { useState } from 'react';
 import type { CSSProperties, ChangeEvent, SyntheticEvent } from 'react';
 import InfoIcon from '../../components/InfoIcon';
@@ -397,9 +398,14 @@ export const GT_GROUP_OPTIONS = [
   { id: 'hom-group', values: HOM_GT_GROUP },
   { id: 'het-group', values: HET_GT_GROUP },
   { id: 'ref-group', values: REF_GT_GROUP },
-] as const;
+] as const satisfies ReadonlyArray<{ id: GtGroupId; values: readonly string[] }>;
 
-export type GtGroupId = (typeof GT_GROUP_OPTIONS)[number]['id'];
+// A member's genotype toggles, labelled.
+const GENOTYPE_TOGGLES: { value: GtGroupId; label: string; group: readonly string[] }[] = [
+  { value: 'hom-group', label: 'Hom', group: HOM_GT_GROUP },
+  { value: 'het-group', label: 'Het', group: HET_GT_GROUP },
+  { value: 'ref-group', label: 'WT', group: REF_GT_GROUP },
+];
 
 /** One position of a step slider; '' is the step that sets no limit. */
 type SliderStep = { value: string; label: string };
@@ -1024,15 +1030,11 @@ export const InheritanceFilterSection = ({ form }: { form: FilterSectionForm }) 
                 </div>
                 <div className="variant-sample-controls">
                   <div className="variant-gt-toggle-row">
-                    {[
-                      { value: 'hom-group', label: 'Hom', group: HOM_GT_GROUP },
-                      { value: 'het-group', label: 'Het', group: HET_GT_GROUP },
-                      { value: 'ref-group', label: 'WT', group: REF_GT_GROUP },
-                    ].map((option) => (
+                    {GENOTYPE_TOGGLES.map((option) => (
                       <label
                         key={option.value}
                         className="analysis-checkbox"
-                        title={GENOTYPE_GROUP_HINTS[option.value as keyof typeof GENOTYPE_GROUP_HINTS]}
+                        title={GENOTYPE_GROUP_HINTS[option.value]}
                       >
                         <input
                           type="checkbox"

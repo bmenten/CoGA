@@ -1,6 +1,5 @@
-import { ANALYSIS_PARAM, smallVariantAnalyses, variantAnalysisOf, withAnalysisParam } from '../../lib/familyAnalyses';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { smallVariantAnalyses, variantAnalysisOf, withAnalysisParam } from '../../lib/familyAnalyses';
+import { useCallback, useMemo } from 'react';
 import type { NavigateFunction } from 'react-router';
 import type { ApiFamilyMember, ApiFamilyRecord, GenePanelSummary } from '../../lib/apiTypes';
 import type {
@@ -34,6 +33,7 @@ import { reviewTagLabel } from '../../lib/reviewTags';
 import type { AcmgMitoContext } from '../../lib/acmg';
 import { personOfSamples } from '../../lib/acmg';
 import { filterPeople, personSamples, placePersonRequirements } from './smallVariantPeople';
+import { useDraftFilterSearch, type FilterSearch, type GtGroupId } from './useDraftFilterSearch';
 import {
   RANK_BY_VARIANT_SCORE,
   prioritizationChipLabel,
@@ -41,10 +41,7 @@ import {
   setLocationParams,
 } from './variantFilterFormUtils';
 import {
-  LIST_SORT_PARAMS,
   SMALL_VARIANT_SORT_COLUMNS,
-  nextListSort,
-  readListSort,
   setListSortParams,
   type ListSort,
   type SmallVariantSortColumn,
@@ -1291,13 +1288,6 @@ export const hasLocationProblems = (problems: LocationProblems | null): problems
 // the page count divides by.
 export const SMALL_VARIANT_PAGE_SIZE = 100;
 
-// A URL without a search of its own (the project, the page and the analysis read are not
-// one): the page then opens on its default preset.
-export const isFreshOpenSearch = (search: string): boolean =>
-  Array.from(new URLSearchParams(search).keys()).every(
-    (key) => key === 'project_id' || key === 'page' || key === ANALYSIS_PARAM || LIST_SORT_PARAMS.includes(key),
-  );
-
 export const buildSmallVariantQueryParams = (
   currentFilters: SmallFilterState,
   currentSampleFilters: Record<string, SmallVariantSampleFilter>,
@@ -1677,6 +1667,151 @@ type UseSmallVariantSearchStateArgs = {
   freshOpenPreset?: SmallPreset | null;
 };
 
+const SMALL_GENOTYPE_GROUPS: Record<GtGroupId, readonly string[]> = {
+  'hom-group': HOM_GT_GROUP,
+  'het-group': HET_GT_GROUP,
+  'ref-group': REF_GT_GROUP,
+};
+
+/** The small-variant search a URL holds, each of `members` at its default filter unless the URL sets one. */
+const readSmallSearch = (
+  params: URLSearchParams,
+  members: FamilyMember[],
+): FilterSearch<SmallFilterState, SmallVariantSampleFilter> => {
+  const initialFilters = createEmptySmallFilters();
+  (Object.keys(initialFilters) as (keyof SmallFilterState)[]).forEach((key) => {
+    if (
+      key === 'impact' ||
+      key === 'effect' ||
+      key === 'clinvar' ||
+      key === 'exclude_clinvar' ||
+      key === 'category'
+    ) {
+      initialFilters[key] = joinFilterValues(params.getAll(key));
+      return;
+    }
+    if (key === 'classification') {
+      initialFilters.classification = joinFilterValues(params.getAll('classification'));
+      return;
+    }
+    if (key === 'review_tags') {
+      initialFilters.review_tags = joinFilterValues(params.getAll('review_tag'));
+      return;
+    }
+    if (key === 'exclude_review_tags') {
+      initialFilters.exclude_review_tags = joinFilterValues(params.getAll('exclude_review_tag'));
+      return;
+    }
+    if (key === 'has_notes') {
+      initialFilters.has_notes = params.get('has_notes') === 'true' ? 'true' : '';
+      return;
+    }
+    if (key === 'expanded_carrier_screening') {
+      initialFilters.expanded_carrier_screening =
+        params.get('expanded_carrier_screening') === 'true' ? 'true' : '';
+      return;
+    }
+    if (key === 'prioritize') {
+      // Standard on: only an explicit "false" turns it off; absence keeps the default.
+      initialFilters.prioritize =
+        params.get('prioritize') === 'false' ? '' : 'true';
+      return;
+    }
+    if (key === 'rank_by') {
+      initialFilters.rank_by = readRankBy(params.get('rank_by'));
+      return;
+    }
+    if (key === 'clinvar_pathogenic_override') {
+      // Standard on: only an explicit "false" turns it off; absence keeps the default.
+      initialFilters.clinvar_pathogenic_override =
+        params.get('clinvar_pathogenic_override') === 'false' ? '' : 'true';
+      return;
+    }
+    const value = params.get(key);
+    if (value !== null) initialFilters[key] = value;
+  });
+  if (initialFilters.locus) {
+    initialFilters.chr = '';
+    initialFilters.start = '';
+    initialFilters.end = '';
+    initialFilters.gene = '';
+  }
+
+  const initialSampleFilters = buildDefaultSampleFilters(members);
+  params.getAll('sample_filter').forEach((entry) => {
+    const parts = entry.split(':');
+    const sample = parts[0];
+    if (!sample || !Object.prototype.hasOwnProperty.call(initialSampleFilters, sample)) return;
+    initialSampleFilters[sample] = {
+      gt: parseSerializedGenotypeSelection(entry, initialSampleFilters[sample].gt),
+      qual: parts[2] ?? '',
+      dp: parts[3] ?? '',
+      af: parts[4] ?? '',
+      ad_alt: parts[5] ?? '',
+      person: parts[6] === PERSON_SAMPLE_FILTER_SCOPE,
+    };
+  });
+
+  return { filters: initialFilters, sampleFilters: initialSampleFilters };
+};
+
+/** The search without the filter `chip` stands for: one value of a list, or the whole filter. */
+const withoutSmallChip = (
+  chip: ActiveSmallFilterChip,
+  { filters, sampleFilters }: FilterSearch<SmallFilterState, SmallVariantSampleFilter>,
+): FilterSearch<SmallFilterState, SmallVariantSampleFilter> => {
+  const nextFilters = { ...filters };
+  const nextSampleFilters = cloneSampleFilters(sampleFilters);
+
+  if (chip.kind === 'top') {
+    if (MULTI_VALUE_FILTER_KEYS.has(chip.key) && chip.value) {
+      nextFilters[chip.key] = joinFilterValues(
+        parseCommaSeparatedValues(nextFilters[chip.key]).filter((value) => value !== chip.value),
+      );
+    } else {
+      nextFilters[chip.key] = '';
+    }
+    if (chip.key === 'locus') {
+      nextFilters.chr = '';
+      nextFilters.start = '';
+      nextFilters.end = '';
+      nextFilters.gene = '';
+    }
+  } else if (chip.kind === 'sample-gt') {
+    nextSampleFilters[chip.sample] = {
+      ...nextSampleFilters[chip.sample],
+      gt: [...ALL_GT_GROUPS],
+    };
+  } else {
+    nextSampleFilters[chip.sample] = {
+      ...nextSampleFilters[chip.sample],
+      [chip.field]: '',
+    };
+  }
+  return { filters: nextFilters, sampleFilters: nextSampleFilters };
+};
+
+// Record the deliberate variant query (the substantive search intent) in the UI telemetry.
+// Keys/counts only — no filter values — so it stays PHI-free.
+const logSearch = ({ filters, sampleFilters }: FilterSearch<SmallFilterState, SmallVariantSampleFilter>) => {
+  logUiEvent({
+    event_type: 'query',
+    category: 'small-variant-filter',
+    detail: {
+      // A comma-separated string: the event store keeps scalars only, and stored an
+      // array as the placeholder "[list]".
+      filter_keys: activeFilterKeys(filters).join(','),
+      active_filter_count: countActiveFilters(filters, sampleFilters),
+    },
+  });
+};
+
+/** The draft's location problems, or null when it can be searched as written. */
+const draftLocationProblems = (draft: SmallFilterState) => {
+  const problems = smallVariantLocationProblems(draft);
+  return hasLocationProblems(problems) ? problems : null;
+};
+
 export const useSmallVariantSearchState = ({
   family,
   locationSearch,
@@ -1693,22 +1828,6 @@ export const useSmallVariantSearchState = ({
     [family?.members],
   );
   const relationships = useMemo(() => family?.relationships ?? [], [family?.relationships]);
-
-  const [filters, setFilters] = useState(emptyFilters);
-  const [draftFilters, setDraftFilters] = useState(emptyFilters);
-  // Draft location filters that cannot be read, named under their fields instead of
-  // searched.
-  const [draftLocationProblems, setDraftLocationProblems] = useState<LocationProblems | null>(null);
-  const [sampleFilters, setSampleFilters] = useState<Record<string, SmallVariantSampleFilter>>({});
-  const [sampleDraftFilters, setSampleDraftFilters] = useState<Record<
-    string,
-    SmallVariantSampleFilter
-  >>({});
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<ListSort<SmallVariantSortColumn> | null>(null);
-  // Whether the filters were set from the URL or the fresh-open default; a search sent
-  // before that runs unfiltered.
-  const [searchReady, setSearchReady] = useState(false);
   const urlProjectId = useMemo(
     () => new URLSearchParams(locationSearch).get('project_id') || undefined,
     [locationSearch],
@@ -1722,182 +1841,67 @@ export const useSmallVariantSearchState = ({
     [family?.metadata, locationSearch],
   );
 
-  // Apply the fresh-open default (Phenotype-priority preset + Mendeliome panel) once
-  // per family — keyed by the member set, since the family object has no stable id.
-  const familyKey = useMemo(() => members.map((member) => member.sample_id).join('|'), [members]);
-  const defaultInitKeyRef = useRef<string | null>(null);
+  // No deep-linked search: the page's fresh-open preset (Phenotype priority) scoped to the
+  // Mendeliome panel; without a preset, unfiltered.
+  const freshOpenSearch = useCallback(() => {
+    const presetState =
+      members.length && freshOpenPreset
+        ? buildPresetState(freshOpenPreset, members, relationships)
+        : {
+            filters: createEmptySmallFilters(),
+            sampleFilters: buildDefaultSampleFilters(family?.members ?? []),
+          };
+    return {
+      filters: { ...presetState.filters, panel_id: freshOpenPreset ? (mendeliomePanelId ?? '') : '' },
+      sampleFilters: presetState.sampleFilters,
+    };
+  }, [family, freshOpenPreset, members, mendeliomePanelId, relationships]);
+  const readSearch = useCallback(
+    (params: URLSearchParams) => readSmallSearch(params, family?.members ?? []),
+    [family],
+  );
 
-  useEffect(() => {
-    if (!family) return;
-
-    const params = new URLSearchParams(locationSearch);
-    // No deep-linked search: default the page to the Phenotype-priority preset scoped
-    // to the Mendeliome panel. Wait for the panels query to settle so the panel is
-    // included, and apply only once per family (so a later Clear stays cleared).
-    if (isFreshOpenSearch(locationSearch)) {
-      if (!panelsLoaded || defaultInitKeyRef.current === familyKey) return;
-      defaultInitKeyRef.current = familyKey;
-      const presetState =
-        members.length && freshOpenPreset
-          ? buildPresetState(freshOpenPreset, members, relationships)
-          : {
-              filters: createEmptySmallFilters(),
-              sampleFilters: buildDefaultSampleFilters(family.members),
-            };
-      const defaultFilters: SmallFilterState = {
-        ...presetState.filters,
-        panel_id: freshOpenPreset ? (mendeliomePanelId ?? '') : '',
-      };
-      setFilters(defaultFilters);
-      setDraftFilters(defaultFilters);
-      setSampleFilters(cloneSampleFilters(presetState.sampleFilters));
-      setSampleDraftFilters(cloneSampleFilters(presetState.sampleFilters));
-      setPage(1);
-      setSort(readListSort(params, SMALL_VARIANT_SORT_COLUMNS));
-      setSearchReady(true);
-      return;
-    }
-    // An explicit search counts as initialised, so Clear/Reset won't re-default.
-    defaultInitKeyRef.current = familyKey;
-
-    const initialFilters = { ...emptyFilters };
-    (Object.keys(initialFilters) as (keyof SmallFilterState)[]).forEach((key) => {
-      if (
-        key === 'impact' ||
-        key === 'effect' ||
-        key === 'clinvar' ||
-        key === 'exclude_clinvar' ||
-        key === 'category'
-      ) {
-        initialFilters[key] = joinFilterValues(params.getAll(key));
-        return;
-      }
-      if (key === 'classification') {
-        initialFilters.classification = joinFilterValues(params.getAll('classification'));
-        return;
-      }
-      if (key === 'review_tags') {
-        initialFilters.review_tags = joinFilterValues(params.getAll('review_tag'));
-        return;
-      }
-      if (key === 'exclude_review_tags') {
-        initialFilters.exclude_review_tags = joinFilterValues(params.getAll('exclude_review_tag'));
-        return;
-      }
-      if (key === 'has_notes') {
-        initialFilters.has_notes = params.get('has_notes') === 'true' ? 'true' : '';
-        return;
-      }
-      if (key === 'expanded_carrier_screening') {
-        initialFilters.expanded_carrier_screening =
-          params.get('expanded_carrier_screening') === 'true' ? 'true' : '';
-        return;
-      }
-      if (key === 'prioritize') {
-        // Standard on: only an explicit "false" turns it off; absence keeps the default.
-        initialFilters.prioritize =
-          params.get('prioritize') === 'false' ? '' : 'true';
-        return;
-      }
-      if (key === 'rank_by') {
-        initialFilters.rank_by = readRankBy(params.get('rank_by'));
-        return;
-      }
-      if (key === 'clinvar_pathogenic_override') {
-        // Standard on: only an explicit "false" turns it off; absence keeps the default.
-        initialFilters.clinvar_pathogenic_override =
-          params.get('clinvar_pathogenic_override') === 'false' ? '' : 'true';
-        return;
-      }
-      const value = params.get(key);
-      if (value !== null) initialFilters[key] = value;
-    });
-    if (initialFilters.locus) {
-      initialFilters.chr = '';
-      initialFilters.start = '';
-      initialFilters.end = '';
-      initialFilters.gene = '';
-    }
-
-    const pageParam = params.get('page');
-    const parsedPage = pageParam ? Math.max(1, parseInt(pageParam, 10) || 1) : 1;
-
-    const initialSampleFilters = buildDefaultSampleFilters(family.members);
-    params.getAll('sample_filter').forEach((entry) => {
-      const parts = entry.split(':');
-      const sample = parts[0];
-      if (!sample || !Object.prototype.hasOwnProperty.call(initialSampleFilters, sample)) return;
-      initialSampleFilters[sample] = {
-        gt: parseSerializedGenotypeSelection(entry, initialSampleFilters[sample].gt),
-        qual: parts[2] ?? '',
-        dp: parts[3] ?? '',
-        af: parts[4] ?? '',
-        ad_alt: parts[5] ?? '',
-        person: parts[6] === PERSON_SAMPLE_FILTER_SCOPE,
-      };
-    });
-
-    setFilters(initialFilters);
-    setDraftFilters(initialFilters);
-    setSampleFilters(cloneSampleFilters(initialSampleFilters));
-    setSampleDraftFilters(cloneSampleFilters(initialSampleFilters));
-    setPage(parsedPage);
-    setSort(readListSort(params, SMALL_VARIANT_SORT_COLUMNS));
-    setSearchReady(true);
-  }, [
-    emptyFilters,
+  const search = useDraftFilterSearch({
     family,
-    freshOpenPreset,
-    locationSearch,
     members,
-    familyKey,
-    mendeliomePanelId,
+    locationSearch,
+    navigate,
     panelsLoaded,
-    relationships,
-  ]);
+    emptyFilters,
+    defaultSampleFilters: buildDefaultSampleFilters,
+    cloneSampleFilter: cloneSingleSampleFilter,
+    genotypeGroups: SMALL_GENOTYPE_GROUPS,
+    sortColumns: SMALL_VARIANT_SORT_COLUMNS,
+    freshOpenSearch,
+    readSearch,
+    searchUrl: (next, page, sort, searchAnalysis) =>
+      buildSmallVariantQueryParams(next.filters, next.sampleFilters, page, queryProjectId, searchAnalysis, sort).toString(),
+    // The project and the analysis stay; without either the URL holds no search.
+    resetUrl: (resetSampleFilters) =>
+      queryProjectId || analysis
+        ? buildSmallVariantQueryParams(emptyFilters, resetSampleFilters, 1, queryProjectId, analysis).toString()
+        : '',
+    analysis,
+    locationProblem: draftLocationProblems,
+    onSearch: logSearch,
+  });
+  const { filters, sampleFilters, page, sort } = search;
 
-  const applySearchState = (
-    nextFilters: SmallFilterState,
-    nextSampleFilters: Record<string, SmallVariantSampleFilter>,
-    nextPage: number,
-    nextSort: ListSort<SmallVariantSortColumn> | null = sort,
-  ) => {
-    setDraftFilters(nextFilters);
-    setFilters(nextFilters);
-    setSampleDraftFilters(cloneSampleFilters(nextSampleFilters));
-    setSampleFilters(cloneSampleFilters(nextSampleFilters));
-    setPage(nextPage);
-    setSort(nextSort);
-    navigate({
-      search: buildSmallVariantQueryParams(
-        nextFilters,
-        nextSampleFilters,
-        nextPage,
-        queryProjectId,
-        analysis,
-        nextSort,
-      ).toString(),
+  // A preset or saved search fills the draft; the single "Apply filters" button runs the search.
+  const applyPreset = (preset: SmallPreset) => {
+    if (!members.length) return;
+    search.loadDraft(buildPresetState(preset, members, relationships, carrierScreeningPanelId));
+  };
+
+  const applySavedPreset = (preset: SmallVariantFilterPreset) => {
+    if (!members.length) return;
+    search.loadDraft({
+      filters: deserializePresetFilters(preset.filters),
+      sampleFilters: resolveSampleFiltersFromPreset(preset, members, relationships),
     });
   };
 
-  // Read another of the family's analyses: the filters stay, the list starts on its first page.
-  const selectAnalysis = (next: string) => {
-    setPage(1);
-    navigate({
-      search: buildSmallVariantQueryParams(filters, sampleFilters, 1, queryProjectId, next, sort).toString(),
-    });
-  };
-
-  // Sort the list by `column` on the server, from its first page.
-  const sortBy = (column: SmallVariantSortColumn) => {
-    applySearchState(filters, sampleFilters, 1, nextListSort(sort, column));
-  };
-
-  const setDraftFilterValue = (name: keyof SmallFilterState, value: string) => {
-    setDraftFilters((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const toggleDraftFilterListValue = (
+  const toggleDraftFilterListValue: (
     key: Extract<
       keyof SmallFilterState,
       | 'impact'
@@ -1910,133 +1914,14 @@ export const useSmallVariantSearchState = ({
       | 'category'
     >,
     value: string,
-  ) => {
-    setDraftFilters((prev) => {
-      const current = new Set(parseCommaSeparatedValues(prev[key]));
-      if (current.has(value)) {
-        current.delete(value);
-      } else {
-        current.add(value);
-      }
-      return { ...prev, [key]: joinFilterValues(current) };
-    });
-  };
+  ) => void = search.toggleDraftFilterListValue;
 
-  const handleSampleFieldChange = (sample: string, field: SampleThresholdField, value: string) => {
-    setSampleDraftFilters((prev) => ({
-      ...prev,
-      [sample]: { ...prev[sample], [field]: value },
-    }));
-  };
+  const handleSampleFieldChange = (sample: string, field: SampleThresholdField, value: string) =>
+    search.setSampleDraftField(sample, field, value);
 
   // Whether any sample of the member's person may meet the member's filter.
-  const handlePersonScopeChange = (sample: string, person: boolean) => {
-    setSampleDraftFilters((prev) => ({ ...prev, [sample]: { ...prev[sample], person } }));
-  };
-
-  const handleGtToggle = (sample: string, group: string, checked: boolean) => {
-    setSampleDraftFilters((prev) => {
-      const current = prev[sample]?.gt ?? [];
-      const next = new Set(current);
-      const groupValues =
-        group === 'hom-group'
-          ? HOM_GT_GROUP
-          : group === 'het-group'
-            ? HET_GT_GROUP
-            : REF_GT_GROUP;
-
-      if (checked) {
-        groupValues.forEach((gt) => next.add(gt));
-      } else {
-        groupValues.forEach((gt) => next.delete(gt));
-      }
-
-      return {
-        ...prev,
-        [sample]: { ...prev[sample], gt: Array.from(next) },
-      };
-    });
-  };
-
-  const applyPreset = (preset: SmallPreset) => {
-    if (!members.length) return;
-    const presetState = buildPresetState(preset, members, relationships, carrierScreeningPanelId);
-    setDraftFilters(presetState.filters);
-    setSampleDraftFilters(cloneSampleFilters(presetState.sampleFilters));
-  };
-
-  const applySavedPreset = (preset: SmallVariantFilterPreset) => {
-    if (!members.length) return;
-    const nextFilters = deserializePresetFilters(preset.filters);
-    const nextSampleFilters = resolveSampleFiltersFromPreset(preset, members, relationships);
-    // Populate the draft only; the single "Apply filters" button runs the search.
-    setDraftFilters(nextFilters);
-    setSampleDraftFilters(cloneSampleFilters(nextSampleFilters));
-  };
-
-  // Record the deliberate variant query (the substantive search intent) in the UI
-  // telemetry. Keys/counts only — no filter values — so it stays PHI-free.
-  const logSearch = (
-    searchFilters: SmallFilterState,
-    searchSampleFilters: Record<string, SmallVariantSampleFilter>,
-  ) => {
-    logUiEvent({
-      event_type: 'query',
-      category: 'small-variant-filter',
-      detail: {
-        // A comma-separated string: the event store keeps scalars only, and stored an
-        // array as the placeholder "[list]".
-        filter_keys: activeFilterKeys(searchFilters).join(','),
-        active_filter_count: countActiveFilters(searchFilters, searchSampleFilters),
-      },
-    });
-  };
-
-  const handleApply = (event: FormEvent) => {
-    event.preventDefault();
-    const locationProblems = smallVariantLocationProblems(draftFilters);
-    if (hasLocationProblems(locationProblems)) {
-      setDraftLocationProblems(locationProblems);
-      return;
-    }
-    setDraftLocationProblems(null);
-    const nextSampleFilters = cloneSampleFilters(sampleDraftFilters);
-    logSearch(draftFilters, nextSampleFilters);
-    applySearchState(draftFilters, nextSampleFilters, 1);
-  };
-
-  // Search on these filters at once, every per-sample filter at its default: a page's own
-  // quick view, such as the NIPT page's "Show reported". Logged as "Apply filters" is.
-  const runSearch = (nextFilters: SmallFilterState) => {
-    if (!family) return;
-    setDraftLocationProblems(null);
-    const nextSampleFilters = buildDefaultSampleFilters(family.members);
-    logSearch(nextFilters, nextSampleFilters);
-    applySearchState(nextFilters, nextSampleFilters, 1);
-  };
-
-  const handleReset = () => {
-    if (!family) return;
-    setDraftLocationProblems(null);
-    const resetSampleFilters = buildDefaultSampleFilters(family.members);
-    setDraftFilters(emptyFilters);
-    setFilters(emptyFilters);
-    setSampleDraftFilters(cloneSampleFilters(resetSampleFilters));
-    setSampleFilters(cloneSampleFilters(resetSampleFilters));
-    setPage(1);
-    navigate({
-      search:
-        queryProjectId || analysis
-          ? buildSmallVariantQueryParams(
-              emptyFilters,
-              resetSampleFilters,
-              1,
-              queryProjectId,
-              analysis,
-            ).toString()
-          : '',
-    });
-  };
+  const handlePersonScopeChange = (sample: string, person: boolean) =>
+    search.setSampleDraftField(sample, 'person', person);
 
   // The family small-variant list's count and request: what it applies, never a NIPT list's own
   // filter a saved search or a link carries. The URL keeps them. The
@@ -2054,46 +1939,13 @@ export const useSmallVariantSearchState = ({
   );
 
   const removeActiveFilterChip = (chip: ActiveSmallFilterChip) => {
-    const nextFilters = { ...filters };
-    const nextSampleFilters = cloneSampleFilters(sampleFilters);
-
-    if (chip.kind === 'top') {
-      if (MULTI_VALUE_FILTER_KEYS.has(chip.key) && chip.value) {
-        nextFilters[chip.key] = joinFilterValues(
-          parseCommaSeparatedValues(nextFilters[chip.key]).filter((value) => value !== chip.value),
-        );
-      } else {
-        nextFilters[chip.key] = '';
-      }
-      if (chip.key === 'locus') {
-        nextFilters.chr = '';
-        nextFilters.start = '';
-        nextFilters.end = '';
-        nextFilters.gene = '';
-      }
-    } else if (chip.kind === 'sample-gt') {
-      nextSampleFilters[chip.sample] = {
-        ...nextSampleFilters[chip.sample],
-        gt: [...ALL_GT_GROUPS],
-      };
-    } else {
-      nextSampleFilters[chip.sample] = {
-        ...nextSampleFilters[chip.sample],
-        [chip.field]: '',
-      };
-    }
-
-    applySearchState(nextFilters, nextSampleFilters, 1);
+    search.applySearchState(withoutSmallChip(chip, { filters, sampleFilters }), 1);
   };
 
   const requestQueryString = useMemo(
     () => buildSmallVariantQueryParams(listFilters, sampleFilters, page, queryProjectId, analysis, sort).toString(),
     [listFilters, sampleFilters, page, queryProjectId, analysis, sort],
   );
-
-  const goToPage = (nextPage: number) => {
-    applySearchState(filters, sampleFilters, nextPage);
-  };
 
   return {
     activeFilterChips,
@@ -2102,28 +1954,28 @@ export const useSmallVariantSearchState = ({
     analysis,
     applyPreset,
     applySavedPreset,
-    draftFilters,
+    draftFilters: search.draftFilters,
     filters,
-    goToPage,
-    handleApply,
-    draftLocationProblems,
-    handleGtToggle,
+    goToPage: search.goToPage,
+    handleApply: search.handleApply,
+    draftLocationProblems: search.draftLocationProblem,
+    handleGtToggle: search.handleGtToggle,
     handlePersonScopeChange,
-    handleReset,
+    handleReset: search.handleReset,
     handleSampleFieldChange,
     members,
     relationships,
     page,
     removeActiveFilterChip,
     requestQueryString,
-    runSearch,
+    runSearch: search.runSearch,
     sort,
-    sortBy,
-    selectAnalysis,
-    sampleDraftFilters,
+    sortBy: search.sortBy,
+    selectAnalysis: search.selectAnalysis,
+    sampleDraftFilters: search.sampleDraftFilters,
     sampleFilters,
-    searchReady,
-    setDraftFilterValue,
+    searchReady: search.searchReady,
+    setDraftFilterValue: search.setDraftFilterValue,
     toggleDraftFilterListValue,
   };
 };

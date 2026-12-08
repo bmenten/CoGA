@@ -48,7 +48,7 @@ const PANELS = [
   { id: 'panel-2', name: 'Epilepsy', source: 'panelapp' },
 ];
 const TAGS = [
-  { key: 'candidate', label: 'Candidate', group: 'collaboration' as const, color: '#2563eb', sort_order: 10, scope: 'system' as const, is_custom: false },
+  { key: 'candidate', label: 'Candidate', group: 'collaboration' as const, color: '#2563eb', sort_order: 10, scope: 'system' as const, is_custom: false, description: null, project_id: null, shared_project_ids: [], is_active: true },
 ];
 
 const normalized = (search: string) => (search ? (search.startsWith('?') ? search : `?${search}`) : '');

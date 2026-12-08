@@ -35,7 +35,6 @@ import {
   NIPT_INHERITANCE_LABELS,
   NIPT_INHERITANCE_VIEWS,
   NIPT_UNSUPPORTED_FILTERS,
-  isFreshOpenSearch,
   niptAppliesFilterChip,
   REPORT_TAG_KEY,
   useSmallVariantSearchState,
@@ -46,6 +45,7 @@ import {
   type SmallVariantPage,
   type SmallVariantReviewSavePayload
 } from './smallVariantSearch';
+import { isFreshOpenSearch } from './useDraftFilterSearch';
 import {
   useVariantReviewMutation,
   buildSmallVariantReviewPath,

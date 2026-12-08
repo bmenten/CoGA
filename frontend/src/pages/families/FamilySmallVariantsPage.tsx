@@ -23,7 +23,6 @@ import {
   describeUnappliedFilters,
   hasLocationProblems,
   inheritanceLeavesVariantsOut,
-  isFreshOpenSearch,
   SMALL_VARIANT_PAGE_SIZE,
   SMALL_VARIANT_UNSUPPORTED_FILTERS,
   smallVariantAppliesFilterChip,
@@ -35,6 +34,7 @@ import {
   type SmallVariantPage,
   type SmallVariantReviewSavePayload
 } from './smallVariantSearch';
+import { isFreshOpenSearch } from './useDraftFilterSearch';
 import {
   useVariantReviewMutation,
   buildSmallVariantReviewPath,

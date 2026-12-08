@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { ChangeEvent, SyntheticEvent } from 'react';
+import type { ChangeEvent } from 'react';
 import {
   ALL_GT_GROUPS,
   BUILT_IN_SMALL_PRESETS,
@@ -25,7 +25,6 @@ import {
   EVERY_GT_GROUP,
   GT_GROUP_OPTIONS,
   type FilterSectionForm,
-  type GtGroupId,
   type OpenSections,
   SECTION_FILTER_COUNTS,
   PhenotypeFilterSection,
@@ -42,7 +41,15 @@ import {
   ExcludeFilterSection,
   ReviewFilterSection,
 } from './smallVariantFilterSections';
-import { FilterAccordion } from './VariantFilterAccordion';
+import {
+  PresetMenu,
+  SaveSearchPanel,
+  VariantFilterFormShell,
+  readPresetChoice,
+  useFilterSections,
+  useSaveDraft,
+} from './VariantFilterFormShell';
+import type { GtGroupId } from './useDraftFilterSearch';
 import { reviewTagLabel } from '../../lib/reviewTags';
 
 type SmallVariantFilterFormProps = Pick<
@@ -223,10 +230,9 @@ const SmallVariantFilterForm = ({
 }: SmallVariantFilterFormProps) => {
   const offers = (key: keyof SmallFilterState) => !unsupportedFilters?.has(key);
   const [selectedQuickPreset, setSelectedQuickPreset] = useState('');
-  const [saveOpen, setSaveOpen] = useState(false);
-  const [openSections, setOpenSections] = useState<OpenSections>(DEFAULT_OPEN_SECTIONS);
-  const [presetName, setPresetName] = useState('');
-  const [presetDescription, setPresetDescription] = useState('');
+  const saveDraft = useSaveDraft();
+  const { openSections, handleSectionToggle, setAllSections } =
+    useFilterSections<OpenSections>(DEFAULT_OPEN_SECTIONS);
   const [loadedPreset, setLoadedPreset] = useState<LoadedPreset | null>(null);
   const [initialPresetTaken, setInitialPresetTaken] = useState(false);
   const currentDraftKey = draftKey(draftFilters, sampleDraftFilters);
@@ -261,24 +267,6 @@ const SmallVariantFilterForm = ({
     event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
   ) => {
     setDraftFilterValue(event.target.name as keyof SmallFilterState, event.target.value);
-  };
-
-  const handleSectionToggle =
-    (section: keyof typeof openSections) => (event: SyntheticEvent<HTMLDetailsElement>) => {
-      const nextOpen = event.currentTarget.open;
-      setOpenSections((prev) => ({
-        ...prev,
-        [section]: nextOpen,
-      }));
-    };
-
-  // "Expand all" / "Collapse all": every category open, or every one closed.
-  const setAllSections = (open: boolean) => {
-    setOpenSections(
-      Object.fromEntries(
-        Object.keys(DEFAULT_OPEN_SECTIONS).map((section) => [section, open]),
-      ) as OpenSections,
-    );
   };
 
   const getActiveChipLabel = (chip: ActiveSmallFilterChip) => {
@@ -355,13 +343,10 @@ const SmallVariantFilterForm = ({
   // thresholds update) so the user can review/tweak before hitting Apply. The
   // single "Apply filters" button is what actually runs the search.
   const loadPreset = (value: string, overrides?: Partial<SmallFilterState>) => {
-    if (value.startsWith('built-in:')) {
-      applyPreset(value.replace('built-in:', '') as SmallPreset);
-    } else {
-      const preset = presets.find((entry) => `saved:${entry.id}` === value);
-      if (!preset) return false;
-      applySavedPreset(preset);
-    }
+    const choice = readPresetChoice<SmallPreset, SmallVariantFilterPreset>(value, presets);
+    if (!choice) return false;
+    if (choice.kind === 'built-in') applyPreset(choice.preset);
+    else applySavedPreset(choice.preset);
     Object.entries(overrides ?? {}).forEach(([key, overrideValue]) => {
       setDraftFilterValue(key as keyof SmallFilterState, overrideValue ?? '');
     });
@@ -489,200 +474,129 @@ const SmallVariantFilterForm = ({
     (section) => SECTION_FILTER_COUNTS[section](form) > 0,
   ).length;
 
-  return (
-    <form onSubmit={handleApply} className="space-y-4 variant-search-workspace">
-      <div className="variant-search-header">
-        <div className="variant-search-meta">
-          <div className="variant-search-toolbar">
-            <button type="submit" className="form-button">
-              Apply filters
-            </button>
-            {familyAware || mode === 'nipt' ? (
-              <>
-                <select
-                  aria-label="Preset or saved search"
-                  className={`variant-preset-select${
-                    loadedPreset ? ' variant-preset-select--active' : ''
-                  }${presetModified ? ' variant-preset-select--modified' : ''}`}
-                  value={selectedQuickPreset}
-                  onChange={(event) => populateFromQuickPreset(event.target.value)}
-                >
-                  <option value="">Preset or saved search</option>
-                  <optgroup label="Built-in presets">
-                    {availableBuiltInPresets.map((preset) => (
-                      <option key={preset.value} value={`built-in:${preset.value}`}>
-                        {preset.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {presets.length ? (
-                    <optgroup label="Saved searches">
-                      {presets.map((preset) => (
-                        <option key={preset.id} value={`saved:${preset.id}`}>
-                          {preset.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ) : null}
-                </select>
-                <button
-                  type="button"
-                  className="button-secondary"
-                  onClick={() => setSaveOpen((current) => !current)}
-                >
-                  {saveOpen ? 'Close save' : 'Save current'}
-                </button>
-              </>
-            ) : null}
-            <button type="button" className="button-secondary" onClick={clearAllFilters}>
-              Clear all filters
-            </button>
-          </div>
-          {familyAware || mode === 'nipt' ? (
-            <p
-              className={`variant-active-preset${loadedPreset ? '' : ' variant-active-preset--none'}`}
-              role="status"
-              aria-live="polite"
-            >
-              <span className="variant-active-preset-key">Active filter:</span>{' '}
-              {loadedPreset ? (
-                <>
-                  <strong className="variant-active-preset-name">{loadedPreset.label}</strong>
-                  {loadedPreset.isDefault ? (
-                    <span className="variant-active-preset-tag">default</span>
-                  ) : null}
-                  {presetModified ? (
-                    <span className="variant-active-preset-tag variant-active-preset-tag--modified">
-                      modified
-                    </span>
-                  ) : null}
-                  {presetModified && canResetToPreset ? (
-                    <button
-                      type="button"
-                      className="button-link variant-active-preset-reset"
-                      onClick={resetToLoadedPreset}
-                    >
-                      Reset to preset
-                    </button>
-                  ) : null}
-                </>
-              ) : (
-                <span className="variant-active-preset-name">custom (no preset loaded)</span>
-              )}
-            </p>
-          ) : null}
-        </div>
-      </div>
+  // The preset menu, saving and the active preset: a family's search and the NIPT list.
+  const offersPresets = familyAware || mode === 'nipt';
 
-      {saveOpen ? (
-        <section className="variant-search-section">
-          <div className="variant-save-panel">
-            <div className="variant-save-panel-row">
-              <input
-                placeholder="Preset name"
-                value={presetName}
-                onChange={(event) => setPresetName(event.target.value)}
+  return (
+    <VariantFilterFormShell
+      onSubmit={handleApply}
+      toolbar={
+        <>
+          {offersPresets ? (
+            <>
+              <PresetMenu
+                className={`variant-preset-select${
+                  loadedPreset ? ' variant-preset-select--active' : ''
+                }${presetModified ? ' variant-preset-select--modified' : ''}`}
+                value={selectedQuickPreset}
+                onChange={populateFromQuickPreset}
+                builtInLabel="Built-in presets"
+                builtIns={availableBuiltInPresets}
+                saved={presets.map((preset) => ({ id: preset.id, label: preset.name }))}
               />
-              <button
-                type="button"
-                className="form-button"
-                disabled={!presetName.trim() || savingPreset}
-                onClick={async () => {
-                  try {
-                    await onSaveCurrentPreset({
-                      name: presetName.trim(),
-                      description: presetDescription.trim() || undefined,
-                    });
-                    setPresetName('');
-                    setPresetDescription('');
-                    setSaveOpen(false);
-                  } catch {
-                    // Page-level feedback already shows the error state.
-                  }
-                }}
-              >
-                {savingPreset ? 'Saving…' : 'Save'}
+              <button type="button" className="button-secondary" onClick={saveDraft.toggle}>
+                {saveDraft.open ? 'Close save' : 'Save current'}
               </button>
-            </div>
+            </>
+          ) : null}
+          <button type="button" className="button-secondary" onClick={clearAllFilters}>
+            Clear all filters
+          </button>
+        </>
+      }
+      status={
+        offersPresets ? (
+          <p
+            className={`variant-active-preset${loadedPreset ? '' : ' variant-active-preset--none'}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="variant-active-preset-key">Active filter:</span>{' '}
+            {loadedPreset ? (
+              <>
+                <strong className="variant-active-preset-name">{loadedPreset.label}</strong>
+                {loadedPreset.isDefault ? (
+                  <span className="variant-active-preset-tag">default</span>
+                ) : null}
+                {presetModified ? (
+                  <span className="variant-active-preset-tag variant-active-preset-tag--modified">
+                    modified
+                  </span>
+                ) : null}
+                {presetModified && canResetToPreset ? (
+                  <button
+                    type="button"
+                    className="button-link variant-active-preset-reset"
+                    onClick={resetToLoadedPreset}
+                  >
+                    Reset to preset
+                  </button>
+                ) : null}
+              </>
+            ) : (
+              <span className="variant-active-preset-name">custom (no preset loaded)</span>
+            )}
+          </p>
+        ) : null
+      }
+      savePanel={
+        saveDraft.open ? (
+          <SaveSearchPanel
+            draft={saveDraft}
+            namePlaceholder="Preset name"
+            saving={savingPreset}
+            onSave={() => void saveDraft.save(onSaveCurrentPreset)}
+          >
             <details className="variant-saved-disclosure">
               <summary>Add description</summary>
               <textarea
                 rows={2}
                 placeholder="Optional description"
-                value={presetDescription}
-                onChange={(event) => setPresetDescription(event.target.value)}
+                value={saveDraft.description}
+                onChange={(event) => saveDraft.setDescription(event.target.value)}
               />
             </details>
-          </div>
-        </section>
-      ) : null}
+          </SaveSearchPanel>
+        ) : null
+      }
+      feedback={feedback}
+      chips={activeFilterChips}
+      chipLabel={getActiveChipLabel}
+      onRemoveChip={removeActiveFilterChip}
+      chipsNote={unappliedFiltersNote}
+      accordion={{
+        collapsible: collapsibleAdvanced,
+        categoryCount: visibleSections.length,
+        activeCategoryCount: sectionsWithFilters,
+        onExpandAll: () => setAllSections(true),
+        onCollapseAll: () => setAllSections(false),
+      }}
+    >
+      {familyAware ? <PhenotypeFilterSection form={form} /> : null}
+      {familyAware ? <SvSecondHitFilterSection form={form} /> : null}
+      {familyAware ? <InheritanceFilterSection form={form} /> : null}
 
-      {feedback ? (
-        <div className={`variant-workspace-feedback variant-workspace-feedback--${feedback.tone}`}>
-          {feedback.message}
-        </div>
-      ) : null}
+      {mode === 'nipt' ? <NiptCategoriesFilterSection form={form} /> : null}
 
-      {activeFilterChips.length || unappliedFiltersNote ? (
-        <section className="variant-search-section">
-          <div className="variant-search-section-copy">
-            <p className="analysis-section-title">Active filters</p>
-          </div>
-          {activeFilterChips.length ? (
-            <div className="variant-filter-chip-list">
-              {activeFilterChips.map((chip: ActiveSmallFilterChip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className="badge-chip variant-filter-chip"
-                  onClick={() => removeActiveFilterChip(chip)}
-                >
-                  {getActiveChipLabel(chip)}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {unappliedFiltersNote ? (
-            <p className="status-note status-note--warning" role="note">
-              {unappliedFiltersNote}
-            </p>
-          ) : null}
-        </section>
-      ) : null}
+      <PathogenicityFilterSection form={form} />
 
-      <FilterAccordion
-        collapsible={collapsibleAdvanced}
-        categoryCount={visibleSections.length}
-        activeCategoryCount={sectionsWithFilters}
-        onExpandAll={() => setAllSections(true)}
-        onCollapseAll={() => setAllSections(false)}
-      >
-        {familyAware ? <PhenotypeFilterSection form={form} /> : null}
-        {familyAware ? <SvSecondHitFilterSection form={form} /> : null}
-        {familyAware ? <InheritanceFilterSection form={form} /> : null}
+      <AnnotationsFilterSection form={form} />
 
-        {mode === 'nipt' ? <NiptCategoriesFilterSection form={form} /> : null}
+      <InSilicoFilterSection form={form} />
 
-        <PathogenicityFilterSection form={form} />
+      <FrequencyFilterSection form={form} />
 
-        <AnnotationsFilterSection form={form} />
+      {mode === 'nipt' ? <NiptRecurrenceFilterSection form={form} /> : null}
 
-        <InSilicoFilterSection form={form} />
+      {/* Per-member call minimums: a family's members only (as Inheritance). */}
+      {familyAware ? <CallQualityFilterSection form={form} /> : null}
 
-        <FrequencyFilterSection form={form} />
+      <LocationsFilterSection form={form} />
 
-        {mode === 'nipt' ? <NiptRecurrenceFilterSection form={form} /> : null}
+      <ExcludeFilterSection form={form} />
 
-        {/* Per-member call minimums: a family's members only (as Inheritance). */}
-        {familyAware ? <CallQualityFilterSection form={form} /> : null}
-
-        <LocationsFilterSection form={form} />
-
-        <ExcludeFilterSection form={form} />
-
-        <ReviewFilterSection form={form} />
-      </FilterAccordion>
-    </form>
+      <ReviewFilterSection form={form} />
+    </VariantFilterFormShell>
   );
 };
 

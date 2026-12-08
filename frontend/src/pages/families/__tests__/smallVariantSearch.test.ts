@@ -18,7 +18,6 @@ import {
   hasLocationProblems,
   heldTagOptions,
   inheritanceLeavesVariantsOut,
-  isFreshOpenSearch,
   niptAppliesFilterChip,
   normalizeReviewClassification,
   resolveCarrierScreeningCoupleMembers,
@@ -36,6 +35,7 @@ import {
   type SmallVariantSampleFilter,
   type SmallVariantTagDefinition,
 } from '../smallVariantSearch';
+import { isFreshOpenSearch } from '../useDraftFilterSearch';
 import { tagDefinition } from '../../../test/tagDefinitions';
 import reviewClassCases from './fixtures/review-class-cases.json';
 

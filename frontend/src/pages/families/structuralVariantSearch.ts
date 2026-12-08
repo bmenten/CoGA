@@ -1,12 +1,10 @@
 import {
-  ANALYSIS_PARAM,
   analysisQuery,
   structuralVariantAnalyses,
   structuralVariantAnalysisOf,
   withAnalysisParam,
 } from '../../lib/familyAnalyses';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { NavigateFunction } from 'react-router';
 import type {
   GenotypeOut,
@@ -33,11 +31,9 @@ import {
   type SmallVariantTagDefinition,
 } from './smallVariantSearch';
 import { RANK_BY_VARIANT_SCORE, readRankBy, setLocationParams } from './variantFilterFormUtils';
+import { useDraftFilterSearch, type FilterSearch, type GtGroupId } from './useDraftFilterSearch';
 import {
-  LIST_SORT_PARAMS,
   STRUCTURAL_VARIANT_SORT_COLUMNS,
-  nextListSort,
-  readListSort,
   setListSortParams,
   type ListSort,
   type StructuralVariantSortColumn,
@@ -564,6 +560,100 @@ type UseStructuralVariantSearchStateArgs = {
   panelsLoaded?: boolean;
 };
 
+const STRUCTURAL_GENOTYPE_GROUPS: Record<GtGroupId, readonly string[]> = {
+  'hom-group': STRUCTURAL_HOM_GT_GROUP,
+  'het-group': STRUCTURAL_HET_GT_GROUP,
+  'ref-group': STRUCTURAL_REF_GT_GROUP,
+};
+
+/** The SV search a URL holds, each of `members` at its default filter unless the URL sets one. */
+const readStructuralSearch = (
+  params: URLSearchParams,
+  members: StructuralVariantFamilyMember[],
+): FilterSearch<StructuralFilterState, StructuralSampleFilter> => {
+  const filters = createEmptyStructuralFilters();
+  (Object.keys(filters) as (keyof StructuralFilterState)[]).forEach((key) => {
+    const paramKey = key === 'minLength' ? 'min_length' : key;
+    const value = params.get(paramKey);
+    if (value !== null) filters[key] = value;
+  });
+  const regionFlags = params.getAll('region_flag');
+  if (regionFlags.length) filters.region_flags = regionFlags.join(', ');
+  const classifications = params.getAll('classification');
+  if (classifications.length) {
+    filters.classification = joinFilterValues(classifications);
+  }
+  const reviewTags = params.getAll('review_tag');
+  if (reviewTags.length) filters.review_tags = joinFilterValues(reviewTags);
+  const excludeReviewTags = params.getAll('exclude_review_tag');
+  if (excludeReviewTags.length) {
+    filters.exclude_review_tags = joinFilterValues(excludeReviewTags);
+  }
+  if (params.get('has_notes') === 'true') filters.has_notes = 'true';
+  if (params.get('prioritize') === 'false') filters.prioritize = '';
+  filters.rank_by = readRankBy(params.get('rank_by'));
+  if (filters.locus) {
+    filters.chr = '';
+    filters.start = '';
+    filters.end = '';
+    filters.gene = '';
+  }
+
+  const sampleFilters = buildDefaultSampleFilters(members);
+  params.getAll('sample_filter').forEach((entry) => {
+    const parts = entry.split(':');
+    const [sample, , qual, read_support, filter] = parts;
+    if (!sample || !Object.prototype.hasOwnProperty.call(sampleFilters, sample)) return;
+    sampleFilters[sample] = {
+      gt: parseSerializedGenotypeSelection(entry, sampleFilters[sample].gt),
+      qual: qual ?? '',
+      read_support: read_support ?? '',
+      filter: filter ?? '',
+    };
+  });
+  return { filters, sampleFilters };
+};
+
+/** The query of an SV search, with the analysis it reads; the SV list's URL and request name no project. */
+const structuralSearchQuery = (
+  { filters, sampleFilters }: FilterSearch<StructuralFilterState, StructuralSampleFilter>,
+  page: number,
+  sort: ListSort<StructuralVariantSortColumn> | null,
+  withPageSize: boolean,
+  analysis: string | null,
+) =>
+  withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, page, withPageSize, sort), analysis).toString();
+
+/** The search without the filter `chip` stands for. */
+const withoutStructuralChip = (
+  chip: ActiveStructuralFilterChip,
+  { filters, sampleFilters }: FilterSearch<StructuralFilterState, StructuralSampleFilter>,
+): FilterSearch<StructuralFilterState, StructuralSampleFilter> => {
+  const nextFilters = { ...filters };
+  const nextSampleFilters = cloneSampleFilters(sampleFilters);
+
+  if (chip.kind === 'top') {
+    nextFilters[chip.key] = '';
+    if (chip.key === 'locus') {
+      nextFilters.chr = '';
+      nextFilters.start = '';
+      nextFilters.end = '';
+      nextFilters.gene = '';
+    }
+  } else if (chip.kind === 'sample-gt') {
+    nextSampleFilters[chip.sample] = {
+      ...nextSampleFilters[chip.sample],
+      gt: [...STRUCTURAL_ALL_GT_GROUPS],
+    };
+  } else {
+    nextSampleFilters[chip.sample] = {
+      ...nextSampleFilters[chip.sample],
+      [chip.field]: '',
+    };
+  }
+  return { filters: nextFilters, sampleFilters: nextSampleFilters };
+};
+
 export const useStructuralVariantSearchState = ({
   family,
   locationSearch,
@@ -576,12 +666,6 @@ export const useStructuralVariantSearchState = ({
     () => sortFamilyMembersProbandFirst(family?.members || []),
     [family?.members],
   );
-  // Apply the standard Mendeliome default once per family (keyed by the member set).
-  const familyKey = useMemo(
-    () => orderedMembers.map((member) => member.sample_id).join('|'),
-    [orderedMembers],
-  );
-  const defaultInitKeyRef = useRef<string | null>(null);
   // The analysis a family with several analyses with structural variants of their own is read
   // for (the conventional NIPT of each pregnancy): its SV list, count, export and reviews are that
   // analysis's own (the owner's decision of 2026-11-20).
@@ -591,247 +675,73 @@ export const useStructuralVariantSearchState = ({
     [family?.metadata, locationSearch],
   );
 
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<ListSort<StructuralVariantSortColumn> | null>(null);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [draftFilters, setDraftFilters] = useState(emptyFilters);
-  // A draft location that cannot be read, named under its field instead of searched.
-  const [draftLocationProblem, setDraftLocationProblem] = useState<string | null>(null);
-  const [sampleFilters, setSampleFilters] = useState<Record<string, StructuralSampleFilter>>({});
-  const [sampleDraftFilters, setSampleDraftFilters] = useState<Record<
-    string,
-    StructuralSampleFilter
-  >>({});
-
-  useEffect(() => {
-    if (!family) return;
-
-    const params = new URLSearchParams(locationSearch);
-    const hasExplicitSearch = Array.from(params.keys()).some(
-      (key) => key !== 'project_id' && key !== 'page' && key !== ANALYSIS_PARAM && !LIST_SORT_PARAMS.includes(key),
-    );
-
-    // No deep-linked search: default to the standard Mendeliome SV view — the Mendeliome
-    // panel, the presets' rarity (PRESET_RARITY), and affected individuals as carriers. Wait
-    // for the panels query to settle so the panel is included; apply once per family.
-    if (!hasExplicitSearch) {
-      if (!panelsLoaded || defaultInitKeyRef.current === familyKey) return;
-      defaultInitKeyRef.current = familyKey;
-      const defaultFilters: StructuralFilterState = {
-        ...emptyFilters,
-        ...PRESET_RARITY,
-        panel_id: mendeliomePanelId ?? '',
-      };
-      const defaultSampleFilters = orderedMembers.length
+  // No deep-linked search: the standard Mendeliome SV view — the Mendeliome panel, the presets'
+  // rarity (PRESET_RARITY), and affected individuals as carriers.
+  const freshOpenSearch = useCallback(
+    () => ({
+      filters: { ...emptyFilters, ...PRESET_RARITY, panel_id: mendeliomePanelId ?? '' },
+      sampleFilters: orderedMembers.length
         ? buildPresetSampleFilters('mendeliome', orderedMembers)
-        : buildDefaultSampleFilters(family.members);
-      setFilters(defaultFilters);
-      setDraftFilters(defaultFilters);
-      setSampleFilters(cloneSampleFilters(defaultSampleFilters));
-      setSampleDraftFilters(cloneSampleFilters(defaultSampleFilters));
-      setPage(1);
-      setSort(readListSort(params, STRUCTURAL_VARIANT_SORT_COLUMNS));
-      return;
-    }
-    // An explicit search counts as initialised, so Clear/Reset won't re-default.
-    defaultInitKeyRef.current = familyKey;
-
-    const initialFilters = { ...emptyFilters };
-    (Object.keys(initialFilters) as (keyof StructuralFilterState)[]).forEach((key) => {
-      const paramKey = key === 'minLength' ? 'min_length' : key;
-      const value = params.get(paramKey);
-      if (value !== null) initialFilters[key] = value;
-    });
-    const regionFlags = params.getAll('region_flag');
-    if (regionFlags.length) initialFilters.region_flags = regionFlags.join(', ');
-    const classifications = params.getAll('classification');
-    if (classifications.length) {
-      initialFilters.classification = joinFilterValues(classifications);
-    }
-    const reviewTags = params.getAll('review_tag');
-    if (reviewTags.length) initialFilters.review_tags = joinFilterValues(reviewTags);
-    const excludeReviewTags = params.getAll('exclude_review_tag');
-    if (excludeReviewTags.length) {
-      initialFilters.exclude_review_tags = joinFilterValues(excludeReviewTags);
-    }
-    if (params.get('has_notes') === 'true') initialFilters.has_notes = 'true';
-    if (params.get('prioritize') === 'false') initialFilters.prioritize = '';
-    initialFilters.rank_by = readRankBy(params.get('rank_by'));
-    if (initialFilters.locus) {
-      initialFilters.chr = '';
-      initialFilters.start = '';
-      initialFilters.end = '';
-      initialFilters.gene = '';
-    }
-
-    const initialSampleFilters = buildDefaultSampleFilters(family.members);
-    params.getAll('sample_filter').forEach((entry) => {
-      const parts = entry.split(':');
-      const [sample, , qual, read_support, filter] = parts;
-      if (!sample || !Object.prototype.hasOwnProperty.call(initialSampleFilters, sample)) return;
-      initialSampleFilters[sample] = {
-        gt: parseSerializedGenotypeSelection(entry, initialSampleFilters[sample].gt),
-        qual: qual ?? '',
-        read_support: read_support ?? '',
-        filter: filter ?? '',
-      };
-    });
-
-    const parsedPage = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-    setDraftFilters(initialFilters);
-    setFilters(initialFilters);
-    setSampleDraftFilters(cloneSampleFilters(initialSampleFilters));
-    setSampleFilters(cloneSampleFilters(initialSampleFilters));
-    setPage(parsedPage);
-    setSort(readListSort(params, STRUCTURAL_VARIANT_SORT_COLUMNS));
-  }, [
-    emptyFilters,
+        : buildDefaultSampleFilters(family?.members ?? []),
+    }),
+    [emptyFilters, mendeliomePanelId, orderedMembers, family],
+  );
+  const readSearch = useCallback(
+    (params: URLSearchParams) => readStructuralSearch(params, family?.members ?? []),
+    [family],
+  );
+  const search = useDraftFilterSearch({
     family,
+    members: orderedMembers,
     locationSearch,
-    orderedMembers,
-    familyKey,
-    mendeliomePanelId,
+    navigate,
     panelsLoaded,
-  ]);
+    emptyFilters,
+    defaultSampleFilters: buildDefaultSampleFilters,
+    cloneSampleFilter: cloneSingleSampleFilter,
+    genotypeGroups: STRUCTURAL_GENOTYPE_GROUPS,
+    sortColumns: STRUCTURAL_VARIANT_SORT_COLUMNS,
+    freshOpenSearch,
+    readSearch,
+    searchUrl: (next, page, sort, searchAnalysis) => structuralSearchQuery(next, page, sort, true, searchAnalysis),
+    resetUrl: () => analysisQuery(analysis),
+    analysis,
+    locationProblem: structuralLocationProblem,
+  });
+  const { filters, sampleFilters, page, sort } = search;
 
-  const applySearchState = (
-    nextFilters: StructuralFilterState,
-    nextSampleFilters: Record<string, StructuralSampleFilter>,
-    nextPage: number,
-    nextSort: ListSort<StructuralVariantSortColumn> | null = sort,
-  ) => {
-    setDraftFilters(nextFilters);
-    setFilters(nextFilters);
-    setSampleDraftFilters(cloneSampleFilters(nextSampleFilters));
-    setSampleFilters(cloneSampleFilters(nextSampleFilters));
-    setPage(nextPage);
-    setSort(nextSort);
-    navigate({
-      search: withAnalysisParam(
-        buildStructuralVariantQueryParams(nextFilters, nextSampleFilters, nextPage, true, nextSort),
-        analysis,
-      ).toString(),
-    });
-  };
-
-  const setDraftFilterValue = (name: keyof StructuralFilterState, value: string) => {
-    setDraftFilters((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const toggleDraftFilterListValue = (
-    key: Extract<
-      keyof StructuralFilterState,
-      'classification' | 'review_tags' | 'exclude_review_tags' | 'region_flags' | 'type'
-    >,
-    value: string,
-  ) => {
-    setDraftFilters((prev) => {
-      const current = new Set(parseCommaSeparatedValues(prev[key]));
-      if (current.has(value)) {
-        current.delete(value);
-      } else {
-        current.add(value);
-      }
-      return { ...prev, [key]: joinFilterValues(current) };
-    });
-  };
-
-  const handleSampleFieldChange = (
-    sample: string,
-    field: Exclude<keyof StructuralSampleFilter, 'gt'>,
-    value: string,
-  ) => {
-    setSampleDraftFilters((prev) => ({
-      ...prev,
-      [sample]: { ...prev[sample], [field]: value },
-    }));
-  };
-
-  const handleGtToggle = (sample: string, group: string, checked: boolean) => {
-    setSampleDraftFilters((prev) => {
-      const current = prev[sample];
-      const next = new Set(current.gt);
-      const groupValues =
-        group === 'ref-group'
-          ? STRUCTURAL_REF_GT_GROUP
-          : group === 'het-group'
-          ? STRUCTURAL_HET_GT_GROUP
-          : STRUCTURAL_HOM_GT_GROUP;
-      if (checked) {
-        groupValues.forEach((gt) => next.add(gt));
-      } else {
-        groupValues.forEach((gt) => next.delete(gt));
-      }
-      return { ...prev, [sample]: { ...current, gt: Array.from(next) } };
-    });
-  };
-
+  // A preset fills the draft; the single "Apply filters" button runs the search. Every preset asks
+  // for a rare SV (PRESET_RARITY) over the filters already set; the Mendeliome preset also scopes
+  // the search to the Mendeliome panel.
   const applyPreset = (preset: StructuralPreset) => {
     if (!orderedMembers.length) return;
-    setSampleDraftFilters(buildPresetSampleFilters(preset, orderedMembers));
-    // Every preset asks for a rare SV (PRESET_RARITY); the Mendeliome preset additionally
-    // scopes the search to the Mendeliome panel.
-    setDraftFilters((prev) => ({
-      ...prev,
-      ...PRESET_RARITY,
-      ...(preset === 'mendeliome' ? { panel_id: mendeliomePanelId ?? '' } : {}),
-    }));
+    search.updateDraft(
+      (prev) => ({
+        ...prev,
+        ...PRESET_RARITY,
+        ...(preset === 'mendeliome' ? { panel_id: mendeliomePanelId ?? '' } : {}),
+      }),
+      buildPresetSampleFilters(preset, orderedMembers),
+    );
   };
 
   const applySavedPreset = (preset: StructuralVariantFilterPreset) => {
     if (!orderedMembers.length) return;
-    const nextFilters = deserializeStructuralPresetFilters(preset.filters);
-    const nextSampleFilters = resolveStructuralSampleFiltersFromPreset(preset, orderedMembers);
-    // Populate the draft only; the single "Apply filters" button runs the search.
-    setDraftFilters(nextFilters);
-    setSampleDraftFilters(cloneSampleFilters(nextSampleFilters));
-  };
-
-  const handleSearch = (event: FormEvent) => {
-    event.preventDefault();
-    const locationProblem = structuralLocationProblem(draftFilters);
-    setDraftLocationProblem(locationProblem);
-    if (locationProblem) return;
-    const nextSampleFilters = cloneSampleFilters(sampleDraftFilters);
-    applySearchState(draftFilters, nextSampleFilters, 1);
-  };
-
-  const handleReset = () => {
-    if (!family) return;
-    setDraftLocationProblem(null);
-    const resetSampleFilters = buildDefaultSampleFilters(family.members);
-    setDraftFilters(emptyFilters);
-    setFilters(emptyFilters);
-    setSampleDraftFilters(cloneSampleFilters(resetSampleFilters));
-    setSampleFilters(cloneSampleFilters(resetSampleFilters));
-    setPage(1);
-    navigate({ search: analysisQuery(analysis) });
-  };
-
-  // Read another of the family's analyses: the filters stay, the list starts on its first page.
-  const selectAnalysis = (next: string) => {
-    setPage(1);
-    navigate({
-      search: withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, 1, true, sort), next).toString(),
+    search.loadDraft({
+      filters: deserializeStructuralPresetFilters(preset.filters),
+      sampleFilters: resolveStructuralSampleFiltersFromPreset(preset, orderedMembers),
     });
   };
 
-  // Sort the list by `column` on the server, from its first page.
-  const sortBy = (column: StructuralVariantSortColumn) => {
-    applySearchState(filters, sampleFilters, 1, nextListSort(sort, column));
-  };
-
   const requestQueryString = useMemo(
-    () =>
-      withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, page, true, sort), analysis).toString(),
+    () => structuralSearchQuery({ filters, sampleFilters }, page, sort, true, analysis),
     [filters, sampleFilters, page, analysis, sort],
   );
 
   // The list's search as the genome and Circos views and the CSV export read it: the export is in
   // the list's sort.
   const linkSearch = useMemo(() => {
-    const params = withAnalysisParam(buildStructuralVariantQueryParams(filters, sampleFilters, page, false, sort), analysis);
-    const queryString = params.toString();
+    const queryString = structuralSearchQuery({ filters, sampleFilters }, page, sort, false, analysis);
     return queryString ? `?${queryString}` : '';
   }, [filters, sampleFilters, page, analysis, sort]);
 
@@ -846,35 +756,22 @@ export const useStructuralVariantSearchState = ({
   );
 
   const removeActiveFilterChip = (chip: ActiveStructuralFilterChip) => {
-    const nextFilters = { ...filters };
-    const nextSampleFilters = cloneSampleFilters(sampleFilters);
-
-    if (chip.kind === 'top') {
-      nextFilters[chip.key] = '';
-      if (chip.key === 'locus') {
-        nextFilters.chr = '';
-        nextFilters.start = '';
-        nextFilters.end = '';
-        nextFilters.gene = '';
-      }
-    } else if (chip.kind === 'sample-gt') {
-      nextSampleFilters[chip.sample] = {
-        ...nextSampleFilters[chip.sample],
-        gt: [...STRUCTURAL_ALL_GT_GROUPS],
-      };
-    } else {
-      nextSampleFilters[chip.sample] = {
-        ...nextSampleFilters[chip.sample],
-        [chip.field]: '',
-      };
-    }
-
-    applySearchState(nextFilters, nextSampleFilters, 1);
+    search.applySearchState(withoutStructuralChip(chip, { filters, sampleFilters }), 1);
   };
 
-  const goToPage = (nextPage: number) => {
-    applySearchState(filters, sampleFilters, nextPage);
-  };
+  const toggleDraftFilterListValue: (
+    key: Extract<
+      keyof StructuralFilterState,
+      'classification' | 'review_tags' | 'exclude_review_tags' | 'region_flags' | 'type'
+    >,
+    value: string,
+  ) => void = search.toggleDraftFilterListValue;
+
+  const handleSampleFieldChange = (
+    sample: string,
+    field: Exclude<keyof StructuralSampleFilter, 'gt'>,
+    value: string,
+  ) => search.setSampleDraftField(sample, field, value);
 
   return {
     activeFilterChips,
@@ -883,25 +780,25 @@ export const useStructuralVariantSearchState = ({
     analysis,
     applyPreset,
     applySavedPreset,
-    draftFilters,
+    draftFilters: search.draftFilters,
     filters,
-    goToPage,
-    handleGtToggle,
-    handleReset,
+    goToPage: search.goToPage,
+    handleGtToggle: search.handleGtToggle,
+    handleReset: search.handleReset,
     handleSampleFieldChange,
-    handleSearch,
-    draftLocationProblem,
+    handleSearch: search.handleApply,
+    draftLocationProblem: search.draftLocationProblem,
     linkSearch,
     orderedMembers,
     page,
     removeActiveFilterChip,
     requestQueryString,
-    sampleDraftFilters,
+    sampleDraftFilters: search.sampleDraftFilters,
     sampleFilters,
     sort,
-    sortBy,
-    selectAnalysis,
-    setDraftFilterValue,
+    sortBy: search.sortBy,
+    selectAnalysis: search.selectAnalysis,
+    setDraftFilterValue: search.setDraftFilterValue,
     toggleDraftFilterListValue,
   };
 };
