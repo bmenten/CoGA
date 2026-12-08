@@ -56,6 +56,8 @@ OWN_DATA = {
     ("POST", "/api/families/{family_id}/structural-variant-filter-presets"),
     ("DELETE", "/api/families/{family_id}/structural-variant-filter-presets/{preset_id}"),
     ("POST", "/api/ui-events"),
+    # A read sent as a POST (the genes can be many): it changes nothing.
+    ("POST", "/api/panels/by-gene"),
     ("POST", "/api/auth/logout"),
 }
 # The logout ends every session of the reader's account: probed last, after every other request
@@ -496,6 +498,7 @@ def test_every_route_that_changes_something_refuses_a_reader_with_the_reason(ran
         ("POST", "/api/families/{family_id}/structural-variant-filter-presets"): 200,
         ("DELETE", "/api/families/{family_id}/structural-variant-filter-presets/{preset_id}"): 404,
         ("POST", "/api/ui-events"): 202,
+        ("POST", "/api/panels/by-gene"): 200,
         ("POST", "/api/auth/logout"): 204,
     }
 
