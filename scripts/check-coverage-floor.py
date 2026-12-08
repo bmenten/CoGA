@@ -254,7 +254,7 @@ COMBINED_FLOORS: dict[str, float] = {
     # otherwise, per project)
     "backend/app/services/clinvar_reanalysis.py": 97.0,
     "backend/app/services/clinvar_release_store.py": 97.0,
-    "backend/app/services/family_package_dataset_job.py": 83.0,  # the floor of family_package_datasets.py (86.7, 2026-11-03) before its split
+    "backend/app/services/family_package_dataset_job.py": 83.0,
     "backend/app/services/family_package_datasets.py": 83.0,
     "backend/app/services/family_package_datasets_copy_number.py": 83.0,
     "backend/app/services/family_package_datasets_mito.py": 83.0,
