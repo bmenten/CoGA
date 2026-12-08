@@ -395,7 +395,7 @@ async def upload_family_small_variant_file(
 
     ``record_filter`` decides, per parsed record, whether it is stored; the records it
     drops are counted (``skipped_by_filter``). The NIPT import uses it to leave out the
-    paternal file's low-level noise (see ``family_package_datasets``).
+    paternal file's low-level noise (see ``family_package_datasets_small_variants``).
 
     When the VCF holds one sample, its record's FILTER values and caller metrics (TLOD,
     FS, ...) are that call's own, and are kept with the call (``vcf_call_metrics``).

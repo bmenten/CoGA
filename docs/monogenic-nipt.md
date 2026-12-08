@@ -62,7 +62,7 @@ Two inputs, one model:
 - **The pair** (the NIPT-M pipeline's output): a single-sample VCF of the plasma (Mutect2 tumour-only)
   and one of the father's gDNA (GATK HaplotypeCaller), each with a per-target coverage table.
   - `family_package_nipt.py` discovers the pair (`discover_nipt_package_files`), and
-    `family_package_datasets.py` imports each VCF into the pregnancy's per-sample small-variant
+    `family_package_datasets_small_variants.py` imports each VCF into the pregnancy's per-sample small-variant
     callset (`nipt` with the pregnancy's suffix, `NIPT_SMALL_VARIANT_SOURCE`, merged per sample as
     the mtDNA callset is).
   - The plasma goes first, then the father's file through `paternal_record_filter`, which keeps a

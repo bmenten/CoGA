@@ -47,9 +47,7 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Backend
 
-- **Import modules over the 1,000-line boundary**: `family_package_datasets.py` (3,600),
-  validation, discovery, `import_watcher.py`, `variant_upload_service.py`. Split datasets into one
-  module per dataset family; turn the four flags of `upload_family_small_variant_file` into a write-state object with explicit phases.
+- **Import modules over the 1,000-line boundary**: validation, discovery, `import_watcher.py`.
 - **Discovery and validation** repeat one per-sample routine: fold the role-table validators into
   one with a per-dataset label and a registry.
 - **Six interval-track importers** repeat check, delete, store, record: one flow with a
@@ -61,7 +59,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 - **Filter forms and search-state hooks** of SV and small variants are parallel
   implementations: a shared form shell first, then a generic draft-filter state.
-- **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
 - **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,

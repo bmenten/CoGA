@@ -21,9 +21,9 @@ from backend.app.services import family_package_discovery
 from backend.app.services import family_package_tracks
 from backend.app.services import family_package_common
 from backend.app.services import family_package_variants
-from backend.app.services import family_package_datasets
+from backend.app.services import family_package_datasets_copy_number
 from backend.app.services.compound_het_phase import FamilyPedigree
-from backend.app.services.family_package_datasets import DatasetImportJob
+from backend.app.services.family_package_dataset_job import DatasetImportJob
 from backend.app.schemas import FamilyImportDatasetSummary, FamilyPackageManifestBuildRequest
 from backend.app.services.sv_annotation_info import SV_ANNOTATION_FILTER_COLUMNS, sv_annotation_filter_values
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
@@ -643,20 +643,20 @@ async def test_qdnaseq_overwrite_import_does_not_report_update_skipped_tracks(
     async def fake_import_copy_number_track(*args, **kwargs) -> dict[str, int]:
         return {"processed": 1, "inserted": 1, "skipped": 1}
 
-    # _import_qdnaseq_dataset lives in family_package_datasets; patch the helpers
+    # _import_qdnaseq_dataset lives in family_package_datasets_copy_number; patch the helpers
     # it calls where that module resolves them.
     monkeypatch.setattr(
-        "backend.app.services.family_package_datasets._interval_track_count", fake_interval_track_count
+        "backend.app.services.family_package_dataset_job._interval_track_count", fake_interval_track_count
     )
     # Nor are rows of the track stored without a record.
     monkeypatch.setattr(
-        "backend.app.services.family_package_datasets._stored_track_rows", fake_interval_track_count
+        "backend.app.services.family_package_dataset_job._stored_track_rows", fake_interval_track_count
     )
     monkeypatch.setattr(
-        "backend.app.services.family_package_datasets._import_copy_number_track", fake_import_copy_number_track
+        "backend.app.services.family_package_datasets_copy_number._import_copy_number_track", fake_import_copy_number_track
     )
 
-    result = await family_package_datasets._import_qdnaseq_dataset(
+    result = await family_package_datasets_copy_number._import_qdnaseq_dataset(
         DatasetImportJob(
             session=object(),  # type: ignore[arg-type]
             bundle=bundle,

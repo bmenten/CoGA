@@ -34,7 +34,7 @@ from fastapi import UploadFile
 
 from backend.app.routers import bed as bed_router
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import bed_service, family_package_datasets
+from backend.app.services import bed_service, family_package_dataset_job, family_package_datasets_pgt_nipt
 from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
@@ -51,6 +51,7 @@ from backend.app.services.family_package_common import (
 from backend.tests._query_results import MappingRows as _Result
 from backend.tests._signed_record_fixture import SIGNOUT_FIELDS, built, json_of, quiet_body
 from backend.app.schemas.signed_record import ReportSnapshotBody
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 FAMILY = "FAM_COV"
 SAMPLES = ("S1", "S2", "S3")
@@ -633,7 +634,7 @@ async def test_a_package_coverage_bed_records_that_a_package_loaded_it(stores: _
     path.write_text(_BED, encoding="utf-8")
     dataset = ManifestDataset(per_sample={"S1": {"bed": "coverage/S1.bed", "content": "read_depth"}})
     family = _context()
-    job = family_package_datasets.DatasetImportJob(
+    job = family_package_dataset_job.DatasetImportJob(
         session=_StoreSession(stores),  # type: ignore[arg-type]
         bundle=FamilyPackageBundle(
             root=tmp_path,
@@ -648,7 +649,7 @@ async def test_a_package_coverage_bed_records_that_a_package_loaded_it(stores: _
         conflict_mode="overwrite",
     )
 
-    result = await family_package_datasets.DATASET_IMPORTERS["coverage"](job)
+    result = await family_package_dataset_job.DATASET_IMPORTERS["coverage"](job)
 
     assert result.status == "imported"
     record = stores.records[(_uuid("S1"), "coverage", "web")]
@@ -658,7 +659,7 @@ async def test_a_package_coverage_bed_records_that_a_package_loaded_it(stores: _
 def _package_job(tmp_path: Path, stores: _Stores, name: str, dataset: ManifestDataset):
     """A package import's job for one dataset of the family, writing records into ``stores``."""
     family = _context()
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=_StoreSession(stores),  # type: ignore[arg-type]
         bundle=FamilyPackageBundle(
             root=tmp_path,
@@ -684,13 +685,13 @@ async def test_a_packages_apcad_bed_records_that_a_package_loaded_it(
     async def no_vcf_records(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
 
-    monkeypatch.setattr(family_package_datasets, "_import_apcad_track_file", no_vcf_records)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "_import_apcad_track_file", no_vcf_records)
     path = tmp_path / "apcad" / "S1.bed"
     path.parent.mkdir(parents=True)
     path.write_text("chr1\t100\t200\tsnp1\t0.4\tpat\n", encoding="utf-8")
     dataset = ManifestDataset(per_sample={"S1": {"bed": "apcad/S1.bed"}})
 
-    result = await family_package_datasets.DATASET_IMPORTERS["apcad"](_package_job(tmp_path, stores, "apcad", dataset))
+    result = await family_package_dataset_job.DATASET_IMPORTERS["apcad"](_package_job(tmp_path, stores, "apcad", dataset))
 
     assert result.status == "imported"
     record = stores.records[(_uuid("S1"), "apcad", "apcad")]
@@ -711,14 +712,14 @@ async def test_a_packages_per_target_coverage_table_records_that_a_package_loade
     async def insert(_assembly: str, rows: list[dict[str, Any]]) -> None:
         stores.rows.extend(rows)
 
-    monkeypatch.setattr(family_package_datasets, "_delete_sample_interval_source", nothing)
-    monkeypatch.setattr(family_package_datasets, "insert_interval_track_rows", insert)
+    patch_dataset_modules(monkeypatch, "_delete_sample_interval_source", nothing)
+    monkeypatch.setattr(family_package_datasets_pgt_nipt, "insert_interval_track_rows", insert)
     path = tmp_path / "coverage" / "S1.targets.tsv"
     path.parent.mkdir(parents=True)
     path.write_text("chromosome\tstart\tend\tattribute\tmean\nchr1\t100\t200\tGENE1\t80\n", encoding="utf-8")
     dataset = ManifestDataset(per_sample={"S1": {"target_table": "coverage/S1.targets.tsv"}})
 
-    result = await family_package_datasets.DATASET_IMPORTERS["coverage"](
+    result = await family_package_dataset_job.DATASET_IMPORTERS["coverage"](
         _package_job(tmp_path, stores, "coverage", dataset)
     )
 

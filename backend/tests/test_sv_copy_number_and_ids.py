@@ -25,7 +25,11 @@ from fastapi import UploadFile
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import annotation_manifest_service, family_package_datasets, structural_variant_upload
+from backend.app.services import (
+    annotation_manifest_service,
+    family_package_dataset_job,
+    structural_variant_upload,
+)
 from backend.app.services.clickhouse_variant_ids import event_discriminators
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
@@ -48,6 +52,7 @@ from backend.app.services.family_package_variants import (
 from backend.app.services.structural_variant_ingest import iter_structural_variant_records
 from backend.app.services.sv_copy_change import copy_change
 from backend.tests._sv_fakes import SvStore, UploadSession, install_sv_upload_fakes, upload_family_context
+from backend.tests._package_dataset_fakes import patch_dataset_modules
 
 _SAMPLES = {"S1": "uuid-s1", "S2": "uuid-s2"}
 
@@ -102,7 +107,7 @@ def test_a_hificnv_call_is_named_by_its_coordinates_its_record_id_kept() -> None
     assert record.annotations[0]["id"] == "HiFiCNV.DUP.1"
 
 
-def _hificnv_job(tmp_path: Path) -> family_package_datasets.DatasetImportJob:
+def _hificnv_job(tmp_path: Path) -> family_package_dataset_job.DatasetImportJob:
     for sample, copies in (("S1", 3), ("S2", 4)):
         (tmp_path / f"{sample}.vcf").write_text(_HIFICNV.format(cn=copies), encoding="utf-8")
     dataset = ManifestDataset(per_sample={"S1": {"vcf": "S1.vcf"}, "S2": {"vcf": "S2.vcf"}})
@@ -117,7 +122,7 @@ def _hificnv_job(tmp_path: Path) -> family_package_datasets.DatasetImportJob:
         assembly_id="assembly-uuid",
         assembly_name="GRCh38",
     )
-    return family_package_datasets.DatasetImportJob(
+    return family_package_dataset_job.DatasetImportJob(
         session=None,  # type: ignore[arg-type]
         bundle=FamilyPackageBundle(
             root=tmp_path,
@@ -160,13 +165,13 @@ async def test_one_event_in_two_samples_hificnv_vcfs_is_one_sv_with_both_calls(
     async def replace(_assembly, _family, _projects, records, *, source=None) -> None:
         replaced.append(list(records))
 
-    monkeypatch.setattr(family_package_datasets, "known_vcf_sample_ids", known)
-    monkeypatch.setattr(family_package_datasets, "lock_family_variant_writes", nothing)
-    monkeypatch.setattr(family_package_datasets, "_update_sv_file_metadata", nothing)
-    monkeypatch.setattr(family_package_datasets, "replace_family_structural_variants", replace)
+    patch_dataset_modules(monkeypatch, "known_vcf_sample_ids", known)
+    patch_dataset_modules(monkeypatch, "lock_family_variant_writes", nothing)
+    patch_dataset_modules(monkeypatch, "_update_sv_file_metadata", nothing)
+    patch_dataset_modules(monkeypatch, "replace_family_structural_variants", replace)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
 
-    await family_package_datasets.DATASET_IMPORTERS["cnv"](_hificnv_job(tmp_path))
+    await family_package_dataset_job.DATASET_IMPORTERS["cnv"](_hificnv_job(tmp_path))
 
     # One SV with both samples' calls.
     [[record]] = replaced
