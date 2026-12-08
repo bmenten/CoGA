@@ -67,7 +67,7 @@ Changes to one family's pedigree run one at a time:
 
 These also refer to a member:
 
-- `individual_hpo` (the person's HPO terms) and `sample_projects` (project visibility);
+- `individual_hpo` (the person's HPO terms);
 - `sample_interval_track_sources`, `repeat_expansions` and `sample_paraphase_results`;
 - the ClickHouse small-variant and structural-variant rows, which name the sample in
   `calls.sampleId`;

@@ -123,19 +123,6 @@ CREATE TABLE IF NOT EXISTS family_projects (
 CREATE INDEX IF NOT EXISTS idx_family_projects_project_id ON family_projects USING btree (project_id);
 
 -- ---------------------------------------------------------------------------
--- sample_projects
--- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS sample_projects (
-    sample_id uuid NOT NULL,
-    project_id uuid NOT NULL,
-    CONSTRAINT sample_projects_pkey PRIMARY KEY (sample_id, project_id),
-    CONSTRAINT sample_projects_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE,
-    CONSTRAINT sample_projects_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_sample_projects_project_id ON sample_projects USING btree (project_id);
-
--- ---------------------------------------------------------------------------
 -- family_relationships
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS family_relationships (

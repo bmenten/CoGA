@@ -87,8 +87,6 @@ class _RecordingSession:
             return _FakeMappingResult([{}])
         if "INSERT INTO family_projects" in sql:
             return _FakeMappingResult([{}])
-        if "INSERT INTO sample_projects" in sql:
-            return _FakeMappingResult([{}])
         if "FROM family_members" in sql:
             return _FakeMappingResult(
                 [
@@ -233,21 +231,6 @@ async def test_create_family_inserts_samples_one_by_one_for_returning_ids() -> N
         "family_uuid": "family-uuid",
         "project_id": "00000000-0000-0000-0000-000000000001",
     }
-    # sample_projects is a single batched (executemany) insert — params is the list of
-    # per-sample dicts in one call, mirroring the family_members insert above.
-    sample_project_insert = next(
-        params for sql, params in session.calls if "INSERT INTO sample_projects" in sql
-    )
-    assert sample_project_insert == [
-        {
-            "sample_uuid": "sample-1",
-            "project_id": "00000000-0000-0000-0000-000000000001",
-        },
-        {
-            "sample_uuid": "sample-2",
-            "project_id": "00000000-0000-0000-0000-000000000001",
-        },
-    ]
     assert result == {"family_id": "demo_family", "samples": ["father", "proband"]}
 
 

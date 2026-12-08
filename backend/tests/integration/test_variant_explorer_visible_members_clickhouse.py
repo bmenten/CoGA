@@ -141,13 +141,6 @@ def stored() -> dict[str, Any]:
                                 {"s": samples[key], "f": family, "sex": sex},
                             )
                         ).scalar_one()
-                        await session.execute(
-                            text(
-                                "INSERT INTO sample_projects (sample_id, project_id) "
-                                "VALUES (CAST(:s AS uuid), CAST(:p AS uuid))"
-                            ),
-                            {"s": sample_uuids[key], "p": project},
-                        )
                     await session.execute(
                         text(
                             "INSERT INTO family_members (family_id, sample_id, role, active) "
