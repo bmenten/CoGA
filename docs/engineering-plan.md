@@ -50,8 +50,7 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 - **Import modules over the 1,000-line boundary**: `import_watcher.py`,
   `variant_upload_service.py`; turn the four flags of `upload_family_small_variant_file` into a
   write-state object with explicit phases.
-- **Six interval-track importers** repeat check, delete, store, record: one flow with a
-  per-track reader. **Upload and package paths** keep near-copies of the same logic.
+- **Upload and package paths** keep near-copies of the same logic.
 - **Search modules**: `clickhouse_family_variants.py` (5,000) is next.
 
 ### Frontend

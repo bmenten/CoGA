@@ -31,9 +31,9 @@ from .nipt_target_coverage import (
     target_row_metadata,
 )
 from .family_package_registration import _register_only
+from .family_package_apcad import _import_apcad_track_file
 from .family_package_tracks import (
     _delete_sample_interval_source,
-    _import_apcad_track_file,
     _import_pcf_segment_file,
     _import_segregation_table,
 )
