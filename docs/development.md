@@ -54,6 +54,10 @@ The development stack mounts `backend/`, `frontend/`, `scripts/` and `data/` int
 containers, so code changes apply without a rebuild, and sets `APP_ENV=development` for the
 backend and the import worker.
 
+The dev images run as root, so `data/` needs no ownership. Without the second file the
+production images run as uid 10001: on Linux, `sudo chown -R 10001:10001 data` first (Docker
+Desktop on macOS maps the owner and needs nothing).
+
 On macOS a bind mount is case-insensitive by default. Two family IDs that differ only in case
 (`FAM1`, `fam1`) then share every folder named after an ID, such as a family's data folders
 under `data/`. The ID rule leaves case alone, since production storage is case-sensitive.

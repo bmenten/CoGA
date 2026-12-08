@@ -6,7 +6,7 @@ from typing import Any, cast
 from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
-from sqlalchemy import RowMapping, bindparam, text
+from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import require_uuid, uuid_list_bindparam, uuid_values
@@ -31,6 +31,7 @@ from ..schemas import (
 from ..schemas.genes import InheritanceMode
 from .data_scope import is_primary_chromosome
 from .ensembl_gene_ids import ensembl_gene_id
+from .gene_lookup_sql import gene_name_match_sql
 from .gene_info_jobs_pg import _assembly_priority, _get_human_context
 from .metadata_service import get_accessible_family_mapping
 from .access_control import CurrentUser, RecordNotVisible, user_can_access_metadata_projects
@@ -310,9 +311,10 @@ async def _lookup_gene_documents(
     candidates = [candidate.lower() for candidate in _gene_symbol_candidates(symbol)]
     if not candidates or not assembly_ids:
         return []
+    name_match = gene_name_match_sql(alias="g", names="CAST(:candidates AS text[])")
     result = await session.execute(
         text(
-            """
+            f"""
             SELECT
                 g.id::text AS id,
                 g.assembly_id::text AS assembly_id,
@@ -330,28 +332,11 @@ async def _lookup_gene_documents(
             FROM genes g
             WHERE g.assembly_id IN :assembly_ids
               AND (
-                lower(g.hgnc_symbol) IN :candidates
-                OR lower(g.gene_id) IN :candidates
-                OR lower(COALESCE(g.extra->>'transcript_id', '')) IN :candidates
-                -- GENCODE keys gene_id on a versioned Ensembl transcript accession, so
-                -- also match the unversioned transcript, the Ensembl gene, and the
-                -- RefSeq accessions the GENCODE import records for the transcript.
-                OR lower(COALESCE(g.extra->>'ensembl_transcript_id', '')) IN :candidates
-                OR lower(COALESCE(g.extra->>'ensembl_gene_id', '')) IN :candidates
-                OR EXISTS (
-                    SELECT 1
-                    FROM jsonb_array_elements_text(
-                        COALESCE(g.extra->'refseq_accessions', '[]'::jsonb)
-                    ) AS accession
-                    WHERE lower(accession) IN :candidates
-                       OR lower(split_part(accession, '.', 1)) IN :candidates
-                )
+                {name_match}
+                OR lower(COALESCE(g.extra->>'transcript_id', '')) = ANY(CAST(:candidates AS text[]))
               )
             """
-        ).bindparams(
-            uuid_list_bindparam("assembly_ids"),
-            bindparam("candidates", expanding=True),
-        ),
+        ).bindparams(uuid_list_bindparam("assembly_ids")),
         {"assembly_ids": uuid_values(assembly_ids), "candidates": candidates},
     )
     return [dict(row) for row in result.mappings().all()]

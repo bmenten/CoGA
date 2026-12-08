@@ -44,6 +44,35 @@ export const sv = (
   source,
 });
 
+const LENGTH_BIN_UPPER_EDGES = [1, 11, 100, 1000, 10000, 100000, 1000000];
+
+/** The server's aggregate of SV rows: a count per chromosome, type, caller and size bin. */
+export const structuralSummaryOf = (rows: LengthRow[]) => {
+  const cells = new Map<
+    string,
+    {
+      chr: string;
+      type: string;
+      source: string;
+      length_bin: number;
+      count: number;
+    }
+  >();
+  rows.forEach((row) => {
+    const chr = row.chr || 'unknown';
+    const type = row.type || 'unknown';
+    const source = row.source || 'unknown';
+    const size = Math.abs(row.length);
+    const edge = LENGTH_BIN_UPPER_EDGES.findIndex((upper) => size < upper);
+    const length_bin = edge === -1 ? LENGTH_BIN_UPPER_EDGES.length : edge;
+    const key = JSON.stringify([chr, type, source, length_bin]);
+    const cell = cells.get(key) ?? { chr, type, source, length_bin, count: 0 };
+    cell.count += 1;
+    cells.set(key, cell);
+  });
+  return { total: rows.length, cells: [...cells.values()] };
+};
+
 /** A sample's small-variant statistics, every figure 0 unless given. */
 export const sampleStats = (
   sampleId: string,
@@ -106,6 +135,7 @@ export interface SummaryAnswers {
       boolean | Promise<unknown> | Rejection
     >
   >;
+  /** The family's SVs, served as the server's aggregate of them. */
   lengths?: Answer<LengthRow[]>;
   shared?: Answer<Record<string, Record<string, number>>>;
   svSamples?: Answer<StructuralVariantSampleCountsOut[]>;
@@ -149,7 +179,11 @@ export const serveVariantSummary = (
   const routes: Record<string, unknown> = {
     [`/families/${familyId}`]: answers.family ?? SUMMARY_FAMILY,
     '/projects/summaries': answers.projects ?? [],
-    [`/families/${familyId}/structural-variant-lengths`]: answers.lengths ?? [],
+    [`/families/${familyId}/structural-variant-summary`]: Array.isArray(
+      answers.lengths ?? []
+    )
+      ? structuralSummaryOf((answers.lengths ?? []) as LengthRow[])
+      : answers.lengths,
     [`/families/${familyId}/shared-structural-variant-counts`]:
       answers.shared ?? {},
     [`/families/${familyId}/structural-variant-sample-counts`]:

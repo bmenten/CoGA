@@ -294,8 +294,7 @@ def _entry_transcripts(columns: Sequence[_AnnotationColumns]) -> list[dict[str, 
     transcript a condition could hold on.
 
     Each transcript is a mapping of field to value, the form the ClickHouse client reads a
-    named tuple back in: a rewrite writes the rows it read (``fetch_family_small_variant_entries``)
-    and the rows it builds in one insert, and the client takes one form per column."""
+    named tuple back in."""
     distinct: dict[tuple[Any, ...], None] = {}
     for column in columns:
         distinct.setdefault(

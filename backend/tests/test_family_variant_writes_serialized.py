@@ -354,24 +354,40 @@ def _entry(pos: int, calls: dict[str, str]) -> dict[str, Any]:
 
 
 class _SmallStore:
-    """The family's stored small-variant entry rows, read and rewritten like ClickHouse."""
+    """The family's stored small-variant entry rows, staged and rewritten like ClickHouse
+    (``small_variant_entry_rewrite``): the stage copies the callset's rows, the upload stages its
+    file's records beside them, and the rewrite replaces the callset's rows with those it
+    staged, the replaced samples' calls swapped for the file's."""
 
     def __init__(self, entries: list[dict[str, Any]], interleaving: _Interleaving, postgres: _Postgres | None) -> None:
         self.entries = entries
         self.interleaving = interleaving
         self.postgres = postgres
+        self.staged: list[dict[str, Any]] = []
+        self.uploaded: list[Any] = []
 
-    async def fetch(self, _assembly, _family, *, source=None) -> list[dict[str, Any]]:
+    async def stage(self, _assembly, _family, *, source=None) -> set[str]:
         if self.postgres is not None:
             self.postgres.log.append(("storage", "read small variants"))
-        rows = [copy.deepcopy(row) for row in self.entries if source is None or row["source"] == source]
+        self.staged = [copy.deepcopy(row) for row in self.entries if source is None or row["source"] == source]
+        self.uploaded = []
         await self.interleaving.after_read()
-        return rows
+        return {sample for row in self.staged for sample in row["calls.sampleId"]}
 
-    async def rewrite(self, _assembly, _family, entries, *, source=None) -> None:
-        self.entries = [row for row in self.entries if source is not None and row["source"] != source]
+    async def insert(self, _assembly, _family, _projects, records, *, annotation_version=None, staged_from=None) -> None:
+        self.uploaded.extend(records)
+
+    async def rewrite(self, _assembly, _family, *, source, replaced) -> None:
+        calls = {
+            row["pos"]: {sample: gt for sample, gt in zip(row["calls.sampleId"], row["calls.gt"]) if sample not in replaced}
+            for row in self.staged
+        }
+        for record in self.uploaded:
+            calls.setdefault(record.start, {}).update({call.sample: call.gt for call in record.calls})
+        # The delete and the insert are separate statements; nothing holds them together.
+        self.entries = [row for row in self.entries if row["source"] != source]
         await asyncio.sleep(0)
-        self.entries.extend(copy.deepcopy(list(entries)))
+        self.entries.extend(_entry(pos, dict(sorted(held.items()))) for pos, held in calls.items() if held)
 
     def calls(self) -> dict[int, list[dict[str, str]]]:
         out: dict[int, list[dict[str, str]]] = {}
@@ -503,10 +519,11 @@ def sv_store(monkeypatch: pytest.MonkeyPatch):
 def small_store(monkeypatch: pytest.MonkeyPatch):
     def install(entries: list[dict[str, Any]], *, postgres: _Postgres | None = None) -> _SmallStore:
         store = _SmallStore(entries, _Interleaving(), postgres)
-        monkeypatch.setattr(variant_upload_service, "fetch_family_small_variant_entries", store.fetch)
-        monkeypatch.setattr(variant_upload_service, "rewrite_family_small_variant_entries", store.rewrite)
-        # The shared details and annotations: written for every family alike, not faked here.
-        monkeypatch.setattr(variant_upload_service, "insert_small_variant_records", _nothing)
+        monkeypatch.setattr(variant_upload_service, "stage_family_small_variant_entries", store.stage)
+        monkeypatch.setattr(variant_upload_service, "rewrite_staged_family_small_variants", store.rewrite)
+        # The shared details and annotations are written for every family alike; the file's
+        # rows are staged.
+        monkeypatch.setattr(variant_upload_service, "insert_small_variant_records", store.insert)
         monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", _nothing)
         return store
 
@@ -666,6 +683,7 @@ async def test_two_whole_family_uploads_of_one_callset_leave_one_of_the_two_file
         "count_family_small_variants": store.count,
         "delete_family_small_variants": store.delete,
         "insert_small_variant_records": store.insert,
+        "begin_family_small_variant_write": _nothing,
         "refresh_family_small_variant_summaries": _nothing,
     }.items():
         monkeypatch.setattr(variant_upload_service, name, fn)
@@ -753,9 +771,9 @@ async def test_each_admin_delete_holds_its_familys_locks_from_its_first_read_unt
     for name, result in {
         "count_family_small_variants": 0,
         "count_family_structural_variants": 0,
-        "fetch_family_small_variant_entries": [],
+        "stage_family_small_variant_entries": set(),
         "fetch_family_structural_variant_rows": [],
-        "rewrite_family_small_variant_entries": None,
+        "rewrite_staged_family_small_variants": None,
         "rewrite_family_structural_variants": None,
         "delete_family_small_variants": None,
         "delete_family_structural_variants": None,

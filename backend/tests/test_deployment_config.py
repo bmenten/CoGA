@@ -89,7 +89,7 @@ def test_the_imports_run_in_a_service_of_their_own_from_the_backend_image() -> N
         assert worker["environment"][name] == backend["environment"][name], name
     assert "FAMILY_IMPORT_WORKER_COUNT" not in worker["environment"], "an import worker runs at least one"
     assert worker["volumes"] == backend["volumes"]
-    assert worker["user"] == backend["user"]
+    assert "user" not in backend and "user" not in worker, "the image's own user (10001) runs both"
     assert "ports" not in worker, "the import worker serves nothing"
     # Started once the backend has migrated the schema, which the worker only checks.
     assert worker["depends_on"] == {"backend": {"condition": "service_healthy"}}
@@ -111,7 +111,34 @@ def test_the_vm_import_worker_keeps_its_temporary_files_on_srv() -> None:
     vm = yaml.safe_load((REPO / "docker-compose.vm.yml").read_text().replace("!override", ""))
     assert vm["services"]["import-worker"]["volumes"] == ["/srv/coga-import-tmp:/tmp"]
     guide = (REPO / "docs" / "deployment-vm.md").read_text()
-    assert "sudo install -d -m 0700 /srv/coga-import-tmp" in guide, "the guide does not make the folder"
+    assert "sudo install -d -m 0700 -o 10001 -g 10001 /srv/coga-import-tmp" in guide, "the guide does not make the folder"
+
+
+def test_the_vm_runs_the_api_and_the_workers_as_uid_10001_with_bounded_memory() -> None:
+    # The production image's user is 10001; the VM names it, and ./data and the import temp
+    # folder are made for it. ClickHouse and Postgres take set shares of the RAM, with the
+    # defaults .env.example documents.
+    vm = yaml.safe_load((REPO / "docker-compose.vm.yml").read_text().replace("!override", ""))["services"]
+    assert "useradd --system --uid 10001" in (REPO / "backend" / "Dockerfile").read_text()
+    for name in ("backend", "import-worker"):
+        assert vm[name]["user"] == "10001:10001", name
+    assert "chown -R 10001:10001 data" in (REPO / "docs" / "deployment-vm.md").read_text()
+    postgres = " ".join(vm["postgres"]["command"])
+    clickhouse_env = vm["clickhouse"]["environment"]["CLICKHOUSE_MAX_SERVER_MEMORY_RATIO"]
+    example = (REPO / ".env.example").read_text()
+    for setting, default in (
+        ("POSTGRES_SHARED_BUFFERS", "2GB"),
+        ("POSTGRES_EFFECTIVE_CACHE_SIZE", "8GB"),
+        ("POSTGRES_WORK_MEM", "16MB"),
+    ):
+        assert "${" + f"{setting}:-{default}" + "}" in postgres, setting
+        assert f"# {setting}={default}" in example, setting
+    assert clickhouse_env == "${CLICKHOUSE_MAX_SERVER_MEMORY_RATIO:-0.5}"
+    assert "# CLICKHOUSE_MAX_SERVER_MEMORY_RATIO=0.5" in example
+    config = (REPO / "clickhouse" / "vm.d" / "server-memory.xml").read_text()
+    assert 'max_server_memory_usage_to_ram_ratio from_env="CLICKHOUSE_MAX_SERVER_MEMORY_RATIO"' in config
+    mounts = [str(volume) for volume in vm["clickhouse"]["volumes"]]
+    assert "./clickhouse/vm.d/server-memory.xml:/etc/clickhouse-server/config.d/server-memory.xml:ro" in mounts
 
 
 def test_the_frontend_does_not_receive_the_backend_secrets() -> None:

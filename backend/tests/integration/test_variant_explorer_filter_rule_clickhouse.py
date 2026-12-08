@@ -25,7 +25,7 @@ the sample carries with that genotype in any of its rows, and then counts every 
 the cohort (the owner's decision of 2026-11-06). The genotype classes are the family page's.
 
 Two families of one proband each go in once, through the import's write path
-(``insert_small_variant_records``), annotated as the import parses VEP's CSQ. For each case
+(``write_small_variants``), annotated as the import parses VEP's CSQ. For each case
 the test opens both family pages (``get_family_small_variants_page``) with the filter, and
 the Explorer's search and CSV export; it asserts that each family page keeps what the rule
 keeps, and that each Explorer row counts the families and carriers of the family pages that
@@ -58,6 +58,7 @@ from backend.tests.integration._datastores import (
     run_closing_stores,
     small_variant,
     vep_annotations,
+    write_small_variants,
 )
 
 pytestmark = pytest.mark.integration
@@ -280,7 +281,6 @@ def stored_families() -> Iterator[dict[str, str]]:
     the release's partition is dropped after the module."""
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        insert_small_variant_records,
     )
     from backend.app.services.clinvar_release_store import (
         drop_clinvar_release,
@@ -304,7 +304,7 @@ def stored_families() -> Iterator[dict[str, str]]:
     async def _write() -> None:
         await ensure_clickhouse_variant_tables(_ASSEMBLY)
         for label, (sample, variants) in _STORED.items():
-            await insert_small_variant_records(
+            await write_small_variants(
                 _ASSEMBLY,
                 families[label],
                 [project],

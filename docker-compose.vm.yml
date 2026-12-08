@@ -12,18 +12,38 @@ x-logging: &logging
 services:
   postgres:
     logging: *logging
+    # Memory for the one machine all the services share (docs/deployment-vm.md, "Memory"):
+    # the settings are in .env, with their defaults for a 32 GB VM. The image's own start-up
+    # command is `postgres`, so the settings follow it.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-2GB}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-8GB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-16MB}
 
   clickhouse:
     logging: *logging
+    environment:
+      CLICKHOUSE_MAX_SERVER_MEMORY_RATIO: ${CLICKHOUSE_MAX_SERVER_MEMORY_RATIO:-0.5}
+    volumes:
+      # Added to the base file's mounts: how much of the RAM ClickHouse may take.
+      - ./clickhouse/vm.d/server-memory.xml:/etc/clickhouse-server/config.d/server-memory.xml:ro
 
   backend:
     logging: *logging
+    # Named although it is the image's default, so the VM's user is in the file the
+    # operator reads: the owner of ./data (docs/deployment-vm.md, step 5).
+    user: "10001:10001"
 
   import-worker:
     logging: *logging
+    user: "10001:10001"
     # Its temporary files on /srv (docs/deployment-vm.md, step 5): the VEP annotation index of
     # a whole-genome import takes tens of gigabytes, and a container's own files are on the
-    # system disk, in containerd's image store. Added to the base file's ./data:/data.
+    # system disk, in containerd's image store; the folder belongs to uid 10001. Added to the base file's ./data:/data.
     volumes:
       - /srv/coga-import-tmp:/tmp
 

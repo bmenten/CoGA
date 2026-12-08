@@ -6,8 +6,8 @@ every insert with ``async_insert = 0``. The unit tests hold the setting to the d
 this holds the server to it, by its own ``system.query_log``.
 
 Rows go in through the app's writers, into the tables of an assembly no other test uses: an
-interval track (``insert_interval_track_rows``) and a variant-table write (the family's data
-version). One more insert asks for the buffer (``async_insert = 1``) into a third table: the
+interval track (``insert_interval_track_rows``), a variant-table write (the family's data
+version) and a per-sample upload's batch, staged for its rewrite (``entries_staging``). One more insert asks for the buffer (``async_insert = 1``) into a third table: the
 control, which shows the log tells a buffered insert apart. The tables are dropped at the end.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
@@ -31,6 +31,7 @@ async def _exercise() -> dict[str, list[tuple[Any, ...]]]:
     from backend.app.services import clickhouse_interval_tracks as cit
     from backend.app.services import clickhouse_variant_storage as cvs
     from backend.app.services.clickhouse_variant_ids import _small_table_name
+    from backend.tests.integration._datastores import small_variant
 
     dataset = clickhouse_dataset_key(_ASSEMBLY)
     database = settings.clickhouse_database
@@ -56,6 +57,9 @@ async def _exercise() -> dict[str, list[tuple[Any, ...]]]:
             ],
         )
         await cvs.bump_family_small_variant_data_version(_ASSEMBLY, _FAMILY)
+        await cvs.insert_small_variant_records(
+            _ASSEMBLY, _FAMILY, ["e2e-project"], [small_variant("7-2000-C-T", [])], staged_from=0
+        )
         await insert_clickhouse(
             f"INSERT INTO {_small_table_name(_ASSEMBLY, 'entries')} (key, family_guid, variantId, sign) VALUES",
             [(1, _FAMILY, "7-1000-A-G", 1)],
@@ -109,6 +113,15 @@ def test_an_interval_tracks_rows_are_stored_by_a_synchronous_insert(logged) -> N
 
 def test_a_variant_table_write_is_stored_by_a_synchronous_insert(logged) -> None:
     assert logged["SNV_INDEL/family_data_version"] == [("Insert", 0)]
+
+
+def test_a_batch_staged_for_a_rewrite_is_stored_by_synchronous_inserts(logged) -> None:
+    for table in (
+        "SNV_INDEL/variants/details",
+        "SNV_INDEL/variants/annotation_index",
+        "SNV_INDEL/entries_staging",
+    ):
+        assert logged[table] == [("Insert", 0)], table
 
 
 def test_an_insert_that_asks_for_the_buffer_is_logged_as_buffered(logged) -> None:
