@@ -132,7 +132,10 @@ def _generate_folder(root: Path, seed: int, sample_ids: tuple[str, ...]) -> None
         for role, patterns in roles.items():
             if rng.random() < 0.45:
                 continue
-            pattern = rng.choice(list(patterns)).replace("*", "v1.0")
+            chosen = rng.choice(list(patterns))
+            # Of patterns that differ only in case (APCAD/ and apcad/), the one Discover tries
+            # first: a case-insensitive file system (macOS) would find that one for the other.
+            pattern = next(p for p in patterns if p.casefold() == chosen.casefold()).replace("*", "v1.0")
             per_sample = "{sample_id}" in pattern
             for sample_id in sample_ids if per_sample else (None,):
                 if per_sample and rng.random() < 0.25:
