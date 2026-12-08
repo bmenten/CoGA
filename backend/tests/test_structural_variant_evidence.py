@@ -33,7 +33,7 @@ from backend.app.services.family_people import FamilyPeople
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.hash_chain import canonical_hash
 from backend.tests._sv_fakes import proband_family
-from backend.tests._query_results import SingleRow
+from backend.tests._query_results import MappingRows, SingleRow
 
 _WHEN = datetime(2026, 9, 30, 9, 0, tzinfo=timezone.utc)
 _VERSIONS = {"assembly": "GRCh38", "gencode": "45", "gene_loci": "GENCODE"}
@@ -420,17 +420,6 @@ def test_evidence_that_names_no_caller_cannot_be_compared() -> None:
 # --- the drift check over a family -----------------------------------------------------------------
 
 
-class _Rows:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return self
-
-    def all(self):
-        return list(self._rows)
-
-
 class _Session:
     """Answers the structural_variant_reviews read; the small-variant read finds nothing."""
 
@@ -439,7 +428,7 @@ class _Session:
 
     async def execute(self, statement, params=None):
         sql = " ".join(str(statement).split())
-        return _Rows(self.sv_rows if "FROM structural_variant_reviews" in sql else [])
+        return MappingRows(self.sv_rows if "FROM structural_variant_reviews" in sql else [])
 
 
 async def _structural_drift(session, context) -> dict:

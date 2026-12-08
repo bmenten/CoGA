@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.core.clickhouse import _parse_insert_query
 from backend.app.core.postgres import _split_sql_script
 from backend.app.services import clickhouse_variant_storage as cvs
@@ -101,20 +102,6 @@ def test_the_columns_the_reviews_still_use_are_kept() -> None:
 # --- Postgres: the readers of the SV review's key ----------------------------------------------
 
 
-class _Rows:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_Rows":
-        return self
-
-    def all(self) -> list[dict[str, Any]]:
-        return list(self._rows)
-
-    def first(self) -> dict[str, Any] | None:
-        return self._rows[0] if self._rows else None
-
-
 class _Session:
     """Answers every statement with ``rows`` and records its SQL."""
 
@@ -124,10 +111,10 @@ class _Session:
         self.params: list[Any] = []
         self.commits = 0
 
-    async def execute(self, statement: Any, params: Any = None) -> _Rows:
+    async def execute(self, statement: Any, params: Any = None) -> MappingRows:
         self.sql.append(" ".join(str(statement).split()))
         self.params.append(params)
-        return _Rows(self.rows)
+        return MappingRows(self.rows)
 
     async def commit(self) -> None:
         self.commits += 1

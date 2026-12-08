@@ -19,24 +19,9 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
+from backend.tests._query_results import MappingRows
 from backend.app.services import admin_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
-
-
-class _FakeMappingsResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def all(self):
-        return self._rows
-
-
-class _FakeExecuteResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def mappings(self):
-        return _FakeMappingsResult(self._rows)
 
 
 class _RecordingSession:
@@ -48,7 +33,7 @@ class _RecordingSession:
     async def execute(self, statement, params=None):
         self.sql = str(statement)
         self.params = params
-        return _FakeExecuteResult(self.rows)
+        return MappingRows(self.rows)
 
 
 @pytest.mark.asyncio

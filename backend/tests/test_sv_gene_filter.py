@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from backend.tests._query_results import MappingRows
 from backend.app.services.clickhouse_family_variants import (
     _fetch_structural_gene_filter,
     export_family_structural_variants,
@@ -44,25 +45,14 @@ _GENE_ROWS = [
 ]
 
 
-class _Result:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> _Result:
-        return self
-
-    def all(self) -> list[dict[str, Any]]:
-        return self._rows
-
-
 class _GeneReference:
     """Postgres's ``genes`` table as the gene lookup reads it: a row whose symbol or transcript
     accession is one of the terms, or whose Ensembl gene ID is one of the IDs."""
 
-    async def execute(self, _statement: Any, params: dict[str, Any]) -> _Result:
+    async def execute(self, _statement: Any, params: dict[str, Any]) -> MappingRows:
         terms = set(params.get("terms", []))
         ids = set(params.get("ensembl_gene_ids", []))
-        return _Result(
+        return MappingRows(
             [
                 {key: row[key] for key in ("chr", "start", "end", "hgnc_symbol")}
                 for row in _GENE_ROWS

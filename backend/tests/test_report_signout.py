@@ -540,20 +540,6 @@ def test_the_active_import_job_query_matches_what_an_import_writes() -> None:
 
 
 def test_the_active_import_job_is_read_as_a_mapping() -> None:
-    class _Mappings:
-        def __init__(self, rows):
-            self._rows = rows
-
-        def first(self):
-            return self._rows[0] if self._rows else None
-
-    class _JobResult:
-        def __init__(self, rows):
-            self._rows = rows
-
-        def mappings(self):
-            return _Mappings(self._rows)
-
     class _JobSession:
         def __init__(self, rows):
             self.rows = rows
@@ -561,7 +547,7 @@ def test_the_active_import_job_is_read_as_a_mapping() -> None:
 
         async def execute(self, statement, params):
             self.params.append(params)
-            return _JobResult(self.rows)
+            return MappingRows(self.rows)
 
     running = _JobSession([{"id": "job-9", "status": "running"}])
     assert asyncio.run(family_package_jobs.active_import_job(running, "FAM1")) == {"id": "job-9", "status": "running"}
