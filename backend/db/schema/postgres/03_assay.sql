@@ -107,7 +107,6 @@ CREATE TABLE IF NOT EXISTS family_members (
 );
 
 CREATE INDEX IF NOT EXISTS idx_family_members_sample_id ON family_members USING btree (sample_id);
-CREATE INDEX IF NOT EXISTS idx_family_members_status ON family_members USING btree (family_id, clinical_status, carrier_status) WHERE active;
 
 -- ---------------------------------------------------------------------------
 -- family_projects
@@ -189,7 +188,6 @@ CREATE TABLE IF NOT EXISTS family_structure_versions (
     CONSTRAINT family_structure_versions_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_structure_versions_family ON family_structure_versions USING btree (family_id, version DESC);
 CREATE INDEX IF NOT EXISTS idx_family_structure_versions_chain ON family_structure_versions USING btree (family_identifier, created_at DESC, id DESC);
 
 -- ---------------------------------------------------------------------------
@@ -237,7 +235,6 @@ CREATE TABLE IF NOT EXISTS family_import_jobs (
     CONSTRAINT family_import_jobs_requested_by_id_fkey FOREIGN KEY (requested_by_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_family_import_jobs_family ON family_import_jobs USING btree (family_id);
 CREATE INDEX IF NOT EXISTS idx_family_import_jobs_requested ON family_import_jobs USING btree (requested_at);
 CREATE INDEX IF NOT EXISTS idx_family_import_jobs_status ON family_import_jobs USING btree (status, requested_at);
 
@@ -412,8 +409,6 @@ CREATE TABLE IF NOT EXISTS individual_hpo (
     CONSTRAINT individual_hpo_hpo_id_fkey FOREIGN KEY (hpo_id) REFERENCES hpo_term(hpo_id) ON DELETE RESTRICT
 );
 
-CREATE INDEX IF NOT EXISTS idx_individual_hpo_family_sample ON individual_hpo USING btree (family_id, sample_id);
-CREATE INDEX IF NOT EXISTS idx_individual_hpo_hpo_status ON individual_hpo USING btree (hpo_id, status);
 
 -- ---------------------------------------------------------------------------
 -- repeat_expansions
@@ -481,7 +476,6 @@ CREATE TABLE IF NOT EXISTS sample_paraphase_results (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sample_paraphase_results_family_gene ON sample_paraphase_results USING btree (family_id, gene_symbol);
-CREATE INDEX IF NOT EXISTS idx_sample_paraphase_results_sample_gene ON sample_paraphase_results USING btree (sample_id, gene_symbol);
 
 -- ---------------------------------------------------------------------------
 -- nipt_artifact_variants
@@ -504,7 +498,6 @@ CREATE TABLE IF NOT EXISTS nipt_artifact_variants (
     CONSTRAINT nipt_artifact_variants_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_nipt_artifacts_scope ON nipt_artifact_variants USING btree (assembly_id, assay_key);
 
 -- ---------------------------------------------------------------------------
 -- sample_interval_track_sources
@@ -528,9 +521,7 @@ CREATE TABLE IF NOT EXISTS sample_interval_track_sources (
     CONSTRAINT sample_interval_track_sources_sample_id_fkey FOREIGN KEY (sample_id) REFERENCES samples(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_sample_interval_track_sources_assembly_type ON sample_interval_track_sources USING btree (assembly_id, track_type);
 CREATE INDEX IF NOT EXISTS idx_sample_interval_track_sources_family_type ON sample_interval_track_sources USING btree (family_id, track_type);
-CREATE INDEX IF NOT EXISTS idx_sample_interval_track_sources_sample_type ON sample_interval_track_sources USING btree (sample_id, track_type);
 
 -- ---------------------------------------------------------------------------
 -- small_variant_reviews
@@ -878,7 +869,6 @@ CREATE TABLE IF NOT EXISTS qc_thresholds (
     CONSTRAINT qc_thresholds_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_qc_thresholds_profile ON qc_thresholds USING btree (profile_id);
 
 -- Seed profiles only. The cut-off VALUES are deliberately not seeded: they are a
 -- clinical decision for the lab, and shipping invented numbers would make an
@@ -939,5 +929,3 @@ CREATE TABLE IF NOT EXISTS qc_threshold_changes (
 
 CREATE INDEX IF NOT EXISTS idx_qc_threshold_changes_recent
     ON qc_threshold_changes USING btree (changed_at DESC);
-CREATE INDEX IF NOT EXISTS idx_qc_threshold_changes_metric
-    ON qc_threshold_changes USING btree (profile_key, metric_key, changed_at DESC);

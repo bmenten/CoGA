@@ -102,5 +102,6 @@ CREATE TABLE IF NOT EXISTS auth_login_attempts (
     PRIMARY KEY (scope_type, scope_value)
 );
 
-CREATE INDEX IF NOT EXISTS idx_auth_login_attempts_locked_until
-    ON auth_login_attempts (locked_until DESC);
+-- The clean-up of rows past the window (auth_rate_limit_pg.py) reads by last_failure_at.
+CREATE INDEX IF NOT EXISTS idx_auth_login_attempts_last_failure_at
+    ON auth_login_attempts (last_failure_at);
