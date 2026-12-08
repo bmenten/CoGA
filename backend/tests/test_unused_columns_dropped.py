@@ -44,6 +44,7 @@ _DROPPED = {
     "SNV_INDEL/variants/details": ("liftedOverChrom", "liftedOverPos"),
     "SNV_INDEL/variants/annotation_index": ("transcript_ids", "sift_terms", "polyphen_terms"),
     "SNV_INDEL/entries": ("sample_type",),
+    "SNV_INDEL/entries_staging": ("sample_type",),
     "SV/entries": ("sample_type", "calls.gq"),
 }
 
@@ -304,9 +305,8 @@ def test_no_writer_names_a_dropped_column_and_each_row_fills_the_columns_it_name
     async def write() -> None:
         await cvs.insert_small_variant_records("GRCh38", "fam-1", ["project-1"], [_small_record()])
         await cvs.insert_structural_variant_records("GRCh38", "fam-1", ["project-1"], [_sv_record()])
-        await cvs.rewrite_family_small_variant_entries(
-            "GRCh38", "fam-1", cvs.small_variant_record_entries("GRCh38", "fam-1", ["project-1"], [_small_record()])
-        )
+        # A per-sample upload's rows, staged for its rewrite.
+        await cvs.insert_small_variant_records("GRCh38", "fam-1", ["project-1"], [_small_record()], staged_from=0)
 
     asyncio.run(write())
 
@@ -318,7 +318,13 @@ def test_no_writer_names_a_dropped_column_and_each_row_fills_the_columns_it_name
         written.setdefault(suffix, columns)
         assert all(len(row) == len(columns) for row in rows), suffix
         assert not [column for column in _DROPPED.get(suffix, ()) if column in columns], suffix
-    assert {"SNV_INDEL/variants/details", "SNV_INDEL/variants/annotation_index", "SNV_INDEL/entries", "SV/entries"} <= set(written)
+    assert {
+        "SNV_INDEL/variants/details",
+        "SNV_INDEL/variants/annotation_index",
+        "SNV_INDEL/entries",
+        "SNV_INDEL/entries_staging",
+        "SV/entries",
+    } <= set(written)
 
 
 def test_the_row_builders_fill_no_dropped_column() -> None:

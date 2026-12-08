@@ -40,6 +40,7 @@ from backend.tests.integration._datastores import (
     named_assembly,
     run_closing_stores,
     vep_annotations,
+    write_small_variants,
 )
 
 pytestmark = pytest.mark.integration
@@ -93,7 +94,6 @@ def cohort() -> dict[str, Any]:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        insert_small_variant_records,
     )
 
     tag = uuid4().hex[:8]
@@ -175,7 +175,7 @@ def cohort() -> dict[str, Any]:
 
         await ensure_clickhouse_variant_tables(_ASSEMBLY)
         n = names
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["A"],
             [projects["P1"]],
@@ -184,14 +184,14 @@ def cohort() -> dict[str, Any]:
                 _record(_IMPUTED, {n["PROBAND-A"]: "0/1", n["MOTHER-A"]: "0/0", n["FATHER1-A"]: "0/1"}),
             ],
         )
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["B"],
             [projects["P1"], projects["P2"]],
             [_record(_SHARED, {n["PROBAND-B"]: "1/1"})],
         )
         for source in ("clair3", "deepvariant"):
-            await insert_small_variant_records(
+            await write_small_variants(
                 _ASSEMBLY,
                 families["C"],
                 [projects["P2"]],
@@ -205,7 +205,7 @@ def cohort() -> dict[str, Any]:
                     ),
                 ],
             )
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["C"],
             [projects["P2"]],
@@ -214,7 +214,7 @@ def cohort() -> dict[str, Any]:
                 _record(_SHARED, {n["PROBAND-C"]: "0/1", n["MOTHER-C"]: "0/1"}, source="glimpse2"),
             ],
         )
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["D"],
             [projects["P1"]],
@@ -223,7 +223,7 @@ def cohort() -> dict[str, Any]:
                 _record(_D_PROBAND, {n["PROBAND-D"]: "1/1", n["SIBLING-D"]: "0/1"}),
             ],
         )
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["E"],
             [projects["P2"]],
@@ -425,7 +425,6 @@ def test_a_change_is_pending_until_the_summary_is_brought_up_to_date(cohort: dic
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services.clickhouse_variant_storage import (
         delete_family_small_variants,
-        insert_small_variant_records,
     )
     from backend.app.services.family_variant_write_lock import SMALL_VARIANTS, lock_family_variant_writes
     from backend.app.services.variant_explorer_service import GlobalVariantFilters
@@ -448,7 +447,7 @@ def test_a_change_is_pending_until_the_summary_is_brought_up_to_date(cohort: dic
             ("B", lambda: delete_family_small_variants(_ASSEMBLY, families["B"])),
             (
                 "D",
-                lambda: insert_small_variant_records(
+                lambda: write_small_variants(
                     _ASSEMBLY,
                     families["D"],
                     [cohort["projects"]["P1"]],
@@ -609,7 +608,6 @@ def test_a_broad_filter_read_window_by_window_lists_what_one_query_lists(
     # variant on an unplaced contig (rank 99) is in a window too, under its contig's name.
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import variant_explorer_service as explorer
-    from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
     from backend.app.services.family_variant_write_lock import SMALL_VARIANTS, lock_family_variant_writes
     from backend.app.services.variant_explorer_service import GlobalVariantFilters
 
@@ -631,7 +629,7 @@ def test_a_broad_filter_read_window_by_window_lists_what_one_query_lists(
         async with get_postgres_sessionmaker()() as session:
             async with session.begin():
                 await lock_family_variant_writes(session, cohort["families"]["B"], [SMALL_VARIANTS])
-                await insert_small_variant_records(
+                await write_small_variants(
                     _ASSEMBLY,
                     cohort["families"]["B"],
                     [cohort["projects"]["P1"], cohort["projects"]["P2"]],
@@ -684,7 +682,6 @@ def test_a_person_sampled_twice_is_one_carrier_once_the_samples_are_linked(cohor
     from sqlalchemy import text
 
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
     from backend.app.services.variant_carrier_summary import reconcile_variant_carriers
     from backend.app.services.variant_explorer_service import ExplorerScope, GlobalVariantFilters
 
@@ -734,7 +731,7 @@ def test_a_person_sampled_twice_is_one_carrier_once_the_samples_are_linked(cohor
                     )
             await session.commit()
         n = {name: f"{name}-{tag}" for name in samples}
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["F"],
             [project],
@@ -745,7 +742,7 @@ def test_a_person_sampled_twice_is_one_carrier_once_the_samples_are_linked(cohor
                 _record(_TWO_CALLS, {n["PROBAND-F"]: "1/1"}, source="deepvariant"),
             ],
         )
-        await insert_small_variant_records(
+        await write_small_variants(
             _ASSEMBLY,
             families["G"],
             [project],

@@ -24,7 +24,12 @@ from uuid import uuid4
 
 import pytest
 
-from backend.tests.integration._datastores import fresh_assembly, fresh_species, run_closing_stores
+from backend.tests.integration._datastores import (
+    fresh_assembly,
+    fresh_species,
+    run_closing_stores,
+    write_small_variants,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -67,7 +72,6 @@ def test_the_comparison_is_read_again_exactly_when_an_input_changed(monkeypatch:
     from backend.app.services import variant_carrier_summary as summary
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
-        insert_small_variant_records,
     )
 
     tag = uuid4().hex[:8]
@@ -147,7 +151,7 @@ def test_the_comparison_is_read_again_exactly_when_an_input_changed(monkeypatch:
         await ensure_clickhouse_variant_tables(assembly_name)
 
         async def write(label: str, calls: dict[str, str]) -> None:
-            await insert_small_variant_records(
+            await write_small_variants(
                 assembly_name,
                 families[label],
                 [projects[0]],

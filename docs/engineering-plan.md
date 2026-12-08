@@ -18,7 +18,7 @@ and each one starts with a measurement under OPS-9.
 |---|---|---|
 | 1 | Section 1 (correctness decisions) | Wrong or missing results, however rare |
 | 2 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
-| 3 | 2.4 family search, 2.5 ranking cache, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
+| 3 | 2.4 family search, 2.6 SV search, 2.7 NIPT | The pages analysts wait on |
 | 4 | 2.8 Explorer, 2.9 writes and import, 2.10 audit tables, 2.11 other reads | Cohort-wide and background work |
 | 5 | Sections 3 to 5 (schema, legacy, redundancy) | One module per PR, no behaviour change |
 
@@ -38,15 +38,6 @@ and each one starts with a measurement under OPS-9.
 | The position bound on the filter-transcript lookup, the `xpos` bounds of the X-linked mode and the intervals filter, and the narrowed call arrays of a sample filter are row-identical in the parity tests; their gain is unmeasured | `clickhouse_variant_queries.py`, `clickhouse_family_variants.py` | `EXPLAIN indexes = 1` and timings on a loaded instance (OPS-9) |
 | The chain-head reads of the audit, sign-out and pedigree chains compare with `=`; index use is unconfirmed | `clinical_audit_service.py`, `report_signout_service.py`, `family_structure_audit.py` | An integration check with `enable_seqscan = off` |
 | Four skip indexes on `SNV_INDEL/entries` serve no reader | `clickhouse_variant_storage.py` | Drop after `EXPLAIN indexes = 1` on a loaded instance |
-
-### 2.5 The ranking cache
-
-- Bump the data version at the start and end of a write, not per batch (see 2.9). The
-  family's own ranking key reads every bump of its rows, insert batches included, so a
-  ranking computed part-way through the family's own import never outlives the next batch;
-  with start-and-end bumps alone it would be served until the import ends. The cohort's key
-  for the recurrence filter already reads only the bumps that end a write step
-  (`get_assembly_small_variant_settled_version`).
 
 ### 2.6 Structural variants
 
@@ -75,8 +66,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| Sample delete and per-sample upload load every entries row of the family into Python (6.3 M rows for a WGS trio) | `clickhouse_variant_storage.py` (`fetch_family_small_variant_entries`), `admin_service.py`, `variant_upload_service.py` | Rewrite inside ClickHouse: `INSERT … SELECT` with `arrayFilter` into a staging table that is also the restore source |
-| About nine round trips and up to seven small parts per 1,000 records | `variant_upload_service.py`, `clickhouse_variant_storage.py` | Larger batches (10,000 to 50,000), the carrier marker once per write, the data version at start and end |
 | Family deletes rewrite cohort-wide parts of the interval and SV tables (OPS-9) | `clickhouse_interval_tracks.py`, `clickhouse_variant_storage.py` | Measure first; then a finer partition. A lightweight delete leaves patient rows on disk until a merge |
 | Track batches are built on the event loop | `family_package_tracks.py` | Build them in a worker thread, as the small-variant loader does |
 | Each watch round walks and rewrites every delivered folder, one after another | `import_watcher.py`, `package_changed_after_import.py` | One batched update per root; heavy JSON only for rows that need a re-check; bounded parallel walks; imported folders on a slower cadence |

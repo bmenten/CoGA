@@ -8,8 +8,10 @@ loop via an in-process ``httpx.ASGITransport`` client (see test_e2e_api_contract
 **A ranking does not outlive the variant data.** The view is opened twice (the second
 open is a cache hit). It is then opened, and exported, ranked by the variant score: served
 from the same cached row, numbered in that order, and named so; an order the route does not
-know is refused. The family's small variants are then deleted through the admin data
-endpoint. The cache key covers the family's storage-level data version, so the next open
+know is refused. While a write of the family's rows in steps is open
+(``begin_family_small_variant_write``), the view is computed on each open and never cached;
+after its end it is computed once, then served. The family's small variants are then
+deleted through the admin data endpoint. The cache key covers the family's storage-level data version, so the next open
 recomputes over the emptied data instead of serving the old ranking (with the old total over
 variants that no longer exist). The golden trio is re-imported at the end so any module
 that runs afterwards sees the usual state.
@@ -82,7 +84,9 @@ async def _exercise_cache(root: Path) -> dict:
 
     from backend.app.main import app
     from backend.app.services.clickhouse_variant_storage import (
+        begin_family_small_variant_write,
         get_family_small_variant_data_version,
+        refresh_family_small_variant_summaries,
     )
     from backend.tests.e2e import _harness
 
@@ -103,6 +107,13 @@ async def _exercise_cache(root: Path) -> dict:
             await ac.get(f"{url}/export", params={"prioritize": "true", "rank_by": "variant_score"})
         )
         out["unknown_order"] = capture(await ac.get(url, params={**_PRIORITISED, "rank_by": "phenotype"}))
+        # A write in steps of the family's rows (as an import's batches): opened meanwhile,
+        # the view is computed each time and never cached; after the write it is computed
+        # once more, then served from the cache.
+        await begin_family_small_variant_write(_harness.ASSEMBLY, family_uuid)
+        out["while_written"] = [capture(await ac.get(url, params=_PRIORITISED)) for _ in range(2)]
+        await refresh_family_small_variant_summaries(_harness.ASSEMBLY, family_uuid)
+        out["after_write"] = [capture(await ac.get(url, params=_PRIORITISED)) for _ in range(2)]
         out["version_before"] = await get_family_small_variant_data_version(
             _harness.ASSEMBLY, family_uuid
         )
@@ -184,6 +195,17 @@ def test_the_export_ranked_by_the_variant_score_writes_both_scores_in_that_order
 
 def test_an_order_the_route_does_not_know_is_refused(data_change) -> None:
     assert data_change["unknown_order"]["status"] == 422, data_change["unknown_order"]["text"]
+
+
+def test_a_ranking_opened_while_the_familys_rows_are_written_is_never_cached(data_change) -> None:
+    while_written, after_write = data_change["while_written"], data_change["after_write"]
+    assert [page["status"] for page in while_written + after_write] == [200] * 4
+    assert [page["json"]["ranking_cached"] for page in while_written] == [False, False]
+    # The write's end moves the version again: computed once more, then served.
+    assert [page["json"]["ranking_cached"] for page in after_write] == [False, True]
+    assert [v["id"] for v in after_write[1]["json"]["variants"]] == [
+        v["id"] for v in data_change["first"]["json"]["variants"]
+    ]
 
 
 def test_admin_delete_moves_the_family_data_version(data_change) -> None:

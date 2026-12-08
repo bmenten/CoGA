@@ -52,6 +52,7 @@ from .clickhouse_variant_ids import build_small_variant_id
 from .clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from .clinvar_concordance import CONCORDANCE_KEY, ClinvarConcordance
 from .clickhouse_variant_storage import (
+    begin_family_small_variant_write,
     count_family_small_variants,
     delete_family_small_variants,
     family_small_variant_call_samples,
@@ -473,6 +474,8 @@ async def upload_family_per_sample_small_variant_files(
                 )
             await delete_family_small_variants(assembly_name, context.family_uuid, source=source)
         mutation_started = True
+        # Its insert batches are one write, which the summary refresh at its end ends.
+        await begin_family_small_variant_write(assembly_name, context.family_uuid)
 
         counts = _MergeCounts(per_sample_calls={sample_id: 0 for sample_id in file_samples})
         concordance = ClinvarConcordance(assembly_name)
