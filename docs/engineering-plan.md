@@ -81,8 +81,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
   implementations: a shared form shell first, then a generic draft-filter state.
 - **Results toolbar and CSV export** exist three times: `useCsvExport` and one toolbar.
 - **Live report and live NIPT report** duplicate the sign-out wiring and three queries.
-- **71 hand-written API interfaces** mirror the generated types (`lib/apiTypes.ts`): replace
-  them with aliases, module by module.
 - **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
   (2,200), `SignedFamilyReport.tsx` (1,900), `GeneInfoPage.tsx`, `Pedigree.tsx`,
   `FamilyReportPage.tsx`, `FamilyMitoDNAAnalysisPage.tsx`, `ReferenceCatalogPage.tsx`,
