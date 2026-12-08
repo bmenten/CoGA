@@ -141,7 +141,7 @@ export const importIncompleteMarks = (flag: SnapshotImportIncomplete): FamilyImp
  * a sign-out freezes no flag).
  *
  * A family-package import that partly fails keeps the datasets that did import and stamps
- * `metadata.import_incomplete` (family_package_registration._flag_payload); it goes once an
+ * `metadata.import_incomplete` (family_package_flags._flag_payload); it goes once an
  * import has imported each failed dataset again. The sign-out's refusal and the signed record
  * freeze the same keys, less `failed_scopes`, and are read here too: a sign-out of one of the
  * family's analyses freezes only the failures of that analysis and of none. This reads the keys
@@ -220,7 +220,7 @@ export const pendingDatasets = (entry: FamilyImportUnfinished): string[] =>
 
 /**
  * What wrote an `import_unfinished` entry, read from its key, as the server reads it
- * (family_package_registration.unfinished_entry_writer): a single-file upload marks the
+ * (family_package_marks.unfinished_entry_writer): a single-file upload marks the
  * family before its first ClickHouse write (`upload-…`), and so does a deletion of the
  * family's data there (`deletion-…`: an admin's deletion of a sample, of its structural
  * variants or of the family, a PED upload or manual family that replaces the family, or a
@@ -262,7 +262,7 @@ export const importUnfinishedMarks = (map: Record<string, SnapshotUnfinishedImpo
  * The family's `import_unfinished` entries, oldest first; empty when there are none.
  *
  * A package import records its entry before it writes anything of the family and removes it
- * when it ends (family_package_registration.ImportMark). So an entry is an import still
+ * when it ends (family_package_flags.ImportMark). So an entry is an import still
  * running, or one whose process stopped part-way (a restart, a crash, running out of memory)
  * and left what it had not finished partly written. Only an import that imports that again
  * with overwrite removes it. A single-file upload, and a deletion of the family's data, mark

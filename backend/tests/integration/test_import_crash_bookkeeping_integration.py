@@ -71,12 +71,13 @@ def test_the_unfinished_import_entries_are_written_and_removed_as_documented() -
     from backend.app.services import report_signout_service as rss
     from backend.app.services.family_package_qc import record_family_pipeline_metadata
     from backend.app.services.family_package_registration import (
-        ImportMark,
-        ImportMarkShapeError,
         _clear_family_import_incomplete,
+        _flag_family_import_incomplete,
+    )
+    from backend.app.services.family_package_flags import ImportMark, ImportMarkShapeError
+    from backend.app.services.family_package_marks import (
         _end_family_import_unfinished,
         _end_import_failed_before_datasets,
-        _flag_family_import_incomplete,
         _mark_family_import_unfinished,
     )
 
@@ -301,13 +302,13 @@ def test_a_restore_that_did_not_finish_marks_the_family_until_it_is_imported_aga
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import report_signout_service as rss
     from backend.app.services.family_package_registration import (
-        ImportMark,
         _clear_family_import_incomplete,
         _flag_family_import_incomplete,
         _flag_family_restore_failed,
         _mark_family_import_restoring,
-        _mark_family_import_unfinished,
     )
+    from backend.app.services.family_package_flags import ImportMark
+    from backend.app.services.family_package_marks import _mark_family_import_unfinished
 
     label = f"import-restore-{uuid4()}"
     scopes = {
@@ -457,11 +458,11 @@ def test_a_restore_that_did_not_finish_lists_the_data_of_every_active_member() -
     # lists every active member's data, read from the family's members, not the package's alone.
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services.family_package_registration import (
-        ImportMark,
         _clear_family_import_incomplete,
         _flag_family_restore_failed,
-        _mark_family_import_unfinished,
     )
+    from backend.app.services.family_package_flags import ImportMark
+    from backend.app.services.family_package_marks import _mark_family_import_unfinished
 
     label = f"import-restore-members-{uuid4()}"
     suffix = uuid4().hex[:8].upper()
@@ -538,10 +539,12 @@ def test_an_upload_records_what_it_brought_and_brings_it_again_with_overwrite() 
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import report_signout_service as rss
     from backend.app.services.family_package_registration import (
-        ImportMark,
         _clear_family_import_incomplete,
         _flag_family_restore_failed,
         _mark_family_import_restoring,
+    )
+    from backend.app.services.family_package_flags import ImportMark
+    from backend.app.services.family_package_marks import (
         _mark_family_import_unfinished,
         interval_track_upload_scope,
         record_family_upload,

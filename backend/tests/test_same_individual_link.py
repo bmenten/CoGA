@@ -22,7 +22,7 @@ from backend.app.services.family_package_manifest import (
     _manifest_relationships,
     _parse_ped_text_strict,
 )
-from backend.app.services.family_package_registration import (
+from backend.app.services.family_package_members import (
     FamilySamplesHeld,
     same_individual_not_made,
     same_individual_not_made_message,

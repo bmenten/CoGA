@@ -38,6 +38,7 @@ import pytest
 from app.services import family_package_import as fpi
 from app.services.hpo_service import PhenotypeImport
 from app.services import family_package_registration as registration
+from app.services import family_package_flags, family_package_marks
 from app.services.family_package_common import PackageManifest
 from backend.tests._family_import_fakes import no_family_import_hold
 
@@ -201,7 +202,7 @@ class _FamilyRow(_FakeSession):
         return SimpleNamespace(rowcount=1)
 
 
-# What an overwrite of each dataset replaces (registration.dataset_scopes): the callset the
+# What an overwrite of each dataset replaces (family_package_flags.dataset_scopes): the callset the
 # SNV dataset is stored as (`auto` as it resolved), and a per-sample dataset's samples.
 _SCOPES = {
     "snv": {"source": "clair3", "samples": None},
@@ -223,7 +224,7 @@ def _entry(job_id, datasets, finished=(), scopes=None, analysis_type="unspecifie
 
 
 def _flag(job_id, failed, imported=(), *, jobs=None, scopes=None, analysis_type="unspecified"):
-    """A flag as an import writes it (registration._flag_payload): each failed dataset with
+    """A flag as an import writes it (family_package_flags._flag_payload): each failed dataset with
     its job, and its one failure with its scope (``scopes``, else ``_SCOPES``), job and
     analysis (``analysis_type``: the package named none)."""
     dataset_jobs = {name: (jobs or {}).get(name, job_id) for name in sorted(failed)}
@@ -420,7 +421,7 @@ async def test_an_import_of_less_than_failed_leaves_it_flagged(case, imported) -
     assert left.failures.failed == {name: "job-1"}, case
 
 
-# Flags no writer writes (registration._flag_payload writes the one shape): `true` and
+# Flags no writer writes (family_package_flags._flag_payload writes the one shape): `true` and
 # `false`, text, a list, an empty map, a map whose lists or jobs are not as written.
 _FLAGS_NOT_WRITTEN = [
     pytest.param(True, id="true"),
@@ -439,16 +440,16 @@ _FLAGS_NOT_WRITTEN = [
 @pytest.mark.parametrize("flag", _FLAGS_NOT_WRITTEN)
 def test_a_flag_not_in_the_shape_an_import_writes_raises(flag) -> None:
     # Never read as "incomplete, nothing named", nor `false` as no flag.
-    with pytest.raises(registration.ImportMarkShapeError, match="import_incomplete flag"):
-        registration.read_import_flag(flag)
-    with pytest.raises(registration.ImportMarkShapeError):
-        registration.failures_left_after(flag, {"snv": _SCOPES["snv"]}, analysis_type="unspecified")
-    with pytest.raises(registration.ImportMarkShapeError):
-        registration.merged_import_failure(
+    with pytest.raises(family_package_flags.ImportMarkShapeError, match="import_incomplete flag"):
+        family_package_flags.read_import_flag(flag)
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
+        family_package_flags.failures_left_after(flag, {"snv": _SCOPES["snv"]}, analysis_type="unspecified")
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
+        family_package_flags.merged_import_failure(
             flag, at=_AT, job_id="job-2", analysis_type="unspecified", failed=["coverage"], imported=[], scopes=_SCOPES, imported_scopes={}
         )
-    with pytest.raises(registration.ImportMarkShapeError):
-        registration.flag_without_sample(flag, "S1")
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
+        family_package_flags.flag_without_sample(flag, "S1")
 
 
 @pytest.mark.asyncio
@@ -462,14 +463,14 @@ async def test_a_flag_not_in_the_shape_an_import_writes_is_never_replaced_or_cle
         row, _ctx(), analysis_type="unspecified", failed_datasets=["coverage"], imported_datasets=["snv"], job_id="job-2", scopes=_SCOPES
     )
     assert row.flag == flag
-    await registration.record_family_upload_failure(
+    await family_package_marks.record_family_upload_failure(
         row, family_uuid="uuid-1", dataset="snv", scope=_SCOPES["snv"]
     )
     assert row.flag == flag
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", imported={"coverage": _SCOPES["coverage"]})
     assert left is None and row.flag == flag
-    with pytest.raises(registration.ImportMarkShapeError):
-        await registration.record_family_upload(
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
+        await family_package_marks.record_family_upload(
             row, family_uuid="uuid-1", dataset="snv", scope=_SCOPES["snv"], overwrite=True
         )
     assert row.flag == flag
@@ -591,7 +592,7 @@ def _one(sample=None, source=None):
 
 
 def _mark(job_id="job-2", datasets=("snv", "coverage")):
-    return registration.ImportMark.begin(
+    return family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
         job_id=job_id, datasets=datasets, scopes={name: _SCOPES[name] for name in datasets}
     )
@@ -646,7 +647,7 @@ async def test_a_restore_that_failed_part_way_keeps_the_other_analysiss_samples_
     # NIPT of a plasma of its own, CNIPT1, whose overwrite failed, and so did its restore, which
     # rewrites every table of the family. Its package lists CNIPT1 alone; the entry lists every
     # active member's data, the monogenic NIPT's too.
-    mark = registration.ImportMark.begin(
+    mark = family_package_flags.ImportMark.begin(
         analysis_type="conventional_nipt",
         job_id="job-2",
         datasets=["ccnv"],
@@ -701,7 +702,7 @@ async def test_before_its_restore_an_import_marks_every_dataset_of_the_family_pe
 @pytest.mark.asyncio
 async def test_the_whole_family_entry_goes_once_each_dataset_is_imported_again_with_overwrite() -> None:
     mark = _mark()
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark, imported={"sv_needlr": [_one()]}, unfinished={}, family_samples=["S1", "S2"]
     )
     row = _FamilyRow(unfinished={mark.key: copy.deepcopy(entry)})
@@ -736,7 +737,7 @@ async def test_the_whole_family_entry_goes_once_each_dataset_is_imported_again_w
 @pytest.mark.asyncio
 async def test_one_overwrite_of_the_whole_family_removes_the_entry() -> None:
     mark = _mark()
-    entry = registration.whole_family_entry(mark, imported={"sv_needlr": [_one()]}, unfinished={})
+    entry = family_package_flags.whole_family_entry(mark, imported={"sv_needlr": [_one()]}, unfinished={})
     row = _FamilyRow(unfinished={mark.key: entry, "job-own": _entry("job-own", ["snv"])})
 
     left = await fpi._clear_family_import_incomplete(
@@ -785,8 +786,8 @@ _UNFINISHED_NOT_WRITTEN = [
 @pytest.mark.parametrize("unfinished", _UNFINISHED_NOT_WRITTEN)
 async def test_an_unfinished_entry_not_in_the_shape_written_raises_and_stays(unfinished) -> None:
     # Never read as an entry that names nothing, and never kept under a key of its own.
-    with pytest.raises(registration.ImportMarkShapeError):
-        registration.read_unfinished_entries(unfinished)
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
+        family_package_flags.read_unfinished_entries(unfinished)
     # A completed import cannot clear the family's marks, so they stay as stored.
     row = _FamilyRow(unfinished=copy.deepcopy(unfinished))
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", rewritten={"snv": _SCOPES["snv"]})
@@ -804,19 +805,19 @@ async def test_an_unfinished_entry_not_in_the_shape_written_raises_and_stays(unf
     ],
 )
 def test_imported_scopes_not_in_the_shape_written_raise(stored) -> None:
-    with pytest.raises(registration.ImportMarkShapeError):
-        registration.merged_imported_scopes(stored, [("coverage", _SCOPES["coverage"])])
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
+        family_package_flags.merged_imported_scopes(stored, [("coverage", _SCOPES["coverage"])])
 
 
 def test_a_scope_not_in_the_shape_written_raises() -> None:
     for scope in ("clair3", ["S1"], {"source": "clair3"}, {"source": 3, "samples": None}, {"source": None, "samples": [""]}):
-        with pytest.raises(registration.ImportMarkShapeError, match="dataset scope"):
-            registration._scope_covers(_SCOPES["snv"], scope)
-        with pytest.raises(registration.ImportMarkShapeError):
-            registration.scope_with_samples(scope, ["S1"])
+        with pytest.raises(family_package_flags.ImportMarkShapeError, match="dataset scope"):
+            family_package_flags._scope_covers(_SCOPES["snv"], scope)
+        with pytest.raises(family_package_flags.ImportMarkShapeError):
+            family_package_flags.scope_with_samples(scope, ["S1"])
     # None: no scope recorded (an import run without its bookkeeping), which nothing covers.
-    assert registration._scope_covers(_SCOPES["snv"], None) is False
-    assert registration.scope_with_samples(None, ["S1"]) is None
+    assert family_package_flags._scope_covers(_SCOPES["snv"], None) is False
+    assert family_package_flags.scope_with_samples(None, ["S1"]) is None
 
 
 @pytest.mark.asyncio
@@ -864,12 +865,12 @@ def test_the_whole_family_entry_leaves_out_what_postgres_alone_holds_of_other_im
     # The restore puts Postgres back in one transaction, which a failure rolls back
     # whole: a dataset held in Postgres alone that this import did not carry cannot be left
     # partly written, so it is not listed.
-    mark = registration.ImportMark.begin(
+    mark = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
         job_id="job-2", datasets=("snv", "repeats_trgt"), scopes={"snv": _SCOPES["snv"], "repeats_trgt": _one("S1")}
     )
     stopped = _entry("job-stopped", ["paraphase", "coverage"])
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark,
         imported={
             "sv_needlr": [_one()],
@@ -891,27 +892,27 @@ def test_the_whole_family_entry_leaves_out_what_postgres_alone_holds_of_other_im
 
 
 def test_a_second_restore_that_fails_keeps_what_the_first_left_to_import() -> None:
-    first = registration.whole_family_entry(
+    first = family_package_flags.whole_family_entry(
         _mark("job-1", ("snv",)), imported={"sv_needlr": [_one()]}, unfinished={}
     )
     later = _mark("job-3", ("coverage",))
 
-    entry = registration.whole_family_entry(later, imported=None, unfinished={"job-1": first})
+    entry = family_package_flags.whole_family_entry(later, imported=None, unfinished={"job-1": first})
 
     assert entry["datasets"] == ["coverage", "snv", "sv_needlr"]
-    assert registration.is_whole_family_entry(entry) and not registration.is_whole_family_entry(
+    assert family_package_flags.is_whole_family_entry(entry) and not family_package_flags.is_whole_family_entry(
         _entry("job-0", ["snv"])
     )
 
 
 def test_pending_datasets_are_those_an_import_had_not_finished() -> None:
-    assert registration.pending_datasets(_entry("j", ["snv", "sv"], ["snv"])) == {"sv"}
-    assert registration.pending_datasets(_entry("j", ["snv"], ["snv"])) == set()
+    assert family_package_flags.pending_datasets(_entry("j", ["snv", "sv"], ["snv"])) == {"sv"}
+    assert family_package_flags.pending_datasets(_entry("j", ["snv"], ["snv"])) == set()
 
 
 def test_an_import_mark_is_keyed_by_its_job_or_its_own_run() -> None:
     scopes = {"snv": _SCOPES["snv"], "sv": {"source": None, "samples": None}}
-    mark = registration.ImportMark.begin(
+    mark = family_package_flags.ImportMark.begin(
         analysis_type="long_read_wgs", job_id="job-1", datasets=["sv", "snv", "sv"], scopes=scopes
     )
     assert mark.key == "job-1"
@@ -925,7 +926,7 @@ def test_an_import_mark_is_keyed_by_its_job_or_its_own_run() -> None:
         "scopes": scopes,
     }
     assert mark.entry(["sv"])["finished_datasets"] == ["sv"]
-    outside = registration.ImportMark.begin(analysis_type="unspecified", job_id=None, datasets=[])
+    outside = family_package_flags.ImportMark.begin(analysis_type="unspecified", job_id=None, datasets=[])
     assert outside.key.startswith("run-") and outside.job_id is None
 
 
@@ -958,7 +959,7 @@ def test_a_dataset_scope_is_what_its_loader_replaces(tmp_path) -> None:
         )
     )
 
-    scopes = registration.dataset_scopes(
+    scopes = family_package_flags.dataset_scopes(
         bundle, ["snv", "haplotypes", "coverage", "repeats_trgt", "phenotypes"]
     )
 
@@ -976,7 +977,7 @@ def test_a_dataset_scope_is_what_its_loader_replaces(tmp_path) -> None:
     # An SNV callset without a declared source is the one its family VCF holds (below); one
     # whose file cannot be read names none: "auto".
     bundle.manifest.datasets["snv"] = dataset(family_vcf="snv/family.vcf")
-    assert registration.dataset_scopes(bundle, ["snv"])["snv"]["source"] == "auto"
+    assert family_package_flags.dataset_scopes(bundle, ["snv"])["snv"]["source"] == "auto"
 
 
 # --- single-file uploads: recorded in what the family holds ----------------------
@@ -1029,7 +1030,7 @@ class _UploadFamily(_FamilyRow):
 
 class _MarkConnection:
     """The connection a single-file upload writes its mark on
-    (``registration.mark_family_upload``): its write applies to the family row at
+    (``family_package_marks.mark_family_upload``): its write applies to the family row at
     once, committed whatever becomes of the upload's own transaction, and its statements are
     kept apart from the upload's (``row.marks``: each mark's entry, by its key)."""
 
@@ -1181,7 +1182,7 @@ def uploads(monkeypatch):
             monkeypatch.setattr(module, "build_sample_metadata_context", sample_context)
         # The upload's mark, written on a connection of its own before its first ClickHouse
         # write, applies to the family row at once.
-        monkeypatch.setattr(registration, "get_postgres_sessionmaker", lambda: lambda: _MarkConnection(row))
+        monkeypatch.setattr(family_package_marks, "get_postgres_sessionmaker", lambda: lambda: _MarkConnection(row))
         if kind == "small_variants":
             glimpse2 = callset == "glimpse2"
             await snv_router.upload_family_small_variants(
@@ -1283,7 +1284,7 @@ async def test_a_restore_that_fails_part_way_names_what_an_upload_brought(upload
     # The entry names the uploaded data beside the import's coverage, so an import of that
     # again does not open the gate with the uploaded data gone.
     dataset, scope = _UPLOADS[kind]
-    if not registration.dataset_clickhouse_stores(dataset):
+    if not family_package_flags.dataset_clickhouse_stores(dataset):
         # The TRGT calls are Postgres's alone, which the restore puts back in one transaction:
         # it cannot leave them partly written, so the entry does not name them.
         assert listed == ["coverage"]
@@ -1299,7 +1300,7 @@ async def test_an_overwrite_upload_strikes_what_it_brought_again_off_the_whole_f
 ) -> None:
     dataset, scope = _UPLOADS[kind]
     mark = _mark(datasets=("coverage",))
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark, imported={dataset: [scope]}, unfinished={}, family_samples=["S1", "S2"]
     )
     row = _UploadFamily(unfinished={mark.key: copy.deepcopy(entry)}, imported={dataset: [scope]})
@@ -1326,7 +1327,7 @@ async def test_an_overwrite_upload_strikes_what_it_brought_again_off_the_whole_f
 async def test_an_upload_strikes_off_only_the_samples_and_the_callset_it_brought(uploads) -> None:
     imputed = {"source": "glimpse2", "samples": None}
     mark = _mark(datasets=("coverage",))
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark,
         imported={
             "snv": [imputed, {"source": "clair3", "samples": None}],
@@ -1361,7 +1362,7 @@ async def test_imputed_genotypes_are_recorded_as_the_haplotypes_a_package_brings
     # an overwrite upload of one brings again what the other brought.
     haplotypes = _SCOPES["haplotypes"]
     mark = _mark(datasets=("coverage",))
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark, imported={"haplotypes": [haplotypes]}, unfinished={}, family_samples=["S1", "S2"]
     )
     row = _UploadFamily(unfinished={mark.key: entry})
@@ -1450,13 +1451,13 @@ async def test_an_upload_whose_record_cannot_be_written_fails_and_keeps_none_of_
 
 
 def test_each_upload_has_the_dataset_of_the_package_import_that_brings_the_same() -> None:
-    assert registration.small_variant_upload_scope("clair3") == ("snv", {"source": "clair3", "samples": None})
-    assert registration.small_variant_upload_scope("mito") == ("snv", {"source": "mito", "samples": None})
-    assert registration.small_variant_upload_scope("glimpse2") == ("haplotypes", _SCOPES["haplotypes"])
-    assert registration.repeat_upload_scope("S1") == ("repeats_trgt", _one("S1"))
+    assert family_package_marks.small_variant_upload_scope("clair3") == ("snv", {"source": "clair3", "samples": None})
+    assert family_package_marks.small_variant_upload_scope("mito") == ("snv", {"source": "mito", "samples": None})
+    assert family_package_marks.small_variant_upload_scope("glimpse2") == ("haplotypes", _SCOPES["haplotypes"])
+    assert family_package_marks.repeat_upload_scope("S1") == ("repeats_trgt", _one("S1"))
     # No package dataset brings these.
-    assert registration.structural_variant_upload_scope("sniffles", "S1") == ("sv_sniffles", _one("S1"))
-    assert registration.interval_track_upload_scope("apcad_pcf", "S1") == ("bed_apcad_pcf", _one("S1"))
+    assert family_package_marks.structural_variant_upload_scope("sniffles", "S1") == ("sv_sniffles", _one("S1"))
+    assert family_package_marks.interval_track_upload_scope("apcad_pcf", "S1") == ("bed_apcad_pcf", _one("S1"))
 
 
 # --- an SNV import names the callset it stores, `auto` as it resolves -------------
@@ -1498,7 +1499,7 @@ def _package(tmp_path, name, vcf=None, *, analysis_type=None, **snv):
 
 def _snv_scope(bundle):
     """What an import of ``bundle`` records its snv dataset as replacing."""
-    return registration.dataset_scopes(bundle, ["snv"])["snv"]
+    return family_package_flags.dataset_scopes(bundle, ["snv"])["snv"]
 
 
 def test_an_snv_dataset_is_recorded_as_the_callset_it_is_stored_as(tmp_path) -> None:
@@ -1526,7 +1527,7 @@ def test_an_snv_dataset_is_recorded_as_the_callset_it_is_stored_as(tmp_path) -> 
     # writes any of it.
     assert _snv_scope(_package(tmp_path, "header_only", _VCF_HEADER)) == _UNRESOLVED
     assert _snv_scope(_package(tmp_path, "missing", family_vcf="family.vcf")) == _UNRESOLVED
-    assert registration.UNRESOLVED_SNV_SOURCE == "auto"
+    assert family_package_flags.UNRESOLVED_SNV_SOURCE == "auto"
 
 
 @pytest.mark.asyncio
@@ -1539,20 +1540,20 @@ async def test_two_auto_imports_strike_each_other_off_the_whole_family_entry_onl
     # The family holds the callset an import (source_format auto) stored. An overwrite of the
     # other package (auto too) failed, and its restore failed part-way: the held callset
     # may be gone.
-    mark = registration.ImportMark.begin(
+    mark = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
-        job_id="job-2", datasets=["snv"], scopes=registration.dataset_scopes(again_package, ["snv"])
+        job_id="job-2", datasets=["snv"], scopes=family_package_flags.dataset_scopes(again_package, ["snv"])
     )
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark,
-        imported=registration.merged_imported_scopes(None, [("snv", _snv_scope(held_package))]),
+        imported=family_package_flags.merged_imported_scopes(None, [("snv", _snv_scope(held_package))]),
         unfinished={},
         family_samples=["S1", "S2"],
     )
     row = _FamilyRow(unfinished={mark.key: copy.deepcopy(entry)})
 
     # The other package imported again with overwrite: it replaced its own callset alone.
-    replaced = registration.dataset_scopes(again_package, ["snv"])
+    replaced = family_package_flags.dataset_scopes(again_package, ["snv"])
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", rewritten=replaced, imported=replaced)
 
     # It leaves the held callset listed: the gate stays shut while that callset is gone.
@@ -1561,7 +1562,7 @@ async def test_two_auto_imports_strike_each_other_off_the_whole_family_entry_onl
 
     # The held package imported again with overwrite: the family has been imported again in
     # full, and the entry goes.
-    replaced = registration.dataset_scopes(held_package, ["snv"])
+    replaced = family_package_flags.dataset_scopes(held_package, ["snv"])
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", rewritten=replaced, imported=replaced)
     assert left is not None and left.unfinished == {} and row.unfinished is None
 
@@ -1571,18 +1572,18 @@ async def test_an_auto_import_completes_a_stopped_auto_import_only_for_the_same_
     direct = _package(tmp_path, "direct", _DIRECT_VCF)
     imputed = _package(tmp_path, "imputed", _IMPUTED_VCF)
     # An import of the imputed genotypes stopped inside them: they may be partly written.
-    stopped = registration.ImportMark.begin(
+    stopped = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
-        job_id="job-stopped", datasets=["snv"], scopes=registration.dataset_scopes(imputed, ["snv"])
+        job_id="job-stopped", datasets=["snv"], scopes=family_package_flags.dataset_scopes(imputed, ["snv"])
     )
     row = _FamilyRow(unfinished={stopped.key: stopped.entry()})
 
     # An overwrite of the direct calls leaves it: the imputed genotypes may be partly written.
-    replaced = registration.dataset_scopes(direct, ["snv"])
+    replaced = family_package_flags.dataset_scopes(direct, ["snv"])
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", rewritten=replaced, imported=replaced)
     assert left is not None and set(left.unfinished) == {stopped.key}
 
-    replaced = registration.dataset_scopes(imputed, ["snv"])
+    replaced = family_package_flags.dataset_scopes(imputed, ["snv"])
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", rewritten=replaced, imported=replaced)
     assert left is not None and left.unfinished == {} and row.unfinished is None
 
@@ -1600,12 +1601,12 @@ async def test_an_auto_import_clears_an_auto_failure_only_for_the_same_callset(t
         failed_datasets=["snv"],
         imported_datasets=[],
         job_id="job-1",
-        scopes=registration.dataset_scopes(imputed, ["snv"]),
+        scopes=family_package_flags.dataset_scopes(imputed, ["snv"]),
     )
     assert _scope_jobs(row.flag) == {"snv": [{"scope": _GLIMPSE2, "job_id": "job-1"}]}
 
     # An import that imported the direct calls and failed in coverage keeps that failure.
-    direct_scope = registration.dataset_scopes(direct, ["snv"])["snv"]
+    direct_scope = family_package_flags.dataset_scopes(direct, ["snv"])["snv"]
     await fpi._flag_family_import_incomplete(
         row,
         _ctx(),
@@ -1628,7 +1629,7 @@ async def test_an_auto_import_clears_an_auto_failure_only_for_the_same_callset(t
 
     # ... and one that imports the imputed genotypes again clears it.
     left = await fpi._clear_family_import_incomplete(
-        row, _ctx(), analysis_type="unspecified", imported=registration.dataset_scopes(imputed, ["snv"])
+        row, _ctx(), analysis_type="unspecified", imported=family_package_flags.dataset_scopes(imputed, ["snv"])
     )
     assert left is not None and left.failures.failed == {} and row.flag is None
 
@@ -1645,12 +1646,12 @@ async def test_an_auto_import_and_an_upload_bring_each_other_s_callset_again_whe
     # both); a restore failed part-way. An upload of direct calls with overwrite replaces the
     # family's clair3 callset: it strikes off the one the import stored, and not the imputed
     # genotypes.
-    imported = registration.merged_imported_scopes(
+    imported = family_package_flags.merged_imported_scopes(
         None, [("snv", _snv_scope(direct)), ("snv", _snv_scope(imputed))]
     )
     row = _UploadFamily(
         unfinished={
-            mark.key: registration.whole_family_entry(
+            mark.key: family_package_flags.whole_family_entry(
                 mark, imported=imported, unfinished={}, family_samples=["S1", "S2"]
             )
         }
@@ -1663,12 +1664,12 @@ async def test_an_auto_import_and_an_upload_bring_each_other_s_callset_again_whe
     # The other way round: the family's direct calls came from an upload. An import of the
     # imputed genotypes does not bring them again; one of the direct calls (auto) does.
     dataset, scope = _UPLOADS["small_variants"]
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark, imported={dataset: [scope]}, unfinished={}, family_samples=["S1", "S2"]
     )
     row = _FamilyRow(unfinished={mark.key: copy.deepcopy(entry)})
     for package, still_listed in ((imputed, True), (direct, False)):
-        replaced = registration.dataset_scopes(package, ["snv"])
+        replaced = family_package_flags.dataset_scopes(package, ["snv"])
         await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", rewritten=replaced, imported=replaced)
         listed = [item for item in row.unfinished[mark.key]["whole_family"] if item["dataset"] == "snv"]
         assert listed == ([{"dataset": "snv", "scope": scope}] if still_listed else [])
@@ -1679,7 +1680,7 @@ async def test_a_scope_that_still_reads_auto_names_no_callset(uploads) -> None:
     # Recorded by an import that could not read its family VCF when it began: the callset
     # may be any.
     mark = _mark(datasets=("coverage",))
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark, imported={"snv": [_UNRESOLVED]}, unfinished={}, family_samples=["S1", "S2"]
     )
     stopped = {**_entry("job-stopped", ["snv"]), "scopes": {"snv": _UNRESOLVED}}
@@ -1700,7 +1701,7 @@ async def test_a_scope_that_still_reads_auto_names_no_callset(uploads) -> None:
         await uploads("small_variants", row, overwrite=True, callset=callset, rows=3)
         assert {"dataset": "snv", "scope": _UNRESOLVED} in row.unfinished[mark.key]["whole_family"]
     # An import that failed in another dataset after one whose scope reads auto keeps it.
-    merged = registration.merged_import_failure(
+    merged = family_package_flags.merged_import_failure(
         flag,
         at="2026-10-13T10:00:00+00:00",
         job_id="job-2",
@@ -1805,7 +1806,7 @@ async def test_an_import_records_the_callset_its_auto_snv_dataset_stores(monkeyp
     seen: list[tuple] = []
 
     async def register(session, *, import_mark=None, **_kwargs):
-        await registration._mark_family_import_unfinished(session, family_uuid="uuid-1", mark=import_mark)
+        await family_package_marks._mark_family_import_unfinished(session, family_uuid="uuid-1", mark=import_mark)
         return context, True
 
     @asynccontextmanager
@@ -1869,8 +1870,8 @@ _AT = "2026-10-14T09:00:00+00:00"
 
 @pytest.mark.asyncio
 async def test_two_auto_snv_imports_that_failed_for_different_callsets_both_stay_flagged(tmp_path) -> None:
-    imputed = registration.dataset_scopes(_package(tmp_path, "imputed", _IMPUTED_VCF), ["snv"])
-    direct = registration.dataset_scopes(_package(tmp_path, "direct", _DIRECT_VCF), ["snv"])
+    imputed = family_package_flags.dataset_scopes(_package(tmp_path, "imputed", _IMPUTED_VCF), ["snv"])
+    direct = family_package_flags.dataset_scopes(_package(tmp_path, "direct", _DIRECT_VCF), ["snv"])
     row = _FamilyRow()
     # An import of the imputed genotypes failed in them, then one of the direct calls in those.
     for job_id, scopes in (("job-1", imputed), ("job-2", direct)):
@@ -1932,7 +1933,7 @@ async def test_a_dataset_that_failed_for_other_samples_stays_flagged_for_each() 
 def test_the_same_scope_failing_again_is_one_failure_with_its_latest_job() -> None:
     flag = None
     for job_id in ("job-1", "job-2"):
-        flag = registration.merged_import_failure(
+        flag = family_package_flags.merged_import_failure(
             flag,
             at=_AT,
             job_id=job_id,
@@ -1951,10 +1952,10 @@ def test_a_later_failure_strikes_off_only_the_scope_it_imported_again() -> None:
     # import imported the direct calls again and failed in coverage.
     flag = None
     for job_id, scope in (("job-1", _GLIMPSE2), ("job-2", _CLAIR3)):
-        flag = registration.merged_import_failure(
+        flag = family_package_flags.merged_import_failure(
             flag, at=_AT, job_id=job_id, analysis_type="unspecified", failed=["snv"], imported=[], scopes={"snv": scope}, imported_scopes={}
         )
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         flag,
         at=_AT,
         job_id="job-3",
@@ -1977,14 +1978,14 @@ def test_a_later_failure_strikes_off_only_the_scope_it_imported_again() -> None:
 async def test_an_upload_brings_again_only_the_scope_it_brought_of_a_dataset_that_failed_for_several(
     uploads, tmp_path
 ) -> None:
-    imputed = registration.dataset_scopes(_package(tmp_path, "imputed", _IMPUTED_VCF), ["snv"])
+    imputed = family_package_flags.dataset_scopes(_package(tmp_path, "imputed", _IMPUTED_VCF), ["snv"])
     row = _UploadFamily()
     # An import of the imputed genotypes (auto) failed in them; then an upload of direct calls
     # failed after it had deleted the stored ones, under no job.
     await fpi._flag_family_import_incomplete(
         row, _ctx(), analysis_type="unspecified", failed_datasets=["snv"], imported_datasets=[], job_id="job-1", scopes=imputed
     )
-    await registration.record_family_upload_failure(
+    await family_package_marks.record_family_upload_failure(
         row, family_uuid="uuid-1", dataset="snv", scope=_CLAIR3
     )
     assert _scope_jobs(row.flag) == {
@@ -2014,18 +2015,18 @@ async def test_an_upload_brings_again_only_the_scope_it_brought_of_a_dataset_tha
 )
 async def test_a_flag_whose_failed_scopes_are_not_as_written_raises_and_stays(failed_scopes) -> None:
     flag = {**_flag("job-1", ["snv"]), "failed_scopes": failed_scopes}
-    with pytest.raises(registration.ImportMarkShapeError):
-        registration.read_import_flag(flag)
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
+        family_package_flags.read_import_flag(flag)
     row = _FamilyRow(flag=copy.deepcopy(flag))
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", imported={"snv": _SCOPES["snv"]})
     assert left is None and row.flag == flag
 
 
 def test_the_job_log_names_each_job_that_holds_an_error_left() -> None:
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         None, at=_AT, job_id="job-1", analysis_type="unspecified", failed=["snv"], imported=[], scopes={"snv": _GLIMPSE2}, imported_scopes={}
     )
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         flag,
         at=_AT,
         job_id="job-2",
@@ -2035,7 +2036,7 @@ def test_the_job_log_names_each_job_that_holds_an_error_left() -> None:
         scopes={**_SCOPES, "snv": _CLAIR3},
         imported_scopes={},
     )
-    left = registration.failures_left_after(flag, {"sv_needlr": _SCOPES["sv_needlr"]}, analysis_type="unspecified")
+    left = family_package_flags.failures_left_after(flag, {"sv_needlr": _SCOPES["sv_needlr"]}, analysis_type="unspecified")
     assert not left.changed and left.flag == flag
     assert left.jobs == {"coverage": ["job-2"], "snv": ["job-1", "job-2"]}
     # snv is named with both jobs.
@@ -2046,13 +2047,13 @@ def test_the_job_log_names_each_job_that_holds_an_error_left() -> None:
 
 def test_the_job_log_says_a_failure_no_job_records_failed_outside_one() -> None:
     # an upload's failure runs in no job.
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         None, at=_AT, job_id="job-1", analysis_type="unspecified", failed=["snv"], imported=[], scopes={"snv": _CLAIR3}, imported_scopes={}
     )
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         flag, at=_AT, job_id=None, analysis_type=None, failed=["coverage"], imported=[], scopes=_SCOPES, imported_scopes={}
     )
-    message = fpi._still_failed_message("F1", registration.failures_left_after(flag, {}, analysis_type="unspecified"))
+    message = fpi._still_failed_message("F1", family_package_flags.failures_left_after(flag, {}, analysis_type="unspecified"))
     assert "an earlier import or single-file upload failed" in message
     assert "(snv in import job job-1; coverage outside an import job)" in message
     assert "in an import" not in message
@@ -2331,7 +2332,7 @@ def _bundle(tmp_path, **datasets):
 
 def test_a_dataset_that_carries_nothing_coga_imports_is_marked_empty(tmp_path) -> None:
     files = {"S1": {"file": "S1.bcf"}, "S2": {"file": "S2.bcf"}}
-    scopes = registration.dataset_scopes(
+    scopes = family_package_flags.dataset_scopes(
         _bundle(
             tmp_path,
             haplotypes={"per_sample": files},
@@ -2351,7 +2352,7 @@ def test_a_dataset_that_carries_nothing_coga_imports_is_marked_empty(tmp_path) -
     }
     # Each, declaring what CoGA imports, is not empty: a family VCF, the versions, an HPO
     # term; nor are the datasets whose importer registers no empty package (Paraphase).
-    scopes = registration.dataset_scopes(
+    scopes = family_package_flags.dataset_scopes(
         _bundle(
             tmp_path,
             haplotypes={"family_vcf": "phased.vcf"},
@@ -2382,7 +2383,7 @@ def test_an_import_brings_again_what_it_imported_with_warnings_or_registered_car
         ("phenotypes", "failed"),
     ]
     # Imported with warnings, or registered carrying nothing, counts; nothing else does.
-    assert registration.datasets_brought_again(endings, scopes) == ["haplotypes", "snv"]
+    assert family_package_flags.datasets_brought_again(endings, scopes) == ["haplotypes", "snv"]
 
 
 @pytest.mark.asyncio
@@ -2390,7 +2391,7 @@ async def test_a_failure_of_a_dataset_that_carried_nothing_is_cleared_by_its_reg
     # A restore that failed part-way flagged every dataset of its import, the per-sample
     # BCFs it only registered too; an import that registers them again clears them.
     row = _FamilyRow(
-        flag=registration.merged_import_failure(
+        flag=family_package_flags.merged_import_failure(
             None,
             at=_AT,
             job_id="job-1",
@@ -2401,10 +2402,10 @@ async def test_a_failure_of_a_dataset_that_carried_nothing_is_cleared_by_its_reg
             imported_scopes={},
         )
     )
-    brought = registration.datasets_brought_again(
+    brought = family_package_flags.datasets_brought_again(
         [("haplotypes", "registered"), ("snv", "warning")], {"haplotypes": _EMPTY_PER_SAMPLE, "snv": _CLAIR3}
     )
-    imported = registration.imported_dataset_scopes(
+    imported = family_package_flags.imported_dataset_scopes(
         brought, {"haplotypes": _EMPTY_PER_SAMPLE, "snv": _CLAIR3}, {}
     )
     left = await fpi._clear_family_import_incomplete(row, _ctx(), analysis_type="unspecified", imported=imported)
@@ -2419,7 +2420,7 @@ async def test_a_dataset_that_carries_nothing_brings_nothing_again_of_data_anoth
     # family-level APCAD BED, which CoGA does not import. Both are family-level: without the
     # mark, its registration would clear the failure, the family's APCAD tracks still missing
     # (the one rule). It leaves it.
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         None,
         at=_AT,
         job_id="job-1",
@@ -2440,13 +2441,13 @@ async def test_the_whole_family_entry_drops_a_dataset_that_carried_nothing_once_
     # The restore of an overwrite that carried per-sample BCFs did not finish: its entry names
     # them, one sample at a time and still marked empty, beside the family VCF's haplotypes an
     # earlier import brought.
-    mark = registration.ImportMark.begin(
+    mark = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
         job_id="job-2", datasets=["haplotypes", "snv"], scopes={"haplotypes": _EMPTY_PER_SAMPLE, "snv": _CLAIR3}
     )
-    entry = registration.whole_family_entry(
+    entry = family_package_flags.whole_family_entry(
         mark,
-        imported=registration.merged_imported_scopes(None, [("haplotypes", _SCOPES["haplotypes"])]),
+        imported=family_package_flags.merged_imported_scopes(None, [("haplotypes", _SCOPES["haplotypes"])]),
         unfinished={},
         family_samples=["S1", "S2"],
     )
@@ -2477,7 +2478,7 @@ async def test_the_whole_family_entry_drops_a_dataset_that_carried_nothing_once_
 
 
 def test_what_carried_nothing_is_not_recorded_as_held() -> None:
-    assert registration.merged_imported_scopes(
+    assert family_package_flags.merged_imported_scopes(
         None, [("haplotypes", _EMPTY_PER_SAMPLE), ("pipeline_info", _EMPTY), ("snv", _CLAIR3)]
     ) == {"snv": [_CLAIR3]}
 
@@ -2560,7 +2561,7 @@ async def test_an_import_clears_what_it_registered_carrying_nothing_or_imported_
     # package, and coverage, which this one does not carry.
     flagged = {"snv": _CLAIR3, "haplotypes": _EMPTY_PER_SAMPLE, "pipeline_info": _EMPTY, "coverage": _one("S1")}
     row = _FamilyRow(
-        flag=registration.merged_import_failure(
+        flag=family_package_flags.merged_import_failure(
             None, at=_AT, job_id="job-0", analysis_type="unspecified", failed=sorted(flagged), imported=[], scopes=flagged, imported_scopes={}
         )
     )
@@ -2582,7 +2583,7 @@ async def test_an_import_clears_what_it_registered_carrying_nothing_or_imported_
     seen: dict[str, tuple] = {}
 
     async def register(session, *, import_mark=None, **_kwargs):
-        await registration._mark_family_import_unfinished(session, family_uuid="uuid-1", mark=import_mark)
+        await family_package_marks._mark_family_import_unfinished(session, family_uuid="uuid-1", mark=import_mark)
         return context, False
 
     @asynccontextmanager
@@ -2656,7 +2657,7 @@ _QC = {"source": None, "samples": ["S1"]}
 
 
 def _failed(flag, *, at, job_id, analysis_type, failed, imported=()):
-    return registration.merged_import_failure(
+    return family_package_flags.merged_import_failure(
         flag,
         at=at,
         job_id=job_id,
@@ -2710,7 +2711,7 @@ def test_each_failure_records_its_analysis_and_two_analyses_of_one_scope_stay_tw
     # An upload's failure records none, listed first.
     upload = _failed(again, at="2026-11-20T11:00:00+00:00", job_id=None, analysis_type=None, failed={"qc": _QC})
     assert upload["failed_analysis_types"] == {"qc": [None, "long_read_wgs", "short_read_wgs"]}
-    assert registration.read_import_flag(upload) == upload
+    assert family_package_flags.read_import_flag(upload) == upload
 
 
 def test_only_an_import_of_the_same_analysis_or_an_upload_completes_a_failure_of_an_analysis() -> None:
@@ -2723,17 +2724,17 @@ def test_only_an_import_of_the_same_analysis_or_an_upload_completes_a_failure_of
         failed={"qc": _QC, "snv": clair3},
     )
     # The long-read import of qc for the same sample brings its own QC, not the short-read's.
-    other = registration.failures_left_after(flag, {"qc": _QC, "snv": clair3}, analysis_type="long_read_wgs")
+    other = family_package_flags.failures_left_after(flag, {"qc": _QC, "snv": clair3}, analysis_type="long_read_wgs")
     assert not other.changed and other.failed == {"qc": "job-sr", "snv": "job-sr"}
     # The short-read import brings them again.
-    own = registration.failures_left_after(flag, {"qc": _QC}, analysis_type="short_read_wgs")
+    own = family_package_flags.failures_left_after(flag, {"qc": _QC}, analysis_type="short_read_wgs")
     assert own.changed and own.failed == {"snv": "job-sr"}
     # An upload brings data stored by source alone, whichever analysis's.
-    upload = registration.failures_left_after(flag, {"snv": clair3}, analysis_type=None)
+    upload = family_package_flags.failures_left_after(flag, {"snv": clair3}, analysis_type=None)
     assert upload.changed and upload.failed == {"qc": "job-sr"}
     # A failure of no analysis (an upload's) is completed by any import that brings its scope.
     by_upload = _failed(None, at="2026-11-20T08:00:00+00:00", job_id=None, analysis_type=None, failed={"snv": clair3})
-    assert registration.failures_left_after(by_upload, {"snv": clair3}, analysis_type="long_read_wgs").flag is None
+    assert family_package_flags.failures_left_after(by_upload, {"snv": clair3}, analysis_type="long_read_wgs").flag is None
     # An import's later failure strikes only what it can complete.
     merged = _failed(
         flag,
@@ -2794,17 +2795,17 @@ async def test_each_writer_records_the_analysis_of_its_mark() -> None:
     assert row.unfinished is None
     # A restore's whole-family entry is the import's, its analysis kept; the gate holds every
     # analysis's sign-out with it all the same.
-    mark = registration.ImportMark.begin(job_id="job-lr", datasets=["qc"], analysis_type="long_read_wgs")
-    entry = registration.whole_family_entry(mark, imported=None, unfinished={})
-    assert entry["analysis_type"] == "long_read_wgs" and registration.is_whole_family_entry(entry)
+    mark = family_package_flags.ImportMark.begin(job_id="job-lr", datasets=["qc"], analysis_type="long_read_wgs")
+    entry = family_package_flags.whole_family_entry(mark, imported=None, unfinished={})
+    assert entry["analysis_type"] == "long_read_wgs" and family_package_flags.is_whole_family_entry(entry)
     # An upload's and a deletion's mark record none.
-    for prefix in (registration.UPLOAD_MARK_PREFIX, registration.DELETION_MARK_PREFIX):
-        written = registration.FamilyWriteMark.begin(prefix, [("snv", {"source": "clair3", "samples": None})]).entry()
+    for prefix in (family_package_marks.UPLOAD_MARK_PREFIX, family_package_marks.DELETION_MARK_PREFIX):
+        written = family_package_marks.FamilyWriteMark.begin(prefix, [("snv", {"source": "clair3", "samples": None})]).entry()
         assert written["analysis_type"] is None
-        assert registration.read_unfinished_entries({"k": written}) == {"k": written}
+        assert family_package_flags.read_unfinished_entries({"k": written}) == {"k": written}
     # An upload's failure records none.
     row = _FamilyRow()
-    await registration.record_family_upload_failure(
+    await family_package_marks.record_family_upload_failure(
         row, family_uuid="uuid-1", dataset="snv", scope={"source": "clair3", "samples": None}
     )
     assert row.flag["failed_analysis_types"] == {"snv": [None]}

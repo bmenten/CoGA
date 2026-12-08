@@ -53,7 +53,7 @@ from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import clickhouse_family_snapshot as snapshots
 from backend.app.services import family_package_import as package_import
 from backend.app.services import family_package_jobs as jobs
-from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services import sv_gene_index_service, variant_ranking_cache
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.family_package_common import ImportRefused
@@ -329,7 +329,7 @@ def job(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Store:
         return admin_user()
 
     async def register(session: Any, *, import_mark: Any = None, **_kwargs: Any) -> Any:
-        await registration._mark_family_import_unfinished(
+        await family_package_marks._mark_family_import_unfinished(
             session, family_uuid=FAMILY_UUID, mark=import_mark
         )
         return two_sample_context(), False
@@ -413,7 +413,7 @@ async def test_an_import_whose_job_another_worker_ended_is_stopped_by_its_heartb
     assert job.started == ["snv"]
     entry = job.unfinished[JOB]
     assert entry["finished_datasets"] == []
-    assert registration.pending_datasets(entry) == {"coverage", "snv"}
+    assert family_package_flags.pending_datasets(entry) == {"coverage", "snv"}
     assert job.incomplete is None
     assert not any(event[0] in {"flagged", "cleared", "ended"} for event in job.events)
     # Its variant-write locks went with their transaction.
@@ -482,7 +482,7 @@ async def test_a_worker_that_is_itself_stopped_stops_its_import_as_before(job, m
     with pytest.raises(asyncio.CancelledError):
         await run
 
-    assert registration.pending_datasets(job.unfinished[JOB]) == {"snv"}
+    assert family_package_flags.pending_datasets(job.unfinished[JOB]) == {"snv"}
     assert job.events[-1] == ("locks released",)
     assert (job.job["status"], job.job["worker_id"]) == ("running", WORKER)
 
@@ -502,7 +502,7 @@ async def test_a_worker_stopped_as_its_heartbeat_stops_the_import_is_stopped_too
     monkeypatch.setattr(package_import, "_beat_family_import_job", beat_as_the_backend_shuts_down)
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(run, timeout=5)
-    assert registration.pending_datasets(job.unfinished[JOB]) == {"snv"}
+    assert family_package_flags.pending_datasets(job.unfinished[JOB]) == {"snv"}
 
 
 # --- an update of the job that matches no row is said -----------------------------------

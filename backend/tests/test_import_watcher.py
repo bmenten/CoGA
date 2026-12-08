@@ -36,7 +36,7 @@ from backend.app.schemas import FamilyImportDatasetSummary, FamilyPackageValidat
 from backend.app.services import import_watcher as watcher
 from backend.app.services import package_changed_after_import
 from backend.app.services.family_package_fingerprint import PackageFingerprint, PackageListing
-from backend.app.services.family_package_registration import FamilySamplesHeld
+from backend.app.services.family_package_members import FamilySamplesHeld
 from backend.app.services.coga_package import PACKAGE_FILE_NAME, CogaPackage, package_document
 
 

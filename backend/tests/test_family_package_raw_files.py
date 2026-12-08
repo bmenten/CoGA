@@ -30,6 +30,7 @@ import pytest
 
 from backend.app.core.config import settings
 from backend.app.services import family_package_registration, family_package_validation, raw_import_files_pg
+from backend.app.services import family_package_raw_files
 from backend.app.services.family_package_common import (
     SUPPORTED_DATASETS,
     FamilyPackageBundle,
@@ -69,7 +70,7 @@ class _RawFileSession:
 
 async def _raw_file_rows(bundle: FamilyPackageBundle) -> dict[str, dict[str, Any]]:
     session = _RawFileSession(bundle.ped.sample_ids)
-    await family_package_registration._record_package_raw_files(
+    await family_package_raw_files._record_package_raw_files(
         session, bundle=bundle, family_uuid="family-uuid", family_identifier="FAM1"  # type: ignore[arg-type]
     )
     return session.rows
@@ -212,7 +213,7 @@ async def test_the_import_records_the_sha256_its_deliverys_check_computed(
     monkeypatch.setattr(raw_import_files_pg, "_hash_and_size", counting)
     session = _RawFileSession(bundle.ped.sample_ids, checked=checked)
 
-    await family_package_registration._record_package_raw_files(
+    await family_package_raw_files._record_package_raw_files(
         session, bundle=bundle, family_uuid="family-uuid", family_identifier="NIPTPAIR"  # type: ignore[arg-type]
     )
 
@@ -387,4 +388,4 @@ def test_every_file_validation_checks_is_one_the_import_records(
         read_as_files
     )
     assert "source_format" not in read_as_files
-    assert read_as_files - family_package_registration._PROVENANCE_PATH_KEYS == set()
+    assert read_as_files - family_package_raw_files._PROVENANCE_PATH_KEYS == set()

@@ -26,7 +26,7 @@ from backend.app.core.clickhouse import _parse_insert_query
 from backend.app.core.postgres import _split_sql_script
 from backend.app.services import clickhouse_variant_storage as cvs
 from backend.app.services.analysis_scope import AnalysisScope
-from backend.app.services import family_package_registration as registration
+from backend.app.services import family_package_roi
 from backend.app.services.signout_reviews import read_signout_reviews, reported_structural_variants
 from backend.tests._signed_record_fixture import json_of
 from backend.app.services import structural_variant_review_pg as svr
@@ -201,7 +201,7 @@ def test_an_roi_the_import_cannot_resolve_writes_nothing_to_the_familys_metadata
     # screen or check read. (Its region of interest is cleared, and the import warns of it:
     # test_manifest_roi_unresolved.py.)
     session = _Session([])
-    asyncio.run(registration._apply_manifest_roi(session, bundle=_bundle("NOT_A_GENE"), context=_FAMILY))
+    asyncio.run(family_package_roi._apply_manifest_roi(session, bundle=_bundle("NOT_A_GENE"), context=_FAMILY))
 
     [update] = [sql for sql in session.sql if "families" in sql and not sql.startswith("SELECT")]
     assert update.startswith("UPDATE families SET roi_query = :query") and "metadata" not in update
@@ -210,7 +210,7 @@ def test_an_roi_the_import_cannot_resolve_writes_nothing_to_the_familys_metadata
 
 def test_an_roi_the_import_resolves_is_the_familys() -> None:
     session = _Session([])
-    asyncio.run(registration._apply_manifest_roi(session, bundle=_bundle("chr1:1000-2000"), context=_FAMILY))
+    asyncio.run(family_package_roi._apply_manifest_roi(session, bundle=_bundle("chr1:1000-2000"), context=_FAMILY))
 
     [update] = [sql for sql in session.sql if sql.startswith("UPDATE families")]
     assert "SET roi_query = :query" in update and "metadata" not in update

@@ -18,14 +18,14 @@ import ImportIncompleteBanner, {
   unfinishedWriter,
 } from '../ImportIncompleteBanner';
 
-/** One failure of a flag as family_package_registration._flag_payload writes it. */
+/** One failure of a flag as family_package_flags._flag_payload writes it. */
 const failure = (
   scope: { source: string | null; samples: string[] | null },
   jobId: string | null,
   analysisType: string | null = 'unspecified',
 ) => ({ scope, job_id: jobId, analysis_type: analysisType, at: '2026-09-12T10:14:00.123456+00:00', imported_datasets: [] });
 
-// As family_package_registration._flag_payload writes it: each failed dataset with the job
+// As family_package_flags._flag_payload writes it: each failed dataset with the job
 // that holds its error and the analyses its failures are of (the package named none), and
 // each failure.
 const FLAG_JOB = '3f6c1a2e-8b4d-4e5f-9a7b-1c2d3e4f5a6b';
@@ -41,7 +41,7 @@ const FLAG = {
     sv: [failure({ source: null, samples: null }, FLAG_JOB)],
   },
 };
-// As family_package_registration.ImportMark writes it: stopped inside haplotypes.
+// As family_package_flags.ImportMark writes it: stopped inside haplotypes.
 const STOPPED_JOB = '7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const UNFINISHED = {
   [STOPPED_JOB]: {
@@ -131,7 +131,7 @@ const WHOLE_FAMILY = {
   },
 };
 
-// As family_package_registration.FamilyWriteMark records them: a structural-variant
+// As family_package_marks.FamilyWriteMark records them: a structural-variant
 // upload's mark, written before its rewrite, naming each sample whose Sniffles calls the
 // rewrite deletes; and a deletion's, written before its first ClickHouse write.
 const UPLOAD_KEY = 'upload-0a1b2c3d4e5f60718293a4b5c6d7e8f9';

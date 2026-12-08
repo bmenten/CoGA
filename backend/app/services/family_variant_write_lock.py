@@ -17,7 +17,7 @@ commit or roll back, whichever worker or process runs it. The single-file upload
 sample's repeat calls and interval tracks hold both: a package import's restore rewrites
 those rows too, and the import holds both locks from its snapshot to its restore, so such an
 upload never falls in between. A restore then neither undoes the upload nor removes rows the
-upload has struck off a whole-family entry (``family_package_registration.record_family_upload``). The
+upload has struck off a whole-family entry (``family_package_marks.record_family_upload``). The
 genome-overview lineage precompute rewrites the family's lineage track and tries for both
 (:func:`try_lock_family_variant_writes`): while a writer holds them it writes nothing, since
 the next edit, or the import itself at its end, runs it again. The locks are transaction-scoped

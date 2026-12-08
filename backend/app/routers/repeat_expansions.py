@@ -10,7 +10,7 @@ from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_admin_user
 from ..schemas import RepeatExpansionUploadResult
 from ..services.family_metadata_context import build_sample_metadata_context
-from ..services.family_package_registration import record_family_upload, repeat_upload_scope
+from ..services.family_package_marks import record_family_upload, repeat_upload_scope
 from ..services.family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from ..services.access_control import CurrentUser
 from ..services.raw_import_files_pg import record_upload_file_obj

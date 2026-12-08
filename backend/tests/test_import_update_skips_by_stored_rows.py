@@ -38,10 +38,10 @@ from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
     family_package_datasets,
     family_package_import as package_import,
-    family_package_registration as registration,
     sv_gene_index_service,
     variant_ranking_cache,
 )
+from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services.family_metadata_context import SampleMetadataContext, family_sample_contexts
 from backend.app.services.family_package_common import (
     APCAD_PCF_SOURCE,
@@ -611,8 +611,8 @@ async def test_a_cnv_dataset_whose_vcfs_call_no_cnv_is_imported_and_replaces_the
     assert stores.rows[(_uuid("S1"), "segments", CNV_SOURCE)] == 1
     # So the import counts it as brought again, for the samples it names.
     scope = {"source": None, "samples": ["S1"]}
-    assert registration.imported_dataset_scopes(
-        registration.datasets_brought_again([("cnv", result.status)], {"cnv": scope}), {"cnv": scope}, {}
+    assert family_package_flags.imported_dataset_scopes(
+        family_package_flags.datasets_brought_again([("cnv", result.status)], {"cnv": scope}), {"cnv": scope}, {}
     ) == {"cnv": scope}
 
 
@@ -685,7 +685,7 @@ async def test_an_overwrite_of_a_track_clears_its_rows_no_record_names(
 
 def _failure(scope: dict, *, at: str = "2026-10-01T09:00:00+00:00") -> dict:
     """A failure of job-1, an import of a package that named no analysis, as the flag records
-    it (registration._flag_payload)."""
+    it (family_package_flags._flag_payload)."""
     return {"scope": scope, "job_id": "job-1", "analysis_type": "unspecified", "at": at, "imported_datasets": []}
 
 
@@ -697,7 +697,7 @@ def test_a_skip_is_not_counted_as_importing_a_dataset_again() -> None:
         "haplotypes": {"source": None, "samples": None},
     }
 
-    imported = registration.imported_dataset_scopes(
+    imported = family_package_flags.imported_dataset_scopes(
         ["snv", "coverage", "paraphase", "haplotypes"],
         scopes,
         {"coverage": {"S1"}, "paraphase": {"S1", "S2"}, "haplotypes": {"S1"}, "snv": set()},
@@ -721,8 +721,8 @@ def test_a_skip_is_not_counted_as_importing_a_dataset_again() -> None:
             "failed_scopes": {"coverage": [_failure({"source": None, "samples": samples})]},
         }
 
-    assert registration.failures_left_after(flag(["S1", "S2"]), imported, analysis_type="unspecified").failed == {"coverage": "job-1"}
-    assert registration.failures_left_after(flag(["S2"]), imported, analysis_type="unspecified").flag is None
+    assert family_package_flags.failures_left_after(flag(["S1", "S2"]), imported, analysis_type="unspecified").failed == {"coverage": "job-1"}
+    assert family_package_flags.failures_left_after(flag(["S2"]), imported, analysis_type="unspecified").flag is None
 
 
 # --- through the import: the family's import-incomplete flag ----------------------------------
@@ -763,7 +763,7 @@ def package(stores: _Stores, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
             "datasets": ["coverage", "snv"],
             "finished_datasets": [],
             "scopes": {},
-            registration.WHOLE_FAMILY_KEY: [
+            family_package_flags.WHOLE_FAMILY_KEY: [
                 {"dataset": "coverage", "scope": {"source": None, "samples": [sample]}} for sample in SAMPLES
             ]
             + [{"dataset": "snv", "scope": {"source": "auto", "samples": None}}],
@@ -771,7 +771,7 @@ def package(stores: _Stores, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     }
 
     async def register(session: Any, *, import_mark: Any = None, **_kwargs: Any):
-        await registration._mark_family_import_unfinished(session, family_uuid="family-uuid", mark=import_mark)
+        await family_package_marks._mark_family_import_unfinished(session, family_uuid="family-uuid", mark=import_mark)
         return two_sample_context(), False
 
     @asynccontextmanager

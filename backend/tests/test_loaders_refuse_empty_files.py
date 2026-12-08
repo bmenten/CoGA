@@ -60,9 +60,9 @@ from backend.app.routers import repeat_expansions as trgt_router
 from backend.app.services import (
     annotation_manifest_service,
     family_package_datasets,
-    family_package_registration as registration,
     per_sample_small_variants,
 )
+from backend.app.services import family_package_flags
 from backend.app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
 from backend.app.services.family_package_common import (
     APCAD_PCF_SOURCE,
@@ -331,12 +331,12 @@ _REPEATS_S1 = {"source": None, "samples": ["S1"]}
 def _whole_family_entry() -> dict[str, Any]:
     """The entry a restore that failed part-way left: the family's coverage, and S1's TRGT
     calls an upload brought, are still to be brought again."""
-    mark = registration.ImportMark.begin(
+    mark = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
         job_id="job-1", datasets=["coverage"], scopes={"coverage": {"source": None, "samples": ["S1"]}}
     )
     return {
-        mark.key: registration.whole_family_entry(
+        mark.key: family_package_flags.whole_family_entry(
             mark,
             imported={"repeats_trgt": [_REPEATS_S1]},
             unfinished={},

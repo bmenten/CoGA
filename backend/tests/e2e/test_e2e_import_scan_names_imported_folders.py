@@ -38,7 +38,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.main import app
     from backend.app.services.clickhouse_variant_storage import ensure_clickhouse_variant_tables
-    from backend.app.services.family_package_registration import merged_import_failure
+    from backend.app.services.family_package_flags import merged_import_failure
     from backend.tests.e2e import _harness
 
     await ensure_postgres_schema()

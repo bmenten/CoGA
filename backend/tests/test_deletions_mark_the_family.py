@@ -45,10 +45,10 @@ from backend.app.schemas import FamilyStructureUpdate, ManualPedFamilyCreate, Ma
 from backend.app.services import (
     admin_service,
     clickhouse_variant_storage,
-    family_package_registration as registration,
     family_structure_service,
     ped_service,
 )
+from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
     StructuralVariantCall,
@@ -359,9 +359,9 @@ def _items(entry: dict[str, Any]) -> set[tuple[Any, ...]]:
         (
             item["dataset"],
             tuple(item["scope"]["samples"]) if item["scope"]["samples"] else None,
-            item.get(registration.ITEM_SAMPLE_KEY),
+            item.get(family_package_flags.ITEM_SAMPLE_KEY),
         )
-        for item in entry[registration.WHOLE_FAMILY_KEY]
+        for item in entry[family_package_flags.WHOLE_FAMILY_KEY]
     }
 
 
@@ -436,7 +436,7 @@ def stores(monkeypatch):
         monkeypatch.setattr(family_structure_service, "delete_family_structural_variants", clickhouse.delete_sv)
         monkeypatch.setattr(family_structure_service, "delete_interval_tracks", clickhouse.delete_tracks)
         monkeypatch.setattr(family_structure_service, "delete_interval_track_sources", none_counted)
-        monkeypatch.setattr(registration, "get_postgres_sessionmaker", lambda: database.connection, raising=False)
+        monkeypatch.setattr(family_package_marks, "get_postgres_sessionmaker", lambda: database.connection, raising=False)
         return clickhouse
 
     return install
@@ -557,13 +557,13 @@ async def test_a_sample_deletion_that_completes_strikes_the_sample_off_every_mar
         [],
         unfinished={
             # An upload of S1's and S2's Sniffles calls that did not finish.
-            upload_key: registration.FamilyWriteMark.begin(
-                registration.UPLOAD_MARK_PREFIX, [("sv_sniffles", {"source": None, "samples": ["S1", "S2"]})]
+            upload_key: family_package_marks.FamilyWriteMark.begin(
+                family_package_marks.UPLOAD_MARK_PREFIX, [("sv_sniffles", {"source": None, "samples": ["S1", "S2"]})]
             ).entry(),
             # An earlier deletion of S2 that failed: S2's track and calls, and NeedlR's SVs
             # of every sample, which its rewrite could not put back.
-            earlier_key: registration.FamilyWriteMark.listing(
-                registration.DELETION_MARK_PREFIX,
+            earlier_key: family_package_marks.FamilyWriteMark.listing(
+                family_package_marks.DELETION_MARK_PREFIX,
                 [
                     {"dataset": "bed_coverage", "scope": {"source": None, "samples": ["S2"]}},
                     {"dataset": "snv", "scope": {"source": "clair3", "samples": None}, "sample": "S2"},
@@ -593,7 +593,7 @@ async def test_a_sample_deletion_that_completes_strikes_the_sample_off_the_impor
     # Two imports failed: the first for the coverage of S1 and S2 and for S2's TRGT calls, the
     # second for S1's TRGT calls and the direct calls, one family VCF.
     coverage = {"source": None, "samples": ["S1", "S2"], "content": {"S1": "read_depth", "S2": "read_depth"}}
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         None,
         at="2026-10-27T08:00:00+00:00",
         job_id="job-a",
@@ -603,7 +603,7 @@ async def test_a_sample_deletion_that_completes_strikes_the_sample_off_the_impor
         scopes={"coverage": coverage, "repeats_trgt": {"source": None, "samples": ["S2"]}},
         imported_scopes={},
     )
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         flag,
         at="2026-10-27T09:00:00+00:00",
         job_id="job-b",
@@ -626,7 +626,7 @@ async def test_a_sample_deletion_that_completes_strikes_the_sample_off_the_impor
     assert left["failed_datasets"] == ["coverage", "repeats_trgt", "snv"]
     assert {
         name: [{"scope": item["scope"], "job_id": item["job_id"]} for item in items]
-        for name, items in left[registration.FAILED_SCOPES_KEY].items()
+        for name, items in left[family_package_flags.FAILED_SCOPES_KEY].items()
     } == {
         "coverage": [
             {"scope": {"source": None, "samples": ["S1"], "content": {"S1": "read_depth"}}, "job_id": "job-a"}
@@ -642,12 +642,12 @@ async def test_a_sample_deletion_that_completes_strikes_the_sample_off_the_impor
         "repeats_trgt": {"source": None, "samples": ["S1"]},
         "snv": {"source": "clair3", "samples": None},
     }
-    assert registration.failures_left_after(left, brought, analysis_type="unspecified").flag is None
+    assert family_package_flags.failures_left_after(left, brought, analysis_type="unspecified").flag is None
 
 
 @pytest.mark.asyncio
 async def test_a_sample_deletion_removes_a_flag_that_named_that_sample_alone(stores) -> None:
-    flag = registration.merged_import_failure(
+    flag = family_package_flags.merged_import_failure(
         None,
         at="2026-10-27T08:00:00+00:00",
         job_id="job-a",
@@ -676,7 +676,7 @@ async def test_a_sample_deletion_fails_on_a_flag_not_in_the_shape_an_import_writ
     database = _Postgres([], flag=True)
     stores(database)
 
-    with pytest.raises(registration.ImportMarkShapeError):
+    with pytest.raises(family_package_flags.ImportMarkShapeError):
         await _delete_s2(database)
 
     assert database.committed["flag"] is True
@@ -686,7 +686,7 @@ async def test_a_sample_deletion_fails_on_a_flag_not_in_the_shape_an_import_writ
 
 @pytest.mark.asyncio
 async def test_a_sample_deletion_strikes_the_sample_off_a_stopped_imports_entry(stores) -> None:
-    stopped = registration.ImportMark.begin(
+    stopped = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
         job_id="job-c",
         datasets=["coverage", "repeats_trgt", "snv"],
@@ -696,7 +696,7 @@ async def test_a_sample_deletion_strikes_the_sample_off_a_stopped_imports_entry(
             "snv": {"source": "clair3", "samples": None},
         },
     )
-    s2_alone = registration.ImportMark.begin(
+    s2_alone = family_package_flags.ImportMark.begin(
         analysis_type="unspecified",
         job_id="job-d", datasets=["repeats_trgt"], scopes={"repeats_trgt": {"source": None, "samples": ["S2"]}}
     )
@@ -1095,17 +1095,17 @@ async def test_a_structure_change_that_clears_the_data_removes_its_mark_with_its
 def test_each_dataset_says_which_clickhouse_stores_hold_its_data() -> None:
     # Every package dataset (and the phenotypes) is listed, so a new one is never left out of
     # a deletion's mark by a guess.
-    listed = set(registration._DATASET_CLICKHOUSE_STORES)
+    listed = set(family_package_flags._DATASET_CLICKHOUSE_STORES)
     assert {*SUPPORTED_DATASETS, "phenotypes"} <= listed
-    stores = registration.dataset_clickhouse_stores
-    assert stores("snv") == {registration.SMALL_VARIANT_DATA}
-    assert stores("mito") == {registration.SMALL_VARIANT_DATA, registration.STRUCTURAL_VARIANT_DATA}
-    assert stores("sv_sniffles") == {registration.STRUCTURAL_VARIANT_DATA}
-    assert stores("bed_target_coverage") == {registration.INTERVAL_TRACK_DATA}
+    stores = family_package_flags.dataset_clickhouse_stores
+    assert stores("snv") == {family_package_flags.SMALL_VARIANT_DATA}
+    assert stores("mito") == {family_package_flags.SMALL_VARIANT_DATA, family_package_flags.STRUCTURAL_VARIANT_DATA}
+    assert stores("sv_sniffles") == {family_package_flags.STRUCTURAL_VARIANT_DATA}
+    assert stores("bed_target_coverage") == {family_package_flags.INTERVAL_TRACK_DATA}
     assert stores("repeats_trgt") == frozenset()
     # One of no known kind counts as held in each.
     assert stores("a_dataset_of_the_future") == {
-        registration.SMALL_VARIANT_DATA,
-        registration.STRUCTURAL_VARIANT_DATA,
-        registration.INTERVAL_TRACK_DATA,
+        family_package_flags.SMALL_VARIANT_DATA,
+        family_package_flags.STRUCTURAL_VARIANT_DATA,
+        family_package_flags.INTERVAL_TRACK_DATA,
     }
