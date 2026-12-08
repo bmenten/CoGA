@@ -1,5 +1,5 @@
 import { describeFilterTranscript } from './smallVariantResultUtils';
-import type { SmallVariant } from './smallVariantSearch';
+import type { SmallVariant } from './smallVariantTypes';
 
 const FILTER_TRANSCRIPT_TITLE =
   "The annotation filters must all hold on one transcript. The values shown are the variant's " +

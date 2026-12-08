@@ -19,10 +19,12 @@ import {
 import {
   ACMG_CLASSIFICATION_TAGS,
   addableTagDefinitions,
-  countPresetRules,
   heldTagOptions,
   sortTagDefinitions,
-} from './smallVariantSearch';
+} from './smallVariantTags';
+import {
+  countPresetRules,
+} from './smallVariantPresets';
 import { GENOTYPE_GROUP_HINTS } from '../../lib/genotypes';
 import { parseCommaSeparatedValues } from '../../lib/sampleFilterState';
 import {

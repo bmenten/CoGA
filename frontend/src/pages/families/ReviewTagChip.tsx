@@ -1,4 +1,4 @@
-import type { SmallVariantReviewTagMetadata, SmallVariantTagDefinition } from './smallVariantSearch';
+import type { SmallVariantReviewTagMetadata, SmallVariantTagDefinition } from './smallVariantTypes';
 import { buildReviewTagTooltip, formatReviewTagLabel, getReviewTagStyle } from './smallVariantResultUtils';
 
 /**

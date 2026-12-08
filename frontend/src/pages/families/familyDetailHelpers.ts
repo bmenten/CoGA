@@ -4,11 +4,13 @@ import type {
   ApiHpoAnnotation,
   ApiHpoTerm,
 } from '../../lib/apiTypes';
+import type {
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import {
   sortTagDefinitions,
   tagDefinitionLabel,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import type {
   CarrierStatus,
   ClinicalStatus,

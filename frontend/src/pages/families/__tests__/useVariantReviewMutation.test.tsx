@@ -15,7 +15,11 @@ import {
   updateSmallVariantPageReview,
   useVariantReviewMutation,
 } from '../smallVariantReview';
-import type { SmallVariant, SmallVariantPage, SmallVariantReviewSavePayload } from '../smallVariantSearch';
+import type {
+  SmallVariant,
+  SmallVariantPage,
+  SmallVariantReviewSavePayload,
+} from '../smallVariantTypes';
 
 const apiMock = vi.hoisted(() => ({ put: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ default: apiMock }));

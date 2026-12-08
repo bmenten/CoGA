@@ -6,17 +6,21 @@ import { omimGeneHref } from '../../lib/omim';
 import { humanAssemblyOf } from '../../lib/reference';
 import type { StructuralVariant } from './structuralVariantSearch';
 import {
+  COMPOUND_HET_PHASE_STATUS_LABELS,
+} from './smallVariantSearch';
+import type {
+  SmallVariant,
+  SmallVariantReview,
+  SmallVariantReviewTagMetadata,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
+import {
   ACMG_CLASSIFICATION_TAG_KEYS,
   COLLABORATION_QUICK_TAGS,
-  COMPOUND_HET_PHASE_STATUS_LABELS,
   getReviewClassTagKey,
   normalizeReviewClassification,
   tagDefinitionLabel,
-  type SmallVariant,
-  type SmallVariantReview,
-  type SmallVariantReviewTagMetadata,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import { raw, routePath } from '../../lib/routePath';
 import type { FamilyModuleKey } from './FamilyModuleNav';
 

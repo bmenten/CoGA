@@ -1,4 +1,4 @@
-import type { SmallVariantTagDefinition } from '../pages/families/smallVariantSearch';
+import type { SmallVariantTagDefinition } from '../pages/families/smallVariantTypes';
 import type { GlobalVariantRow } from '../pages/variant-explorer/types';
 import { tagDefinition } from './tagDefinitions';
 

@@ -6,7 +6,7 @@ import type {
   SmallVariantCarrierGene,
   SmallVariantCompoundHetGene,
   SmallVariantResultGroup,
-} from './smallVariantSearch';
+} from './smallVariantTypes';
 import {
   buildSmallVariantGeneInfoHref,
   formatCompoundHetPhaseStatus,

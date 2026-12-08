@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import type { GeneProfileOut, GeneTranscriptOut } from '../../lib/apiSchema.generated';
-import type { SmallVariant, SmallVariantTranscript } from './smallVariantSearch';
+import type { SmallVariant, SmallVariantTranscript } from './smallVariantTypes';
 import { formatLocus, formatTokenLabel } from './smallVariantResultUtils';
 import VariantListModal, { VariantListTable } from './VariantListModal';
 

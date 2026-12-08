@@ -1,5 +1,6 @@
 import { formatDate } from '../lib/format';
-import { countPresetRules, type SmallVariantFilterPreset } from '../pages/families/smallVariantSearch';
+import type { SmallVariantFilterPreset } from '../pages/families/smallVariantTypes';
+import { countPresetRules } from '../pages/families/smallVariantPresets';
 
 type SmallVariantFilterPresetTableProps = {
   presets: SmallVariantFilterPreset[];

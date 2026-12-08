@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { SmallVariant } from './smallVariantSearch';
+import type { SmallVariant } from './smallVariantTypes';
 import { formatVariantChange } from './smallVariantResultUtils';
 
 /** How a group lists its variants: each as its full card, or as the rows of a table. */

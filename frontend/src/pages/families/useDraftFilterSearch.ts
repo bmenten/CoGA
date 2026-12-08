@@ -198,7 +198,7 @@ export const useDraftFilterSearch = <
     setSampleDraftFilters(nextSampleFilters);
   };
 
-  /** Run a search the analyst asked for, unless its location cannot be read. */
+  /** Run a search the analyst asked for, from the list's first page. */
   const search = (next: FilterSearch<F, S>) => {
     onSearch?.(next);
     applySearchState(next, 1);

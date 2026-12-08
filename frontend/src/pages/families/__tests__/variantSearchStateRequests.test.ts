@@ -10,19 +10,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { familyMember } from '../../../test/familyMember';
 import {
-  ALL_GT_GROUPS,
-  BUILT_IN_SMALL_PRESETS,
-  NIPT_BUILT_IN_PRESETS,
+  useSmallVariantSearchState,
+} from '../smallVariantSearch';
+import type {
+  SmallFilterState,
+  SmallPreset,
+  SmallVariantFamily,
+  SmallVariantFilterPreset,
+} from '../smallVariantTypes';
+import {
   SMALL_VARIANT_INHERITANCE_MODES,
+} from '../smallVariantInheritance';
+import {
+  ALL_GT_GROUPS,
   buildSmallVariantQueryParams,
   createEmptySmallFilters,
+} from '../smallVariantFilterState';
+import {
+  BUILT_IN_SMALL_PRESETS,
+  NIPT_BUILT_IN_PRESETS,
   serializePresetFilters,
-  useSmallVariantSearchState,
-  type SmallFilterState,
-  type SmallPreset,
-  type SmallVariantFamily,
-  type SmallVariantFilterPreset,
-} from '../smallVariantSearch';
+} from '../smallVariantPresets';
 import {
   STRUCTURAL_ALL_GT_GROUPS,
   buildStructuralVariantQueryParams,

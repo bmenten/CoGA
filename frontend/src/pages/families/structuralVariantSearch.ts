@@ -23,13 +23,13 @@ import {
   parseCommaSeparatedValues,
   parseSerializedGenotypeSelection,
 } from '../../lib/sampleFilterState';
-import {
-  type CnvAcmgReviewPayload,
-  type GenePanel,
-  type SmallVariantReview,
-  type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+import type {
+  CnvAcmgReviewPayload,
+  GenePanel,
+  SmallVariantReview,
+  SmallVariantReviewSavePayload,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import { RANK_BY_VARIANT_SCORE, readRankBy, setLocationParams } from './variantFilterFormUtils';
 import { useDraftFilterSearch, type FilterSearch, type GtGroupId } from './useDraftFilterSearch';
 import {

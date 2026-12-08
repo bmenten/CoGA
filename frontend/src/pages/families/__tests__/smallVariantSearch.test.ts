@@ -4,37 +4,49 @@ import { describe, expect, it, vi } from 'vitest';
 import { ACMG_CLASS_LABELS } from '../../../lib/acmg';
 import { CNV_CLASS_LABELS } from '../../../lib/cnvAcmg';
 import {
+  useSmallVariantSearchState,
+} from '../smallVariantSearch';
+import type {
+  FamilyMember,
+  SmallFilterState,
+  SmallPreset,
+  SmallVariantFilterPreset,
+  SmallVariantSampleFilter,
+  SmallVariantTagDefinition,
+} from '../smallVariantTypes';
+import {
   ACMG_CLASSIFICATION_TAGS,
   ACMG_VUS_TIER_TAGS,
+  addableTagDefinitions,
+  heldTagOptions,
+  normalizeReviewClassification,
+  tagDefinitionLabel,
+} from '../smallVariantTags';
+import {
+  inheritanceLeavesVariantsOut,
+} from '../smallVariantInheritance';
+import {
   ALL_GT_GROUPS,
   HET_GT_GROUP,
-  addableTagDefinitions,
-  buildActiveFilterChips,
   buildSmallVariantQueryParams,
-  buildPresetPayload,
   createEmptySmallFilters,
-  describeUnappliedFilters,
-  deserializePresetFilters,
   hasLocationProblems,
-  heldTagOptions,
-  inheritanceLeavesVariantsOut,
+  smallVariantLocationProblems,
+} from '../smallVariantFilterState';
+import {
+  buildActiveFilterChips,
+  describeUnappliedFilters,
   niptAppliesFilterChip,
-  normalizeReviewClassification,
+  smallVariantAppliesFilterChip,
+  smallVariantListFilters,
+} from '../smallVariantFilterChips';
+import {
+  buildPresetPayload,
+  deserializePresetFilters,
   resolveCarrierScreeningCoupleMembers,
   resolveSampleFiltersFromPreset,
   serializePresetFilters,
-  smallVariantAppliesFilterChip,
-  smallVariantListFilters,
-  smallVariantLocationProblems,
-  tagDefinitionLabel,
-  useSmallVariantSearchState,
-  type FamilyMember,
-  type SmallFilterState,
-  type SmallPreset,
-  type SmallVariantFilterPreset,
-  type SmallVariantSampleFilter,
-  type SmallVariantTagDefinition,
-} from '../smallVariantSearch';
+} from '../smallVariantPresets';
 import { isFreshOpenSearch } from '../useDraftFilterSearch';
 import { tagDefinition } from '../../../test/tagDefinitions';
 import reviewClassCases from './fixtures/review-class-cases.json';

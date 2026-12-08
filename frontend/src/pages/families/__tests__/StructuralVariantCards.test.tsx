@@ -6,7 +6,8 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import StructuralVariantCards from '../StructuralVariantCards';
-import { ACMG_CLASSIFICATION_LABELS, type SmallVariantReview } from '../smallVariantSearch';
+import type { SmallVariantReview } from '../smallVariantTypes';
+import { ACMG_CLASSIFICATION_LABELS } from '../smallVariantTags';
 import type { StructuralVariant } from '../structuralVariantSearch';
 import api from '../../../lib/api';
 import type { VariantPriorityOut } from '../../../lib/apiSchema.generated';

@@ -1,7 +1,7 @@
 import { familyMember } from '../../../test/familyMember';
 import { describe, expect, it } from 'vitest';
 
-import type { FamilyMember, SmallVariant } from '../smallVariantSearch';
+import type { FamilyMember, SmallVariant } from '../smallVariantTypes';
 import type { StructuralVariant } from '../structuralVariantSearch';
 import { genotype, review, smallVariant, structuralVariant } from '../../../test/variants';
 import {

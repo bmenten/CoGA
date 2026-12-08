@@ -16,7 +16,7 @@ import {
   type StructuralVariantReviewSavePayload,
   type StructuralVariantTagDefinition,
 } from './structuralVariantSearch';
-import { type RankedBy } from './smallVariantSearch';
+import type { RankedBy } from './smallVariantTypes';
 import { apiPath, raw } from '../../lib/apiPath';
 import { FamilyReadOnlyContext } from '../../lib/familyAccess';
 import type { ListSortControl, StructuralVariantSortColumn } from './variantListSort';

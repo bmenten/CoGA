@@ -9,7 +9,7 @@ import type {
   MendelianTrioOut,
   SmallVariantSampleStatisticsOut,
 } from '../../lib/apiSchema.generated';
-import { CONSEQUENCE_GROUPS } from './smallVariantFilterSections';
+import { CONSEQUENCE_GROUPS } from './smallVariantFilterOptions';
 import { VariantSummarySectionState } from './VariantSummarySectionState';
 
 /**

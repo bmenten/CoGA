@@ -51,13 +51,15 @@ import {
 } from './signedDriftWording';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import { formatLocus } from './smallVariantResultUtils';
+import type {
+  FamilyMember,
+  FamilySmallVariantPage,
+  SmallVariant,
+  SmallVariantPage,
+} from './smallVariantTypes';
 import {
   REPORT_TAG_KEY,
-  type FamilyMember,
-  type FamilySmallVariantPage,
-  type SmallVariant,
-  type SmallVariantPage
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import {
   structuralVariantRowKey,
   type StructuralVariant,

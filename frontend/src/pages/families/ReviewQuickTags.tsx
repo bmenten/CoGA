@@ -1,5 +1,5 @@
 import { READ_ONLY_HINT } from '../../lib/familyAccess';
-import { COLLABORATION_QUICK_TAGS } from './smallVariantSearch';
+import { COLLABORATION_QUICK_TAGS } from './smallVariantTags';
 
 const QUICK_TAGS = [
   { key: COLLABORATION_QUICK_TAGS.review, label: 'Review' },

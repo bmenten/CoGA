@@ -19,12 +19,14 @@ import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/refe
 import { getErrorMessage } from '../../lib/errorMessage';
 import AcmgClassificationModal, { type AcmgModalVariant } from './AcmgClassificationModal';
 import type { AcmgMitoContext } from '../../lib/acmg';
+import type {
+  SmallVariantReview,
+  SmallVariantReviewSavePayload,
+} from './smallVariantTypes';
 import {
   COLLABORATION_QUICK_TAGS,
   getTagDefinitionMap,
-  type SmallVariantReview,
-  type SmallVariantReviewSavePayload,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import {
   buildSmallVariantReviewPath,
   useFamilyReviewTags,

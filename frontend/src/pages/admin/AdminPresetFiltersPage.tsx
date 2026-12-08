@@ -4,7 +4,7 @@ import api from '../../lib/api';
 import PageState from '../../components/PageState';
 import SmallVariantFilterPresetTable from '../../components/SmallVariantFilterPresetTable';
 import { getErrorMessage } from '../../lib/errorMessage';
-import type { SmallVariantFilterPreset } from '../families/smallVariantSearch';
+import type { SmallVariantFilterPreset } from '../families/smallVariantTypes';
 
 const AdminPresetFiltersPage: React.FC = () => {
   const {

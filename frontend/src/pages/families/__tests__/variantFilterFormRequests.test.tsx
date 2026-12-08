@@ -15,12 +15,18 @@ import { familyMember } from '../../../test/familyMember';
 import SmallVariantFilterForm from '../SmallVariantFilterForm';
 import StructuralVariantFilterForm from '../StructuralVariantFilterForm';
 import {
-  BUILT_IN_SMALL_PRESETS,
-  createEmptySmallFilters,
-  serializePresetFilters,
   useSmallVariantSearchState,
-  type SmallVariantFilterPreset,
 } from '../smallVariantSearch';
+import type {
+  SmallVariantFilterPreset,
+} from '../smallVariantTypes';
+import {
+  createEmptySmallFilters,
+} from '../smallVariantFilterState';
+import {
+  BUILT_IN_SMALL_PRESETS,
+  serializePresetFilters,
+} from '../smallVariantPresets';
 import {
   createEmptyStructuralFilters,
   serializeStructuralPresetFilters,

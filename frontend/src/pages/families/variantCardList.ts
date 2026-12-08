@@ -3,7 +3,8 @@ import { useFamilyReadOnly } from '../../lib/familyAccess';
 import { useCollapsedCards } from './CardCollapseToggle';
 import { useUnfoldedExcludedCards } from './ExcludedCardBar';
 import { geneDiseaseKey, useGeneDiseaseLinks } from './geneDiseaseLinks';
-import { getTagDefinitionMap, type SmallVariantTagDefinition } from './smallVariantSearch';
+import type { SmallVariantTagDefinition } from './smallVariantTypes';
+import { getTagDefinitionMap } from './smallVariantTags';
 
 /**
  * What the variant cards of one list share, small and structural alike: which cards are folded

@@ -3,13 +3,15 @@ import api from '../../lib/api';
 import { describeCsvExport, saveCsvBlob, truncatedExportMessage } from '../../lib/csvExport';
 import {
   CARD_VIEW_THRESHOLD,
-  type FamilyMember,
-  type SmallVariant,
-  type SmallVariantPage,
-  type SmallVariantResultGroup,
-  type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
 } from './smallVariantSearch';
+import type {
+  FamilyMember,
+  SmallVariant,
+  SmallVariantPage,
+  SmallVariantResultGroup,
+  SmallVariantReviewSavePayload,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import AcmgClassificationModal from './AcmgClassificationModal';
 import CandidateCapNotice from './CandidateCapNotice';
 import ResultsPagination from './ResultsPagination';

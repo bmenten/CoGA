@@ -15,7 +15,7 @@ import {
   type CnvVariantInput,
 } from '../../lib/cnvAcmg';
 import CnvScaleBar from './CnvScaleBar';
-import { ACMG_CLASSIFICATION_TAG_KEYS } from './smallVariantSearch';
+import { ACMG_CLASSIFICATION_TAG_KEYS } from './smallVariantTags';
 import { svReportedAsGene } from './svGeneLocation';
 import type {
   StructuralVariant,

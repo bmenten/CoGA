@@ -1,46 +1,62 @@
 import { useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
+import type {
+  SmallVariantSearchState,
+} from './smallVariantSearch';
+import type {
+  ActiveSmallFilterChip,
+  FamilyMember,
+  GenePanel,
+  SmallFilterState,
+  SmallVariantFilterPreset,
+  SmallVariantSampleFilter,
+  SmallPreset,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import {
-  ALL_GT_GROUPS,
-  BUILT_IN_SMALL_PRESETS,
   addableTagDefinitions,
-  buildSmallVariantQueryParams,
   heldTagOptions,
   sortTagDefinitions,
-  resolveCarrierScreeningCoupleMembers,
-  type ActiveSmallFilterChip,
-  type FamilyMember,
-  type GenePanel,
+} from './smallVariantTags';
+import {
+  ALL_GT_GROUPS,
+  buildSmallVariantQueryParams,
   type LocationProblems,
-  type SmallFilterState,
-  type SmallVariantFilterPreset,
-  type SmallVariantSampleFilter,
-  type SmallPreset,
-  type SmallVariantSearchState,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantFilterState';
+import {
+  BUILT_IN_SMALL_PRESETS,
+  resolveCarrierScreeningCoupleMembers,
+} from './smallVariantPresets';
 import { filterPeople, placePersonRequirements } from './smallVariantPeople';
 import {
-  DEFAULT_OPEN_SECTIONS,
+  LocationsFilterSection,
+  ExcludeFilterSection,
+  ReviewFilterSection,
+} from './smallVariantFilterSections';
+import {
   EVERY_GT_GROUP,
   GT_GROUP_OPTIONS,
+} from './smallVariantFilterOptions';
+import {
+  DEFAULT_OPEN_SECTIONS,
   type FilterSectionForm,
   type OpenSections,
   SECTION_FILTER_COUNTS,
+} from './smallVariantFilterSectionForm';
+import {
   PhenotypeFilterSection,
   SvSecondHitFilterSection,
   InheritanceFilterSection,
   NiptCategoriesFilterSection,
   NiptRecurrenceFilterSection,
+  CallQualityFilterSection,
+} from './smallVariantFamilySections';
+import {
   PathogenicityFilterSection,
   AnnotationsFilterSection,
   InSilicoFilterSection,
   FrequencyFilterSection,
-  CallQualityFilterSection,
-  LocationsFilterSection,
-  ExcludeFilterSection,
-  ReviewFilterSection,
-} from './smallVariantFilterSections';
+} from './smallVariantAnnotationSections';
 import {
   PresetMenu,
   SaveSearchPanel,

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { SvSecondHitSvOut } from '../../../lib/apiSchema.generated';
 import SvSecondHitBadge from '../SvSecondHitBadge';
-import type { SvSecondHit } from '../smallVariantSearch';
+import type { SvSecondHit } from '../smallVariantTypes';
 import { svSecondHit } from '../../../test/variants';
 
 describe('SvSecondHitBadge', () => {
