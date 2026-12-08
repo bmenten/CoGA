@@ -1244,7 +1244,7 @@ def test_service_sexes_a_per_sample_nipt_callset_from_its_allele_depths(monkeypa
 
 
 def test_vaf_genotype() -> None:
-    from backend.app.services.clickhouse_variant_queries import vaf_genotype
+    from backend.app.services.variant_query_common import vaf_genotype
 
     assert vaf_genotype([1, 299], "0/1") == "1/1"
     assert vaf_genotype([150, 150], "0/1") == "0/1"

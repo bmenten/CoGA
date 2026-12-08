@@ -70,7 +70,7 @@ _CALL_PATTERNS: tuple[list[tuple[str, str, list[int]]], ...] = (
 
 
 def _record(variant_id: str, entries: list[dict[str, str]], calls: list[tuple[str, str, list[int]]]) -> Any:
-    from backend.app.services.clickhouse_variant_queries import NIPT_SMALL_VARIANT_SOURCE
+    from backend.app.services.variant_query_common import NIPT_SMALL_VARIANT_SOURCE
     from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
     from backend.app.services.variant_annotation_parser import normalize_small_variant_annotation_entry
 

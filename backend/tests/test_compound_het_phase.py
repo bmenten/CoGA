@@ -23,13 +23,13 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from backend.app.services.clickhouse_variant_queries import (
-    MODE_COMPOUND_HET,
+from backend.app.services.clickhouse_variant_queries import _segregation_modes_by_variant
+from backend.app.services.variant_prioritization import MODE_COMPOUND_HET
+from backend.app.services.small_variant_inheritance_pairs import (
     _compound_het_genes,
     _compound_het_pair_verdict,
     _compound_het_pairs,
     _family_pedigree,
-    _segregation_modes_by_variant,
 )
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.compound_het_phase import (

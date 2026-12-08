@@ -14,14 +14,8 @@ from __future__ import annotations
 
 from typing import Any, Collection, Iterable, Mapping, NamedTuple, Sequence
 
-from .clickhouse_variant_queries import (
-    _gene_count,
-    _gene_match_keys_of,
-    _listify,
-    _stored_sample_id,
-    _stored_set_annotations,
-    _string_list,
-)
+from .small_variant_gene_keys import _gene_count, _gene_match_keys_of
+from .variant_query_common import _listify, _stored_sample_id, _stored_set_annotations, _string_list
 from .clickhouse_variant_records import AnnotationSetIdentity, annotation_set_identity
 from .vcf_fields import field_int
 

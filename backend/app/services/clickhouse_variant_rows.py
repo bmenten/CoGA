@@ -253,7 +253,7 @@ def _annotation_columns(annotation: dict[str, Any]) -> _AnnotationColumns:
 
 # The fields of an ``entries`` row's ``transcripts``, as ``(name, ClickHouse type)``: the
 # columns of ``variants/annotations`` that the family search's per-transcript filters test
-# (``clickhouse_variant_queries._small_annotation_filter_condition`` and the salient
+# (``small_variant_annotation_filters._small_annotation_filter_condition`` and the salient
 # condition), under the same names and types, so that a condition on a transcript row ``a``
 # means the same on the shared table and on a row's own transcripts. The text columns
 # (transcript, HGVS c. and p.) are left out: on a synthetic whole-genome trio they took 92 B a

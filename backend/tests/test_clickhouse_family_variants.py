@@ -22,16 +22,18 @@ from backend.app.services.clickhouse_family_variants import (
     get_family_small_variants_page,
     get_family_structural_variants_page,
 )
-from backend.app.services.clickhouse_variant_queries import (
-    _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS,
+from backend.app.services.clickhouse_variant_queries import _inheritance_result_items
+from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
+from backend.app.services.small_variant_inheritance_pairs import (
     _compound_het_pairs,
-    _chromosome_options,
-    _inheritance_result_items,
-    _small_annotation_filter_condition,
-    _small_variant_where_clauses,
-    _small_variant_out,
     _normalize_small_variant_inheritance,
 )
+from backend.app.services.small_variant_locus_filters import _small_variant_where_clauses
+from backend.app.services.variant_query_common import (
+    _SMALL_INHERITANCE_MAX_CANDIDATE_ROWS,
+    _chromosome_options,
+)
+from backend.app.services.variant_record_builders import _small_variant_out
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,
@@ -727,7 +729,7 @@ async def test_a_small_variant_read_that_asks_for_every_row_is_bounded(
 ) -> None:
     # A list on one page and a track without a result limit read the candidates in Python:
     # the read carries the count limit, and one that fills it is reported as an estimate.
-    from backend.app.services.clickhouse_variant_queries import _SMALL_COUNT_LIMIT
+    from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 
     limits: list[int | None] = []
 
@@ -2346,7 +2348,7 @@ def test_small_panel_filter_keeps_the_regions_of_large_gene_panels():
     well as one annotated with one of its genes (owner decision 2026-10-14): it was matched
     on gene symbols alone above 1,000 regions. Its regions go in as one array per bound,
     bound once, not one parameter or condition per region."""
-    from backend.app.services.clickhouse_variant_queries import _small_panel_filter_condition
+    from backend.app.services.small_variant_locus_filters import _small_panel_filter_condition
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 
     context = _family_context()
@@ -2368,7 +2370,7 @@ def test_small_panel_filter_keeps_the_regions_of_large_gene_panels():
 
 
 def test_small_panel_filter_keeps_regions_for_normal_panels():
-    from backend.app.services.clickhouse_variant_queries import _small_panel_filter_condition
+    from backend.app.services.small_variant_locus_filters import _small_panel_filter_condition
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 
     context = _family_context()
@@ -3077,11 +3079,8 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
 
 
 def test_clamp_small_variant_page_bounds_deep_offset() -> None:
-    from backend.app.services.clickhouse_variant_queries import (
-        _SMALL_COUNT_LIMIT,
-        _clamp_small_variant_page,
-        _page_offset,
-    )
+    from backend.app.services.clickhouse_variant_queries import _clamp_small_variant_page, _page_offset
+    from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 
     # A huge page is clamped so the resulting OFFSET stays bounded (no deep scan+skip);
     # the total is capped at _SMALL_COUNT_LIMIT, so nothing real is lost.

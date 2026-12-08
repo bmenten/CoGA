@@ -7,11 +7,7 @@ from typing import Any
 from ..core.clickhouse import clickhouse_dataset_key, execute_clickhouse
 from ..core.config import settings
 from .analysis_scope import left_out_source_clauses
-from .clickhouse_variant_queries import (
-    IMPUTED_SMALL_VARIANT_SOURCES,
-    _collect_annotations,
-    _decode_json_payload,
-)
+from .variant_query_common import IMPUTED_SMALL_VARIANT_SOURCES, _collect_annotations, _decode_json_payload
 from .genotypes import HET, classify_genotype
 
 

@@ -98,7 +98,7 @@ const PP4_MODERATE_SCORE = 0.6; // highly specific match → PP4_Moderate
 const PP4_SUPPORTING_SCORE = 0.3; // meaningful match → PP4_Supporting
 
 // PM6 (de novo): a parent's reference call is trusted from this read depth, as in the
-// backend's de novo mode (clickhouse_variant_queries._DE_NOVO_MIN_PARENT_DP). Below it the
+// backend's de novo mode (variant_query_common._DE_NOVO_MIN_PARENT_DP). Below it the
 // parent may be a missed heterozygote and an inherited variant look de novo, so PM6 is offered
 // for review, not applied. A call without a reported depth is not held against it, as in the
 // backend.

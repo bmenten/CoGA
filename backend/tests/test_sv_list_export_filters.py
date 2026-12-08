@@ -38,9 +38,9 @@ from backend.app.routers import families_structural_variants as sv_router
 from backend.app.schemas import VariantPage
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.clickhouse_family_variants import VariantExport
-from backend.app.services.clickhouse_variant_queries import (
+from backend.app.services.small_variant_inheritance_pairs import _family_pedigree
+from backend.app.services.structural_variant_record_matching import (
     _StructuralPanelMatch,
-    _family_pedigree,
     _structural_record_matches,
 )
 from backend.app.services.clickhouse_variant_records import (

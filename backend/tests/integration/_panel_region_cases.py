@@ -61,7 +61,7 @@ def each_region_bounds(regions: Any) -> tuple[list[str], list[int], list[int]]:
     """The regions each read on their own (match key, start and end in order, each once),
     unmerged: the reference the merged or bound regions must answer alike. Patched in for the
     production code's ``_small_region_bounds`` / ``_structural_region_bounds``."""
-    from backend.app.services.clickhouse_variant_queries import _chromosome_match_key
+    from backend.app.services.variant_query_common import _chromosome_match_key
 
     kept = dict.fromkeys(
         (_chromosome_match_key(region.chr), min(region.start, region.end), max(region.start, region.end))

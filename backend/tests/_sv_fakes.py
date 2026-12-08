@@ -34,7 +34,8 @@ from backend.app.schemas import (
     GeneDosageSensitivityOut,
     SvGeneOverlapBase,
 )
-from backend.app.services.clickhouse_variant_queries import _split_gene_terms, _structural_record_matches
+from backend.app.services.structural_variant_record_matching import _structural_record_matches
+from backend.app.services.variant_query_common import _split_gene_terms
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
     StructuralVariantRecord,

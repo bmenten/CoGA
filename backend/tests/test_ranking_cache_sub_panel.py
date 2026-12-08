@@ -37,10 +37,8 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.services import clickhouse_family_variants as cfv
-from backend.app.services.clickhouse_variant_queries import (
-    _parse_interval_regions,
-    _segregation_modes_by_variant,
-)
+from backend.app.services.clickhouse_variant_queries import _segregation_modes_by_variant
+from backend.app.services.variant_query_common import _parse_interval_regions
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,

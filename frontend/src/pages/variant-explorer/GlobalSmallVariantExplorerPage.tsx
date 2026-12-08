@@ -33,7 +33,8 @@ import type {
 } from './types';
 import { apiPath, raw } from '../../lib/apiPath';
 import { assemblyChoiceLabel } from '../../lib/reference';
-import { describeCsvExport, saveCsvBlob, truncatedExportMessage } from '../../lib/csvExport';
+import { CsvDownloadButton, CsvExportNotices } from '../../components/ResultsToolbar';
+import { useCsvExport } from '../../lib/useCsvExport';
 import QueryFailure from '../../components/QueryFailure';
 
 const EMPTY_PANELS: GenePanel[] = [];
@@ -88,37 +89,25 @@ const GlobalSmallVariantExplorerPage = () => {
     mode: CarrierModalMode;
   } | null>(null);
 
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [exportWarning, setExportWarning] = useState<string | null>(null);
 
-  const handleDownloadCsv = async () => {
-    setExportError(null);
-    setExportWarning(null);
-    setIsExporting(true);
-    try {
-      const res = await api.get(apiPath`/variant-explorer/small-variants/export?${raw(requestQueryString)}`, {
-        responseType: 'blob',
-      });
-      // A file cut at the export cap, or searched through a capped tag filter, is saved
-      // under a name that says so, and the page says so too, as for the family exports.
-      const info = describeCsvExport(res, `variant-explorer-${assemblyId ?? 'export'}`);
-      saveCsvBlob(res.data, info.filename);
-      // Families being written, or changed moments before, may be missing from the file.
-      const pending = Number(res.headers?.['x-coga-export-pending-families'] ?? 0);
-      const warnings = [
-        info.truncated ? truncatedExportMessage(info) : null,
-        pending > 0
-          ? `${pending} famil${pending === 1 ? 'y was' : 'ies were'} being added to the explorer's counts or brought up to date: the file may lack ${pending === 1 ? 'its' : 'their'} variants, or count them as before the change.`
-          : null,
-      ].filter(Boolean);
-      if (warnings.length) setExportWarning(warnings.join(' '));
-    } catch {
-      setExportError('Could not export variants. Try narrowing your filters and retry.');
-    } finally {
-      setIsExporting(false);
-    }
-  };
+  // A file cut at the export cap, or searched through a capped tag filter, is saved under a name
+  // that says so, and the page says so too, as for the family exports. Families being written, or
+  // changed moments before, may be missing from the file.
+  const csv = useCsvExport({
+    request: {
+      path: apiPath`/variant-explorer/small-variants/export?${raw(requestQueryString)}`,
+      filenameStem: `variant-explorer-${assemblyId ?? 'export'}`,
+    },
+    errorMessage: 'Could not export variants. Try narrowing your filters and retry.',
+    extraWarnings: (headers) => {
+      const pending = Number(headers?.['x-coga-export-pending-families'] ?? 0);
+      return pending > 0
+        ? [
+            `${pending} famil${pending === 1 ? 'y was' : 'ies were'} being added to the explorer's counts or brought up to date: the file may lack ${pending === 1 ? 'its' : 'their'} variants, or count them as before the change.`,
+          ]
+        : [];
+    },
+  });
 
   const addGenotypeRow = () => {
     const sample = newSample.trim();
@@ -470,28 +459,10 @@ const GlobalSmallVariantExplorerPage = () => {
               'Variants'
             )}
           </p>
-          <button
-            type="button"
-            className="button-secondary variant-explorer-download"
-            onClick={handleDownloadCsv}
-            disabled={isExporting || total === 0}
-            title="Download all filtered variants with annotation data as CSV"
-          >
-            {isExporting ? 'Preparing…' : 'Download CSV'}
-          </button>
+          <CsvDownloadButton csv={csv} disabled={total === 0} />
         </div>
 
-        {exportError ? (
-          <div className="variant-workspace-feedback variant-workspace-feedback--error">
-            {exportError}
-          </div>
-        ) : null}
-
-        {exportWarning ? (
-          <div className="variant-workspace-feedback variant-workspace-feedback--warning" role="alert">
-            {exportWarning}
-          </div>
-        ) : null}
+        <CsvExportNotices csv={csv} />
 
         {/* Until an assembly is chosen the variant query does not run, so its idle state
             is not an empty result: say what is actually happening. */}
