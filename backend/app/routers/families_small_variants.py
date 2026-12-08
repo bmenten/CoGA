@@ -47,10 +47,11 @@ from ..services.small_variant_review_presets import (
     list_small_variant_filter_presets_for_owner,
     save_small_variant_filter_preset as save_small_variant_filter_preset_record,
 )
+from ..services.variant_list_sort import ListSort, SmallVariantSortColumn
 from ..services.variant_prioritization import RANK_BY_COMBINED_SCORE, RankBy
 from ..services.small_variant_callsets import IMPUTED_CALLSETS, is_nipt_callset
 from ..services.variant_upload_service import upload_family_small_variant_file
-from .query_params import AnalysisParam, FiniteThreshold
+from .query_params import AnalysisParam, FiniteThreshold, small_variant_list_sort
 
 
 router = APIRouter()
@@ -248,6 +249,7 @@ async def get_family_small_variants(
     count_only: bool = False,
     analysis: AnalysisParam = None,
     filters: Dict[str, Any] = Depends(_family_small_variant_filters),
+    sort: ListSort[SmallVariantSortColumn] | None = Depends(small_variant_list_sort),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> VariantPage:
@@ -277,6 +279,7 @@ async def get_family_small_variants(
         track_result_limit=track_result_limit,
         count_only=count_only,
         clinvar_coga_release=clinvar_coga.release,
+        sort=sort,
         **filters,
     )
     if count_only:
@@ -437,6 +440,8 @@ async def export_family_small_variants_csv(
     rank_by: RankBy = RANK_BY_COMBINED_SCORE,
     analysis: AnalysisParam = None,
     filters: Dict[str, Any] = Depends(_family_small_variant_filters),
+    # The file is in the list's order: its sort column, or the list's own order.
+    sort: ListSort[SmallVariantSortColumn] | None = Depends(small_variant_list_sort),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> StreamingResponse:
@@ -470,6 +475,7 @@ async def export_family_small_variants_csv(
         prioritize=prioritize,
         rank_by=rank_by,
         clinvar_coga_release=clinvar_coga.release,
+        sort=sort,
         **filters,
     )
     await attach_clinvar_coga(clinvar_coga, export.rows)

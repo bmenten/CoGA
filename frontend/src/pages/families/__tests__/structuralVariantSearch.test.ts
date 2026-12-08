@@ -9,14 +9,11 @@ import {
   createEmptyStructuralFilters,
   deserializeStructuralPresetFilters,
   serializeStructuralPresetFilters,
-  sortStructuralVariants,
   structuralLocationProblem,
   structuralVariantRowKey,
   useStructuralVariantSearchState,
-  type StructuralVariant,
 } from '../structuralVariantSearch';
 import { countPresetRules } from '../smallVariantSearch';
-import { svGeneLocation, svGeneOverlap } from '../../../test/variants';
 
 const family = {
   members: [
@@ -275,76 +272,6 @@ it('keeps phenotype prioritization off after a search applied without it', async
   expect(result.current.filters.prioritize).toBe('');
   expect(result.current.draftFilters.prioritize).toBe('');
   expect(new URLSearchParams(result.current.requestQueryString).get('prioritize')).toBe('false');
-});
-
-// The In CoGA column sorts by the other families that carry the SV.
-describe('sortStructuralVariants by recurrence', () => {
-  const sv = (id: string, families: number) =>
-    ({ id: id, chr: '1', start: 1, end: 2, type: 'DEL', sv_recurrence: { other_families: families, other_samples: families } }) as never;
-
-  it('lists the SVs fewest other families first, and the toggle flips it', () => {
-    const variants = [sv('many', 12), sv('none', 0), sv('one', 1)];
-    const ids = (asc: boolean) => sortStructuralVariants(variants, 'recurrence', asc).map((variant) => variant.id);
-    expect(ids(true)).toEqual(['none', 'one', 'many']);
-    expect(ids(false)).toEqual(['many', 'one', 'none']);
-  });
-});
-
-// The Score column's order is the ranking's: by the rank the server gave each SV, whichever
-// score it ranked by, not by the combined score the cell may not show.
-describe('sortStructuralVariants by priority', () => {
-  const sv = (id: string, combined: number, variant: number, rank: number | null) =>
-    ({
-      id: id,
-      chr: '1',
-      start: 1,
-      end: 2,
-      type: 'DEL',
-      priority:
-        rank === null
-          ? null
-          : {
-              combined_score: combined,
-              variant_score: variant,
-              pathogenicity_score: variant,
-              frequency_score: 1,
-              segregation_weight: 1,
-              phenotype_score: null,
-              segregation_modes: [],
-              phenotype_gene: null,
-              phenotype_matches: [],
-              rank,
-            },
-    }) as never;
-
-  it('lists the SVs in rank order, the unranked last, and the toggle flips it', () => {
-    const variants = [sv('unranked', 0, 0, null), sv('second', 0.9, 0.3, 2), sv('first', 0.4, 0.8, 1)];
-    const ids = (asc: boolean) =>
-      sortStructuralVariants(variants, 'priority', asc).map((variant) => variant.id);
-    expect(ids(true)).toEqual(['first', 'second', 'unranked']);
-    expect(ids(false)).toEqual(['unranked', 'second', 'first']);
-  });
-});
-
-describe('sortStructuralVariants by gene location', () => {
-  const gene = (exons: number[]) =>
-    svGeneOverlap('GENEA', { exon_count: 20, exons, introns: exons.length ? [] : [1] });
-  const sv = (id: string, gene_location: StructuralVariant['gene_location']) =>
-    ({ id: id, chr: '1', start: 1, end: 2, type: 'DEL', gene_location }) as StructuralVariant;
-
-  it('orders no location, intergenic, intronic, then exonic by the exons it overlaps', () => {
-    const variants = [
-      sv('three-exons', svGeneLocation('exonic', [gene([1, 2, 3])])),
-      sv('intergenic', svGeneLocation('intergenic')),
-      sv('unknown', null),
-      sv('one-exon', svGeneLocation('exonic', [gene([7])])),
-      sv('intronic', svGeneLocation('intronic', [gene([])])),
-    ];
-    const ids = (asc: boolean) =>
-      sortStructuralVariants(variants, 'gene_location', asc).map((variant) => variant.id);
-    expect(ids(true)).toEqual(['unknown', 'intergenic', 'intronic', 'one-exon', 'three-exons']);
-    expect(ids(false)).toEqual(['three-exons', 'one-exon', 'intronic', 'intergenic', 'unknown']);
-  });
 });
 
 describe('SV preset payload and phenotype prioritisation', () => {

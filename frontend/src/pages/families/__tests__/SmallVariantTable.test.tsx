@@ -496,3 +496,83 @@ describe('SmallVariantTable review class', () => {
     expect(pair).toHaveTextContent('Report');
   });
 });
+
+// The family list's server-side sort (listSort): the rows stay in the server's order, only the
+// position has a sort control, none while the list is ranked, and no header says the sort orders
+// only this page. Without it (the NIPT list) a header sorts the rows of the table alone.
+describe('SmallVariantTable sorted on the server', () => {
+  const variants = [
+    smallVariant({ id: 'b', chr: '2', start: 5, end: 5, type: 'SNV', gene: 'AAA', impact: 'HIGH', genotypes: [] }),
+    smallVariant({ id: 'a', chr: '1', start: 9, end: 9, type: 'SNV', gene: 'ZZZ', impact: 'LOW', genotypes: [] }),
+  ];
+  const renderTable = (props: Partial<React.ComponentProps<typeof SmallVariantTable>> = {}) =>
+    render(
+      <MemoryRouter>
+        <SmallVariantTable
+          variants={variants}
+          members={[]}
+          familyId="F1"
+          projectId="P1"
+          locationSearch=""
+          tags={[]}
+          onEditReview={vi.fn()}
+          onAcmgClassify={vi.fn()}
+          onToggleReviewTag={vi.fn(async () => undefined)}
+          {...props}
+        />
+      </MemoryRouter>,
+    );
+  const sortableHeaders = () =>
+    screen
+      .getAllByRole('columnheader')
+      .filter((header) => header.classList.contains('table-sortable'))
+      .map((header) => header.textContent);
+  const genes = () => screen.getAllByRole('row').slice(1).map((row) => row.textContent?.includes('AAA'));
+
+  it('keeps the rows in the server’s order and asks it for the position sort', async () => {
+    const onSort = vi.fn();
+    renderTable({ listSort: { sort: { column: 'position', order: 'desc' }, onSort } });
+
+    // Row b (chr2) before row a (chr1): as served, not sorted again here.
+    expect(genes()).toEqual([true, false]);
+    expect(sortableHeaders()).toEqual(['Chr ▼', 'Start ▼']);
+    expect(screen.queryByTitle(/this page only/)).toBeNull();
+    await userEvent.click(screen.getByText(/^Gene/));
+    expect(onSort).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByText(/^Chr/));
+    expect(onSort).toHaveBeenCalledWith('position');
+  });
+
+  it('offers no sort on a ranked list', () => {
+    renderTable({
+      variants: variants.map((variant, index) => ({
+        ...variant,
+        priority: {
+          combined_score: 1 - index / 10,
+          variant_score: 0.5,
+          pathogenicity_score: 0.5,
+          frequency_score: 1,
+          segregation_weight: 1,
+          phenotype_score: null,
+          segregation_modes: [],
+          phenotype_gene: null,
+          phenotype_matches: [],
+          rank: index + 1,
+          incomplete_penetrance_gene: false,
+          clinvar_low_penetrance: false,
+        },
+      })),
+      listSort: { sort: null, onSort: vi.fn() },
+    });
+    expect(sortableHeaders()).toEqual([]);
+  });
+
+  it('sorts the rows of the table alone without it, and says so', async () => {
+    renderTable();
+    expect(genes()).toEqual([false, true]);
+    expect(sortableHeaders()).toEqual(['Chr ▲', 'Start ▲', 'Gene ', 'Impact ']);
+    expect(screen.getAllByTitle(/this page only/)).toHaveLength(4);
+    await userEvent.click(screen.getByText(/^Chr/));
+    expect(genes()).toEqual([true, false]);
+  });
+});

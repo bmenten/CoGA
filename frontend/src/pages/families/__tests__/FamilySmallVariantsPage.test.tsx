@@ -1031,23 +1031,22 @@ describe('FamilySmallVariantsPage', () => {
     });
   });
 
-  it('sorts the table by position, gene, and impact', async () => {
+  it('sorts the whole list by position on the server, and by no other column', async () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Table' }));
+    const chr = await screen.findByRole('columnheader', { name: /Chr/i });
+    // The gene and impact are those of the transcript each row shows: not sortable on the server.
+    expect(screen.getByRole('columnheader', { name: /Gene/i })).not.toHaveClass('table-sortable');
+    expect(screen.getByRole('columnheader', { name: /Impact/i })).not.toHaveClass('table-sortable');
+
+    fireEvent.click(chr);
     await waitFor(() => {
-      expect(screen.getByRole('columnheader', { name: /Chr/i })).toBeInTheDocument();
+      const searches = apiMock.get.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.startsWith('/families/F1/small-variants?'));
+      expect(searches.at(-1)).toContain('sort=position&order=desc');
     });
-
-    const getBodyRows = () => screen.getAllByRole('row').slice(1);
-
-    expect(within(getBodyRows()[0]).getByText('ALPHA')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('columnheader', { name: /Gene/i }));
-    expect(within(getBodyRows()[0]).getByText('ALPHA')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('columnheader', { name: /Impact/i }));
-    expect(within(getBodyRows()[0]).getByText('TP53')).toBeInTheDocument();
   });
 
   it('opens a short list as cards and toggles only between table and cards', async () => {

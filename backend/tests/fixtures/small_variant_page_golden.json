@@ -939,7 +939,8 @@
      "offset": 0,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
-     }
+     },
+     "sort": null
     }
    ],
    [
@@ -1284,7 +1285,8 @@
      "offset": 0,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
-     }
+     },
+     "sort": null
     }
    ],
    [
@@ -1607,7 +1609,8 @@
      "offset": 4,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
-     }
+     },
+     "sort": null
     }
    ],
    [
@@ -1701,7 +1704,8 @@
      "offset": 10002,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
-     }
+     },
+     "sort": null
     }
    ],
    [
@@ -1795,7 +1799,8 @@
      "offset": 0,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
-     }
+     },
+     "sort": null
     }
    ],
    [
@@ -2003,7 +2008,8 @@
         "start": 50
        }
       ]
-     }
+     },
+     "sort": null
     }
    ],
    [
@@ -3048,7 +3054,8 @@
      "offset": 0,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
-     }
+     },
+     "sort": null
     }
    ],
    [
@@ -3385,7 +3392,8 @@
      "offset": 0,
      "panel_constraints": {
       "__type": "PanelFilterConstraints"
-     }
+     },
+     "sort": null
     }
    ],
    [

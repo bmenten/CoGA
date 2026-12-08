@@ -5,8 +5,9 @@ list and the deduped total always agree. A key the reading's rows hold more than
 callsets of the analysis read, the family's copy in each of its projects, or, transiently, a
 CollapsingMergeTree row an ALTER…DELETE mutation or replica lag left) is read from one stored
 row, whole: the row of the callset whose name sorts first, so its calls, source and annotation
-are one callset's and the same on every read. The rows come in position order, then by key: a
-key is one row, so the order is total and pages neither overlap nor skip.
+are one callset's and the same on every read. The rows come in position order, then by key, both
+descending for a descending sort (``variant_list_sort``): a key is one row, so the order is total
+and pages neither overlap nor skip.
 
 A page (``limit``) is read in two queries. The first applies the search's conditions to the
 filter and sort columns alone and names the page's rows: per key, its position and the callset
@@ -26,6 +27,7 @@ from typing import Any, Awaitable, Callable, Sequence
 
 from .clickhouse_variant_queries import _append_limit_offset
 from .family_metadata_context import FamilyMetadataContext
+from .variant_list_sort import ListSort, SmallVariantSortColumn, small_variant_order_by
 
 # The stored columns of a row, in the order the reader unpacks them.
 STORED_COLUMNS = (
@@ -48,11 +50,13 @@ async def read_small_variant_rows(
     flag_columns: Sequence[str] = (),
     limit: int | None,
     offset: int,
+    sort: ListSort[SmallVariantSortColumn] | None = None,
 ) -> list[tuple[Any, ...]]:
-    """The rows of the keys ``where_clauses`` keep, one per key in position order: each its
-    ``STORED_COLUMNS``, then ``flag_columns`` (aggregates over the key's matching rows,
-    ``… AS name``); with ``limit``, the page from ``offset``."""
+    """The rows of the keys ``where_clauses`` keep, one per key in position order (descending
+    for a descending ``sort``): each its ``STORED_COLUMNS``, then ``flag_columns`` (aggregates
+    over the key's matching rows, ``… AS name``); with ``limit``, the page from ``offset``."""
     condition = " AND ".join(where_clauses)
+    order_by = small_variant_order_by(sort)
     flag_select = "".join(f",\n                {column}" for column in flag_columns)
     if limit is None:
         flag_names = "".join(f", {column.rsplit(' AS ', 1)[1]}" for column in flag_columns)
@@ -68,7 +72,7 @@ async def read_small_variant_rows(
                 WHERE {condition}
                 GROUP BY e.key
             )
-            ORDER BY xpos, key
+            ORDER BY {order_by}
             """,
             params,
         )
@@ -81,7 +85,7 @@ async def read_small_variant_rows(
         FROM {entries_table} AS e
         WHERE {condition}
         GROUP BY e.key
-        ORDER BY xpos, key"""
+        ORDER BY {order_by}"""
     page = await execute(_append_limit_offset(page_query, page_params, limit=limit, offset=offset), page_params)
     if not page:
         return []

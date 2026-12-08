@@ -137,6 +137,8 @@ const FamilySmallVariantsPage: React.FC = () => {
     sampleFilters,
     searchReady,
     selectAnalysis,
+    sort,
+    sortBy,
     toggleDraftFilterListValue,
   } = useSmallVariantSearchState({
     family,
@@ -147,6 +149,8 @@ const FamilySmallVariantsPage: React.FC = () => {
     carrierScreeningPanelId,
     panelsLoaded: !panelsLoading,
   });
+  // The list's sort on the server, which its table's headers show and change.
+  const listSort = { sort, onSort: sortBy };
   // Chipped (and counted, activeFilterCount): the filters the small-variant list applies. A
   // search saved on the NIPT page, which shares the saved searches, or a link, may carry the NIPT
   // list's own: an inheritance view, which the server refuses, and filters the list does not
@@ -511,6 +515,7 @@ const FamilySmallVariantsPage: React.FC = () => {
         page={page}
         projectId={projectId}
         requestQueryString={requestQueryString}
+        listSort={listSort}
         readOnly={Boolean(family?.read_only)}
         reviewIsPending={reviewMutation.isPending}
         reviewError={

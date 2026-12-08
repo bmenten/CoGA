@@ -40,6 +40,15 @@ import {
   readRankBy,
   setLocationParams,
 } from './variantFilterFormUtils';
+import {
+  LIST_SORT_PARAMS,
+  SMALL_VARIANT_SORT_COLUMNS,
+  nextListSort,
+  readListSort,
+  setListSortParams,
+  type ListSort,
+  type SmallVariantSortColumn,
+} from './variantListSort';
 
 export type SmallVariantGenotype = GenotypeOut;
 
@@ -1286,7 +1295,7 @@ export const SMALL_VARIANT_PAGE_SIZE = 100;
 // one): the page then opens on its default preset.
 export const isFreshOpenSearch = (search: string): boolean =>
   Array.from(new URLSearchParams(search).keys()).every(
-    (key) => key === 'project_id' || key === 'page' || key === ANALYSIS_PARAM,
+    (key) => key === 'project_id' || key === 'page' || key === ANALYSIS_PARAM || LIST_SORT_PARAMS.includes(key),
   );
 
 export const buildSmallVariantQueryParams = (
@@ -1296,6 +1305,8 @@ export const buildSmallVariantQueryParams = (
   projectId?: string,
   // The analysis the family is read for, of a family with several (`variantAnalysisOf`).
   analysis?: string | null,
+  // The column the list is sorted by on the server; none for its own order.
+  sort?: ListSort<SmallVariantSortColumn> | null,
 ) => {
   const params = new URLSearchParams({
     page: String(nextPage),
@@ -1352,6 +1363,7 @@ export const buildSmallVariantQueryParams = (
   if (currentFilters.prioritize === 'true' && currentFilters.rank_by === RANK_BY_VARIANT_SCORE) {
     params.set('rank_by', RANK_BY_VARIANT_SCORE);
   }
+  setListSortParams(params, sort, currentFilters.prioritize === 'true');
   if (currentFilters.require_sv_second_hit === 'true') {
     params.set('require_sv_second_hit', 'true');
   }
@@ -1693,6 +1705,7 @@ export const useSmallVariantSearchState = ({
     SmallVariantSampleFilter
   >>({});
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort<SmallVariantSortColumn> | null>(null);
   // Whether the filters were set from the URL or the fresh-open default; a search sent
   // before that runs unfiltered.
   const [searchReady, setSearchReady] = useState(false);
@@ -1740,6 +1753,7 @@ export const useSmallVariantSearchState = ({
       setSampleFilters(cloneSampleFilters(presetState.sampleFilters));
       setSampleDraftFilters(cloneSampleFilters(presetState.sampleFilters));
       setPage(1);
+      setSort(readListSort(params, SMALL_VARIANT_SORT_COLUMNS));
       setSearchReady(true);
       return;
     }
@@ -1828,6 +1842,7 @@ export const useSmallVariantSearchState = ({
     setSampleFilters(cloneSampleFilters(initialSampleFilters));
     setSampleDraftFilters(cloneSampleFilters(initialSampleFilters));
     setPage(parsedPage);
+    setSort(readListSort(params, SMALL_VARIANT_SORT_COLUMNS));
     setSearchReady(true);
   }, [
     emptyFilters,
@@ -1845,12 +1860,14 @@ export const useSmallVariantSearchState = ({
     nextFilters: SmallFilterState,
     nextSampleFilters: Record<string, SmallVariantSampleFilter>,
     nextPage: number,
+    nextSort: ListSort<SmallVariantSortColumn> | null = sort,
   ) => {
     setDraftFilters(nextFilters);
     setFilters(nextFilters);
     setSampleDraftFilters(cloneSampleFilters(nextSampleFilters));
     setSampleFilters(cloneSampleFilters(nextSampleFilters));
     setPage(nextPage);
+    setSort(nextSort);
     navigate({
       search: buildSmallVariantQueryParams(
         nextFilters,
@@ -1858,6 +1875,7 @@ export const useSmallVariantSearchState = ({
         nextPage,
         queryProjectId,
         analysis,
+        nextSort,
       ).toString(),
     });
   };
@@ -1866,8 +1884,13 @@ export const useSmallVariantSearchState = ({
   const selectAnalysis = (next: string) => {
     setPage(1);
     navigate({
-      search: buildSmallVariantQueryParams(filters, sampleFilters, 1, queryProjectId, next).toString(),
+      search: buildSmallVariantQueryParams(filters, sampleFilters, 1, queryProjectId, next, sort).toString(),
     });
+  };
+
+  // Sort the list by `column` on the server, from its first page.
+  const sortBy = (column: SmallVariantSortColumn) => {
+    applySearchState(filters, sampleFilters, 1, nextListSort(sort, column));
   };
 
   const setDraftFilterValue = (name: keyof SmallFilterState, value: string) => {
@@ -2064,8 +2087,8 @@ export const useSmallVariantSearchState = ({
   };
 
   const requestQueryString = useMemo(
-    () => buildSmallVariantQueryParams(listFilters, sampleFilters, page, queryProjectId, analysis).toString(),
-    [listFilters, sampleFilters, page, queryProjectId, analysis],
+    () => buildSmallVariantQueryParams(listFilters, sampleFilters, page, queryProjectId, analysis, sort).toString(),
+    [listFilters, sampleFilters, page, queryProjectId, analysis, sort],
   );
 
   const goToPage = (nextPage: number) => {
@@ -2094,6 +2117,8 @@ export const useSmallVariantSearchState = ({
     removeActiveFilterChip,
     requestQueryString,
     runSearch,
+    sort,
+    sortBy,
     selectAnalysis,
     sampleDraftFilters,
     sampleFilters,

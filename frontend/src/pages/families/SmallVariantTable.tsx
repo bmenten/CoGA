@@ -32,6 +32,13 @@ import SvSecondHitBadge from './SvSecondHitBadge';
 import { niptEvidenceSummary, pct, recurrenceShortText, recurrenceText } from './niptClassification';
 import { niptCompactGenotypes, type NiptTrio } from './niptGenotypes';
 import { useFamilyReadOnly } from '../../lib/familyAccess';
+import SortableHeader from './SortableHeader';
+import {
+  listColumnSort,
+  type ColumnSort,
+  type ListSortControl,
+  type SmallVariantSortColumn,
+} from './variantListSort';
 
 interface SmallVariantTableProps {
   variants: SmallVariant[];
@@ -51,6 +58,10 @@ interface SmallVariantTableProps {
   niptTrio?: NiptTrio | null;
   // The page the list is on, where a row's IGV and chromosome-view links lead back to.
   listPage?: SmallVariantListPage;
+  // The family list's server-side sort: the rows come in its order, and only its columns have
+  // a sort control, none while the list is ranked. Without it (the NIPT list, a group's table)
+  // a column sort orders the rows of this table alone.
+  listSort?: ListSortControl<SmallVariantSortColumn>;
 }
 
 const MAX_ALLELE_DISPLAY_LENGTH = 48;
@@ -88,6 +99,7 @@ export default function SmallVariantTable({
   rankedBy = null,
   niptTrio = null,
   listPage,
+  listSort,
 }: SmallVariantTableProps) {
   // A reader in the family's projects sees the review but cannot change it.
   const readOnly = useFamilyReadOnly();
@@ -109,8 +121,8 @@ export default function SmallVariantTable({
   }, [hasPriority]);
 
   const sortedVariants = useMemo(
-    () => sortSmallVariants(variants, tableSortKey, tableSortAsc),
-    [tableSortAsc, tableSortKey, variants],
+    () => (listSort ? variants : sortSmallVariants(variants, tableSortKey, tableSortAsc)),
+    [listSort, tableSortAsc, tableSortKey, variants],
   );
 
   const handleTableSort = (nextKey: TableSortKey) => {
@@ -123,8 +135,17 @@ export default function SmallVariantTable({
     setTableSortAsc(true);
   };
 
-  const getSortIndicator = (key: TableSortKey) =>
-    tableSortKey === key ? (tableSortAsc ? '▲' : '▼') : '';
+  // A header's sort control: the server's for a column it sorts by, else this table's own.
+  const columnSort = (key: TableSortKey): ColumnSort | null => {
+    if (!listSort) {
+      return {
+        indicator: tableSortKey === key ? (tableSortAsc ? '▲' : '▼') : '',
+        onSort: () => handleTableSort(key),
+        note: PAGE_SORT_NOTE,
+      };
+    }
+    return key === 'position' && !hasPriority ? listColumnSort(listSort, key) : null;
+  };
 
   return (
     <div className="analysis-results-card overflow-x-auto">
@@ -132,34 +153,25 @@ export default function SmallVariantTable({
         <thead>
           <tr>
             {hasPriority && (
-              <th
-                className="table-sortable"
-                onClick={() => handleTableSort('priority')}
-                title={`${
+              <SortableHeader
+                sort={columnSort('priority')}
+                title={
                   rankedBy === 'variant_score'
                     ? 'Variant score, which the ranking follows: variant impact + rarity + segregation, without the gene–phenotype match'
                     : 'Exomiser-style priority: variant impact + rarity + segregation + gene–phenotype match'
-                } ${PAGE_SORT_NOTE}`}
+                }
               >
-                Score {getSortIndicator('priority')}
-              </th>
+                Score
+              </SortableHeader>
             )}
             {hasNipt && <th>NIPT</th>}
-            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('position')}>
-              Chr {getSortIndicator('position')}
-            </th>
-            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('position')}>
-              Start {getSortIndicator('position')}
-            </th>
+            <SortableHeader sort={columnSort('position')}>Chr</SortableHeader>
+            <SortableHeader sort={columnSort('position')}>Start</SortableHeader>
             <th>End</th>
-            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('gene')}>
-              Gene {getSortIndicator('gene')}
-            </th>
+            <SortableHeader sort={columnSort('gene')}>Gene</SortableHeader>
             <th>Ref</th>
             <th>Alt</th>
-            <th className="table-sortable" title={PAGE_SORT_NOTE} onClick={() => handleTableSort('impact')}>
-              Impact {getSortIndicator('impact')}
-            </th>
+            <SortableHeader sort={columnSort('impact')}>Impact</SortableHeader>
             <th>Effect</th>
             <th>Review</th>
             <th>Genotypes</th>

@@ -1,5 +1,5 @@
 // The structural-variant results table: the columns shown and their
-// sort, how each value is written, the review cell's quick tags and chips, the genotypes,
+// server-side sort (only the columns the server sorts by, none while ranked), how each value is written, the review cell's quick tags and chips, the genotypes,
 // and the IGV / chromosome-view links, including the BND partner's.
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -79,8 +79,7 @@ const renderTable = (props: Partial<React.ComponentProps<typeof StructuralVarian
           { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
         ]}
         variants={[sv()]}
-        sortKey="start"
-        sortAsc
+        listSort={{ sort: null, onSort: handlers.onSort }}
         visible={ALL_COLUMNS}
         tags={TAGS}
         {...handlers}
@@ -116,33 +115,54 @@ describe('formatStructuralLength', () => {
 
 describe('StructuralVariantTable', () => {
   it('shows the chosen columns, marks the sort, and sorts by the header clicked', () => {
-    const { handlers } = renderTable({
-      visible: { ...ALL_COLUMNS, source: false, qual: false },
-      hasPriority: true,
-    });
+    const { handlers } = renderTable({ visible: { ...ALL_COLUMNS, source: false, qual: false } });
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+    // Without a sort the list is in its own order: by position, ascending.
+    expect(headers).toContain('Chr ▲');
     expect(headers).toContain('Start ▲');
     expect(headers).not.toContain('Source ');
-    expect(headers).not.toContain('QUAL ');
-    expect(headers[0]).toMatch(/^Score/);
+    expect(headers).not.toContain('QUAL');
 
     fireEvent.click(screen.getByText(/^Length/));
     expect(handlers.onSort).toHaveBeenCalledWith('length');
+    fireEvent.click(screen.getByText(/^Start/));
+    expect(handlers.onSort).toHaveBeenCalledWith('position');
   });
 
-  it('writes how many other families in CoGA carry the SV, and sorts by it', () => {
+  it('offers a sort on the columns the server sorts by alone', () => {
+    renderTable();
+    const sortable = screen
+      .getAllByRole('columnheader')
+      .filter((header) => header.classList.contains('table-sortable'))
+      .map((header) => header.textContent?.replace(/[ ▲▼]+$/, ''));
+    expect(sortable).toEqual(['Chr', 'Start', 'End', 'Length', 'Type', 'Source', 'Gene', 'Control AF']);
+    // No header says the sort orders only this page.
+    expect(screen.queryByTitle(/this page only/)).toBeNull();
+  });
+
+  it('offers no column sort on a ranked list, whose order is the ranking', () => {
+    const { handlers } = renderTable({ hasPriority: true });
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers[0].textContent).toMatch(/^Score/);
+    expect(headers.filter((header) => header.classList.contains('table-sortable'))).toEqual([]);
+    fireEvent.click(screen.getByText(/^Length/));
+    expect(handlers.onSort).not.toHaveBeenCalled();
+  });
+
+  it('writes how many other families in CoGA carry the SV, a column it does not sort by', () => {
     const { handlers } = renderTable({ variants: [sv({ sv_recurrence: { other_families: 2, other_samples: 3 } })] });
     const header = screen.getByRole('columnheader', { name: /In CoGA/ });
     // The header says how a call of another family is matched.
     expect(header).toHaveAttribute('title', expect.stringContaining('80%'));
     expect(within(row()).getByText('2 families · 3 samples')).toBeInTheDocument();
     fireEvent.click(header);
-    expect(handlers.onSort).toHaveBeenCalledWith('recurrence');
+    expect(handlers.onSort).not.toHaveBeenCalled();
   });
 
   it('marks a descending sort', () => {
-    renderTable({ sortKey: 'length', sortAsc: false });
+    renderTable({ listSort: { sort: { column: 'length', order: 'desc' }, onSort: vi.fn() } });
     expect(screen.getByText('Length ▼')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Start' })).toBeInTheDocument();
   });
 
   it('writes each value, and a dash where there is none', () => {
@@ -208,11 +228,9 @@ describe('StructuralVariantTable', () => {
           linkSearch=""
           members={[]}
           variants={[sv()]}
-          sortKey="start"
-          sortAsc
+          listSort={{ sort: null, onSort: vi.fn() }}
           visible={ALL_COLUMNS}
           tags={TAGS}
-          onSort={vi.fn()}
           reviewIsPending
           onToggleReviewTag={vi.fn(async () => undefined)}
         />
@@ -231,11 +249,9 @@ describe('StructuralVariantTable', () => {
             linkSearch=""
             members={[]}
             variants={[sv({ review: reviewOf({ variant_id: 'sv1', tags: ['report'] }) })]}
-            sortKey="start"
-            sortAsc
+            listSort={{ sort: null, onSort: vi.fn() }}
             visible={ALL_COLUMNS}
             tags={TAGS}
-            onSort={vi.fn()}
             onToggleReviewTag={onToggleReviewTag}
           />
         </MemoryRouter>
@@ -374,13 +390,6 @@ describe('StructuralVariantTable', () => {
     expect(within(unknown).queryByText(/genic/)).toBeNull();
   });
 
-  it('sorts by gene location from its header', () => {
-    const { handlers } = renderTable({ sortKey: 'gene_location', sortAsc: false });
-    expect(screen.getByText('Gene location ▼')).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/^Gene location/));
-    expect(handlers.onSort).toHaveBeenCalledWith('gene_location');
-  });
-
   it('says so when nothing matches', () => {
     renderTable({ variants: [] });
     expect(screen.getByText('No structural variants match the current search.')).toBeInTheDocument();
@@ -417,11 +426,9 @@ describe('StructuralVariantTable', () => {
           linkSearch=""
           members={[{ sample_id: 'CHILD', role: 'proband', affected: true, sex: 'female' }]}
           variants={[spectre, sniffles]}
-          sortKey="start"
-          sortAsc
+          listSort={{ sort: null, onSort: vi.fn() }}
           visible={ALL_COLUMNS}
           tags={TAGS}
-          onSort={vi.fn()}
           onEditReview={vi.fn()}
           onClassifyCnv={vi.fn()}
           onToggleReviewTag={vi.fn(async () => undefined)}

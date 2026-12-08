@@ -111,6 +111,11 @@ _OWN = {
 }
 
 
+# The list's sort, which both routes read through one dependency of their own
+# (``structural_variant_list_sort``), so the file is in the order of the list on screen.
+_SORT = {"sort": "string", "order": "string"}
+
+
 def _family() -> FamilyMetadataContext:
     roles = {
         "PROBAND": ("proband", True, "male"),
@@ -220,10 +225,10 @@ def test_each_route_reads_every_filter_through_the_one_dependency() -> None:
 def test_both_routes_take_the_same_filters_under_their_names_types_and_defaults() -> None:
     listed, exported = _query_parameters(_LIST_ROUTE), _query_parameters(_EXPORT_ROUTE)
 
-    assert set(listed) == set(_FILTERS) | _OWN[_LIST_ROUTE]
-    assert set(exported) == set(_FILTERS) | _OWN[_EXPORT_ROUTE]
+    assert set(listed) == set(_FILTERS) | set(_SORT) | _OWN[_LIST_ROUTE]
+    assert set(exported) == set(_FILTERS) | set(_SORT) | _OWN[_EXPORT_ROUTE]
     for name, kind in {
-        **_FILTERS, "project_id": "string", "prioritize": "boolean", "rank_by": "string", "analysis": "string"
+        **_FILTERS, **_SORT, "project_id": "string", "prioritize": "boolean", "rank_by": "string", "analysis": "string"
     }.items():
         # One declaration: the same name, type, default and title on both routes.
         assert listed[name] == exported[name], name
@@ -315,13 +320,14 @@ _EVERY_FILTER_READ = StructuralVariantQueryFilters(
 
 def test_the_request_sets_every_filter_the_search_knows() -> None:
     # A filter field no query parameter sets is one neither route reads. Of the others, the
-    # page is the search's to set, and overlap is the list's own parameter (the track's).
+    # page is the search's to set, overlap is the list's own parameter (the track's), and the
+    # sort is each route's sort dependency's.
     unset = StructuralVariantQueryFilters(page=1, page_size=0)
     assert [
         field.name
         for field in fields(StructuralVariantQueryFilters)
         if getattr(_EVERY_FILTER_READ, field.name) == getattr(unset, field.name)
-    ] == ["page", "page_size", "overlap"]
+    ] == ["page", "page_size", "overlap", "sort"]
 
 
 def test_a_request_with_every_filter_hands_both_searches_the_same_filters(
