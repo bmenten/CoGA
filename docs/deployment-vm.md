@@ -641,6 +641,68 @@ set, a Prometheus on the VM scrapes `http://127.0.0.1:8000/metrics`
 `coga_app`, and the migration runs separately
 ([db-runtime-role-runbook.md](db-runtime-role-runbook.md)).
 
+### Retention of the event logs
+
+The request audit and the UI-event log grow with every request. The retention command removes
+the months past their term (`AUDIT_LOG_RETENTION_MONTHS`, default ten years;
+`UI_EVENT_RETENTION_MONTHS`, default six months), each after exporting it to a checksummed file
+and recording the removal on the clinical audit trail
+([database.md](database.md#04_traceabilitysql-provenance-audit-and-integrity), "Retention of
+the event logs"). **Nothing is removed unless it runs**: run it once a month from a systemd
+timer on the host. A timer starts the command only when due and catches up after downtime
+(`Persistent=true`), and no container holding the owner's credentials runs in between, as a
+scheduler inside the stack would. The month's partitions do not depend on it: the backend makes
+them itself.
+
+1. Give the exports a folder off the VM, writable by the backend's user (uid 10001), for example
+   a folder of the back-up share mounted on `/mnt/coga-event-logs` with
+   `rw,uid=10001,gid=10001,file_mode=0600,dir_mode=0700`. The exports hold what the tables
+   held, user e-mail addresses and client addresses included: give the folder the access of the
+   database backups.
+2. Try it as a dry run, which lists the months it would export and remove and changes nothing:
+
+   ```bash
+   cd /srv/coga && docker compose run --rm --no-deps \
+     -v /mnt/coga-event-logs:/exports -e EVENT_LOG_EXPORT_DIR=/exports \
+     backend python -m app.event_log_retention --dry-run
+   ```
+
+   It connects with the backend's `POSTGRES_USER`, which must be the table owner. With the API
+   on the restricted role, pass the owner's user and password as the migration does
+   ([db-runtime-role-runbook.md](db-runtime-role-runbook.md)); the command refuses `coga_app`.
+3. Install the timer:
+
+   ```bash
+   sudo tee /etc/systemd/system/coga-event-log-retention.service >/dev/null <<'UNIT'
+   [Unit]
+   Description=CoGA event-log retention
+   Requires=docker.service
+   After=docker.service
+
+   [Service]
+   Type=oneshot
+   WorkingDirectory=/srv/coga
+   ExecStart=/usr/bin/docker compose run --rm --no-deps -v /mnt/coga-event-logs:/exports -e EVENT_LOG_EXPORT_DIR=/exports backend python -m app.event_log_retention
+   UNIT
+   sudo tee /etc/systemd/system/coga-event-log-retention.timer >/dev/null <<'UNIT'
+   [Unit]
+   Description=Monthly CoGA event-log retention
+
+   [Timer]
+   OnCalendar=*-*-02 03:00
+   Persistent=true
+
+   [Install]
+   WantedBy=timers.target
+   UNIT
+   sudo systemctl daemon-reload && sudo systemctl enable --now coga-event-log-retention.timer
+   ```
+
+Each run prints one line per month it removed (table, month, rows, export file and SHA-256);
+`journalctl -u coga-event-log-retention` keeps them. A run that fails (the export folder
+missing, an export that does not verify) exits 1 and removes nothing of that month. Check an
+export with `sha256sum -c <file>.sha256` in its folder.
+
 ## 10. Tuning at scale
 
 | Setting | What it changes |

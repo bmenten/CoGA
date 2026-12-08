@@ -27,11 +27,15 @@ accountability trail (TF-13 S-5) is never silently lost:
 * ``AUDIT_LOG_DROP_ALLOWED`` true (non-production only; refused in prod by the
   settings validator): a full queue drops with a WARN, for low overhead in development and
   tests.
-* Writing an event again cannot store it twice. Each event carries an id of its
-  own (``new_event_id``), given as it is made, before it is queued, and the writers'
-  INSERT does nothing for an id the table holds (``ON CONFLICT (event_id) DO NOTHING``).
-  A commit whose answer never reached the worker looks like a failure, and the batch is
-  written again: its events are stored once.
+* Writing an event again cannot store it twice. Each event carries an id and a time of its
+  own (``new_event_id``, ``event_time``), given as it is made, before it is queued, and the
+  writers' INSERT does nothing for an event the table holds
+  (``ON CONFLICT (event_id, created_at) DO NOTHING``). A commit whose answer never reached the
+  worker looks like a failure, and the batch is written again: its events are stored once.
+* Both tables are partitioned by month on ``created_at`` (04_traceability.sql). Before the
+  first write of a month this process has not written, ``insert_event_rows`` has the owner make
+  the partitions of the months around now (``ensure_event_log_partitions()``), so an insert
+  never lacks its partition.
 * A row naming a user whose account was deleted while the row waited (operator SQL only)
   fails the foreign key on ``user_id``. Written alone, as the worker writes a failed
   batch's events, its writer stores it without the link and keeps the user's id in the
@@ -51,8 +55,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import datetime, timezone
 from typing import Any, Protocol, TypeVar
 from uuid import uuid4
+
+from sqlalchemy import text
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
@@ -96,11 +103,24 @@ _FOREIGN_KEY_VIOLATION = "23503"
 
 _dropped_counts: dict[str, int] = {}
 
+# The months, (year, month) in UTC, whose partitions this process has had made.
+_partitioned_months: set[tuple[int, int]] = set()
+
+_ENSURE_PARTITIONS_SQL = text("SELECT ensure_event_log_partitions()")
+_WRITE_LOCK_SQL = text("SELECT pg_advisory_xact_lock(hashtext(:key))")
+
 
 def new_event_id() -> str:
     """An event's own id, given as the event is made, before it is queued: every write of the
-    event carries it, and its table stores it once (``ON CONFLICT (event_id) DO NOTHING``)."""
+    event carries it, and its table stores it once (``ON CONFLICT (event_id, created_at) DO
+    NOTHING``, with ``event_time``)."""
     return str(uuid4())
+
+
+def event_time() -> datetime:
+    """An event's time (its row's ``created_at``), given with its id as it is made: every write
+    of the event carries both, and the table is partitioned on it."""
+    return datetime.now(timezone.utc)
 
 
 def user_link_refused(exc: BaseException, foreign_key: str) -> bool:
@@ -295,15 +315,38 @@ async def stop_event_worker(
     await task
 
 
+async def _ensure_partitions(
+    session_factory: async_sessionmaker[AsyncSession], rows: list[dict[str, Any]]
+) -> None:
+    """Have the owner make the partitions of the months around now, in a transaction of its
+    own, unless this process did for the month of every row. Making a partition locks its
+    table, so it is never part of the INSERT's transaction."""
+    months = {(row["created_at"].year, row["created_at"].month) for row in rows}
+    if months <= _partitioned_months:
+        return
+    async with session_factory() as session:
+        await session.execute(_ENSURE_PARTITIONS_SQL)
+        await session.commit()
+    _partitioned_months.update(months)
+
+
 async def insert_event_rows(
     session_factory: async_sessionmaker[AsyncSession],
     statement: Executable,
     rows: list[dict[str, Any]],
+    *,
+    lock_key: str | None = None,
 ) -> None:
     """Execute ``statement`` for each of ``rows`` in one transaction of a session of its own:
-    committed whole, or rolled back and the error raised."""
+    committed whole, or rolled back and the error raised. Each row's ``created_at`` is in UTC.
+
+    With ``lock_key`` the transaction first takes that advisory lock, which it holds until it
+    ends: the statement then sees every row an earlier holder committed."""
+    await _ensure_partitions(session_factory, rows)
     async with session_factory() as session:
         try:
+            if lock_key is not None:
+                await session.execute(_WRITE_LOCK_SQL, {"key": lock_key})
             await session.execute(statement, rows)
             await session.commit()
         except Exception:

@@ -16,6 +16,7 @@ from ..schemas import UiEventOut, UiEventPageOut
 from .event_log_paging import DEFAULT_WINDOW, EventWindow, like_prefix, read_event_page, window_start
 from .event_pipeline import (
     DELETED_USER_KEY,
+    event_time,
     insert_event_rows,
     new_event_id,
     run_event_worker,
@@ -32,12 +33,17 @@ _USER_FOREIGN_KEY = "ui_events_user_id_fkey"
 # The keys of detail that only this writer sets; a client's own are dropped.
 _WRITERS_DETAIL_KEYS = (ESCAPED_KEY, DELETED_USER_KEY)
 
-# As in the request audit (audit_log_pg.py): an event written again after a commit whose
-# outcome was unknown is stored once.
+# An event written again after a commit whose outcome was unknown carries the same created_at,
+# and the key (event_id, created_at) holds it off, as in the request audit (audit_log_pg.py). A
+# batch the browser sends again is received again, at another created_at: the INSERT also skips
+# an event id the table holds from the day before on. The writers hold _WRITE_LOCK_KEY until they
+# commit, so two writes of one event never both find it missing.
+_WRITE_LOCK_KEY = "ui_events:write"
 _INSERT_UI_EVENT_SQL = text(
     """
     INSERT INTO ui_events (
         event_id,
+        created_at,
         occurred_at,
         user_id,
         user_email,
@@ -55,8 +61,9 @@ _INSERT_UI_EVENT_SQL = text(
         remote_ip,
         user_agent
     )
-    VALUES (
+    SELECT
         CAST(:event_id AS uuid),
+        :created_at,
         :occurred_at,
         CAST(:user_id AS uuid),
         :user_email,
@@ -73,8 +80,12 @@ _INSERT_UI_EVENT_SQL = text(
         CAST(:detail AS jsonb),
         :remote_ip,
         :user_agent
+    WHERE NOT EXISTS (
+        SELECT 1 FROM ui_events
+        WHERE event_id = CAST(:event_id AS uuid)
+          AND created_at >= CAST(:created_at AS timestamptz) - interval '1 day'
     )
-    ON CONFLICT (event_id) DO NOTHING
+    ON CONFLICT (event_id, created_at) DO NOTHING
     """
 )
 
@@ -101,8 +112,9 @@ class UiEventPayload:
     user_id: str | None = None
     user_email: str | None = None
     user_role: str | None = None
-    # Given as the event is made, before it is queued: every write of the event carries it.
+    # Given as the event is made, before it is queued: every write of the event carries them.
     event_id: str = field(default_factory=new_event_id)
+    created_at: datetime = field(default_factory=event_time)
 
 
 def _to_jsonb_text(value: Any) -> str:
@@ -123,6 +135,7 @@ def _ui_event_insert_params(
     params, escaped = storable_columns(
         {
             "event_id": payload.event_id,
+            "created_at": payload.created_at,
             "occurred_at": payload.occurred_at,
             "user_id": payload.user_id,
             "user_email": payload.user_email,
@@ -158,6 +171,7 @@ async def _insert_ui_event_rows(
         get_postgres_sessionmaker(),
         _INSERT_UI_EVENT_SQL,
         [_ui_event_insert_params(payload, unlink_user=unlink_user) for payload in payloads],
+        lock_key=_WRITE_LOCK_KEY,
     )
 
 

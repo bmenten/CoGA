@@ -34,7 +34,8 @@ CoGA is in development with test data only; every instance starts from an empty 
    Every append-only table MUST wire all four layers:
    1. Define its table in `04_traceability.sql` (or its owning baseline) with a `BEFORE UPDATE OR DELETE` trigger named `*_block_mutation`.
    2. Add `REVOKE UPDATE, DELETE, TRUNCATE ON <table_name> FROM coga_app;` in `backend/db/schema/postgres/05_grants.sql` (default privileges otherwise grant `UPDATE`/`DELETE` to `coga_app`).
-   3. Register `<table_name>` in `_APPEND_ONLY` and `_UPDATE_SQL` in `backend/tests/integration/test_app_role_privileges.py` (this integration test reads every `*_block_mutation` trigger from the Postgres catalogue and fails if the table is missing).
+   3. Register `<table_name>` in `_APPEND_ONLY` and `_UPDATE_SQL` in `backend/tests/integration/test_app_role_privileges.py` (this integration test reads every `*_block_mutation` trigger from the Postgres catalogue and fails if the table is missing; a partition, which carries its table's trigger, is not counted).
+   - `audit_log_events` and `ui_events` are partitioned by month on `created_at`: their keys hold `created_at`, their partitions are made by `event_log_partition` / `ensure_event_log_partitions()` (never a hand-written `CREATE TABLE … PARTITION OF`), and only `app/event_log_retention.py` removes one (`docs/database.md`, "Retention of the event logs").
    4. If the table is hash-chained (like `clinical_audit_events`, `report_signouts`, `family_structure_versions`), take the per-family advisory lock before reading the previous `row_hash` and inserting the next row, preserve `ON DELETE SET NULL` carve-outs where user/family deletion must still work under `coga_app`, and wire chain verification + anchor coverage.
 
 ## Part B — ClickHouse Storage & Writer Rules

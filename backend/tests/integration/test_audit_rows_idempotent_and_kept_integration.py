@@ -501,3 +501,28 @@ def test_the_admins_ui_event_list_reads_the_stored_rows_by_each_filter(pipeline)
         "no more": ["None"],
         "another run": [],
     }
+
+
+def test_a_ui_event_received_again_later_is_stored_once(monkeypatch) -> None:
+    """A batch the browser sends again is received again, at another time (``created_at``),
+    under the event ids it gave: the writer skips an id the table holds from the day before on,
+    as coga_app."""
+    from backend.app.services import ui_event_pg
+
+    prefix = f"ui-again-{uuid4().hex[:12]}"
+    event_id = str(uuid4())
+    first = datetime.now(timezone.utc) - timedelta(hours=1)
+    roles = _as_the_app_role(monkeypatch, ui_event_pg)
+
+    def received(at: datetime) -> ui_event_pg.UiEventPayload:
+        return ui_event_pg.UiEventPayload(event_type="click", label=f"{prefix} once", event_id=event_id, created_at=at)
+
+    async def _exercise() -> list[dict]:
+        for at in (first, first + timedelta(minutes=5), first + timedelta(hours=1)):
+            await ui_event_pg._insert_ui_event_rows([received(at)])
+        return await _stored("ui_events", "label", "detail", prefix)
+
+    rows = run_closing_stores(_exercise, init_schema=True)
+
+    assert [(row["name"], row["event_id"]) for row in rows] == [(f"{prefix} once", event_id)]
+    assert roles and set(roles) == {"coga_app"}

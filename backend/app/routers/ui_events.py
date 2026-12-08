@@ -143,10 +143,8 @@ def _payload_from_event(
     event_type = (event.event_type or "").strip().lower()
     if event_type not in _ALLOWED_EVENT_TYPES:
         return None
-    occurred_at, client_occurred_at = _bounded_occurred_at(
-        event.occurred_at,
-        received_at if received_at is not None else datetime.now(timezone.utc),
-    )
+    received = received_at if received_at is not None else datetime.now(timezone.utc)
+    occurred_at, client_occurred_at = _bounded_occurred_at(event.occurred_at, received)
     detail = _sanitize_detail(event.detail)
     detail.pop(CLIENT_OCCURRED_AT_KEY, None)
     if client_occurred_at is not None:
@@ -162,6 +160,7 @@ def _payload_from_event(
         component=_clean_short(event.component),
         session_id=_clean_short(event.session_id, 64),
         occurred_at=occurred_at,
+        created_at=received,
         detail=detail,
         remote_ip=remote_ip,
         user_agent=_clean_short(user_agent, _MAX_USER_AGENT_LEN),
@@ -170,8 +169,8 @@ def _payload_from_event(
         user_role=getattr(user, "role", None),
         # The id the browser gave the event (frontend lib/telemetry.ts): a batch it sends again,
         # one in flight as its page closed, stores each event once (the INSERT does nothing
-        # for an id the table holds). An event without a UUID of the browser's gets one of the
-        # server's.
+        # for an id the table holds from the day before on). An event without a UUID of the
+        # browser's gets one of the server's.
         event_id=canonical_uuid(event.event_id) or new_event_id(),
     )
 
