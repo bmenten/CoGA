@@ -297,7 +297,6 @@ def _family_context() -> FamilyMetadataContext:
             {
                 "sample_id": "PROBAND",
                 "role": "proband",
-                "affected": True,
                 "clinical_status": "affected",
                 "carrier_status": "unknown",
                 "sex": "male",
@@ -305,7 +304,6 @@ def _family_context() -> FamilyMetadataContext:
             {
                 "sample_id": "MOM",
                 "role": "mother",
-                "affected": False,
                 "clinical_status": "unaffected",
                 "carrier_status": "unknown",
                 "sex": "female",
@@ -313,7 +311,6 @@ def _family_context() -> FamilyMetadataContext:
             {
                 "sample_id": "DAD",
                 "role": "father",
-                "affected": False,
                 "clinical_status": "unaffected",
                 "carrier_status": "unknown",
                 "sex": "male",
@@ -321,7 +318,6 @@ def _family_context() -> FamilyMetadataContext:
             {
                 "sample_id": "SIB",
                 "role": "sibling",
-                "affected": False,
                 "clinical_status": "unaffected",
                 "carrier_status": "unknown",
                 "sex": "female",
@@ -1809,10 +1805,10 @@ def test_de_novo_dominant_and_x_linked_inheritance_filters() -> None:
         ),
     ]
     sample_rows = [
-        {"sample_id": "PROBAND", "role": "proband", "affected": True, "sex": "male"},
-        {"sample_id": "MOM", "role": "mother", "affected": False, "sex": "female"},
-        {"sample_id": "DAD", "role": "father", "affected": False, "sex": "male"},
-        {"sample_id": "SIB", "role": "sibling", "affected": False, "sex": "female"},
+        {"sample_id": "PROBAND", "role": "proband", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "MOM", "role": "mother", "clinical_status": "unknown", "sex": "female"},
+        {"sample_id": "DAD", "role": "father", "clinical_status": "unknown", "sex": "male"},
+        {"sample_id": "SIB", "role": "sibling", "clinical_status": "unknown", "sex": "female"},
     ]
 
     dominant_filtered = _inheritance_filter_records(

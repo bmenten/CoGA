@@ -230,7 +230,7 @@ async def _exercise(base: Path, run: str) -> dict[str, Any]:
             ).scalar_one()
             await session.execute(
                 text(
-                    "UPDATE family_members SET clinical_status = 'unaffected', affected = false "
+                    "UPDATE family_members SET clinical_status = 'unaffected' "
                     "WHERE family_id = (SELECT id FROM families WHERE family_id = :f)"
                 ),
                 {"f": names["LATER"]},

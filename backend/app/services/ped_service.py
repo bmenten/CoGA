@@ -156,9 +156,7 @@ def _build_ped_text_from_manual_family(family: ManualPedFamilyCreate) -> str:
                     member.father_id or "0",
                     member.mother_id or "0",
                     _sex_code_from_label(member.sex),
-                    _phenotype_code_from_clinical_status(
-                        _manual_clinical_status(member)
-                    ),
+                    _phenotype_code_from_clinical_status(member.clinical_status),
                 ]
             )
             for member in family.members
@@ -238,14 +236,6 @@ async def build_pedigree_text(session: AsyncSession, *, family_id: str) -> str:
         fathers=father_by_child,
         mothers=mother_by_child,
     )
-
-
-def _manual_clinical_status(member: ManualPedMemberCreate) -> str:
-    if member.clinical_status != "unknown":
-        return member.clinical_status
-    if member.affected:
-        return "affected"
-    return "unknown"
 
 
 def _normalize_carrier_status(status: str | None, carrier_type: str | None = None) -> str:
@@ -396,7 +386,6 @@ def _validate_manual_family(family: ManualPedFamilyCreate) -> list[ManualPedMemb
             raise HTTPException(status_code=400, detail="Sample id is required for every member")
         _require_storable_id(sample_id, kind="Sample ID")
         _require_manual_metadata(member.metadata, MANUAL_SAMPLE_METADATA, f"Sample {visible(sample_id)}")
-        clinical_status = _manual_clinical_status(member)
         carrier_status = _normalize_carrier_status(member.carrier_status, member.carrier_type)
         normalized_members.append(
             member.model_copy(
@@ -404,8 +393,6 @@ def _validate_manual_family(family: ManualPedFamilyCreate) -> list[ManualPedMemb
                     "sample_id": sample_id,
                     "father_id": _stripped_or_none(member.father_id),
                     "mother_id": _stripped_or_none(member.mother_id),
-                    "clinical_status": clinical_status,
-                    "affected": clinical_status == "affected",
                     "carrier_status": carrier_status,
                     "carrier_type": member.carrier_type if carrier_status == "carrier" else None,
                 }
@@ -849,8 +836,7 @@ async def _create_family(
                 clinical_status,
                 carrier_status,
                 carrier_type,
-                carrier_evidence,
-                affected
+                carrier_evidence
             )
             VALUES (
                 CAST(:family_uuid AS uuid),
@@ -859,8 +845,7 @@ async def _create_family(
                 :clinical_status,
                 :carrier_status,
                 :carrier_type,
-                CAST(:carrier_evidence AS jsonb),
-                :affected
+                CAST(:carrier_evidence AS jsonb)
             )
             """
         ),
@@ -869,16 +854,13 @@ async def _create_family(
                 "family_uuid": family_row["family_uuid"],
                 "sample_uuid": sample_uuid_by_id[member["sample_id"]],
                 "role": member["role"],
-                "clinical_status": member.get("clinical_status") or (
-                    "affected" if bool(member.get("affected")) else "unknown"
-                ),
+                "clinical_status": member["clinical_status"],
                 "carrier_status": _normalize_carrier_status(
                     member.get("carrier_status"),
                     member.get("carrier_type"),
                 ),
                 "carrier_type": member.get("carrier_type"),
                 "carrier_evidence": json.dumps(member.get("carrier_evidence") or {}),
-                "affected": (member.get("clinical_status") == "affected") or bool(member.get("affected")),
             }
             for member in members
         ],
@@ -1079,7 +1061,6 @@ async def _upload_ped_data(
                     "clinical_status": pedigree_status,
                     "carrier_status": carrier_metadata["carrier_status"],
                     "carrier_type": carrier_metadata.get("carrier_type"),
-                    "affected": pedigree_status == "affected",
                     "metadata": {},
                 }
             )
@@ -1172,7 +1153,6 @@ async def _create_manual_family_data(
                 "carrier_status": member.carrier_status,
                 "carrier_type": member.carrier_type,
                 "carrier_evidence": member.carrier_evidence,
-                "affected": member.clinical_status == "affected",
                 "metadata": member.metadata,
             }
             for member in normalized_members

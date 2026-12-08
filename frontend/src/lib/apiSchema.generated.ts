@@ -2595,7 +2595,6 @@ export interface ManualPedMemberCreate {
   mother_id?: string | null;
   sex?: "male" | "female" | "und";
   clinical_status?: "unknown" | "unaffected" | "affected";
-  affected?: boolean;
   is_proband?: boolean;
   carrier_status?: "unknown" | "not_carrier" | "carrier";
   carrier_type?: "obligate" | "proven" | "reported" | "inferred" | null;

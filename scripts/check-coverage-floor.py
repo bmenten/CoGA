@@ -58,6 +58,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/clickhouse_variant_storage.py": 95.0,  # (98.0, 2026-11-03; also floored combined)
     "backend/app/services/clinical_audit_service.py": 96.0,  # (99.7, 2026-11-03)
     "backend/app/services/clinical_cnv_kb_jobs.py": 96.0,  # (99.4, 2026-11-03)
+    "backend/app/services/clinical_status.py": 100.0,  # (100.0, 2026-12-08)
     # (96.4 measured locally: each small variant's ClinVar in CoGA's own release, one release
     # per request)
     "backend/app/services/clinvar_coga.py": 93.0,

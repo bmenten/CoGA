@@ -40,7 +40,6 @@ def _member_row(sample_id: str, *, clinical_status: str = "affected") -> dict[st
         "sample_id": sample_id,
         "sex": "male",
         "role": "proband",
-        "affected": True,
         "clinical_status": clinical_status,
     }
 
@@ -181,7 +180,7 @@ async def test_the_affected_members_are_those_whose_clinical_status_says_so(monk
     _assembly_is_resolved(monkeypatch)
     session = _FamilySession(
         [
-            _member_row("CHILD1", clinical_status="Affected"),
+            _member_row("CHILD1", clinical_status="affected"),
             _member_row("FATHER1", clinical_status="unaffected"),
             _member_row("MOTHER1", clinical_status="unknown"),
             _member_row("CHILD2", clinical_status="affected"),

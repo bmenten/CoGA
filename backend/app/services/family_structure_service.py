@@ -964,7 +964,6 @@ async def _insert_new_member(
                 carrier_status,
                 carrier_type,
                 carrier_evidence,
-                affected,
                 active
             )
             VALUES (
@@ -975,7 +974,6 @@ async def _insert_new_member(
                 :carrier_status,
                 :carrier_type,
                 CAST(:carrier_evidence AS jsonb),
-                :affected,
                 TRUE
             )
             """
@@ -988,7 +986,6 @@ async def _insert_new_member(
             "carrier_status": member["carrier_status"],
             "carrier_type": member["carrier_type"],
             "carrier_evidence": json.dumps(member.get("carrier_evidence") or {}),
-            "affected": member["clinical_status"] == "affected",
         },
     )
 
@@ -1022,7 +1019,6 @@ async def _update_member_row(
                 carrier_status = :carrier_status,
                 carrier_type = :carrier_type,
                 carrier_evidence = CAST(:carrier_evidence AS jsonb),
-                affected = :affected,
                 active = :active,
                 updated_at = timezone('utc', now())
             WHERE family_id = CAST(:family_uuid AS uuid)
@@ -1037,7 +1033,6 @@ async def _update_member_row(
             "carrier_status": member["carrier_status"],
             "carrier_type": member["carrier_type"],
             "carrier_evidence": json.dumps(member.get("carrier_evidence") or {}),
-            "affected": member["clinical_status"] == "affected",
             "active": bool(member.get("active")),
         },
     )

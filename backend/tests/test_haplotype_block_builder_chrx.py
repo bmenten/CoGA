@@ -123,7 +123,6 @@ def _member_rows(
             "sample_id": name,
             "role": role,
             "sex": sex,
-            "affected": affected,
             "clinical_status": "affected" if affected else "unknown",
             "carrier_status": status.get("carrier_status", "unknown"),
             "carrier_type": status.get("carrier_type"),
@@ -149,7 +148,7 @@ def _context(members: list[dict[str, Any]], *, assembly_name: str = "GRCh38") ->
         sample_rows=members,
         sample_uuid_to_name={f"{name}-uuid": name for name in names},
         sample_name_to_uuid={name: f"{name}-uuid" for name in names},
-        affected_sample_names=[str(row["sample_id"]) for row in members if row["affected"]],
+        affected_sample_names=[str(row["sample_id"]) for row in members if row["clinical_status"] == "affected"],
         assembly_id="assembly-uuid",
         assembly_name=assembly_name,
         relationship_rows=[

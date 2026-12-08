@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from itertools import chain
 from typing import Any, Collection, Mapping, Sequence
 
+from .clinical_status import is_unaffected
 from .same_individual import persons, same_individual_pairs
 
 # A person, as the samples the search reads of them, in the family's order of samples.
@@ -71,7 +72,7 @@ def family_people(
     unaffected = {
         str(row.get("sample_id") or "").strip()
         for row in sample_rows
-        if str(row.get("clinical_status") or "").lower() == "unaffected"
+        if is_unaffected(row.get("clinical_status"))
     }
     people = tuple(tuple(person) for person in persons(samples, same_individual_pairs(relationship_rows)))
     affected_people = tuple(person for person in people if not affected_samples.isdisjoint(person))

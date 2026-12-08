@@ -6,9 +6,9 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "EMBRYO1", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO1", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -48,7 +48,7 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true}
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"}
       ],
       "samples": [
         {
@@ -68,10 +68,10 @@
       "inheritance_model": "AR",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "EMBRYO_RISK", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "EMBRYO_CARRIER", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "EMBRYO_CLEAR", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO_RISK", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "EMBRYO_CARRIER", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "EMBRYO_CLEAR", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -119,8 +119,8 @@
       "inheritance_model": "AR",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -152,9 +152,9 @@
       "inheritance_model": "XLR",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "AFFECTED_SON", "role": "proband", "sex": "male", "affected": true},
-        {"sample_id": "CARRIER_DAUGHTER", "role": "sibling", "sex": "female", "affected": false, "carrier_status": "carrier"},
-        {"sample_id": "CLEAR_SON", "role": "sibling", "sex": "male", "affected": false}
+        {"sample_id": "AFFECTED_SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "CARRIER_DAUGHTER", "role": "sibling", "sex": "female", "clinical_status": "unaffected", "carrier_status": "carrier"},
+        {"sample_id": "CLEAR_SON", "role": "sibling", "sex": "male", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -194,8 +194,8 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "GM", "role": "mother", "sex": "female", "affected": true}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "GM", "role": "mother", "sex": "female", "clinical_status": "affected"}
       ],
       "samples": [
         {
@@ -228,9 +228,9 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "GM", "role": "mother", "sex": "female", "affected": true}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "GM", "role": "mother", "sex": "female", "clinical_status": "affected"}
       ],
       "samples": [
         {
@@ -270,8 +270,8 @@
       "inheritance_model": "AR",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "AUNT", "role": "mother", "sex": "female", "affected": true}
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "AUNT", "role": "mother", "sex": "female", "clinical_status": "affected"}
       ],
       "samples": [
         {
@@ -305,21 +305,21 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_OFF_ROI", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_NO_BLOCKS", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_EMPTY", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_PART", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_GREY", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_GREY_RISK_SIDE", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_UNCONFIRMED", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_DELETED", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_GAP", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_RISK_PART", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_ADJACENT", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_ABUTTING", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_DONOR", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_OFF_ROI", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_NO_BLOCKS", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_EMPTY", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_PART", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_GREY", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_GREY_RISK_SIDE", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_UNCONFIRMED", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_DELETED", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_GAP", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_RISK_PART", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_ADJACENT", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_ABUTTING", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_DONOR", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -436,9 +436,9 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "SIB", "role": "sibling", "sex": "male", "affected": true},
-        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "SIB", "role": "sibling", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -470,10 +470,10 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 50, "end": 50},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_AROUND", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_AFTER", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_AROUND", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_AFTER", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -518,19 +518,19 @@
       "inheritance_model": "AR",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_NONE", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_OUTSIDE", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_NO_MATERNAL", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_GREY_PATERNAL", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_CARRIER_NO_OTHER", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_CARRIER_PART", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_AFFECTED", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_AFFECTED_PART", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_CARRIER", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_CLEAR", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_MATERNAL_CARRIER", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_OTHER_CHROMOSOME", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_NONE", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_OUTSIDE", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_NO_MATERNAL", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_GREY_PATERNAL", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_CARRIER_NO_OTHER", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_CARRIER_PART", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_AFFECTED", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_AFFECTED_PART", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_CARRIER", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_CLEAR", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_MATERNAL_CARRIER", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_OTHER_CHROMOSOME", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -634,14 +634,14 @@
       "inheritance_model": "X-linked recessive",
       "region": {"chr": "chrX", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "SON", "role": "proband", "sex": "male", "affected": true},
-        {"sample_id": "E_MALE_OUT", "role": "embryo", "sex": "male", "affected": false},
-        {"sample_id": "E_MALE_UNCONFIRMED", "role": "embryo", "sex": "male", "affected": false},
-        {"sample_id": "E_FEMALE_NO_MATERNAL", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_MALE_CLEAR", "role": "embryo", "sex": "1", "affected": false},
-        {"sample_id": "E_MALE_RISK", "role": "embryo", "sex": "M", "affected": false},
-        {"sample_id": "E_FEMALE_CARRIER", "role": "embryo", "sex": "2", "affected": false},
-        {"sample_id": "E_FEMALE_CLEAR", "role": "embryo", "sex": "F", "affected": false}
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "E_MALE_OUT", "role": "embryo", "sex": "male", "clinical_status": "unaffected"},
+        {"sample_id": "E_MALE_UNCONFIRMED", "role": "embryo", "sex": "male", "clinical_status": "unaffected"},
+        {"sample_id": "E_FEMALE_NO_MATERNAL", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_MALE_CLEAR", "role": "embryo", "sex": "1", "clinical_status": "unaffected"},
+        {"sample_id": "E_MALE_RISK", "role": "embryo", "sex": "M", "clinical_status": "unaffected"},
+        {"sample_id": "E_FEMALE_CARRIER", "role": "embryo", "sex": "2", "clinical_status": "unaffected"},
+        {"sample_id": "E_FEMALE_CLEAR", "role": "embryo", "sex": "F", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -716,10 +716,10 @@
       "inheritance_model": "XLD",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_SON_CLEAR", "role": "embryo", "sex": "male", "affected": false},
-        {"sample_id": "E_SON_OUT", "role": "embryo", "sex": "male", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_SON_CLEAR", "role": "embryo", "sex": "male", "clinical_status": "unaffected"},
+        {"sample_id": "E_SON_OUT", "role": "embryo", "sex": "male", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -766,10 +766,10 @@
       "inheritance_model": "XLR",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "SON", "role": "proband", "sex": "male", "affected": true},
-        {"sample_id": "E_RISK", "role": "embryo", "sex": "unknown", "affected": false},
-        {"sample_id": "E_OTHER", "role": "embryo", "sex": "und", "affected": false},
-        {"sample_id": "E_MISSING", "role": "embryo", "sex": null, "affected": false}
+        {"sample_id": "SON", "role": "proband", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "E_RISK", "role": "embryo", "sex": "unknown", "clinical_status": "unaffected"},
+        {"sample_id": "E_OTHER", "role": "embryo", "sex": "und", "clinical_status": "unaffected"},
+        {"sample_id": "E_MISSING", "role": "embryo", "sex": null, "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -815,9 +815,9 @@
       "inheritance_model": "XLR",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "E1", "role": "embryo", "sex": "unknown", "affected": false},
-        {"sample_id": "E2", "role": "embryo", "sex": "unknown", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "E1", "role": "embryo", "sex": "unknown", "clinical_status": "unaffected"},
+        {"sample_id": "E2", "role": "embryo", "sex": "unknown", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -857,10 +857,10 @@
       "inheritance_model": "AD",
       "region": {"chr": "X", "start": 600000, "end": 650000},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_SON_RISK", "role": "embryo", "sex": "male", "affected": false},
-        {"sample_id": "E_SON_CLEAR", "role": "embryo", "sex": "male", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_SON_RISK", "role": "embryo", "sex": "male", "clinical_status": "unaffected"},
+        {"sample_id": "E_SON_CLEAR", "role": "embryo", "sex": "male", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -905,9 +905,9 @@
       "inheritance_model": "AD",
       "region": {"chr": "X", "start": 2700000, "end": 2900000},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_SON", "role": "embryo", "sex": "male", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_SON", "role": "embryo", "sex": "male", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -948,9 +948,9 @@
       "inheritance_model": "XLD",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_SON", "role": "embryo", "sex": "male", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_SON", "role": "embryo", "sex": "male", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -994,7 +994,7 @@
         "EMBRYO": {"state": "uninformative", "roi_not_covered": false, "sex_dependent": null}
       },
       "assessed_only": [
-        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "EMBRYO", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ]
     },
     {
@@ -1002,11 +1002,11 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": " Father ", "sex": "male", "affected": false, "carrier_status": "carrier", "carrier_type": "obligate"},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "SIB", "role": "sibling", "sex": "female", "affected": false, "carrier_status": "not_carrier"},
-        {"sample_id": "E1", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E2", "role": "Embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": " Father ", "sex": "male", "clinical_status": "unaffected", "carrier_status": "carrier", "carrier_type": "obligate"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "SIB", "role": "sibling", "sex": "female", "clinical_status": "unaffected", "carrier_status": "not_carrier"},
+        {"sample_id": "E1", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E2", "role": "Embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -1061,10 +1061,10 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": false, "carrier_status": "carrier", "carrier_type": "obligate"},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "SIB", "role": "sibling", "sex": "female", "affected": false, "carrier_status": "unknown"},
-        {"sample_id": "E1", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "carrier_status": "carrier", "carrier_type": "obligate"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "SIB", "role": "sibling", "sex": "female", "clinical_status": "unaffected", "carrier_status": "unknown"},
+        {"sample_id": "E1", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -1109,9 +1109,9 @@
       "inheritance_model": null,
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": false, "carrier_status": "carrier", "carrier_type": "proven"},
-        {"sample_id": "E1", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "carrier_status": "carrier", "carrier_type": "proven"},
+        {"sample_id": "E1", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -1150,9 +1150,9 @@
       "inheritance_model": "mitochondrial",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E1", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E1", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -1190,11 +1190,11 @@
       "inheritance_model": "XLR",
       "region": {"chr": "X", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "affected": true},
-        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_F", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_F2", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_M", "role": "embryo", "sex": "male", "affected": false}
+        {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "DAUGHTER", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_F", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_F2", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_M", "role": "embryo", "sex": "male", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -1247,8 +1247,8 @@
       "inheritance_model": "AR",
       "region": {"chr": "1", "start": 40, "end": 60},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": false, "carrier_status": "carrier"},
-        {"sample_id": "E1", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected", "carrier_status": "carrier"},
+        {"sample_id": "E1", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {
@@ -1274,10 +1274,10 @@
       "inheritance_model": "AD",
       "region": {"chr": "1", "start": 60, "end": 40},
       "members": [
-        {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": true},
-        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "affected": true},
-        {"sample_id": "E_RISK", "role": "embryo", "sex": "female", "affected": false},
-        {"sample_id": "E_CLEAR", "role": "embryo", "sex": "female", "affected": false}
+        {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected"},
+        {"sample_id": "PROBAND", "role": "proband", "sex": "female", "clinical_status": "affected"},
+        {"sample_id": "E_RISK", "role": "embryo", "sex": "female", "clinical_status": "unaffected"},
+        {"sample_id": "E_CLEAR", "role": "embryo", "sex": "female", "clinical_status": "unaffected"}
       ],
       "samples": [
         {

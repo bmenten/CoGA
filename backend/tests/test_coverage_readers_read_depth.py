@@ -171,9 +171,9 @@ def _trio_context() -> FamilyMetadataContext:
         family_id="MITO_FAMILY",
         project_ids=["project-uuid"],
         sample_rows=[
-            {"sample_uuid": samples["PROBAND"], "sample_id": "PROBAND", "role": "proband", "affected": True},
-            {"sample_uuid": samples["MOM"], "sample_id": "MOM", "role": "mother", "affected": False},
-            {"sample_uuid": samples["DAD"], "sample_id": "DAD", "role": "father", "affected": False},
+            {"sample_uuid": samples["PROBAND"], "sample_id": "PROBAND", "role": "proband", "clinical_status": "affected"},
+            {"sample_uuid": samples["MOM"], "sample_id": "MOM", "role": "mother", "clinical_status": "unknown"},
+            {"sample_uuid": samples["DAD"], "sample_id": "DAD", "role": "father", "clinical_status": "unknown"},
         ],
         sample_uuid_to_name={uuid: name for name, uuid in samples.items()},
         sample_name_to_uuid=samples,

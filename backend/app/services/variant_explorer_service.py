@@ -513,13 +513,10 @@ class _ShownMember:
     phenotype_summary: str | None = None
 
 
-def _phenotype_summary(clinical_status: Any, affected: Any) -> str | None:
-    """A member's phenotype as the carriers list shows it: its clinical status, else
-    "affected" when it is marked so; None when neither says."""
-    status = str(clinical_status or "").strip()
-    if status and status != "unknown":
-        return status
-    return "affected" if affected else None
+def _phenotype_summary(clinical_status: str) -> str | None:
+    """A member's phenotype as the carriers list shows it: its clinical status, None when it is
+    unknown."""
+    return None if clinical_status == "unknown" else clinical_status
 
 
 async def _shown_members(session: AsyncSession, project_ids: Sequence[str]) -> list[_ShownMember]:
@@ -537,7 +534,6 @@ async def _shown_members(session: AsyncSession, project_ids: Sequence[str]) -> l
                 s.sample_id,
                 s.id::text AS sample_uuid,
                 fm.role,
-                fm.affected,
                 fm.clinical_status
             FROM family_members fm
             JOIN samples s ON s.id = fm.sample_id
@@ -557,7 +553,7 @@ async def _shown_members(session: AsyncSession, project_ids: Sequence[str]) -> l
             sample_id=str(row["sample_id"]),
             sample_uuid=str(row["sample_uuid"]),
             role=row.get("role"),
-            phenotype_summary=_phenotype_summary(row.get("clinical_status"), row.get("affected")),
+            phenotype_summary=_phenotype_summary(row["clinical_status"]),
         )
         for row in result.mappings().all()
     ]

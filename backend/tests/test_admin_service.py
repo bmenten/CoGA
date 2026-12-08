@@ -62,7 +62,7 @@ async def test_sample_rows_by_family_uses_uuid_family_filter() -> None:
                 "sample_id": "proband",
                 "sex": "female",
                 "role": "proband",
-                "affected": True,
+                "clinical_status": "affected",
             }
         ]
     )

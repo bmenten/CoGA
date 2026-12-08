@@ -623,7 +623,6 @@ const FamilyIntakePanel: React.FC = () => {
         mother_id: member.motherId.trim() || null,
         sex: member.sex,
         clinical_status: member.affected ? 'affected' : 'unaffected',
-        affected: member.affected,
         is_proband: member.isProband,
         carrier_status: member.carrierStatus ? 'carrier' : 'not_carrier',
         carrier_type: member.carrierStatus ? member.carrierType : null,

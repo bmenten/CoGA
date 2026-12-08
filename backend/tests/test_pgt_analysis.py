@@ -29,15 +29,15 @@ from backend.tests._pgt_session_fakes import AnsweringSession
 
 
 MEMBERS = [
-    {"sample_id": "E_RISK", "role": "embryo", "sex": "female", "affected": False, "clinical_status": "unknown",
+    {"sample_id": "E_RISK", "role": "embryo", "sex": "female", "clinical_status": "unknown",
      "carrier_status": "unknown", "carrier_type": None},
-    {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": True, "clinical_status": "affected",
+    {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "affected",
      "carrier_status": "unknown", "carrier_type": None},
-    {"sample_id": "E_CLEAR", "role": "embryo", "sex": "und", "affected": False, "clinical_status": "unknown",
+    {"sample_id": "E_CLEAR", "role": "embryo", "sex": "und", "clinical_status": "unknown",
      "carrier_status": "unknown", "carrier_type": None},
-    {"sample_id": "MOTHER", "role": "mother", "sex": "female", "affected": False, "clinical_status": "unaffected",
+    {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected",
      "carrier_status": "unknown", "carrier_type": None},
-    {"sample_id": "INDEX", "role": "proband", "sex": "female", "affected": True, "clinical_status": "affected",
+    {"sample_id": "INDEX", "role": "proband", "sex": "female", "clinical_status": "affected",
      "carrier_status": "unknown", "carrier_type": None},
 ]
 
@@ -420,15 +420,15 @@ def test_a_family_is_a_pgt_family_when_a_member_is_an_embryo() -> None:
 # --- An X-linked ROI: the QC counts a man's one X ------------------------------------------
 
 X_MEMBERS = [
-    {"sample_id": "FATHER", "role": "father", "sex": "male", "affected": False, "clinical_status": "unaffected",
+    {"sample_id": "FATHER", "role": "father", "sex": "male", "clinical_status": "unaffected",
      "carrier_status": "unknown", "carrier_type": None},
-    {"sample_id": "MOTHER", "role": "mother", "sex": "female", "affected": False, "clinical_status": "unaffected",
+    {"sample_id": "MOTHER", "role": "mother", "sex": "female", "clinical_status": "unaffected",
      "carrier_status": "carrier", "carrier_type": "obligate"},
-    {"sample_id": "INDEX", "role": "proband", "sex": "male", "affected": True, "clinical_status": "affected",
+    {"sample_id": "INDEX", "role": "proband", "sex": "male", "clinical_status": "affected",
      "carrier_status": "unknown", "carrier_type": None},
-    {"sample_id": "E_SON", "role": "embryo", "sex": "male", "affected": False, "clinical_status": "unknown",
+    {"sample_id": "E_SON", "role": "embryo", "sex": "male", "clinical_status": "unknown",
      "carrier_status": "unknown", "carrier_type": None},
-    {"sample_id": "E_DAUGHTER", "role": "embryo", "sex": "female", "affected": False, "clinical_status": "unknown",
+    {"sample_id": "E_DAUGHTER", "role": "embryo", "sex": "female", "clinical_status": "unknown",
      "carrier_status": "unknown", "carrier_type": None},
 ]
 X_ROI = {"roi_query": "DMD", "roi_label": "DMD", "roi_source": "gene", "roi_chr": "X", "roi_start": 31_000_000,

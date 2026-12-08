@@ -46,7 +46,7 @@ EMBRYO_CROSSOVER = 25 * MB
 
 
 def _member(sample_id: str, role: str, sex: str | None) -> dict:
-    return {"sample_id": sample_id, "role": role, "sex": sex, "affected": False}
+    return {"sample_id": sample_id, "role": role, "sex": sex, "clinical_status": "unknown"}
 
 
 def _parent_child(parent: str, child: str, role_a: str) -> dict:

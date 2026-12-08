@@ -1793,8 +1793,8 @@ async def test_an_import_records_the_callset_its_auto_snv_dataset_stores(monkeyp
         family_id="F1",
         project_ids=["project-1"],
         sample_rows=[
-            {"sample_uuid": "uuid-S1", "sample_id": "S1", "sex": "male", "role": "proband", "affected": True},
-            {"sample_uuid": "uuid-S2", "sample_id": "S2", "sex": "female", "role": "mother", "affected": False},
+            {"sample_uuid": "uuid-S1", "sample_id": "S1", "sex": "male", "role": "proband", "clinical_status": "affected"},
+            {"sample_uuid": "uuid-S2", "sample_id": "S2", "sex": "female", "role": "mother", "clinical_status": "unknown"},
         ],
         sample_uuid_to_name={"uuid-S1": "S1", "uuid-S2": "S2"},
         sample_name_to_uuid={"S1": "uuid-S1", "S2": "uuid-S2"},
@@ -2573,8 +2573,8 @@ async def test_an_import_clears_what_it_registered_carrying_nothing_or_imported_
         family_id="F1",
         project_ids=["project-1"],
         sample_rows=[
-            {"sample_uuid": "uuid-S1", "sample_id": "S1", "sex": "male", "role": "proband", "affected": True},
-            {"sample_uuid": "uuid-S2", "sample_id": "S2", "sex": "female", "role": "mother", "affected": False},
+            {"sample_uuid": "uuid-S1", "sample_id": "S1", "sex": "male", "role": "proband", "clinical_status": "affected"},
+            {"sample_uuid": "uuid-S2", "sample_id": "S2", "sex": "female", "role": "mother", "clinical_status": "unknown"},
         ],
         sample_uuid_to_name={"uuid-S1": "S1", "uuid-S2": "S2"},
         sample_name_to_uuid={"S1": "uuid-S1", "S2": "uuid-S2"},

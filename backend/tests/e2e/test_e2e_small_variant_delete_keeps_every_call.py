@@ -149,8 +149,8 @@ async def _add_sibling(family_uuid: str) -> None:
         ).scalar_one()
         await session.execute(
             text(
-                "INSERT INTO family_members (family_id, sample_id, role, clinical_status, affected) "
-                "VALUES (CAST(:f AS uuid), CAST(:s AS uuid), 'sibling', 'unaffected', false)"
+                "INSERT INTO family_members (family_id, sample_id, role, clinical_status) "
+                "VALUES (CAST(:f AS uuid), CAST(:s AS uuid), 'sibling', 'unaffected')"
             ),
             {"f": family_uuid, "s": sib_uuid},
         )

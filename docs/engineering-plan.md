@@ -67,7 +67,6 @@ and each one starts with a measurement under OPS-9.
 
 | Item | Where | Approach |
 |---|---|---|
-| `family_members.affected` duplicates `clinical_status`; readers disagree on which to trust | `03_assay.sql`, `ped_service.py` | Derive it in every reader; drop the column |
 | The baselines carry re-apply guards although they only run on an empty database | `01_access.sql` to `05_grants.sql` | Plain `CREATE` for tables, indexes, functions and triggers; keep the guarded role and extension |
 
 ## 4. Legacy

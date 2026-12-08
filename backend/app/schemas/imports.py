@@ -457,12 +457,15 @@ class ImportDeliveryRevisedOut(BaseModel):
 
 
 class ManualPedMemberCreate(BaseModel):
+    # A member's phenotype is its clinical_status alone: a field the model does not name (an
+    # `affected` flag) is refused, never read as unknown.
+    model_config = ConfigDict(extra="forbid")
+
     sample_id: str = Field(min_length=1)
     father_id: Optional[str] = None
     mother_id: Optional[str] = None
     sex: MemberSex = "und"
     clinical_status: ClinicalStatus = "unknown"
-    affected: bool = False
     is_proband: bool = False
     carrier_status: Literal["unknown", "not_carrier", "carrier"] = "unknown"
     carrier_type: Optional[Literal["obligate", "proven", "reported", "inferred"]] = None

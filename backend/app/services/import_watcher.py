@@ -950,7 +950,7 @@ async def family_state(session: AsyncSession, family_id: str | None) -> str | No
                     'members', COALESCE((
                         SELECT jsonb_agg(
                             jsonb_build_array(s.sample_id, fm.role, fm.clinical_status, fm.carrier_status,
-                                              fm.carrier_type, fm.carrier_evidence, fm.affected, fm.active)
+                                              fm.carrier_type, fm.carrier_evidence, fm.active)
                             ORDER BY s.sample_id, fm.role
                         )
                         FROM family_members fm JOIN samples s ON s.id = fm.sample_id

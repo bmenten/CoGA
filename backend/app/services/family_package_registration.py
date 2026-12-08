@@ -1027,7 +1027,6 @@ async def _register_package_samples(
                     carrier_status = :carrier_status,
                     carrier_type = :carrier_type,
                     carrier_evidence = CAST(:carrier_evidence AS jsonb),
-                    affected = :affected,
                     updated_at = timezone('utc', now())
                 WHERE family_id = CAST(:family_uuid AS uuid)
                   AND sample_id = CAST(:sample_uuid AS uuid)
@@ -1040,7 +1039,6 @@ async def _register_package_samples(
                 "carrier_status": wanted["carrier_status"],
                 "carrier_type": wanted["carrier_type"],
                 "carrier_evidence": json.dumps(wanted["carrier_evidence"]),
-                "affected": wanted["clinical_status"] == "affected",
             },
         )
     for sample_uuid, metadata in sample_writes:

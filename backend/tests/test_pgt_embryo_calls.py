@@ -109,10 +109,10 @@ def _block(hap1: str, hap2: str, lineage: tuple[str, str] = ("paternal", "matern
 
 
 DOMINANT_MEMBERS = [
-    {"sample_id": "FATHER", "role": "father", "affected": True, "sex": "male"},
-    {"sample_id": "PROBAND", "role": "proband", "affected": True, "sex": "female"},
-    {"sample_id": "E_RISK", "role": "embryo", "affected": False, "sex": "female"},
-    {"sample_id": "E_CLEAR", "role": "embryo", "affected": False, "sex": "female"},
+    {"sample_id": "FATHER", "role": "father", "clinical_status": "affected", "sex": "male"},
+    {"sample_id": "PROBAND", "role": "proband", "clinical_status": "affected", "sex": "female"},
+    {"sample_id": "E_RISK", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
+    {"sample_id": "E_CLEAR", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
 ]
 DOMINANT_SAMPLES = [
     {"sample": "FATHER", "segments": [_block("0", "1", ("paternal", "paternal"))]},
@@ -149,8 +149,8 @@ def test_each_embryo_is_called_against_the_shared_dominant_haplotype() -> None:
 def test_an_embryo_without_its_own_haplotype_over_the_roi_is_uninformative_for_missing_data() -> None:
     members = [
         *DOMINANT_MEMBERS,
-        {"sample_id": "E_FLANK", "role": "embryo", "affected": False, "sex": "female"},
-        {"sample_id": "E_NONE", "role": "embryo", "affected": False, "sex": "female"},
+        {"sample_id": "E_FLANK", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
+        {"sample_id": "E_NONE", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
     ]
     samples = [
         *DOMINANT_SAMPLES,
@@ -169,8 +169,8 @@ def test_an_embryo_without_its_own_haplotype_over_the_roi_is_uninformative_for_m
 
 def test_no_resolved_disease_haplotype_makes_every_embryo_uninformative_for_that_reason() -> None:
     members = [
-        {"sample_id": "PROBAND", "role": "proband", "affected": True, "sex": "female"},
-        {"sample_id": "E1", "role": "embryo", "affected": False, "sex": "female"},
+        {"sample_id": "PROBAND", "role": "proband", "clinical_status": "affected", "sex": "female"},
+        {"sample_id": "E1", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
     ]
     samples = [
         {"sample": "PROBAND", "segments": [_block("1", "1")]},
@@ -194,9 +194,9 @@ def test_an_x_linked_embryo_of_unrecorded_sex_gets_both_calls() -> None:
         return {**_block("?", hap2), "chr": "X", "hemizygous_in_males": True}
 
     members = [
-        {"sample_id": "SON", "role": "proband", "affected": True, "sex": "male"},
-        {"sample_id": "E_RISK", "role": "embryo", "affected": False, "sex": "und"},
-        {"sample_id": "E_CLEAR", "role": "embryo", "affected": False, "sex": "und"},
+        {"sample_id": "SON", "role": "proband", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "E_RISK", "role": "embryo", "clinical_status": "unaffected", "sex": "und"},
+        {"sample_id": "E_CLEAR", "role": "embryo", "clinical_status": "unaffected", "sex": "und"},
     ]
     samples = [
         {"sample": "SON", "segments": [x_block("1")]},
@@ -260,8 +260,8 @@ def test_a_dominant_call_reads_the_side_the_disease_haplotype_is_on() -> None:
 
 def test_a_recessive_call_reads_both_sides() -> None:
     members = [
-        {"sample_id": "INDEX", "role": "proband", "affected": True, "sex": "female"},
-        {"sample_id": "E1", "role": "embryo", "affected": False, "sex": "female"},
+        {"sample_id": "INDEX", "role": "proband", "clinical_status": "affected", "sex": "female"},
+        {"sample_id": "E1", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
     ]
     samples = [
         {"sample": "INDEX", "segments": [_block("1", "1")]},
@@ -275,10 +275,10 @@ def test_a_recessive_call_reads_both_sides() -> None:
 def test_a_son_on_his_one_x_reads_his_mothers_side_and_a_daughter_her_fathers_risk_x() -> None:
     # X-linked dominant from the affected father: a daughter inherits his X, a son his Y.
     members = [
-        {"sample_id": "FATHER", "role": "father", "affected": True, "sex": "male"},
-        {"sample_id": "INDEX", "role": "proband", "affected": True, "sex": "female"},
-        {"sample_id": "E_DAUGHTER", "role": "embryo", "affected": False, "sex": "female"},
-        {"sample_id": "E_SON", "role": "embryo", "affected": False, "sex": "male"},
+        {"sample_id": "FATHER", "role": "father", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "INDEX", "role": "proband", "clinical_status": "affected", "sex": "female"},
+        {"sample_id": "E_DAUGHTER", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
+        {"sample_id": "E_SON", "role": "embryo", "clinical_status": "unaffected", "sex": "male"},
     ]
     samples = [
         {"sample": "FATHER", "segments": [{**_x_block("1", "?"), "hap1_lineage": "paternal", "hap2_lineage": "paternal"}]},
@@ -297,11 +297,11 @@ def test_an_x_linked_recessive_call_of_unrecorded_sex_reads_the_sides_of_both_it
     # Two affected sisters share a homolog on each side: a daughter is read on both, a son on
     # his mother's X alone, and an embryo of unrecorded sex as either.
     members = [
-        {"sample_id": "INDEX", "role": "proband", "affected": True, "sex": "female"},
-        {"sample_id": "SISTER", "role": "sibling", "affected": True, "sex": "female"},
-        {"sample_id": "E_SON", "role": "embryo", "affected": False, "sex": "male"},
-        {"sample_id": "E_DAUGHTER", "role": "embryo", "affected": False, "sex": "female"},
-        {"sample_id": "E_UNKNOWN", "role": "embryo", "affected": False, "sex": "und"},
+        {"sample_id": "INDEX", "role": "proband", "clinical_status": "affected", "sex": "female"},
+        {"sample_id": "SISTER", "role": "sibling", "clinical_status": "affected", "sex": "female"},
+        {"sample_id": "E_SON", "role": "embryo", "clinical_status": "unaffected", "sex": "male"},
+        {"sample_id": "E_DAUGHTER", "role": "embryo", "clinical_status": "unaffected", "sex": "female"},
+        {"sample_id": "E_UNKNOWN", "role": "embryo", "clinical_status": "unaffected", "sex": "und"},
     ]
     samples = [
         {"sample": "INDEX", "segments": [_x_block("1", "1")]},

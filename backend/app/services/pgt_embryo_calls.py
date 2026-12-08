@@ -42,6 +42,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
+from .clinical_status import is_affected
+
 Lane = Literal["hap1", "hap2"]
 Origin = Literal["paternal", "maternal"]
 Mode = Literal["dominant", "recessive", "x_linked_dominant", "x_linked_recessive", "unknown"]
@@ -166,7 +168,7 @@ def is_carrier_status(status: Any) -> bool:
 
 
 def is_affected_member(member: Member) -> bool:
-    return bool(member.get("affected")) or member.get("clinical_status") == "affected"
+    return is_affected(member.get("clinical_status"))
 
 
 def resolve_inheritance_model(inheritance_model: Any, members: Sequence[Member]) -> str:

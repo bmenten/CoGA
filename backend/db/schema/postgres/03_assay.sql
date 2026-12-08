@@ -94,7 +94,6 @@ CREATE TABLE IF NOT EXISTS family_members (
     carrier_status text DEFAULT 'unknown'::text NOT NULL,
     carrier_type text,
     carrier_evidence jsonb DEFAULT '{}'::jsonb NOT NULL,
-    affected boolean DEFAULT false NOT NULL,
     active boolean DEFAULT true NOT NULL,
     updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
     CONSTRAINT family_members_pkey PRIMARY KEY (family_id, sample_id),

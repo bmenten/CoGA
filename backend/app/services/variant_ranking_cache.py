@@ -99,7 +99,6 @@ async def _pedigree_signature(session: AsyncSession, context: Any) -> Any:
                 "id": row.get("sample_id"),
                 "role": row.get("role"),
                 "sex": row.get("sex"),
-                "affected": row.get("affected"),
                 "clinical_status": row.get("clinical_status"),
             }
             for row in (getattr(context, "sample_rows", None) or [])

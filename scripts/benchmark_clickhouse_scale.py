@@ -1043,7 +1043,7 @@ def family_context(family: Family, *, pedigree: bool = False) -> Any:
             {
                 "sample_id": sample.sample_id,
                 "id": sample.sample_uuid,
-                "affected": sample.role == "proband",
+                "clinical_status": "affected" if sample.role == "proband" else "unknown",
                 **({"role": sample.role} if pedigree else {}),
             }
             for sample in family.samples

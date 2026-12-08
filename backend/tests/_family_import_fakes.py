@@ -82,8 +82,8 @@ def two_sample_context(
         family_id=family_id,
         project_ids=["project-uuid"],
         sample_rows=[
-            {"sample_uuid": s1, "sample_id": "S1", "sex": "male", "role": "proband", "affected": True},
-            {"sample_uuid": s2, "sample_id": "S2", "sex": "female", "role": "mother", "affected": False},
+            {"sample_uuid": s1, "sample_id": "S1", "sex": "male", "role": "proband", "clinical_status": "affected"},
+            {"sample_uuid": s2, "sample_id": "S2", "sex": "female", "role": "mother", "clinical_status": "unknown"},
         ],
         sample_uuid_to_name={s1: "S1", s2: "S2"},
         sample_name_to_uuid={"S1": s1, "S2": s2},
