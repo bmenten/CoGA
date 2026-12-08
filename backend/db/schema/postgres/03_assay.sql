@@ -248,7 +248,8 @@ CREATE INDEX IF NOT EXISTS idx_family_import_jobs_status ON family_import_jobs U
 -- file's size and modification and change times, and what the read found (its sample columns,
 -- whether it holds a record). A validation of the file with those three unchanged takes what was
 -- found and reads nothing. Only a whole read that succeeded is kept. A cache: a row is replaced
--- when its file is read again, and no record or report reads it.
+-- when its file is read again, removed when the delivery of its folder is found gone, and no
+-- record or report reads it.
 CREATE TABLE IF NOT EXISTS package_file_reads (
     path text NOT NULL,
     reader text NOT NULL,
@@ -330,6 +331,33 @@ CREATE TABLE IF NOT EXISTS import_deliveries (
 CREATE UNIQUE INDEX IF NOT EXISTS import_deliveries_folder_fingerprint_key ON import_deliveries USING btree (folder_path, package_fingerprint) WHERE (origin = 'watched'::text);
 CREATE INDEX IF NOT EXISTS idx_import_deliveries_folder ON import_deliveries USING btree (folder_path, first_seen_at);
 CREATE INDEX IF NOT EXISTS idx_import_deliveries_state ON import_deliveries USING btree (state, state_changed_at);
+
+-- ---------------------------------------------------------------------------
+-- family_package_deliveries
+-- ---------------------------------------------------------------------------
+-- The deliveries a family's package record names (families.metadata.package_imports, one record
+-- per analysis: family_package_records.py): the delivery the analysis's data was last imported
+-- from (delivery_id), its reference delivery (reference_delivery_id: the last import as a new
+-- family or with overwrite, package_changed_after_import.py) and the mode of its last import.
+-- One row per record that names a delivery, written from the record in the transaction that
+-- writes it, and removed with it (link_package_record_deliveries): an import from a delivery,
+-- and the import undone. The watcher follows each reference by it, and the delivery list finds
+-- the update imports under a change by it, without reading every family's metadata.
+CREATE TABLE IF NOT EXISTS family_package_deliveries (
+    family_id uuid NOT NULL,
+    analysis text NOT NULL,
+    delivery_id uuid NOT NULL,
+    reference_delivery_id uuid NOT NULL,
+    import_mode text NOT NULL,
+    CONSTRAINT family_package_deliveries_pkey PRIMARY KEY (family_id, analysis),
+    CONSTRAINT family_package_deliveries_import_mode_check CHECK ((import_mode = ANY (ARRAY['new_family'::text, 'update'::text, 'overwrite'::text]))),
+    CONSTRAINT family_package_deliveries_family_id_fkey FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+    CONSTRAINT family_package_deliveries_delivery_id_fkey FOREIGN KEY (delivery_id) REFERENCES import_deliveries(id) ON DELETE RESTRICT,
+    CONSTRAINT family_package_deliveries_reference_delivery_id_fkey FOREIGN KEY (reference_delivery_id) REFERENCES import_deliveries(id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_family_package_deliveries_delivery ON family_package_deliveries USING btree (delivery_id);
+CREATE INDEX IF NOT EXISTS idx_family_package_deliveries_reference ON family_package_deliveries USING btree (reference_delivery_id);
 
 -- ---------------------------------------------------------------------------
 -- A correction of a delivery's package, made in CoGA before it is approved

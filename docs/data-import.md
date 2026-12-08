@@ -1186,7 +1186,12 @@ file, as JSON so that every ID stays text:
 **A round.** In each watched folder, every package folder whose package file is complete, or does
 not say it is running or failed, is a delivery per package fingerprint (above): a folder that
 changes is a new delivery. One seen before is checked again only when what CoGA holds has changed
-(below). A new one is checked:
+(below). A round walks the package folders of a watched folder four at a time and marks the
+deliveries it finds again as seen in one statement; it reads a delivery's stored check only for one
+it may check again. A package folder settled with an import (a delivery imported, none open) is
+walked, and followed after its import, every 30 minutes instead of each round: a change in it is
+found by the next round that looks at it (a sign-out checks the folder itself). A new one is
+checked:
 
 1. the package file is read and checked ([coga-package.md](coga-package.md#what-coga-checks));
 2. every listed file is there with its listed size; if not, the delivery is `incomplete` (the copy
@@ -1499,8 +1504,9 @@ analysis's folder is followed against its own reference, never another's.
   (`import_mode`: `new_family`, `update` or `overwrite`); an update keeps the reference the record
   had. An analysis's first package import is its reference, whatever its mode.
 - **The rule.** The folder CoGA serves the analysis's source files from (that of the delivery its
-  record names, `delivery`) must be as the reference was imported. Each round the watcher compares
-  it, for every record of a family imported from a delivery (delivered into a watched folder or
+  record names, `delivery`) must be as the reference was imported. The watcher compares it (each
+  round for a reference with a change or a missing round, every 30 minutes for one as imported),
+  for every record of a family imported from a delivery (delivered into a watched folder or
   added by hand), by its package fingerprint alone: each file's size and modification time,
   nothing of its content, so a slow share costs one listing of the folder. A delivery keeps the
   listing its fingerprint was taken over (`import_deliveries.file_listing`, at most 5,000 entries;

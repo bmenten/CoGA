@@ -10,7 +10,8 @@ validation of the file with those three unchanged takes what was found and reads
 owner's decision of 2026-11-21); a file that changed is read again.
 
 Only a whole read that succeeded is remembered: a refusal is read again each time, so a file
-the disk would not give at one check is never held unreadable after.
+the disk would not give at one check is never held unreadable after. The reads of a folder are
+forgotten when the import watcher finds the folder of its delivery gone (``forget_folder_reads``).
 
 A validation runs in a thread (``validated_package``): the files its folder holds that are
 remembered are loaded before, into the context the thread reads (``_REMEMBERED``), and what it
@@ -25,7 +26,7 @@ from functools import partial
 import logging
 import os
 import threading
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -33,6 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
 from ..core.postgres import get_postgres_sessionmaker
@@ -147,10 +149,30 @@ _STORE_SQL = text(
     """
 )
 
+_FORGET_SQL = text(
+    """
+    DELETE FROM package_file_reads
+    WHERE EXISTS (
+        SELECT 1 FROM unnest(CAST(:prefixes AS text[])) AS gone(prefix) WHERE starts_with(path, gone.prefix)
+    )
+    """
+)
+
+
+def _folder_prefix(folder: str | Path) -> str:
+    return file_key(Path(folder)).rstrip(os.sep) + os.sep
+
+
+async def forget_folder_reads(session: AsyncSession, folders: Collection[str]) -> None:
+    """Forget the remembered reads of the files under each of ``folders``, whose delivery was
+    found gone, in the caller's transaction: a folder that is gone holds no file to read again."""
+    if folders:
+        await session.execute(_FORGET_SQL, {"prefixes": sorted({_folder_prefix(folder) for folder in folders})})
+
 
 async def load_remembered_reads(folder: str | Path) -> RememberedReads:
     """The remembered reads of the files under ``folder``; none when they cannot be loaded."""
-    prefix = file_key(Path(folder)).rstrip(os.sep) + os.sep
+    prefix = _folder_prefix(folder)
     reads = RememberedReads()
     try:
         async with get_postgres_sessionmaker()() as session:

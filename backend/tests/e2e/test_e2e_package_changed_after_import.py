@@ -137,11 +137,34 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
                     text("SELECT (SELECT r.value FROM jsonb_each(metadata -> 'package_imports') AS r LIMIT 1) FROM families WHERE family_id = :f"), {"f": family}
                 )
             ).scalar_one()
-        return {
+            # The record's deliveries, linked by uuid (family_package_deliveries), as the record names them.
+            linked = (
+                await session.execute(
+                    text(
+                        "SELECT l.import_mode, l.delivery_id::text, l.reference_delivery_id::text "
+                        "FROM family_package_deliveries l JOIN families f ON f.id = l.family_id WHERE f.family_id = :f"
+                    ),
+                    {"f": family},
+                )
+            ).all()
+        named = {
             "import_mode": package.get("import_mode"),
             "delivery": package["delivery"]["id"],
             "reference": package["reference_delivery"]["id"],
         }
+        assert [tuple(row) for row in linked] == [(named["import_mode"], named["delivery"], named["reference"])]
+        return named
+
+    async def remembered_reads() -> int:
+        async with sessionmaker() as session:
+            return int(
+                (
+                    await session.execute(
+                        text("SELECT count(*) FROM package_file_reads WHERE starts_with(path, :prefix)"),
+                        {"prefix": str(folder.resolve()) + "/"},
+                    )
+                ).scalar_one()
+            )
 
     out: dict[str, Any] = {"family": family, "by_hand": by_hand}
     transport = ASGITransport(app=app, raise_app_exceptions=False)
@@ -192,6 +215,10 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
         (folder / "notes" / "added.txt").write_text("a note\n", encoding="utf-8")
         ped = folder / "family.ped"
         os.utime(ped, ns=(ped.stat().st_atime_ns, ped.stat().st_mtime_ns + 5_000_000_000))
+        # A round that leaves the imported folders (the watcher's rounds between those that look at
+        # them) neither walks nor follows it: the change waits for the next round that does.
+        out["left_round"] = await import_watcher.run_watch_round(sessionmaker, roots, imported_folders=False)
+        out["left_deliveries"] = await deliveries(family)
         out["changed_round"] = await round_()
         out["after_change"] = await deliveries(family)
         out["family_change"] = await family_change()
@@ -277,6 +304,7 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
         await round_()
         out["as_imported_again"] = await deliveries(family)
         out["archive_not_gone"] = capture(await archive(third["id"]))
+        out["reads_before_gone"] = await remembered_reads()
         moved = away / family
         shutil.move(str(folder), str(moved))
         out["gone_rounds"] = []
@@ -284,6 +312,7 @@ async def _exercise(base: Path, away: Path, run: str) -> dict[str, Any]:
             await round_()
             out["gone_rounds"].append(await deliveries(family))
         out["family_change_gone"] = await family_change()
+        out["reads_after_gone"] = await remembered_reads()
         out["archive_refused_one"] = capture(await archive(refused_delivery["id"]))
         out["archived"] = capture(await archive(third["id"]))
         out["archive_again"] = capture(await archive(third["id"]))
@@ -369,6 +398,13 @@ def test_a_folder_changed_after_its_import_is_raised_with_the_files_that_changed
     listed = {item["id"]: item for item in ran["listed"]["json"]}
     assert listed[first["id"]]["state"] == "changed_after_import"
     assert listed[first["id"]]["source_change"]["added_count"] == 1
+
+
+def test_a_round_that_leaves_the_imported_folders_finds_their_change_only_in_the_next_that_looks(ran) -> None:
+    (left,) = ran["left_deliveries"]
+    assert (left["state"], left["source_change"]) == ("imported", None)
+    assert ran["left_round"].deliveries == {} and ran["left_round"].changed_after_import == 0
+    assert ran["changed_round"].changed_after_import == 1
 
 
 def test_a_sign_out_warns_of_the_change_and_keeps_its_acknowledgement(ran) -> None:
@@ -469,6 +505,8 @@ def test_a_gone_folder_confirmed_as_archived_no_longer_gates_and_is_frozen(ran) 
     assert second_round[2]["state"] == "changed_after_import"
     assert second_round[2]["source_change"]["kind"] == "gone"
     assert ran["family_change_gone"]["kind"] == "gone" and ran["family_change_gone"]["archived"] is None
+    # The reads remembered of the gone folder's files are forgotten with it.
+    assert ran["reads_before_gone"] > 0 and ran["reads_after_gone"] == 0
     assert ran["archive_refused_one"]["status"] == 409
     archived = ran["archived"]
     assert archived["status"] == 200, archived
