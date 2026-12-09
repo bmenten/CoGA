@@ -145,7 +145,7 @@ class FamilyManifestDatasetAvailability(BaseModel):
 class FamilyPackageManifestBuildRequest(BaseModel):
     """What Discover drafts a manifest for: a package folder, for the family its package file
     names (the folder's name when None). Not served: a delivery's proposal asks for it
-    (``import_watcher._proposal``)."""
+    (``import_watcher_assess._proposal``)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -294,7 +294,7 @@ class ImportDeliveryOut(ApiDocumentModel):
     issues: List[ImportDeliveryIssue] = Field(default_factory=list)
     warnings: List[ImportDeliveryIssue] = Field(default_factory=list)
     # The SHA-256 of the warnings as listed: an approval names the one its approver acknowledged,
-    # and one whose warnings changed since is refused (import_watcher.warnings_sha256).
+    # and one whose warnings changed since is refused (import_watcher_common.warnings_sha256).
     warnings_sha256: str
     manifest_sha256: Optional[str] = None
     # How many corrections were made to its package in CoGA (import_delivery_revisions.py): the
@@ -439,7 +439,7 @@ class ImportDeliveryPackageOut(BaseModel):
     original: Optional[Dict[str, Any]] = None
     proposed: List[str] = Field(default_factory=list)
     # The files the import reads that the pipeline's file does not list, which CoGA listed in the
-    # package with the size and SHA-256 it read (import_watcher.assess_delivery).
+    # package with the size and SHA-256 it read (import_watcher_assess.assess_delivery).
     proposed_files: List[str] = Field(default_factory=list)
     revisions: List[ImportDeliveryRevisionOut] = Field(default_factory=list)
     # ``manual``: a folder added by hand, whose package CoGA made: members are added and removed

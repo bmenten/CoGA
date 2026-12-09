@@ -24,7 +24,7 @@ from backend.app.core.config import settings
 from backend.app.services import import_manual_delivery as manual
 from backend.app.schemas.imports import ImportDeliveryAdd
 from backend.app.services.coga_package import PACKAGE_FILE_NAME, AnalysisType
-from backend.app.services.import_watcher import DeliveryAssessment
+from backend.app.services.import_watcher_common import DeliveryAssessment
 
 _USER = SimpleNamespace(id="00000000-0000-4000-8000-0000000000aa", username="superuser", email="superuser@example.org")
 _PROJECT = "00000000-0000-4000-8000-0000000000bb"

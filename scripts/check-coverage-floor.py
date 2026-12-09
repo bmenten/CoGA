@@ -91,6 +91,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/coverage_read_depth.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_analysis_types.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_identifiers.py": 97.0,  # (100.0)
+    # (95.2 measured locally: a package's APCAD files stored as the samples' apcad tracks)
+    "backend/app/services/family_package_apcad.py": 92.0,
     "backend/app/services/family_package_availability.py": 95.0,  # (98.4, measured locally)
     # (84.5 measured locally: a conventional NIPT package's ccnv entry, its checks and
     # Discover's draft)
@@ -104,6 +106,10 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/family_package_patterns.py": 91.0,  # (94.2, measured locally)
     "backend/app/services/family_package_records.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_package_track_checks.py": 94.0,  # (97.7, measured locally)
+    # (97.8 and 98.6 measured locally: the readers of a package's interval-track files, and the
+    # one flow that replaces a sample's track from one of them)
+    "backend/app/services/family_package_track_readers.py": 94.0,
+    "backend/app/services/family_package_tracks.py": 95.0,
     "backend/app/services/family_package_validation.py": 92.0,  # (95.1, measured locally)
     "backend/app/services/family_package_variant_checks.py": 95.0,  # (98.7, measured locally)
     # (100.0 measured locally: a family's variants following it between projects)
@@ -301,6 +307,12 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/import_delivery_revisions.py": 96.0,
     # (94.4 measured locally: the import watcher, whose rounds the e2e tests run)
     "backend/app/services/import_watcher.py": 91.0,
+    "backend/app/services/import_watcher_assess.py": 91.0,
+    "backend/app/services/import_watcher_checks.py": 91.0,
+    "backend/app/services/import_watcher_common.py": 91.0,
+    "backend/app/services/import_watcher_deliveries.py": 91.0,
+    "backend/app/services/import_watcher_folders.py": 91.0,
+    "backend/app/services/import_watcher_store.py": 91.0,
     "backend/app/services/integrity_anchor_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/report_signout_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/small_variant_review_tags.py": 94.0,  # (97.9, 2026-11-03)
