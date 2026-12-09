@@ -7,7 +7,8 @@ lists the alleles that recur as an unexplained low-VAF call in the assay's own c
 (its preview reads them without writing); ``load_nipt_artifacts`` gives the analysis each
 listed allele with its recurrence, to exclude (and count) artifacts and to keep a listed
 allele the family's father carries. Every change to the list is recorded in the clinical
-audit trail (``NIPT_ARTIFACT_AUDIT_CHAIN``).
+audit trail (``NIPT_ARTIFACT_AUDIT_CHAIN``), in the transaction that makes it, and the head of
+that chain is the list's version (``nipt_artifact_list_version``).
 
 See docs/monogenic-nipt.md.
 """
@@ -32,7 +33,7 @@ from .clickhouse_family_cfdna import (
     fetch_recurrent_artifact_candidates,
 )
 from .clickhouse_variant_ids import build_small_variant_id
-from .clinical_audit_service import record_clinical_event
+from .clinical_audit_service import chain_head_statement, record_clinical_event
 from .clinvar_coga import clinvar_coga_read
 from .family_analysis_types import PREGNANCY_SEPARATOR, SAMPLE_ASSAY_PANELS_KEY
 from .nipt import (
@@ -127,6 +128,16 @@ async def _require_assembly(session: AsyncSession, assembly_id: str) -> tuple[st
     if assembly_name is None:
         raise HTTPException(status_code=404, detail=_ASSEMBLY_NOT_FOUND)
     return assembly_uuid, assembly_name
+
+
+async def nipt_artifact_list_version(session: AsyncSession) -> str | None:
+    """The version of every scope's artifact list: the hash of the newest event on its audit chain
+    (None while the list was never changed). Each writer below records its event in the
+    transaction of its change, and the chain's writers are serialised under its lock, each event
+    after the newest committed one, so the head moves with every committed change and never
+    returns to an earlier one. A result kept under it reads it before the list."""
+    head = (await session.execute(*chain_head_statement(NIPT_ARTIFACT_AUDIT_CHAIN))).mappings().first()
+    return None if head is None else str(head["row_hash"])
 
 
 async def load_nipt_artifacts(

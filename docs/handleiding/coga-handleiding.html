@@ -791,7 +791,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Herkomst en klinisch auditspoor</td>
-<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (de eenmalige downloadtickets van een bronbestand), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (de revisie van het dossier van een familie, die triggers op de familietabellen die het getekende rapport leest bij elke wijziging verzetten), de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (de eenmalige downloadtickets van een bronbestand), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (de revisie van het dossier van een familie, die triggers op de familietabellen die het getekende rapport leest bij elke wijziging verzetten), <code>cohort_membership_changes</code> (de revisie van de stalen en leden van alle families, die de recurrentietelling van een monogene NIPT leest; triggers op <code>samples</code> en <code>family_members</code> verzetten ze bij elke wijziging), de tabellen van de verkennende ancestry-PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; hoofdstuk 15), plus de append-only triggers (ook die op <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> en <code>gene_penetrance_genes</code>), het migratiegrootboek <code>alembic_version</code> en de baseline-digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -4046,7 +4046,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>Wanneer ze verdwijnt:</strong> als de map weer is zoals de referentie geïmporteerd werd, als een levering van dezelfde analyse met overwrite geïmporteerd wordt, of als de nieuwe levering van de map met een reden geweigerd wordt.</li>
 <li><strong>Een gearchiveerde map:</strong> een verdwenen map die een superuser bevestigde als bewust gearchiveerd (<code>archived</code>) houdt de ondertekening niet tegen. Het snapshot bevriest ze, met wie, wanneer en waarom, en de familiepagina zegt dat de bronbestanden gearchiveerd zijn. Vindt een controle die map anders terug, dan waarschuwt de poort opnieuw.</li>
 </ul>
-<p class="waar"><strong>Waar in de code:</strong> <code>sign_out_report</code> (<code>PACKAGE_SOURCE_GATE</code>) en <code>_package_source_changes_state</code> in <code>report_signout_service.py</code>; <code>package_changed_after_import.py</code>; de melding in <code>frontend/src/components/PackageSourceChangedBanner.tsx</code>, die <code>FamilyPageBanners.tsx</code> op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.</p>
+<p class="waar"><strong>Waar in de code:</strong> <code>sign_out_report</code> (<code>PACKAGE_SOURCE_GATE</code>) en <code>_package_source_changes_state</code> in <code>report_signout_service.py</code>; <code>package_changed_after_import.py</code> en <code>package_folder_sign_out.py</code>; de melding in <code>frontend/src/components/PackageSourceChangedBanner.tsx</code>, die <code>FamilyPageBanners.tsx</code> op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.</p>
 <h3>Poort 4 — geen afwijkende repeat- of Paraphase-call zonder review</h3>
 <p>Een analist reviewt een repeatlocus en een Paraphase-regio per familie en assembly: tags (ook <em>Review</em>, <em>Exclude</em> en <em>Report</em>), een notitie en een classificatie op de eigen schaal van het type. Die staat naast de automatische status; de review wijzigt die status nooit (REQ-DIAG-009, beslissingen van de eigenaar van 2026-10-28 in <code>docs/repeat-paraphase-review-design.md</code>).</p>
 <p>Heeft een repeatlocus of een Paraphase-regio een afwijkende call en geen review, dan volgt <code>409</code> (<code>gate = "unreviewed_findings"</code>) met elke zo'n bevinding (<code>unreviewed_findings</code>: de soort, het locus of de regio, en elk afwijkend lid met zijn status).</p>
@@ -4404,8 +4404,8 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>De secties van het record (leden, beschrijvingen, panels, referentiedata, repeats, Paraphase, dekking, intake, PGT, NIPT, conventionele NIPT)</td>
 </tr>
 <tr>
-<td><code>backend/app/services/package_changed_after_import.py</code></td>
-<td>De pakketmap na de import (poort 3b)</td>
+<td><code>backend/app/services/package_changed_after_import.py</code> · <code>package_folder_sign_out.py</code></td>
+<td>De pakketmap na de import (poort 3b), en de eigen controle van de map bij het ondertekenen</td>
 </tr>
 <tr>
 <td><code>backend/app/services/report_code.py</code> · <code>backend/app/routers/report_codes.py</code></td>
@@ -5929,7 +5929,7 @@ python docs/handleiding/build_site.py
 <tr>
 <td><code>04_traceability.sql</code></td>
 <td>Provenance and clinical audit trail</td>
-<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (the single-use download tickets of a source file), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (the revision of a family's record, which triggers on the family tables the signed report reads move on every change), the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
+<td><code>raw_import_files</code>, <code>raw_file_download_tickets</code> (the single-use download tickets of a source file), <code>family_annotation_manifest</code>, <code>audit_log_events</code>, <code>clinical_audit_events</code>, <code>report_signouts</code>, <code>integrity_anchors</code>, <code>ui_events</code>, <code>family_record_changes</code> (the revision of a family's record, which triggers on the family tables the signed report reads move on every change), <code>cohort_membership_changes</code> (the revision of every family's samples and members, which a monogenic NIPT's recurrence count reads; triggers on <code>samples</code> and <code>family_members</code> move it on every change), the tables of the exploratory ancestry PCA (<code>ancestry_reference_panels</code>, <code>ancestry_runs</code>, <code>ancestry_results</code>, <code>ancestry_sample_choices</code>; chapter 15), plus the append-only triggers (including those on <code>qc_threshold_changes</code>, <code>family_structure_versions</code>, <code>import_delivery_revisions</code>, <code>gene_penetrance_lists</code> and <code>gene_penetrance_genes</code>), the migration ledger <code>alembic_version</code> and the baseline digest <code>schema_baselines</code></td>
 </tr>
 <tr>
 <td><code>05_grants.sql</code></td>
@@ -9184,7 +9184,7 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <li><strong>When it disappears:</strong> when the folder is again as the reference was imported, when a delivery of the same analysis is imported with overwrite, or when the folder's new delivery is refused with a reason.</li>
 <li><strong>An archived folder:</strong> a missing folder that a superuser confirmed as deliberately archived (<code>archived</code>) does not hold up the sign-out. The snapshot freezes it, with who, when and why, and the family page says that the source files are archived. If a check finds that folder again in a different state, the gate warns again.</li>
 </ul>
-<p class="waar"><strong>Where in the code:</strong> <code>sign_out_report</code> (<code>PACKAGE_SOURCE_GATE</code>) and <code>_package_source_changes_state</code> in <code>report_signout_service.py</code>; <code>package_changed_after_import.py</code>; the message in <code>frontend/src/components/PackageSourceChangedBanner.tsx</code>, which <code>FamilyPageBanners.tsx</code> shows on every family page, one per changed folder, naming the analysis.</p>
+<p class="waar"><strong>Where in the code:</strong> <code>sign_out_report</code> (<code>PACKAGE_SOURCE_GATE</code>) and <code>_package_source_changes_state</code> in <code>report_signout_service.py</code>; <code>package_changed_after_import.py</code> and <code>package_folder_sign_out.py</code>; the message in <code>frontend/src/components/PackageSourceChangedBanner.tsx</code>, which <code>FamilyPageBanners.tsx</code> shows on every family page, one per changed folder, naming the analysis.</p>
 <h3>Gate 4 — no abnormal repeat or Paraphase call without a review</h3>
 <p>An analyst reviews a repeat locus and a Paraphase region per family and assembly: tags (including <em>Review</em>, <em>Exclude</em> and <em>Report</em>), a note and a classification on the type's own scale. That classification sits next to the automatic status; the review never changes that status (REQ-DIAG-009, the owner's decisions of 2026-10-28 in <code>docs/repeat-paraphase-review-design.md</code>).</p>
 <p>If a repeat locus or a Paraphase region has an abnormal call and no review, <code>409</code> follows (<code>gate = "unreviewed_findings"</code>) with every such finding (<code>unreviewed_findings</code>: the kind, the locus or the region, and every abnormal member with their status).</p>
@@ -9542,8 +9542,8 @@ FAM001  EMB2     FATHER1  MOTHER1  0  -9  role=embryo
 <td>The sections of the record (members, descriptions, panels, reference data, repeats, Paraphase, coverage, intake, PGT, NIPT, conventional NIPT)</td>
 </tr>
 <tr>
-<td><code>backend/app/services/package_changed_after_import.py</code></td>
-<td>The package folder after the import (gate 3b)</td>
+<td><code>backend/app/services/package_changed_after_import.py</code> · <code>package_folder_sign_out.py</code></td>
+<td>The package folder after the import (gate 3b), and the sign-out's own check of the folder</td>
 </tr>
 <tr>
 <td><code>backend/app/services/report_code.py</code> · <code>backend/app/routers/report_codes.py</code></td>

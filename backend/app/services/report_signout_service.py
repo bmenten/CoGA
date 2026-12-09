@@ -100,11 +100,8 @@ from .access_control import CurrentUser, RecordNotVisible, require_sign_out_auth
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE
 from .nipt_kept_list import fresh_nipt_reads
 from .nipt_service import SharedNiptAnalysis
-from .package_changed_after_import import (
-    check_family_package_folders,
-    family_package_source_changes,
-    sign_out_source_changes,
-)
+from .package_changed_after_import import family_package_source_changes
+from .package_folder_sign_out import check_family_package_folders, sign_out_source_changes
 from .family_package_jobs import active_import_job
 from .family_package_records import analysis_data_words, analysis_label
 from .report_code import (
@@ -761,7 +758,7 @@ async def _package_source_changes_state(session: AsyncSession, family_uuid: str)
     ``changed_after_import`` when the folder's fingerprint differs (the files added, removed and
     changed) or it is gone, or ``archived`` once a superuser confirmed a gone folder as
     deliberately gone (``package_changed_after_import``). The sign-out also takes the folder's
-    fingerprint itself (``check_family_package_folder``), so a change the watcher has not seen
+    fingerprint itself (``package_folder_sign_out``), so a change the watcher has not seen
     yet, or a folder that cannot be read now, warns as well (``sign_out_source_change``). Frozen
     into the snapshot, and gating sign-out unless archived, so a record is never signed over source
     files that are no longer those imported without a warning (the owner's decisions of
