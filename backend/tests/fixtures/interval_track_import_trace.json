@@ -1,0 +1,840 @@
+{
+  "wisecondorx": {
+    "succeeds": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND_bins.bed", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND_bins.bed", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND_bins.bed", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 0, 1000, "bin1", 0.1, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 2, \"zscore\": 1.5}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 2000, 3000, "bin3", -0.2, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 4, \"zscore\": -2.0}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 4000, 5000, "bin5", 0.4, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 6, \"zscore\": 0.5}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 5000, 6000, "bin6", 0.5, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 7, \"zscore\": 0.2}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 4, "processed": 6, "skipped": 2}],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "PROBAND_bins.bed", "metadata_json": "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["commit"],
+        ["progress", {"inserted": 4, "processed": 6, "skipped": 2}]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 6, "skipped": 2}]
+    },
+    "step_1_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 1 failed"]
+    },
+    "step_2_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 2 failed"]
+    },
+    "step_3_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 3 failed"]
+    },
+    "step_4_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 4 failed"]
+    },
+    "step_5_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 5 failed"]
+    },
+    "step_6_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 6 failed"]
+    },
+    "step_7_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 7 failed"]
+    },
+    "step_8_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 8 failed"]
+    },
+    "step_9_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 9 failed"]
+    },
+    "step_10_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 10 failed"]
+    },
+    "step_11_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 11 failed"]
+    },
+    "step_12_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 12 failed"]
+    },
+    "step_13_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 13 failed"]
+    },
+    "step_14_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 14 failed"]
+    },
+    "step_15_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 15 failed"]
+    },
+    "step_16_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 16 failed"]
+    },
+    "empty": {
+      "steps": [
+      ],
+      "outcome": ["raised", "EmptyTrackFileError", "The WisecondorX file PROBAND_bins.bed holds no record of the coverage track; its track was not replaced"]
+    },
+    "fails_part_way": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND_bins.bed", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND_bins.bed", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND_bins.bed", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 0, 1000, "bin1", 0.1, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 2, \"zscore\": 1.5}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 2000, 3000, "bin3", -0.2, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 4, \"zscore\": -2.0}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 4000, 5000, "bin5", 0.4, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 6, \"zscore\": 0.5}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed", "1", 5000, 6000, "bin6", 0.5, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed\", \"line_no\": 7, \"zscore\": 0.2}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 4, "processed": 6, "skipped": 2}]
+      ],
+      "outcome": ["raised", "UnicodeDecodeError", "'utf-8' codec can't decode byte 0xff in position 7979: invalid start byte"]
+    },
+    "cut_short": {
+      "steps": [
+      ],
+      "outcome": ["raised", "UnicodeDecodeError", "'utf-8' codec can't decode byte 0x8b in position 1: invalid start byte"]
+    },
+    "plain_text_named_gz": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND_bins.bed.gz", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND_bins.bed.gz", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND_bins.bed.gz", "sample_uuid": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed.gz", "1", 0, 1000, "bin1", 0.1, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed.gz\", \"line_no\": 2, \"zscore\": 1.5}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed.gz", "1", 2000, 3000, "bin3", -0.2, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed.gz\", \"line_no\": 4, \"zscore\": -2.0}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed.gz", "1", 4000, 5000, "bin5", 0.4, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed.gz\", \"line_no\": 6, \"zscore\": 0.5}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "wisecondorx", "PROBAND_bins.bed.gz", "1", 5000, 6000, "bin6", 0.5, null, null, null, null, "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed.gz\", \"line_no\": 7, \"zscore\": 0.2}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 4, "processed": 6, "skipped": 2}],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "PROBAND_bins.bed.gz", "metadata_json": "{\"source\": \"wisecondorx\", \"filename\": \"PROBAND_bins.bed.gz\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "wisecondorx", "track_type": "coverage"}],
+        ["commit"],
+        ["progress", {"inserted": 4, "processed": 6, "skipped": 2}]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 6, "skipped": 2}]
+    },
+    "without_assembly": {
+      "steps": [
+      ],
+      "outcome": ["raised", "ImportRefused", "Cannot import WisecondorX interval tracks without an assembly name"]
+    },
+    "check_only": {
+      "steps": [
+      ],
+      "outcome": ["returned", {}]
+    }
+  },
+  "copy_number": {
+    "succeeds": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND.segments.csv", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.segments.csv", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.segments.csv", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 0, 1000, "1:0-1000", 0.2, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 2, \"zscore\": 1.5, \"call\": \"gain\"}"], ["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 2000, 3000, "1:2000-3000", -0.4, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 4, \"zscore\": -2.0, \"call\": \"loss\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 3000, 4000, "1:3000-4000", 0.6, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 5, \"zscore\": 1.0}"], ["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 4000, 5000, "1:4000-5000", 0.8, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 6, \"zscore\": 0.5}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 4, "processed": 5, "skipped": 1}],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "PROBAND.segments.csv", "metadata_json": "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"uploaded_from\": \"family_package\", \"normalization\": \"doubled\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["commit"],
+        ["progress", {"inserted": 4, "processed": 5, "skipped": 1}]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 5, "skipped": 1}]
+    },
+    "step_1_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 1 failed"]
+    },
+    "step_2_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 2 failed"]
+    },
+    "step_3_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 3 failed"]
+    },
+    "step_4_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 4 failed"]
+    },
+    "step_5_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 5 failed"]
+    },
+    "step_6_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 6 failed"]
+    },
+    "step_7_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 7 failed"]
+    },
+    "step_8_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 8 failed"]
+    },
+    "step_9_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 9 failed"]
+    },
+    "step_10_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 10 failed"]
+    },
+    "step_11_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 11 failed"]
+    },
+    "step_12_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 12 failed"]
+    },
+    "step_13_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 13 failed"]
+    },
+    "step_14_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 14 failed"]
+    },
+    "step_15_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 15 failed"]
+    },
+    "step_16_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 16 failed"]
+    },
+    "empty": {
+      "steps": [
+      ],
+      "outcome": ["raised", "EmptyTrackFileError", "The copy-number file PROBAND.segments.csv holds no record of the segments track; its track was not replaced"]
+    },
+    "fails_part_way": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND.segments.csv", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.segments.csv", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.segments.csv", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 0, 1000, "1:0-1000", 0.2, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 2, \"zscore\": 1.5, \"call\": \"gain\"}"], ["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 2000, 3000, "1:2000-3000", -0.4, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 4, \"zscore\": -2.0, \"call\": \"loss\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 3000, 4000, "1:3000-4000", 0.6, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 5, \"zscore\": 1.0}"], ["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv", "1", 4000, 5000, "1:4000-5000", 0.8, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"line_no\": 6, \"zscore\": 0.5}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 4, "processed": 5, "skipped": 1}],
+        ["progress", {"inserted": 4, "processed": 2006, "skipped": 2002}],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "PROBAND.segments.csv", "metadata_json": "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv\", \"uploaded_from\": \"family_package\", \"normalization\": \"doubled\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["commit"],
+        ["progress", {"inserted": 4, "processed": 2006, "skipped": 2002}]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 2006, "skipped": 2002}]
+    },
+    "cut_short": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND.segments.csv.gz", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.segments.csv.gz", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.segments.csv.gz", "sample_uuid": "uuid-PROBAND", "source": "qdnaseq", "track_type": "segments"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv.gz", "1", 0, 1000, "1:0-1000", 0.2, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv.gz\", \"line_no\": 2, \"zscore\": 1.5, \"call\": \"gain\"}"], ["uuid-FAMILY", "uuid-PROBAND", "segments", "qdnaseq", "PROBAND.segments.csv.gz", "1", 2000, 3000, "1:2000-3000", -0.4, null, null, null, null, "{\"source\": \"qdnaseq\", \"filename\": \"PROBAND.segments.csv.gz\", \"line_no\": 4, \"zscore\": -2.0, \"call\": \"loss\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}]
+      ],
+      "outcome": ["raised", "EOFError", "Compressed file ended before the end-of-stream marker was reached"]
+    },
+    "plain_text_named_gz": {
+      "steps": [
+      ],
+      "outcome": ["raised", "BadGzipFile", "Not a gzipped file (b'ch')"]
+    },
+    "without_assembly": {
+      "steps": [
+      ],
+      "outcome": ["raised", "ImportRefused", "Cannot import copy-number interval tracks without an assembly name"]
+    },
+    "check_only": {
+      "steps": [
+      ],
+      "outcome": ["returned", {}]
+    }
+  },
+  "ccnv": {
+    "succeeds": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND.bins.tsv", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.bins.tsv", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.bins.tsv", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 0, 1000, "chr1:0-1000", 0.1, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 2, \"zscore\": 1.5, \"weight\": 0.9, \"branch\": \"auto\"}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 2000, 3000, "chr1:2000-3000", -0.2, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 4, \"zscore\": -2.0, \"weight\": 0.7, \"branch\": \"auto\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 3000, 4000, "chr1:3000-4000", 0.3, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 5, \"zscore\": 1.0, \"weight\": 0.6, \"branch\": \"auto\"}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 4000, 5000, "chr1:4000-5000", 0.4, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 6, \"zscore\": 0.5, \"weight\": 0.5, \"branch\": \"auto\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 4, "processed": 5, "skipped": 1}],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "PROBAND.bins.tsv", "metadata_json": "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["commit"],
+        ["progress", {"inserted": 4, "processed": 5, "skipped": 1}]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 5, "skipped": 1}]
+    },
+    "step_1_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 1 failed"]
+    },
+    "step_2_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 2 failed"]
+    },
+    "step_3_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 3 failed"]
+    },
+    "step_4_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 4 failed"]
+    },
+    "step_5_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 5 failed"]
+    },
+    "step_6_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 6 failed"]
+    },
+    "step_7_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 7 failed"]
+    },
+    "step_8_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 8 failed"]
+    },
+    "step_9_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 9 failed"]
+    },
+    "step_10_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 10 failed"]
+    },
+    "step_11_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 11 failed"]
+    },
+    "step_12_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 12 failed"]
+    },
+    "step_13_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 13 failed"]
+    },
+    "step_14_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 14 failed"]
+    },
+    "step_15_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 15 failed"]
+    },
+    "step_16_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 16 failed"]
+    },
+    "empty": {
+      "steps": [
+      ],
+      "outcome": ["raised", "EmptyTrackFileError", "The ccnv bins file PROBAND.bins.tsv holds no record of the coverage track; its track was not replaced"]
+    },
+    "fails_part_way": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND.bins.tsv", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.bins.tsv", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.bins.tsv", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 0, 1000, "chr1:0-1000", 0.1, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 2, \"zscore\": 1.5, \"weight\": 0.9, \"branch\": \"auto\"}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 2000, 3000, "chr1:2000-3000", -0.2, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 4, \"zscore\": -2.0, \"weight\": 0.7, \"branch\": \"auto\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 3000, 4000, "chr1:3000-4000", 0.3, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 5, \"zscore\": 1.0, \"weight\": 0.6, \"branch\": \"auto\"}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv", "1", 4000, 5000, "chr1:4000-5000", 0.4, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"line_no\": 6, \"zscore\": 0.5, \"weight\": 0.5, \"branch\": \"auto\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 4, "processed": 5, "skipped": 1}],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "PROBAND.bins.tsv", "metadata_json": "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["commit"],
+        ["progress", {"inserted": 4, "processed": 6, "skipped": 2}]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 6, "skipped": 2}]
+    },
+    "cut_short": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND.bins.tsv.gz", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.bins.tsv.gz", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.bins.tsv.gz", "sample_uuid": "uuid-PROBAND", "source": "ccnv:PREG1", "track_type": "coverage"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv.gz", "1", 0, 1000, "chr1:0-1000", 0.1, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv.gz\", \"line_no\": 2, \"zscore\": 1.5, \"weight\": 0.9, \"branch\": \"auto\"}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "ccnv:PREG1", "PROBAND.bins.tsv.gz", "1", 2000, 3000, "chr1:2000-3000", -0.2, null, null, null, null, "{\"source\": \"ccnv:PREG1\", \"filename\": \"PROBAND.bins.tsv.gz\", \"line_no\": 4, \"zscore\": -2.0, \"weight\": 0.7, \"branch\": \"auto\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["progress", {"inserted": 2, "processed": 3, "skipped": 1}]
+      ],
+      "outcome": ["raised", "EOFError", "Compressed file ended before the end-of-stream marker was reached"]
+    },
+    "plain_text_named_gz": {
+      "steps": [
+      ],
+      "outcome": ["raised", "BadGzipFile", "Not a gzipped file (b'#c')"]
+    },
+    "not_ccnv_output": {
+      "steps": [
+      ],
+      "outcome": ["raised", "ImportRefused", "The ccnv bins file PROBAND.bins.tsv does not start with its header line"]
+    },
+    "without_assembly": {
+      "steps": [
+      ],
+      "outcome": ["raised", "ImportRefused", "Cannot import ccnv interval tracks without an assembly name"]
+    },
+    "check_only": {
+      "steps": [
+      ],
+      "outcome": ["returned", {}]
+    }
+  },
+  "bigwig": {
+    "succeeds": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s AND filename = %(filename)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "filename": "PROBAND.depth.bw", "sample_uuid": "uuid-PROBAND", "source": "hificnv", "track_type": "coverage"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.depth.bw", "sample_uuid": "uuid-PROBAND", "source": "hificnv", "track_type": "coverage"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source AND filename = :filename", {"filename": "PROBAND.depth.bw", "sample_uuid": "uuid-PROBAND", "source": "hificnv", "track_type": "coverage"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "hificnv", "PROBAND.depth.bw", "1", 0, 1000, "1:0-1000", 0.5, "und", null, null, null, "{\"source\": \"hificnv\", \"filename\": \"PROBAND.depth.bw\"}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "hificnv", "PROBAND.depth.bw", "1", 2000, 3000, "1:2000-3000", 1.0, "und", null, null, null, "{\"source\": \"hificnv\", \"filename\": \"PROBAND.depth.bw\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "coverage", "hificnv", "PROBAND.depth.bw", "1", 3000, 4000, "1:3000-4000", 2.0, "und", null, null, null, "{\"source\": \"hificnv\", \"filename\": \"PROBAND.depth.bw\"}"], ["uuid-FAMILY", "uuid-PROBAND", "coverage", "hificnv", "PROBAND.depth.bw", "1", 4000, 5000, "1:4000-5000", 4.0, "und", null, null, null, "{\"source\": \"hificnv\", \"filename\": \"PROBAND.depth.bw\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "PROBAND.depth.bw", "metadata_json": "{\"source\": \"hificnv\", \"filename\": \"PROBAND.depth.bw\", \"uploaded_from\": \"family_package\", \"format\": \"bigwig\", \"normalization\": \"quartered\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "hificnv", "track_type": "coverage"}],
+        ["commit"]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 4, "skipped": 0}]
+    },
+    "step_1_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 1 failed"]
+    },
+    "step_2_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 2 failed"]
+    },
+    "step_3_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 3 failed"]
+    },
+    "step_4_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 4 failed"]
+    },
+    "step_5_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 5 failed"]
+    },
+    "step_6_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 6 failed"]
+    },
+    "step_7_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 7 failed"]
+    },
+    "step_8_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 8 failed"]
+    },
+    "step_9_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 9 failed"]
+    },
+    "step_10_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 10 failed"]
+    },
+    "step_11_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 11 failed"]
+    },
+    "step_12_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 12 failed"]
+    },
+    "step_13_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 13 failed"]
+    },
+    "empty": {
+      "steps": [
+      ],
+      "outcome": ["raised", "EmptyTrackFileError", "The bigWig file PROBAND.depth.bw holds no interval on a primary chromosome with a value other than zero; its track was not replaced"]
+    },
+    "not_a_bigwig": {
+      "steps": [
+      ],
+      "outcome": ["raised", "RuntimeError", "Received an error during file opening! Unknown error during file opening."]
+    },
+    "without_assembly": {
+      "steps": [
+      ],
+      "outcome": ["raised", "ImportRefused", "Cannot import bigWig interval tracks without an assembly name"]
+    },
+    "check_only": {
+      "steps": [
+      ],
+      "outcome": ["returned", {}]
+    }
+  },
+  "pcf": {
+    "succeeds": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "1", 1, 1000, "PROBAND:maternal:1:p:1-1000", 0.1, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 2, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"p\", \"n_probes\": 10}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "1", 2000, 3000, "PROBAND:maternal:1:q:2000-3000", -0.2, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 4, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"q\", \"n_probes\": 12}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "2", 1, 1000, "PROBAND:maternal:2:p:1-1000", 0.3, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 5, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"p\", \"n_probes\": 5}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "2", 1000, 2000, "PROBAND:maternal:2:q:1000-2000", 0.4, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 6, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"q\", \"n_probes\": 7}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "EMB1.pcf.csv", "metadata_json": "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"origin\": \"maternal\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "pcf", "track_type": "apcad_pcf"}],
+        ["commit"]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 5, "skipped": 1}]
+    },
+    "step_1_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 1 failed"]
+    },
+    "step_2_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 2 failed"]
+    },
+    "step_3_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 3 failed"]
+    },
+    "step_4_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 4 failed"]
+    },
+    "step_5_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 5 failed"]
+    },
+    "step_6_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 6 failed"]
+    },
+    "step_7_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 7 failed"]
+    },
+    "step_8_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 8 failed"]
+    },
+    "empty": {
+      "steps": [
+      ],
+      "outcome": ["raised", "EmptyTrackFileError", "The PCF file EMB1.pcf.csv holds no segment; its track was not replaced"]
+    },
+    "fails_part_way": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "1", 1, 1000, "PROBAND:maternal:1:p:1-1000", 0.1, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 2, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"p\", \"n_probes\": 10}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "1", 2000, 3000, "PROBAND:maternal:1:q:2000-3000", -0.2, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 4, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"q\", \"n_probes\": 12}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "2", 1, 1000, "PROBAND:maternal:2:p:1-1000", 0.3, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 5, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"p\", \"n_probes\": 5}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv", "2", 1000, 2000, "PROBAND:maternal:2:q:1000-2000", 0.4, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"line_no\": 6, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"q\", \"n_probes\": 7}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "EMB1.pcf.csv", "metadata_json": "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv\", \"origin\": \"maternal\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "pcf", "track_type": "apcad_pcf"}],
+        ["commit"]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 2006, "skipped": 2002}]
+    },
+    "cut_short": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv.gz", "1", 1, 1000, "PROBAND:maternal:1:p:1-1000", 0.1, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv.gz\", \"line_no\": 2, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"p\", \"n_probes\": 10}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_pcf", "pcf", "EMB1.pcf.csv.gz", "1", 2000, 3000, "PROBAND:maternal:1:q:2000-3000", -0.2, "maternal", null, null, null, "{\"source\": \"pcf\", \"filename\": \"EMB1.pcf.csv.gz\", \"line_no\": 4, \"uploaded_from\": \"family_package\", \"sample_id\": \"EMB1\", \"arm\": \"q\", \"n_probes\": 12}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "EOFError", "Compressed file ended before the end-of-stream marker was reached"]
+    },
+    "plain_text_named_gz": {
+      "steps": [
+      ],
+      "outcome": ["raised", "BadGzipFile", "Not a gzipped file (b'sa')"]
+    },
+    "without_assembly": {
+      "steps": [
+      ],
+      "outcome": ["raised", "ImportRefused", "Cannot import PCF segment tracks without an assembly name"]
+    },
+    "check_only": {
+      "steps": [
+      ],
+      "outcome": ["returned", {}]
+    }
+  },
+  "segregation": {
+    "succeeds": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source", {"sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source", {"sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 99, 100, "1:100:2B", 0.4, "maternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 2, \"uploaded_from\": \"family_package\", \"group\": \"2B\", \"raw_af\": 0.4, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 299, 300, "1:300:2A", 0.4, "maternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 4, \"uploaded_from\": \"family_package\", \"group\": \"2A\", \"raw_af\": 0.6, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 399, 400, "1:400:3B", 0.5, "paternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 5, \"uploaded_from\": \"family_package\", \"group\": \"3B\", \"raw_af\": 0.5, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 499, 500, "1:500:3A", 0.75, "paternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 6, \"uploaded_from\": \"family_package\", \"group\": \"3A\", \"raw_af\": 0.25, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "EMB1.segregation.csv", "metadata_json": "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["commit"]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 5, "skipped": 1}]
+    },
+    "step_1_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 1 failed"]
+    },
+    "step_2_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 2 failed"]
+    },
+    "step_3_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 3 failed"]
+    },
+    "step_4_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 4 failed"]
+    },
+    "step_5_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 5 failed"]
+    },
+    "step_6_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 6 failed"]
+    },
+    "step_7_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 7 failed"]
+    },
+    "step_8_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 8 failed"]
+    },
+    "step_9_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 9 failed"]
+    },
+    "step_10_fails": {
+      "steps_after_the_failure": [
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "_Injected", "step 10 failed"]
+    },
+    "step_11_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 11 failed"]
+    },
+    "step_12_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 12 failed"]
+    },
+    "step_13_fails": {
+      "steps_after_the_failure": [
+      ],
+      "outcome": ["raised", "_Injected", "step 13 failed"]
+    },
+    "empty": {
+      "steps": [
+      ],
+      "outcome": ["raised", "EmptyTrackFileError", "The segregation table EMB1.segregation.csv holds no site; its track was not replaced"]
+    },
+    "fails_part_way": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source", {"sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source", {"sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 99, 100, "1:100:2B", 0.4, "maternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 2, \"uploaded_from\": \"family_package\", \"group\": \"2B\", \"raw_af\": 0.4, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 299, 300, "1:300:2A", 0.4, "maternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 4, \"uploaded_from\": \"family_package\", \"group\": \"2A\", \"raw_af\": 0.6, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 399, 400, "1:400:3B", 0.5, "paternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 5, \"uploaded_from\": \"family_package\", \"group\": \"3B\", \"raw_af\": 0.5, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv", "1", 499, 500, "1:500:3A", 0.75, "paternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"line_no\": 6, \"uploaded_from\": \"family_package\", \"group\": \"3A\", \"raw_af\": 0.25, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "INSERT INTO sample_interval_track_sources ( sample_id, family_id, assembly_id, track_type, source, filename, row_count, metadata, uploaded_at ) VALUES ( CAST(:sample_id AS uuid), CAST(:family_id AS uuid), CAST(NULLIF(:assembly_id, '') AS uuid), :track_type, :source, :filename, :row_count, CAST(:metadata_json AS jsonb), timezone('utc', now()) ) ON CONFLICT (sample_id, track_type, source, filename) DO UPDATE SET family_id = EXCLUDED.family_id, assembly_id = EXCLUDED.assembly_id, row_count = EXCLUDED.row_count, metadata = EXCLUDED.metadata, uploaded_at = EXCLUDED.uploaded_at", {"assembly_id": "assembly-uuid", "family_id": "uuid-FAMILY", "filename": "EMB1.segregation.csv", "metadata_json": "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv\", \"uploaded_from\": \"family_package\", \"registered_at\": \"2026-01-01T00:00:00+00:00\"}", "row_count": 4, "sample_id": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["commit"]
+      ],
+      "outcome": ["returned", {"inserted": 4, "processed": 2006, "skipped": 2002}]
+    },
+    "cut_short": {
+      "steps": [
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "ALTER TABLE coga.`GRCh38/INTERVAL/entries` DELETE WHERE family_guid = %(family_uuid)s AND sample_guid = %(sample_uuid)s AND track_type = %(track_type)s AND source = %(source)s SETTINGS mutations_sync = 1", {"family_uuid": "uuid-FAMILY", "sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}, null],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]],
+        ["postgres", "SELECT COALESCE(SUM(row_count), 0) FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source", {"sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["postgres", "DELETE FROM sample_interval_track_sources WHERE sample_id = CAST(:sample_uuid AS uuid) AND track_type = :track_type AND source = :source", {"sample_uuid": "uuid-PROBAND", "source": "apcad", "track_type": "apcad_segregation"}],
+        ["ensure_interval_table", "GRCh38"],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/entries` ( family_guid, sample_guid, track_type, source, filename, chrom, start, end, record_id, value, origin, hap1, hap2, ps, metadata_json ) VALUES", null, [["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv.gz", "1", 99, 100, "1:100:2B", 0.4, "maternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv.gz\", \"line_no\": 2, \"uploaded_from\": \"family_package\", \"group\": \"2B\", \"raw_af\": 0.4, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"], ["uuid-FAMILY", "uuid-PROBAND", "apcad_segregation", "apcad", "EMB1.segregation.csv.gz", "1", 299, 300, "1:300:2A", 0.4, "maternal", null, null, null, "{\"source\": \"apcad\", \"filename\": \"EMB1.segregation.csv.gz\", \"line_no\": 4, \"uploaded_from\": \"family_package\", \"group\": \"2A\", \"raw_af\": 0.6, \"dp\": 30, \"qual\": 50.0, \"filter\": \"PASS\", \"ref\": \"A\", \"alt\": \"G\", \"sample_id\": \"EMB1\"}"]]],
+        ["clickhouse", "INSERT INTO coga.`GRCh38/INTERVAL/family_data_version` (family_guid, token) VALUES", null, [["uuid-FAMILY", "<token>"]]]
+      ],
+      "outcome": ["raised", "EOFError", "Compressed file ended before the end-of-stream marker was reached"]
+    },
+    "plain_text_named_gz": {
+      "steps": [
+      ],
+      "outcome": ["raised", "BadGzipFile", "Not a gzipped file (b'CH')"]
+    },
+    "without_assembly": {
+      "steps": [
+      ],
+      "outcome": ["raised", "ImportRefused", "Cannot import a segregation table without an assembly name"]
+    },
+    "check_only": {
+      "steps": [
+      ],
+      "outcome": ["returned", {}]
+    }
+  }
+}

@@ -52,8 +52,8 @@ from backend.app.services.clickhouse_variant_records import (
     StructuralVariantRecord,
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services.family_package_tracks import (
-    _parse_apcad_interval_row,
+from backend.app.services.family_package_apcad import _parse_apcad_interval_row
+from backend.app.services.family_package_track_readers import (
     _parse_copy_number_interval_row,
     _parse_pcf_segment_row,
     _parse_wisecondorx_interval_row,

@@ -130,7 +130,7 @@ def test_the_loader_refuses_a_vcf_whose_caller_it_cannot_tell() -> None:
 
 def test_a_package_snv_dataset_whose_caller_cannot_be_told_is_refused_before_any_write(tmp_path: Path) -> None:
     from backend.app.services.family_package_common import ManifestDataset
-    from backend.app.services.family_package_validation import _check_snv_callset_named
+    from backend.app.services.family_package_variant_checks import _check_snv_callset_named
 
     unnamed = tmp_path / "family.vcf"
     unnamed.write_text("##fileformat=VCFv4.2\n" + _COLUMNS + _DIRECT_RECORD, encoding="utf-8")

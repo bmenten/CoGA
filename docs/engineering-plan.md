@@ -47,11 +47,8 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Backend
 
-- **Import modules over the 1,000-line boundary**: validation, discovery, `import_watcher.py`.
-- **Discovery and validation** repeat one per-sample routine: fold the role-table validators into
-  one with a per-dataset label and a registry.
-- **Six interval-track importers** repeat check, delete, store, record: one flow with a
-  per-track reader. **Upload and package paths** keep near-copies of the same logic.
+- **Import modules over the 1,000-line boundary**: `import_watcher.py`.
+- **Upload and package paths** keep near-copies of the same logic.
 - **Search modules**: `clickhouse_family_variants.py` (5,000) is next.
 
 ### Frontend

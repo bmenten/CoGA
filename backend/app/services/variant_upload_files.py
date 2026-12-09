@@ -210,7 +210,7 @@ def _detect_small_variant_format_from_upload(
         fmt = parts[8].split(":")
         if caller is not None:
             # A caller's header over imputed or statistically phased genotypes is refused, as
-            # Discover refuses it (family_package_discovery._direct_caller): stored as either,
+            # Discover refuses it (family_package_availability._direct_caller): stored as either,
             # imputed genotypes would read as calls, or calls as imputed.
             if "GP" in fmt or header_shows_imputation(header_lines):
                 raise UnnamedCallerHTTPError(AMBIGUOUS_CALLER_MESSAGE)

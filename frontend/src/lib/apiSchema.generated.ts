@@ -297,7 +297,7 @@ export interface BedSegmentsTrackOut {
 /**
  * One site of an embryo's segregation table: its origin is its heterozygous parent, its value
  * the embryo's fraction of the allele the other parent does not carry
- * (``family_package_tracks._parse_segregation_row``), and its group the PGT pipeline's: 2A or
+ * (``family_package_track_readers._parse_segregation_row``), and its group the PGT pipeline's: 2A or
  * 2B where the mother is heterozygous, 3A or 3B where the father is, A where the other parent
  * is homozygous for the alternate allele and B for the reference. The embryo's own allele
  * fraction is the value (B) or one minus it (A). None for a record id without a group.

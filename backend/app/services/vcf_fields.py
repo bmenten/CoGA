@@ -4,7 +4,7 @@ One parser of each, for every reader that splits a record itself: the TRGT repea
 (``repeat_expansion_pg``), the structural-variant uploads (``structural_variant_ingest``), the
 small-variant uploads and per-sample callsets (``variant_upload_service``,
 ``per_sample_small_variants``) and the family-package readers (``family_package_variants``,
-``family_package_tracks``). And ``field_int`` and ``field_float``, a whole or a finite number from such a field's
+``family_package_apcad``). And ``field_int`` and ``field_float``, a whole or a finite number from such a field's
 text, for those readers and the VEP table parser (``annotation_table_parser``).
 """
 
