@@ -497,7 +497,7 @@ def _serialize_bed_record(track_type: str, row: dict[str, Any]) -> dict[str, Any
     if track_type == "apcad_segregation":
         # The site's group (2A, 2B, 3A, 3B), the last part of its record id: the view draws the
         # embryo's own allele fraction again from the stored value with it, as the PGT pipeline's
-        # plots do (``family_package_tracks._parse_segregation_row``).
+        # plots do (``family_package_track_readers._parse_segregation_row``).
         group = str(row.get("record_id") or "").rsplit(":", 1)[-1]
         payload["group"] = group if group in _SEGREGATION_GROUPS else None
     return payload

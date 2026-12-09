@@ -494,8 +494,9 @@ def test_a_coverage_table_that_cannot_be_read_is_refused_by_name(tmp_path: Path)
     (tmp_path / "CFDNA1.targets.txt.gz").write_bytes(b"chromosome\tstart\tend\n")
     errors: list[Any] = []
 
-    summary = package_validation._validate_coverage_dataset(
+    summary = package_validation._validate_dataset(
         root=tmp_path,
+        dataset_type="coverage",
         dataset=common.ManifestDataset(per_sample={"CFDNA1": {"target_table": "CFDNA1.targets.txt.gz"}}),
         ped_sample_ids={"CFDNA1"},
         errors=errors,
@@ -516,8 +517,9 @@ def test_a_paraphase_json_that_is_not_utf8_text_is_refused_by_name(tmp_path: Pat
     (tmp_path / "PROBAND.paraphase.json").write_bytes(b'{"smn1": "\xff\xfe"}')
     errors: list[Any] = []
 
-    summary = package_validation._validate_paraphase_dataset(
+    summary = package_validation._validate_dataset(
         root=tmp_path,
+        dataset_type="paraphase",
         dataset=common.ManifestDataset(per_sample={"PROBAND": {"json": "PROBAND.paraphase.json"}}),
         ped_sample_ids={"PROBAND"},
         errors=errors,

@@ -18,7 +18,7 @@ from app.services.family_package_bigwig import (
     iter_bigwig_intervals,
     open_bigwig,
 )
-from app.services.family_package_discovery import DATASET_PATTERNS
+from app.services.family_package_patterns import DATASET_PATTERNS
 from app.services.family_package_validation import _validate_dataset
 from app.services.family_package_common import ManifestDataset
 
@@ -150,7 +150,7 @@ def test_a_missing_reader_is_named_not_swallowed(monkeypatch: pytest.MonkeyPatch
 
 
 def test_maf_bigwig_is_discovered_despite_the_doubled_sample_id(tmp_path: Path) -> None:
-    from app.services.family_package_discovery import _glob_candidate_paths
+    from app.services.family_package_patterns import _glob_candidate_paths
 
     target = tmp_path / "cnv" / "HG002" / "HG002.HG002.maf.bw"
     target.parent.mkdir(parents=True)

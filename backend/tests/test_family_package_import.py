@@ -17,7 +17,8 @@ from backend.app.core.config import settings
 from backend.app.services import family_package_validation
 from backend.app.services import family_package_manifest
 from backend.app.services import family_package_discovery
-from backend.app.services import family_package_tracks
+from backend.app.services import family_package_apcad
+from backend.app.services import family_package_track_readers
 from backend.app.services import family_package_common
 from backend.app.services import family_package_variants
 from backend.app.services import family_package_datasets_copy_number
@@ -552,7 +553,7 @@ def test_pgt_manifest_discovery_detects_older_pgt_layout_files(tmp_path: Path) -
 
 
 def test_qdnaseq_parser_handles_csv_headers() -> None:
-    parsed = family_package_tracks._parse_copy_number_interval_row(
+    parsed = family_package_track_readers._parse_copy_number_interval_row(
         ["1", "1000", "2000", "-0.42", "loss"],
         header={
             "chromosome": 0,
@@ -576,7 +577,7 @@ def test_qdnaseq_parser_handles_csv_headers() -> None:
 
 
 def test_qdnaseq_parser_prefers_segmented_column_for_segments() -> None:
-    parsed = family_package_tracks._parse_copy_number_interval_row(
+    parsed = family_package_track_readers._parse_copy_number_interval_row(
         ["1:1-500000", "1", "1", "500000", "250000.5", "0.12", "0.08"],
         header={
             "": 0,
@@ -675,7 +676,7 @@ async def test_qdnaseq_overwrite_import_does_not_report_update_skipped_tracks(
 
 def test_apcad_parser_supports_import_tsv_and_vcf_fields() -> None:
     sample_context = _sample_context("EMBRYO1")
-    tsv_row = family_package_tracks._parse_apcad_interval_row(
+    tsv_row = family_package_apcad._parse_apcad_interval_row(
         ["1", "28994", "C", "T", "apcad_1", "maternal", "0.0696"],
         header=None,
         sample_context=sample_context,
@@ -688,11 +689,11 @@ def test_apcad_parser_supports_import_tsv_and_vcf_fields() -> None:
     assert tsv_row["end"] == 28994
     assert tsv_row["origin"] == "maternal"
     assert tsv_row["value"] == 0.0696
-    assert family_package_tracks._apcad_value({"BAF": "0.73"}, {}) == 0.73
-    assert family_package_tracks._apcad_origin({"PARENTAL_ORIGIN": "father"}, {}) == "paternal"
-    assert family_package_tracks._apcad_value({"AF": "0.25"}, {}, allow_info_fallback=False) is None
+    assert family_package_apcad._apcad_value({"BAF": "0.73"}, {}) == 0.73
+    assert family_package_apcad._apcad_origin({"PARENTAL_ORIGIN": "father"}, {}) == "paternal"
+    assert family_package_apcad._apcad_value({"AF": "0.25"}, {}, allow_info_fallback=False) is None
     assert (
-        family_package_tracks._infer_apcad_origin_from_parent_genotypes(
+        family_package_apcad._infer_apcad_origin_from_parent_genotypes(
             father_fmt={"GT": "0|0"},
             mother_fmt={"GT": "0|1"},
         )
@@ -764,7 +765,7 @@ def test_wisecondorx_parser_handles_headers_and_skips_nan_values(tmp_path: Path)
     )
     header = {"chr": 0, "start": 1, "end": 2, "id": 3, "ratio": 4, "zscore": 5}
 
-    skipped = family_package_tracks._parse_wisecondorx_interval_row(
+    skipped = family_package_track_readers._parse_wisecondorx_interval_row(
         ["1", "1", "10000", "1:1-10000", "nan", "nan"],
         header=header,
         sample_context=_sample_context("S1"),
@@ -772,7 +773,7 @@ def test_wisecondorx_parser_handles_headers_and_skips_nan_values(tmp_path: Path)
         path=path,
         line_no=2,
     )
-    parsed = family_package_tracks._parse_wisecondorx_interval_row(
+    parsed = family_package_track_readers._parse_wisecondorx_interval_row(
         ["1", "10001", "20000", "1:10001-20000", "-0.25", "-1.5"],
         header=header,
         sample_context=_sample_context("S1"),

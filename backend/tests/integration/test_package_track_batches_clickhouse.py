@@ -20,7 +20,7 @@ from uuid import uuid4
 import pytest
 
 from backend.app.core.clickhouse import execute_clickhouse
-from backend.app.services import family_package_tracks
+from backend.app.services import family_package_apcad, family_package_tracks
 from backend.app.services.clickhouse_interval_tracks import _interval_table_name
 from backend.app.services.family_metadata_context import SampleMetadataContext
 from backend.tests.integration._datastores import run_closing_stores
@@ -56,13 +56,13 @@ async def _import_both(folder: Path, context: SampleMetadataContext) -> list[dic
     table = folder / "EMB_APCAD.tsv"
     table.write_text(_TABLE)
     reported = [
-        await family_package_tracks._import_apcad_vcf_file(
+        await family_package_apcad._import_apcad_vcf_file(
             object(),  # type: ignore[arg-type]
             path=vcf,
             sample_contexts={context.sample_id: context},
             selected_sample_id=context.sample_id,
         ),
-        await family_package_tracks._import_apcad_interval_file(
+        await family_package_apcad._import_apcad_interval_file(
             object(),  # type: ignore[arg-type]
             sample_context=context,
             path=table,
@@ -88,7 +88,9 @@ async def _stored(sample_uuid: str) -> list[tuple[Any, ...]]:
 def test_the_rows_stored_are_the_same_built_in_a_thread_or_inline(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(family_package_tracks, "INTERVAL_INSERT_BATCH_ROWS", 4)
+    # The VCF's batches are built in family_package_apcad, the table's in _store_track_rows.
+    for module in (family_package_apcad, family_package_tracks):
+        monkeypatch.setattr(module, "INTERVAL_INSERT_BATCH_ROWS", 4)
     threaded, inline = _context("EMB"), _context("EMB")
 
     async def _run() -> None:
@@ -97,7 +99,8 @@ def test_the_rows_stored_are_the_same_built_in_a_thread_or_inline(
         async def on_the_loop(function: Any, *args: Any) -> Any:
             return function(*args)
 
-        monkeypatch.setattr(family_package_tracks, "asyncio", SimpleNamespace(to_thread=on_the_loop))
+        for module in (family_package_apcad, family_package_tracks):
+            monkeypatch.setattr(module, "asyncio", SimpleNamespace(to_thread=on_the_loop))
         inline_reports = await _import_both(tmp_path, inline)
 
         assert in_thread_reports[0][threaded.sample_id]["inserted"] > 4
