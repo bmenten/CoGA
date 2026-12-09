@@ -205,6 +205,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: what a sign-out of one of a family's analyses freezes and
     # checks)
     "backend/app/services/signout_scope.py": 97.0,
+    # (100.0 measured locally: the sign-out check, kept per worker under the versions of its
+    # inputs)
+    "backend/app/services/signout_check.py": 97.0,
     # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate)
     "backend/app/services/signout_reviews.py": 97.0,
     # (100.0 measured locally: each small-variant callset named by its caller)

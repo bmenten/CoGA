@@ -113,11 +113,7 @@ from .report_code import (
 from .signed_record_cnipt import cnipt_signout_concerns
 from .signed_record_findings import finding_kinds_held
 from .signed_record_nipt import nipt_signout_concerns
-from .signed_record_sections import (
-    RECORD_SECTIONS,
-    build_record_sections,
-    record_section_gaps,
-)
+from .signed_record_sections import build_record_sections, record_section_gaps
 from .sample_integrity_qc import (
     MIN_MATERNAL_TRANSMISSION_SITES,
     MIN_MENDEL_SITES,
@@ -769,6 +765,18 @@ async def _package_source_changes_state(session: AsyncSession, family_uuid: str)
     return [SnapshotPackageSourceChange.model_validate(change) for change in sign_out_source_changes(watcher, own)]
 
 
+async def package_source_changes_of(
+    session: AsyncSession, family_uuid: str, scope: SignoutScope
+) -> list[SnapshotPackageSourceChange]:
+    """The record's ``package_source_changes``: the change of each package folder of the analysis
+    signed out (``scope``), read now (``_package_source_changes_state``)."""
+    return [
+        change
+        for change in await _package_source_changes_state(session, family_uuid)
+        if scope.holds_record(change.analysis_type)
+    ]
+
+
 def _count_phrase(count: int | None, noun: str) -> str | None:
     return f"{count} {noun}" if count else None
 
@@ -1213,11 +1221,7 @@ async def _report_snapshot(
     sequencing_qc = await _canonical_sequencing_qc(session, context, scope)
     import_incomplete = await _import_incomplete_state(session, context.family_uuid, scope)
     import_unfinished = await _import_unfinished_state(session, context.family_uuid, scope)
-    package_source_changes = [
-        change
-        for change in await _package_source_changes_state(session, context.family_uuid)
-        if scope.holds_record(change.analysis_type)
-    ]
+    package_source_changes = await package_source_changes_of(session, context.family_uuid, scope)
     # A reported classification with no frozen evidence snapshot cannot be drift-verified
     # (evaluate_classification_drift only checks reviews that HAVE a snapshot), so it would
     # otherwise clear the sign-out drift gate unchallenged. Surface each as a "no_snapshot"
@@ -2127,165 +2131,6 @@ async def find_report_signout_by_code(
         "signed_out_at": record["signed_out_at"],
         "signed_out_by": record["signed_out_by"],
         "content_hash": record["content_hash"],
-    }
-
-
-# The snapshot sections that make up the report's clinical content. The build identity
-# ("software") is left out on purpose: a newer build over identical content has not
-# changed what was signed. The per-sign-out fields (version, signer, timestamp,
-# acknowledgements) are not report content either. The import state is: a family
-# re-imported since sign-out, completing it or leaving it incomplete, no longer holds the
-# data that was signed.
-REPORT_CONTENT_SECTIONS = (
-    "assembly",
-    "modules",
-    "reported_variants",
-    "reported_structural_variants",
-    "drift",
-    "structural_drift",
-    "sample_qc",
-    "sequencing_qc",
-    "import_incomplete",
-    "import_unfinished",
-    "package_source_changes",
-    # The repeat and Paraphase reviews, their drift, and the abnormal calls without a review
-    # (finding_review_pg).
-    "repeat_expansion_reviews",
-    "paraphase_reviews",
-    "finding_review_drift",
-    "unreviewed_findings",
-    # What the analysis looked at (signed_record_sections): the members it read, the variant
-    # descriptions, the gene panels applied, the reference-data releases, the repeat
-    # expansions, the Paraphase results, the coverage tracks, the delivered package and its
-    # corrections at intake and, in a PGT family, the embryo calls, in a monogenic NIPT
-    # family, the NIPT results.
-    *(section.key for section in RECORD_SECTIONS),
-)
-# Each section is compared whole. A section of one application (the PGT embryo calls, the
-# NIPT results) that neither the record nor the family's current data holds is no section of
-# this family and is not compared. The record's statement of what it is ("record_statement")
-# is not report content either: it is the same sentence for every record of one build.
-
-
-def _section_json(record: ReportSnapshotBody, section: str) -> Any:
-    """A section of the record as it is stored: the model's JSON of that key."""
-    return record.model_dump(mode="json", include={section})[section]
-
-
-def _section_fingerprint(value: Any) -> str:
-    # Normalise through the JSON encoding the stored snapshot went through, so a value
-    # read back from JSONB and a freshly built one compare equal when unchanged.
-    return canonical_hash(json.loads(json.dumps(value, default=str)))
-
-
-# The keys of a package folder's change that say who found it and when, not what changed: a
-# change a sign-out's own check found, which the watcher then finds as it was, is the same change.
-_PACKAGE_SOURCE_FINDING_KEYS = frozenset({"detected_at", "found_at_sign_out"})
-
-
-def _comparable(section: str, value: Any) -> Any:
-    """A section as the sign-out check compares it: the package folder's change without who
-    found it and when; every other section whole."""
-    if section == "package_source_changes" and isinstance(value, list):
-        return [
-            {key: item for key, item in change.items() if key not in _PACKAGE_SOURCE_FINDING_KEYS}
-            if isinstance(change, Mapping)
-            else change
-            for change in value
-        ]
-    return value
-
-
-async def compare_report_with_latest_signout(
-    session: AsyncSession,
-    *,
-    family_id: str,
-    user: CurrentUser,
-    project_id: str | None = None,
-    analysis_type: str | None = None,
-) -> dict[str, Any]:
-    """Does the report of one of the family's analyses (``analysis_type``,
-    ``resolve_signout_analysis``), as it would be signed now, still match that analysis's latest
-    sign-out?
-
-    The report page renders a signed version from its frozen snapshot and the live report
-    from current data. A change after sign-out (a review edit, a new report tag, a
-    re-import, a QC cut-off change) leaves the signed version as it was, so the page uses
-    this check to say so: on the live report, whether it still matches the latest signed
-    version; on that version, whether the family's data changed since. This
-    rebuilds the snapshot body and compares it, section by section and each section whole,
-    with the frozen one: a section that differs, or that only one of the two holds, is
-    changed. A section of one application that neither holds (``pgt_analysis`` of a family
-    without an embryo, or of a monogenic NIPT family whose embryo, its fetus, has no haplotype
-    blocks; ``nipt`` of a family that is no monogenic NIPT family) is not compared. Both
-    snapshots are of the analysis's own data (``signout_scope``), its annotation manifest
-    included, so a change to another analysis's leaves its check matching.
-    """
-    context = await build_family_metadata_context(
-        session, family_identifier=family_id, user=user, project_id=project_id
-    )
-    checked_at = datetime.now(timezone.utc)
-    analysis = resolve_signout_analysis(
-        await family_signout_analyses(session, context.family_uuid), analysis_type
-    )
-    # The analysis's latest record (each analysis is signed out on its own, in one series of
-    # versions per family).
-    row = (
-        await session.execute(
-            text(
-                """
-                SELECT version, content_hash, snapshot
-                FROM report_signouts
-                WHERE family_id = CAST(:family_uuid AS uuid)
-                  AND snapshot ->> 'analysis_type' IS NOT DISTINCT FROM CAST(:analysis AS text)
-                ORDER BY version DESC
-                LIMIT 1
-                """
-            ),
-            {"family_uuid": context.family_uuid, "analysis": analysis},
-        )
-    ).mappings().first()
-    if row is None:
-        return {
-            "family_id": context.family_id,
-            "analysis_type": analysis,
-            "version": None,
-            "content_hash": None,
-            "matches": None,
-            "changed_sections": [],
-            "not_captured": [],
-            "checked_at": checked_at,
-        }
-    # The record as stored is the model's JSON: read as the model, compared as the JSON.
-    signed = ReportSnapshot.model_validate(row["snapshot"])
-    current = await build_report_snapshot(
-        session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
-    )
-    changed: list[str] = []
-    for section in REPORT_CONTENT_SECTIONS:
-        signed_value = _section_json(signed, section)
-        current_value = _section_json(current, section)
-        if signed_value is None and current_value is None:
-            # Another application's section (the PGT embryo calls of a family without an
-            # embryo or of a NIPT family's fetus, the NIPT results of a family that is no
-            # NIPT family): nothing to compare.
-            continue
-        if (
-            signed_value is None
-            or current_value is None
-            or _section_fingerprint(_comparable(section, signed_value))
-            != _section_fingerprint(_comparable(section, current_value))
-        ):
-            changed.append(section)
-    return {
-        "family_id": context.family_id,
-        "analysis_type": analysis,
-        "version": row["version"],
-        "content_hash": row["content_hash"],
-        "matches": not changed,
-        "changed_sections": changed,
-        "not_captured": snapshot_gaps(signed),
-        "checked_at": checked_at,
     }
 
 

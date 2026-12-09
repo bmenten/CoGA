@@ -36,6 +36,7 @@ from backend.app.routers import bed as bed_router
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import bed_service, family_package_dataset_job, family_package_datasets_pgt_nipt
 from backend.app.services import report_signout_service as rss
+from backend.app.services import signout_check
 from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
 from backend.app.services.coverage_read_depth import coverage_track_content
@@ -49,7 +50,8 @@ from backend.app.services.family_package_common import (
     ParsedPed,
 )
 from backend.tests._query_results import MappingRows as _Result
-from backend.tests._signed_record_fixture import SIGNOUT_FIELDS, built, json_of, quiet_body
+from backend.tests._signout_check_fakes import check_against
+from backend.tests._signed_record_fixture import built, json_of, quiet_body
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.tests._package_dataset_fakes import patch_dataset_modules
 
@@ -366,7 +368,7 @@ def test_every_family_holds_the_coverage_tracks(monkeypatch) -> None:
     ))
     assert srs.COVERAGE_TRACKS.application is None
     assert sections["coverage_tracks"]["tracks"][0]["content"] == "read_depth"
-    assert "coverage_tracks" in rss.REPORT_CONTENT_SECTIONS
+    assert "coverage_tracks" in signout_check.REPORT_CONTENT_SECTIONS
 
 
 def test_coverage_tracks_that_cannot_be_read_are_frozen_as_unavailable_and_named(monkeypatch) -> None:
@@ -410,40 +412,6 @@ _SIGNED_TRACKS = {
 }
 
 
-class _LatestSignout:
-    """Answers the check's read of the latest sign-out with one stored row."""
-
-    def __init__(self, snapshot: dict[str, Any]) -> None:
-        # Stored the way sign_out_report stores it: JSON-encoded, read back from JSONB.
-        self.row = {"version": 3, "content_hash": "h" * 64, "snapshot": json.loads(json.dumps({**SIGNOUT_FIELDS, **snapshot}))}
-
-    async def execute(self, *args: Any, **kwargs: Any) -> _Result:
-        return _Result([self.row])
-
-
-def _check(monkeypatch, *, signed: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
-    async def _ctx(session, *, family_identifier, user, project_id=None):
-        return types.SimpleNamespace(family_uuid="family-uuid", family_id=FAMILY)
-
-    async def _snapshot(session, *, family_id, user, project_id=None, analysis_type=None):
-        return ReportSnapshotBody.model_validate(copy.deepcopy(current))
-
-    monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
-    monkeypatch.setattr(rss, "build_report_snapshot", _snapshot)
-
-    async def _holds_no_analysis(_session, _family_uuid):
-        return []
-
-    monkeypatch.setattr(rss, "family_signout_analyses", _holds_no_analysis)
-    return asyncio.run(
-        rss.compare_report_with_latest_signout(
-            _LatestSignout(signed),  # type: ignore[arg-type]
-            family_id=FAMILY,
-            user=types.SimpleNamespace(username="analyst"),  # type: ignore[arg-type]
-        )
-    )
-
-
 def _body(tracks: Any) -> dict[str, Any]:
     return quiet_body(coverage_tracks=tracks)
 
@@ -458,7 +426,7 @@ def test_the_coverage_tracks_are_bound_into_the_content_hash() -> None:
 
 
 def test_the_check_matches_the_coverage_tracks_as_signed(monkeypatch) -> None:
-    out = _check(monkeypatch, signed=_body(_SIGNED_TRACKS), current=_body(copy.deepcopy(_SIGNED_TRACKS)))
+    out = check_against(monkeypatch, family_id=FAMILY, signed=_body(_SIGNED_TRACKS), current=_body(copy.deepcopy(_SIGNED_TRACKS)))
     assert (out["matches"], out["changed_sections"], out["not_captured"]) == (True, [], [])
     assert "not_compared" not in out
 
@@ -482,7 +450,7 @@ def test_the_check_matches_the_coverage_tracks_as_signed(monkeypatch) -> None:
 def test_the_check_names_coverage_tracks_that_changed_since_sign_out(monkeypatch, change) -> None:
     current = copy.deepcopy(_SIGNED_TRACKS)
     change(current)
-    out = _check(monkeypatch, signed=_body(_SIGNED_TRACKS), current=_body(current))
+    out = check_against(monkeypatch, family_id=FAMILY, signed=_body(_SIGNED_TRACKS), current=_body(current))
     assert out["matches"] is False
     assert out["changed_sections"] == ["coverage_tracks"]
 
@@ -490,7 +458,7 @@ def test_the_check_names_coverage_tracks_that_changed_since_sign_out(monkeypatch
 
 def test_coverage_tracks_not_captured_at_sign_out_are_named_by_the_check(monkeypatch) -> None:
     unavailable = {"unavailable": "The coverage tracks could not be read."}
-    out = _check(monkeypatch, signed=_body(unavailable), current=_body(_SIGNED_TRACKS))
+    out = check_against(monkeypatch, family_id=FAMILY, signed=_body(unavailable), current=_body(_SIGNED_TRACKS))
     assert out["not_captured"] == [
         {"section": "coverage_tracks", "item": "Coverage tracks", "reason": "The coverage tracks could not be read."}
     ]

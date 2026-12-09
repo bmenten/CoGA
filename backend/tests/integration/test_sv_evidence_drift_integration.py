@@ -238,6 +238,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
     from backend.app.services import annotation_manifest_service as ams
     from backend.app.services import classification_drift_service as cds
     from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_check
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_structural_variant_records,
@@ -266,7 +267,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
         return sequencing_qc()
 
     # One authorised view of the family, wherever a service builds it.
-    for module in (rss, cds, ams):
+    for module in (rss, cds, ams, signout_check):
         monkeypatch.setattr(module, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
@@ -415,7 +416,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
                 assert (after["drifted_count"], after["structural_drifted_count"]) == (1, 1)
                 assert after["drift_acknowledgement_reason"] == _REASON
                 assert after["drift_concerns_fingerprint"] == refusal["concerns_fingerprint"]
-                check = await rss.compare_report_with_latest_signout(s, family_id=label, user=user)
+                check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert check["version"] == 2 and check["matches"] is True, check
 
             # (d) Re-reviewed: saving the scoring again freezes the evidence as it is now,
@@ -431,7 +432,7 @@ def test_sign_out_gates_on_the_drift_of_a_reported_cnvs_evidence(monkeypatch) ->
             async with sm() as s:
                 drift = await cds.evaluate_classification_drift(s, family_id=label, user=user)
                 assert drift["structural"] == {"checked": 1, "drifted_count": 0, "drifted": []}
-                check = await rss.compare_report_with_latest_signout(s, family_id=label, user=user)
+                check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert set(check["changed_sections"]) == {"reported_structural_variants", "structural_drift"}
             async with sm() as s:
                 v3 = await rss.sign_out_report(s, family_id=label, user=user)

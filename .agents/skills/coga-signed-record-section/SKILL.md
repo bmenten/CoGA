@@ -24,7 +24,7 @@ Reference: `docs/clinical-traceability.md` (*Adding a section to the signed reco
 - Implement an `async` builder returning the section's strict Pydantic model (either in `signed_record_sections.py` or in a focused sibling module like `signed_record_variants.py`, `signed_record_findings.py`, `signed_record_nipt.py`, `signed_record_cnipt.py`).
 - Add a `RecordSection` entry (key, human label, fixed unavailable sentence, and optional `application`) to `RECORD_SECTIONS`.
 - Add the typed field to `RecordSections` and invoke the builder via `_guarded` in `build_record_sections` (returning `None` when outside its `application`).
-- Verify `REPORT_CONTENT_SECTIONS` in `backend/app/services/report_signout_service.py` picks up the new section key (it includes every key of `RECORD_SECTIONS`) so `sign-out-check` compares it and `record_section_gaps` / `snapshot_gaps` reports it in `not_captured` when unavailable.
+- Verify `REPORT_CONTENT_SECTIONS` in `backend/app/services/signout_check.py` picks up the new section key (it includes every key of `RECORD_SECTIONS`) so `sign-out-check` compares it and `record_section_gaps` / `snapshot_gaps` reports it in `not_captured` when unavailable.
 - If you created a new service module, add it to `[tool.mypy]` in `pyproject.toml` and add its floor to `scripts/check-coverage-floor.py`.
 
 ### 2. Strict Schema & Fixture (`backend/app/schemas/signed_record.py`)

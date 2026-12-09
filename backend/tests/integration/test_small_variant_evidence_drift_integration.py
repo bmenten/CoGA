@@ -139,6 +139,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
     from backend.app.services import classification_drift_service as cds
     from backend.app.services import clickhouse_family_variants as family_variants
     from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_check
     from backend.app.services.clickhouse_variant_storage import (
         delete_family_small_variants,
         ensure_clickhouse_variant_tables,
@@ -170,7 +171,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
         return None
 
     # One authorised view of the family, wherever a service builds it.
-    for module in (rss, cds, ams):
+    for module in (rss, cds, ams, signout_check):
         monkeypatch.setattr(module, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
@@ -343,7 +344,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
                 assert (await rss.get_report_signout(s, family_id=label, version=1, user=user))["verified"] is True
                 # The values read back from the signed record compare equal to the drift
                 # computed again: the live report still matches the version just signed.
-                check = await rss.compare_report_with_latest_signout(s, family_id=label, user=user)
+                check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert check["version"] == 1 and check["matches"] is True, check
             [reported] = signed["reported_variants"]
             assert reported["variant_id"] == _CLASSIFIED
@@ -433,6 +434,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
     from backend.app.services import classification_drift_service as cds
     from backend.app.services import clickhouse_family_variants as family_variants
     from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_check
     from backend.app.services.clickhouse_variant_storage import (
         delete_family_small_variants,
         ensure_clickhouse_variant_tables,
@@ -465,7 +467,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
     async def _no_hydration(session, *, context, variants):
         return None
 
-    for module in (rss, cds, ams):
+    for module in (rss, cds, ams, signout_check):
         monkeypatch.setattr(module, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
@@ -678,7 +680,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
                 ).scalar_one()
                 signed = json.loads(signed) if isinstance(signed, str) else signed
                 assert (await rss.get_report_signout(s, family_id=label, version=1, user=user))["verified"] is True
-                check = await rss.compare_report_with_latest_signout(s, family_id=label, user=user)
+                check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert check["version"] == 1 and check["matches"] is True, check
             reported = {entry["variant_id"]: entry["evidence_snapshot"] for entry in signed["reported_variants"]}
             assert sorted(reported) == sorted([_MISSENSE, _STOP_GAINED])

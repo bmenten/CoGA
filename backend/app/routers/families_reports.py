@@ -35,11 +35,11 @@ from ..services.clinical_audit_service import (
     list_clinical_audit,
 )
 from ..services.report_signout_service import (
-    compare_report_with_latest_signout,
     get_report_signout,
     list_report_signouts,
     sign_out_report,
 )
+from ..services.signout_check import compare_report_with_latest_signout
 
 
 router = APIRouter()

@@ -28,7 +28,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import nipt_service, report_signout_service
+from backend.app.services import nipt_service, report_signout_service, signout_check
 from backend.app.services.clickhouse_family_small_items import ReviewSelection
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 from backend.app.services.nipt_analysis import NiptQualityThresholds
@@ -385,8 +385,8 @@ async def test_a_kept_list_is_refused_within_fresh_nipt_reads(monkeypatch: pytes
 async def test_the_record_snapshot_of_a_sign_out_and_of_its_drift_check_is_built_within_fresh_nipt_reads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Both the sign-out and its drift check build the snapshot with build_report_snapshot, the
-    # only caller of its body.
+    # Both the sign-out and its drift check (signout_check) build the snapshot with
+    # build_report_snapshot, the only caller of its body.
     refused: list[bool] = []
 
     async def body(*_args: Any, **_kwargs: Any) -> Any:
@@ -401,7 +401,8 @@ async def test_the_record_snapshot_of_a_sign_out_and_of_its_drift_check_is_built
     assert snapshot == "snapshot" and refused == [True]
     source = inspect.getsource(report_signout_service)
     assert source.count("await _report_snapshot(") == 1
-    assert source.count("await build_report_snapshot(") == 2
+    assert source.count("await build_report_snapshot(") == 1
+    assert inspect.getsource(signout_check).count("await build_report_snapshot(") == 1
 
 
 @pytest.mark.asyncio

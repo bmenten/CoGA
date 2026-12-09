@@ -1,22 +1,30 @@
-"""The versions of the sign-out check's inputs that no family version covers move on every change.
+"""The versions of the sign-out check's inputs that no family data version covers move on every
+change, and the package folders are read as they are at every check.
 
-Three inputs of a family's signed record lie outside the family's own rows, and the package folders
-lie outside the database:
+A worker keeps the check's record under the versions of its inputs (``signout_check``). Those
+outside the family's own rows and variants, run as the restricted runtime role ``coga_app``
+where the app writes them:
 
+- **the reference data** the record reads (the assembly and its chromosomes, the gene reference,
+  the reference datasets' releases, ClinVar's included, the gene panels, the HPO release, Monarch,
+  the incomplete-penetrance lists, the repeat catalogue, the QC thresholds): every statement on one
+  of these tables, a TRUNCATE included, moves ``reference_revision`` by one; a write of a family's
+  table leaves it, and the tables that carry its trigger are exactly these;
+- **the pedigree's structure versions**: each one appended moves the family's record revision;
 - **the other families' samples and members** a monogenic NIPT record's recurrence counts read
   (their cfDNA samples, the fathers of their families): every insert, update and delete of
-  ``samples`` or ``family_members``, in any family and run as the restricted runtime role
-  ``coga_app``, moves ``cohort_membership_revision`` by one, whichever of two writers commits
-  first; a statement that changes no row, or a write of another table, leaves it;
+  ``samples`` or ``family_members``, in any family, moves ``cohort_membership_revision`` by one,
+  whichever of two writers commits first; a statement that changes no row, or a write of another
+  table, leaves it;
 - **the NIPT artifact list**: every change each of its writers makes (an entry added, updated or
   removed, the auto-seed, a table imported) moves ``nipt_artifact_list_version``, the head of its
   audit chain, to a value it never had; a re-save that changes nothing leaves it;
-- **the package folders**: every change the sign-out's own stat walk sees (a file added, removed,
-  or changed in size or modification time, the folder gone) changes the walk's ``version``, and
-  the walk reads the change from the same listing; a folder walked again unchanged keeps it.
+- **the package folders** are versioned by none: the check's own stat walk finds every change it
+  sees (a file added, removed, or changed in size or modification time, the folder gone) at the
+  next check.
 
 The Paraphase medical-regions catalogue, read once per worker, is versioned by its frozen identity
-(``test_paraphase_pg.py``).
+(``test_signed_record_findings.py``).
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py).
 """
@@ -228,7 +236,7 @@ def import_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def test_every_change_the_sign_out_walk_sees_moves_the_folder_version(import_root: Path) -> None:
+def test_the_check_finds_every_change_its_walk_sees_at_the_next_check(import_root: Path) -> None:
     from backend.app.services.family_package_fingerprint import package_listing
 
     folder = import_root / "WGS" / "FAM1"
@@ -251,9 +259,9 @@ def test_every_change_the_sign_out_walk_sees_moves_the_folder_version(import_roo
         ("gone", lambda: folder.rename(import_root / "WGS" / "moved")),
     ]
 
-    async def _body() -> list[tuple[str, str, list[dict[str, Any]]]]:
+    async def _body() -> list[tuple[str, list[dict[str, Any]]]]:
         from backend.app.core.postgres import get_postgres_sessionmaker
-        from backend.app.services.package_folder_sign_out import walk_family_package_folders
+        from backend.app.services.package_folder_sign_out import check_family_package_folders
 
         maker = get_postgres_sessionmaker()
         async with maker() as session:
@@ -294,10 +302,9 @@ def test_every_change_the_sign_out_walk_sees_moves_the_folder_version(import_roo
             )
             await session.commit()
 
-        async def walked(step: str) -> tuple[str, str, list[dict[str, Any]]]:
+        async def walked(step: str) -> tuple[str, list[dict[str, Any]]]:
             async with maker() as session:
-                walk = await walk_family_package_folders(session, family)
-            return step, walk.version, walk.changes()
+                return step, await check_family_package_folders(session, family)
 
         seen = [await walked("imported"), await walked("again")]
         for step, change in changes:
@@ -309,12 +316,118 @@ def test_every_change_the_sign_out_walk_sees_moves_the_folder_version(import_roo
         return seen
 
     seen = run_closing_stores(_body, init_schema=True)
-    (_, imported_version, imported_changes), (_, again_version, _), *walks = seen
-    assert imported_changes == []
-    assert again_version == imported_version
-    versions = [imported_version, *(version for _, version, _ in walks)]
-    assert len(set(versions)) == len(versions), [step for step, _, _ in seen]
-    for step, _version, found in walks:
-        # The walk reads what changed from the listing its version names.
+    (_, imported_changes), (_, again_changes), *walks = seen
+    assert imported_changes == [] and again_changes == []
+    for step, found in walks:
+        # Each check finds the change its walk saw, as the folder is then.
         assert [change["analysis_type"] for change in found] == ["short_read_wgs"], step
         assert found[0]["kind"] == ("gone" if step == "gone" else "changed"), step
+    fingerprints = [found[0]["fingerprint"] for step, found in walks if step != "gone"]
+    assert len(set(fingerprints)) == len(fingerprints)
+
+
+# The reference tables a signed record reads, each of which carries the reference revision's trigger.
+_REFERENCE_TABLES = (
+    "assemblies",
+    "chromosomes",
+    "gene_info",
+    "gene_panel_genes",
+    "gene_panel_regions",
+    "gene_panels",
+    "gene_penetrance_genes",
+    "gene_penetrance_lists",
+    "genes",
+    "hpo_term",
+    "monarch_gene_disease",
+    "qc_threshold_profiles",
+    "qc_thresholds",
+    "reference_dataset_imports",
+    "repeat_locus_count_units",
+    "repeat_loci",
+)
+
+
+async def _reference_revision() -> int:
+    from backend.app.core.postgres import get_postgres_sessionmaker
+    from backend.app.services.family_record_revision import reference_revision
+
+    async with get_postgres_sessionmaker()() as session:
+        return await reference_revision(session)
+
+
+def test_every_statement_on_a_reference_table_moves_the_reference_revision_and_nothing_else_does() -> None:
+    async def _body() -> dict[str, Any]:
+        from backend.app.core.postgres import get_postgres_sessionmaker
+
+        moved = {}
+        for table in _REFERENCE_TABLES:
+            before = await _reference_revision()
+            # A statement the app may run on the table (coga_app may only insert into the
+            # penetrance lists): one that writes no row moves it too.
+            await _as_app(f"INSERT INTO {table} SELECT * FROM {table} WHERE false", {})
+            moved[table] = await _reference_revision() - before
+        family = await _cfdna_family()
+        before = await _reference_revision()
+        await _as_app("UPDATE samples SET sex = 'female' WHERE id = CAST(:plasma AS uuid)", family)
+        await _as_app(
+            "INSERT INTO small_variant_reviews (family_id, analysis, variant_id, updated_by) "
+            "VALUES (CAST(:fam AS uuid), 'wgs', '1-1-A-T', 'u')",
+            family,
+        )
+        family_writes = await _reference_revision() - before
+        # A reload that empties a table, seen by its own transaction, then rolled back.
+        async with get_postgres_sessionmaker()() as session:
+            before = await _reference_revision()
+            await session.execute(text("TRUNCATE reference_dataset_imports"))
+            truncated = int((await session.execute(text("SELECT count(*) FROM reference_changes"))).scalar_one()) - before
+            await session.rollback()
+        triggered = await _carrying("reference_changed")
+        return {"moved": moved, "family_writes": family_writes, "truncated": truncated, "triggered": triggered}
+
+    out = run_closing_stores(_body, init_schema=True)
+    assert out["moved"] == {table: 1 for table in _REFERENCE_TABLES}
+    assert out["family_writes"] == 0
+    assert out["truncated"] == 1
+    assert out["triggered"] == sorted(_REFERENCE_TABLES)
+
+
+async def _carrying(function: str) -> list[str]:
+    """The tables whose triggers run ``function``."""
+    from backend.app.core.postgres import get_postgres_sessionmaker
+
+    async with get_postgres_sessionmaker()() as session:
+        rows = await session.execute(
+            text(
+                "SELECT DISTINCT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                "JOIN pg_proc p ON p.oid = t.tgfoid WHERE p.proname = :function AND NOT t.tgisinternal "
+                "ORDER BY c.relname"
+            ),
+            {"function": function},
+        )
+        return [str(name) for (name,) in rows]
+
+
+def test_each_structure_version_appended_moves_the_familys_record_revision() -> None:
+    async def _body() -> tuple[int, int, list[str]]:
+        from backend.app.core.postgres import get_postgres_sessionmaker
+        from backend.app.services.family_record_revision import family_record_revision
+
+        family = await _cfdna_family()
+
+        async def revision() -> int:
+            async with get_postgres_sessionmaker()() as session:
+                return await family_record_revision(session, family["fam"])
+
+        before = await revision()
+        for version in (1, 2):
+            await _as_app(
+                "INSERT INTO family_structure_versions "
+                "(family_id, family_identifier, version, structure_hash, snapshot, row_hash) "
+                "VALUES (CAST(:fam AS uuid), :label, :version, :hash, '{}'::jsonb, :hash)",
+                {**family, "version": version, "hash": f"{version}" * 64},
+            )
+        return before, await revision(), await _carrying("family_record_changed")
+
+    before, after, tables = run_closing_stores(_body, init_schema=True)
+    assert after == before + 2
+    assert "family_structure_versions" in tables

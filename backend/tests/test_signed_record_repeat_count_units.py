@@ -34,6 +34,7 @@ from backend.app.schemas import FamilyRepeatExpansionTableOut, RepeatExpansionRo
 from backend.app.services import report_signout_service as rss
 from backend.app.services import signed_record_findings as srf
 from backend.app.services import signed_record_sections as srs
+from backend.app.services import signout_check as check
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.tests._signed_record_fixture import built, json_of, quiet_body
 from backend.app.services.family_metadata_context import FamilyMetadataContext
@@ -367,7 +368,7 @@ def test_a_record_or_a_correction_since_sign_out_changes_what_the_check_compares
     signed = _freeze(rows)
     recorded = _freeze([{**row, **_units(reason="Checked on TRGT 5")} for row in rows])
     corrected = _freeze([{**row, **_units(reason="Offset from VAL-7", count_offset=2)} for row in rows])
-    fingerprints = {rss._section_fingerprint(section) for section in (signed, recorded, corrected)}
+    fingerprints = {check.section_fingerprint("repeat_expansions", section) for section in (signed, recorded, corrected)}
     assert len(fingerprints) == 3
     # The correction moved the 53 to 55: a premutation now, which the check sees.
     assert [allele["status"] for allele in _alleles(_locus(corrected, "FXS_FMR1"), "PROBAND1")] == [

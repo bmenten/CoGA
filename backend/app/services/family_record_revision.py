@@ -1,6 +1,6 @@
-"""The revision of a family's record (the family's Postgres rows the signed record reads), and the
+"""The revision of a family's record (the family's Postgres rows the signed record reads), the
 revision of every family's samples and members (what a monogenic NIPT record's recurrence counts
-read of the other families).
+read of the other families), and the revision of the reference data the record reads.
 
 Every insert, update and delete of those rows adds, by trigger, one row per family and
 transaction to ``family_record_changes`` (``04_traceability.sql``), so no writer can leave it
@@ -10,7 +10,8 @@ with the family, so the count moves when such a transaction commits, whichever c
 A result kept under it reads the revision before the rows it versions.
 
 ``cohort_membership_changes`` works alike for ``samples`` and ``family_members`` in every family:
-one row per transaction that changed one of them, never removed.
+one row per transaction that changed one of them, never removed; ``reference_changes`` for the
+reference tables the record reads: one row per transaction that wrote one of them, never removed.
 """
 
 from __future__ import annotations
@@ -36,3 +37,12 @@ async def cohort_membership_revision(session: AsyncSession) -> int:
     changed one (``cohort_membership_changes``), which a monogenic NIPT record's recurrence counts
     over the other families' cfDNA samples and fathers read (``nipt_artifact_pg``)."""
     return int((await session.execute(text("SELECT count(*) FROM cohort_membership_changes"))).scalar_one())
+
+
+async def reference_revision(session: AsyncSession) -> int:
+    """The revision of the reference data a signed record reads: the count of the transactions
+    that wrote one of its tables (``reference_changes``: the assembly and its chromosomes, the gene
+    reference, the reference datasets' releases, ClinVar's included, the gene panels, the HPO
+    release, Monarch's gene-disease links, the incomplete-penetrance lists, the repeat catalogue
+    and the QC thresholds)."""
+    return int((await session.execute(text("SELECT count(*) FROM reference_changes"))).scalar_one())

@@ -731,7 +731,8 @@ CREATE TRIGGER gene_penetrance_genes_no_mutation BEFORE UPDATE OR DELETE ON gene
 -- panels and packages (family_package_deliveries, and the deliveries they name, whose
 -- source_change says what changed in a folder since its import), its repeat and Paraphase calls,
 -- its coverage files (sample_interval_track_sources), the four review tables (tags, notes, pair
--- reviews and ACMG included) and the clinical audit trail (panel use). Every insert, update and
+-- reviews and ACMG included), the clinical audit trail (panel use) and the pedigree's structure
+-- versions. Every insert, update and
 -- delete of those rows adds one row per family and transaction here, by the statement-level
 -- triggers below, so no writer can leave it out and a deleted review moves it as an edited one
 -- does. The family's revision is the count of its rows (family_record_revision.py): every
@@ -852,8 +853,10 @@ CREATE TRIGGER paraphase_reviews_record_change_insert AFTER INSERT ON paraphase_
 CREATE TRIGGER paraphase_reviews_record_change_update_new AFTER UPDATE ON paraphase_reviews REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER paraphase_reviews_record_change_update_old AFTER UPDATE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 CREATE TRIGGER paraphase_reviews_record_change_delete AFTER DELETE ON paraphase_reviews REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
--- The clinical audit trail is append-only: only its inserts change it.
+-- The clinical audit trail and the pedigree's structure versions are append-only: only their
+-- inserts change them.
 CREATE TRIGGER clinical_audit_events_record_change_insert AFTER INSERT ON clinical_audit_events REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
+CREATE TRIGGER family_structure_versions_record_change_insert AFTER INSERT ON family_structure_versions REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION family_record_changed();
 
 -- ---------------------------------------------------------------------------
 -- cohort_membership_changes — the revision of every family's samples and members
@@ -889,3 +892,47 @@ CREATE TRIGGER samples_cohort_change_delete AFTER DELETE ON samples REFERENCING 
 CREATE TRIGGER family_members_cohort_change_insert AFTER INSERT ON family_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION cohort_membership_changed();
 CREATE TRIGGER family_members_cohort_change_update AFTER UPDATE ON family_members REFERENCING NEW TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION cohort_membership_changed();
 CREATE TRIGGER family_members_cohort_change_delete AFTER DELETE ON family_members REFERENCING OLD TABLE AS changed_rows FOR EACH STATEMENT EXECUTE FUNCTION cohort_membership_changed();
+
+-- ---------------------------------------------------------------------------
+-- reference_changes — the revision of the reference data a signed record reads
+-- ---------------------------------------------------------------------------
+-- The reference rows a signed record reads beside the family's own: the assembly and its
+-- chromosomes (cytobands), the gene reference (genes, gene_info), the loaded releases of every
+-- reference dataset, ClinVar's included (reference_dataset_imports), the gene panels with their
+-- genes and regions, the HPO release (hpo_term), Monarch's gene-disease links, the lists of genes
+-- with incomplete penetrance, the repeat catalogue and the QC thresholds. Every statement that
+-- writes one of these tables adds one row per transaction here, by the statement-level triggers
+-- below (a TRUNCATE included), so no writer can leave it out. The revision is the count of the
+-- rows (reference_revision, family_record_revision.py): it moves when such a transaction commits,
+-- whichever commits first, and no row is ever removed, so it never returns to an earlier value.
+-- A statement that changes no row adds one too: it only makes a kept result be computed again.
+-- Not a traceability record: a cache of results kept under it reads the revision before the rows
+-- it versions.
+CREATE TABLE reference_changes (
+    transaction_id bigint DEFAULT txid_current() NOT NULL,
+    CONSTRAINT reference_changes_pkey PRIMARY KEY (transaction_id)
+);
+
+CREATE FUNCTION reference_changed() RETURNS trigger AS $$
+BEGIN
+    INSERT INTO reference_changes (transaction_id) VALUES (txid_current()) ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER assemblies_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON assemblies FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER chromosomes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON chromosomes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER genes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON genes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_info_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_info FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER reference_dataset_imports_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON reference_dataset_imports FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_panels_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_panels FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_panel_genes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_panel_genes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_panel_regions_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_panel_regions FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER hpo_term_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON hpo_term FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER monarch_gene_disease_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON monarch_gene_disease FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_penetrance_lists_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_penetrance_lists FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER gene_penetrance_genes_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON gene_penetrance_genes FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER repeat_loci_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON repeat_loci FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER repeat_locus_count_units_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON repeat_locus_count_units FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER qc_threshold_profiles_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON qc_threshold_profiles FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();
+CREATE TRIGGER qc_thresholds_reference_change AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON qc_thresholds FOR EACH STATEMENT EXECUTE FUNCTION reference_changed();

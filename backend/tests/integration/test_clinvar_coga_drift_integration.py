@@ -95,6 +95,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
     from backend.app.services import annotation_manifest_service as ams
     from backend.app.services import classification_drift_service as cds
     from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_check
     from backend.app.services.clinvar_reanalysis import clinvar_reanalysis_list
     from backend.app.services.clinvar_releases import current_clinvar_release, hold_current_clinvar_release
     from backend.app.services.clickhouse_variant_storage import (
@@ -129,7 +130,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
     async def _no_hydration(session, *, context, variants):
         return None
 
-    for module in (rss, cds, ams):
+    for module in (rss, cds, ams, signout_check):
         monkeypatch.setattr(module, "build_family_metadata_context", _ctx)
     # The test's own assembly, signed out as a validated one.
     monkeypatch.setattr(settings, "validated_assemblies", [assembly])
@@ -231,7 +232,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
             assert signed_out["drift_acknowledged"] is False
             async with sm() as s:
                 signed = await stored_signout_snapshot(s, label, signed_out["version"])
-                check = await rss.compare_report_with_latest_signout(s, family_id=label, user=user)
+                check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
             assert check["matches"] is True, check
             [reported] = signed["reported_variants"]
             assert reported["evidence_snapshot"]["clinvar_coga"] == [frozen]

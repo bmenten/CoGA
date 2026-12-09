@@ -4,9 +4,9 @@ The import watcher follows each folder after its import and keeps what changed o
 delivery (``package_changed_after_import``), but only at its rounds. A sign-out, and the sign-out
 check, also list each folder themselves when they run (the owner's decisions of 2026-11-11), by its
 package fingerprint alone: each file's size and modification time (``package_listing``), so a
-change the watcher has not seen yet, or a folder that cannot be read now, warns as well. One walk
-(``PackageFolderWalk``) gives both what the record says of the folders (``changes``) and their
-version (``version``), so a result kept under the version is the result of that walk.
+change the watcher has not seen yet, or a folder that cannot be read now, warns as well. The sign-out
+check reads the folders at every check, never from a result kept by its worker
+(``signout_check``).
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +23,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.config import settings
 from .family_package_records import PACKAGE_RECORDS_OF_A_FAMILY
 from .family_package_source import local_family_package_folder
-from .hash_chain import canonical_hash
 from .import_watcher_common import _json_object
 from .package_changed_after_import import (
     FolderNow,
@@ -94,50 +92,6 @@ _FAMILY_PACKAGE_RECORDS = text(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class PackageFolderWalk:
-    """A sign-out's own walk of the package folders the family's source files are served from, one
-    per analysis it was imported for (``_FAMILY_PACKAGE_RECORDS``): each package record (its
-    ``analysis``, ``reference`` delivery, ``folder_path`` and the ``file_listing`` kept with the
-    reference) with its folder as the walk found it (``_folder_at_sign_out``); None for a record of
-    no reference delivery, whose folder is not walked. What the record says of the folders is read
-    from this one walk (``changes``), so a result kept under its ``version`` is the result of the
-    walk the version names."""
-
-    folders: tuple[tuple[Mapping[str, Any], FolderNow | None], ...]
-
-    @property
-    def version(self) -> str:
-        """The version of the folders: a digest of what the walk found of each (its fingerprint, or
-        that it is gone or cannot be read, or too large to fingerprint) with the analysis and the
-        path. A file added, removed, or changed in size or modification time changes a folder's
-        fingerprint (``package_listing``), so it changes the version. The records the walk read
-        (the reference delivery and its listing) are the family's rows, versioned by its record
-        revision (``family_record_revision``): the two together fix what ``changes`` gives."""
-        return canonical_hash(
-            [[row.get("analysis"), row.get("folder_path"), _walked(now)] for row, now in self.folders]
-        )
-
-    def changes(self) -> list[dict[str, Any]]:
-        """Each folder's change, with the analysis it is the folder of (``analysis_type``), in the
-        order of the analyses. Empty when each folder is as imported, or the family was not
-        imported from a delivery."""
-        return [
-            change
-            for row, now in self.folders
-            if (change := of_analysis(row.get("analysis"), _folder_change(row, now))) is not None
-        ]
-
-
-def _walked(now: FolderNow | None) -> str | None:
-    """What a walk found of a folder, as its version reads it."""
-    if now is None:
-        return None
-    if now.gone:
-        return "gone"
-    return now.fingerprint or "too_large"
-
-
 async def _walk(row: Mapping[str, Any]) -> FolderNow | None:
     """The folder of a package record as a sign-out finds it; None (not walked) for a record of no
     reference delivery. A record that holds no path has a folder that is gone."""
@@ -147,18 +101,18 @@ async def _walk(row: Mapping[str, Any]) -> FolderNow | None:
     return await _folder_at_sign_out(folder) if isinstance(folder, str) and folder else FolderNow(gone=True)
 
 
-async def walk_family_package_folders(session: AsyncSession, family_uuid: str) -> PackageFolderWalk:
-    """A sign-out's own walk of each package folder the family's source files are served from."""
-    rows = (await session.execute(_FAMILY_PACKAGE_RECORDS, {"family_uuid": family_uuid})).mappings().all()
-    return PackageFolderWalk(tuple([(dict(row), await _walk(row)) for row in rows]))
-
-
 async def check_family_package_folders(session: AsyncSession, family_uuid: str) -> list[dict[str, Any]]:
     """A sign-out's own check of each package folder the family's source files are served from,
-    one per analysis it was imported for (``check_family_package_folder``), each change with the
-    analysis it is the folder of (``analysis_type``), in the order of the analyses. Empty when
-    each folder is as imported, or the family was not imported from a delivery."""
-    return (await walk_family_package_folders(session, family_uuid)).changes()
+    one per analysis it was imported for (``check_family_package_folder``, over
+    ``_FAMILY_PACKAGE_RECORDS``), each change with the analysis it is the folder of
+    (``analysis_type``), in the order of the analyses. Empty when each folder is as imported, or the
+    family was not imported from a delivery."""
+    rows = (await session.execute(_FAMILY_PACKAGE_RECORDS, {"family_uuid": family_uuid})).mappings().all()
+    return [
+        change
+        for row in rows
+        if (change := of_analysis(row.get("analysis"), await check_family_package_folder(row))) is not None
+    ]
 
 
 async def check_family_package_folder(row: Mapping[str, Any]) -> dict[str, Any] | None:
