@@ -958,18 +958,32 @@ report*, *The NIPT report*, below).
   analysis's latest version, and name the sections that changed. A page that signs out a family of
   one analysis reads that analysis's latest version, as the check does, never the latest version of
   another analysis or of none.
-- **The versions of the record's inputs.** Each input of the snapshot moves a version of its own
-  when it changes. The family's Postgres rows the record reads (the family row, its members,
-  samples, relationships and projects, its manifest, its analyses' panels and packages and the
-  deliveries they name, its repeat and Paraphase calls, its coverage files, every review with its
-  tags, notes and pair reviews, and its clinical audit trail) move the family's record revision:
-  statement-level triggers add a row per family and transaction to `family_record_changes`, so no
-  writer leaves it out and a deleted review moves it too ([database.md](database.md), "The family
-  record's revision"). Every write of the family's interval rows (coverage, segments, APCAD,
-  haplotype blocks) moves `INTERVAL/family_data_version`. The small-variant and SV data
-  versions, the pedigree's structure version, the ClinVar and reference releases, the QC
-  thresholds' changes and the build cover the rest. The package folders are compared with what
-  was imported by a walk of each folder at every check.
+- **The versions of the record's inputs.** Each input of the snapshot has a version that moves
+  when the input changes, and never returns to an earlier value, except the package folders, which
+  the check walks itself (below). A result kept under the versions reads each version before the
+  rows it guards.
+
+| Input the record reads | Its version | Where |
+| --- | --- | --- |
+| The family's Postgres rows: the family row, its members, samples, relationships and projects, its manifest, its analyses' panels and packages and the deliveries they name (the watcher's `source_change`), its repeat and Paraphase calls, its coverage files, every review with its tags, notes and pair reviews, its clinical audit trail | the family's record revision: statement-level triggers add a row per family and transaction to `family_record_changes`, so no writer leaves it out and a deleted review moves it too | `family_record_revision`; [database.md](database.md), "The family record's revision" |
+| The family's interval rows (coverage, segments, APCAD, haplotype blocks) | `INTERVAL/family_data_version`, moved by every write | `get_family_interval_data_version` |
+| The family's small variants and SVs | their data versions | `get_family_small_variant_data_version`, `get_family_structural_variant_data_version` |
+| The pedigree | its structure version | `family_structure_versions` |
+| The ClinVar and reference releases | the current release, held for the record (`hold_current_clinvar_release`), and the reference releases | `current_clinvar_release` |
+| The QC thresholds | their changes | `qc_threshold_changes` |
+| The build | `settings.app_version`, `settings.git_sha` | frozen in `software` |
+| A monogenic NIPT record's recurrence counts over the other families' plasmas: their calls | the assembly's settled small-variant version | `get_assembly_small_variant_settled_version` |
+| The same counts: the other families' cfDNA samples, the fathers of their families and the families that own them (`samples`, `family_members`) | the revision of every family's samples and members: statement-level triggers add a row per transaction that changed one to `cohort_membership_changes`, never removed | `cohort_membership_revision` |
+| The NIPT artifact list (`nipt_artifact_variants`) | the head of its audit chain `system:nipt-artifacts`: each writer records its event in the transaction of its change, and the chain's writers are serialised under its lock | `nipt_artifact_list_version` |
+| The Paraphase medical-regions catalogue | its identity (regions and digest), which the record freezes: a worker reads the file once and holds it | `paraphase_catalogue_identity` |
+| The package folders | the sign-out's own stat walk of each folder at every check: what it found of each (its fingerprint, gone or unreadable, or too large), from which the record's `package_source_changes` is read; a file added, removed, or changed in size or modification time changes it | `PackageFolderWalk.version` (`package_folder_sign_out.py`) |
+
+  The folders are walked at every check, not versioned by the watcher's rounds: the watcher looks at
+  a settled folder every 30 minutes, so a version kept by it would let the check say "unchanged" for
+  up to that long after a folder changed. The walk lists each file's size and modification time
+  only: about 0.2 to 0.4 ms for a package folder of 12 to 60 files on local disk, 1.4 ms for 300,
+  8 ms for 1,500; on a network share it costs one round trip per entry, and never more than
+  `SIGN_OUT_FOLDER_CHECK_SECONDS`.
 
 Because each section is compared whole, these read as a change since signing:
 
