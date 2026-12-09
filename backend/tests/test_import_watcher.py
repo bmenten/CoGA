@@ -34,6 +34,12 @@ import pytest
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary, FamilyPackageValidationOut
 from backend.app.services import import_watcher as watcher
+from backend.app.services import import_watcher_assess as watcher_assess
+from backend.app.services import import_watcher_checks as watcher_checks
+from backend.app.services import import_watcher_common as watcher_common
+from backend.app.services import import_watcher_deliveries as watcher_deliveries
+from backend.app.services import import_watcher_folders as watcher_folders
+from backend.app.services import import_watcher_store as watcher_store
 from backend.app.services import package_changed_after_import
 from backend.app.services.family_package_fingerprint import PackageFingerprint, PackageListing
 from backend.app.services.family_package_members import FamilySamplesHeld
@@ -65,7 +71,7 @@ def test_only_local_folders_under_the_import_roots_are_watched(tmp_path: Path, m
     )
     caplog.set_level(logging.WARNING, logger=watcher.logger.name)
 
-    assert watcher.watch_roots() == [(imports / "share").resolve()]
+    assert watcher_folders.watch_roots() == [(imports / "share").resolve()]
     assert "1 of FAMILY_IMPORT_WATCH_ROOTS is not watched" in caplog.text
     assert str(outside) not in caplog.text
 
@@ -74,7 +80,7 @@ def test_with_no_import_roots_in_development_any_local_folder_is_watched(tmp_pat
     monkeypatch.setattr(settings, "family_import_roots", [])
     monkeypatch.setattr(settings, "family_import_watch_roots", [str(tmp_path)])
 
-    assert watcher.watch_roots() == [tmp_path.resolve()]
+    assert watcher_folders.watch_roots() == [tmp_path.resolve()]
 
 
 def test_the_marked_package_folders_of_a_watched_folder_are_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,7 +92,7 @@ def test_the_marked_package_folders_of_a_watched_folder_are_found(tmp_path: Path
     (tmp_path / "LINK").symlink_to(marked, target_is_directory=True)
 
     # The link leads to a folder already found: it is found once.
-    assert watcher.marked_folders(tmp_path) == watcher.WatchedFolderListing(folders=[marked.resolve()], empty=False)
+    assert watcher_folders.marked_folders(tmp_path) == watcher_folders.WatchedFolderListing(folders=[marked.resolve()], empty=False)
 
 
 def test_the_package_folders_in_the_project_folders_of_a_watched_folder_are_found(
@@ -98,11 +104,11 @@ def test_the_package_folders_in_the_project_folders_of_a_watched_folder_are_foun
     _package(tmp_path / "PGT", "FAM3", package_file=False)
     loose = _package(tmp_path, "FAM4")
 
-    listing = watcher.marked_folders(tmp_path)
+    listing = watcher_folders.marked_folders(tmp_path)
 
     assert listing is not None
     assert sorted(listing.folders) == sorted([in_wgs.resolve(), in_pgt.resolve(), loose.resolve()])
-    assert [watcher.project_folder_of(tmp_path, folder) for folder in (in_wgs, in_pgt, loose)] == ["WGS", "PGT", None]
+    assert [watcher_folders.project_folder_of(tmp_path, folder) for folder in (in_wgs, in_pgt, loose)] == ["WGS", "PGT", None]
 
 
 @pytest.mark.asyncio
@@ -116,7 +122,7 @@ async def test_a_delivery_lies_in_the_folder_of_its_project(
     folder = _package(tmp_path / project_folder if project_folder else tmp_path, "FAM1")
     _complete_file(folder)
 
-    assessment = await watcher.assess_delivery(_factory([]), folder, watched_in=tmp_path)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder, watched_in=tmp_path)
 
     placed = [
         found.code
@@ -138,23 +144,23 @@ def test_a_watched_folder_with_only_hidden_entries_is_empty_and_one_with_unmarke
     _package(unmarked, "FAM1", package_file=False)
 
     # A share that is not mounted reads as an empty folder; one that lists a folder is mounted.
-    assert watcher.marked_folders(hidden_only) == watcher.WatchedFolderListing(folders=[], empty=True)
-    assert watcher.marked_folders(unmarked) == watcher.WatchedFolderListing(folders=[], empty=False)
+    assert watcher_folders.marked_folders(hidden_only) == watcher_folders.WatchedFolderListing(folders=[], empty=True)
+    assert watcher_folders.marked_folders(unmarked) == watcher_folders.WatchedFolderListing(folders=[], empty=False)
 
 
 def test_a_watched_folder_that_cannot_be_read_gives_none(tmp_path: Path) -> None:
-    assert watcher.marked_folders(tmp_path / "missing") is None
+    assert watcher_folders.marked_folders(tmp_path / "missing") is None
     (tmp_path / "file").write_text("x", encoding="utf-8")
-    assert watcher.marked_folders(tmp_path / "file") is None
+    assert watcher_folders.marked_folders(tmp_path / "file") is None
 
 
 def test_a_watched_folder_whose_listing_fails_gives_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(_path: Any) -> Any:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(watcher.os, "scandir", refuse)
+    monkeypatch.setattr(watcher_folders.os, "scandir", refuse)
 
-    assert watcher.marked_folders(tmp_path) is None
+    assert watcher_folders.marked_folders(tmp_path) is None
 
 
 # --- samples and files -----------------------------------------------------------------------
@@ -189,14 +195,14 @@ def test_a_folder_ped_that_says_otherwise_than_the_members_is_a_warning(tmp_path
         {"sample_id": "SIB1", "sex": "female", "father": "FATHER1", "mother": "MOTHER"},
         {"sample_id": "INDEX1", "sex": "female"},
     )
-    assert watcher._folder_ped_differences(folder, agreeing) is None
+    assert watcher_assess._folder_ped_differences(folder, agreeing) is None
 
     differing = _members_package(
         {"sample_id": "PROBAND", "sex": "female", "father": "FATHER1", "mother": "MOTHER"},
         {"sample_id": "FATHER1", "sex": "male"},
         {"sample_id": "MOTHER", "sex": "female", "father": "FATHER1"},
     )
-    warning = watcher._folder_ped_differences(folder, differing)
+    warning = watcher_assess._folder_ped_differences(folder, differing)
 
     assert warning is not None and warning.code == "package_ped_differs"
     assert "(FAM1.ped)" in warning.message
@@ -207,15 +213,15 @@ def test_without_members_or_a_readable_ped_nothing_is_compared(tmp_path: Path) -
     folder = tmp_path / "FAM1"
     folder.mkdir()
     package = _members_package({"sample_id": "PROBAND", "sex": "male"})
-    assert watcher._folder_ped_differences(folder, package) is None
+    assert watcher_assess._folder_ped_differences(folder, package) is None
 
     (folder / "FAM1.ped").write_bytes(b"\xff\xfe not text")
-    assert watcher._folder_ped_differences(folder, package) is None
+    assert watcher_assess._folder_ped_differences(folder, package) is None
     (folder / "FAM1.ped").write_text("FAM1\tPROBAND\n", encoding="utf-8")
-    assert watcher._folder_ped_differences(folder, package) is None
+    assert watcher_assess._folder_ped_differences(folder, package) is None
 
     no_members = package.model_copy(update={"members": None})
-    assert watcher._folder_ped_differences(folder, no_members) is None
+    assert watcher_assess._folder_ped_differences(folder, no_members) is None
 
 
 def test_the_files_the_import_reads_are_each_enabled_datasets(tmp_path: Path) -> None:
@@ -232,9 +238,9 @@ def test_the_files_the_import_reads_are_each_enabled_datasets(tmp_path: Path) ->
         ],
     )
 
-    assert watcher._files_the_import_reads(folder, validation) == ["coverage/S1.bed", "snv/family.vcf"]
-    assert watcher._relative(folder, "/elsewhere/family.ped") is None
-    assert watcher._relative(folder, None) is None
+    assert watcher_assess._files_the_import_reads(folder, validation) == ["coverage/S1.bed", "snv/family.vcf"]
+    assert watcher_assess._relative(folder, "/elsewhere/family.ped") is None
+    assert watcher_assess._relative(folder, None) is None
 
 
 # --- checking a delivery ---------------------------------------------------------------------
@@ -273,8 +279,9 @@ def _patch_fingerprints(monkeypatch: pytest.MonkeyPatch, fingerprint: Any) -> No
         sha256 = await fingerprint(folder)
         return None if sha256 is None else PackageListing(PackageFingerprint(sha256=sha256, files=0), {})
 
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
-    monkeypatch.setattr(watcher, "_listing", listing)
+    monkeypatch.setattr(watcher_folders, "_listing", listing)
 
 
 async def _follow_nothing(*_args: Any, **_kwargs: Any) -> Any:
@@ -294,7 +301,7 @@ async def test_a_package_file_that_cannot_be_read_needs_attention(tmp_path: Path
     folder = _package(tmp_path, "FAM1")
     (folder / PACKAGE_FILE_NAME).write_text("{not json", encoding="utf-8")
 
-    assessment = await watcher.assess_delivery(_factory([]), folder)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder)
 
     assert (assessment.state, [issue.code for issue in assessment.issues]) == ("needs_attention", ["package_not_json"])
 
@@ -329,7 +336,7 @@ async def test_a_package_whose_copy_runs_still_is_incomplete(tmp_path: Path) -> 
     body["files"].append({"path": "snv/family.vcf.tbi", "size": 10, "sha256": "0" * 64})
     (folder / PACKAGE_FILE_NAME).write_text(json.dumps(body), encoding="utf-8")
 
-    assessment = await watcher.assess_delivery(_factory([]), folder)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder)
 
     assert (assessment.state, [(issue.code, issue.path) for issue in assessment.issues]) == (
         "incomplete",
@@ -347,7 +354,7 @@ async def test_the_pipelines_qc_and_the_files_it_does_not_list_are_told(
     for number in range(7):
         (folder / f"later{number}.txt").write_text("x", encoding="utf-8")
 
-    assessment = await watcher.assess_delivery(_factory([]), folder)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder)
 
     # A complete file without its family: nothing is read after the project (which the fake
     # session does not hold).
@@ -375,7 +382,7 @@ async def test_files_listed_without_a_checksum_are_warned_of_and_their_sha256_ke
         entry.pop("sha256")
     (folder / PACKAGE_FILE_NAME).write_text(json.dumps(body), encoding="utf-8")
 
-    assessment = await watcher.assess_delivery(_factory([]), folder)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder)
 
     assert "package_files_without_checksum" in [item.code for item in assessment.warnings]
     warned = next(item for item in assessment.warnings if item.code == "package_files_without_checksum")
@@ -415,21 +422,21 @@ async def test_a_file_the_import_reads_that_the_package_file_does_not_list_is_li
         # package lists is one whose SHA-256 reading the folder found.
         check = assessment.package_check
         checks.append({"check": json.loads(json.dumps(check)), "files": [f.path for f in effective.files], "same": base is effective})
-        issues = [watcher.DeliveryIssue.model_validate(item) for item in check["issues"]]
+        issues = [watcher_common.DeliveryIssue.model_validate(item) for item in check["issues"]]
         issues.extend(
-            watcher._issue(watcher.FILE_NOT_LISTED, "not listed", path)
+            watcher_common._issue(watcher_assess.FILE_NOT_LISTED, "not listed", path)
             for path in read_by_the_import
             if path not in check["sha256"] and not any(issue.path == path for issue in issues)
         )
         assessment.issues = issues
-        assessment.warnings = [watcher.DeliveryIssue.model_validate(item) for item in check["warnings"]]
+        assessment.warnings = [watcher_common.DeliveryIssue.model_validate(item) for item in check["warnings"]]
         assessment.state = "needs_attention" if issues else "ready"
         return assessment
 
-    monkeypatch.setattr(watcher, "_proposal", no_proposal)
-    monkeypatch.setattr(watcher, "assess_content", content)
+    monkeypatch.setattr(watcher_assess, "_proposal", no_proposal)
+    monkeypatch.setattr(watcher_assess, "assess_content", content)
 
-    assessment = await watcher.assess_delivery(_factory([]), folder)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder)
 
     # Checked twice: as delivered, then with the package that lists what CoGA could read.
     assert len(checks) == 2 and checks[1]["same"]
@@ -442,7 +449,7 @@ async def test_a_file_the_import_reads_that_the_package_file_does_not_list_is_li
     assert assessment.package_check["sha256"]["alignments/PROBAND.cram"] == hashlib.sha256(cram).hexdigest()
     # The index that is not there is no file CoGA can list: an issue that says so, once.
     assert [(issue.code, issue.path) for issue in assessment.issues] == [
-        (watcher.FILE_NOT_LISTED, "alignments/PROBAND.cram.crai")
+        (watcher_assess.FILE_NOT_LISTED, "alignments/PROBAND.cram.crai")
     ]
     assert "could not read it to list it" in assessment.issues[0].message
     warnings = {warning.code: warning.message for warning in assessment.warnings}
@@ -469,10 +476,10 @@ async def test_a_delivery_whose_import_reads_only_listed_files_is_checked_once(
         assessment.state = "ready"
         return assessment
 
-    monkeypatch.setattr(watcher, "_proposal", no_proposal)
-    monkeypatch.setattr(watcher, "assess_content", content)
+    monkeypatch.setattr(watcher_assess, "_proposal", no_proposal)
+    monkeypatch.setattr(watcher_assess, "assess_content", content)
 
-    assessment = await watcher.assess_delivery(_factory([]), folder)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder)
 
     assert (assessment.state, checks) == ("ready", [[]])
     assert "package_files_proposed" not in [warning.code for warning in assessment.warnings]
@@ -492,9 +499,9 @@ async def test_a_folder_discover_cannot_draft_for_needs_attention(tmp_path: Path
     def no_draft(*_args: Any, **_kwargs: Any) -> Any:
         return SimpleNamespace(errors=[SimpleNamespace(code="ped_missing", message="No PED was found.")], manifest_yaml="", warnings=[])
 
-    monkeypatch.setattr(watcher, "discover_family_package_manifest", no_draft)
+    monkeypatch.setattr(watcher_assess, "discover_family_package_manifest", no_draft)
 
-    assessment = await watcher.assess_delivery(_factory([]), folder)
+    assessment = await watcher_assess.assess_delivery(_factory([]), folder)
 
     assert assessment.state == "needs_attention"
     # The package file gives no project and no files, nor its members and datasets; Discover
@@ -520,7 +527,7 @@ async def test_a_check_that_fails_is_recorded_with_a_fixed_sentence(tmp_path: Pa
         raise RuntimeError("a value of FAM1")
 
     _patch_fingerprints(monkeypatch, fingerprint)
-    monkeypatch.setattr(watcher, "assess_delivery", fail)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", fail)
     caplog.set_level(logging.WARNING, logger=watcher.logger.name)
 
     # The fake session finds no earlier delivery and inserts none: the insert returns no row.
@@ -540,10 +547,10 @@ async def test_a_folder_that_changed_while_it_was_checked_is_left_to_the_next_ro
         return next(fingerprints)
 
     async def assess(*_args: Any) -> Any:
-        return watcher.DeliveryAssessment(state="ready")
+        return watcher_common.DeliveryAssessment(state="ready")
 
     _patch_fingerprints(monkeypatch, fingerprint)
-    monkeypatch.setattr(watcher, "assess_delivery", assess)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", assess)
 
     assert await watcher.look_at_folder(_factory(store), tmp_path, folder) is None
     assert not any("INSERT INTO import_deliveries" in statement for statement in store)
@@ -560,7 +567,7 @@ async def test_a_delivery_that_cannot_be_stored_is_kept_without_what_it_found(
         return "a" * 64
 
     async def assess(*_args: Any) -> Any:
-        return watcher.DeliveryAssessment(state="ready", family_id="FAM1")
+        return watcher_common.DeliveryAssessment(state="ready", family_id="FAM1")
 
     async def store(_factory: Any, _root: Path, _folder: Path, _fingerprint: str, assessment: Any) -> str:
         stored.append(assessment)
@@ -569,8 +576,8 @@ async def test_a_delivery_that_cannot_be_stored_is_kept_without_what_it_found(
         return assessment.state
 
     _patch_fingerprints(monkeypatch, fingerprint)
-    monkeypatch.setattr(watcher, "assess_delivery", assess)
-    monkeypatch.setattr(watcher, "_store_delivery", store)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", assess)
+    monkeypatch.setattr(watcher_store, "_store_delivery", store)
     caplog.set_level(logging.WARNING, logger=watcher.logger.name)
 
     assert await watcher.look_at_folder(_factory([]), tmp_path, folder) == ("new", "needs_attention")
@@ -587,14 +594,14 @@ async def test_a_delivery_that_cannot_be_stored_at_all_stops_no_round(tmp_path: 
         return "a" * 64
 
     async def assess(*_args: Any) -> Any:
-        return watcher.DeliveryAssessment(state="ready")
+        return watcher_common.DeliveryAssessment(state="ready")
 
     async def store(*_args: Any) -> str:
         raise RuntimeError("the database is gone")
 
     _patch_fingerprints(monkeypatch, fingerprint)
-    monkeypatch.setattr(watcher, "assess_delivery", assess)
-    monkeypatch.setattr(watcher, "_store_delivery", store)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", assess)
+    monkeypatch.setattr(watcher_store, "_store_delivery", store)
 
     assert await watcher.look_at_folder(_factory([]), tmp_path, folder) is None
 
@@ -614,7 +621,7 @@ async def test_a_folder_without_a_fingerprint_is_left_alone(tmp_path: Path, monk
 
 @pytest.mark.asyncio
 async def test_a_folder_that_cannot_be_fingerprinted_has_none(tmp_path: Path) -> None:
-    assert await watcher._fingerprint(tmp_path / "missing") is None
+    assert await watcher_folders._fingerprint(tmp_path / "missing") is None
 
 
 class _OpenDeliveriesSession(_Session):
@@ -651,7 +658,7 @@ async def test_a_run_under_way_or_failed_is_no_delivery_and_supersedes_the_open_
     async def no_fingerprint(_folder: Path) -> str:
         raise AssertionError("a run under way is no delivery: its folder is not fingerprinted")
 
-    monkeypatch.setattr(watcher, "_record", record)
+    monkeypatch.setattr(watcher_store, "_record", record)
     _patch_fingerprints(monkeypatch, no_fingerprint)
     store: list[str] = []
 
@@ -703,12 +710,12 @@ async def test_a_round_counts_the_deliveries_superseded_by_a_run(tmp_path: Path,
 # --- the checks of new deliveries, beside the rounds -----------------------------------------
 
 
-def _new(root: Path, name: str, size: int, fingerprint: str | None = None) -> watcher.NewDelivery:
+def _new(root: Path, name: str, size: int, fingerprint: str | None = None) -> watcher_checks.NewDelivery:
     """A new delivery as a round found it: a folder whose files hold ``size`` bytes."""
     sha256 = fingerprint or hashlib.sha256(name.encode()).hexdigest()
     entries: dict[str, list[object]] = {"reads.cram": ["file", size, 0], "linked": ["link", "elsewhere"]}
     listing = PackageListing(PackageFingerprint(sha256=sha256, files=1), entries)
-    return watcher.NewDelivery(root=root, folder=root / name, read=SimpleNamespace(), listing=listing)  # type: ignore[arg-type]
+    return watcher_checks.NewDelivery(root=root, folder=root / name, read=SimpleNamespace(), listing=listing)  # type: ignore[arg-type]
 
 
 async def _settle() -> None:
@@ -736,14 +743,16 @@ async def test_new_deliveries_are_checked_the_smallest_first_a_few_at_a_time(
     async def fingerprint(folder: Path) -> str:
         return news[folder.name].fingerprint
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str:
         started.append(new.folder.name)
         await release[new.folder.name].wait()
         return "ready"
 
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
-    checks = watcher.DeliveryChecks(None, limit=2)  # type: ignore[arg-type]
+    checks = watcher_checks.DeliveryChecks(None, limit=2)  # type: ignore[arg-type]
     for name in news:
         checks.submit(news[name])
     await _settle()
@@ -775,15 +784,17 @@ async def test_a_folder_is_checked_once_at_a_time_and_as_it_is_now(tmp_path: Pat
     async def fingerprint(_folder: Path) -> str:
         return now["fingerprint"]
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str | None:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str | None:
         checked.append(new.fingerprint)
         await release.wait()
         # A folder that changed while it was checked is not stored (check_new_delivery).
         return "ready" if new.fingerprint == now["fingerprint"] else None
 
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
-    checks = watcher.DeliveryChecks(None, limit=2)  # type: ignore[arg-type]
+    checks = watcher_checks.DeliveryChecks(None, limit=2)  # type: ignore[arg-type]
     checks.submit(_new(tmp_path, "FAM1", 10, "a" * 64))
     await _settle()
     # The next round finds it again, as it is being checked: it is not checked twice.
@@ -815,13 +826,15 @@ async def test_a_check_that_waited_leaves_a_folder_changed_or_gone_since_to_the_
     async def fingerprint(folder: Path) -> str | None:
         return now[folder.name]
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str:
         checked.append(new.folder.name)
         return "ready"
 
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
-    checks = watcher.DeliveryChecks(None)  # type: ignore[arg-type]
+    checks = watcher_checks.DeliveryChecks(None)  # type: ignore[arg-type]
     checks.submit(_new(tmp_path, "CHANGED", 10, "a" * 64))
     checks.submit(_new(tmp_path, "GONE", 10, "a" * 64))
     await checks.drain()
@@ -839,15 +852,17 @@ async def test_a_check_that_fails_stops_no_other_and_is_logged_without_values(
     async def fingerprint(folder: Path) -> str:
         return next(new.fingerprint for new in news if new.folder == folder)
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str:
         if new.folder.name == "BAD":
             raise RuntimeError(f"a value of {new.folder}")
         return "ready"
 
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
     caplog.set_level(logging.WARNING, logger=watcher.logger.name)
-    checks = watcher.DeliveryChecks(None, limit=1)  # type: ignore[arg-type]
+    checks = watcher_checks.DeliveryChecks(None, limit=1)  # type: ignore[arg-type]
     for new in news:
         checks.submit(new)
     await checks.drain()
@@ -868,7 +883,7 @@ async def test_stopping_the_checks_drops_the_waiting_and_cancels_the_running(
     async def fingerprint(folder: Path) -> str:
         return next(new.fingerprint for new in news if new.folder == folder)
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str:
         started.append(new.folder.name)
         try:
             await asyncio.Event().wait()
@@ -877,9 +892,11 @@ async def test_stopping_the_checks_drops_the_waiting_and_cancels_the_running(
             raise
         return "ready"
 
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
-    checks = watcher.DeliveryChecks(None, limit=1)  # type: ignore[arg-type]
+    checks = watcher_checks.DeliveryChecks(None, limit=1)  # type: ignore[arg-type]
     for new in news:
         checks.submit(new)
     await _settle()
@@ -920,7 +937,7 @@ async def test_a_round_hands_its_new_deliveries_to_the_watchers_checks_and_does_
     async def fingerprint(folder: Path) -> str:
         return _new(tmp_path, folder.name, 10).fingerprint
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str:
         await release.wait()
         stored.append(new.folder.name)
         return "ready"
@@ -930,10 +947,12 @@ async def test_a_round_hands_its_new_deliveries_to_the_watchers_checks_and_does_
     monkeypatch.setattr(watcher, "look_at_walked", look)
     monkeypatch.setattr(watcher, "see_folders", see)
     monkeypatch.setattr(watcher, "mark_missing", mark_missing)
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
     monkeypatch.setattr(package_changed_after_import, "follow_imported_deliveries", _follow_nothing)
-    checks = watcher.DeliveryChecks(None)  # type: ignore[arg-type]
+    checks = watcher_checks.DeliveryChecks(None)  # type: ignore[arg-type]
 
     done = await watcher.run_watch_round(None, [tmp_path], checks=checks)  # type: ignore[arg-type]
     await _settle()
@@ -985,7 +1004,7 @@ async def test_a_round_hands_over_every_new_delivery_before_any_check_starts(
     async def fingerprint(folder: Path) -> str:
         return _new(tmp_path, folder.name, sizes[folder.name]).fingerprint
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str:
         started.append(new.folder.name)
         return "ready"
 
@@ -994,7 +1013,9 @@ async def test_a_round_hands_over_every_new_delivery_before_any_check_starts(
     monkeypatch.setattr(watcher, "look_at_walked", look)
     monkeypatch.setattr(watcher, "see_folders", see)
     monkeypatch.setattr(watcher, "mark_missing", mark_missing)
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
     monkeypatch.setattr(package_changed_after_import, "follow_imported_deliveries", _follow_nothing)
 
@@ -1013,14 +1034,16 @@ async def test_no_check_starts_while_new_deliveries_are_gathered(tmp_path: Path,
     async def fingerprint(folder: Path) -> str:
         return news[folder.name].fingerprint
 
-    async def check(_factory: Any, new: watcher.NewDelivery) -> str:
+    async def check(_factory: Any, new: watcher_checks.NewDelivery) -> str:
         started.append(new.folder.name)
         await release.wait()
         return "ready"
 
+    monkeypatch.setattr(watcher_checks, "_fingerprint", fingerprint)
     monkeypatch.setattr(watcher, "_fingerprint", fingerprint)
+    monkeypatch.setattr(watcher_checks, "check_new_delivery", check)
     monkeypatch.setattr(watcher, "check_new_delivery", check)
-    checks = watcher.DeliveryChecks(None, limit=1)  # type: ignore[arg-type]
+    checks = watcher_checks.DeliveryChecks(None, limit=1)  # type: ignore[arg-type]
     checks.submit(news["FIRST"])
     await _settle()
     with checks.gathering():
@@ -1062,8 +1085,8 @@ def _coga(monkeypatch: pytest.MonkeyPatch, *, project: tuple[str, str | None] | 
     async def find_existing(_session: Any, **_kwargs: Any) -> list[Any]:
         return [SimpleNamespace(code=code, message="", path=None) for code in existing]
 
-    monkeypatch.setattr(watcher, "_project", find_project)
-    monkeypatch.setattr(watcher, "_existing_package_entity_warnings", find_existing)
+    monkeypatch.setattr(watcher_assess, "_project", find_project)
+    monkeypatch.setattr(watcher_assess, "_existing_package_entity_warnings", find_existing)
 
 
 @pytest.mark.asyncio
@@ -1095,9 +1118,9 @@ async def test_a_package_files_assembly_is_checked_against_the_projects_by_its_b
 ) -> None:
     _coga(monkeypatch, project=("p1", "GRCh38"))
     for assembly in ("GRCh38", "GRCh38.p14", "hg38"):
-        assert await watcher._project_issues(_Session([]), "WGS", assembly) == ("p1", [])
+        assert await watcher_assess._project_issues(_Session([]), "WGS", assembly) == ("p1", [])
 
-    project_id, issues = await watcher._project_issues(_Session([]), "WGS", "GRCh37")
+    project_id, issues = await watcher_assess._project_issues(_Session([]), "WGS", "GRCh37")
     assert project_id == "p1"
     assert [(issue.code, issue.message) for issue in issues] == [
         ("package_assembly_differs", "coga-package.json gives the assembly GRCh37; the project's is GRCh38.")
@@ -1142,7 +1165,7 @@ async def test_a_sample_a_same_individual_link_names_added_to_the_family_since_t
     async def samples_held(_session: Any, *, family_id: str | None) -> FamilySamplesHeld:
         return held["now"]
 
-    monkeypatch.setattr(watcher, "family_samples_held", samples_held)
+    monkeypatch.setattr(watcher_assess, "family_samples_held", samples_held)
     assert await watcher._coga_side_changed(_Session([]), waiting) is False
 
     # The monogenic NIPT's package added PLASMA1: the issue no longer holds.
@@ -1211,7 +1234,7 @@ async def test_an_open_delivery_seen_again_is_checked_again_only_when_coga_chang
 
     async def assess(_factory: Any, checked: Path, _read: Any = None, **_kwargs: Any) -> Any:
         assessed.append(checked)
-        return watcher.DeliveryAssessment(state="ready", project_id="p1")
+        return watcher_common.DeliveryAssessment(state="ready", project_id="p1")
 
     async def update(
         _factory: Any, _folder: Path, delivery_id: str, _fingerprint: str, assessment: Any, _why: Any = None, **_kwargs: Any
@@ -1221,8 +1244,8 @@ async def test_an_open_delivery_seen_again_is_checked_again_only_when_coga_chang
 
     _patch_fingerprints(monkeypatch, fingerprint)
     monkeypatch.setattr(watcher, "_coga_side_changed", coga_side_changed)
-    monkeypatch.setattr(watcher, "assess_delivery", assess)
-    monkeypatch.setattr(watcher, "_update_checked_again", update)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", assess)
+    monkeypatch.setattr(watcher_store, "_update_checked_again", update)
     store: list[str] = []
 
     def factory(row: dict[str, Any]) -> Any:
@@ -1256,7 +1279,7 @@ async def test_a_check_again_that_cannot_be_stored_is_kept_without_what_it_found
         return True
 
     async def assess(*_args: Any) -> Any:
-        return watcher.DeliveryAssessment(state="ready", family_id="FAM1", project_id="p1")
+        return watcher_common.DeliveryAssessment(state="ready", family_id="FAM1", project_id="p1")
 
     async def update(_factory: Any, _folder: Path, _id: str, _fingerprint: str, assessment: Any, _why: Any = None, **_kwargs: Any) -> str:
         stored.append(assessment)
@@ -1266,8 +1289,8 @@ async def test_a_check_again_that_cannot_be_stored_is_kept_without_what_it_found
 
     _patch_fingerprints(monkeypatch, fingerprint)
     monkeypatch.setattr(watcher, "_coga_side_changed", changed)
-    monkeypatch.setattr(watcher, "assess_delivery", assess)
-    monkeypatch.setattr(watcher, "_update_checked_again", update)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", assess)
+    monkeypatch.setattr(watcher_store, "_update_checked_again", update)
     caplog.set_level(logging.WARNING, logger=watcher.logger.name)
 
     looked = await watcher.look_at_folder(lambda: _SeenSession([], _seen()), tmp_path, folder)
@@ -1293,7 +1316,7 @@ async def test_a_folder_that_changed_while_it_was_checked_again_is_left_to_the_n
         return True
 
     async def assess(*_args: Any) -> Any:
-        return watcher.DeliveryAssessment(state="ready")
+        return watcher_common.DeliveryAssessment(state="ready")
 
     async def update(*args: Any, **_kwargs: Any) -> str:
         updated.append(args)
@@ -1301,8 +1324,8 @@ async def test_a_folder_that_changed_while_it_was_checked_again_is_left_to_the_n
 
     _patch_fingerprints(monkeypatch, fingerprint)
     monkeypatch.setattr(watcher, "_coga_side_changed", changed)
-    monkeypatch.setattr(watcher, "assess_delivery", assess)
-    monkeypatch.setattr(watcher, "_update_checked_again", update)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", assess)
+    monkeypatch.setattr(watcher_store, "_update_checked_again", update)
 
     assert await watcher.look_at_folder(lambda: _SeenSession([], _seen()), tmp_path, folder) is None
     assert updated == []
@@ -1485,7 +1508,7 @@ def test_a_draft_whose_phased_vcf_names_a_sample_the_ped_lacks_still_proposes_it
         }
     )
 
-    completed, warnings, issues = asyncio.run(watcher._proposal(folder, package))
+    completed, warnings, issues = asyncio.run(watcher_assess._proposal(folder, package))
 
     assert issues == []
     assert sorted(member.sample_id for member in completed.members or []) == sorted(
@@ -1510,15 +1533,15 @@ def test_the_proposal_keeps_no_warning_validation_checks_again(monkeypatch: pyte
         warnings=[issue(code) for code in ("nipt_vcf_column_named_otherwise", "package_folder_link", "dataset_not_detected", "nipt_pair_detected")],
     )
     bundle = SimpleNamespace(ped=None, manifest=None)
-    monkeypatch.setattr(watcher, "discover_family_package_manifest", lambda _request: draft)
+    monkeypatch.setattr(watcher_assess, "discover_family_package_manifest", lambda _request: draft)
     async def validated(*_a: Any, **_k: Any) -> Any:
         return SimpleNamespace(errors=[]), bundle
 
-    monkeypatch.setattr(watcher, "validated_package", validated)
-    monkeypatch.setattr(watcher, "_ped_members_for_import", lambda *_a, **_k: [])
-    monkeypatch.setattr(watcher, "_manifest_carrier_types", lambda _manifest: {})
-    monkeypatch.setattr(watcher, "_manifest_member_overrides", lambda _manifest: {})
-    monkeypatch.setattr(watcher, "proposed_package", lambda package, _draft, _members: package)
+    monkeypatch.setattr(watcher_assess, "validated_package", validated)
+    monkeypatch.setattr(watcher_assess, "_ped_members_for_import", lambda *_a, **_k: [])
+    monkeypatch.setattr(watcher_assess, "_manifest_carrier_types", lambda _manifest: {})
+    monkeypatch.setattr(watcher_assess, "_manifest_member_overrides", lambda _manifest: {})
+    monkeypatch.setattr(watcher_assess, "proposed_package", lambda package, _draft, _members: package)
     package = CogaPackage.model_validate(
         {
             "schema": "coga-package/1",
@@ -1529,7 +1552,7 @@ def test_the_proposal_keeps_no_warning_validation_checks_again(monkeypatch: pyte
         }
     )
 
-    _completed, warnings, issues = asyncio.run(watcher._proposal(tmp_path, package))
+    _completed, warnings, issues = asyncio.run(watcher_assess._proposal(tmp_path, package))
 
     assert issues == []
     assert [warning.code for warning in warnings] == [
@@ -1570,8 +1593,8 @@ async def test_a_check_again_overtaken_by_a_correction_is_not_stored(tmp_path: P
     # the package before it must not put back that package's manifest and issues.
     session = _CorrectedMeanwhileSession()
 
-    stored = await watcher._update_checked_again(
-        lambda: session, tmp_path, "d" * 8, "a" * 64, watcher.DeliveryAssessment(state="ready"), revision=1
+    stored = await watcher_store._update_checked_again(
+        lambda: session, tmp_path, "d" * 8, "a" * 64, watcher_common.DeliveryAssessment(state="ready"), revision=1
     )
 
     assert stored is None
@@ -1620,10 +1643,10 @@ def _listed_row(**fields: Any) -> dict[str, Any]:
 def test_the_list_says_where_the_package_belongs_as_last_corrected() -> None:
     # The project, the analysis and the pregnancy are the laboratory's to correct: the list, and
     # the approval that names them, say them as the import reads them; the run stays the pipeline's.
-    delivered = watcher._delivery_out(_listed_row())
+    delivered = watcher_deliveries._delivery_out(_listed_row())
     assert (delivered.project, delivered.analysis_type, delivered.pregnancy_id) == ("NIPT", "monogenic_nipt", "ZW1")
 
-    corrected = watcher._delivery_out(
+    corrected = watcher_deliveries._delivery_out(
         _listed_row(
             revision=1,
             revised_package={"project": "NIPT2", "analysis_type": "monogenic_nipt", "pregnancy_id": "ZW2"},
@@ -1643,7 +1666,7 @@ async def test_the_list_gives_the_deliveries_that_wait_first() -> None:
             store.append((str(statement), dict(params or {})))
             return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: []))
 
-    assert await watcher.list_import_deliveries(_ListSession(), states=None, limit=500) == []  # type: ignore[arg-type]
+    assert await watcher_deliveries.list_import_deliveries(_ListSession(), states=None, limit=500) == []  # type: ignore[arg-type]
 
     ((sql, params),) = store
     # An update import under a change is found by its records' links, by uuid: no family's metadata is read.
@@ -1651,7 +1674,7 @@ async def test_the_list_gives_the_deliveries_that_wait_first() -> None:
     order = sql[sql.index("ORDER BY") :]
     assert order.index("d.state = ANY(CAST(:first AS text[]))") < order.index("d.state_changed_at DESC")
     assert set(params["first"]) == {"incomplete", "ready", "needs_attention", "queued", "changed_after_import", "failed"}
-    assert params["limit"] == watcher.DELIVERY_LIST_LIMIT
+    assert params["limit"] == watcher_deliveries.DELIVERY_LIST_LIMIT
 
 
 @pytest.mark.asyncio
@@ -1683,7 +1706,7 @@ async def test_a_proposal_that_failed_stands_until_a_correction_gives_what_it_co
     failed = [{"code": "discover_failed", "message": "Discover could not propose.", "path": None}]
 
     def assessment() -> Any:
-        return watcher.DeliveryAssessment(
+        return watcher_common.DeliveryAssessment(
             state="needs_attention",
             package=package_document(base),
             package_check={"origin": "manual", "issues": [], "warnings": [], "sha256": {}, "proposal_issues": failed},
@@ -1695,16 +1718,16 @@ async def test_a_proposal_that_failed_stands_until_a_correction_gives_what_it_co
         validated.append(manifest_text)
         raise RuntimeError("read on")
 
-    monkeypatch.setattr(watcher, "validated_package", validate)
+    monkeypatch.setattr(watcher_assess, "validated_package", validate)
 
-    stands = await watcher.assess_content(_factory([]), folder, assessment(), base=base, effective=base)
+    stands = await watcher_assess.assess_content(_factory([]), folder, assessment(), base=base, effective=base)
     assert (stands.state, [issue.code for issue in stands.issues][-1:], validated) == (
         "needs_attention",
         ["discover_failed"],
         [],
     )
     with pytest.raises(RuntimeError, match="read on"):
-        await watcher.assess_content(_factory([]), folder, assessment(), base=base, effective=corrected)
+        await watcher_assess.assess_content(_factory([]), folder, assessment(), base=base, effective=corrected)
     assert len(validated) == 1
 
 
@@ -1725,7 +1748,7 @@ async def test_a_delivery_set_aside_whose_folder_is_as_it_was_checked_again_is_r
 
     async def assess(_factory: Any, checked: Path, _read: Any = None, **kwargs: Any) -> Any:
         assert kwargs.get("watched_in") == tmp_path
-        return watcher.DeliveryAssessment(state="ready", project_id="p1")
+        return watcher_common.DeliveryAssessment(state="ready", project_id="p1")
 
     async def update(
         _factory: Any, _folder: Path, delivery_id: str, _fingerprint: str, assessment: Any, why: Any, **_kwargs: Any
@@ -1734,15 +1757,15 @@ async def test_a_delivery_set_aside_whose_folder_is_as_it_was_checked_again_is_r
         return assessment.state
 
     _patch_fingerprints(monkeypatch, fingerprint)
-    monkeypatch.setattr(watcher, "assess_delivery", assess)
-    monkeypatch.setattr(watcher, "_update_checked_again", update)
+    monkeypatch.setattr(watcher_assess, "assess_delivery", assess)
+    monkeypatch.setattr(watcher_store, "_update_checked_again", update)
 
     assert await watcher.look_at_folder(lambda: _SeenSession([], _seen(state=state)), tmp_path, folder) == (
         "reopened",
         "ready",
     )
     ((delivery_id, why),) = stored
-    assert why is watcher.FOLDER_AS_BEFORE
+    assert why is watcher_store.FOLDER_AS_BEFORE
     assert (why.action, why.states, why.supersede_others) == ("import_delivery_reopened", ("superseded", "gone"), True)
 
 
@@ -1752,14 +1775,14 @@ def test_a_project_folder_that_cannot_be_listed_is_named_and_its_deliveries_are_
     monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path)])
     readable = _package(tmp_path / "WGS", "FAM1")
     (tmp_path / "PGT").mkdir()
-    real_names_in = watcher._names_in
+    real_names_in = watcher_folders._names_in
 
     def names_in(folder: Path) -> list[str] | None:
         return None if folder.name == "PGT" else real_names_in(folder)
 
-    monkeypatch.setattr(watcher, "_names_in", names_in)
+    monkeypatch.setattr(watcher_folders, "_names_in", names_in)
 
-    listing = watcher.marked_folders(tmp_path)
+    listing = watcher_folders.marked_folders(tmp_path)
 
     assert listing is not None
     assert (listing.folders, listing.unreadable) == ([readable.resolve()], [(tmp_path / "PGT").resolve()])
@@ -1802,7 +1825,7 @@ async def test_what_a_check_read_of_the_family_changing_is_a_change(monkeypatch:
         assert family_id == "FAM1"
         return next(states)
 
-    monkeypatch.setattr(watcher, "family_state", family_state)
+    monkeypatch.setattr(watcher_assess, "family_state", family_state)
     seen = _seen(
         issues=[],
         project_id="p1",
@@ -1824,18 +1847,18 @@ async def test_the_family_state_is_a_digest_of_what_coga_holds_and_none_without_
             return SimpleNamespace(mappings=lambda: SimpleNamespace(first=lambda: row))
 
     held = '{"family": [], "links": [], "members": [], "samples": []}'
-    assert await watcher.family_state(_StateSession(held), "FAM1") == hashlib.sha256(held.encode()).hexdigest()
-    assert await watcher.family_state(_StateSession(None), "FAM1") is None
-    assert await watcher.family_state(_StateSession(held), None) is None
+    assert await watcher_assess.family_state(_StateSession(held), "FAM1") == hashlib.sha256(held.encode()).hexdigest()
+    assert await watcher_assess.family_state(_StateSession(None), "FAM1") is None
+    assert await watcher_assess.family_state(_StateSession(held), None) is None
 
 
 def test_the_warnings_digest_follows_each_warning_and_their_order() -> None:
     one = {"code": "package_qc_warned", "message": "The pipeline's QC warned.", "path": None}
     two = {"code": "package_files_proposed", "message": "CoGA listed a file.", "path": None}
 
-    assert watcher.warnings_sha256([one, two]) != watcher.warnings_sha256([two, one])
-    assert watcher.warnings_sha256([one]) != watcher.warnings_sha256([{**one, "message": "Another."}])
-    assert watcher._delivery_out(_listed_row(warnings=[one])).warnings_sha256 == watcher.warnings_sha256([one])
+    assert watcher_common.warnings_sha256([one, two]) != watcher_common.warnings_sha256([two, one])
+    assert watcher_common.warnings_sha256([one]) != watcher_common.warnings_sha256([{**one, "message": "Another."}])
+    assert watcher_deliveries._delivery_out(_listed_row(warnings=[one])).warnings_sha256 == watcher_common.warnings_sha256([one])
 
 
 
@@ -1862,9 +1885,9 @@ class _RecordingSession(_Session):
         return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows), all=lambda: [])
 
 
-def _walked(folder: Path, fingerprint: str | None = None, *, offered: bool = True) -> watcher.WalkedFolder:
+def _walked(folder: Path, fingerprint: str | None = None, *, offered: bool = True) -> watcher_folders.WalkedFolder:
     listing = PackageListing(PackageFingerprint(sha256=fingerprint, files=0), {}) if fingerprint else None
-    return watcher.WalkedFolder(folder, SimpleNamespace(offered=offered), listing)  # type: ignore[arg-type]
+    return watcher_folders.WalkedFolder(folder, SimpleNamespace(offered=offered), listing)  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio
@@ -1920,13 +1943,13 @@ async def test_folders_are_walked_a_few_at_a_time_and_kept_in_their_order(
         walking["now"] -= 1
         return _walked(folder, "a" * 64)
 
-    monkeypatch.setattr(watcher, "walk_folder", walk)
+    monkeypatch.setattr(watcher_folders, "walk_folder", walk)
     folders = [tmp_path / f"FAM{i:02}" for i in range(12)]
 
     walked = await watcher.walk_folders(folders)
 
     assert [item.folder for item in walked] == folders
-    assert walking["most"] == watcher.WALKS_AT_A_TIME
+    assert walking["most"] == watcher_folders.WALKS_AT_A_TIME
 
 
 @pytest.mark.asyncio
@@ -1988,7 +2011,7 @@ async def test_a_delivery_gone_forgets_the_reads_remembered_of_its_folder(tmp_pa
         async def execute(self, statement: Any, params: Any = None) -> Any:
             await super().execute(statement, params)
             rows = (
-                [("d1", str(gone), "GONE", "a" * 64, watcher.GONE_AFTER_ROUNDS), ("d2", str(counted), "COUNTED", "b" * 64, 1)]
+                [("d1", str(gone), "GONE", "a" * 64, watcher_store.GONE_AFTER_ROUNDS), ("d2", str(counted), "COUNTED", "b" * 64, 1)]
                 if "SET missing_rounds" in str(statement)
                 else []
             )
@@ -1998,7 +2021,7 @@ async def test_a_delivery_gone_forgets_the_reads_remembered_of_its_folder(tmp_pa
         return None
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(watcher, "_record", record)
+        patch.setattr(watcher_store, "_record", record)
         assert await watcher.mark_missing(lambda: _Missing(calls), tmp_path, set()) == 1  # type: ignore[arg-type,return-value]
 
     forget = [params for sql, params in calls if "DELETE FROM package_file_reads" in sql]

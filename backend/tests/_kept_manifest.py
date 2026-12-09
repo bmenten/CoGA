@@ -43,12 +43,12 @@ def _run(coroutine: Coroutine[Any, Any, _T]) -> _T:
 
 def package_kept_manifest(folder: str | Path) -> str:
     """The manifest a delivery of the package folder ``folder`` keeps for its import, as the import
-    watcher makes it (``import_watcher.assess_delivery``): the package file read, what it leaves out
+    watcher makes it (``import_watcher_assess.assess_delivery``): the package file read, what it leaves out
     proposed from the folder (``_proposal``), and the manifest made from that package
     (``package_manifest``, without a draft: what was proposed is written into the package)."""
     from backend.app.services.coga_package import read_package_file
     from backend.app.services.coga_package_manifest import package_manifest
-    from backend.app.services.import_watcher import _proposal
+    from backend.app.services.import_watcher_assess import _proposal
 
     root = Path(folder)
     read = read_package_file(root)

@@ -440,7 +440,7 @@ Backend, under `backend/app/`:
   cross-project explorer, and `services/variant_carrier_summary.py` its carrier summary;
   `services/variant_ranking_cache.py` — the phenotype-prioritised ranking cache.
 - `services/family_package_*.py` — the folder-based family-package import;
-  `services/import_watcher.py` — the watched import folders;
+  `services/import_watcher*.py` — the watched import folders;
   `import_worker.py` — its workers in a process of their own;
   `services/variant_upload_service.py` (small variants: `variant_upload_files.py` reads the file,
   `haplotype_block_storage.py` writes imputed genotypes' haplotype blocks),

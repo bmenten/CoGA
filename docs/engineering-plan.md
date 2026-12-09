@@ -47,7 +47,6 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Backend
 
-- **Import modules over the 1,000-line boundary**: `import_watcher.py`.
 - **Upload and package paths** keep near-copies of the same logic.
 - **Search modules**: `clickhouse_family_variants.py` (5,000) is next.
 

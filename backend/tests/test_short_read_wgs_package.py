@@ -23,7 +23,7 @@ from fastapi import UploadFile
 
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageManifestBuildRequest
-from backend.app.services import import_watcher as watcher
+from backend.app.services import import_watcher_assess as watcher_assess
 from backend.app.services.coga_package import CogaPackage
 from backend.app.services.family_package_datasets_small_variants import _small_variant_callset
 from backend.app.services.family_package_discovery import discover_family_package_manifest
@@ -233,7 +233,7 @@ def test_no_other_callset_is_taken_for_the_annotated_one(folder: Path, name: str
 def test_a_minimal_package_file_gets_the_suffixed_callset_proposed(folder: Path) -> None:
     _rename_annotated(folder, SUFFIXED)
 
-    completed, warnings, issues = asyncio.run(watcher._proposal(folder, _minimal_package()))
+    completed, warnings, issues = asyncio.run(watcher_assess._proposal(folder, _minimal_package()))
 
     assert issues == []
     snv = (completed.datasets or {})["snv"]
@@ -246,7 +246,7 @@ def test_a_minimal_package_file_with_two_annotated_callsets_needs_attention(fold
     _rename_annotated(folder, SUFFIXED)
     (folder / f"{FAMILY}.GRCh38.annotated.vcf.gz").write_bytes((folder / SUFFIXED).read_bytes())
 
-    completed, _warnings, issues = asyncio.run(watcher._proposal(folder, _minimal_package()))
+    completed, _warnings, issues = asyncio.run(watcher_assess._proposal(folder, _minimal_package()))
 
     # Nothing is proposed: the delivery is not imported with its alignments and without its SNVs.
     assert completed.datasets is None and completed.members is None

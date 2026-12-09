@@ -30,7 +30,7 @@ from ..services.family_package_common import manifest_text_problem
 from ..services.import_delivery_review import approve_delivery, refuse_delivery
 from ..services.import_delivery_revisions import delivery_package, revise_delivery
 from ..services.import_manual_delivery import add_manual_delivery
-from ..services.import_watcher import list_import_deliveries
+from ..services.import_watcher_deliveries import list_import_deliveries
 from ..services.imported_package_folders import folders_changed_during_import, imported_package_folders
 from ..services.package_changed_after_import import archive_gone_delivery
 from ..services.access_control import CurrentUser, is_admin_user
