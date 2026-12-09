@@ -44,12 +44,14 @@ _SCOPES = {"snv": {"source": "clair3", "samples": None}, "sv": {"source": None, 
 
 
 def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) -> None:
+    from backend.app.core.clickhouse import close_clickhouse_client
     from backend.app.core.postgres import (
         close_postgres_engine,
         get_postgres_sessionmaker,
         init_postgres_schema,
     )
     from backend.app.services import report_signout_service as rss
+    from backend.app.services import signout_check
     from backend.app.services.family_package_registration import (
         _clear_family_import_incomplete,
         _flag_family_import_incomplete,
@@ -63,7 +65,12 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
 
     def _context() -> SimpleNamespace:
         return SimpleNamespace(
-            family_uuid=holder["uuid"], family_id=label, assembly_id=None, assembly_name="GRCh38", sample_rows=[]
+            family_uuid=holder["uuid"],
+            family_id=label,
+            assembly_id=None,
+            assembly_name="GRCh38",
+            sample_rows=[],
+            project_ids=[],
         )
 
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
@@ -89,7 +96,8 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
     async def _sequencing_qc(session, context, scope=None):
         return sequencing_qc()
 
-    monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    for builder in (rss, signout_check):
+        monkeypatch.setattr(builder, "build_family_metadata_context", _ctx)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
     monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
@@ -239,7 +247,7 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
             async with sm() as s:
                 await _clear_family_import_incomplete(s, _context(), analysis_type="unspecified", imported=_SCOPES)
             async with sm() as s:
-                check = await rss.compare_report_with_latest_signout(s, family_id=label, user=user)
+                check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert check["version"] == 1
                 assert check["changed_sections"] == ["import_incomplete"]
             async with sm() as s:
@@ -252,9 +260,11 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
             async with sm() as s:
                 chain = await rss.verify_report_signout_chain(s, label)
                 assert chain.verified and chain.rows_checked == 2, chain
-                check = await rss.compare_report_with_latest_signout(s, family_id=label, user=user)
+                check = await signout_check.compare_report_with_latest_signout(s, family_id=label, user=user)
                 assert check["version"] == 2 and check["matches"] is True, check
         finally:
+            # The check reads the family's ClickHouse data versions: its client is of this loop too.
+            await close_clickhouse_client()
             await close_postgres_engine()
 
     asyncio.run(_run())

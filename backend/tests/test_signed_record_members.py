@@ -27,11 +27,12 @@ from pydantic import ValidationError
 
 from backend.app.schemas.signed_record import ReportSnapshotBody
 from backend.app.services import report_signout_service as rss
+from backend.app.services import signout_check
 from backend.app.services import signed_record_sections as srs
 from backend.app.services.analysis_scope import AnalysisScope
 from backend.app.services.family_metadata_context import FamilyMetadataContext
-from backend.tests._query_results import MappingRows as _Result
-from backend.tests._signed_record_fixture import SIGNOUT_FIELDS, built, complete_body, json_of, quiet_body
+from backend.tests._signout_check_fakes import check_against
+from backend.tests._signed_record_fixture import built, complete_body, json_of, quiet_body
 
 FAMILY = "FAM_MITO"
 
@@ -132,7 +133,7 @@ def test_a_sample_only_another_analysis_lists_is_neither_a_member_nor_another_sa
 def test_every_family_holds_the_members_and_the_check_compares_them() -> None:
     assert srs.MEMBERS.application is None
     assert srs.MEMBERS in srs.RECORD_SECTIONS
-    assert "members" in rss.REPORT_CONTENT_SECTIONS
+    assert "members" in signout_check.REPORT_CONTENT_SECTIONS
 
 
 def test_the_record_admits_only_a_tissue_of_the_list() -> None:
@@ -165,39 +166,6 @@ def test_members_that_cannot_be_read_are_frozen_as_unavailable_and_named(monkeyp
 # --- The content hash and the sign-out check -----------------------------------------------------
 
 
-class _LatestSignout:
-    """Answers the check's read of the latest sign-out with one stored row."""
-
-    def __init__(self, snapshot: dict[str, Any]) -> None:
-        # Stored the way sign_out_report stores it: JSON-encoded, read back from JSONB.
-        self.row = {"version": 3, "content_hash": "h" * 64, "snapshot": json.loads(json.dumps({**SIGNOUT_FIELDS, **snapshot}))}
-
-    async def execute(self, *args: Any, **kwargs: Any) -> _Result:
-        return _Result([self.row])
-
-
-def _check(monkeypatch, *, signed: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
-    async def _ctx(session, *, family_identifier, user, project_id=None):
-        return types.SimpleNamespace(family_uuid="family-uuid", family_id=FAMILY)
-
-    async def _snapshot(session, *, family_id, user, project_id=None, analysis_type=None):
-        return ReportSnapshotBody.model_validate(copy.deepcopy(current))
-
-    async def _holds_no_analysis(_session, _family_uuid):
-        return []
-
-    monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
-    monkeypatch.setattr(rss, "build_report_snapshot", _snapshot)
-    monkeypatch.setattr(rss, "family_signout_analyses", _holds_no_analysis)
-    return asyncio.run(
-        rss.compare_report_with_latest_signout(
-            _LatestSignout(signed),  # type: ignore[arg-type]
-            family_id=FAMILY,
-            user=types.SimpleNamespace(username="analyst"),  # type: ignore[arg-type]
-        )
-    )
-
-
 def _body(members: list[dict[str, Any]]) -> dict[str, Any]:
     return quiet_body(members={"members": members})
 
@@ -214,7 +182,7 @@ def test_the_members_are_bound_into_the_content_hash() -> None:
 
 def test_the_check_matches_the_members_as_signed(monkeypatch) -> None:
     signed = _members(_context())
-    out = _check(monkeypatch, signed=_body(signed), current=_body(copy.deepcopy(signed)))
+    out = check_against(monkeypatch, family_id=FAMILY, signed=_body(signed), current=_body(copy.deepcopy(signed)))
 
     assert (out["matches"], out["changed_sections"], out["not_captured"]) == (True, [], [])
 
@@ -235,7 +203,7 @@ def test_the_check_names_members_that_changed_since_sign_out(monkeypatch, change
     current = copy.deepcopy(signed)
     change(current)
 
-    out = _check(monkeypatch, signed=_body(signed), current=_body(current))
+    out = check_against(monkeypatch, family_id=FAMILY, signed=_body(signed), current=_body(current))
 
     assert out["matches"] is False
     assert out["changed_sections"] == ["members"]

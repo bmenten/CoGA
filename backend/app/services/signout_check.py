@@ -1,0 +1,356 @@
+"""The sign-out check: whether the report of one of a family's analyses, as it would be signed now,
+still matches that analysis's latest sign-out (``compare_report_with_latest_signout``).
+
+The check builds the record a sign-out would freeze now (``build_report_snapshot``) and compares
+it with the signed one, section by section. Built for each view of a signed report, the record
+costs seconds, while what it reads changes only when the family's data, the reference data or,
+for a monogenic NIPT record, the other families' calls and the artifact list do. So each worker
+process keeps what it last built of a few records (``_KEPT_CHECKS``, ``kept_computations``): the
+fingerprint of each section, under the versions of every input the record reads
+(``_input_versions``). Each version moves when its input changes and never returns to an earlier
+value, and every request reads them all again before anything they version, so a kept record is
+served only while none of its inputs changed: a change, also one made while the record was being
+built, makes the check build it again. The package folders are the exception: the check walks
+them itself at every view (``package_folder_sign_out``), and their section is never kept.
+
+Only the check keeps records: a sign-out, and the signed record it freezes, are built whole each
+time (``report_signout_service.sign_out_report``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from types import MappingProxyType
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..core.coga_logging import describe_error
+from ..core.postgres import get_postgres_sessionmaker
+from ..schemas.signed_record import ReportSnapshot, ReportSnapshotBody
+from .access_control import CurrentUser
+from .clickhouse_interval_tracks import get_family_interval_data_version
+from .clickhouse_variant_storage import (
+    get_assembly_small_variant_settled_version,
+    get_family_small_variant_data_version,
+    get_family_structural_variant_data_version,
+)
+from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
+from .family_record_revision import cohort_membership_revision, family_record_revision, reference_revision
+from .hash_chain import canonical_hash, canonical_json
+from .kept_computations import KeptComputations
+from .nipt_artifact_pg import nipt_artifact_list_version
+from .report_signout_service import (
+    build_report_snapshot,
+    family_signout_analyses,
+    family_signout_scope,
+    package_source_changes_of,
+    resolve_signout_analysis,
+    snapshot_gaps,
+)
+from .signed_record_findings import paraphase_catalogue_identity
+from .signed_record_nipt import is_nipt_family
+from .signed_record_sections import RECORD_SECTIONS
+
+# The snapshot sections that make up the report's clinical content. The build identity
+# ("software") is left out on purpose: a newer build over identical content has not
+# changed what was signed. The per-sign-out fields (version, signer, timestamp,
+# acknowledgements) are not report content either. The import state is: a family
+# re-imported since sign-out, completing it or leaving it incomplete, no longer holds the
+# data that was signed.
+REPORT_CONTENT_SECTIONS = (
+    "assembly",
+    "modules",
+    "reported_variants",
+    "reported_structural_variants",
+    "drift",
+    "structural_drift",
+    "sample_qc",
+    "sequencing_qc",
+    "import_incomplete",
+    "import_unfinished",
+    "package_source_changes",
+    # The repeat and Paraphase reviews, their drift, and the abnormal calls without a review
+    # (finding_review_pg).
+    "repeat_expansion_reviews",
+    "paraphase_reviews",
+    "finding_review_drift",
+    "unreviewed_findings",
+    # What the analysis looked at (signed_record_sections): the members it read, the variant
+    # descriptions, the gene panels applied, the reference-data releases, the repeat
+    # expansions, the Paraphase results, the coverage tracks, the delivered package and its
+    # corrections at intake and, in a PGT family, the embryo calls, in a monogenic NIPT
+    # family, the NIPT results.
+    *(section.key for section in RECORD_SECTIONS),
+)
+# Each section is compared whole. A section of one application (the PGT embryo calls, the
+# NIPT results) that neither the record nor the family's current data holds is no section of
+# this family and is not compared. The record's statement of what it is ("record_statement")
+# is not report content either: it is the same sentence for every record of one build.
+
+logger = logging.getLogger(__name__)
+
+# The section the check reads at every view, never kept: the package folders, which it walks.
+PACKAGE_SOURCE_SECTION = "package_source_changes"
+_KEPT_SECTIONS = tuple(section for section in REPORT_CONTENT_SECTIONS if section != PACKAGE_SOURCE_SECTION)
+
+# How many records a worker process keeps: one is a fingerprint per section, a few kilobytes.
+MAX_KEPT_CHECKS = 128
+
+# The keys of a package folder's change that say who found it and when, not what changed: a
+# change a sign-out's own check found, which the watcher then finds as it was, is the same change.
+_PACKAGE_SOURCE_FINDING_KEYS = frozenset({"detected_at", "found_at_sign_out"})
+
+
+def _section_json(record: ReportSnapshotBody, section: str) -> Any:
+    """A section of the record as it is stored: the model's JSON of that key."""
+    return record.model_dump(mode="json", include={section})[section]
+
+
+def _comparable(section: str, value: Any) -> Any:
+    """A section as the sign-out check compares it: the package folder's change without who
+    found it and when; every other section whole."""
+    if section == PACKAGE_SOURCE_SECTION and isinstance(value, list):
+        return [
+            {key: item for key, item in change.items() if key not in _PACKAGE_SOURCE_FINDING_KEYS}
+            if isinstance(change, Mapping)
+            else change
+            for change in value
+        ]
+    return value
+
+
+def section_fingerprint(section: str, value: Any) -> str | None:
+    """The fingerprint the check compares a section by: of its JSON as stored (``_section_json``),
+    normalised through the JSON encoding the stored snapshot went through, so a value read back
+    from JSONB and a freshly built one compare equal when unchanged; None for a section the record
+    does not hold."""
+    if value is None:
+        return None
+    return canonical_hash(json.loads(json.dumps(_comparable(section, value), default=str)))
+
+
+@dataclass(frozen=True, slots=True)
+class _CheckKey:
+    """Whose record: the family's, of one analysis, read in the projects the caller sees."""
+
+    family_uuid: str
+    project_ids: tuple[str, ...]
+    analysis: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _CheckInputs:
+    """What a kept record was built from, compared whole: the versions of everything it reads
+    (``_input_versions``) and the family's metadata context, as the caller reads it."""
+
+    data_version: str
+    context: FamilyMetadataContext
+
+
+_KEPT_CHECKS: KeptComputations[_CheckKey, _CheckInputs, Mapping[str, str | None]] = KeptComputations(MAX_KEPT_CHECKS)
+
+
+def forget_kept_checks() -> None:
+    """Forget the records this worker keeps: the next check builds its own."""
+    _KEPT_CHECKS.clear()
+
+
+async def _input_versions(context: FamilyMetadataContext, nipt: bool) -> str:
+    """The versions of every input of the family's record but its package folders
+    (``_versions_now``), read before the record is built and once more after
+    (``kept_computations``). A read that fails gives a value no other read gives, so the record is
+    built and nothing is kept: the check still answers, as a build degrades a section it cannot
+    read (``signed_record_sections``)."""
+    try:
+        return await _versions_now(context, nipt)
+    except Exception as exc:  # noqa: BLE001 — never fail the check: keep nothing instead
+        logger.warning(
+            "The sign-out check's input versions could not be read for family %s: %s",
+            context.family_uuid,
+            describe_error(exc),
+        )
+        return f"unread:{secrets.token_hex(8)}"
+
+
+async def _versions_now(context: FamilyMetadataContext, nipt: bool) -> str:
+    """The versions of every input of the family's record but its package folders, on a session
+    of their own: they are read again once the record is built, which may outlive the request.
+
+    - the family's Postgres rows, its pedigree's structure versions and its clinical audit trail
+      included: its record revision (``family_record_changes``);
+    - the reference data, ClinVar's current release included: the reference revision
+      (``reference_changes``);
+    - the family's small variants, SVs and interval rows: their data versions (each read while a
+      write of the family's variants runs gives a value of its own);
+    - the Paraphase catalogue: its identity, which a worker reads once;
+    - a monogenic NIPT record (``nipt``) also reads the other families' cfDNA calls on its assembly,
+      their cfDNA samples and fathers, and the NIPT artifact list: the assembly's settled
+      small-variant version, the revision of every family's samples and members, and the head of
+      the artifact list's audit chain.
+
+    The build identity is the worker's own, which keeps the records."""
+    family_uuid = context.family_uuid
+    async with get_postgres_sessionmaker()() as session:
+        versions: dict[str, Any] = {
+            "record": await family_record_revision(session, family_uuid),
+            "reference": await reference_revision(session),
+        }
+        if nipt:
+            versions["cohort"] = await cohort_membership_revision(session)
+            versions["artifacts"] = await nipt_artifact_list_version(session)
+    assembly = context.assembly_name
+    if assembly:
+        versions["small"], versions["structural"], versions["interval"] = await asyncio.gather(
+            get_family_small_variant_data_version(assembly, family_uuid),
+            get_family_structural_variant_data_version(assembly, family_uuid),
+            get_family_interval_data_version(assembly, family_uuid),
+        )
+        if nipt:
+            versions["settled"] = await get_assembly_small_variant_settled_version(assembly)
+    versions["paraphase"] = paraphase_catalogue_identity().digest
+    return canonical_json(versions)
+
+
+async def _record_fingerprints(
+    family_id: str, user: CurrentUser, project_id: str | None, analysis: str | None
+) -> Mapping[str, str | None]:
+    """The fingerprint of each section of the record a sign-out of ``analysis`` would freeze now
+    (``section_fingerprint``) but the package folders', on a session of its own: the requests that
+    ask for it meanwhile share the build, which goes on when the request that began it ends."""
+    async with get_postgres_sessionmaker()() as session:
+        record = await build_report_snapshot(
+            session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
+        )
+    return MappingProxyType(
+        {section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS}
+    )
+
+
+async def _kept_record_fingerprints(
+    session: AsyncSession,
+    context: FamilyMetadataContext,
+    *,
+    family_id: str,
+    user: CurrentUser,
+    project_id: str | None,
+    analysis: str | None,
+) -> Mapping[str, str | None]:
+    """``_record_fingerprints``, as this worker kept them from equal inputs or built now. The
+    versions are read before any row they version."""
+    nipt = await is_nipt_family(session, context)
+    inputs = _CheckInputs(data_version=await _input_versions(context, nipt), context=context)
+    key = _CheckKey(
+        family_uuid=context.family_uuid, project_ids=tuple(sorted(context.project_ids)), analysis=analysis
+    )
+    return await _KEPT_CHECKS.result(
+        key,
+        inputs,
+        lambda: _record_fingerprints(family_id, user, project_id, analysis),
+        lambda: _input_versions(context, nipt),
+    )
+
+
+async def _package_source_fingerprint(session: AsyncSession, family_uuid: str, analysis: str | None) -> str | None:
+    """The fingerprint of the record's package-folder section as a sign-out would freeze it now:
+    the folders walked now (``package_source_changes_of``)."""
+    scope = await family_signout_scope(session, family_uuid, analysis)
+    changes = await package_source_changes_of(session, family_uuid, scope)
+    return section_fingerprint(PACKAGE_SOURCE_SECTION, [change.model_dump(mode="json") for change in changes])
+
+
+async def compare_report_with_latest_signout(
+    session: AsyncSession,
+    *,
+    family_id: str,
+    user: CurrentUser,
+    project_id: str | None = None,
+    analysis_type: str | None = None,
+) -> dict[str, Any]:
+    """Does the report of one of the family's analyses (``analysis_type``,
+    ``resolve_signout_analysis``), as it would be signed now, still match that analysis's latest
+    sign-out?
+
+    The report page renders a signed version from its frozen snapshot and the live report
+    from current data. A change after sign-out (a review edit, a new report tag, a
+    re-import, a QC cut-off change) leaves the signed version as it was, so the page uses
+    this check to say so: on the live report, whether it still matches the latest signed
+    version; on that version, whether the family's data changed since. The check compares the
+    record a sign-out would freeze now (kept by this worker while its inputs are unchanged: the
+    module's docstring) with the frozen one, section by section and each section whole: a section
+    that differs, or that only one of the two holds, is changed. A section of one application that
+    neither holds (``pgt_analysis`` of a family without an embryo, or of a monogenic NIPT family
+    whose embryo, its fetus, has no haplotype blocks; ``nipt`` of a family that is no monogenic
+    NIPT family) is not compared. Both records are of the analysis's own data (``signout_scope``),
+    its annotation manifest included, so a change to another analysis's leaves its check matching.
+    """
+    context = await build_family_metadata_context(
+        session, family_identifier=family_id, user=user, project_id=project_id
+    )
+    checked_at = datetime.now(timezone.utc)
+    analysis = resolve_signout_analysis(
+        await family_signout_analyses(session, context.family_uuid), analysis_type
+    )
+    # The analysis's latest record (each analysis is signed out on its own, in one series of
+    # versions per family).
+    row = (
+        await session.execute(
+            text(
+                """
+                SELECT version, content_hash, snapshot
+                FROM report_signouts
+                WHERE family_id = CAST(:family_uuid AS uuid)
+                  AND snapshot ->> 'analysis_type' IS NOT DISTINCT FROM CAST(:analysis AS text)
+                ORDER BY version DESC
+                LIMIT 1
+                """
+            ),
+            {"family_uuid": context.family_uuid, "analysis": analysis},
+        )
+    ).mappings().first()
+    if row is None:
+        return {
+            "family_id": context.family_id,
+            "analysis_type": analysis,
+            "version": None,
+            "content_hash": None,
+            "matches": None,
+            "changed_sections": [],
+            "not_captured": [],
+            "checked_at": checked_at,
+        }
+    # The record as stored is the model's JSON: read as the model, compared as the JSON.
+    signed = ReportSnapshot.model_validate(row["snapshot"])
+    current = {
+        **await _kept_record_fingerprints(
+            session, context, family_id=family_id, user=user, project_id=project_id, analysis=analysis
+        ),
+        PACKAGE_SOURCE_SECTION: await _package_source_fingerprint(session, context.family_uuid, analysis),
+    }
+    changed: list[str] = []
+    for section in REPORT_CONTENT_SECTIONS:
+        signed_print = section_fingerprint(section, _section_json(signed, section))
+        if signed_print is None and current[section] is None:
+            # Another application's section (the PGT embryo calls of a family without an
+            # embryo or of a NIPT family's fetus, the NIPT results of a family that is no
+            # NIPT family): nothing to compare.
+            continue
+        if signed_print != current[section]:
+            changed.append(section)
+    return {
+        "family_id": context.family_id,
+        "analysis_type": analysis,
+        "version": row["version"],
+        "content_hash": row["content_hash"],
+        "matches": not changed,
+        "changed_sections": changed,
+        "not_captured": snapshot_gaps(signed),
+        "checked_at": checked_at,
+    }

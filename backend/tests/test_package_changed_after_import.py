@@ -1243,13 +1243,12 @@ async def test_a_sign_out_takes_a_folder_too_large_to_fingerprint_as_changed(
 
 
 @pytest.mark.asyncio
-async def test_the_walks_version_names_what_it_found_of_each_folder(
+async def test_a_sign_outs_own_check_reads_each_folder_as_it_is_now(
     served: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The walk's version, under which the sign-out check keeps its answer, names what the walk found
-    of each folder: the same walk again keeps it; a changed folder, one too large to fingerprint
-    and one gone each have a version of their own. A record of no reference delivery is not
-    walked."""
+    """The sign-out check walks the folders at every check, never from a kept answer
+    (``signout_check``): each walk reads the folder as it is then, changed, too large to
+    fingerprint or gone. A record of no reference delivery is not walked."""
     (served / "a.txt").write_text("a", encoding="utf-8")
     kept = fingerprints.package_listing(served)
     rows = [
@@ -1257,28 +1256,26 @@ async def test_the_walks_version_names_what_it_found_of_each_folder(
         {"analysis": "long_read_wgs", "reference": None, "folder_path": None, "file_listing": None},
     ]
 
-    async def walk() -> Any:
-        return await sign_out.walk_family_package_folders(_Records(rows), "family-uuid")  # type: ignore[arg-type]
+    async def check() -> list[dict[str, Any]]:
+        return await sign_out.check_family_package_folders(_Records(rows), "family-uuid")  # type: ignore[arg-type]
 
-    imported, again = await walk(), await walk()
+    imported = await check()
     (served / "a.txt").write_text("changed", encoding="utf-8")
-    changed = await walk()
+    changed = await check()
     with monkeypatch.context() as patch:
 
         def too_large(_folder: str) -> Any:
             raise fingerprints.PackageFolderTooLarge(1)
 
         patch.setattr(followed, "package_listing", too_large)
-        large = await walk()
+        large = await check()
     served.rename(served.with_name("moved"))
-    gone = await walk()
+    gone = await check()
 
-    assert imported.changes() == [] and again.version == imported.version
-    assert [now for _, now in imported.folders][1] is None
-    assert [change["kind"] for change in changed.changes()] == ["changed"]
-    assert [change["kind"] for change in large.changes()] == ["changed"]
-    assert [change["kind"] for change in gone.changes()] == ["gone"]
-    assert len({imported.version, changed.version, large.version, gone.version}) == 4
+    assert imported == []
+    assert [(change["analysis_type"], change["kind"]) for change in changed] == [("short_read_wgs", "changed")]
+    assert [change["kind"] for change in large] == ["changed"]
+    assert [change["kind"] for change in gone] == ["gone"]
 
 
 def _out(**fields: Any) -> dict[str, Any]:

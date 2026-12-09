@@ -16,7 +16,9 @@ gates' fingerprints over what each dialog showed are in test_signout_acknowledge
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
+import itertools
 import json
 import types
 from datetime import datetime
@@ -40,6 +42,7 @@ from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_jobs
 from backend.app.services import family_package_flags, family_package_marks
 from backend.app.services import report_signout_service as rss
+from backend.app.services import signout_check as check
 from backend.app.services.access_control import SIGN_OUT_ROLE_DETAIL
 from backend.app.services.finding_review_pg import FindingReviews
 from backend.app.services.access_control import RecordNotVisible
@@ -181,6 +184,40 @@ _Result = NoEarlierSignout
 _Session = FirstSignoutSession
 
 
+
+@pytest.fixture(autouse=True)
+def _checks_build_their_record_each_time(monkeypatch):
+    """The sign-out check of these tests builds its record at every check, on the session it was
+    given, with the family's context as these tests stand it in: input versions that move at every
+    read keep nothing. Keeping it is tested in ``test_signout_check_kept.py``."""
+    sessions: list[Any] = []
+    compare = check.compare_report_with_latest_signout
+    tokens = itertools.count()
+
+    async def _given_session_compare(session, **kwargs):
+        sessions.append(session)
+        return await compare(session, **kwargs)
+
+    @contextlib.asynccontextmanager
+    async def _given_session():
+        yield sessions[-1]
+
+    async def _versions(context, nipt):
+        return f"read-{next(tokens)}"
+
+    async def _not_nipt(session, context):
+        return False
+
+    async def _context(*args, **kwargs):
+        return await rss.build_family_metadata_context(*args, **kwargs)
+
+    monkeypatch.setattr(check, "compare_report_with_latest_signout", _given_session_compare)
+    monkeypatch.setattr(check, "get_postgres_sessionmaker", lambda: _given_session)
+    monkeypatch.setattr(check, "_input_versions", _versions)
+    monkeypatch.setattr(check, "is_nipt_family", _not_nipt)
+    monkeypatch.setattr(check, "build_family_metadata_context", _context)
+
+
 def _patch_common(
     monkeypatch,
     *,
@@ -190,7 +227,9 @@ def _patch_common(
     import_unfinished=None,
 ):
     async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-        return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[])
+        return types.SimpleNamespace(
+            family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[], project_ids=[]
+        )
 
     async def _manifest(session, context, *, analysis):
         return {"assembly": "GRCh38", "modules": [module()]}
@@ -882,7 +921,9 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
 
     def _patch(drift_rows):
         async def _ctx(session, *, family_identifier, user, project_id=None, analysis=None):
-            return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[])
+            return types.SimpleNamespace(
+            family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="GRCh38", sample_rows=[], project_ids=[]
+        )
 
         async def _manifest(session, context, *, analysis):
             return {"assembly": "GRCh38", "modules": [module()]}
@@ -1998,7 +2039,7 @@ _REVIEW = reported_variant()
 def test_signout_check_without_any_signout(monkeypatch) -> None:
     _patch_check(monkeypatch, reviews=[_REVIEW])
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(None), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(None), family_id="FAM1", user=_user())
     )
     assert out["version"] is None and out["matches"] is None
     assert out["changed_sections"] == []
@@ -2012,7 +2053,7 @@ def test_signout_check_matches_unchanged_content(monkeypatch) -> None:
     signed = {**signed, "version": 3, "signed_out_by": "someone", "generated_at": "2026-09-01T10:00:00+00:00"}
     signed["software"] = {"version": "0.0.9", "git_sha": "old"}
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(
+        check.compare_report_with_latest_signout(
             _CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()
         )
     )
@@ -2031,7 +2072,7 @@ def test_signout_check_names_what_the_signed_record_could_not_capture(monkeypatc
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     signed["sequencing_qc"] = {**signed["sequencing_qc"], "unavailable": "QC thresholds could not be resolved"}
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(
+        check.compare_report_with_latest_signout(
             _CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()
         )
     )
@@ -2046,7 +2087,7 @@ def test_signout_check_flags_a_review_changed_after_signout(monkeypatch) -> None
     # After sign-out, the analyst reclassifies the reported variant.
     _patch_check(monkeypatch, reviews=[{**_REVIEW, "acmg_class": "acmg_class_5"}])
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(
+        check.compare_report_with_latest_signout(
             _CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()
         )
     )
@@ -2428,7 +2469,7 @@ def test_the_package_folder_change_is_bound_into_the_content_hash_and_compared(m
     assert rss.canonical_hash(_body(None)) != rss.canonical_hash(_body(_SOURCE_CHANGED))
     assert rss.canonical_hash(_body(_SOURCE_CHANGED)) != rss.canonical_hash(_body(_SOURCE_GONE))
     # The sign-out check compares it as a section of its own.
-    assert "package_source_changes" in rss.REPORT_CONTENT_SECTIONS
+    assert "package_source_changes" in check.REPORT_CONTENT_SECTIONS
 
 
 _SOURCE_ARCHIVED = {
@@ -2478,15 +2519,15 @@ def test_the_sign_out_check_compares_a_folder_change_by_what_changed_not_who_fou
     other = {**found_by_the_watcher, "fingerprint": "c" * 64}
 
     def same(signed, current):
-        return rss._section_fingerprint(rss._comparable("package_source_changes", signed)) == rss._section_fingerprint(
-            rss._comparable("package_source_changes", current)
+        return check.section_fingerprint("package_source_changes", signed) == check.section_fingerprint(
+            "package_source_changes", current
         )
 
     assert same([found_at_sign_out], [found_by_the_watcher])
     assert not same([found_by_the_watcher], [other])
     assert not same([found_by_the_watcher], [])
     # Every other section is compared whole.
-    assert rss._comparable("import_incomplete", {"at": "t"}) == {"at": "t"}
+    assert check._comparable("import_incomplete", {"at": "t"}) == {"at": "t"}
 
 
 def test_the_sign_out_reads_the_watchers_finding_and_checks_the_folder_itself(monkeypatch) -> None:
@@ -2963,7 +3004,7 @@ def test_signout_check_flags_an_import_that_stopped_after_signout(monkeypatch) -
         rss, "_import_unfinished_state", lambda _session, _uuid, _scope: asyncio.sleep(0, result=dict(_UNFINISHED_FROZEN))
     )
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(
+        check.compare_report_with_latest_signout(
             _CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()
         )
     )
@@ -3158,7 +3199,7 @@ def test_signout_check_flags_an_import_completed_after_signout(monkeypatch) -> N
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _patch_import_state(monkeypatch, None)
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(
+        check.compare_report_with_latest_signout(
             _CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()
         )
     )
@@ -3378,7 +3419,7 @@ def test_signout_check_flags_an_hpo_ontology_loaded_after_sign_out(monkeypatch) 
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _patch_manifest(monkeypatch, {**_ASSEMBLY, **_HPO})
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is False
     assert out["changed_sections"] == ["modules"]
@@ -3394,13 +3435,13 @@ def test_signout_check_flags_a_new_hpo_release(monkeypatch) -> None:
     ).items()
     # Unchanged, it matches.
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is True
 
     _patch_manifest(monkeypatch, {**_ASSEMBLY, "hpo": {"version": "hp/releases/2026-09-01", "detail": "2026-09-01"}})
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is False
     assert out["changed_sections"] == ["modules"]
@@ -3620,12 +3661,12 @@ def _as_now(monkeypatch, *, reported: list, structural_drifted: list) -> None:
 def test_signout_check_flags_sv_evidence_that_drifted_after_sign_out(monkeypatch) -> None:
     _as_now(monkeypatch, reported=[_reported_sv()], structural_drifted=[])
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
-    out = asyncio.run(rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()))
+    out = asyncio.run(check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()))
     assert (out["matches"], out["not_captured"]) == (True, [])
 
     # A re-import changed the genes the CNV overlaps.
     _as_now(monkeypatch, reported=[_reported_sv()], structural_drifted=[_sv_drift_entry()])
-    out = asyncio.run(rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()))
+    out = asyncio.run(check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user()))
     assert out["matches"] is False
     assert out["changed_sections"] == ["structural_drift"]
 
@@ -3731,7 +3772,7 @@ def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is
 
     for section in RECORD_SECTIONS:
         # Each is report content: the sign-out check compares it.
-        assert section.key in rss.REPORT_CONTENT_SECTIONS
+        assert section.key in check.REPORT_CONTENT_SECTIONS
         # The family here is no PGT family (it has no embryo) and no NIPT family, so it
         # holds every section, those of one application as null.
         assert section.key in snapshot, section.key
@@ -3743,7 +3784,7 @@ def test_the_snapshot_freezes_what_the_analysis_looked_at_and_what_the_record_is
         "record by its report code."
     )
     # What the record is, not what it reports.
-    assert "record_statement" not in rss.REPORT_CONTENT_SECTIONS
+    assert "record_statement" not in check.REPORT_CONTENT_SECTIONS
 
 
 @pytest.mark.parametrize(
@@ -3777,7 +3818,7 @@ def test_each_new_section_is_bound_into_the_content_hash_and_compared(monkeypatc
     assert rss.canonical_hash(current) != rss.canonical_hash(signed)
 
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is False
     assert out["changed_sections"] == list(change)
@@ -4020,7 +4061,7 @@ def test_a_nipt_familys_results_are_bound_into_the_content_hash_and_compared(mon
     _with_sections(monkeypatch, nipt=_nipt_section())
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert (out["matches"], out["changed_sections"]) == (True, [])
 
@@ -4031,7 +4072,7 @@ def test_a_nipt_familys_results_are_bound_into_the_content_hash_and_compared(mon
     current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert rss.canonical_hash(current) != rss.canonical_hash(signed)
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is False
     assert out["changed_sections"] == ["nipt"]
@@ -4050,7 +4091,7 @@ def test_a_nipt_coverage_note_gone_since_sign_out_is_a_change(monkeypatch) -> No
 
     def _check(signed: dict) -> dict:
         return asyncio.run(
-            rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+            check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
         )
 
     _with_sections(monkeypatch, nipt={**_nipt_section(), "coverage_notes": notes})
@@ -4066,9 +4107,9 @@ def test_the_check_of_a_family_that_is_no_nipt_family_names_no_nipt_section(monk
     _patch_check(monkeypatch, reviews=[_REVIEW])
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
-    assert "nipt" in rss.REPORT_CONTENT_SECTIONS
+    assert "nipt" in check.REPORT_CONTENT_SECTIONS
     assert (out["matches"], out["changed_sections"]) == (True, [])
 
 
@@ -4208,7 +4249,7 @@ def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monk
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is True
 
@@ -4219,7 +4260,7 @@ def test_signout_check_compares_the_embryo_calls_a_pgt_familys_record_holds(monk
     current = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     assert rss.canonical_hash(current) != rss.canonical_hash(signed)
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is False
     assert out["changed_sections"] == ["pgt_analysis"]
@@ -4233,7 +4274,7 @@ def test_signout_check_reads_embryo_calls_the_family_gained_since_sign_out_as_a_
     assert signed["pgt_analysis"] is None
     _with_sections(monkeypatch, pgt_analysis=_PGT_ANALYSIS)
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert (out["matches"], out["changed_sections"]) == (False, ["pgt_analysis"])
     assert out["not_captured"] == []
@@ -4244,7 +4285,7 @@ def test_signout_check_does_not_name_the_pgt_section_for_a_family_without_embryo
     _patch_check(monkeypatch, reviews=[_REVIEW])
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert signed["pgt_analysis"] is None
     assert out["matches"] is True and out["changed_sections"] == []
@@ -4257,7 +4298,7 @@ def test_signout_check_says_when_a_family_lost_the_embryo_calls_its_record_holds
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _with_sections(monkeypatch)
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is False and out["changed_sections"] == ["pgt_analysis"]
 
@@ -4284,7 +4325,7 @@ def test_signout_check_reads_a_changed_qc_verdict_or_threshold_as_a_change(monke
     _with_sections(monkeypatch, pgt_analysis=signed_analysis)
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is True
 
@@ -4295,7 +4336,7 @@ def test_signout_check_reads_a_changed_qc_verdict_or_threshold_as_a_change(monke
     assert relaxed["rules"]["qc_thresholds"]["min_markers_per_flank"] == 3
     _with_sections(monkeypatch, pgt_analysis=relaxed)
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert (out["matches"], out["changed_sections"]) == (False, ["pgt_analysis"])
 
@@ -4437,14 +4478,14 @@ def test_a_cnipt_familys_results_are_bound_into_the_content_hash_and_compared(mo
     _with_sections(monkeypatch, cnipt=_cnipt_section())
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert (out["matches"], out["changed_sections"]) == (True, [])
 
     # QA set the bounds since: the result rests on other bounds.
     _with_sections(monkeypatch, cnipt=_cnipt_section(provisional=True))
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
     assert out["matches"] is False
     assert "cnipt" in out["changed_sections"]
@@ -4516,7 +4557,7 @@ def _check_against(monkeypatch, signed_section: dict, current_section: dict) -> 
     signed = json_of(asyncio.run(rss.build_report_snapshot(_Session(), family_id="FAM1", user=_user())))
     _with_sections(monkeypatch, repeat_expansions=current_section)
     return asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
 
 
@@ -5153,7 +5194,7 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
 
     monkeypatch.setattr(rss, "family_signout_analyses", _analyses)
     out = asyncio.run(
-        rss.compare_report_with_latest_signout(
+        check.compare_report_with_latest_signout(
             _CheckSession(_signed_row(signed)), family_id="FAM1", user=_user(), analysis_type="conventional_nipt"
         )
     )
@@ -5162,7 +5203,7 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
     _holds(monkeypatch, "conventional_nipt", "monogenic_nipt", package_imports=_two_nipt_records())
     monkeypatch.setattr(rss, "family_signout_analyses", _analyses)
     monogenic = asyncio.run(
-        rss.compare_report_with_latest_signout(
+        check.compare_report_with_latest_signout(
             _CheckSession(_signed_row({**signed, "analysis_type": "monogenic_nipt"})),
             family_id="FAM1",
             user=_user(),
@@ -5172,7 +5213,7 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
     assert monogenic["matches"] is False
     assert "reported_variants" in monogenic["changed_sections"]
     with pytest.raises(HTTPException) as unnamed:
-        asyncio.run(rss.compare_report_with_latest_signout(_CheckSession(None), family_id="FAM1", user=_user()))
+        asyncio.run(check.compare_report_with_latest_signout(_CheckSession(None), family_id="FAM1", user=_user()))
     assert unnamed.value.status_code == 422
 
 
@@ -5547,7 +5588,7 @@ def _snapshot_now() -> dict:
 
 def _checked_with_latest(signed: dict) -> dict:
     return asyncio.run(
-        rss.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
+        check.compare_report_with_latest_signout(_CheckSession(_signed_row(signed)), family_id="FAM1", user=_user())
     )
 
 

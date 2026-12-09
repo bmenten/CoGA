@@ -60,6 +60,17 @@ def _no_kept_called_samples() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_kept_signout_checks() -> None:
+    """Every test starts with no sign-out check kept from another (``signout_check._KEPT_CHECKS``):
+    tests share a family and input versions."""
+    from backend.app.services import signout_check
+
+    modules = [signout_check] + [sys.modules[name] for name in ("app.services.signout_check",) if name in sys.modules]
+    for module in modules:
+        module.forget_kept_checks()
+
+
+@pytest.fixture(autouse=True)
 def _no_kept_nipt_lists() -> None:
     """Every test starts with no NIPT list kept from another (``nipt_service._KEPT_LISTS``):
     tests share a family, a search and a data version."""
