@@ -96,6 +96,7 @@ files = [
     "backend/app/services/family_package_marks.py",
     "backend/app/services/family_package_members.py",
     "backend/app/services/family_package_patterns.py",
+    "backend/app/services/family_package_provenance.py",
     "backend/app/services/family_package_raw_files.py",
     "backend/app/services/family_package_records.py",
     "backend/app/services/family_package_registration.py",
