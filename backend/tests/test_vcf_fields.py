@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from backend.app.services import (
-    family_package_tracks,
+    family_package_apcad,
     family_package_variants,
     per_sample_small_variants,
     repeat_expansion_pg,
@@ -69,8 +69,8 @@ def test_every_reader_reads_through_the_shared_parsers() -> None:
     assert repeat_expansion_pg.parse_format is structural_variant_ingest.parse_format is parse_format
     assert variant_upload_service._parse_info is per_sample_small_variants._parse_info is parse_info
     assert variant_upload_service._parse_format is per_sample_small_variants._parse_format is parse_format
-    assert family_package_variants.parse_info is family_package_tracks.parse_info is parse_info
-    assert family_package_variants.parse_format is family_package_tracks.parse_format is parse_format
+    assert family_package_variants.parse_info is family_package_apcad.parse_info is parse_info
+    assert family_package_variants.parse_format is family_package_apcad.parse_format is parse_format
 
 
 def test_a_package_cnv_call_without_sample_values_is_a_no_call_without_a_copy_number() -> None:

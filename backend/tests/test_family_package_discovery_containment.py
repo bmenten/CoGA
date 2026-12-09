@@ -32,7 +32,8 @@ import yaml
 
 from backend.app.schemas import FamilyPackageManifestBuildOut, FamilyPackageManifestBuildRequest
 from backend.app.services.family_identifiers import IDENTIFIER_RULE
-from backend.app.services.family_package_discovery import DATASET_PATTERNS, discover_family_package_manifest
+from backend.app.services.family_package_discovery import discover_family_package_manifest
+from backend.app.services.family_package_patterns import DATASET_PATTERNS
 from backend.tests._family_import_fakes import authorize_import_root
 
 FAMILY = "FAM1"

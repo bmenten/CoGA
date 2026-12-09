@@ -24,7 +24,7 @@ import { familyTrackKey } from '../../lib/useFamilyRecord';
  * In the genome view every chromosome is drawn on the overview's axis, so an aneuploid one stands
  * out against the others; in the chromosome view the region in view, against the ideogram's
  * centromere. The server stores each site at the fraction of the allele the homozygous parent
- * lacks and serves its group (backend/app/services/family_package_tracks.py,
+ * lacks and serves its group (backend/app/services/family_package_track_readers.py,
  * `_parse_segregation_row`): the allele fraction is that value for B, one minus it for A.
  */
 
