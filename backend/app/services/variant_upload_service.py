@@ -66,51 +66,29 @@ from .haplotype_block_storage import (
     record_haplotype_phase_corrections,
 )
 from .import_progress import bytes_read_on_disk, read_stats
-from .variant_annotation_parser import (
-    AnnotationHeaderState,
-    clinvar_file_annotated,
-    extract_small_variant_annotations,
-    update_annotation_header_state,
-)
+from .variant_annotation_parser import extract_small_variant_annotations
 from .variant_query_common import NIPT_SMALL_VARIANT_SOURCE as _NIPT_SOURCE
-from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
 # Under the names this module's readers, per_sample_small_variants and the tests use.
 from .vcf_fields import parse_format as _parse_format, parse_info as _parse_info
-from .vcf_header_provenance import (
-    extract_header_provenance,
-    merge_module_maps,
-)
+from .vcf_header_provenance import merge_module_maps
 from .variant_upload_files import (
     ResolvedSmallVariantFormat,
     SmallVariantUploadFormat,
+    SnvMetaHeader,
     _LoopStep,
     _detect_small_variant_format_from_upload,
-    _first_present_float,
-    _first_present_int,
     _iter_upload_text_lines,
-    _parse_float_list,
-    _parse_int_list,
     _parse_qual,
+    all_filters_excluded,
+    excluded_filter_values,
+    no_small_variant_records_detail,
+    small_variant_call,
     _parse_vep_tsv_annotation_upload,
     _read_off_the_event_loop,
     _refuse_bgzf_without_its_end,
     _upload_metadata,
     _upload_size,
 )
-
-# Meta-header lines that occur in bulk (one per contig/field) and carry no
-# provenance — skipped from the capture buffer so only version-bearing lines are
-# kept (the parser also ignores them, this just bounds memory).
-_PROVENANCE_SKIP_PREFIXES = (
-    "##FORMAT",
-    "##FILTER",
-    "##contig",
-    "##ALT",
-    "##SAMPLE",
-    "##PEDIGREE",
-    "##GVCFBlock",
-)
-_PROVENANCE_HEADER_CAP = 200
 
 # The callset an upload stores its rows as, which doubles as the ClickHouse ``source`` tag
 # that scopes deletes and re-imports: a callset of direct calls named by its caller
@@ -331,8 +309,7 @@ class _SmallVariantFileRead:
 
     haplotype_blocks: HaplotypeBlockBuilder | None
     sample_names: list[str] = field(default_factory=list)
-    annotation_state: AnnotationHeaderState = field(default_factory=AnnotationHeaderState)
-    provenance_header_lines: list[str] = field(default_factory=list)
+    header: SnvMetaHeader = field(default_factory=SnvMetaHeader)
     # A per-sample upload: the ids the replaced samples' calls may be stored under; the file's
     # own rows are staged, and merged into the stored ones at its end.
     replaced_call_ids: set[str] = field(default_factory=set)
@@ -455,7 +432,7 @@ async def upload_family_small_variant_file(
     _refuse_bgzf_without_its_end(file, kind="VCF")
 
     alias_map = {str(key): str(value) for key, value in (sample_aliases or {}).items()}
-    excluded_filters = {str(value).strip() for value in (exclude_filters or []) if str(value).strip()}
+    excluded_filters = excluded_filter_values(exclude_filters)
     if annotation_file is not None:
         vep_annotations = await asyncio.to_thread(
             _parse_vep_tsv_annotation_upload,
@@ -602,14 +579,8 @@ async def upload_family_small_variant_file(
                 variant_batch.clear()
 
             for line_number, line in enumerate(_iter_upload_text_lines(file, kind="VCF"), start=1):
-                if line.startswith("##INFO"):
-                    update_annotation_header_state(read.annotation_state, line.strip())
-                elif (
-                    line.startswith("##")
-                    and not line.startswith(_PROVENANCE_SKIP_PREFIXES)
-                    and len(read.provenance_header_lines) < _PROVENANCE_HEADER_CAP
-                ):
-                    read.provenance_header_lines.append(line.rstrip())
+                if line.startswith("##"):
+                    read.header.observe(line)
                 if line.startswith("#CHROM"):
                     header = line.strip().split("\t")
                     header_columns = header[9:]
@@ -665,11 +636,9 @@ async def upload_family_small_variant_file(
                 # and carry nothing to review. A record is excluded only when every one
                 # of its FILTER values is excluded, so a genuine variant that also picked
                 # up an excluded flag is kept.
-                if excluded_filters:
-                    record_filters = record_filter_values(filt)
-                    if record_filters and all(value in excluded_filters for value in record_filters):
-                        read.skipped_filtered += 1
-                        continue
+                if excluded_filters and all_filters_excluded(filt, excluded_filters):
+                    read.skipped_filtered += 1
+                    continue
                 sample_fields = fields[9:]
                 # A data row whose sample-column count doesn't match the #CHROM header is
                 # malformed: a bare zip() would silently truncate to the shorter side and
@@ -713,19 +682,8 @@ async def upload_family_small_variant_file(
                                 f"{genotype_notation_refusal(gt_val)}"
                             ),
                         )
-                    call = SmallVariantCall(
-                        sample=sample_name,
-                        gt=gt_val,
-                        gq=_first_present_float(fmt_vals, "GQ"),
-                        dp=_first_present_int(fmt_vals, "DP", "MED_DP", "MIN_DP"),
-                        # DeepVariant writes the per-allele alt fraction as VAF, not AF.
-                        # On chrM that fraction *is* the heteroplasmy level the mtDNA
-                        # workspace reads out of calls.af, so it must not be dropped.
-                        af=_parse_float_list(fmt_vals.get("AF") or fmt_vals.get("VAF")),
-                        ad=_parse_int_list(fmt_vals.get("AD")),
-                        ps=_first_present_int(fmt_vals, "PS"),
-                        filters=record_filter_values(filt) if single_sample else [],
-                        metrics=single_sample_call_metrics(info_field, qual) if single_sample else {},
+                    call = small_variant_call(
+                        sample_name, fmt_vals, filt=filt, info=info_field, qual=qual, single_sample=single_sample
                     )
                     calls.append(call)
                     calls_by_sample[sample_name] = call
@@ -741,7 +699,7 @@ async def upload_family_small_variant_file(
                     vep_annotations.get(variant_id, chrom, start, ref, alt)
                     if vep_annotations
                     else None
-                ) or extract_small_variant_annotations(info, read.annotation_state, ref=ref, alt=alt)
+                ) or extract_small_variant_annotations(info, read.header.annotation_state, ref=ref, alt=alt)
                 if haplotype_blocks is not None:
                     haplotype_blocks.observe(
                         chrom=chrom,
@@ -774,18 +732,14 @@ async def upload_family_small_variant_file(
                     yield flush_variant_batch
 
             if read.inserted == 0:
-                detail = "No valid small-variant records found"
-                if read.skipped_by_filter and not read.skipped_filtered:
-                    detail = (
-                        f"No small-variant records remained after the import's record filter "
-                        f"({read.skipped_by_filter} record(s) left out)"
-                    )
-                if read.skipped_filtered:
-                    detail = (
-                        f"No small-variant records remained after excluding FILTER "
-                        f"{sorted(excluded_filters)} ({read.skipped_filtered} record(s) dropped)"
-                    )
-                raise HTTPException(status_code=400, detail=detail)
+                raise HTTPException(
+                    status_code=400,
+                    detail=no_small_variant_records_detail(
+                        skipped_filtered=read.skipped_filtered,
+                        skipped_by_filter=read.skipped_by_filter,
+                        excluded_filters=excluded_filters,
+                    ),
+                )
 
             yield flush_variant_batch
             return read
@@ -892,12 +846,7 @@ async def upload_family_small_variant_file(
         # transaction so provenance commits iff the variants do.
         from .annotation_manifest_service import merge_vcf_header_provenance
 
-        annotation_provenance = extract_header_provenance(
-            read.provenance_header_lines,
-            modality="snv",
-            clinvar_file_annotated=clinvar_file_annotated(read.annotation_state),
-            clinvar_file_name=read.annotation_state.clinvar_file_name,
-        ).as_modules()
+        annotation_provenance = read.header.provenance_modules()
         if vep_annotations is not None and vep_annotations.provenance_modules:
             # The VCF header carries the caller; a separate VEP TSV carries the
             # annotation-database releases (VEP/gnomAD/ClinVar/…). Combine both.

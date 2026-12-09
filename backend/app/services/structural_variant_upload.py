@@ -7,7 +7,6 @@ import bisect
 from dataclasses import replace
 import io
 import itertools
-import json
 from typing import Any, Iterable, Literal, Sequence
 
 from fastapi import HTTPException, UploadFile
@@ -36,6 +35,7 @@ from .family_package_common import (
     known_vcf_sample_ids,
     per_sample_vcf_column,
 )
+from .family_package_variants import record_sample_sv_file
 from .family_package_marks import (
     FamilyWriteMark,
     end_family_write_mark,
@@ -595,26 +595,8 @@ async def upload_structural_variant_file(
                 mark=upload_mark,
             )
         raise
-    metadata_result = await session.execute(
-        text("SELECT metadata FROM samples WHERE id = CAST(:sample_id AS uuid)"),
-        {"sample_id": sample_context.sample_uuid},
-    )
-    metadata = dict(metadata_result.scalar_one_or_none() or {})
-    sv_files = dict(metadata.get("sv_files") or {})
-    sv_files[source_label] = file.filename or ""
-    metadata["sv_files"] = sv_files
-    await session.execute(
-        text(
-            """
-            UPDATE samples
-            SET metadata = CAST(:metadata_json AS jsonb)
-            WHERE id = CAST(:sample_id AS uuid)
-            """
-        ),
-        {
-            "sample_id": sample_context.sample_uuid,
-            "metadata_json": json.dumps(metadata),
-        },
+    await record_sample_sv_file(
+        session, sample_uuid=sample_context.sample_uuid, source=source_label, filename=file.filename or ""
     )
     # The caller and database versions the VCF header names go into the family's
     # annotation manifest, as for a small-variant upload (best-effort; never fails the

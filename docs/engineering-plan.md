@@ -19,7 +19,6 @@ and each one starts with a measurement under OPS-9.
 | 1 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
 | 2 | 2.7 NIPT | The pages analysts wait on |
 | 3 | 2.10 audit tables | Background work |
-| 4 | Section 5 (redundancy) | One module per PR, no behaviour change |
 
 ## 2. Scale
 
@@ -40,11 +39,3 @@ and each one starts with a measurement under OPS-9.
 | Item | Where | Approach |
 |---|---|---|
 | One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Measure API replicas on the VM |
-
-## 5. Redundancy and structure
-
-One module per PR, no behaviour change, messages and signed text byte-identical.
-
-### Backend
-
-- **Upload and package paths** keep near-copies of the same logic.
