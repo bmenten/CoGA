@@ -1,50 +1,14 @@
-# Engineering plan: scale, redundancy and clean-up
+# Engineering plan: scale and clean-up
 
-The engineering work that keeps CoGA correct, fast and small as the database grows to thousands
-of families. It lists what a whole-codebase review found and could not be settled by a small,
-behaviour-preserving change. Defects and decisions that block a release stay ranked in
+The engineering work that is still open to keep CoGA correct, fast and small as the database
+grows to thousands of families. Defects and decisions that block a release stay ranked in
 [open-issues.md](open-issues.md); this plan refers to them by ID where they overlap (OPS-9 for
-scale).
+scale). An item that changes behaviour, the API contract, the schema or the signed record needs
+the owner (or QA) before work starts.
 
-Every item names where the code is, what is wrong, and the approach. An item that changes
-behaviour, the API contract, the schema or the signed record needs the owner (or QA) before work
-starts. Nothing here was measured on the real stack: the scale
-items rest on the SQL, the sort keys and [clickhouse-scale-benchmark.md](clickhouse-scale-benchmark.md),
-and each one starts with a measurement under OPS-9.
-
-## Order of work
-
-| Wave | What | Why first |
-|---|---|---|
-| 1 | 2.12 compression and memory | Every page load pays for these; they fail first as families are added |
-| 2 | 2.7 NIPT | The pages analysts wait on |
-| 3 | 2.10 audit tables | Background work |
-| 4 | Section 5 (redundancy) | One module per PR, no behaviour change |
-
-## 2. Scale
-
-### 2.7 NIPT
-
-| Item | Where | Approach |
-|---|---|---|
-
-### 2.10 Audit and traceability tables
-
-| Item | Where | Approach |
-|---|---|---|
-| `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Remaining: every family input but the package folders has a version. The family's Postgres rows the record reads move its record revision (`family_record_changes`, by trigger; `family_record_revision.py`), the interval rows `INTERVAL/family_data_version`; the others are the small-variant and SV data versions, the pedigree structure version, the held ClinVar release and the reference releases, the QC thresholds (`qc_threshold_changes`), the build, and, for the NIPT section's recurrence counts over other families' plasmas, the assembly's settled small-variant version. Two steps are left. First a fingerprint of the package folders that is not a stat walk: the record reads of them only whether each analysis's folder still matches the listing taken at its import (`import_deliveries.file_listing`), so the watcher's own walk, which already records `source_change` (a delivery change moves the revision), or a per-folder change token it keeps, can stand for it. Then keep the check per worker (`KeptComputations`) under all of them, reading each version before the rows, with a test per input that changing it reports the drift; that step also versions three inputs outside the family that none of these covers: the NIPT artifact list (`nipt_artifact_variants`, whose changes are on the chain `system:nipt-artifacts`), the other families' cfDNA samples and fathers the recurrence counts find through `samples` and `family_members`, and the Paraphase medical-regions file |
-| The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | Remaining: an `analysis_type` column on `report_signouts` (a traceability baseline change, owner decision: not now) if the list proves slow; the list now reads only the paths it uses of the latest versions' snapshots, and no unused review columns |
-
-### 2.12 Deployment
-
-| Item | Where | Approach |
-|---|---|---|
-| One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Measure API replicas on the VM |
-
-## 5. Redundancy and structure
-
-One module per PR, no behaviour change, messages and signed text byte-identical.
-
-### Backend
-
-- **Upload and package paths** keep near-copies of the same logic.
+| Item | Where | Approach | Waits for |
+|---|---|---|---|
+| `sign-out-check` rebuilds the whole snapshot on every view of a signed report | `report_signout_service.py` | Every family input but the package folders has a version. The family's Postgres rows the record reads move its record revision (`family_record_changes`, by trigger; `family_record_revision.py`), the interval rows `INTERVAL/family_data_version`; the others are the small-variant and SV data versions, the pedigree structure version, the held ClinVar release and the reference releases, the QC thresholds (`qc_threshold_changes`), the build, and, for the NIPT section's recurrence counts over other families' plasmas, the assembly's settled small-variant version. Two steps are open. First a fingerprint of the package folders that is not a stat walk: the record reads of them only whether each analysis's folder still matches the listing taken at its import (`import_deliveries.file_listing`), so the watcher's own walk, which already records `source_change` (a delivery change moves the revision), or a per-folder change token it keeps, can stand for it. Then keep the check per worker (`KeptComputations`) under all of them, reading each version before the rows, with a test per input that changing it reports the drift; that step also versions three inputs outside the family that none of these covers: the NIPT artifact list (`nipt_artifact_variants`, whose changes are on the chain `system:nipt-artifacts`), the other families' cfDNA samples and fathers the recurrence counts find through `samples` and `family_members`, and the Paraphase medical-regions file | Nothing: one pull request |
+| The ClinVar re-analysis list reads every signed snapshot and review of a project | `clinvar_reanalysis.py` | An `analysis_type` column on `report_signouts` (a traceability baseline change). The list reads only the paths it uses of the latest versions' snapshots, and no unused review columns | The list proving slow on the real stack (OPS-9); the owner decides the column only then |
+| One uvicorn process per container (OPS-9) | `backend/Dockerfile` | Set the number of API replicas from a measurement | Every service running on the VM with the test data |
+| The upload and package paths keep near-copies of the same logic | `variant_upload_service.py`, `structural_variant_upload.py`, `variant_upload_files.py`, `family_package_variants.py`, `family_package_datasets_*.py` | One shared implementation per near-copy, no behaviour change, messages and signed text byte-identical | Nothing: one module per pull request |
