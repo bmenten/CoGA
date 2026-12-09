@@ -8,9 +8,9 @@ its other filters (the categories, the minimum confidence, the alleles the fetus
 inherit, the lowest de novo priority), which the route does not declare, would never be applied
 though the page chipped them. The page sends an inheritance only when the list reads it, and
 none of those filters (``SMALL_VARIANT_INHERITANCE_MODES``, ``SMALL_VARIANT_INHERITANCE_ALIASES``
-and ``SMALL_VARIANT_UNSUPPORTED_FILTERS`` in ``smallVariantSearch.ts``). These tests keep those
-lists equal to the backend's, and the route refuses ``de_novo`` rather than read it as another
-mode.
+in ``smallVariantInheritance.ts``, ``SMALL_VARIANT_UNSUPPORTED_FILTERS`` in
+``smallVariantFilterChips.ts``). These tests keep those lists equal to the backend's, and the
+route refuses ``de_novo`` rather than read it as another mode.
 """
 
 from __future__ import annotations
@@ -36,7 +36,9 @@ from backend.app.services.small_variant_inheritance_pairs import _normalize_smal
 from backend.tests._family_variant_patching import patch_family_variant_name
 
 _FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "src"
-_SMALL_VARIANT_SEARCH_TS = _FRONTEND / "pages" / "families" / "smallVariantSearch.ts"
+_SMALL_VARIANT_INHERITANCE_TS = _FRONTEND / "pages" / "families" / "smallVariantInheritance.ts"
+_SMALL_VARIANT_FILTER_STATE_TS = _FRONTEND / "pages" / "families" / "smallVariantFilterState.ts"
+_SMALL_VARIANT_FILTER_CHIPS_TS = _FRONTEND / "pages" / "families" / "smallVariantFilterChips.ts"
 _VARIANT_FILTER_FORM_UTILS_TS = _FRONTEND / "pages" / "families" / "variantFilterFormUtils.ts"
 
 _UNSUPPORTED = "Unsupported small-variant inheritance filter"
@@ -44,7 +46,7 @@ _UNSUPPORTED = "Unsupported small-variant inheritance filter"
 
 def _declaration(source: str, name: str, body: str) -> str:
     match = re.search(rf"export const {name}\b[^=]*=\s*{body}", source)
-    assert match, f"{name} not found in smallVariantSearch.ts"
+    assert match, f"{name} not found"
     return match.group(1)
 
 
@@ -186,7 +188,7 @@ def test_the_page_reads_an_inheritance_as_the_list_does() -> None:
     # The page sends an inheritance only when the list reads it, as the mode it reads, and names
     # any other as a filter the list does not apply. A mode or spelling added on one side only
     # would either never be sent or fail the whole search.
-    source = _SMALL_VARIANT_SEARCH_TS.read_text(encoding="utf-8")
+    source = _SMALL_VARIANT_INHERITANCE_TS.read_text(encoding="utf-8")
     modes = _ts_string_list(source, "SMALL_VARIANT_INHERITANCE_MODES")
     aliases = _ts_string_record(source, "SMALL_VARIANT_INHERITANCE_ALIASES")
 
@@ -202,15 +204,18 @@ def test_the_page_sends_no_filter_the_list_does_not_declare() -> None:
     # declares (a parameter it does not declare, it ignores). Left out of the request: the
     # filters of SMALL_VARIANT_UNSUPPORTED_FILTERS, each sent under its own name; and the locus,
     # which the page also sends as the chromosome, start and end, or the gene, it reads as.
-    source = _SMALL_VARIANT_SEARCH_TS.read_text(encoding="utf-8")
     sent = (
         {"page", "page_size"}
-        | _params_set_in(_ts_function_body(source, "buildSmallVariantQueryParams"))
+        | _params_set_in(
+            _ts_function_body(_SMALL_VARIANT_FILTER_STATE_TS.read_text(encoding="utf-8"), "buildSmallVariantQueryParams")
+        )
         | _params_set_in(
             _ts_function_body(_VARIANT_FILTER_FORM_UTILS_TS.read_text(encoding="utf-8"), "setLocationParams")
         )
     )
-    unsupported = _ts_string_set(source, "SMALL_VARIANT_UNSUPPORTED_FILTERS")
+    unsupported = _ts_string_set(
+        _SMALL_VARIANT_FILTER_CHIPS_TS.read_text(encoding="utf-8"), "SMALL_VARIANT_UNSUPPORTED_FILTERS"
+    )
     declared = {
         parameter["name"]
         for parameter in app.openapi()["paths"]["/api/families/{family_id}/small-variants"]["get"]["parameters"]

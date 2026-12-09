@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { type RankedBy, type SmallVariantPriority } from './smallVariantSearch';
+import type { RankedBy, SmallVariantPriority } from './smallVariantTypes';
 import VariantPriorityBlock from './VariantPriorityBlock';
 
 const VIEWPORT_MARGIN = 8;

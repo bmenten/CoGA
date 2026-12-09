@@ -5,7 +5,8 @@
 import { ACMG_CRITERIA_BY_CODE, STRENGTH_LABELS, type AcmgStrength } from '../../lib/acmg';
 import { formatCnvPoints } from '../../lib/cnvAcmg/format';
 import { formatLocus, formatPredictionScore } from './smallVariantResultUtils';
-import { normalizeReviewClassification, type FamilyMember, type SmallVariant } from './smallVariantSearch';
+import type { FamilyMember, SmallVariant } from './smallVariantTypes';
+import { normalizeReviewClassification } from './smallVariantTags';
 import type { StructuralVariant } from './structuralVariantSearch';
 import { memberLabel } from '../../lib/familyMembers';
 import { joinWithAnd } from '../../lib/format';

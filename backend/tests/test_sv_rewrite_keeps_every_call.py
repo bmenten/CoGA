@@ -23,7 +23,7 @@ import pytest
 from backend.app.services import (
     admin_service,
     clickhouse_variant_storage,
-    variant_upload_service,
+    structural_variant_upload,
 )
 from backend.app.services.clickhouse_variant_records import (
     StoredStructuralVariantRow,
@@ -144,7 +144,7 @@ async def _upload(
     format_hint: str = "sniffles",
     project_ids: list[str] | None = None,
 ):
-    return await variant_upload_service.upload_structural_variant_file(
+    return await structural_variant_upload.upload_structural_variant_file(
         UploadSession(),  # type: ignore[arg-type]
         family_context=upload_family_context(_ACTIVE, project_ids=project_ids),
         sample_context=upload_sample_context(_ACTIVE, sample),

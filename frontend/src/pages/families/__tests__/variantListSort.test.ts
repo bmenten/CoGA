@@ -2,7 +2,7 @@
 // names, what a header click asks for, and what the list request and its CSV export carry: the
 // sort, and none for a prioritised list, whose order is its ranking.
 import { describe, expect, it } from 'vitest';
-import { buildSmallVariantQueryParams, createEmptySmallFilters } from '../smallVariantSearch';
+import { buildSmallVariantQueryParams, createEmptySmallFilters } from '../smallVariantFilterState';
 import { buildStructuralVariantQueryParams, createEmptyStructuralFilters } from '../structuralVariantSearch';
 import {
   SMALL_VARIANT_SORT_COLUMNS,

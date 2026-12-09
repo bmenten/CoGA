@@ -63,7 +63,7 @@ def test_a_link_of_unknown_degree_is_stored_and_kept_and_the_phase_corrections_r
     from backend.app.services import family_structure_service as service
     from backend.app.services.access_control import CurrentUser
     from backend.app.services.haplotype_phase_correction import PhaseCorrection
-    from backend.app.services.variant_upload_service import record_haplotype_phase_corrections
+    from backend.app.services.haplotype_block_storage import record_haplotype_phase_corrections
 
     async def no_counts(_session, *, family_uuid):
         return {}

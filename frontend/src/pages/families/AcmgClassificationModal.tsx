@@ -35,6 +35,14 @@ import {
   getReviewTagStyle,
   variantChangeForSearch,
 } from './smallVariantResultUtils';
+import type {
+  AcmgReviewPayload,
+  FamilyMember,
+  SmallVariant,
+  SmallVariantGenotype,
+  SmallVariantReviewSavePayload,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import {
   ACMG_AUTO_MANAGED_TAG_KEYS,
   ACMG_VUS_TIER_TAG_BY_TIER,
@@ -42,13 +50,7 @@ import {
   normalizeTagKeys,
   sortTagDefinitions,
   tagDefinitionLabel,
-  type AcmgReviewPayload,
-  type FamilyMember,
-  type SmallVariant,
-  type SmallVariantGenotype,
-  type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import type { AcmgFamilyContext } from '../../lib/acmg';
 import { apiPath } from '../../lib/apiPath';
 import { ANALYSIS_PARAM, pregnancyOf } from '../../lib/familyAnalyses';

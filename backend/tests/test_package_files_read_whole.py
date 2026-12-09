@@ -34,7 +34,7 @@ from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageManifestBuildRequest
 from backend.app.services import family_package_common as common
 from backend.app.services import family_package_validation as package_validation
-from backend.app.services import variant_upload_service
+from backend.app.services import variant_upload_files
 from backend.app.services.family_package_discovery import discover_family_package_manifest
 from backend.app.services.family_package_import import execute_family_package_import
 from backend.tests._bgzf import BGZF_EOF_BLOCK, bgzf_blocks, bgzip, bgzip_cut_after
@@ -242,7 +242,7 @@ def test_an_snv_vcf_with_a_line_longer_than_the_loader_reads_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     package, manifest, file = _package(tmp_path, "snv_family", bgzip(_vcf(TRIO).encode()))
-    monkeypatch.setattr(variant_upload_service, "MAX_UPLOAD_LINE_BYTES", 60)
+    monkeypatch.setattr(variant_upload_files, "MAX_UPLOAD_LINE_BYTES", 60)
 
     validation = validated(package, manifest)
 

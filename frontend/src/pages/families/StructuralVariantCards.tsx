@@ -13,7 +13,8 @@ import {
   reviewClassChips,
   sortReviewTagKeys,
 } from './smallVariantResultUtils';
-import { COLLABORATION_QUICK_TAGS, type RankedBy, type SmallVariantTagDefinition } from './smallVariantSearch';
+import type { RankedBy, SmallVariantTagDefinition } from './smallVariantTypes';
+import { COLLABORATION_QUICK_TAGS } from './smallVariantTags';
 import {
   structuralVariantRowKey,
   type StructuralVariant,

@@ -11,12 +11,11 @@ import { analysisLabel, familyAnalysisTypes } from '../../lib/familyAnalyses';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
 import { getErrorMessage } from '../../lib/errorMessage';
 import AcmgClassificationModal from './AcmgClassificationModal';
+import type { SmallVariantReview, SmallVariantReviewSavePayload } from './smallVariantTypes';
 import {
   COLLABORATION_QUICK_TAGS,
   getTagDefinitionMap,
-  type SmallVariantReview,
-  type SmallVariantReviewSavePayload,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import {
   buildSmallVariantReviewPath,
   useFamilyReviewTags,

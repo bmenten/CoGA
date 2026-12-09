@@ -4,11 +4,13 @@ import api from '../../lib/api';
 import PageState from '../../components/PageState';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { useProjectSummaries } from '../../lib/reference';
+import type {
+  SmallVariantTagDefinition,
+} from '../families/smallVariantTypes';
 import {
   sortTagDefinitions,
   SYSTEM_TAG_GROUP_LABELS,
-  type SmallVariantTagDefinition,
-} from '../families/smallVariantSearch';
+} from '../families/smallVariantTags';
 import type { StatusTone } from './dataManagementTypes';
 import { formatCount } from '../../lib/format';
 import { apiPath } from '../../lib/apiPath';

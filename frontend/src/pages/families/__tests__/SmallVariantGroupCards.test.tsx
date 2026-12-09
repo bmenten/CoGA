@@ -5,16 +5,18 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SmallVariantGroupCards from '../SmallVariantGroupCards';
+import type {
+  CompoundHetPair,
+  FamilyMember,
+  NiptRecessiveGene,
+  SmallVariant,
+  SmallVariantCarrierGene,
+  SmallVariantCompoundHetGene,
+  SmallVariantResultGroup,
+} from '../smallVariantTypes';
 import {
   ACMG_CLASSIFICATION_LABELS,
-  type CompoundHetPair,
-  type FamilyMember,
-  type NiptRecessiveGene,
-  type SmallVariant,
-  type SmallVariantCarrierGene,
-  type SmallVariantCompoundHetGene,
-  type SmallVariantResultGroup,
-} from '../smallVariantSearch';
+} from '../smallVariantTags';
 import api from '../../../lib/api';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { BUILT_IN_REVIEW_TAGS } from '../../../test/tagDefinitions';

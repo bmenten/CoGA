@@ -166,7 +166,7 @@ _SMALL_COUNT_LIMIT = 10001
 # novo view (nipt_service.DE_NOVO), another filter than the family's de novo / dominant mode, so a
 # search saved on the NIPT page that reaches this list is refused, as the NIPT list's other views
 # are. The family small-variant page sends a mode only by these names
-# (SMALL_VARIANT_INHERITANCE_MODES and SMALL_VARIANT_INHERITANCE_ALIASES in smallVariantSearch.ts);
+# (SMALL_VARIANT_INHERITANCE_MODES and SMALL_VARIANT_INHERITANCE_ALIASES in smallVariantInheritance.ts);
 # test_small_variant_page_sends_what_the_list_reads.py keeps the lists equal.
 _SMALL_INHERITANCE_ALIASES = {
     "compound_heterozygous": _COMPOUND_HET_INHERITANCE,

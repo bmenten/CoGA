@@ -5,7 +5,7 @@ import type {
   SmallVariantReview,
   SmallVariantReviewTagMetadata,
   SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTypes';
 
 /** What the block reads of a review; a repeat or Paraphase review (FindingReview) has it too. */
 type AnnotatedReview = Pick<SmallVariantReview, 'tag_metadata' | 'note' | 'note_updated_by' | 'note_updated_at'>;

@@ -1,7 +1,7 @@
 import type { NiptTrioOut } from '../../lib/apiSchema.generated';
 import type { GenotypeGridEntry, GenotypeRow, GenotypeTone } from './FamilyGenotypeGrid';
 import { FATHER_STATE_LABELS, pct } from './niptClassification';
-import type { FamilyMember, NiptClassification, SmallVariant } from './smallVariantSearch';
+import type { FamilyMember, NiptClassification, SmallVariant } from './smallVariantTypes';
 
 /**
  * The samples a monogenic NIPT analysis reads (the NIPT list's `trio`): the maternal plasma, the

@@ -1,7 +1,7 @@
 import React from 'react';
 import ExcludedCardBar from './ExcludedCardBar';
 import GenomeWorkspaceLink from './GenomeWorkspaceLink';
-import type { SmallVariantReviewTagMetadata } from './smallVariantSearch';
+import type { SmallVariantReviewTagMetadata } from './smallVariantTypes';
 
 /**
  * The anatomy every variant card shares, whatever kind of finding it holds (small variant,

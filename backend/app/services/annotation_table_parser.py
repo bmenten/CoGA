@@ -2,8 +2,8 @@
 
 Each is parsed into a :class:`VepAnnotationLookup`, a temporary SQLite index keyed by
 variant id (and, for VEP, by its normalised Location + Allele), which the VCF loader
-queries record by record. Split out of ``variant_upload_service``, which keeps the
-upload plumbing that feeds these parsers their lines.
+queries record by record. The upload plumbing that feeds these parsers their lines is in
+``variant_upload_files``.
 """
 
 from __future__ import annotations

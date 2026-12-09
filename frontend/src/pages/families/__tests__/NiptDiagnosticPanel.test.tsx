@@ -7,7 +7,7 @@ import NiptDiagnosticPanel from '../NiptDiagnosticPanel';
 import api from '../../../lib/api';
 import type { NiptDiagnosticPanelStateOut } from '../../../lib/apiSchema.generated';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
-import type { GenePanel } from '../smallVariantSearch';
+import type { GenePanel } from '../smallVariantTypes';
 
 vi.mock('../../../lib/api', () => ({
   default: { put: vi.fn() },

@@ -120,6 +120,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (98.5 measured locally: what the gene penetrance load reads of HPO and PanelApp)
     "backend/app/services/gene_penetrance_sources.py": 95.0,
     "backend/app/services/genotypes.py": 97.0,  # (100.0)
+    # (83.3 measured locally: the haplotype blocks and phase corrections a load of imputed
+    # genotypes deletes, writes and records)
+    "backend/app/services/haplotype_block_storage.py": 80.0,
     "backend/app/services/haplotype_lineage_service.py": 91.0,  # (94.6, 2026-11-03)
     "backend/app/services/hash_chain.py": 97.0,  # (100.0, 2026-11-03)
     # (90.1 measured locally: approving and refusing a delivery; the e2e tests
@@ -225,6 +228,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/structural_variant_inheritance.py": 97.0,  # (100.0 measured locally)
     "backend/app/services/structural_variant_record_matching.py": 90.0,
     "backend/app/services/structural_variant_review_pg.py": 95.0,  # (98.3, 2026-11-03) CNV ACMG persistence
+    # (100.0 measured locally: the per-sample SV upload and its rewrite of the callset's rows)
+    "backend/app/services/structural_variant_upload.py": 97.0,
     # (91.0 measured locally: what an SV's annotation says, which the SV page shows and the
     # writer stores for the SV search's annotation filters and ranking)
     "backend/app/services/sv_annotation_info.py": 88.0,
@@ -251,6 +256,12 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/variant_query_common.py": 90.0,
     "backend/app/services/variant_record_builders.py": 90.0,
     "backend/app/services/variant_ranking_cache.py": 86.0,  # (89.5, 2026-11-03)
+    # (96.6 measured locally: an uploaded file's lines, BGZF end, callset and fields, and its
+    # reader off the event loop)
+    "backend/app/services/variant_upload_files.py": 93.0,
+    # (97.7 measured locally: the small-variant upload and what a failure in each of its
+    # phases undoes)
+    "backend/app/services/variant_upload_service.py": 94.0,
     # (100.0 measured locally: the stop of the package-import, import-watcher,
     # gene-reference and ancestry workers, which they share)
     "backend/app/services/worker_tasks.py": 97.0,
@@ -319,6 +330,12 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/import_delivery_revisions.py": 96.0,
     # (94.4 measured locally: the import watcher, whose rounds the e2e tests run)
     "backend/app/services/import_watcher.py": 91.0,
+    "backend/app/services/import_watcher_assess.py": 91.0,
+    "backend/app/services/import_watcher_checks.py": 91.0,
+    "backend/app/services/import_watcher_common.py": 91.0,
+    "backend/app/services/import_watcher_deliveries.py": 91.0,
+    "backend/app/services/import_watcher_folders.py": 91.0,
+    "backend/app/services/import_watcher_store.py": 91.0,
     "backend/app/services/integrity_anchor_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/report_signout_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/small_variant_review_tags.py": 94.0,  # (97.9, 2026-11-03)

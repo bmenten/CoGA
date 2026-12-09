@@ -271,7 +271,7 @@ async def _exercise(root: Path) -> dict:
 
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.main import app
-    from backend.app.services import admin_service, variant_upload_service
+    from backend.app.services import admin_service, structural_variant_upload, variant_upload_service
     from backend.tests.e2e import _harness
 
     facts = await _harness.import_golden_trio(root)
@@ -286,7 +286,7 @@ async def _exercise(root: Path) -> dict:
     reads = _Reads()
     mp = pytest.MonkeyPatch()
     for module, name in (
-        (variant_upload_service, "fetch_family_structural_variant_rows"),
+        (structural_variant_upload, "fetch_family_structural_variant_rows"),
         (admin_service, "fetch_family_structural_variant_rows"),
         (variant_upload_service, "stage_family_small_variant_entries"),
     ):

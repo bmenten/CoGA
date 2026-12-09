@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ApiParaphaseGeneResult, ApiRepeatExpansionRow, ApiRepeatStatus } from '../../lib/apiTypes';
 import { formatCorrectedCounts, repeatStatusLabel } from '../../lib/repeatStatus';
-import { COLLABORATION_QUICK_TAGS } from './smallVariantSearch';
+import { COLLABORATION_QUICK_TAGS } from './smallVariantTags';
 import { paraphaseStatusWords, type SignedFindingReview } from './signedReportRecord';
 import { FINDING_DRIFT_LABEL, differsFromStatus, findingClassificationLabel, type FindingKind } from './findingReview';
 

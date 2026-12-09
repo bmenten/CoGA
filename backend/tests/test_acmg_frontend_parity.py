@@ -301,7 +301,7 @@ def test_a_save_keeps_every_point_value_the_dialog_offers(kind: str) -> None:
 
 # --- the class labels and the classification tags ------------------------------------------------
 
-SMALL_VARIANT_SEARCH_TS = FRONTEND_LIB.parent / "pages" / "families" / "smallVariantSearch.ts"
+SMALL_VARIANT_TAGS_TS = FRONTEND_LIB.parent / "pages" / "families" / "smallVariantTags.ts"
 
 
 def _ts_record(path: Path, declaration: str) -> dict[str, str]:
@@ -313,10 +313,10 @@ def _ts_record(path: Path, declaration: str) -> dict[str, str]:
 
 
 def _ts_tags(declaration: str) -> dict[str, str]:
-    """The ``{ key, label }`` entries of the tag list ``declaration`` opens in smallVariantSearch.ts."""
-    source = SMALL_VARIANT_SEARCH_TS.read_text(encoding="utf-8")
+    """The ``{ key, label }`` entries of the tag list ``declaration`` opens in smallVariantTags.ts."""
+    source = SMALL_VARIANT_TAGS_TS.read_text(encoding="utf-8")
     body = re.search(re.escape(declaration) + r"\s*=\s*\[(.*?)\n\]", source, re.S)
-    assert body, f"{declaration} not found in {SMALL_VARIANT_SEARCH_TS.name}"
+    assert body, f"{declaration} not found in {SMALL_VARIANT_TAGS_TS.name}"
     return dict(re.findall(r"\{\s*key:\s*'(\w+)',\s*label:\s*'([^']*)'\s*\}", body.group(1)))
 
 
@@ -359,7 +359,7 @@ def test_the_class_labels_and_the_classification_tags_are_in_sentence_case_as_th
 
 # --- the class a review shows ---------------------------------------------------------------------
 
-REVIEW_CLASS_CASES = SMALL_VARIANT_SEARCH_TS.parent / "__tests__" / "fixtures" / "review-class-cases.json"
+REVIEW_CLASS_CASES = SMALL_VARIANT_TAGS_TS.parent / "__tests__" / "fixtures" / "review-class-cases.json"
 
 
 def test_a_review_shows_the_class_the_family_page_reads_from_its_text_and_its_tags() -> None:
@@ -377,9 +377,9 @@ def test_a_review_shows_the_class_the_family_page_reads_from_its_text_and_its_ta
 
     # The tables the rule reads are the frontend's: the class words, and the class tags in the
     # order in which the first one held is taken (the most severe first).
-    source = SMALL_VARIANT_SEARCH_TS.read_text(encoding="utf-8")
+    source = SMALL_VARIANT_TAGS_TS.read_text(encoding="utf-8")
     body = re.search(r"const CLASS_WORD_TAG_KEYS: Record<string, string> = \{([^}]*)\}", source)
-    assert body, f"CLASS_WORD_TAG_KEYS not found in {SMALL_VARIANT_SEARCH_TS.name}"
+    assert body, f"CLASS_WORD_TAG_KEYS not found in {SMALL_VARIANT_TAGS_TS.name}"
     assert dict(re.findall(r"'?(\w[\w ]*?)'?:\s*'(\w+)'", body.group(1))) == CLASS_WORD_TAG_KEYS
     assert list(_ts_tags("export const ACMG_CLASSIFICATION_TAGS")) == list(acmg_points.CLASS_LABELS)
 
@@ -419,10 +419,10 @@ def test_a_classification_filter_keeps_each_review_by_the_class_the_family_page_
 # --- the class an SV review shows -----------------------------------------------------------------
 
 SV_PAGE_VIEWS = [
-    SMALL_VARIANT_SEARCH_TS.parent / "StructuralVariantTable.tsx",
-    SMALL_VARIANT_SEARCH_TS.parent / "StructuralVariantCards.tsx",
+    SMALL_VARIANT_TAGS_TS.parent / "StructuralVariantTable.tsx",
+    SMALL_VARIANT_TAGS_TS.parent / "StructuralVariantCards.tsx",
 ]
-SV_REVIEW_CLASS_HELPER = SMALL_VARIANT_SEARCH_TS.parent / "smallVariantResultUtils.ts"
+SV_REVIEW_CLASS_HELPER = SMALL_VARIANT_TAGS_TS.parent / "smallVariantResultUtils.ts"
 
 
 def test_the_sv_classification_filter_keeps_each_review_by_the_class_the_sv_page_shows() -> None:

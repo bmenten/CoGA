@@ -1,4 +1,4 @@
-import type { SmallVariant, SmallVariantPage } from './smallVariantSearch';
+import type { SmallVariant, SmallVariantPage } from './smallVariantTypes';
 
 // A maximum gnomAD count filter keeps a variant whose annotation holds no such count, as
 // absent from gnomAD (the SQL's ifNull(count, 0) <= maximum). For a variant gnomAD does not list

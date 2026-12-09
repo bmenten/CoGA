@@ -16,25 +16,37 @@ import SmallVariantResults from './SmallVariantResults';
 import VariantResultsLoading from './VariantResultsLoading';
 import AnalysisSelect from './AnalysisSelect';
 import {
+  useSmallVariantSearchState,
+} from './smallVariantSearch';
+import type {
+  FamilySmallVariantPage,
+  SmallVariant,
+  SmallVariantFilterPreset,
+  SmallVariantPage,
+  SmallVariantReviewSavePayload,
+} from './smallVariantTypes';
+import {
   addableTagDefinitions,
+} from './smallVariantTags';
+import {
+  inheritanceLeavesVariantsOut,
+} from './smallVariantInheritance';
+import {
+  hasLocationProblems,
+  SMALL_VARIANT_PAGE_SIZE,
+  smallVariantLocationProblems,
+} from './smallVariantFilterState';
+import {
+  describeUnappliedFilters,
+  SMALL_VARIANT_UNSUPPORTED_FILTERS,
+  smallVariantAppliesFilterChip,
+} from './smallVariantFilterChips';
+import {
   BUILT_IN_SMALL_PRESETS,
   CARRIER_SCREENING_PANEL_NAME,
   buildPresetPayload,
-  describeUnappliedFilters,
-  hasLocationProblems,
-  inheritanceLeavesVariantsOut,
-  isFreshOpenSearch,
-  SMALL_VARIANT_PAGE_SIZE,
-  SMALL_VARIANT_UNSUPPORTED_FILTERS,
-  smallVariantAppliesFilterChip,
-  smallVariantLocationProblems,
-  useSmallVariantSearchState,
-  type FamilySmallVariantPage,
-  type SmallVariant,
-  type SmallVariantFilterPreset,
-  type SmallVariantPage,
-  type SmallVariantReviewSavePayload
-} from './smallVariantSearch';
+} from './smallVariantPresets';
+import { isFreshOpenSearch } from './useDraftFilterSearch';
 import {
   useVariantReviewMutation,
   buildSmallVariantReviewPath,

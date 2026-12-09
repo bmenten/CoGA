@@ -49,6 +49,7 @@ from backend.app.services import (
     family_structure_service,
     family_variant_write_lock,
     ped_service,
+    structural_variant_upload,
     variant_upload_service,
 )
 from backend.app.services.clickhouse_variant_ids import small_variant_key
@@ -505,11 +506,11 @@ def sv_store(monkeypatch: pytest.MonkeyPatch):
         records: list[StructuralVariantRecord], *, writers: int = 2, postgres: _Postgres | None = None
     ) -> _SvStore:
         store = _SvStore(records, _Interleaving(writers), postgres)
-        for module in (variant_upload_service, admin_service):
+        for module in (structural_variant_upload, admin_service):
             monkeypatch.setattr(module, "fetch_family_structural_variant_rows", store.fetch)
             monkeypatch.setattr(module, "rewrite_family_structural_variants", store.rewrite)
-        monkeypatch.setattr(variant_upload_service, "known_vcf_sample_ids", _family_sample_ids)
-        monkeypatch.setattr(variant_upload_service, "_fetch_genes_for_chroms", _no_genes)
+        monkeypatch.setattr(structural_variant_upload, "known_vcf_sample_ids", _family_sample_ids)
+        monkeypatch.setattr(structural_variant_upload, "_fetch_genes_for_chroms", _no_genes)
         monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", _nothing)
         return store
 
@@ -534,7 +535,7 @@ def small_store(monkeypatch: pytest.MonkeyPatch):
 async def _sv_upload(postgres: _Postgres, sample: str, *records: str) -> dict[str, Any]:
     session = postgres.session(f"upload {sample}")
     try:
-        return await variant_upload_service.upload_structural_variant_file(
+        return await structural_variant_upload.upload_structural_variant_file(
             session,  # type: ignore[arg-type]
             family_context=_family_context(),
             sample_context=_sample_context(sample),

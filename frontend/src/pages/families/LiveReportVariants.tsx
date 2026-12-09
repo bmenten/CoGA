@@ -17,7 +17,7 @@ import {
 } from './reportNarrative';
 import { joinWithAnd } from '../../lib/format';
 import { formatLocus } from './smallVariantResultUtils';
-import type { FamilyMember, SmallVariant } from './smallVariantSearch';
+import type { FamilyMember, SmallVariant } from './smallVariantTypes';
 import { structuralVariantRowKey, type StructuralVariant } from './structuralVariantSearch';
 import {
   genccDiseases,

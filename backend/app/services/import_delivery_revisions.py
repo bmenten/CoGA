@@ -19,11 +19,11 @@ Which fields may change:
   an affected relative read for segregation) is added, so no sample ID is typed; only a member
   added in CoGA is removed again. CoGA made the package of a folder added by hand (``origin``
   ``manual``), so there any member is added or removed. A member added with parents, or removed,
-  changes the pedigree the pipeline used (``import_watcher._pedigree_change_issue``).
+  changes the pedigree the pipeline used (``import_watcher_assess._pedigree_change_issue``).
 - **Used by the pipeline**: a member's ``sex``, ``father`` and ``mother``, and the ``couples``.
   They change, with a reason; while a dataset the pipeline computed with them
   (``pipeline_used_pedigree``) is in the import, the delivery needs attention
-  (``package_pedigree_changed``, ``import_watcher._pedigree_change_issue``).
+  (``package_pedigree_changed``, ``import_watcher_assess._pedigree_change_issue``).
 - **The laboratory's**: the ``project``, the ``analysis_type``, the ``pregnancy_id``, a member's ``role``,
   ``clinical_status``, carrier fields, ``hpo``, ``related_to``, ``same_individual_as``, ``assay``,
   ``assay_panel`` and ``tissue``, the family's ``roi`` and ``pgt``, and each dataset's entry (in or out of the
@@ -33,7 +33,7 @@ A correction is a list of changes, or the whole package as the person edited it
 (``package_changes``: the changes are what differs, field by field, and the same rules hold).
 It names the revision it was made on (a correction made on another is refused, 409),
 and is made on a delivery that is ready or needs attention and whose folder is as it was checked.
-It is checked at once as the watcher checks a delivery (``import_watcher.assess_content``), with
+It is checked at once as the watcher checks a delivery (``import_watcher_assess.assess_content``), with
 what reading the folder found; the delivery's state, issues, warnings and manifest follow. Each
 revision is an event on the clinical audit chain ``system:import-inbox``, by the person who made
 it, with what it changed and why.
@@ -73,7 +73,8 @@ from .import_delivery_review import (
     _record,
     delivery_changed,
 )
-from .import_watcher import DeliveryAssessment, _json_object, assess_content, latest_revision
+from .import_watcher_assess import assess_content, latest_revision
+from .import_watcher_common import DeliveryAssessment, _json_object
 
 ChangeKind = Literal["laboratory", "pipeline_used"]
 

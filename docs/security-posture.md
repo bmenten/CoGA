@@ -304,7 +304,7 @@ Legend: ✅ enforced in code · 🟡 partial, or depends on configuration or a f
   through the folder it is mounted on, and a root with a scheme (`gs://`, `s3://`) stops the
   backend at start. The import watcher looks only into the `FAMILY_IMPORT_WATCH_ROOTS` entries
   that lie under `FAMILY_IMPORT_ROOTS`, and logs how many it left out (`watch_roots` in
-  `services/import_watcher.py`); a delivery it finds is imported only once a person approves
+  `services/import_watcher*.py`); a delivery it finds is imported only once a person approves
   it. The package list leaves out, and reads nothing in, a folder that is a symlink leading out
   of the roots. Every path a manifest names
   must lie inside the package folder (`_resolve_package_path` in

@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { useModalDialog } from '../../lib/useModalDialog';
 import ReadOnlyNote from '../../components/ReadOnlyNote';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';
+import type {
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import {
   addableTagDefinitions,
   heldTagOptions,
   normalizeTagKeys,
   sortTagDefinitions,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import { reviewScale, type FindingKind, type FindingReview, type FindingReviewPayload } from './findingReview';
 
 /**

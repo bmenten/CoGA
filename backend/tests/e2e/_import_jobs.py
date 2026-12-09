@@ -61,9 +61,9 @@ def one_sample_package(
 async def acknowledged(delivery_id: str, **body: Any) -> dict[str, Any]:
     """The body of an approval of the delivery ``delivery_id`` (``body``, revision 0 unless it says
     otherwise) that acknowledges its warnings as they are now: by their SHA-256, as the list gives
-    it (``import_watcher.warnings_sha256``), which an approval with warnings must name."""
+    it (``import_watcher_common.warnings_sha256``), which an approval with warnings must name."""
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services.import_watcher import warnings_sha256
+    from backend.app.services.import_watcher_common import warnings_sha256
 
     async with get_postgres_sessionmaker()() as session:
         warnings = (

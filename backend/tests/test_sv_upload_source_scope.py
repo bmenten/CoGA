@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import HTTPException, UploadFile
 import pytest
 
-from backend.app.services import clickhouse_variant_storage, variant_upload_service
+from backend.app.services import clickhouse_variant_storage, structural_variant_upload
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.tests._sv_fakes import (
     SvStore,
@@ -97,7 +97,7 @@ def store(monkeypatch: pytest.MonkeyPatch):
 
 
 async def _upload(sample: str, file: UploadFile, *, overwrite: bool, format_hint: str = "sniffles"):
-    return await variant_upload_service.upload_structural_variant_file(
+    return await structural_variant_upload.upload_structural_variant_file(
         UploadSession(),  # type: ignore[arg-type]
         family_context=upload_family_context(_SAMPLES),
         sample_context=upload_sample_context(_SAMPLES, sample),

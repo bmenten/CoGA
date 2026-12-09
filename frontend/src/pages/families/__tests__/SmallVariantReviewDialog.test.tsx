@@ -2,13 +2,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import SmallVariantReviewDialog from '../SmallVariantReviewDialog';
 import { FamilyReadOnlyContext } from '../../../lib/familyAccess';
+import type {
+  SmallVariantReview,
+  SmallVariantReviewSavePayload,
+  SmallVariantTagDefinition,
+} from '../smallVariantTypes';
 import {
   ACMG_CLASSIFICATION_TAGS,
   REVIEW_CLASSIFICATION_OPTIONS,
-  type SmallVariantReview,
-  type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
-} from '../smallVariantSearch';
+} from '../smallVariantTags';
 import { review as reviewOf, smallVariant } from '../../../test/variants';
 import reviewClassCases from './fixtures/review-class-cases.json';
 

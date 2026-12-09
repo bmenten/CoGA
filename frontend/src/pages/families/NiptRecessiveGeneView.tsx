@@ -1,4 +1,4 @@
-import type { NiptRecessiveGene, SmallVariant } from './smallVariantSearch';
+import type { NiptRecessiveGene, SmallVariant } from './smallVariantTypes';
 import { namedVariants, type GroupView, type MemberView } from './smallVariantGroupView';
 import {
   RECESSIVE_STATUS_LABELS,
