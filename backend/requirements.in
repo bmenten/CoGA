@@ -12,27 +12,27 @@
 # build must be byte-for-byte reproducible and supply-chain-verifiable
 # (technical file TF-08 SOUP register, TF-13 cybersecurity).
 
-fastapi==0.165.0
+fastapi==0.165.2
 # Starlette is pinned explicitly: it is the ASGI core the app's middleware and routing build
 # on directly. Re-verify the middleware chain in app/main.py before moving the pin.
 starlette==1.10.0
 uvicorn[standard]==0.55.0
-sqlalchemy>=2.1.9
+sqlalchemy>=2.1.10
 greenlet>=3.5.6
 asyncpg
 # Postgres schema migrations: the ledger and the revisions in backend/db/migrations,
 # run by app/core/postgres_migrations.py. It brings Mako (the revision template) and
 # MarkupSafe.
 alembic==1.20.1
-clickhouse-connect[async]>=1.13.0,<2
+clickhouse-connect[async]>=1.14.0,<2
 pydantic[email]>=2.14.4
-pydantic-settings>=2.16.3
+pydantic-settings>=2.16.4
 # PyJWT (not python-jose): python-jose pulls the `ecdsa` package, which has no
 # fix for the Minerva P-256 timing attack (GHSA-wj6h-64fc-37mp). We only use
 # HS256 + RS256, never ECDSA, and PyJWT verifies both without depending on ecdsa.
 PyJWT[crypto]
 # Password hashing, called directly: passlib is unmaintained and would hold bcrypt at 3.2.0.
-bcrypt>=5.0.0,<6
+bcrypt>=5.1.0,<6
 python-multipart
 # The Prometheus exposition behind GET /metrics (operations monitoring, outside the
 # clinical path; app/services/operational_metrics.py). It has no dependencies of its own.
