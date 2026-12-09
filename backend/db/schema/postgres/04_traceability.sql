@@ -876,9 +876,9 @@ CREATE TABLE cohort_membership_changes (
 
 CREATE FUNCTION cohort_membership_changed() RETURNS trigger AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM changed_rows) THEN
-        INSERT INTO cohort_membership_changes DEFAULT VALUES ON CONFLICT DO NOTHING;
-    END IF;
+    INSERT INTO cohort_membership_changes (transaction_id)
+    SELECT txid_current() WHERE EXISTS (SELECT 1 FROM changed_rows)
+    ON CONFLICT DO NOTHING;
     RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
