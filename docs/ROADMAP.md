@@ -23,7 +23,6 @@ brackets.
   - An import whose job cannot record the family it imports writes nothing of it.
   - Watched import folders ([data-import.md](data-import.md#watched-import-folders)) still lack: an optional mail to the administrators when a delivery is ready; an import without a person's approval (only by a separate decision of the owner); the package format's open points, to settle with the pipeline owners (REG-12).
   - Each backend container runs one uvicorn process, whose event loop the API shares with the refresh worker. With Docker Compose the imports run in import-worker processes of their own, one core each; on Google Cloud they run in a Cloud Run worker pool of their own.
-- **Scale and clean-up**: the engineering items still open, each with what it waits for, are in [engineering-plan.md](engineering-plan.md).
 - **Regression truth set**: no GIAB or GeT-RM truth set with a concordance harness for minor-release validation.
 - **Request tracing** (SEC-16): nothing carries a request ID from a log line to its audit row; `/api/health/ready`, which also checks that Postgres and ClickHouse answer, is polled by nothing (the probes and the uptime check use `/api/health`; the deployment guide calls it by hand).
 

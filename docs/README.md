@@ -60,7 +60,6 @@ The rules for lab users are in the in-app reference docs; these files hold the i
 - [repeat-paraphase-review-design.md](repeat-paraphase-review-design.md) — the design (in Dutch) of the repeat-expansion and Paraphase reviews, with its decisions (B1–B23).
 - [clinvar-knowledgebase-design.md](clinvar-knowledgebase-design.md) — the design (in Dutch) of a ClinVar release that CoGA loads itself, the one ClinVar CoGA shows and uses for small variants, with the owner's decisions (B1–B13) and the questions for QA (V1–V6).
 - [open-issues.md](open-issues.md) — what still has to be done, ranked by priority.
-- [engineering-plan.md](engineering-plan.md) — the engineering items still open for scale and clean-up.
 - [SECURITY.md](../SECURITY.md) and [SECURITY-AUDIT-ALLOWLIST.md](../SECURITY-AUDIT-ALLOWLIST.md) — how to report a vulnerability, and the register of security-check exceptions.
 - [sbom/README.md](../sbom/README.md) — the software bills of materials of the backend and the frontend.
 - [CHANGELOG.md](../CHANGELOG.md) — notable changes.
