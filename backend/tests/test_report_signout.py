@@ -5413,7 +5413,7 @@ def test_a_variant_its_pair_reports_without_frozen_evidence_gates_like_any_other
 # text; the live report and the signed version show that class, with the ACMG (or CNV) score
 # beside it when the two differ.
 
-# The shared cases of the one rule (smallVariantSearch.ts and review_pg_utils.py read them alike).
+# The shared cases of the one rule (smallVariantTags.ts and review_pg_utils.py read them alike).
 _REVIEW_CLASS_CASES = json.loads(
     (
         Path(__file__).resolve().parents[2]

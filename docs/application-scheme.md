@@ -250,7 +250,7 @@ loop, each giving the result it would give on the loop:
   whose reads failed is never kept. On a synthetic family of 5 million sites, a fresh report
   took a median 3.7 s for four samples and 9.5 s for ten; a kept one 6 and 15 ms.
 - **Small-variant VCF uploads and imports**: the file is read and its lines parsed a batch at a
-  time (`variant_upload_service._read_off_the_event_loop`), and each batch's rows are built for
+  time (`variant_upload_files._read_off_the_event_loop`), and each batch's rows are built for
   the insert. The loop awaits each insert and progress report before the reader reads on, so an
   upload holds one batch. A cancelled upload waits for its reader's batch before it
   cleans up. The family's write lock, the check of a file before it replaces stored rows and the
@@ -442,7 +442,9 @@ Backend, under `backend/app/`:
 - `services/family_package_*.py` — the folder-based family-package import;
   `services/import_watcher*.py` — the watched import folders;
   `import_worker.py` — its workers in a process of their own;
-  `services/variant_upload_service.py` and `services/bed_service.py` — single-file uploads;
+  `services/variant_upload_service.py` (small variants: `variant_upload_files.py` reads the file,
+  `haplotype_block_storage.py` writes imputed genotypes' haplotype blocks),
+  `services/structural_variant_upload.py` and `services/bed_service.py` — single-file uploads;
   `services/family_variant_write_lock.py` — one write at a time to each family's variants.
 - `services/acmg_points.py`, `services/cnv_acmg_points.py` — ACMG/AMP scoring for small
   variants and CNVs.

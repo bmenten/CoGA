@@ -8,7 +8,7 @@ import type {
   GenePanel,
   SmallVariantFilterPreset,
   SmallVariantTagDefinition,
-} from '../families/smallVariantSearch';
+} from '../families/smallVariantTypes';
 import GlobalSmallVariantTable from './GlobalSmallVariantTable';
 import VariantCarrierModal from './VariantCarrierModal';
 import {

@@ -7,7 +7,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import NiptClassificationBlock from '../NiptClassificationBlock';
-import type { NiptClassification } from '../smallVariantSearch';
+import type { NiptClassification } from '../smallVariantTypes';
 import { niptClassification } from '../../../test/variants';
 
 const base: NiptClassification = niptClassification({

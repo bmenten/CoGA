@@ -18,13 +18,8 @@ from backend.app.services.clickhouse_variant_records import SmallVariantCall, Sm
 from backend.app.services.nipt_analysis import NiptQualityThresholds, run_nipt_analysis, trusted_father_state
 from backend.app.services.nipt_service import build_nipt_observations
 from backend.app.services.nipt_triage import RecessiveCandidate, recessive_gene_risks, recessive_mode
-from backend.app.services.variant_upload_service import (
-    _parse_float_list,
-    _parse_format,
-    _parse_info,
-    _parse_int_list,
-    _parse_qual,
-)
+from backend.app.services.variant_upload_files import _parse_float_list, _parse_int_list, _parse_qual
+from backend.app.services.variant_upload_service import _parse_format, _parse_info
 
 _DEMO_VCF = (
     Path(__file__).resolve().parents[2] / "demo" / "nipt_family" / "nipt_combined.vcf"

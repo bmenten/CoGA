@@ -3,13 +3,15 @@ import { Link } from 'react-router';
 import ClinvarQualifierChips from './ClinvarQualifierChips';
 import { clinvarValueText, formatClinvarStars } from '../../lib/clinvar';
 import { genotypeZygosity } from '../../lib/genotypes';
+import type {
+  FamilyMember,
+  RankedBy,
+  SmallVariant,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import {
   COLLABORATION_QUICK_TAGS,
-  type FamilyMember,
-  type RankedBy,
-  type SmallVariant,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import {
   buildSmallVariantExternalLinks,
   buildSmallVariantGeneInfoHref,

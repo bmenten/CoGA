@@ -26,12 +26,14 @@ import {
   variantChangeForSearch,
   visibleReviewTagKeys,
 } from '../smallVariantResultUtils';
+import type {
+  SmallVariant,
+  SmallVariantTagDefinition,
+  SvSecondHit,
+} from '../smallVariantTypes';
 import {
   ACMG_CLASSIFICATION_LABELS,
-  type SmallVariant,
-  type SmallVariantTagDefinition,
-  type SvSecondHit,
-} from '../smallVariantSearch';
+} from '../smallVariantTags';
 import { tagDefinition } from '../../../test/tagDefinitions';
 import { smallVariant, svSecondHit } from '../../../test/variants';
 import reviewClassCases from './fixtures/review-class-cases.json';

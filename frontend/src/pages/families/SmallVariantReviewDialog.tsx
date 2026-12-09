@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useModalDialog } from '../../lib/useModalDialog';
+import type {
+  SmallVariant,
+  SmallVariantPriority,
+  SmallVariantReviewSavePayload,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import {
   ACMG_CLASSIFICATION_TAG_KEYS,
   ACMG_CLASSIFICATION_TAGS,
@@ -9,11 +15,7 @@ import {
   heldTagOptions,
   normalizeTagKeys,
   sortTagDefinitions,
-  type SmallVariant,
-  type SmallVariantPriority,
-  type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import { formatLocus, SEGREGATION_MODE_LABELS } from './smallVariantResultUtils';
 import ReadOnlyNote from '../../components/ReadOnlyNote';
 import { READ_ONLY_HINT, useFamilyReadOnly } from '../../lib/familyAccess';

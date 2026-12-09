@@ -47,16 +47,5 @@ One module per PR, no behaviour change, messages and signed text byte-identical.
 
 ### Backend
 
-- **Import modules over the 1,000-line boundary**:
-  `variant_upload_service.py`; turn the four flags of `upload_family_small_variant_file` into a
-  write-state object with explicit phases.
 - **Upload and package paths** keep near-copies of the same logic.
 - **Search modules**: `clickhouse_family_variants.py` (5,000) is next.
-
-### Frontend
-
-- **Filter forms and search-state hooks** of SV and small variants are parallel
-  implementations: a shared form shell first, then a generic draft-filter state.
-- **Files over the boundary**: `smallVariantFilterSections.tsx` (2,600), `smallVariantSearch.ts`
-  (2,200).
-

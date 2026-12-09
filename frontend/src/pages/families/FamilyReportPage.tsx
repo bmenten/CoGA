@@ -33,12 +33,12 @@ import {
 } from './signedReportRecord';
 import { splitNotedDrift } from './signedDriftWording';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
-import {
-  REPORT_TAG_KEY,
-  type FamilyMember,
-  type FamilySmallVariantPage,
-  type SmallVariantPage,
-} from './smallVariantSearch';
+import type {
+  FamilyMember,
+  FamilySmallVariantPage,
+  SmallVariantPage,
+} from './smallVariantTypes';
+import { REPORT_TAG_KEY } from './smallVariantTags';
 import type { StructuralVariantPage } from './structuralVariantSearch';
 import { PipelineRunsPanels } from './PipelineSettingsPanel';
 import ReportSoftwareIdentity from './ReportSoftwareIdentity';

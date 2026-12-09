@@ -2,13 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import {
   buildCompactGenotypeSummary,
+} from './smallVariantSearch';
+import type {
+  FamilyMember,
+  RankedBy,
+  SmallVariant,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
+import {
   COLLABORATION_QUICK_TAGS,
   getTagDefinitionMap,
-  type FamilyMember,
-  type RankedBy,
-  type SmallVariant,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import {
   buildSmallVariantGeneInfoHref,
   buildSmallVariantNavigation,

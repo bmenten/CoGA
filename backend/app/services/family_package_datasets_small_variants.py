@@ -19,10 +19,10 @@ from .clickhouse_interval_tracks import (
 from .clickhouse_variant_storage import count_family_small_variants, delete_family_small_variants
 from .family_metadata_context import FamilyMetadataContext
 from .upload_safety import read_path_text_bounded
+from .variant_upload_files import _detect_small_variant_format_from_upload
 from .variant_upload_service import (
     NIPT_SMALL_VARIANT_SOURCE,
     SmallVariantWriteState,
-    _detect_small_variant_format_from_upload,
     upload_family_small_variant_file,
 )
 from .family_package_common import (

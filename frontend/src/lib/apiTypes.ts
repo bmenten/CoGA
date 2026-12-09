@@ -274,7 +274,7 @@ export type ApiMitoDNAVariantAnnotation = Schema.MitoDNAVariantAnnotationOut;
 // blocks read as a review's are (SmallVariantReview). The type-only import is erased at compile time.
 export type ApiMitoDNAVariant = Omit<Schema.MitoDNAVariantOut, 'review'> & {
   review:
-    import('../pages/families/smallVariantSearch').SmallVariantReview | null;
+    import('../pages/families/smallVariantTypes').SmallVariantReview | null;
 };
 
 export type ApiMitoDNAStructuralVariantCall =

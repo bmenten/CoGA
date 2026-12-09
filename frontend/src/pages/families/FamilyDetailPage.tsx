@@ -21,7 +21,7 @@ import FamilyLoadFailure from '../../components/FamilyLoadFailure';
 import { isAdmin } from '../../lib/auth';
 import { getErrorMessage } from '../../lib/errorMessage';
 import { formatResolvedReferenceLabel, useFamilyReference } from '../../lib/reference';
-import { getTagDefinitionMap } from './smallVariantSearch';
+import { getTagDefinitionMap } from './smallVariantTags';
 import { getReviewTagStyle } from './smallVariantResultUtils';
 import { useFamilyReviewTags } from './smallVariantReview';
 import { isMonogenicNipt as holdsMonogenicNipt } from './niptClassification';

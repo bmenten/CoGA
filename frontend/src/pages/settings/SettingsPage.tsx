@@ -16,7 +16,7 @@ import {
   setGenomeWindow,
   resetCoverageThresholds,
 } from '../../lib/settings';
-import type { SmallVariantFilterPreset } from '../families/smallVariantSearch';
+import type { SmallVariantFilterPreset } from '../families/smallVariantTypes';
 import { apiPath } from '../../lib/apiPath';
 
 const SettingsPage: React.FC = () => {

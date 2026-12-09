@@ -28,7 +28,7 @@ from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
     annotation_manifest_service,
     family_package_dataset_job,
-    variant_upload_service,
+    structural_variant_upload,
 )
 from backend.app.services.clickhouse_variant_ids import event_discriminators
 from backend.app.services.clickhouse_variant_records import (
@@ -84,7 +84,7 @@ def test_an_uploaded_cnv_keeps_its_copy_number_and_names_its_direction(
     (parsed,) = iter_structural_variant_records(
         "##fileformat=VCFv4.2\n" + header + line.format(cn=copies), record_format  # type: ignore[arg-type]
     )
-    call = variant_upload_service._structural_record_call("S1", parsed)
+    call = structural_variant_upload._structural_record_call("S1", parsed)
 
     # The copy number is kept, and gives the CNV its change.
     assert (parsed.copy_number, call.copy_number) == (copies, copies)
@@ -266,7 +266,7 @@ async def _upload(monkeypatch: pytest.MonkeyPatch, store: SvStore, sample: str, 
     install_sv_upload_fakes(monkeypatch, store, known_samples=_SAMPLES)
     header = "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE\n"
     body = header + "".join(lines)
-    return await variant_upload_service.upload_structural_variant_file(
+    return await structural_variant_upload.upload_structural_variant_file(
         UploadSession(),  # type: ignore[arg-type]
         family_context=upload_family_context(_SAMPLES),
         sample_context=_contexts()[sample],

@@ -71,19 +71,21 @@ from .variant_annotation_parser import (
     extract_small_variant_annotations,
     update_annotation_header_state,
 )
+from .variant_upload_files import (
+    _first_present_float,
+    _first_present_int,
+    _iter_bounded_lines,
+    _parse_float_list,
+    _parse_int_list,
+    _parse_qual,
+)
 from .variant_upload_service import (
     SMALL_VARIANT_PROGRESS_INTERVAL,
     SMALL_VARIANT_UPLOAD_BATCH_SIZE,
     _PROVENANCE_HEADER_CAP,
     _PROVENANCE_SKIP_PREFIXES,
-    _first_present_float,
-    _first_present_int,
-    _iter_bounded_lines,
-    _parse_float_list,
     _parse_format,
     _parse_info,
-    _parse_int_list,
-    _parse_qual,
     _sample_call_ids,
 )
 from .vcf_call_metrics import record_filter_values, single_sample_call_metrics

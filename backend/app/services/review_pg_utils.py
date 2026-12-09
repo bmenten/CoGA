@@ -30,7 +30,7 @@ _ClassificationT = TypeVar("_ClassificationT", bound=BaseModel)
 
 # The bare class words a review's classification text may hold instead of the class label (the
 # review API takes free text), each the ACMG class tag of the class it names: the frontend's
-# ``CLASS_WORD_TAG_KEYS`` (smallVariantSearch.ts; ``test_acmg_frontend_parity.py`` compares them).
+# ``CLASS_WORD_TAG_KEYS`` (smallVariantTags.ts; ``test_acmg_frontend_parity.py`` compares them).
 CLASS_WORD_TAG_KEYS: dict[str, str] = {
     "pathogenic": "acmg_class_5",
     "likely pathogenic": "acmg_class_4",
@@ -42,7 +42,7 @@ CLASS_WORD_TAG_KEYS: dict[str, str] = {
 
 def review_class_label(classification: str | None, tags: Iterable[Any] | None = None) -> str | None:
     """The class a review shows, from its classification text and its tags, as the family page
-    reads it (``normalizeReviewClassification`` in smallVariantSearch.ts).
+    reads it (``normalizeReviewClassification`` in smallVariantTags.ts).
 
     A bare class word in the text ("VUS", "likely pathogenic") is that class's label; else the
     most severe ACMG class tag the review holds (``acmg_class_5`` … ``acmg_class_1``) is its

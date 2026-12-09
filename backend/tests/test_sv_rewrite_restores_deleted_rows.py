@@ -41,6 +41,7 @@ from backend.app.services import (
     clickhouse_variant_storage,
     family_package_datasets_mito,
     family_package_import,
+    structural_variant_upload,
     sv_gene_index_service,
     variant_ranking_cache,
     variant_upload_service,
@@ -297,15 +298,16 @@ def stores(monkeypatch):
         async def family_context(*_args, **_kwargs):
             return _FAMILY
 
-        for module in (variant_upload_service, admin_service):
+        for module in (structural_variant_upload, admin_service):
             monkeypatch.setattr(module, "fetch_family_structural_variant_rows", clickhouse.fetch)
             monkeypatch.setattr(module, "lock_family_variant_writes", nothing)
+        monkeypatch.setattr(variant_upload_service, "lock_family_variant_writes", nothing)
         patch_dataset_modules(monkeypatch, "fetch_family_structural_variant_rows", clickhouse.fetch)
         patch_dataset_modules(monkeypatch, "lock_family_variant_writes", nothing)
         monkeypatch.setattr(clickhouse_variant_storage, "delete_family_structural_variants", clickhouse.delete)
         monkeypatch.setattr(clickhouse_variant_storage, "insert_structural_variant_records", clickhouse.insert)
-        monkeypatch.setattr(variant_upload_service, "_fetch_genes_for_chroms", no_genes)
-        monkeypatch.setattr(variant_upload_service, "known_vcf_sample_ids", known)
+        monkeypatch.setattr(structural_variant_upload, "_fetch_genes_for_chroms", no_genes)
+        monkeypatch.setattr(structural_variant_upload, "known_vcf_sample_ids", known)
         monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
         monkeypatch.setattr(sv_router, "build_family_metadata_context", family_context)
         monkeypatch.setattr(sv_router, "record_upload_file_obj", nothing)

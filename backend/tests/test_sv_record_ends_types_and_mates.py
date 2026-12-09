@@ -54,7 +54,7 @@ from typing import Any
 from fastapi import HTTPException, UploadFile
 import pytest
 
-from backend.app.services import variant_upload_service
+from backend.app.services import structural_variant_upload
 from backend.app.services.clickhouse_variant_ids import build_structural_variant_id
 from backend.app.services.variant_record_builders import _structural_variant_out
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
@@ -564,7 +564,7 @@ _GENES = {
 async def _upload_records(monkeypatch: pytest.MonkeyPatch, *records: str) -> tuple[dict[str, Any], SvStore]:
     """PROBAND's Sniffles VCF of ``records`` through the upload; the family stores no SV yet."""
     store = install_sv_upload_fakes(monkeypatch, SvStore(), genes=_GENES)
-    result = await variant_upload_service.upload_structural_variant_file(
+    result = await structural_variant_upload.upload_structural_variant_file(
         UploadSession(),  # type: ignore[arg-type]
         family_context=upload_family_context({"PROBAND": "uuid-proband"}),
         sample_context=_proband_contexts()["PROBAND"],

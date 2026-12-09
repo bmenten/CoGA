@@ -1,5 +1,5 @@
 import React from 'react';
-import type { NiptClassification } from './smallVariantSearch';
+import type { NiptClassification } from './smallVariantTypes';
 import { FATHER_STATE_LABELS, DE_NOVO_LABELS, pct, readsText, recurrenceText } from './niptClassification';
 
 interface NiptClassificationBlockProps {

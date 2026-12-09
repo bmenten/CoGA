@@ -30,7 +30,7 @@ from fastapi import HTTPException, UploadFile
 import pytest
 
 from app.routers import families_small_variants as snv_router
-from app.services import annotation_manifest_service, variant_upload_service
+from app.services import annotation_manifest_service, haplotype_block_storage, variant_upload_files, variant_upload_service
 from app.services import family_package_marks
 from app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
 from backend.tests._bgzf import bgzip_cut_after
@@ -189,14 +189,19 @@ def stores(monkeypatch):
         "refresh_family_small_variant_summaries": nothing,
         "get_track_presence_by_sample": clickhouse.presence,
         "_fetch_chromosome_sizes": sizes,
-        "delete_interval_tracks": clickhouse.delete_blocks,
-        "insert_interval_track_rows": clickhouse.insert_blocks,
-        "delete_interval_track_sources": delete_records,
-        "upsert_interval_track_source": upsert_record,
         "record_haplotype_phase_corrections": corrections,
     }
     for name, value in patches.items():
         monkeypatch.setattr(variant_upload_service, name, value)
+    # The haplotype blocks' rows and their record, which the upload's helpers write.
+    blocks = {
+        "delete_interval_tracks": clickhouse.delete_blocks,
+        "insert_interval_track_rows": clickhouse.insert_blocks,
+        "delete_interval_track_sources": delete_records,
+        "upsert_interval_track_source": upsert_record,
+    }
+    for name, value in blocks.items():
+        monkeypatch.setattr(haplotype_block_storage, name, value)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
     monkeypatch.setattr(snv_router, "build_family_metadata_context", family_context)
     monkeypatch.setattr(snv_router, "record_upload_file_obj", nothing)
@@ -295,7 +300,7 @@ _INVALID_FILES = {
 async def test_an_invalid_file_uploaded_with_overwrite_leaves_the_callset_as_it_was(
     stores, monkeypatch, case
 ) -> None:
-    monkeypatch.setattr(variant_upload_service, "MAX_UPLOAD_LINE_BYTES", 200)
+    monkeypatch.setattr(variant_upload_files, "MAX_UPLOAD_LINE_BYTES", 200)
     body, status, detail = _INVALID_FILES[case]
     database = _Postgres()
 

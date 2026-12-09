@@ -1,55 +1,38 @@
+"""Upload of a family's small-variant VCF into ClickHouse (``upload_family_small_variant_file``):
+a whole family's callset, or one sample's calls of a callset stored one file per sample. What a
+failure undoes follows how far the upload has written (``_UploadWrite``, ``_UploadPhase``). The
+file is read by ``variant_upload_files``; imputed genotypes' haplotype blocks are written by
+``haplotype_block_storage``."""
+
 from __future__ import annotations
 
 import asyncio
-import bisect
-from contextlib import suppress
-from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
-import gzip
-import io
-import itertools
-import json
+from dataclasses import dataclass, field
+from enum import Enum
 import logging
-from typing import Any, Awaitable, Callable, Collection, Final, Generator, Iterable, Iterator, Literal, Sequence, TypeVar, cast
-import zlib
+from typing import Any, Awaitable, Callable, Collection, Final, Generator, Iterable, Literal, Sequence
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.coga_logging import describe_error, error_text, scrub_log
-from .annotation_table_parser import VepAnnotationLookup, _parse_vep_tsv_annotation_lines
+from ..core.coga_logging import describe_error, scrub_log
+from .annotation_table_parser import VepAnnotationLookup
 from .bed_service import get_track_presence_by_sample
-from .clickhouse_column_bounds import UINT32, column_float32, column_int
-from .bounded_download import TruncatedBgzfError, require_bgzf_file_end
-from .upload_safety import decode_upload_text
+from .clickhouse_column_bounds import UINT32, column_int
 from .clickhouse_variant_records import (
     SmallVariantCall,
     SmallVariantRecord,
-    StoredStructuralVariantRow,
-    StructuralVariantCall,
-    StructuralVariantRecord,
 )
-from .clickhouse_variant_ids import build_small_variant_id, build_structural_variant_id, event_discriminators
-from .clickhouse_variant_rows import _normalized_project_ids
+from .clickhouse_variant_ids import build_small_variant_id
 from .clinvar_concordance import CONCORDANCE_KEY, ClinvarConcordance
 from .clickhouse_variant_storage import (
     SmallVariantsNotRestored,
-    StructuralVariantsNotRestored,
     begin_family_small_variant_write,
     count_family_small_variants,
     delete_family_small_variants,
     drop_staged_family_small_variant_entries,
-    fetch_family_structural_variant_rows,
     insert_small_variant_records,
     refresh_family_small_variant_summaries,
-    rewrite_family_structural_variants,
-)
-from .clickhouse_interval_tracks import (
-    delete_interval_track_sources,
-    delete_interval_tracks,
-    insert_interval_track_rows,
-    upsert_interval_track_source,
 )
 from .data_scope import normalize_chromosome
 from .family_identifiers import visible
@@ -61,9 +44,6 @@ from .family_metadata_context import FamilyMetadataContext, SampleMetadataContex
 from .family_package_records import UNSPECIFIED_ANALYSIS
 from .family_package_common import (
     DatasetLeftMissing,
-    VcfSampleColumnError,
-    known_vcf_sample_ids,
-    per_sample_vcf_column,
 )
 from .family_package_marks import (
     FamilyWriteMark,
@@ -72,24 +52,20 @@ from .family_package_marks import (
     record_family_upload,
     record_family_upload_failure,
     small_variant_upload_scope,
-    structural_variant_upload_scope,
 )
 from .family_variant_write_lock import (
     SMALL_VARIANTS,
-    STRUCTURAL_VARIANTS,
     lock_family_variant_writes,
 )
 from .genotypes import genotype_notation_refusal, is_vcf_genotype
 from .haplotype_block_builder import HaplotypeBlockBuilder
-from .haplotype_phase_correction import FAMILY_METADATA_KEY as PHASE_CORRECTIONS_KEY, PhaseCorrection
-from .import_progress import bytes_read_on_disk, read_stats
-from .structural_variant_ingest import (
-    ParsedStructuralVariant,
-    SkippedRecords,
-    StructuralVariantRecordFormat,
-    iter_structural_variant_records,
-    sv_event,
+from .haplotype_block_storage import (
+    _delete_family_haplotype_blocks,
+    _fetch_chromosome_sizes,
+    _insert_haplotype_rows,
+    record_haplotype_phase_corrections,
 )
+from .import_progress import bytes_read_on_disk, read_stats
 from .variant_annotation_parser import (
     AnnotationHeaderState,
     clinvar_file_annotated,
@@ -97,20 +73,29 @@ from .variant_annotation_parser import (
     update_annotation_header_state,
 )
 from .variant_query_common import NIPT_SMALL_VARIANT_SOURCE as _NIPT_SOURCE
-from .small_variant_callsets import (
-    AMBIGUOUS_CALLER_MESSAGE,
-    UNNAMED_CALLER_MESSAGE,
-    caller_from_vcf_header,
-    header_shows_imputation,
-    is_callset_name,
-)
 from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
 # Under the names this module's readers, per_sample_small_variants and the tests use.
-from .vcf_fields import field_float, field_int, parse_format as _parse_format, parse_info as _parse_info
+from .vcf_fields import parse_format as _parse_format, parse_info as _parse_info
 from .vcf_header_provenance import (
     extract_header_provenance,
-    extract_info_description_provenance,
     merge_module_maps,
+)
+from .variant_upload_files import (
+    ResolvedSmallVariantFormat,
+    SmallVariantUploadFormat,
+    _LoopStep,
+    _detect_small_variant_format_from_upload,
+    _first_present_float,
+    _first_present_int,
+    _iter_upload_text_lines,
+    _parse_float_list,
+    _parse_int_list,
+    _parse_qual,
+    _parse_vep_tsv_annotation_upload,
+    _read_off_the_event_loop,
+    _refuse_bgzf_without_its_end,
+    _upload_metadata,
+    _upload_size,
 )
 
 # Meta-header lines that occur in bulk (one per contig/field) and carry no
@@ -138,415 +123,13 @@ _PROVENANCE_HEADER_CAP = 200
 # (``overwrite_scope="samples"``), so the REST upload, which replaces a whole callset with one
 # file, does not offer it.
 NIPT_SMALL_VARIANT_SOURCE: Final = _NIPT_SOURCE
-SmallVariantUploadFormat = str
-ResolvedSmallVariantFormat = str
 # Decides whether a parsed record is stored: (chromosome, start, end of REF, the record's
 # calls).
 SmallVariantRecordFilter = Callable[[str, int, int, Sequence[SmallVariantCall]], bool]
-StructuralVariantFormat = Literal["auto", "manual", "sniffles", "spectre"]
-# The ClickHouse ``source`` label each per-sample SV upload format is stored under. The
-# upload's "already exists" check, its merge and its delete all match this label exactly,
-# so one upload reads and rewrites only its own callset's rows and never the package
-# imports' ("needlr", "hificnv") or another upload format's.
-STRUCTURAL_VARIANT_SOURCE_LABELS: dict[str, str] = {
-    "manual": "manual_upload",
-    "sniffles": "sniffles",
-    "spectre": "spectre",
-}
-# How a refusal names an uploaded SV VCF whose sample columns do not hold the sample, and
-# what it asks of the admin (the TRGT upload's words).
-_STRUCTURAL_VARIANT_VCF_LABELS: dict[str, str] = {
-    "sniffles": "Sniffles VCF",
-    "spectre": "Spectre VCF",
-}
-_SV_UPLOAD_COLUMN_REMEDY = "Upload this sample's own file."
 SMALL_VARIANT_UPLOAD_BATCH_SIZE = 10_000
 SMALL_VARIANT_PROGRESS_INTERVAL = 10_000
-# Upper bound on a single streamed upload line. Real VCF lines are KB-scale even with
-# thousands of samples; this only trips on a pathological un-newlined / bomb line.
-MAX_UPLOAD_LINE_BYTES = 16 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
-
-
-def _upload_metadata(source: str, file: UploadFile) -> str:
-    return json.dumps(
-        {
-            "source": source,
-            "filename": file.filename,
-            "uploaded_from": "web",
-            "uploaded_at": datetime.now(timezone.utc).isoformat(),
-        }
-    )
-
-
-def _iter_bounded_lines(handle, *, kind: str):
-    # `for line in handle` buffers a whole line before yielding, so a VCF with no
-    # newlines (or a gzip that inflates to one enormous line) could exhaust memory
-    # even though the file streams. readline(cap+1) stops at the cap: a chunk that
-    # reaches the cap without a trailing newline is a too-long line and is rejected.
-    while True:
-        line = handle.readline(MAX_UPLOAD_LINE_BYTES + 1)
-        if not line:
-            break
-        if len(line) > MAX_UPLOAD_LINE_BYTES and not line.endswith("\n"):
-            raise HTTPException(
-                status_code=413,
-                detail=f"{kind} file contains a line exceeding the maximum allowed length",
-            )
-        yield line
-
-
-def _upload_size(file: UploadFile) -> int | None:
-    """The upload's size in bytes, told before it is read: of a gzip file, the compressed
-    bytes. None when the file cannot seek."""
-    raw = file.file
-    try:
-        size = raw.seek(0, io.SEEK_END)
-        raw.seek(0)
-    except (AttributeError, OSError, ValueError):
-        return None
-    return int(size)
-
-
-def _refuse_bgzf_without_its_end(file: UploadFile, *, kind: str) -> None:
-    """400 for an upload that is a BGZF file without BGZF's end-of-file block: cut short,
-    perhaps exactly where one of its blocks ends, which gzip reads as a whole file, the
-    records after the cut gone without a word. Read from the file's first header
-    and last bytes, so before any of its records. A file that cannot seek is left to its
-    read, which refuses it."""
-    try:
-        require_bgzf_file_end(file.file, label=f"{kind} file")
-    except TruncatedBgzfError as exc:
-        raise HTTPException(status_code=400, detail=error_text(exc)) from exc
-    except (AttributeError, OSError):
-        return
-
-
-def _iter_upload_text_lines(file: UploadFile, *, kind: str):
-    raw = file.file
-    try:
-        raw.seek(0)
-    except (AttributeError, OSError):
-        raise HTTPException(status_code=400, detail=f"{kind} file is not seekable") from None
-
-    magic = raw.read(2)
-    raw.seek(0)
-    is_gzip = magic == b"\x1f\x8b" or (file.filename or "").endswith(".gz")
-    if is_gzip:
-        _refuse_bgzf_without_its_end(file, kind=kind)
-    try:
-        if is_gzip:
-            with gzip.open(raw, mode="rt", encoding="utf-8", errors="replace") as handle:
-                yield from _iter_bounded_lines(handle, kind=kind)
-        else:
-            wrapper = io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
-            try:
-                yield from _iter_bounded_lines(wrapper, kind=kind)
-            finally:
-                wrapper.detach()
-    # A gzip file cut short (an interrupted copy) ends in EOFError, and a damaged one can end
-    # in a zlib error; neither is an OSError, and each is the file's fault, as a bad header
-    # or checksum is.
-    except (OSError, EOFError, zlib.error) as exc:
-        raise HTTPException(status_code=400, detail=f"{kind} file must be plain text or gzipped") from exc
-
-
-def _parse_vep_tsv_annotation_upload(file: UploadFile) -> VepAnnotationLookup:
-    return _parse_vep_tsv_annotation_lines(
-        _iter_upload_text_lines(file, kind="VEP TSV annotation"),
-    )
-
-
-def _parse_float_list(value: str | None) -> list[float]:
-    """A call's allele fractions, one per alternate allele (FORMAT AF or VAF): all of them, or
-    none when one is missing or no finite number. Leaving that one out would move each later
-    allele's fraction onto the allele before it; without them the call's fraction
-    comes from its allele depths, where it has them. Never an error: a bad value does not
-    fail the ingest."""
-    if value in (None, ".", ""):
-        return []
-    parsed = [field_float(item) for item in value.split(",")]
-    return [] if None in parsed else parsed
-
-
-def _parse_int_list(value: str | None) -> list[int]:
-    # Tolerant of malformed entries: a missing/bad token maps to 0 so positional AD
-    # alignment is preserved without raising.
-    if value in (None, ".", ""):
-        return []
-    parsed: list[int] = []
-    for item in value.split(","):
-        if not item:
-            continue
-        parsed.append(field_int(item) or 0)
-    return parsed
-
-
-def _parse_qual(value: str | None) -> float | None:
-    """Parse the site-level VCF QUAL column (a float, or '.'/'' when missing); None, as
-    missing, for a QUAL that is no finite number (``inf``, ``nan``), as the other loaders
-    read one, or that no Float32 column holds."""
-    if value in (None, ".", ""):
-        return None
-    return column_float32(value)
-
-
-def _format_has_phased_gt(format_keys: list[str], sample_fields: list[str]) -> bool:
-    try:
-        gt_index = format_keys.index("GT")
-    except ValueError:
-        return False
-    for sample_field in sample_fields:
-        values = sample_field.split(":")
-        if gt_index < len(values) and "|" in values[gt_index]:
-            return True
-    return False
-
-
-def _has_phasing_source_hint(header_lines: list[str], filename: str | None = None) -> bool:
-    header_preview = "\n".join(header_lines).lower()
-    file_name = (filename or "").lower()
-    return any(
-        marker in header_preview or marker in file_name
-        for marker in ("glimpse", "shapeit", "phased")
-    )
-
-
-def _detect_small_variant_format_from_upload(
-    file: UploadFile,
-    format_hint: SmallVariantUploadFormat,
-) -> ResolvedSmallVariantFormat:
-    """The callset the upload's rows are stored as: ``format_hint`` as named, else
-    (``auto``) the caller the VCF header names (``caller_from_vcf_header``), else imputed
-    genotypes (``glimpse2``) when the first record carries genotype posteriors, or phased
-    genotypes in a file whose header or name says it was phased. A file that is neither, or a
-    caller's header over imputed or statistically phased genotypes, is refused
-    (``UnnamedCallerHTTPError``, a 400): its callset is named, never guessed."""
-    if format_hint != "auto":
-        if not is_callset_name(format_hint):
-            raise HTTPException(status_code=400, detail="A callset is named in lower-case letters, digits and underscores")
-        return format_hint
-    header_lines: list[str] = []
-    for line in _iter_upload_text_lines(file, kind="VCF"):
-        if not line:
-            continue
-        if line.startswith("#"):
-            header_lines.append(line.rstrip("\n\r"))
-            continue
-        parts = line.rstrip("\n\r").split("\t")
-        if len(parts) < 9:
-            break
-        caller = caller_from_vcf_header(header_lines)
-        fmt = parts[8].split(":")
-        if caller is not None:
-            # A caller's header over imputed or statistically phased genotypes is refused, as
-            # Discover refuses it (family_package_availability._direct_caller): stored as either,
-            # imputed genotypes would read as calls, or calls as imputed.
-            if "GP" in fmt or header_shows_imputation(header_lines):
-                raise UnnamedCallerHTTPError(AMBIGUOUS_CALLER_MESSAGE)
-            return caller
-        if "GP" in fmt or (
-            _has_phasing_source_hint(header_lines, file.filename)
-            and _format_has_phased_gt(fmt, parts[9:])
-        ):
-            return "glimpse2"
-        raise UnnamedCallerHTTPError()
-    raise HTTPException(status_code=400, detail="No valid VCF records found")
-
-
-class UnnamedCallerHTTPError(HTTPException):
-    """A small-variant VCF whose callset neither the request nor its header names
-    unambiguously: refused (400) with ``UNNAMED_CALLER_MESSAGE``, or with ``detail``."""
-
-    def __init__(self, detail: str = UNNAMED_CALLER_MESSAGE) -> None:
-        super().__init__(status_code=400, detail=detail)
-
-
-def _text_lines(text: str) -> Iterator[str]:
-    """The lines of ``text`` one at a time, without their line ends, as ``str.splitlines``
-    gives them for ``\\n``, ``\\r\\n`` and ``\\r``, but without building the whole list."""
-    for line in io.StringIO(text, newline=None):
-        yield line.rstrip("\n")
-
-
-def _detect_structural_variant_format(
-    text: str,
-    filename: str | None,
-    format_hint: StructuralVariantFormat,
-) -> StructuralVariantRecordFormat:
-    if format_hint != "auto":
-        # The router passes the query value through unchecked, and the label it maps to
-        # scopes this upload's read and delete: accept the upload's own formats only.
-        if format_hint not in STRUCTURAL_VARIANT_SOURCE_LABELS:
-            raise HTTPException(
-                status_code=400,
-                detail="Unsupported structural-variant source_format; use auto, manual, sniffles or spectre",
-            )
-        return format_hint
-    file_name = (filename or "").lower()
-    if file_name.endswith(".tsv") or file_name.endswith(".txt"):
-        return "manual"
-
-    header_preview = "\n".join(line.lower() for line in itertools.islice(_text_lines(text), 20))
-    if "spectre" in file_name or "##source=spectre" in header_preview:
-        return "spectre"
-    if "sniffles" in file_name or "##source=sniffles" in header_preview:
-        return "sniffles"
-
-    for line in _text_lines(text):
-        if not line or line.startswith("#"):
-            continue
-        parts = line.split("\t")
-        if len(parts) < 8:
-            return "manual"
-        pos = parts[1]
-        info = _parse_info(parts[7])
-        end_val = info.get("END", "")
-        if ":" in pos or ":" in end_val:
-            return "spectre"
-        return "sniffles"
-    raise HTTPException(status_code=400, detail="No valid structural variant records found")
-
-
-def _first_present_int(mapping: dict[str, str], *keys: str) -> int | None:
-    """The first of ``keys`` whose value is a number, as an int; a value that is not one
-    (``abc``, ``inf``, ``nan``) is passed over as a missing one is."""
-    for key in keys:
-        value = mapping.get(key)
-        if value in (None, "", "."):
-            continue
-        try:
-            return int(float(value))
-        except (ValueError, OverflowError):
-            continue
-    return None
-
-
-def _first_present_float(mapping: dict[str, str], *keys: str) -> float | None:
-    """The first of ``keys`` whose value is a finite number; a value that is not one
-    (``abc``, ``inf``, ``nan``) is passed over as a missing one is."""
-    for key in keys:
-        number = field_float(mapping.get(key))
-        if number is not None:
-            return number
-    return None
-
-
-async def _delete_family_haplotype_blocks(
-    session: AsyncSession,
-    *,
-    assembly_name: str,
-    family_uuid: str,
-) -> None:
-    """Delete the family's haplotype blocks this loader made (source ``glimpse2``): their
-    rows and Postgres's record of them. A track loader deletes only its own source's track."""
-    await delete_interval_tracks(
-        assembly_name,
-        family_uuid=family_uuid,
-        track_type="haplotype",
-        source="glimpse2",
-    )
-    await delete_interval_track_sources(
-        session,
-        family_uuid=family_uuid,
-        track_type="haplotype",
-        source="glimpse2",
-    )
-
-
-async def _fetch_chromosome_sizes(
-    session: AsyncSession,
-    assembly_id: str | None,
-) -> dict[str, int]:
-    if not assembly_id:
-        return {}
-    result = await session.execute(
-        text(
-            """
-            SELECT chr, size
-            FROM chromosomes
-            WHERE assembly_id = CAST(:assembly_id AS uuid)
-            """
-        ),
-        {"assembly_id": assembly_id},
-    )
-    return {
-        normalize_chromosome(str(row["chr"])): int(row["size"])
-        for row in result.mappings().all()
-        if row["chr"] is not None and row["size"] is not None
-    }
-
-
-async def record_haplotype_phase_corrections(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    corrections: Sequence[PhaseCorrection],
-) -> None:
-    """Keep on the family the parents' phase switches its haplotype blocks undid
-    (``families.metadata.haplotype_phase_corrections``), replacing an earlier upload's:
-    the lineage and marker views swap those parents' alleles there."""
-    await session.execute(
-        text(
-            """
-            UPDATE families
-            SET metadata = jsonb_set(
-                metadata,
-                CAST(:path AS text[]),
-                CAST(:corrections AS jsonb),
-                true
-            )
-            WHERE id = CAST(:family_uuid AS uuid)
-            """
-        ),
-        {
-            "family_uuid": family_uuid,
-            "path": [PHASE_CORRECTIONS_KEY],
-            "corrections": json.dumps([correction.as_metadata() for correction in corrections]),
-        },
-    )
-
-
-async def _insert_haplotype_rows(
-    session: AsyncSession,
-    *,
-    assembly_name: str,
-    rows: list[dict[str, Any]],
-    sample_contexts: dict[str, SampleMetadataContext],
-    filename: str,
-    metadata_json: str,
-    basis: dict[str, Any] | None = None,
-) -> None:
-    if not rows:
-        return
-    await insert_interval_track_rows(assembly_name, rows)
-    sample_context_by_uuid = {
-        sample_context.sample_uuid: sample_context
-        for sample_context in sample_contexts.values()
-    }
-    counts_by_sample: dict[str, int] = {}
-    for row in rows:
-        sample_uuid = str(row["sample_id"])
-        counts_by_sample[sample_uuid] = counts_by_sample.get(sample_uuid, 0) + 1
-    metadata = json.loads(metadata_json)
-    if basis is not None:
-        # The pedigree the blocks were built for, which the PGT analysis compares with the
-        # current one before it calls an embryo from them.
-        metadata = {**metadata, "pedigree_basis": basis}
-    for sample_uuid, row_count in counts_by_sample.items():
-        sample_context = sample_context_by_uuid.get(sample_uuid)
-        if sample_context is None:
-            continue
-        await upsert_interval_track_source(
-            session,
-            sample_context=sample_context,
-            track_type="haplotype",
-            source="glimpse2",
-            filename=filename,
-            row_count=row_count,
-            metadata=metadata,
-        )
 
 
 def _sample_call_ids(samples: Iterable[SampleMetadataContext]) -> set[str]:
@@ -585,62 +168,6 @@ async def _rewrite_with_sample_calls(
         ) from lost.__cause__
 
 
-# What a file reader run off the event loop yields: the insert or progress report the event
-# loop awaits before the reader reads on.
-_LoopStep = Callable[[], Awaitable[None]]
-_ReadT = TypeVar("_ReadT")
-_StepT = TypeVar("_StepT")
-
-
-async def _read_off_the_event_loop(steps: Generator[_LoopStep, None, _ReadT]) -> _ReadT:
-    """Run a file reader (``steps``) in a worker thread, a step at a time, and return what it
-    returns.
-
-    Parsing a VCF's lines is CPU work that would hold the event loop, and with it every other
-    request, for as long as the file is read. Each step reads and parses lines in a
-    worker thread until the reader yields what the event loop must await -- a batch to
-    insert, a progress report -- which is awaited here before the next step. The reader
-    holds at most one batch, reads nothing ahead of the insert, and its records, inserts and
-    progress reports are those it made when it read on the event loop, in the same order."""
-    try:
-        while True:
-            done, step, value = await _in_worker_thread(_advance, steps)
-            # _advance gives what the reader returned once it has ended, else its next step.
-            if done:
-                return cast(_ReadT, value)
-            await cast(_LoopStep, step)()
-    finally:
-        # An insert that failed leaves the reader waiting at its batch: its file is let go
-        # now. No step runs in the thread by then (_in_worker_thread waits for it).
-        steps.close()
-
-
-def _advance(steps: Generator[_StepT, None, _ReadT]) -> tuple[bool, _StepT | None, _ReadT | None]:
-    """The reader's next step, or, when it has ended, what it returned. Its StopIteration
-    cannot be raised through the event loop's future."""
-    try:
-        return False, next(steps), None
-    except StopIteration as stop:
-        return True, None, stop.value
-
-
-async def _in_worker_thread(function: Callable[..., _StepT], *args: Any) -> _StepT:
-    """``function(*args)`` in a worker thread, as ``asyncio.to_thread`` runs it. Cancelled
-    meanwhile, it waits for the thread before it raises: a thread cannot be stopped, and the
-    upload's way out (its clean-up, the caller closing the file the thread reads) must not
-    run beside it."""
-    work = asyncio.ensure_future(asyncio.to_thread(function, *args))
-    try:
-        return await asyncio.shield(work)
-    except asyncio.CancelledError:
-        while not work.done():
-            with suppress(asyncio.CancelledError):
-                await asyncio.wait({work})
-        if not work.cancelled():
-            work.exception()  # retrieved: the cancellation is what is raised
-        raise
-
-
 @dataclass
 class SmallVariantWriteState:
     """Whether a load of a small-variant VCF (``upload_family_small_variant_file``'s
@@ -650,6 +177,150 @@ class SmallVariantWriteState:
     (an annotation file it cannot read, the lock, a check) replaced nothing."""
 
     began: bool = False
+
+
+class _UploadPhase(Enum):
+    """How far a small-variant upload (``upload_family_small_variant_file``) has written, and
+    so what a failure must undo (``_RULES``). A whole-family upload goes from CHECKING to
+    WRITING, through REPLACING when it replaces stored rows; a per-sample upload from
+    CHECKING through STAGED and WRITING_STAGED to REWRITING."""
+
+    # Nothing written or staged: the lock, the conflict, the check of the file, the mark.
+    CHECKING = "checking"
+    # Per sample: the callset's stored rows staged; they are untouched.
+    STAGED = "staged"
+    # Whole family: deleting the stored rows it replaces.
+    REPLACING = "replacing"
+    # Whole family, nothing stored replaced: its rows written, through its commit.
+    WRITING = "writing"
+    # Whole family, its stored rows deleted: its rows written, through its commit.
+    WRITING_OVER_REPLACED = "writing_over_replaced"
+    # Per sample: the file's rows staged beside the callset's.
+    WRITING_STAGED = "writing_staged"
+    # Per sample: the rewrite holds the staged rows, and puts the stored ones back itself
+    # when it fails.
+    REWRITING = "rewriting"
+
+
+# What a mark becomes after a failure: removed (``end``), removed once what the upload
+# wrote is deleted again (``end_once_deleted``), turned into the import-incomplete flag
+# (``flag``), or left as it is (``keep``).
+_MarkUndo = Literal["end", "end_once_deleted", "flag", "keep"]
+
+
+@dataclass(frozen=True)
+class _PhaseRule:
+    """What a phase means: whether the upload has begun writing ClickHouse in it
+    (``SmallVariantWriteState.began``), and what a failure in it undoes, in this order: the
+    staged rows dropped, the rows the upload wrote under its callset deleted, the mark."""
+
+    began: bool
+    drop_staged: bool
+    delete_written: bool
+    mark: _MarkUndo
+
+
+_RULES: Final[dict[_UploadPhase, _PhaseRule]] = {
+    _UploadPhase.CHECKING: _PhaseRule(began=False, drop_staged=False, delete_written=False, mark="end"),
+    _UploadPhase.STAGED: _PhaseRule(began=False, drop_staged=True, delete_written=False, mark="end"),
+    _UploadPhase.REPLACING: _PhaseRule(began=True, drop_staged=False, delete_written=False, mark="flag"),
+    _UploadPhase.WRITING: _PhaseRule(began=True, drop_staged=False, delete_written=True, mark="end_once_deleted"),
+    _UploadPhase.WRITING_OVER_REPLACED: _PhaseRule(began=True, drop_staged=False, delete_written=True, mark="flag"),
+    _UploadPhase.WRITING_STAGED: _PhaseRule(began=True, drop_staged=True, delete_written=False, mark="keep"),
+    _UploadPhase.REWRITING: _PhaseRule(began=True, drop_staged=False, delete_written=False, mark="keep"),
+}
+_Step = Literal["stage", "replace", "write", "rewrite"]
+# The phase each step leads to from the phases it may follow; any other step is a fault in
+# the upload.
+_STEPS: Final[dict[tuple[_Step, _UploadPhase], _UploadPhase]] = {
+    ("stage", _UploadPhase.CHECKING): _UploadPhase.STAGED,
+    ("replace", _UploadPhase.CHECKING): _UploadPhase.REPLACING,
+    ("write", _UploadPhase.CHECKING): _UploadPhase.WRITING,
+    ("write", _UploadPhase.REPLACING): _UploadPhase.WRITING_OVER_REPLACED,
+    ("write", _UploadPhase.STAGED): _UploadPhase.WRITING_STAGED,
+    ("rewrite", _UploadPhase.WRITING_STAGED): _UploadPhase.REWRITING,
+}
+
+
+@dataclass
+class _UploadWrite:
+    """One small-variant upload's write of its callset (``source``) for the family
+    (``family_uuid``, in ``assembly_name``): its phase, entered (``step``) before the phase's
+    first statement, and its mark. A failure undoes what its phase says (``undo``). Steps: ``stage`` (a per-sample upload stages the
+    callset's stored rows), ``replace`` (a whole-family upload deletes the stored rows it
+    replaces), ``write`` (the file's rows are written), ``rewrite`` (a per-sample upload
+    merges its staged rows into the stored ones)."""
+
+    assembly_name: str
+    family_uuid: str
+    source: ResolvedSmallVariantFormat
+    write_state: SmallVariantWriteState | None
+    phase: _UploadPhase = _UploadPhase.CHECKING
+    # A single-file upload's, written before its first ClickHouse write.
+    mark: FamilyWriteMark | None = None
+
+    def step(self, step: _Step) -> None:
+        phase = _STEPS.get((step, self.phase))
+        if phase is None:
+            raise RuntimeError(f"A small-variant upload cannot {step} in its {self.phase.value} phase")
+        self.phase = phase
+        if self.write_state is not None and _RULES[phase].began:
+            self.write_state.began = True
+
+    async def undo(self, session: AsyncSession) -> None:
+        """After a failure, what its phase says (``_RULES``). A clean-up of ClickHouse that
+        fails is logged; the upload's own error is raised."""
+        undo = _RULES[self.phase]
+        assembly_name, family_uuid = self.assembly_name, self.family_uuid
+        if undo.drop_staged:
+            # A per-sample upload that failed before its rewrite: the stored rows were never
+            # touched, and what it staged goes.
+            try:
+                await drop_staged_family_small_variant_entries(assembly_name, family_uuid)
+            except Exception as drop_error:  # noqa: BLE001 - the upload's own error is raised
+                logger.warning(
+                    "Failed to drop a failed upload's staged small-variant rows: %s", describe_error(drop_error)
+                )
+        deleted = False
+        if undo.delete_written:
+            # Rows the upload wrote (a DB error mid-batch, a malformed annotation, etc.) must
+            # not stay queryable under this family: its own callset is deleted, best-effort.
+            try:
+                await delete_family_small_variants(assembly_name, family_uuid, source=self.source)
+                if self.source == "glimpse2":
+                    await _delete_family_haplotype_blocks(
+                        session,
+                        assembly_name=assembly_name,
+                        family_uuid=family_uuid,
+                    )
+                deleted = True
+            except Exception:  # cleanup must not mask the original error
+                logger.warning(
+                    "Failed to clean up partial small-variant rows for family %s "
+                    "after an upload error",
+                    family_uuid,
+                    exc_info=True,
+                )
+        if self.mark is None:
+            return
+        if undo.mark == "flag":
+            # The upload had begun deleting the stored rows it replaces, and failed: the
+            # family may hold neither those nor its own, so it is flagged import-incomplete
+            # for what the upload was to bring, and does not read as complete. The mark goes
+            # with that write.
+            dataset, scope = small_variant_upload_scope(self.source)
+            await record_family_upload_failure(
+                session,
+                family_uuid=family_uuid,
+                dataset=dataset,
+                scope=scope,
+                mark=self.mark,
+            )
+        elif undo.mark == "end" or (undo.mark == "end_once_deleted" and deleted):
+            # Nothing stored was replaced, and what the upload wrote is removed again (or it
+            # wrote nothing): the family is as it was before the upload. Otherwise the mark
+            # stays, as the upload's rows may be left partly written.
+            await end_family_write_mark(session, family_uuid=family_uuid, mark=self.mark)
 
 
 @dataclass
@@ -791,29 +462,22 @@ async def upload_family_small_variant_file(
             annotation_file,
         )
     annotation_version = "vep_tsv" if vep_annotations is not None else "vcf_info"
-    # Defined before the try so the compensating except can scope its cleanup to this
-    # upload's own source even if detection itself is what failed.
-    resolved_format: ResolvedSmallVariantFormat | None = None
-    # Only compensate once we've entered the mutating phase (past the "refuse if data
-    # already exists and not overwrite" 409, and past the check of the whole file).
-    # Otherwise a non-overwrite conflict, or a file the check refused, would trigger a
-    # delete of the very rows the refusal was protecting.
-    mutation_started = False
-    # Set as the upload begins deleting the stored rows it replaces: a failure from then on
-    # leaves the family without them.
-    replacing = False
-    # A single-file upload's mark, written before its first ClickHouse write; set
-    # as that write begins, and once the clean-up has removed what the upload wrote.
-    upload_mark: FamilyWriteMark | None = None
-    wrote = False
-    cleaned_up = False
+    # The upload's write of its callset, once the callset is known: what a failure undoes
+    # follows its phase (_UploadWrite). A failure before it (the callset refused) wrote
+    # nothing.
+    upload_write: _UploadWrite | None = None
     samples_scope = overwrite_scope == "samples"
     # A per-sample upload: the samples whose calls the callset's rows hold as stored, staged
     # for the rewrite at its end, which merges the file's rows into them.
     stored_samples: set[str] = set()
-    staged = False
     try:
         resolved_format = _detect_small_variant_format_from_upload(file, format_hint)
+        upload_write = _UploadWrite(
+            assembly_name=context.assembly_name,
+            family_uuid=context.family_uuid,
+            source=resolved_format,
+            write_state=write_state,
+        )
         # A family holds more than one small-variant callset at once (annotated
         # clair3 SNVs plus imputed glimpse2 genotypes), distinguished by ``source``.
         # Scope the overwrite to this upload's own source so re-importing one loader
@@ -836,7 +500,7 @@ async def upload_family_small_variant_file(
         if samples_scope:
             # Exactly the rows the rewrite at the end replaces, staged. The conflict check reads
             # their samples once the #CHROM line names the file's.
-            staged = True
+            upload_write.step("stage")
             stored_samples = await stage_family_small_variant_entries(
                 context.assembly_name, context.family_uuid, source=resolved_format
             )
@@ -1146,14 +810,13 @@ async def upload_family_small_variant_file(
             # Before the first ClickHouse write, committed whatever becomes of this
             # transaction: a process that stops after it leaves the family marked for the
             # callset. An upload that cannot mark the family writes nothing.
-            upload_mark = await mark_family_upload(
+            upload_write.mark = await mark_family_upload(
                 family_uuid=context.family_uuid,
                 items=[small_variant_upload_scope(resolved_format)],
             )
         if replaces_stored:
-            replacing = wrote = True
-            if write_state is not None:
-                write_state.began = True
+            # A failure from here on leaves the family without the rows it replaces.
+            upload_write.step("replace")
             await delete_family_small_variants(
                 context.assembly_name, context.family_uuid, source=resolved_format
             )
@@ -1164,22 +827,18 @@ async def upload_family_small_variant_file(
                     family_uuid=context.family_uuid,
                 )
 
-        # Past the conflict gate: from here any failure may have flushed rows (or, in
-        # overwrite mode, already pre-cleared) so cleaning this source is now correct.
-        # A per-sample upload writes the callset's rows only at its end, in a rewrite
-        # that puts them back itself when it fails; cleaning the source would delete
-        # every other sample's calls.
-        mutation_started = not samples_scope
-        wrote = True
-        if write_state is not None:
-            write_state.began = True
+        # Past the conflict gate and the check of the file: from here a failure may have
+        # flushed rows, so a whole-family upload's clean-up deletes its callset. A per-sample
+        # upload writes the callset's rows only at its end, in a rewrite that puts them back
+        # itself when it fails; cleaning the source would delete every other sample's calls.
+        upload_write.step("write")
         if not samples_scope:
             # Its insert batches are one write, which the summary refresh below ends.
             await begin_family_small_variant_write(context.assembly_name, context.family_uuid)
         read = await read_file(write=True)
         if samples_scope:
             # The rewrite also rebuilds the family summaries, and drops what was staged.
-            staged = False
+            upload_write.step("rewrite")
             await _rewrite_with_sample_calls(
                 context,
                 source=resolved_format,
@@ -1226,7 +885,7 @@ async def upload_family_small_variant_file(
                 dataset=dataset,
                 scope=scope,
                 overwrite=overwrite,
-                mark=upload_mark,
+                mark=upload_write.mark,
             )
         # Capture annotation/tool provenance from the VCF header into the family's
         # annotation manifest (best-effort; never fails the upload). Joins this
@@ -1289,586 +948,12 @@ async def upload_family_small_variant_file(
             await progress(result)
         return result
     except Exception:
-        if staged and context.assembly_name:
-            # A per-sample upload that failed before its rewrite: the stored rows were never
-            # touched, and what it staged goes.
-            try:
-                await drop_staged_family_small_variant_entries(context.assembly_name, context.family_uuid)
-            except Exception as drop_error:  # noqa: BLE001 - the upload's own error is raised
-                logger.warning(
-                    "Failed to drop a failed upload's staged small-variant rows: %s", describe_error(drop_error)
-                )
-        # Any failure after rows have started flushing (a DB error mid-batch, a
-        # malformed annotation, etc.) must not leave partially-flushed ClickHouse rows
-        # queryable under this family — the package-import path compensates, and the
-        # direct-upload path must too. Best-effort delete of this upload's own source,
-        # then re-raise the original error unchanged. Skipped before the mutating phase
-        # so a non-overwrite 409 never deletes the pre-existing rows it was protecting.
-        if mutation_started and context.assembly_name and resolved_format is not None:
-            try:
-                await delete_family_small_variants(
-                    context.assembly_name, context.family_uuid, source=resolved_format
-                )
-                if resolved_format == "glimpse2":
-                    await _delete_family_haplotype_blocks(
-                        session,
-                        assembly_name=context.assembly_name,
-                        family_uuid=context.family_uuid,
-                    )
-                cleaned_up = True
-            except Exception:  # cleanup must not mask the original error
-                logger.warning(
-                    "Failed to clean up partial small-variant rows for family %s "
-                    "after an upload error",
-                    context.family_uuid,
-                    exc_info=True,
-                )
-        if replacing and record_upload and resolved_format is not None:
-            # The upload had begun deleting the stored rows it replaces, and failed: the
-            # family may hold neither those nor its own, so it is flagged import-incomplete
-            # for what the upload was to bring, and does not read as complete.
-            # The upload's mark goes with that write. Best-effort; the upload's
-            # own error is raised.
-            dataset, scope = small_variant_upload_scope(resolved_format)
-            await record_family_upload_failure(
-                session,
-                family_uuid=context.family_uuid,
-                dataset=dataset,
-                scope=scope,
-                mark=upload_mark,
-            )
-        elif upload_mark is not None and (cleaned_up or not wrote):
-            # Nothing stored was replaced, and what the upload wrote is removed again (or it
-            # wrote nothing): the family is as it was before the upload. Otherwise the mark
-            # stays, as the upload's rows may be left partly written.
-            await end_family_write_mark(
-                session,
-                family_uuid=context.family_uuid,
-                mark=upload_mark,
-            )
+        # What the upload wrote is undone as far as its phase says; the original error is
+        # raised unchanged.
+        if upload_write is not None:
+            await upload_write.undo(session)
         raise
     finally:
         # The lookup parsed from ``annotation_file`` is this upload's; a caller's is not.
         if annotation_file is not None and vep_annotations is not None:
             vep_annotations.close()
-
-
-async def _fetch_genes_for_chroms(
-    session: AsyncSession,
-    *,
-    assembly_id: str | None,
-    chroms: list[str],
-) -> dict[str, list[tuple[int, int, str]]]:
-    """Load (start, end, hgnc_symbol) for every gene on the given (normalized)
-    chromosomes, grouped by chromosome, for in-memory interval overlap. One query
-    replaces the previous per-structural-variant-record range query."""
-    genes_by_chrom: dict[str, list[tuple[int, int, str]]] = {}
-    if not assembly_id or not chroms:
-        return genes_by_chrom
-    stmt = text(
-        """
-        SELECT chr, start, "end", hgnc_symbol
-        FROM genes
-        WHERE assembly_id = CAST(:assembly_id AS uuid)
-          AND chr IN :chroms
-          AND hgnc_symbol IS NOT NULL
-        """
-    ).bindparams(bindparam("chroms", expanding=True))
-    result = await session.execute(
-        stmt,
-        {"assembly_id": assembly_id, "chroms": chroms},
-    )
-    for chr_value, start, end, symbol in result.all():
-        if not symbol:
-            continue
-        genes_by_chrom.setdefault(str(chr_value), []).append((int(start), int(end), str(symbol)))
-    return genes_by_chrom
-
-
-class _GeneIndex:
-    """One chromosome's genes sorted by start, for the overlap lookup of a window without a
-    scan of every gene. A gene overlaps ``[start, end)`` when it starts before ``end`` and
-    ends after ``start``: bisect bounds the first by the sorted starts, and the longest gene
-    bounds how far back one can start and still reach ``start``."""
-
-    def __init__(self, genes: Iterable[tuple[int, int, str]]) -> None:
-        self._genes = sorted(genes)
-        self._starts = [gene[0] for gene in self._genes]
-        self._longest = max((gene_end - gene_start for gene_start, gene_end, _ in self._genes), default=0)
-
-    def symbols_overlapping(self, start: int, end: int) -> list[str]:
-        low = bisect.bisect_right(self._starts, start - self._longest)
-        high = bisect.bisect_left(self._starts, end)
-        return sorted(
-            {
-                symbol
-                for gene_start, gene_end, symbol in self._genes[low:high]
-                if gene_start < end and gene_end > start
-            }
-        )
-
-
-def _gene_symbols_for_window(
-    genes_by_chrom: dict[str, list[tuple[int, int, str]]],
-    *,
-    chrom: str,
-    start: int,
-    end: int,
-) -> list[str]:
-    """Distinct, sorted gene symbols overlapping [start, end) on ``chrom`` —
-    the in-memory equivalent of the range query ``start < window_end AND end > window_start``.
-    A scan of every gene: the reference ``_GeneIndex.symbols_overlapping`` must agree with.
-    """
-    return sorted(
-        {
-            symbol
-            for gene_start, gene_end, symbol in genes_by_chrom.get(chrom, ())
-            if gene_start < end and gene_end > start
-        }
-    )
-
-
-def _structural_record_call(
-    sample_id: str,
-    record: ParsedStructuralVariant,
-) -> StructuralVariantCall:
-    """The uploaded sample's call of ``record``, with its copy number (FORMAT/CN): without it
-    a CNV would name no direction, count as a possible deletion in the second-hit badge and
-    rank as a loss whatever it called."""
-    return StructuralVariantCall(
-        sample=sample_id,
-        gt=str(record.gt or "./."),
-        qual=record.qual,
-        read_support=_first_present_int(record.info, "SUPPORT", "RE", "READS"),
-        filter=None if record.filter in (None, "", ".") else str(record.filter),
-        phase_set=record.phase_set,
-        copy_number=record.copy_number,
-    )
-
-
-def _with_uploaded_calls(
-    record: StructuralVariantRecord, uploaded: StructuralVariantRecord
-) -> StructuralVariantRecord:
-    """``record`` with the uploaded sample's calls added. Its own fields are kept, the
-    filters and genes are joined, and the calls are sorted by sample."""
-    return replace(
-        record,
-        filters=list(dict.fromkeys([*record.filters, *uploaded.filters])),
-        gene_symbols=list(dict.fromkeys([*record.gene_symbols, *uploaded.gene_symbols])),
-        calls=sorted([*record.calls, *uploaded.calls], key=lambda item: item.sample),
-    )
-
-
-def _rows_with_uploaded_calls(
-    stored_rows: Sequence[StoredStructuralVariantRow],
-    other_calls_by_row: Sequence[list[StructuralVariantCall]],
-    uploaded: dict[str, StructuralVariantRecord],
-    *,
-    project_ids: Sequence[str],
-) -> list[StoredStructuralVariantRow]:
-    """The source's rows after a per-sample upload.
-
-    Each stored row keeps its project and the other samples' calls as stored, and takes the
-    uploaded calls for its SV; a row with no other call is replaced by the uploaded record,
-    or dropped when the upload does not have that SV. An uploaded SV gets a row in each of
-    the family's projects that has none, with the stored record's fields when another
-    project holds it.
-    """
-    rows: list[StoredStructuralVariantRow] = []
-    covered: set[tuple[str, str]] = set()
-    templates: dict[str, StructuralVariantRecord] = {}
-    for row, other_calls in zip(stored_rows, other_calls_by_row):
-        variant_id = row.record.variant_id
-        new = uploaded.get(variant_id)
-        if other_calls:
-            record = replace(row.record, calls=other_calls)
-            templates.setdefault(variant_id, record)
-            if new is not None:
-                record = _with_uploaded_calls(record, new)
-        elif new is not None:
-            record = replace(new, variant_key=row.record.variant_key)
-        else:
-            continue
-        if new is not None:
-            covered.add((row.project_id, variant_id))
-        rows.append(replace(row, record=record))
-    for project_id in project_ids:
-        for variant_id, new in uploaded.items():
-            if (project_id, variant_id) in covered:
-                continue
-            template = templates.get(variant_id)
-            record = new if template is None else _with_uploaded_calls(replace(template, calls=[]), new)
-            rows.append(StoredStructuralVariantRow(project_id=project_id, record=record))
-    return rows
-
-
-def _structural_variant_upload_items(
-    record_format: StructuralVariantRecordFormat,
-    rows: Sequence[StoredStructuralVariantRow],
-) -> list[tuple[str, dict[str, Any]]]:
-    """What a structural-variant upload's rewrite may leave partly written or missing if it
-    stops, or fails without putting the stored rows back: the caller's calls of each sample
-    the rewritten rows hold, the upload's own sample among them, each as an upload of that
-    sample's file from that caller records it (``structural_variant_upload_scope``)."""
-    samples = {call.sample for row in rows for call in row.record.calls if call.sample}
-    return [structural_variant_upload_scope(record_format, sample) for sample in sorted(samples)]
-
-
-def _structural_variant_header_provenance(text_value: str) -> dict[str, dict[str, Any]]:
-    """The tool and database versions a structural-variant VCF's meta-header names: the
-    caller (``##source=Sniffles2_2.2``, ``##source=Spectre``), ``##reference``, and the
-    database releases in the ``##INFO`` descriptions, as the NeedlR package import reads
-    them. A manual TSV has no meta-header and yields nothing."""
-    header_lines = list(itertools.takewhile(lambda line: line.startswith("##"), io.StringIO(text_value)))
-    return merge_module_maps(
-        extract_header_provenance(header_lines, modality="sv").as_modules(),
-        extract_info_description_provenance(header_lines),
-    )
-
-
-def _structural_variant_vcf_columns(text_value: str, *, label: str) -> list[str]:
-    """The sample columns an uploaded SV VCF's ``#CHROM`` line names. The line must come
-    once, before every record the reader reads (a line of ten fields or more), so that it
-    describes them all. A file without it, with a record before it or with a second one is
-    refused (400): whose calls the file holds cannot be checked."""
-    columns: list[str] | None = None
-    record_before_header = False
-    for line in _text_lines(text_value):
-        if line.startswith("#CHROM"):
-            if columns is not None:
-                raise HTTPException(status_code=400, detail=f"{label} has more than one #CHROM line")
-            columns = line.strip().split("\t")[9:]
-        elif columns is None and not line.startswith("#") and len(line.strip().split("\t")) >= 10:
-            record_before_header = True
-    if columns is None:
-        raise HTTPException(status_code=400, detail=f"{label} has no #CHROM line")
-    if record_before_header:
-        raise HTTPException(status_code=400, detail=f"{label} has a record before its #CHROM line")
-    return columns
-
-
-async def _structural_variant_sample_column(
-    session: AsyncSession,
-    *,
-    text_value: str,
-    record_format: StructuralVariantRecordFormat,
-    sample_context: SampleMetadataContext,
-) -> int:
-    """The ``#CHROM`` column of an uploaded Sniffles or Spectre VCF that holds the sample's
-    calls, by the rule of the TRGT upload and a package's per-sample files
-    (``per_sample_vcf_column``): the column named after the sample, at any position; a lone
-    column that names no known sample. A file whose columns name other samples and none
-    this one -- another member's, or a joint VCF without it -- or two columns for it, is
-    refused (400). A manual TSV has no sample column: each row is the sample's call."""
-    if record_format == "manual":
-        return 0
-    label = _STRUCTURAL_VARIANT_VCF_LABELS[record_format]
-    columns = _structural_variant_vcf_columns(text_value, label=label)
-    try:
-        return per_sample_vcf_column(
-            columns,
-            target_sample_id=sample_context.sample_id,
-            known_sample_ids=await known_vcf_sample_ids(
-                session,
-                family_uuid=sample_context.family_uuid,
-                header_samples=columns,
-            ),
-            label=label,
-            remedy=_SV_UPLOAD_COLUMN_REMEDY,
-        )
-    except VcfSampleColumnError as exc:
-        raise HTTPException(status_code=400, detail=error_text(exc)) from exc
-
-
-async def upload_structural_variant_file(
-    session: AsyncSession,
-    *,
-    family_context: FamilyMetadataContext,
-    sample_context: SampleMetadataContext,
-    file: UploadFile,
-    overwrite: bool,
-    format_hint: StructuralVariantFormat,
-    record_upload: bool = False,
-) -> dict[str, Any]:
-    """Store one sample's SV calls from one caller's file, replacing (with ``overwrite``)
-    that sample's calls from that source only. A Sniffles or Spectre VCF is read from the
-    sample's own column (``_structural_variant_sample_column``).
-
-    ``record_upload`` is for the single-file upload: what it brought is recorded for the
-    family, and with ``overwrite`` struck off a whole-family entry, in the transaction that
-    commits its records (``record_family_upload``).
-
-    The upload rewrites the source's rows of every sample: it deletes them, then writes
-    them back with this sample's calls changed. A rewrite that fails after its delete puts
-    the stored rows back (``rewrite_family_structural_variants``). A single-file
-    upload also marks the family before it, for the source's calls of every sample the rows
-    hold (``mark_family_upload``): a process that stops in the rewrite, or a rewrite that
-    could not put the rows back, leaves the family marked, which gates its sign-out until
-    each sample's calls have been uploaded again with ``overwrite``. The upload's commit
-    removes the mark, and so does a failure that changed nothing of the family's SVs."""
-    if not family_context.assembly_name:
-        raise HTTPException(
-            status_code=400,
-            detail="Could not resolve a single assembly for this family",
-        )
-
-    text_value = await decode_upload_text(file, kind="Structural variant")
-    resolved_format = _detect_structural_variant_format(text_value, file.filename, format_hint)
-    source_label = STRUCTURAL_VARIANT_SOURCE_LABELS[resolved_format]
-    # The file's column for this sample, chosen before anything is read or written: a joint
-    # VCF, or another member's file, must never be stored as this sample's calls.
-    sample_column = await _structural_variant_sample_column(
-        session,
-        text_value=text_value,
-        record_format=resolved_format,
-        sample_context=sample_context,
-    )
-    # One write of the family's SVs at a time, from the read below until the commit at the
-    # end: no other write's read, delete or insert falls in between. The sample must still
-    # be stored once it is this upload's turn.
-    await lock_family_variant_writes(
-        session,
-        family_context.family_uuid,
-        [STRUCTURAL_VARIANTS],
-        samples=[sample_context.sample_uuid],
-    )
-    sample_ids = {sample_context.sample_id}
-    # This source's rows as stored, in every project and with every call: the conflict
-    # check is about them, and they are exactly what the source-scoped rewrite below
-    # deletes. Everything in them but this sample's calls is written back unchanged.
-    stored_rows = await fetch_family_structural_variant_rows(
-        family_context.assembly_name,
-        family_context.family_uuid,
-        source=source_label,
-    )
-    sample_has_existing = any(
-        call.sample in sample_ids for row in stored_rows for call in row.record.calls
-    )
-    if sample_has_existing and not overwrite:
-        raise HTTPException(
-            status_code=409,
-            detail="Structural variants already exist for this sample and source",
-        )
-    other_calls_by_row = [
-        [call for call in row.record.calls if call.sample not in sample_ids] for row in stored_rows
-    ]
-    variants_with_other_calls = {
-        row.record.variant_id for row, calls in zip(stored_rows, other_calls_by_row) if calls
-    }
-
-    uploaded: dict[str, StructuralVariantRecord] = {}
-    # A deletion, duplication, inversion or CNV that states neither END nor SVLEN is left out
-    # and counted: stored on its POS it would read as 0 bp, and a gene or panel search would
-    # miss the genes it spans (the owner's decision, 2026-10-27).
-    skipped = SkippedRecords()
-    # In a worker thread: parsing a file of tens of thousands of records would hold the event
-    # loop, and with it every other request.
-    parsed_records = await asyncio.to_thread(
-        lambda: list(
-            iter_structural_variant_records(text_value, resolved_format, sample_column=sample_column, skipped=skipped)
-        )
-    )
-    # Resolve overlapping gene symbols up front: one query for the genes on the
-    # chromosomes this file touches, then in-memory interval overlap, instead of a
-    # per-record range query against `genes`.
-    genes_by_chrom = {
-        chrom: _GeneIndex(genes)
-        for chrom, genes in (
-            await _fetch_genes_for_chroms(
-                session,
-                assembly_id=sample_context.assembly_id,
-                chroms=sorted({normalize_chromosome(record.chrom) for record in parsed_records}),
-            )
-        ).items()
-    }
-    no_genes = _GeneIndex(())
-    gene_symbol_cache: dict[tuple[str, int, int], list[str]] = {}
-
-    processed = 0
-    created = 0
-    merged_count = 0
-
-    def base_id(parsed: ParsedStructuralVariant, discriminator: str | None = None) -> str:
-        return build_structural_variant_id(
-            parsed.chrom,
-            parsed.start,
-            parsed.end,
-            parsed.svtype,
-            remote_chr=parsed.remote_chr,
-            remote_start=parsed.remote_start,
-            remote_end=parsed.remote_end,
-            discriminator=discriminator,
-        )
-
-    # Two calls of one position, type and mate with other alleles or another length are two
-    # SVs, as a package's NeedlR calls are (``event_discriminators``), not one with the first
-    # one's length and both calls of the sample. The SV this source already
-    # stores under the id keeps it, by its length, so another sample's file of it attaches
-    # to it; an upload stores no alleles, so a call of that length is that SV.
-    events = [
-        (
-            base_id(parsed),
-            sv_event(ref=parsed.ref, alt=parsed.alt, sv_len=parsed.svlen, start=parsed.start, end=parsed.end),
-        )
-        for parsed in parsed_records
-    ]
-    discriminators = event_discriminators(
-        events,
-        plain_lengths={
-            row.record.variant_id: abs(
-                row.record.sv_len if row.record.sv_len is not None else row.record.end - row.record.start
-            )
-            for row in stored_rows
-        },
-    )
-    for parsed, (parsed_base_id, event) in zip(parsed_records, events):
-        processed += 1
-        discriminator = discriminators[(parsed_base_id, event)]
-        variant_id = parsed_base_id if discriminator is None else base_id(parsed, discriminator)
-        call = _structural_record_call(sample_context.sample_id, parsed)
-        window_key = (normalize_chromosome(parsed.chrom), int(parsed.start), int(parsed.end))
-        gene_symbols = gene_symbol_cache.get(window_key)
-        if gene_symbols is None:
-            gene_symbols = genes_by_chrom.get(window_key[0], no_genes).symbols_overlapping(
-                window_key[1], window_key[2]
-            )
-            gene_symbol_cache[window_key] = gene_symbols
-        record = uploaded.get(variant_id)
-        if record is None:
-            uploaded[variant_id] = StructuralVariantRecord(
-                variant_key=None,
-                variant_id=variant_id,
-                chr=normalize_chromosome(parsed.chrom),
-                start=int(parsed.start),
-                end=int(parsed.end),
-                sv_type=str(parsed.svtype or ""),
-                source=source_label,
-                remote_chr=normalize_chromosome(parsed.remote_chr) if parsed.remote_chr else None,
-                remote_start=parsed.remote_start,
-                remote_end=parsed.remote_end,
-                sv_len=parsed.svlen,
-                filters=[] if parsed.filter in (None, "", ".") else [str(parsed.filter)],
-                gene_symbols=gene_symbols,
-                annotations=[{"info": parsed.info}] if parsed.info else [],
-                calls=[call],
-            )
-            if variant_id in variants_with_other_calls:
-                merged_count += 1
-            else:
-                created += 1
-            continue
-        # The same event again in the sample's file: one call of the sample, the later line's.
-        updated_calls = [*(item for item in record.calls if item.sample != call.sample), call]
-        uploaded[variant_id] = replace(
-            record,
-            filters=list(dict.fromkeys([*record.filters, *([] if parsed.filter in (None, "", ".") else [str(parsed.filter)])])),
-            gene_symbols=list(dict.fromkeys([*record.gene_symbols, *gene_symbols])),
-            calls=sorted(updated_calls, key=lambda item: item.sample),
-        )
-        merged_count += 1
-
-    if processed == 0:
-        detail = "No valid structural-variant records found"
-        if skipped.without_extent:
-            detail += (
-                f": {skipped.without_extent} record(s) of a deletion, duplication, inversion or CNV "
-                "state neither END nor SVLEN, so how far they reach is not known"
-            )
-        raise HTTPException(status_code=400, detail=detail)
-
-    rows = _rows_with_uploaded_calls(
-        stored_rows,
-        other_calls_by_row,
-        uploaded,
-        project_ids=_normalized_project_ids(family_context.project_ids),
-    )
-    upload_mark: FamilyWriteMark | None = None
-    if record_upload:
-        # Before the rewrite, which deletes every sample's calls of this caller before it
-        # writes them back, committed whatever becomes of this transaction: a process that
-        # stops in the rewrite leaves the family marked for each of them. Before
-        # the record below too, which locks the family row this write needs. An upload that
-        # cannot mark the family writes nothing.
-        upload_mark = await mark_family_upload(
-            family_uuid=family_context.family_uuid,
-            items=_structural_variant_upload_items(resolved_format, rows),
-        )
-    try:
-        if record_upload:
-            # What the upload brings, recorded for the family before its rows are
-            # rewritten, in the transaction that commits them: a rewrite that fails takes the
-            # record with it, and a record that cannot be written stops the upload first.
-            dataset, scope = structural_variant_upload_scope(resolved_format, sample_context.sample_id)
-            await record_family_upload(
-                session,
-                family_uuid=family_context.family_uuid,
-                dataset=dataset,
-                scope=scope,
-                overwrite=overwrite,
-                mark=upload_mark,
-            )
-        await rewrite_family_structural_variants(
-            family_context.assembly_name,
-            family_context.family_uuid,
-            rows,
-            source=source_label,
-            stored=stored_rows,
-        )
-    except StructuralVariantsNotRestored:
-        # The stored rows could not be put back: the mark stays, naming each sample's calls.
-        raise
-    except Exception:
-        if upload_mark is not None:
-            # Nothing of the family's SVs changed: the upload failed before its rewrite, or
-            # its rewrite put the stored rows back. (A failure after the rewrite keeps the
-            # mark: the new calls are stored, but this transaction does not record them.)
-            await end_family_write_mark(
-                session,
-                family_uuid=family_context.family_uuid,
-                mark=upload_mark,
-            )
-        raise
-    metadata_result = await session.execute(
-        text("SELECT metadata FROM samples WHERE id = CAST(:sample_id AS uuid)"),
-        {"sample_id": sample_context.sample_uuid},
-    )
-    metadata = dict(metadata_result.scalar_one_or_none() or {})
-    sv_files = dict(metadata.get("sv_files") or {})
-    sv_files[source_label] = file.filename or ""
-    metadata["sv_files"] = sv_files
-    await session.execute(
-        text(
-            """
-            UPDATE samples
-            SET metadata = CAST(:metadata_json AS jsonb)
-            WHERE id = CAST(:sample_id AS uuid)
-            """
-        ),
-        {
-            "sample_id": sample_context.sample_uuid,
-            "metadata_json": json.dumps(metadata),
-        },
-    )
-    # The caller and database versions the VCF header names go into the family's
-    # annotation manifest, as for a small-variant upload (best-effort; never fails the
-    # upload). It joins this transaction, so it commits with the upload's records.
-    from .annotation_manifest_service import merge_vcf_header_provenance
-
-    annotation_provenance = _structural_variant_header_provenance(text_value)
-    await merge_vcf_header_provenance(
-        session,
-        family_uuid=family_context.family_uuid,
-        assembly_id=family_context.assembly_id,
-        modules=annotation_provenance,
-        analysis=UNSPECIFIED_ANALYSIS,
-        modality="sv",
-    )
-    await session.commit()
-    return {
-        "processed": processed,
-        "created": created,
-        "merged": merged_count,
-        "skipped_without_extent": skipped.without_extent,
-        "source_format": resolved_format,
-        "annotation_provenance": annotation_provenance,
-    }

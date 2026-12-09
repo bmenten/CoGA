@@ -31,7 +31,7 @@ from typing import Any
 from fastapi import HTTPException, UploadFile
 import pytest
 
-from backend.app.services import variant_upload_service
+from backend.app.services import structural_variant_upload
 from backend.app.services.clickhouse_variant_records import (
     StructuralVariantCall,
     StructuralVariantRecord,
@@ -146,7 +146,7 @@ async def _upload(
     overwrite: bool = False,
     filename: str = "calls.vcf",
 ) -> dict[str, Any]:
-    return await variant_upload_service.upload_structural_variant_file(
+    return await structural_variant_upload.upload_structural_variant_file(
         session,  # type: ignore[arg-type]
         family_context=upload_family_context(_SAMPLES),
         sample_context=upload_sample_context(_SAMPLES, sample),

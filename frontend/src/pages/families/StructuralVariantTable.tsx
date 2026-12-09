@@ -10,12 +10,14 @@ import {
   sortReviewTagKeys,
   visibleReviewTagKeys,
 } from './smallVariantResultUtils';
+import type {
+  RankedBy,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import {
   COLLABORATION_QUICK_TAGS,
   getTagDefinitionMap,
-  type RankedBy,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+} from './smallVariantTags';
 import {
   structuralVariantRowKey,
   type StructuralVariant,

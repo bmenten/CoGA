@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { GenotypeRow } from '../FamilyGenotypeGrid';
 import { niptCompactGenotypes, niptGenotypeEntries, type NiptTrio } from '../niptGenotypes';
-import type { FamilyMember, SmallVariant } from '../smallVariantSearch';
+import type { FamilyMember, SmallVariant } from '../smallVariantTypes';
 import { niptClassification } from '../../../test/variants';
 
 const MEMBERS: FamilyMember[] = [

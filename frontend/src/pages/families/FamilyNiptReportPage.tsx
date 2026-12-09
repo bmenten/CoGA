@@ -23,12 +23,12 @@ import {
   niptGeneTerms,
   pct,
 } from './niptClassification';
-import {
-  type FamilyMember,
-  type NiptSmallVariantPage,
-  type SmallVariant,
-  type SmallVariantPage
-} from './smallVariantSearch';
+import type {
+  FamilyMember,
+  NiptSmallVariantPage,
+  SmallVariant,
+  SmallVariantPage,
+} from './smallVariantTypes';
 import { apiPath } from '../../lib/apiPath';
 import { describeDiagnosticPanel, niptDiagnosticPanelKey } from './NiptDiagnosticPanel';
 import type { NiptDiagnosticCandidatesOut, NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';

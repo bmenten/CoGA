@@ -6,7 +6,8 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SmallVariantCards from '../SmallVariantCards';
-import { ACMG_CLASSIFICATION_LABELS, type SmallVariant, type SmallVariantReview } from '../smallVariantSearch';
+import type { SmallVariant, SmallVariantReview } from '../smallVariantTypes';
+import { ACMG_CLASSIFICATION_LABELS } from '../smallVariantTags';
 import api from '../../../lib/api';
 import { formatDate } from '../../../lib/format';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';

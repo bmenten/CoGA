@@ -4,7 +4,7 @@ import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
 import { getErrorMessage } from '../../lib/errorMessage';
 import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
-import type { GenePanel } from './smallVariantSearch';
+import type { GenePanel } from './smallVariantTypes';
 import { familyQueryKey } from '../../lib/useFamilyRecord';
 
 /** The query key of a monogenic NIPT's diagnostic panel (one per pregnancy's analysis). */
