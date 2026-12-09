@@ -9,7 +9,9 @@ import { MemoryRouter } from 'react-router';
 import { expect, test, vi } from 'vitest';
 
 import SmallVariantFilterForm from '../SmallVariantFilterForm';
-import { createEmptySmallFilters, NIPT_UNSUPPORTED_FILTERS, type SmallFilterState } from '../smallVariantSearch';
+import type { SmallFilterState } from '../smallVariantTypes';
+import { createEmptySmallFilters } from '../smallVariantFilterState';
+import { NIPT_UNSUPPORTED_FILTERS } from '../smallVariantFilterChips';
 import { GLOBAL_UNSUPPORTED_FILTERS } from '../../variant-explorer/globalSmallVariantSearch';
 
 const MEMBERS = [

@@ -13,7 +13,7 @@ import {
   structuralVariantRowKey,
   useStructuralVariantSearchState,
 } from '../structuralVariantSearch';
-import { countPresetRules } from '../smallVariantSearch';
+import { countPresetRules } from '../smallVariantPresets';
 
 const family = {
   members: [

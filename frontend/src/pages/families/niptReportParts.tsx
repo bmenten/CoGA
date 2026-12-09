@@ -6,7 +6,7 @@ import { formatCount, joinWithAnd } from '../../lib/format';
 import NiptClassificationBlock from './NiptClassificationBlock';
 import { describeDiagnosticPanel } from './NiptDiagnosticPanel';
 import { formatLocus } from './smallVariantResultUtils';
-import type { SmallVariant, SmallVariantPage } from './smallVariantSearch';
+import type { SmallVariant, SmallVariantPage } from './smallVariantTypes';
 
 // A report lists one page of candidates, the first ones in genomic order.
 export const REPORT_PAGE_SIZE = 500;

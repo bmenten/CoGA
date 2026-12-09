@@ -5,7 +5,7 @@ import {
   describeSmallVariantDrift,
   describeStructuralEvidenceChange,
 } from './signedDriftWording';
-import type { SmallVariant } from './smallVariantSearch';
+import type { SmallVariant } from './smallVariantTypes';
 import type { StructuralVariant } from './structuralVariantSearch';
 
 export interface GeneHpoTerm {

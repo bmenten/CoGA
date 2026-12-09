@@ -669,7 +669,7 @@ The in-app reference describes these for lab users.
   `NiptQcPanel.tsx`, `NiptRecessiveGeneView.tsx` (the recessive gene cards), `NiptTargetCoverage.tsx`,
   `NiptClassificationBlock.tsx`, `niptClassification.ts`, `VariantSummaryNipt.tsx` (the variant
   summary's NIPT-M tab); views and presets in
-  `smallVariantSearch.ts` and `smallVariantFilterSections.tsx`.
+  `smallVariantInheritance.ts`, `smallVariantPresets.ts` and `smallVariantFamilySections.tsx`.
 - The synthetic demo family: `demo/nipt_family/`, a package folder delivered as a pipeline delivers one (`scripts/generate_nipt_demo.py`).
 - Tests: listed in [testing.md](testing.md).
 

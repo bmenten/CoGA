@@ -1,6 +1,6 @@
 import React, { useState, type MouseEvent, type FocusEvent } from 'react';
 import type { SvSecondHitSvOut } from '../../lib/apiSchema.generated';
-import type { SvSecondHit } from './smallVariantSearch';
+import type { SvSecondHit } from './smallVariantTypes';
 import { formatLocus } from './smallVariantResultUtils';
 
 // How many of a gene's SVs the tooltip names; the rest are counted.

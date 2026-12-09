@@ -3,13 +3,13 @@ import { isReviewConflict, withReviewVersion } from '../../lib/reviewConcurrency
 import { analysisQuery } from '../../lib/familyAnalyses';
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
-import {
-  type SmallVariant,
-  type SmallVariantPage,
-  type SmallVariantReview,
-  type SmallVariantReviewSavePayload,
-  type SmallVariantTagDefinition,
-} from './smallVariantSearch';
+import type {
+  SmallVariant,
+  SmallVariantPage,
+  SmallVariantReview,
+  SmallVariantReviewSavePayload,
+  SmallVariantTagDefinition,
+} from './smallVariantTypes';
 import { pendingNoteAuthorship } from './smallVariantResultUtils';
 
 // Shared small-variant review helpers. The review endpoints are family +

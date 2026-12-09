@@ -8,7 +8,7 @@ import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
 import { useFamilyReviewTags } from './smallVariantReview';
 import { cardReviewTagKeys, sortReviewTagKeys } from './smallVariantResultUtils';
-import { COLLABORATION_QUICK_TAGS, getTagDefinitionMap } from './smallVariantSearch';
+import { COLLABORATION_QUICK_TAGS, getTagDefinitionMap } from './smallVariantTags';
 import {
   FINDING_DRIFT_LABEL,
   differsFromStatus,

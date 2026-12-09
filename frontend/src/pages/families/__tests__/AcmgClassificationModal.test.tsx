@@ -14,7 +14,7 @@ import type {
   SmallVariant,
   SmallVariantReviewSavePayload,
   SmallVariantTagDefinition,
-} from '../smallVariantSearch';
+} from '../smallVariantTypes';
 
 vi.mock('../../../lib/api', () => ({
   default: { get: vi.fn() },

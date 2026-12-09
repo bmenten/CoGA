@@ -13,7 +13,7 @@ import type {
   SmallVariantCompoundHetGene,
   SmallVariantReview,
   SmallVariantTranscript,
-} from '../pages/families/smallVariantSearch';
+} from '../pages/families/smallVariantTypes';
 import type { StructuralVariant } from '../pages/families/structuralVariantSearch';
 
 // What the family variant lists send for a variant without the field (VariantOut): null, an

@@ -10,20 +10,28 @@ import { describe, expect, it, vi } from 'vitest';
 
 import SmallVariantFilterForm from '../SmallVariantFilterForm';
 import {
+  useSmallVariantSearchState,
+} from '../smallVariantSearch';
+import type {
+  FamilyMember,
+  SmallVariantFamily,
+  SmallVariantFilterPreset,
+  SmallVariantSampleFilter,
+} from '../smallVariantTypes';
+import {
   ALL_GT_GROUPS,
   HET_GT_GROUP,
   HOM_GT_GROUP,
   REF_GT_GROUP,
-  buildActiveFilterChips,
   buildSmallVariantQueryParams,
   createEmptySmallFilters,
+} from '../smallVariantFilterState';
+import {
+  buildActiveFilterChips,
+} from '../smallVariantFilterChips';
+import {
   resolveSampleFiltersFromPreset,
-  useSmallVariantSearchState,
-  type FamilyMember,
-  type SmallVariantFamily,
-  type SmallVariantFilterPreset,
-  type SmallVariantSampleFilter,
-} from '../smallVariantSearch';
+} from '../smallVariantPresets';
 import { filterPeople, placePersonRequirements } from '../smallVariantPeople';
 
 const member = (

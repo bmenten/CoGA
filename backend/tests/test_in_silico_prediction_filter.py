@@ -68,7 +68,7 @@ _POLYPHEN_VALUES: list[tuple[str, frozenset[str]]] = [
 ]
 
 # The filter form's choices (SIFT_OPTIONS and POLYPHEN_OPTIONS in
-# smallVariantFilterSections.tsx), and the predictions the API takes besides them.
+# smallVariantFilterOptions.ts), and the predictions the API takes besides them.
 _SIFT_OPTIONS = ("deleterious", "deleterious_low_confidence", "tolerated", "tolerated_low_confidence")
 _POLYPHEN_OPTIONS = ("probably_damaging", "possibly_damaging", "benign", "unknown")
 

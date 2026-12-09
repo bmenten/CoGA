@@ -29,7 +29,7 @@ import {
   type StructuralVariantReview,
   type StructuralVariantReviewSavePayload
 } from './structuralVariantSearch';
-import { addableTagDefinitions } from './smallVariantSearch';
+import { addableTagDefinitions } from './smallVariantTags';
 import { useFamilyReviewTags, quickTagTogglePayload, searchReadsReviews, useVariantReviewMutation } from './smallVariantReview';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';

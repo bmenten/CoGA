@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import SmallVariantResults from '../SmallVariantResults';
 import { GNOMAD_COUNT_NOTE_DETAIL, gnomadCountNote } from '../gnomadCountNotes';
-import type { SmallVariant, SmallVariantPage } from '../smallVariantSearch';
+import type { SmallVariant, SmallVariantPage } from '../smallVariantTypes';
 import { smallVariant } from '../../../test/variants';
 
 // A maximum gnomAD count filter keeps a variant whose annotation holds no such count, as absent

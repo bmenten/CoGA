@@ -1,4 +1,4 @@
-import { type RankedBy, type SmallVariantPriority } from './smallVariantSearch';
+import type { RankedBy, SmallVariantPriority } from './smallVariantTypes';
 import { SEGREGATION_MODE_LABELS } from './smallVariantResultUtils';
 
 /**

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import VariantPriorityBlock from '../VariantPriorityBlock';
-import type { SmallVariantPriority } from '../smallVariantSearch';
+import type { SmallVariantPriority } from '../smallVariantTypes';
 
 const priority = (extra: Partial<SmallVariantPriority>): SmallVariantPriority => ({
   combined_score: 0.4,

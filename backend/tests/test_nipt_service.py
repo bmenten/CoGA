@@ -568,8 +568,8 @@ async def test_get_family_nipt_variants_rejects_unsupported_preset() -> None:
     assert (excinfo.value.status_code, excinfo.value.detail) == (400, "Unsupported NIPT inheritance preset: not_a_preset")
 
 
-_SMALL_VARIANT_SEARCH_TS = (
-    Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "families" / "smallVariantSearch.ts"
+_SMALL_VARIANT_INHERITANCE_TS = (
+    Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "families" / "smallVariantInheritance.ts"
 )
 
 
@@ -578,9 +578,9 @@ def test_the_nipt_page_sends_exactly_the_inheritance_views_the_list_takes() -> N
     # a saved search or a link carries as a filter the list does not apply. A view
     # added here and not there would never be sent; one added there and not here would fail
     # the whole search, as an unsupported preset.
-    source = _SMALL_VARIANT_SEARCH_TS.read_text(encoding="utf-8")
+    source = _SMALL_VARIANT_INHERITANCE_TS.read_text(encoding="utf-8")
     declaration = re.search(r"export const NIPT_INHERITANCE_VIEWS\b[^=]*=\s*\[([^\]]*)\]", source)
-    assert declaration, "NIPT_INHERITANCE_VIEWS not found in smallVariantSearch.ts"
+    assert declaration, "NIPT_INHERITANCE_VIEWS not found in smallVariantInheritance.ts"
     page_views = re.findall(r"'(\w+)'", declaration.group(1))
     assert len(page_views) == len(set(page_views))
     assert set(page_views) == set(nipt_service._INHERITANCE_VIEWS)

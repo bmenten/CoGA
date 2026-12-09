@@ -2,19 +2,23 @@ import { useCallback, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { joinFilterValues, parseCommaSeparatedValues } from '../../lib/sampleFilterState';
+import type {
+  ActiveSmallFilterChip,
+  SmallFilterState,
+  SmallPreset,
+  SmallVariantFamily,
+  SmallVariantFilterPreset,
+  SampleThresholdField,
+  SmallVariantSampleFilter,
+} from '../families/smallVariantTypes';
 import {
-  buildActiveFilterChips,
   buildSmallVariantQueryParams,
   createEmptySmallFilters,
   MULTI_VALUE_FILTER_KEYS,
-  type ActiveSmallFilterChip,
-  type SmallFilterState,
-  type SmallPreset,
-  type SmallVariantFamily,
-  type SmallVariantFilterPreset,
-  type SampleThresholdField,
-  type SmallVariantSampleFilter,
-} from '../families/smallVariantSearch';
+} from '../families/smallVariantFilterState';
+import {
+  buildActiveFilterChips,
+} from '../families/smallVariantFilterChips';
 
 export type GlobalVariantSort =
   | 'total_samples'

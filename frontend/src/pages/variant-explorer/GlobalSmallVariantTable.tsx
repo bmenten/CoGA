@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
-import { tagDefinitionLabel, type SmallVariantTagDefinition } from '../families/smallVariantSearch';
+import type { SmallVariantTagDefinition } from '../families/smallVariantTypes';
+import { tagDefinitionLabel } from '../families/smallVariantTags';
 import type { CarrierModalMode, GlobalVariantRow } from './types';
 import type { GlobalVariantSort } from './globalSmallVariantSearch';
 

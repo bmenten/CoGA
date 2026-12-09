@@ -26,26 +26,38 @@ import {
 } from './niptClassification';
 import { parseCommaSeparatedValues } from '../../lib/sampleFilterState';
 import {
-  buildPresetPayload,
-  CARRIER_SCREENING_PANEL_NAME,
-  createEmptySmallFilters,
-  describeUnappliedFilters,
+  useSmallVariantSearchState,
+} from './smallVariantSearch';
+import type {
+  NiptSmallVariantPage,
+  SmallFilterState,
+  SmallVariant,
+  SmallVariantFilterPreset,
+  SmallVariantPage,
+  SmallVariantReviewSavePayload,
+} from './smallVariantTypes';
+import {
+  REPORT_TAG_KEY,
+} from './smallVariantTags';
+import {
   isNiptInheritanceView,
-  NIPT_BUILT_IN_PRESETS,
   NIPT_INHERITANCE_LABELS,
   NIPT_INHERITANCE_VIEWS,
+} from './smallVariantInheritance';
+import {
+  createEmptySmallFilters,
+} from './smallVariantFilterState';
+import {
+  describeUnappliedFilters,
   NIPT_UNSUPPORTED_FILTERS,
-  isFreshOpenSearch,
   niptAppliesFilterChip,
-  REPORT_TAG_KEY,
-  useSmallVariantSearchState,
-  type NiptSmallVariantPage,
-  type SmallFilterState,
-  type SmallVariant,
-  type SmallVariantFilterPreset,
-  type SmallVariantPage,
-  type SmallVariantReviewSavePayload
-} from './smallVariantSearch';
+} from './smallVariantFilterChips';
+import {
+  buildPresetPayload,
+  CARRIER_SCREENING_PANEL_NAME,
+  NIPT_BUILT_IN_PRESETS,
+} from './smallVariantPresets';
+import { isFreshOpenSearch } from './useDraftFilterSearch';
 import {
   useVariantReviewMutation,
   buildSmallVariantReviewPath,

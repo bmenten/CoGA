@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { READ_ONLY_HINT } from '../../lib/familyAccess';
 import { ReviewAuthorship } from './ReviewAnnotations';
-import { COLLABORATION_QUICK_TAGS, type SmallVariantReviewTagMetadata } from './smallVariantSearch';
+import type { SmallVariantReviewTagMetadata } from './smallVariantTypes';
+import { COLLABORATION_QUICK_TAGS } from './smallVariantTags';
 
 /**
  * An excluded variant's card folds to its heading and this bar: that it is excluded, by whom and
