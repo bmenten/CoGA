@@ -709,7 +709,7 @@ def read_vcf_sample_columns(path: Path, *, label: str = "The VCF") -> list[str]:
 
 # The import's readers of a package VCF, each of which ``read_package_vcf_whole`` reads a file
 # with to its end:
-# - ``loader``: the small-variant loader's (``variant_upload_service._iter_upload_text_lines``),
+# - ``loader``: the small-variant loader's (``variant_upload_files._iter_upload_text_lines``),
 #   which streams the file line by line: gzip by its first bytes or its name, a BGZF file's end
 #   checked first, a line longer than it reads refused. The SNV files (a family's, a sample's),
 #   the phased family VCF and a chrM VCF are stored through it.
@@ -773,7 +773,7 @@ def _read_package_vcf_with(path: Path, *, label: str, reader: PackageVcfReader) 
             with whole_package_text_handle(path) as handle:
                 return _whole_vcf_lines(handle, path=path, label=label)
         # Imported here: the loader imports this module.
-        from .variant_upload_service import _iter_upload_text_lines
+        from .variant_upload_files import _iter_upload_text_lines
 
         with path.open("rb") as raw:
             lines = _iter_upload_text_lines(UploadFile(file=raw, filename=path.name), kind="VCF")

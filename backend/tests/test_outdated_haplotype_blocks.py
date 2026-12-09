@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import HaplotypeResponse
-from backend.app.services import bed_service, pgt_analysis, variant_upload_service
+from backend.app.services import bed_service, haplotype_block_storage, pgt_analysis, variant_upload_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.haplotype_block_builder import HaplotypeBlockBuilder, haplotype_block_basis
 from backend.tests._pgt_session_fakes import AnsweringSession
@@ -127,8 +127,8 @@ async def test_the_loader_keeps_the_basis_beside_each_members_blocks(monkeypatch
     async def upsert(session: Any, **kwargs: Any) -> None:
         kept.append(kwargs["metadata"])
 
-    monkeypatch.setattr(variant_upload_service, "insert_interval_track_rows", insert_rows)
-    monkeypatch.setattr(variant_upload_service, "upsert_interval_track_source", upsert)
+    monkeypatch.setattr(haplotype_block_storage, "insert_interval_track_rows", insert_rows)
+    monkeypatch.setattr(haplotype_block_storage, "upsert_interval_track_source", upsert)
 
     class _Sample:
         def __init__(self, uuid: str) -> None:

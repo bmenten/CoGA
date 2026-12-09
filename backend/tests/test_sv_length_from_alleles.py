@@ -27,7 +27,7 @@ from typing import Any
 from fastapi import UploadFile
 import pytest
 
-from backend.app.services import variant_upload_service
+from backend.app.services import structural_variant_upload
 from backend.app.services.clickhouse_family_variants import (
     export_family_structural_variants,
     get_family_structural_variants_page,
@@ -446,7 +446,7 @@ async def test_the_upload_stores_each_call_with_the_length_its_alleles_state(
         _record("N", "<INS>", "SVTYPE=INS;SVLEN=5000", pos=300_000),
         _record("N", "N]5:3000000]", "SVTYPE=BND", pos=400_000),
     )
-    result = await variant_upload_service.upload_structural_variant_file(
+    result = await structural_variant_upload.upload_structural_variant_file(
         UploadSession(),  # type: ignore[arg-type]
         family_context=upload_family_context({"PROBAND": "sample-proband"}),
         sample_context=_proband(),

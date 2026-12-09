@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 from fastapi import UploadFile
 
-from backend.app.services import haplotype_block_builder, variant_upload_service
+from backend.app.services import haplotype_block_builder, haplotype_block_storage, variant_upload_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
 
 GOLDEN = Path(__file__).parent / "fixtures" / "haplotype_blocks_golden.json"
@@ -196,8 +196,8 @@ async def _blocks(
     monkeypatch.setattr(variant_upload_service, "insert_small_variant_records", nothing)
     monkeypatch.setattr(variant_upload_service, "begin_family_small_variant_write", nothing)
     monkeypatch.setattr(variant_upload_service, "refresh_family_small_variant_summaries", nothing)
-    monkeypatch.setattr(variant_upload_service, "insert_interval_track_rows", capture)
-    monkeypatch.setattr(variant_upload_service, "upsert_interval_track_source", nothing)
+    monkeypatch.setattr(haplotype_block_storage, "insert_interval_track_rows", capture)
+    monkeypatch.setattr(haplotype_block_storage, "upsert_interval_track_source", nothing)
     monkeypatch.setattr(variant_upload_service, "_fetch_chromosome_sizes", sizes)
     monkeypatch.setattr(variant_upload_service, "record_haplotype_phase_corrections", record_corrections)
     monkeypatch.setattr(

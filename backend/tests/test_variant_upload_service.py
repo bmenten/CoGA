@@ -12,7 +12,14 @@ import pytest
 
 from backend.app.services.clickhouse_variant_ids import build_small_variant_id
 from backend.app.services.family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from backend.app.services import clickhouse_variant_storage, haplotype_block_builder, variant_upload_service
+from backend.app.services import (
+    clickhouse_variant_storage,
+    haplotype_block_builder,
+    haplotype_block_storage,
+    structural_variant_upload,
+    variant_upload_files,
+    variant_upload_service,
+)
 from backend.tests._event_loop_probe import LoopProbe
 from backend.app.services import annotation_table_parser
 from backend.app.services.annotation_table_parser import _vep_location_allele_key
@@ -23,7 +30,7 @@ from backend.app.services.haplotype_block_builder import (
     _haplotype_state_matches_block,
     _new_haplotype_state,
 )
-from backend.app.services.variant_upload_service import (
+from backend.app.services.variant_upload_files import (
     _detect_small_variant_format_from_upload,
     _iter_upload_text_lines,
     _parse_float_list,
@@ -42,6 +49,7 @@ def _no_family_write_lock(monkeypatch: pytest.MonkeyPatch) -> None:
         return None
 
     monkeypatch.setattr(variant_upload_service, "lock_family_variant_writes", no_lock)
+    monkeypatch.setattr(structural_variant_upload, "lock_family_variant_writes", no_lock)
     monkeypatch.setattr(variant_upload_service, "record_haplotype_phase_corrections", no_lock)
 
 
@@ -91,7 +99,7 @@ def _line_upload(data: bytes) -> UploadFile:
 def test_iter_upload_text_lines_rejects_overlong_line(monkeypatch) -> None:
     # A VCF with no newline (or a gzip inflating to one giant line) must not buffer an
     # unbounded line into memory — it is rejected at the per-line cap.
-    monkeypatch.setattr(variant_upload_service, "MAX_UPLOAD_LINE_BYTES", 16)
+    monkeypatch.setattr(variant_upload_files, "MAX_UPLOAD_LINE_BYTES", 16)
     upload = _line_upload(b"x" * 64)  # 64 bytes, no newline, cap 16
     with pytest.raises(HTTPException) as exc:
         list(_iter_upload_text_lines(upload, kind="VCF"))
@@ -102,7 +110,7 @@ def test_iter_upload_text_lines_rejects_overlong_line(monkeypatch) -> None:
 
 
 def test_iter_upload_text_lines_allows_normal_lines(monkeypatch) -> None:
-    monkeypatch.setattr(variant_upload_service, "MAX_UPLOAD_LINE_BYTES", 1024)
+    monkeypatch.setattr(variant_upload_files, "MAX_UPLOAD_LINE_BYTES", 1024)
     upload = _line_upload(b"##fileformat=VCFv4.2\nchr1\t1\t.\tA\tT\n")
     lines = list(_iter_upload_text_lines(upload, kind="VCF"))
     assert lines[0].startswith("##fileformat")
@@ -203,7 +211,7 @@ async def test_an_upload_to_a_family_without_one_assembly_is_refused_before_its_
                 _NoopSession(), context=family, sample_contexts={}, file=file, overwrite=True, format_hint="clair3"
             )
         else:
-            await variant_upload_service.upload_structural_variant_file(
+            await structural_variant_upload.upload_structural_variant_file(
                 _NoopSession(),  # type: ignore[arg-type]
                 family_context=family,  # type: ignore[arg-type]
                 sample_context=SimpleNamespace(sample_id="S1", sample_uuid="uuid-S1"),  # type: ignore[arg-type]
@@ -359,17 +367,17 @@ _SV_COLUMNS = "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n"
 def test_an_sv_upload_without_a_named_format_is_told_by_its_file(text, filename, expected) -> None:
     # The format names the source whose calls the upload reads and replaces: told wrong,
     # an upload would replace another caller's calls.
-    assert variant_upload_service._detect_structural_variant_format(text, filename, "auto") == expected
+    assert structural_variant_upload._detect_structural_variant_format(text, filename, "auto") == expected
 
 
 def test_an_sv_upload_names_a_format_of_its_own_or_holds_a_record() -> None:
-    assert variant_upload_service._detect_structural_variant_format("", "S1.vcf", "spectre") == "spectre"
+    assert structural_variant_upload._detect_structural_variant_format("", "S1.vcf", "spectre") == "spectre"
     with pytest.raises(HTTPException) as unsupported:
-        variant_upload_service._detect_structural_variant_format("", "S1.vcf", "needlr")  # type: ignore[arg-type]
+        structural_variant_upload._detect_structural_variant_format("", "S1.vcf", "needlr")  # type: ignore[arg-type]
     assert unsupported.value.status_code == 400
     assert "Unsupported structural-variant source_format" in unsupported.value.detail
     with pytest.raises(HTTPException) as empty:
-        variant_upload_service._detect_structural_variant_format("##fileformat=VCFv4.2\n" + _SV_COLUMNS, "S1.vcf", "auto")
+        structural_variant_upload._detect_structural_variant_format("##fileformat=VCFv4.2\n" + _SV_COLUMNS, "S1.vcf", "auto")
     assert (empty.value.status_code, empty.value.detail) == (400, "No valid structural variant records found")
 
 
@@ -483,12 +491,12 @@ async def test_glimpse2_upload_stores_haplotype_blocks_separate_from_snv_rows(
         fake_refresh_family_small_variant_summaries,
     )
     monkeypatch.setattr(
-        variant_upload_service,
+        haplotype_block_storage,
         "insert_interval_track_rows",
         fake_insert_interval_track_rows,
     )
     monkeypatch.setattr(
-        variant_upload_service,
+        haplotype_block_storage,
         "upsert_interval_track_source",
         fake_upsert_interval_track_source,
     )
@@ -637,11 +645,11 @@ async def test_overwrite_scopes_delete_to_uploaded_source(
         "insert_small_variant_records": fake_noop,
         "begin_family_small_variant_write": fake_noop,
         "refresh_family_small_variant_summaries": fake_noop,
-        "insert_interval_track_rows": fake_noop,
-        "upsert_interval_track_source": fake_noop,
         "_fetch_chromosome_sizes": fake_fetch_chromosome_sizes,
     }.items():
         monkeypatch.setattr(variant_upload_service, name, fn)
+    for name in ("insert_interval_track_rows", "upsert_interval_track_source"):
+        monkeypatch.setattr(haplotype_block_storage, name, fake_noop)
 
     class FakeSession:
         async def commit(self) -> None:
@@ -832,12 +840,12 @@ async def test_glimpse2_upload_derives_child_haplotype_blocks_from_parental_segr
         fake_refresh_family_small_variant_summaries,
     )
     monkeypatch.setattr(
-        variant_upload_service,
+        haplotype_block_storage,
         "insert_interval_track_rows",
         fake_insert_interval_track_rows,
     )
     monkeypatch.setattr(
-        variant_upload_service,
+        haplotype_block_storage,
         "upsert_interval_track_source",
         fake_upsert_interval_track_source,
     )
@@ -1195,7 +1203,7 @@ def test_a_vep_tsv_parse_that_fails_leaves_no_temporary_database(
     assert list(tmp_path.iterdir()) == []
 
     # A line past the length cap, after a row has been indexed.
-    monkeypatch.setattr(variant_upload_service, "MAX_UPLOAD_LINE_BYTES", 200)
+    monkeypatch.setattr(variant_upload_files, "MAX_UPLOAD_LINE_BYTES", 200)
     with pytest.raises(HTTPException) as too_long:
         _parse_vep_tsv_annotation_upload(_vep_upload(header + row + "x" * 300 + "\n"))
     assert too_long.value.status_code == 413
@@ -1615,7 +1623,7 @@ async def test_a_cancelled_read_waits_for_its_worker_thread() -> None:
         ended.set()
         return "read"
 
-    task = asyncio.create_task(variant_upload_service._in_worker_thread(step))
+    task = asyncio.create_task(variant_upload_files._in_worker_thread(step))
     while not entered.is_set():
         await asyncio.sleep(0.001)
     task.cancel()

@@ -11,7 +11,7 @@
   their annotation on the page and their frequencies to the ranking. ``gene_overlap``, ``gene_reference`` and
   ``place_svs_in_genes`` give the SV ranking the genes it scores on: where each SV lies against
   them and what the gene reference says of them.
-* **The per-sample SV upload** (``variant_upload_service.upload_structural_variant_file``).
+* **The per-sample SV upload** (``structural_variant_upload.upload_structural_variant_file``).
   ``SvStore`` is the family's stored SV rows, served by source as the real read serves them,
   and the rewrites made; ``install_sv_upload_fakes`` puts it, the gene table and the manifest's
   provenance write in place; ``UploadSession`` is Postgres as the upload uses it.
@@ -27,7 +27,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import annotation_manifest_service, variant_upload_service
+from backend.app.services import annotation_manifest_service, structural_variant_upload
 from backend.app.schemas import (
     GeneAcmgSecondaryFindingOut,
     GeneDiseaseLinksOut,
@@ -390,10 +390,10 @@ def install_sv_upload_fakes(
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None
 
-    monkeypatch.setattr(variant_upload_service, "fetch_family_structural_variant_rows", store.fetch)
-    monkeypatch.setattr(variant_upload_service, "rewrite_family_structural_variants", store.rewrite)
-    monkeypatch.setattr(variant_upload_service, "_fetch_genes_for_chroms", gene_table)
-    monkeypatch.setattr(variant_upload_service, "lock_family_variant_writes", nothing)
+    monkeypatch.setattr(structural_variant_upload, "fetch_family_structural_variant_rows", store.fetch)
+    monkeypatch.setattr(structural_variant_upload, "rewrite_family_structural_variants", store.rewrite)
+    monkeypatch.setattr(structural_variant_upload, "_fetch_genes_for_chroms", gene_table)
+    monkeypatch.setattr(structural_variant_upload, "lock_family_variant_writes", nothing)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", provenance or nothing)
     if known_samples is not None:
         known = set(known_samples)
@@ -401,5 +401,5 @@ def install_sv_upload_fakes(
         async def known_vcf_sample_ids(*_args: Any, **_kwargs: Any) -> set[str]:
             return set(known)
 
-        monkeypatch.setattr(variant_upload_service, "known_vcf_sample_ids", known_vcf_sample_ids)
+        monkeypatch.setattr(structural_variant_upload, "known_vcf_sample_ids", known_vcf_sample_ids)
     return store
