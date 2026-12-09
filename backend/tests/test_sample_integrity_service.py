@@ -19,6 +19,8 @@ from backend.app.services.report_signout_service import _canonical_sample_qc
 from backend.app.services.signout_scope import SignoutScope
 from backend.tests._signed_record_fixture import json_of
 from backend.tests._event_loop_probe import LoopProbe, longest_stall
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_genotypes
 
 SAMPLES = ["FATHER", "MOTHER", "CHILD"]
 
@@ -1206,7 +1208,6 @@ def test_service_sexes_a_per_sample_nipt_callset_from_its_allele_depths(monkeypa
     # fraction, so a hemizygous father read by his GT is "het" on every chrX site: female.
     # His genotypes come from his allele depths instead, and a site where his file has no
     # call is reference.
-    from backend.app.services import clickhouse_family_variants
 
     _patch_passing_nipt(monkeypatch)
 
@@ -1231,8 +1232,8 @@ def test_service_sexes_a_per_sample_nipt_callset_from_its_allele_depths(monkeypa
         return rows
 
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", _nipt_source)
-    monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", clickhouse_family_variants.fetch_genotype_site_sample)
-    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", _fake_execute)
+    monkeypatch.setattr(sample_integrity_service, "fetch_genotype_site_sample", clickhouse_family_genotypes.fetch_genotype_site_sample)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", _fake_execute)
 
     report = asyncio.run(
         sample_integrity_service.get_family_sample_integrity_qc(session=_Session(), family_id="FAM1", user=None)

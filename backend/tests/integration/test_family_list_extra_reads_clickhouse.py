@@ -40,6 +40,12 @@ from backend.tests.integration.test_small_variant_filter_parity_clickhouse impor
     _stub_lookups,
 )
 from backend.tests.integration import test_small_variant_filter_parity_clickhouse as _parity
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_genotypes
+from backend.app.services import clickhouse_family_shared
+from backend.app.services import clickhouse_family_small_items
+from backend.app.services import clickhouse_family_small_pages
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -58,7 +64,6 @@ def _contexts(stored_family: dict[str, str], stored_divergences: dict[str, str])
 def test_the_gene_total_is_the_genes_of_the_records_the_list_reads(
     stored_family: dict[str, str], stored_divergences: dict[str, str]
 ) -> None:
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.small_variant_gene_keys import _gene_count, _gene_match_keys
     from backend.app.services.small_variant_inheritance_pairs import _normalize_small_variant_inheritance
     from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
@@ -76,17 +81,17 @@ def test_the_gene_total_is_the_genes_of_the_records_the_list_reads(
                     filters = SmallVariantQueryFilters(page=1, page_size=100, **case.filters)
                     filters.inheritance = _normalize_small_variant_inheritance(filters.inheritance)
                     context = contexts[family]
-                    scope = await family_variants._resolve_small_variant_scope(
+                    scope = await clickhouse_family_small_items._resolve_small_variant_scope(
                         None, context, filters, **_review_kwargs(case)
                     )
                     if scope is None:
                         continue
-                    records = await family_variants._fetch_small_variant_rows(
+                    records = await clickhouse_family_small_reads._fetch_small_variant_rows(
                         context, filters, limit=_SMALL_COUNT_LIMIT, **scope.row_filters()
                     )
                     out[(family, name)] = (
                         _gene_count(map(_gene_match_keys, records)),
-                        await family_variants._fetch_small_variant_gene_total(context, filters, scope),
+                        await clickhouse_family_small_pages._fetch_small_variant_gene_total(context, filters, scope),
                     )
                 finally:
                     monkeypatch.undo()
@@ -104,12 +109,11 @@ def test_the_gene_total_is_the_genes_of_the_records_the_list_reads(
 def test_members_without_calls_are_kept_per_data_version(
     stored_family: dict[str, str], stored_divergences: dict[str, str]
 ) -> None:
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services import small_variant_called_samples
 
     contexts = _contexts(stored_family, stored_divergences)
     queries: list[str] = []
-    original_execute = family_variants._execute_clickhouse
+    original_execute = clickhouse_family_shared._execute_clickhouse
 
     async def _counted(query: str, params: dict[str, Any]) -> Any:
         if "called_samples" in query:
@@ -121,10 +125,10 @@ def test_members_without_calls_are_kept_per_data_version(
 
     async def _fresh(context: Any, source: str | None) -> list[tuple[str, str | None]]:
         small_variant_called_samples.forget_called_samples()
-        return _names(await family_variants.family_members_without_calls(context, source=source))
+        return _names(await clickhouse_family_genotypes.family_members_without_calls(context, source=source))
 
     async def _kept(context: Any, source: str | None) -> list[tuple[str, str | None]]:
-        return _names(await family_variants.family_members_without_calls(context, source=source))
+        return _names(await clickhouse_family_genotypes.family_members_without_calls(context, source=source))
 
     async def _run() -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -162,7 +166,7 @@ def test_members_without_calls_are_kept_per_data_version(
         return out
 
     monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setattr(family_variants, "_execute_clickhouse", _counted)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", _counted)
     try:
         answers = asyncio.run(_run())
     finally:

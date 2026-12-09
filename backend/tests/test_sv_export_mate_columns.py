@@ -40,10 +40,10 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext, 
 from backend.app.services.family_package_common import ParsedPed, PedMember
 from backend.app.services.family_package_variants import _iter_needlr_structural_records
 from backend.app.services.structural_variant_ingest import iter_structural_variant_records
-from backend.tests._sv_fakes import SV_SEARCH, stub_sv_postgres_lookups
+from backend.tests._sv_fakes import stub_sv_postgres_lookups
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 _EXPORT = "/api/families/FAM001/structural-variants/export"
-_M = SV_SEARCH
 _SAMPLES = ("PROBAND", "FATHER", "MOTHER")
 _USER = CurrentUser(
     id="u1",
@@ -231,8 +231,8 @@ def export(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[list[str]]]:
     async def user() -> CurrentUser:
         return _USER
 
-    monkeypatch.setattr(_M + "_fetch_structural_variant_rows", fetch_rows)
-    monkeypatch.setattr(_M + "_fetch_structural_variant_summary", summary)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", fetch_rows)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_summary", summary)
     stub_sv_postgres_lookups(monkeypatch)
     monkeypatch.setattr(sv_router, "build_family_metadata_context", family_context)
     monkeypatch.setitem(app.dependency_overrides, get_postgres_session, no_session)

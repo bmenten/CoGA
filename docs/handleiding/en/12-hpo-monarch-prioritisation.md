@@ -81,7 +81,7 @@ Prioritisation runs at `GET /api/families/{family_id}/small-variants?prioritize=
 - Each variant shows its own rank.
 - Such a search reads one window of 5,000 candidates, the largest that the search without prioritisation reads. If it overflows, the ranking and the candidates are both bounded (`ranking_truncated` and `candidates_capped`). The count is then what was found within the window: a lower bound.
 
-**Where in the code:** `variant_prioritization.py`; the prioritisation in `clickhouse_family_variants.py`; the score breakdown in the review dialog.
+**Where in the code:** `variant_prioritization.py`; the prioritisation in `clickhouse_family_ranking.py`; the score breakdown in the review dialog.
 
 ## The ranking cache
 
@@ -128,7 +128,7 @@ After a change to phenotypes or pedigree, the backend recomputes the last rankin
 
 Why: for the Mendeliome (5,300 genes and, with one row per transcript, some 40,000 loci) the lookup at every search would cost more than computing a small sub-panel, even on an exact hit of the default view and on the check that serves a sub-panel from the Mendeliome ranking. This way such a sub-panel costs about what its own computation costs. A row of `genes` that is written into the database outside the import is seen by a kept lookup only after the next import of the gene reference or a restart.
 
-**Where in the code:** `backend/app/services/variant_ranking_cache.py`; the lookup of a panel in `backend/app/services/clickhouse_family_variants.py` (`_fetch_panel_constraints`); the design note `docs/variant-ranking-cache.md`.
+**Where in the code:** `backend/app/services/variant_ranking_cache.py`; the lookup of a panel in `backend/app/services/clickhouse_family_panels.py` (`_fetch_panel_constraints`); the design note `docs/variant-ranking-cache.md`.
 
 ## Candidate genes on the family page
 
@@ -139,7 +139,7 @@ The endpoint collects the `present` terms of the family (or of one member) and e
 - Does the gene exist in CoGA? Then the UI links to the gene profile (chapter 13).
 - Which of the gene's phenotypes does the family have, and which not? The ontology counts: a general gene phenotype also counts if the patient has a more specific subtype.
 
-**The score of one gene.** For a variant that no ranking scored, the ACMG dialog reads the phenotype score of its gene at `GET /api/families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score` in `clickhouse_family_variants.py`). That is the score the ranking gives the gene: the same `present` terms of the affected members, the same local scoring. If the family has no terms or the gene has no Monarch phenotypes, the score is empty ("not assessed"), never 0. PP4 and the phenotype step of the de novo criteria (PS2, PM6) read that score (chapter 10).
+**The score of one gene.** For a variant that no ranking scored, the ACMG dialog reads the phenotype score of its gene at `GET /api/families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score` in `clickhouse_family_phenotype.py`). That is the score the ranking gives the gene: the same `present` terms of the affected members, the same local scoring. If the family has no terms or the gene has no Monarch phenotypes, the score is empty ("not assessed"), never 0. PP4 and the phenotype step of the de novo criteria (PS2, PM6) read that score (chapter 10).
 
 ## Safety and traceability
 

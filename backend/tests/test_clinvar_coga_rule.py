@@ -19,11 +19,13 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import ClinvarCogaOut
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.clinvar_coga import clinvar_classification, clinvar_coga_of
 from backend.tests._family_contexts import proband_context
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_cfdna
+from backend.app.services import clickhouse_family_ranking
 
 RELEASE = date(2026, 11, 22)
 
@@ -104,13 +106,13 @@ def test_the_ranking_scores_the_releases_clinvar_alone(monkeypatch: pytest.Monke
     async def no_constraint(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
 
-    monkeypatch.setattr(cfv, "clinvar_coga_values", values)
-    monkeypatch.setattr(cfv, "_fetch_gene_constraint_metric_map", no_constraint)
-    monkeypatch.setattr(cfv, "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "clinvar_coga_values", values)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", no_constraint)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
 
     def scores(release: date | None) -> dict[str, float]:
         ranked = asyncio.run(
-            cfv._rank_small_variants(
+            clickhouse_family_ranking._rank_small_variants(
                 object(),  # type: ignore[arg-type]
                 context=proband_context(),
                 records=records,
@@ -314,10 +316,10 @@ def test_the_artifact_lists_protection_reads_the_release_alone(monkeypatch: pyte
             "1-500-G-A": _value("A", classification="Conflicting_classifications_of_pathogenicity"),
         }
 
-    monkeypatch.setattr(cfv, "clinvar_coga_by_variant_id", values)
+    patch_family_variant_name(monkeypatch, "clinvar_coga_by_variant_id", values)
     variant_ids = ["1-100-G-A", "1-200-G-A", "1-300-G-A", "1-400-G-A", "1-500-G-A", "1-600-G-A"]
 
-    protected = asyncio.run(cfv._clinvar_protected(ClinvarCogaRead("GRCh38", RELEASE, True), variant_ids))
+    protected = asyncio.run(clickhouse_family_cfdna._clinvar_protected(ClinvarCogaRead("GRCh38", RELEASE, True), variant_ids))
 
     assert protected == {"1-100-G-A"}
     assert asked == [(RELEASE, variant_ids)]

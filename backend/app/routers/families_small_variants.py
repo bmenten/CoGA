@@ -21,11 +21,11 @@ from ..schemas import (
     VariantPage,
 )
 from ..services.clickhouse_family_variants import (
-    MAX_VARIANT_PAGE_SIZE,
     export_family_small_variants,
-    family_members_without_calls,
     get_family_small_variants_page as get_family_small_variants_clickhouse,
 )
+from ..services.clickhouse_family_shared import MAX_VARIANT_PAGE_SIZE
+from ..services.clickhouse_family_genotypes import family_members_without_calls
 from ..services.clinvar_coga import attach_clinvar_coga, clinvar_coga_read, serve_clinvar_coga
 from ..services.family_metadata_context import build_family_metadata_context, family_sample_contexts
 from ..services.family_variant_statistics import get_family_small_variant_statistics

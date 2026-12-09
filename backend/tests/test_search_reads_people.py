@@ -31,6 +31,8 @@ from backend.app.services.family_variant_filters import (
     SmallVariantQueryFilters,
     parse_small_variant_sample_filter,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_genotypes
 
 _BLOOD, _LIVER, _MUSCLE = "PROBAND_BLOOD", "PROBAND_LIVER", "PROBAND_MUSCLE"
 _MOTHER, _MOTHER_SALIVA, _FATHER = "MOTHER", "MOTHER_SALIVA", "FATHER1"
@@ -205,7 +207,6 @@ def test_the_review_s_pair_check_reads_every_sample_of_the_affected_people() -> 
 
 
 def test_a_second_sample_without_calls_is_read_through_its_person(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.services import clickhouse_family_variants as cfv
 
     async def execute(_query: str, _params: dict[str, Any]) -> list[Any]:
         # The blood and the father hold calls; the liver, the muscle and the mother's samples none.
@@ -214,9 +215,9 @@ def test_a_second_sample_without_calls_is_read_through_its_person(monkeypatch: p
     async def version(_context: object) -> str:
         return "1:1"
 
-    monkeypatch.setattr(cfv, "_execute_clickhouse", execute)
-    monkeypatch.setattr(cfv, "_family_small_variant_data_version", version)
-    members = asyncio.run(cfv.family_members_without_calls(_context(), source=None))
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", execute)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", version)
+    members = asyncio.run(clickhouse_family_genotypes.family_members_without_calls(_context(), source=None))
     readings = {member.sample_id: member.inheritance_reading for member in members}
     # The proband is read through the blood: the liver and the muscle are not read on their own.
     # The mother has no sample with calls: the filter reads her missing calls as reference.

@@ -26,7 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import canonical_uuid, require_uuid
-from .clickhouse_family_variants import (
+from .clickhouse_family_cfdna import (
     CfdnaRecurrenceRules,
     fetch_artifact_protection_flags,
     fetch_recurrent_artifact_candidates,
@@ -399,7 +399,7 @@ async def assay_cfdna_carrier_samples(session: AsyncSession, *, assay_key: str) 
 async def assay_father_samples(session: AsyncSession, *, cfdna_samples: Sequence[str]) -> list[str]:
     """The IDs of the fathers of the families that hold one of ``cfdna_samples`` (an assay's
     cfDNA samples): their active ``father`` members, whose calls the cohort count of a father's
-    allele reads (``clickhouse_family_variants.count_cfdna_recurrence``)."""
+    allele reads (``clickhouse_family_cfdna.count_cfdna_recurrence``)."""
     if not cfdna_samples:
         return []
     result = await session.execute(
@@ -422,7 +422,7 @@ async def assay_father_samples(session: AsyncSession, *, cfdna_samples: Sequence
 async def sample_families(session: AsyncSession, *, sample_ids: Sequence[str]) -> list[str]:
     """The UUIDs of the families that own ``sample_ids``: the only families whose ``entries``
     rows hold these samples' calls, so the only ones the recurrence count and the auto-seed read
-    (``clickhouse_family_variants.count_cfdna_recurrence``). A sample ID is unique across
+    (``clickhouse_family_cfdna.count_cfdna_recurrence``). A sample ID is unique across
     families, and an import writes a family's calls under its own samples' IDs alone
     (``family_package_common.resolve_vcf_sample_id``)."""
     if not sample_ids:

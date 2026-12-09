@@ -1251,7 +1251,7 @@ async def measure_step(
     synthetic_summary: bool = False,
 ) -> None:
     from app.services import variant_explorer_service as explorer
-    from app.services.clickhouse_family_variants import (
+    from app.services.clickhouse_family_small_reads import (
         _count_small_variant_rows_bounded,
         _fetch_small_variant_rows,
     )

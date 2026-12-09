@@ -19,6 +19,8 @@ from uuid import uuid4
 import pytest
 
 from backend.tests.integration._datastores import proband_context, run_closing_stores, small_variant
+from backend.app.services import clickhouse_family_shared
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -51,10 +53,10 @@ def _counts(summary: Any) -> tuple[Any, ...]:
 async def _read(context: Any, *, live: bool, monkeypatch: pytest.MonkeyPatch) -> tuple[tuple[Any, ...], list[str]]:
     """The family's counts and the queries that read them; with ``live``, counted from the
     entries as for a family without summary rows."""
-    import backend.app.services.clickhouse_family_variants as family_variants
+    from backend.tests._family_variant_patching import patch_family_variant_name
 
     queries: list[str] = []
-    execute = family_variants._execute_clickhouse
+    execute = clickhouse_family_shared._execute_clickhouse
 
     async def _recorded(query: str, params: dict[str, Any]) -> Any:
         queries.append(query)
@@ -64,10 +66,10 @@ async def _read(context: Any, *, live: bool, monkeypatch: pytest.MonkeyPatch) ->
         return []
 
     with monkeypatch.context() as patch:
-        patch.setattr(family_variants, "_execute_clickhouse", _recorded)
+        patch_family_variant_name(patch, "_execute_clickhouse", _recorded)
         if live:
-            patch.setattr(family_variants, "_kept_small_variant_summary_rows", _no_kept_rows)
-        summary = await family_variants._fetch_small_variant_summary(context)
+            patch_family_variant_name(patch, "_kept_small_variant_summary_rows", _no_kept_rows)
+        summary = await clickhouse_family_small_reads._fetch_small_variant_summary(context)
     return _counts(summary), queries
 
 

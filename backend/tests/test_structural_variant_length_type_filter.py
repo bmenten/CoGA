@@ -51,13 +51,13 @@ from backend.app.services.family_service import get_family_track_availability_fo
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.structural_variant_ingest import iter_structural_variant_records
 from backend.tests._sv_fakes import (
-    SV_SEARCH,
     forbid_sv_native_page,
     kept_by_record_filter as _kept,
     proband_family as _family,
     serve_stored_sv_rows,
     stub_sv_postgres_lookups,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 _TEN_MB = 10_000_000
 _FROM_LENGTH = object()
@@ -205,7 +205,6 @@ def test_the_chromosome_filter_names_chrm_by_either_name_as_the_sql_does() -> No
 # --------------------------------------------------------------------------- #
 
 
-_M = SV_SEARCH
 
 
 def _no_native_page_nor_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -225,7 +224,7 @@ def sv_list(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         rows = _CALLSET[offset:]
         return rows if limit is None else rows[:limit]
 
-    monkeypatch.setattr(_M + "_fetch_structural_variant_rows", fetch_rows)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", fetch_rows)
     _no_native_page_nor_postgres(monkeypatch)
     return reads
 

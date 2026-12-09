@@ -45,6 +45,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -302,7 +303,6 @@ def _shared_table_formulation(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _answer(context: Any, filters: dict[str, Any], panel: tuple[str, ...] | None) -> tuple[frozenset[str], int]:
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints
     from backend.app.services.variant_query_common import _split_gene_terms
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
@@ -312,8 +312,8 @@ async def _answer(context: Any, filters: dict[str, Any], panel: tuple[str, ...] 
         "panel_constraints": PanelFilterConstraints(genes=panel) if panel else None,
         "exclude_gene_terms": _split_gene_terms(search.exclude_gene),
     }
-    rows = await family_variants._fetch_small_variant_rows(context, search, **scope)
-    count, _estimated = await family_variants._count_small_variant_rows_bounded(context, search, **scope)
+    rows = await clickhouse_family_small_reads._fetch_small_variant_rows(context, search, **scope)
+    count, _estimated = await clickhouse_family_small_reads._count_small_variant_rows_bounded(context, search, **scope)
     return frozenset(record.variant_id for record in rows), count
 
 

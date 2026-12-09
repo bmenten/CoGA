@@ -42,7 +42,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from .clickhouse_family_variants import ReviewSelection
+from .clickhouse_family_small_items import ReviewSelection
 from .clickhouse_variant_records import PanelFilterConstraints, Region
 from .nipt_analysis_cache import NiptAnalysisInputs, NiptAnalysisKey
 

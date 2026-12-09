@@ -21,6 +21,8 @@ from uuid import uuid4
 import pytest
 
 from backend.tests.integration.test_sv_annotation_filters_in_sql_integration import _context as _sv_context
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -109,7 +111,6 @@ def _walked(served_pages: list[Any]) -> list[str]:
 
 def test_every_sortable_sv_column_pages_in_its_order(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.core.clickhouse import close_clickhouse_client
-    from backend.app.services import clickhouse_family_variants as hub
     from backend.app.services.clickhouse_family_variants import (
         export_family_structural_variants,
         get_family_structural_variants_page,
@@ -131,7 +132,7 @@ def test_every_sortable_sv_column_pages_in_its_order(monkeypatch: pytest.MonkeyP
     async def no_counts(_context: Any, _records: Any) -> dict:
         return {}
 
-    monkeypatch.setattr(hub, "_fetch_structural_recurrence_map", no_counts)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", no_counts)
     # The native page, and a search whose type filter (every type) the SQL does not apply.
     paths: dict[str, dict[str, Any]] = {"native": {}, "candidates": {"variant_type": ",".join(_TYPES)}}
 
@@ -215,7 +216,6 @@ def _small_records() -> list[Any]:
 
 
 def test_the_small_variant_position_sort_pages_in_its_order() -> None:
-    from backend.app.services import clickhouse_family_variants as hub
     from backend.app.services.clickhouse_variant_ids import _xpos, small_variant_key
     from backend.app.services.clickhouse_variant_storage import (
         delete_family_small_variants,
@@ -234,7 +234,7 @@ def test_the_small_variant_position_sort_pages_in_its_order() -> None:
     async def _walk(sort: Any) -> list[str]:
         walked: list[str] = []
         for offset in range(0, len(records) + _PAGE_SIZE, _PAGE_SIZE):
-            page = await hub._fetch_small_variant_rows(
+            page = await clickhouse_family_small_reads._fetch_small_variant_rows(
                 context, filters, limit=_PAGE_SIZE, offset=offset, sort=sort, annotated=False
             )
             walked += [record.variant_id for record in page]
@@ -250,7 +250,7 @@ def test_the_small_variant_position_sort_pages_in_its_order() -> None:
                 "descending": await _walk(ListSort("position", descending=True)),
                 "unpaged descending": [
                     record.variant_id
-                    for record in await hub._fetch_small_variant_rows(
+                    for record in await clickhouse_family_small_reads._fetch_small_variant_rows(
                         context, filters, sort=ListSort("position", descending=True), annotated=False
                     )
                 ],

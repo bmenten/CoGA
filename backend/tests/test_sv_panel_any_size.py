@@ -33,7 +33,7 @@ from uuid import UUID
 import pytest
 from clickhouse_connect.driver.binding import bind_query
 
-from backend.app.services import clickhouse_family_variants, family_service
+from backend.app.services import family_service
 from backend.app.services.clickhouse_family_variants import (
     export_family_structural_variants,
     get_family_structural_variants_page,
@@ -51,10 +51,10 @@ from backend.app.services.compound_het_phase import FamilyPedigree
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_service import get_family_track_availability_for_user
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
-from backend.tests._sv_fakes import SV_SEARCH, serve_stored_sv_rows, stub_sv_postgres_lookups
+from backend.tests._sv_fakes import serve_stored_sv_rows, stub_sv_postgres_lookups
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 _PANEL_ID = str(UUID(int=20261020))
-_M = SV_SEARCH
 
 # The panel's genes and the loci the gene reference gives them: SVPANA two transcripts in a
 # chain on chromosome 1, SVPANB one on chromosome 2.
@@ -156,9 +156,9 @@ def _serve(
             "SVPANB": PanelFilterConstraints(genes=("SVPANB",), regions=(_SVPANB_LOCUS,)),
         }[gene_query]
 
-    monkeypatch.setattr(clickhouse_family_variants, "_fetch_panel_constraints", resolve)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", resolve)
     monkeypatch.setattr(family_service, "_fetch_panel_constraints", resolve, raising=False)
-    monkeypatch.setattr(_M + "_fetch_structural_gene_filter", gene_filter)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", gene_filter)
     return sent
 
 
@@ -491,7 +491,7 @@ def test_merging_the_regions_that_share_a_base_would_change_an_answer() -> None:
 async def test_without_an_assembly_the_regions_are_tested_row_by_row(monkeypatch: pytest.MonkeyPatch) -> None:
     # No entries table to join: the read answers nothing (no SV table), and the condition it
     # would send tests each region on its own.
-    from backend.app.services.clickhouse_family_variants import _fetch_structural_variant_rows
+    from backend.app.services.clickhouse_family_sv_search import _fetch_structural_variant_rows
     from backend.app.services.structural_variant_record_matching import _structural_region_bounds
     from backend.app.services.structural_variant_sql_filters import _structural_variant_where_clauses
 

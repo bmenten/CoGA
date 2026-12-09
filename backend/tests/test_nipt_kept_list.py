@@ -29,7 +29,7 @@ from typing import Any
 import pytest
 
 from backend.app.services import nipt_service, report_signout_service
-from backend.app.services.clickhouse_family_variants import ReviewSelection
+from backend.app.services.clickhouse_family_small_items import ReviewSelection
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 from backend.app.services.nipt_analysis import NiptQualityThresholds
 from backend.app.services.nipt_kept_list import MAX_KEPT_LIST_VARIANTS, fresh_nipt_reads, refuse_kept_list
@@ -302,7 +302,7 @@ async def test_another_familys_running_import_serves_the_kept_list_until_it_ends
     # The owner's option A: another family's import moves the assembly's settled version when it
     # ends, not when it begins. Meanwhile the kept list is served, its recurrence as it was
     # counted; once the import ends, the list is computed again and its recurrence is the new one.
-    from backend.app.services.clickhouse_family_variants import CfdnaRecurrence
+    from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 
     settled = {"version": "1:1"}
 

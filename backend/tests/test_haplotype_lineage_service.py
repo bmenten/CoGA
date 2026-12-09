@@ -11,7 +11,7 @@ import random
 
 import pytest
 
-from backend.app.services import bed_service, clickhouse_family_variants, haplotype_lineage_service
+from backend.app.services import bed_service, haplotype_lineage_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.haplotype_lineage_service import (
     GREY,
@@ -41,6 +41,7 @@ from backend.app.services.haplotype_lineage_service import (
     relative_links,
     relative_share_at_locus,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 
 def _member(sample_id, role, affected=False):
@@ -1098,7 +1099,7 @@ def test_a_window_colours_a_relative_of_unknown_degree_from_the_genome_wide_prec
     async def stored_lineage(context):
         return precomputed
 
-    monkeypatch.setattr(clickhouse_family_variants, "fetch_imputed_phased_genotypes", fetch)
+    patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch)
     monkeypatch.setattr(bed_service, "_fetch_precomputed_lineage", stored_lineage)
     context = _relative_context()
     window = {"chr": "1", "start": 24_000_000, "end": 26_000_000, "ps": None}
@@ -1265,7 +1266,7 @@ def test_the_genome_wide_precompute_reads_a_distant_relative_at_the_roi(monkeypa
     async def fetch(context, *, chrom, start, end, limit):
         return [row for row in rows if start <= row[0] <= end]
 
-    monkeypatch.setattr(clickhouse_family_variants, "fetch_imputed_phased_genotypes", fetch)
+    patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch)
     whole = {"chr": "1", "start": 0, "end": _LOCUS_LENGTH, "ps": None}
     segments = {
         "F": [{**whole, "hap1": "0", "hap2": "1"}],

@@ -30,10 +30,10 @@ from backend.app.core.postgres import get_postgres_session
 from backend.app.main import app
 from backend.app.routers import families_small_variants as route
 from backend.app.schemas import VariantPage
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services import nipt_service, variant_query_common
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.small_variant_inheritance_pairs import _normalize_small_variant_inheritance
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 _FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "src"
 _SMALL_VARIANT_INHERITANCE_TS = _FRONTEND / "pages" / "families" / "smallVariantInheritance.ts"
@@ -147,8 +147,8 @@ def client(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(route, "build_family_metadata_context", context)
     monkeypatch.setattr(route, "record_family_panel_use", no_panel)
     monkeypatch.setattr(route, "family_members_without_calls", no_members_without_calls)
-    monkeypatch.setattr(cfv, "_family_small_variant_data_version", no_version)
-    monkeypatch.setattr(cfv, "_search_family_small_variants", search)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", no_version)
+    patch_family_variant_name(monkeypatch, "_search_family_small_variants", search)
     with TestClient(app) as test_client:
         yield test_client, searched
     app.dependency_overrides = original_overrides
