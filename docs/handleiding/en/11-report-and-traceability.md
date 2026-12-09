@@ -249,7 +249,7 @@ A family has one package record per analysis it was loaded for (the monogenic an
 - **When it disappears:** when the folder is again as the reference was imported, when a delivery of the same analysis is imported with overwrite, or when the folder's new delivery is refused with a reason.
 - **An archived folder:** a missing folder that a superuser confirmed as deliberately archived (`archived`) does not hold up the sign-out. The snapshot freezes it, with who, when and why, and the family page says that the source files are archived. If a check finds that folder again in a different state, the gate warns again.
 
-**Where in the code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) and `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py`; the message in `frontend/src/components/PackageSourceChangedBanner.tsx`, which `FamilyPageBanners.tsx` shows on every family page, one per changed folder, naming the analysis.
+**Where in the code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) and `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py` and `package_folder_sign_out.py`; the message in `frontend/src/components/PackageSourceChangedBanner.tsx`, which `FamilyPageBanners.tsx` shows on every family page, one per changed folder, naming the analysis.
 
 ### Gate 4 — no abnormal repeat or Paraphase call without a review
 
@@ -522,7 +522,7 @@ This chain is the technical implementation of the traceability requirement under
 | `backend/app/routers/families_reports.py` | Manifest, drift, clinical audit, sample QC, signing out |
 | `backend/app/services/report_signout_service.py` | Signing out, snapshot, gates, hashes and chain |
 | `backend/app/services/signed_record_sections.py` · `signed_record_variants.py` · `signed_record_findings.py` · `signed_record_nipt.py` · `signed_record_cnipt.py` | The sections of the record (members, descriptions, panels, reference data, repeats, Paraphase, coverage, intake, PGT, NIPT, conventional NIPT) |
-| `backend/app/services/package_changed_after_import.py` | The package folder after the import (gate 3b) |
+| `backend/app/services/package_changed_after_import.py` · `package_folder_sign_out.py` | The package folder after the import (gate 3b), and the sign-out's own check of the folder |
 | `backend/app/services/report_code.py` · `backend/app/routers/report_codes.py` | The report code and the lookup |
 | `backend/app/services/hash_chain.py` | Fixed JSON encoding, SHA-256, the chain and its check |
 | `backend/app/services/clinical_audit_service.py` | The clinical audit trail |

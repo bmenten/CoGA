@@ -249,7 +249,7 @@ Een familie heeft één pakketrecord per analyse waarvoor ze ingeladen werd (de 
 - **Wanneer ze verdwijnt:** als de map weer is zoals de referentie geïmporteerd werd, als een levering van dezelfde analyse met overwrite geïmporteerd wordt, of als de nieuwe levering van de map met een reden geweigerd wordt.
 - **Een gearchiveerde map:** een verdwenen map die een superuser bevestigde als bewust gearchiveerd (`archived`) houdt de ondertekening niet tegen. Het snapshot bevriest ze, met wie, wanneer en waarom, en de familiepagina zegt dat de bronbestanden gearchiveerd zijn. Vindt een controle die map anders terug, dan waarschuwt de poort opnieuw.
 
-**Waar in de code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) en `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py`; de melding in `frontend/src/components/PackageSourceChangedBanner.tsx`, die `FamilyPageBanners.tsx` op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.
+**Waar in de code:** `sign_out_report` (`PACKAGE_SOURCE_GATE`) en `_package_source_changes_state` in `report_signout_service.py`; `package_changed_after_import.py` en `package_folder_sign_out.py`; de melding in `frontend/src/components/PackageSourceChangedBanner.tsx`, die `FamilyPageBanners.tsx` op elke familiepagina toont, één per gewijzigde map, met de analyse erbij.
 
 ### Poort 4 — geen afwijkende repeat- of Paraphase-call zonder review
 
@@ -522,7 +522,7 @@ Deze keten is de technische invulling van de eis tot traceerbaarheid onder de IV
 | `backend/app/routers/families_reports.py` | Manifest, drift, klinische audit, sample-QC, ondertekenen |
 | `backend/app/services/report_signout_service.py` | Ondertekenen, snapshot, poorten, hashes en keten |
 | `backend/app/services/signed_record_sections.py` · `signed_record_variants.py` · `signed_record_findings.py` · `signed_record_nipt.py` · `signed_record_cnipt.py` | De secties van het record (leden, beschrijvingen, panels, referentiedata, repeats, Paraphase, dekking, intake, PGT, NIPT, conventionele NIPT) |
-| `backend/app/services/package_changed_after_import.py` | De pakketmap na de import (poort 3b) |
+| `backend/app/services/package_changed_after_import.py` · `package_folder_sign_out.py` | De pakketmap na de import (poort 3b), en de eigen controle van de map bij het ondertekenen |
 | `backend/app/services/report_code.py` · `backend/app/routers/report_codes.py` | De rapportcode en het opzoeken |
 | `backend/app/services/hash_chain.py` | Vaste JSON-codering, SHA-256, de keten en haar controle |
 | `backend/app/services/clinical_audit_service.py` | Het klinische auditspoor |

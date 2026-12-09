@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 from fastapi import HTTPException
 
@@ -637,3 +640,15 @@ def test_an_id_without_a_position_names_no_locus() -> None:
     assert small_variant_loci("1-100-A") == set()
     assert small_variant_loci("rs123") == set()
     assert small_variant_loci("1-A-C-G") == set()
+
+
+def test_only_the_artifact_module_writes_the_list() -> None:
+    """The list's version is the head of its audit chain (``nipt_artifact_list_version``), which
+    holds only while every write of the list is one of this module's writers, each recording its
+    event in the transaction of its change (test_signout_check_input_versions_integration)."""
+    app = Path(nipt_artifact_pg.__file__).resolve().parents[1]
+    writes = re.compile(r"(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+nipt_artifact_variants\b", re.IGNORECASE)
+    writers = sorted(
+        str(path.relative_to(app)) for path in app.rglob("*.py") if writes.search(path.read_text(encoding="utf-8"))
+    )
+    assert writers == ["services/nipt_artifact_pg.py"]

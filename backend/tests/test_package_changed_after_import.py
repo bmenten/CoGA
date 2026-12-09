@@ -26,6 +26,7 @@ from fastapi import HTTPException
 
 from backend.app.services import family_package_fingerprint as fingerprints
 from backend.app.services import package_changed_after_import as followed
+from backend.app.services import package_folder_sign_out as sign_out
 from backend.app.services.package_changed_after_import import FolderNow, decide, listing_difference
 
 _A, _B, _C = "a" * 64, "b" * 64, "c" * 64
@@ -242,15 +243,15 @@ def test_a_folder_too_large_to_fingerprint_changed_and_is_raised_once() -> None:
 
 
 def test_a_folder_that_cannot_be_listed_or_is_too_large_reads_as_such(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert followed._folder_now(str(tmp_path / "missing")).gone is True
+    assert followed.folder_now(str(tmp_path / "missing")).gone is True
     (tmp_path / "a").write_text("a", encoding="utf-8")
-    assert followed._folder_now(str(tmp_path)).fingerprint == fingerprints.package_fingerprint(tmp_path, kept_manifest_sha256=None).sha256
+    assert followed.folder_now(str(tmp_path)).fingerprint == fingerprints.package_fingerprint(tmp_path, kept_manifest_sha256=None).sha256
 
     def too_large(_folder: str) -> Any:
         raise fingerprints.PackageFolderTooLarge(1)
 
     monkeypatch.setattr(followed, "package_listing", too_large)
-    assert followed._folder_now(str(tmp_path)) == FolderNow()
+    assert followed.folder_now(str(tmp_path)) == FolderNow()
 
 
 # --- the guard: nothing is decided on a share that is not mounted -------------------------------
@@ -352,8 +353,8 @@ async def test_a_folder_found_as_it_was_imported_with_no_round_counted_opens_no_
         folder.mkdir()
         (folder / "a.txt").write_text("a", encoding="utf-8")
     rows = [
-        _row(tmp_path, kept, package_fingerprint=followed._folder_now(str(kept)).fingerprint),
-        _row(tmp_path, counted, package_fingerprint=followed._folder_now(str(counted)).fingerprint, missing_rounds=1),
+        _row(tmp_path, kept, package_fingerprint=followed.folder_now(str(kept)).fingerprint),
+        _row(tmp_path, counted, package_fingerprint=followed.folder_now(str(counted)).fingerprint, missing_rounds=1),
         _row(tmp_path, changed),
     ]
 
@@ -583,7 +584,7 @@ async def test_a_followed_folder_that_changed_is_recorded_with_what_changed(
     session = _Locked(_locked())
 
     step = await followed._follow_one(
-        lambda: session, _row(tmp_path, tmp_path), followed._folder_now(str(tmp_path))  # type: ignore[arg-type,return-value]
+        lambda: session, _row(tmp_path, tmp_path), followed.folder_now(str(tmp_path))  # type: ignore[arg-type,return-value]
     )
 
     assert step is not None and step.action == "raise"
@@ -604,7 +605,7 @@ async def test_a_followed_folder_back_as_imported_or_refused_ends_its_change(
     tmp_path: Path, recorded: list[dict[str, Any]]
 ) -> None:
     (tmp_path / "a.txt").write_text("a", encoding="utf-8")
-    now = followed._folder_now(str(tmp_path))
+    now = followed.folder_now(str(tmp_path))
     raised = {"kind": "changed", "fingerprint": now.fingerprint}
 
     back = _Locked(_locked(state="changed_after_import", source_change={"kind": "gone", "fingerprint": None}))
@@ -651,7 +652,7 @@ async def test_a_round_its_folder_is_missing_is_counted_and_a_delivery_decided_m
 @pytest.mark.asyncio
 async def test_a_folder_as_it_was_imported_resets_its_count_without_reading_a_refusal(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("a", encoding="utf-8")
-    now = followed._folder_now(str(tmp_path))
+    now = followed.folder_now(str(tmp_path))
     session = _Locked(_locked(missing_rounds=1))
 
     step = await followed._follow_one(
@@ -1124,10 +1125,10 @@ async def test_a_sign_out_finds_a_folder_as_imported_and_a_family_without_a_deli
     (served / "a.txt").write_text("a", encoding="utf-8")
     imported = fingerprints.package_fingerprint(served, kept_manifest_sha256=None).sha256
 
-    assert await followed.check_family_package_folder(_record(served, imported)) is None  # type: ignore[arg-type]
+    assert await sign_out.check_family_package_folder(_record(served, imported)) is None  # type: ignore[arg-type]
     unimported = {"reference": None, "folder_path": str(served), "file_listing": None}
-    assert await followed.check_family_package_folder(unimported) is None  # type: ignore[arg-type]
-    assert await followed.check_family_package_folder({}) is None
+    assert await sign_out.check_family_package_folder(unimported) is None  # type: ignore[arg-type]
+    assert await sign_out.check_family_package_folder({}) is None
 
 
 @pytest.mark.asyncio
@@ -1141,7 +1142,7 @@ async def test_a_sign_out_checks_each_analysiss_folder_against_its_own_reference
         {"analysis": "monogenic_nipt", **_record(served, imported)},
     ]
 
-    changes = await followed.check_family_package_folders(_Records(rows), "family-uuid")  # type: ignore[arg-type]
+    changes = await sign_out.check_family_package_folders(_Records(rows), "family-uuid")  # type: ignore[arg-type]
 
     assert [(change["analysis_type"], change["kind"]) for change in changes] == [("conventional_nipt", "changed")]
 
@@ -1152,7 +1153,7 @@ async def test_a_sign_out_finds_a_folder_changed_since_its_reference_with_what_c
     kept = fingerprints.package_listing(served)
     (served / "b.txt").write_text("b", encoding="utf-8")
 
-    change = await followed.check_family_package_folder(_record(served, kept.fingerprint.sha256, kept.entries))
+    change = await sign_out.check_family_package_folder(_record(served, kept.fingerprint.sha256, kept.entries))
 
     assert change is not None
     assert (change["kind"], change["found_at_sign_out"], change["detected_at"]) == ("changed", True, None)
@@ -1173,26 +1174,26 @@ async def test_in_development_without_import_roots_a_sign_out_checks_any_local_f
     # The owner's decision of 2026-11-11: with no FAMILY_IMPORT_ROOTS (development), a sign-out
     # checks the recorded folder itself, as the watcher watches any local folder, so not every
     # sign-out warns. A relative path or one holding NUL is still one that cannot be read.
-    monkeypatch.setattr(followed.settings, "family_import_roots", [])
+    monkeypatch.setattr(sign_out.settings, "family_import_roots", [])
     folder = tmp_path / "anywhere"
     folder.mkdir()
     (folder / "a.txt").write_text("a", encoding="utf-8")
     kept = fingerprints.package_listing(folder)
 
-    assert await followed.check_family_package_folder(_record(folder, kept.fingerprint.sha256, kept.entries)) is None  # type: ignore[arg-type]
+    assert await sign_out.check_family_package_folder(_record(folder, kept.fingerprint.sha256, kept.entries)) is None  # type: ignore[arg-type]
     (folder / "b.txt").write_text("b", encoding="utf-8")
-    changed = await followed.check_family_package_folder(_record(folder, kept.fingerprint.sha256, kept.entries))  # type: ignore[arg-type]
+    changed = await sign_out.check_family_package_folder(_record(folder, kept.fingerprint.sha256, kept.entries))  # type: ignore[arg-type]
     assert changed is not None and (changed["kind"], changed["added"]) == ("changed", ["b.txt"])
-    assert followed._checked_folder("relative/folder") is None
-    assert followed._checked_folder(str(folder) + "\x00") is None
+    assert sign_out._checked_folder("relative/folder") is None
+    assert sign_out._checked_folder(str(folder) + "\x00") is None
 
 
 @pytest.mark.asyncio
 async def test_a_sign_out_never_passes_a_folder_gone_unreadable_slow_unrecorded_or_unserved(
     served: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    gone = await followed.check_family_package_folder(_record(served / "missing", _A))  # type: ignore[arg-type]
-    unrecorded = await followed.check_family_package_folder(_record(None, _A))  # type: ignore[arg-type]
+    gone = await sign_out.check_family_package_folder(_record(served / "missing", _A))  # type: ignore[arg-type]
+    unrecorded = await sign_out.check_family_package_folder(_record(None, _A))  # type: ignore[arg-type]
     # A folder CoGA serves no file from (outside every import root) is not listed.
     outside = tmp_path / "elsewhere"
     outside.mkdir()
@@ -1203,14 +1204,14 @@ async def test_a_sign_out_never_passes_a_folder_gone_unreadable_slow_unrecorded_
         return fingerprints.PackageListing(fingerprints.PackageFingerprint(sha256=_A, files=0), {})
 
     monkeypatch.setattr(followed, "package_listing", listing)
-    unserved = await followed.check_family_package_folder(_record(outside, _A))  # type: ignore[arg-type]
+    unserved = await sign_out.check_family_package_folder(_record(outside, _A))  # type: ignore[arg-type]
     assert listed == []
 
     def fails(_folder: str) -> Any:
         raise ValueError("embedded null byte")
 
     monkeypatch.setattr(followed, "package_listing", fails)
-    unreadable = await followed.check_family_package_folder(_record(served, _A))  # type: ignore[arg-type]
+    unreadable = await sign_out.check_family_package_folder(_record(served, _A))  # type: ignore[arg-type]
 
     def slow(_folder: str) -> Any:
         import time
@@ -1219,8 +1220,8 @@ async def test_a_sign_out_never_passes_a_folder_gone_unreadable_slow_unrecorded_
         return fingerprints.PackageListing(fingerprints.PackageFingerprint(sha256=_A, files=0), {})
 
     monkeypatch.setattr(followed, "package_listing", slow)
-    monkeypatch.setattr(followed, "SIGN_OUT_FOLDER_CHECK_SECONDS", 0.05)
-    timed_out = await followed.check_family_package_folder(_record(served, _A))  # type: ignore[arg-type]
+    monkeypatch.setattr(sign_out, "SIGN_OUT_FOLDER_CHECK_SECONDS", 0.05)
+    timed_out = await sign_out.check_family_package_folder(_record(served, _A))  # type: ignore[arg-type]
 
     for change in (gone, unrecorded, unserved, unreadable, timed_out):
         assert change is not None and change["kind"] == "gone" and change["found_at_sign_out"] is True
@@ -1236,9 +1237,48 @@ async def test_a_sign_out_takes_a_folder_too_large_to_fingerprint_as_changed(
 
     monkeypatch.setattr(followed, "package_listing", too_large)
 
-    change = await followed.check_family_package_folder(_record(served, _A))  # type: ignore[arg-type]
+    change = await sign_out.check_family_package_folder(_record(served, _A))  # type: ignore[arg-type]
 
     assert change is not None and (change["kind"], change["fingerprint"], change["listed"]) == ("changed", None, False)
+
+
+@pytest.mark.asyncio
+async def test_the_walks_version_names_what_it_found_of_each_folder(
+    served: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The walk's version, under which the sign-out check keeps its answer, names what the walk found
+    of each folder: the same walk again keeps it; a changed folder, one too large to fingerprint
+    and one gone each have a version of their own. A record of no reference delivery is not
+    walked."""
+    (served / "a.txt").write_text("a", encoding="utf-8")
+    kept = fingerprints.package_listing(served)
+    rows = [
+        {"analysis": "short_read_wgs", **_record(served, kept.fingerprint.sha256, kept.entries)},
+        {"analysis": "long_read_wgs", "reference": None, "folder_path": None, "file_listing": None},
+    ]
+
+    async def walk() -> Any:
+        return await sign_out.walk_family_package_folders(_Records(rows), "family-uuid")  # type: ignore[arg-type]
+
+    imported, again = await walk(), await walk()
+    (served / "a.txt").write_text("changed", encoding="utf-8")
+    changed = await walk()
+    with monkeypatch.context() as patch:
+
+        def too_large(_folder: str) -> Any:
+            raise fingerprints.PackageFolderTooLarge(1)
+
+        patch.setattr(followed, "package_listing", too_large)
+        large = await walk()
+    served.rename(served.with_name("moved"))
+    gone = await walk()
+
+    assert imported.changes() == [] and again.version == imported.version
+    assert [now for _, now in imported.folders][1] is None
+    assert [change["kind"] for change in changed.changes()] == ["changed"]
+    assert [change["kind"] for change in large.changes()] == ["changed"]
+    assert [change["kind"] for change in gone.changes()] == ["gone"]
+    assert len({imported.version, changed.version, large.version, gone.version}) == 4
 
 
 def _out(**fields: Any) -> dict[str, Any]:
@@ -1254,7 +1294,7 @@ def test_a_sign_out_keeps_the_watchers_finding_unless_its_own_check_finds_someth
     own_other = _out(kind="changed", fingerprint=_C, found_at_sign_out=True)
     own_gone = _out(kind="gone", found_at_sign_out=True)
 
-    combine = followed.sign_out_source_change
+    combine = sign_out.sign_out_source_change
     # The watcher's finding alone, or as the own check finds it too.
     assert combine(watcher, None) == watcher and combine(watcher, own_same) == watcher
     assert combine(None, None) is None
@@ -1283,7 +1323,7 @@ async def test_the_reference_is_compared_with_the_folder_its_familys_record_name
     session = _Locked(_locked())
     row = {**_row(tmp_path, served), "folder_name": "FAM1", "followed_name": served.name}
 
-    step = await followed._follow_one(lambda: session, row, followed._folder_now(str(served)))  # type: ignore[arg-type,return-value]
+    step = await followed._follow_one(lambda: session, row, followed.folder_now(str(served)))  # type: ignore[arg-type,return-value]
 
     assert step is not None and step.action == "raise"
     update = next(params for sql, params in session.statements if "SET state = :changed" in sql)

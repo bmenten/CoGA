@@ -11,8 +11,10 @@ by the sources they are stored under. The near-boundary warnings and QA's counti
 from __future__ import annotations
 
 import asyncio
+import json
 import types
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -109,6 +111,36 @@ def test_the_repeat_catalogue_digest_moves_with_a_threshold() -> None:
     moved = json_of(asyncio.run(srf.repeat_catalogue_identity(_Session({"FROM repeat_loci": moved_rows}))))
     assert same == again
     assert moved["digest"] != same["digest"]
+
+
+def test_the_paraphase_catalogue_identity_versions_the_catalogue_a_worker_holds(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The Paraphase medical-regions catalogue is read once per worker and held: its identity,
+    which the record freezes, is the version the sign-out check reads of it. A changed file is
+    the worker's catalogue once the worker reads it again, and then moves the identity."""
+    from backend.app.services import paraphase_pg
+
+    configured = tmp_path / "regions.json"
+
+    def write(norm: int) -> None:
+        region = {"region_id": "synthetic", "genes": ["SYN1"], "expected_copy_number": {"gene_cn": [norm, norm]}}
+        configured.write_text(json.dumps({"regions": [region]}), encoding="utf-8")
+
+    write(2)
+    monkeypatch.setattr(paraphase_pg.settings, "paraphase_medical_regions_path", str(configured))
+    paraphase_pg.load_paraphase_medical_regions.cache_clear()
+    try:
+        held = srf.paraphase_catalogue_identity()
+        write(1)
+        # The worker reads what it holds: the record and its version are of the same catalogue.
+        assert srf.paraphase_catalogue_identity() == held
+        paraphase_pg.load_paraphase_medical_regions.cache_clear()
+        moved = srf.paraphase_catalogue_identity()
+    finally:
+        paraphase_pg.load_paraphase_medical_regions.cache_clear()
+    assert moved.regions == held.regions == 1
+    assert moved.digest != held.digest
 
 
 def test_a_catalogue_threshold_that_is_no_whole_number_is_digested_as_none() -> None:
