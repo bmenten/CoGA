@@ -1,16 +1,21 @@
 """Reading an uploaded variant file: its lines, bounded and decoded (a BGZF file refused when it
 does not end with its end-of-file block), the callset a small-variant VCF is stored as, its
-fields, and a reader run off the event loop a step at a time."""
+fields, and a reader run off the event loop a step at a time. Also what both writers of a
+family's small variants read the same way, the upload's (``variant_upload_service``) and a
+package's per-sample callsets (``per_sample_small_variants``): the meta-header
+(``SnvMetaHeader``), the FILTER values a load excludes, a sample's call of a record
+(``small_variant_call``) and the refusal of a file without a record it stores."""
 
 from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import gzip
 import io
 import json
-from typing import Any, Awaitable, Callable, Generator, Iterator, TypeVar, cast
+from typing import Any, Awaitable, Callable, Collection, Generator, Iterable, Iterator, TypeVar, cast
 import zlib
 
 from fastapi import HTTPException, UploadFile
@@ -18,6 +23,7 @@ from fastapi import HTTPException, UploadFile
 from ..core.coga_logging import error_text
 from .annotation_table_parser import VepAnnotationLookup, _parse_vep_tsv_annotation_lines
 from .clickhouse_column_bounds import column_float32
+from .clickhouse_variant_records import SmallVariantCall
 from .bounded_download import TruncatedBgzfError, require_bgzf_file_end
 from .small_variant_callsets import (
     AMBIGUOUS_CALLER_MESSAGE,
@@ -26,12 +32,32 @@ from .small_variant_callsets import (
     header_shows_imputation,
     is_callset_name,
 )
+from .variant_annotation_parser import (
+    AnnotationHeaderState,
+    clinvar_file_annotated,
+    update_annotation_header_state,
+)
+from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
 from .vcf_fields import field_float, field_int
+from .vcf_header_provenance import extract_header_provenance
 
 # The callset a small-variant upload names (``auto`` or a callset name), and the one it is
 # stored as (``variant_upload_service``).
 SmallVariantUploadFormat = str
 ResolvedSmallVariantFormat = str
+# Meta-header lines that occur in bulk (one per contig/field) and carry no
+# provenance — skipped from the capture buffer so only version-bearing lines are
+# kept (the parser also ignores them, this just bounds memory).
+_PROVENANCE_SKIP_PREFIXES = (
+    "##FORMAT",
+    "##FILTER",
+    "##contig",
+    "##ALT",
+    "##SAMPLE",
+    "##PEDIGREE",
+    "##GVCFBlock",
+)
+_PROVENANCE_HEADER_CAP = 200
 # Upper bound on a single streamed upload line. Real VCF lines are KB-scale even with
 # thousands of samples; this only trips on a pathological un-newlined / bomb line.
 MAX_UPLOAD_LINE_BYTES = 16 * 1024 * 1024
@@ -261,6 +287,92 @@ def _first_present_float(mapping: dict[str, str], *keys: str) -> float | None:
         if number is not None:
             return number
     return None
+
+
+@dataclass
+class SnvMetaHeader:
+    """What a small-variant VCF's meta-header (its ``##`` lines) tells the writer: the INFO
+    fields its records' annotation is read by (``annotation_state``), and the lines that name
+    tool and database versions (``provenance_lines``, at most ``_PROVENANCE_HEADER_CAP``),
+    for the family's annotation manifest."""
+
+    annotation_state: AnnotationHeaderState = field(default_factory=AnnotationHeaderState)
+    provenance_lines: list[str] = field(default_factory=list)
+
+    def observe(self, line: str) -> None:
+        """Take in one ``##`` line of the header."""
+        if line.startswith("##INFO"):
+            update_annotation_header_state(self.annotation_state, line.strip())
+        elif not line.startswith(_PROVENANCE_SKIP_PREFIXES) and len(self.provenance_lines) < _PROVENANCE_HEADER_CAP:
+            self.provenance_lines.append(line.rstrip())
+
+    def provenance_modules(self) -> dict[str, dict[str, Any]]:
+        """The tool and database versions the header names, as the manifest's modules."""
+        return extract_header_provenance(
+            self.provenance_lines,
+            modality="snv",
+            clinvar_file_annotated=clinvar_file_annotated(self.annotation_state),
+            clinvar_file_name=self.annotation_state.clinvar_file_name,
+        ).as_modules()
+
+
+def excluded_filter_values(values: Iterable[str] | None) -> set[str]:
+    """The FILTER values whose records a load leaves out (its ``exclude_filters``), each
+    without its surrounding blanks; an empty one names none."""
+    return {str(value).strip() for value in (values or []) if str(value).strip()}
+
+
+def all_filters_excluded(filt: str, excluded_filters: Collection[str]) -> bool:
+    """Whether a record's FILTER column holds values, every one of them excluded: a record
+    excluded only in part (a genuine variant that also picked up an excluded flag) is kept."""
+    record_filters = record_filter_values(filt)
+    return bool(record_filters) and all(value in excluded_filters for value in record_filters)
+
+
+def small_variant_call(
+    sample: str,
+    fmt_vals: dict[str, str],
+    *,
+    filt: str,
+    info: str,
+    qual: str,
+    single_sample: bool,
+) -> SmallVariantCall:
+    """A sample's call of a VCF record, from its FORMAT values (``fmt_vals``). When the VCF
+    holds that one sample (``single_sample``), the record's FILTER values and caller metrics
+    (TLOD, FS, ...) are that call's own, and are kept with it (``vcf_call_metrics``)."""
+    return SmallVariantCall(
+        sample=sample,
+        gt=fmt_vals.get("GT", "./."),
+        gq=_first_present_float(fmt_vals, "GQ"),
+        dp=_first_present_int(fmt_vals, "DP", "MED_DP", "MIN_DP"),
+        # DeepVariant writes the per-allele alt fraction as VAF, not AF. On chrM that fraction
+        # *is* the heteroplasmy level the mtDNA workspace reads out of calls.af, so it must not
+        # be dropped.
+        af=_parse_float_list(fmt_vals.get("AF") or fmt_vals.get("VAF")),
+        ad=_parse_int_list(fmt_vals.get("AD")),
+        ps=_first_present_int(fmt_vals, "PS"),
+        filters=record_filter_values(filt) if single_sample else [],
+        metrics=single_sample_call_metrics(info, qual) if single_sample else {},
+    )
+
+
+def no_small_variant_records_detail(
+    *, skipped_filtered: int, skipped_by_filter: int, excluded_filters: Collection[str]
+) -> str:
+    """Why a small-variant load stored no record (400): every record it read was left out by
+    the FILTER values it excludes (named first), or by its record filter; or it read none."""
+    if skipped_filtered:
+        return (
+            f"No small-variant records remained after excluding FILTER "
+            f"{sorted(excluded_filters)} ({skipped_filtered} record(s) dropped)"
+        )
+    if skipped_by_filter:
+        return (
+            f"No small-variant records remained after the import's record filter "
+            f"({skipped_by_filter} record(s) left out)"
+        )
+    return "No valid small-variant records found"
 
 
 # What a file reader run off the event loop yields: the insert or progress report the event
