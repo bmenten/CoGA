@@ -275,7 +275,20 @@ COMBINED_FLOORS: dict[str, float] = {
     # job's real Postgres runs)
     "backend/app/event_log_retention.py": 95.0,
     "backend/app/services/annotation_manifest_service.py": 95.0,  # (98.8, 2026-11-03)
-    "backend/app/services/clickhouse_family_variants.py": 90.0,  # (93.9, 2026-11-03)
+    "backend/app/services/clickhouse_family_annotations.py": 90.0,
+    "backend/app/services/clickhouse_family_cfdna.py": 90.0,
+    "backend/app/services/clickhouse_family_genotypes.py": 90.0,
+    "backend/app/services/clickhouse_family_panels.py": 90.0,
+    "backend/app/services/clickhouse_family_phenotype.py": 90.0,
+    "backend/app/services/clickhouse_family_ranking.py": 90.0,
+    "backend/app/services/clickhouse_family_shared.py": 90.0,
+    "backend/app/services/clickhouse_family_small_items.py": 90.0,
+    "backend/app/services/clickhouse_family_small_pages.py": 90.0,
+    "backend/app/services/clickhouse_family_small_prioritized.py": 90.0,
+    "backend/app/services/clickhouse_family_small_reads.py": 90.0,
+    "backend/app/services/clickhouse_family_sv_annotations.py": 90.0,
+    "backend/app/services/clickhouse_family_sv_search.py": 90.0,
+    "backend/app/services/clickhouse_family_variants.py": 90.0,  # (93.9 before the split, 2026-11-03)
     "backend/app/services/clickhouse_variant_storage.py": 96.0,  # (99.2, 2026-11-03)
     "backend/app/services/clinical_audit_service.py": 96.0,  # (99.7, 2026-11-03)
     # (93.1 and 100.0 measured locally: a ClinVar release's load, whose job rows, release and
@@ -306,6 +319,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/family_package_deletions.py": 85.0,
     "backend/app/services/family_package_flags.py": 85.0,
     "backend/app/services/family_package_marks.py": 85.0,
+    "backend/app/services/family_package_provenance.py": 85.0,
     "backend/app/services/family_package_members.py": 85.0,
     "backend/app/services/family_package_raw_files.py": 85.0,
     "backend/app/services/family_package_roi.py": 85.0,

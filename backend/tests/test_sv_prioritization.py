@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.family_variant_filters import StructuralVariantQueryFilters
 from backend.app.services.monarch_phenotype_score import GenePhenotypeScore
@@ -31,12 +30,13 @@ from backend.app.services.sv_prioritization import (
 )
 from backend.app.services.variant_prioritization import MODE_DE_NOVO, MODE_DOMINANT_INCOMPLETE_PENETRANCE
 from backend.tests._sv_fakes import (
-    SV_SEARCH,
     gene_overlap,
     gene_reference,
     place_svs_in_genes,
     proband_family,
 )
+from backend.app.services import clickhouse_family_sv_search
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 SEIZURE = "HP:0001250"
 
@@ -375,13 +375,13 @@ async def _ranked(monkeypatch: pytest.MonkeyPatch, phenotype: dict[str, float]) 
         asked["genes"] = set(gene_symbols)
         return {gene: GenePhenotypeScore(score=score, matched=[{"hpo_id": SEIZURE}]) for gene, score in phenotype.items()}
 
-    monkeypatch.setattr(SV_SEARCH + "_fetch_structural_variant_rows", _rows)
-    monkeypatch.setattr(SV_SEARCH + "_structural_record_matches", lambda *a, **k: True)
-    monkeypatch.setattr(SV_SEARCH + "_affected_present_hpo", _seizures)
-    monkeypatch.setattr(SV_SEARCH + "score_genes_for_hpo", _phenotype_scores)
-    monkeypatch.setattr(SV_SEARCH + "list_matching_structural_variant_review_ids", _no_ids)
-    monkeypatch.setattr(SV_SEARCH + "get_structural_variant_review_map", _nothing)
-    monkeypatch.setattr(SV_SEARCH + "_fetch_structural_cytoband_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _rows)
+    patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: True)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _seizures)
+    patch_family_variant_name(monkeypatch, "score_genes_for_hpo", _phenotype_scores)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     place_svs_in_genes(
         monkeypatch,
         {
@@ -392,7 +392,7 @@ async def _ranked(monkeypatch: pytest.MonkeyPatch, phenotype: dict[str, float]) 
         [gene_reference("GENEA", 1.0), gene_reference("GENEB", 0.3)],
         flanking={BESIDE.variant_id: ["GENEA", "GENEZ"]},
     )
-    page = await cfv._prioritized_structural_variants_page(
+    page = await clickhouse_family_sv_search._prioritized_structural_variants_page(
         None,  # type: ignore[arg-type]
         context=proband_family(),
         filters=StructuralVariantQueryFilters(page=1, page_size=50),

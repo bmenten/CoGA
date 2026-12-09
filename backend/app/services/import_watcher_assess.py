@@ -55,12 +55,12 @@ from .family_package_members import (
     same_individual_outside,
 )
 from .family_package_nipt import NIPT_VCF_COLUMN_WARNING
-from .family_package_registration import (
+from .family_package_provenance import (
     SHARED_WITH_ANOTHER_ANALYSIS,
-    _existing_package_entity_warnings,
     _package_members,
     shared_with_another_analysis,
 )
+from .family_package_registration import _existing_package_entity_warnings
 from .family_package_roi import ROI_CONFLICT, manifest_roi_issue, roi_conflict_message
 from .import_watcher_common import (
     DeliveryAssessment,

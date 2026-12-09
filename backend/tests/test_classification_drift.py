@@ -15,6 +15,7 @@ from backend.app.schemas import ClinvarCogaOut
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
 from backend.app.services.family_people import FamilyPeople
 from backend.app.services.small_variant_review_acmg import build_evidence_snapshot
+from backend.app.services import clickhouse_family_annotations
 
 _WHEN = datetime(2026, 6, 25, tzinfo=timezone.utc)
 _RELEASE = date(2026, 11, 22)
@@ -712,7 +713,6 @@ def test_the_frozen_missense_z_is_the_one_the_variant_list_serves() -> None:
     # The PP2 suggestion reads the missense Z the variant list hydrates the variant with
     # (_fetch_gene_constraint_metric_map): the newest profile of its gene. The snapshot reads
     # it through the same lookup, asking for the same gene.
-    from backend.app.services import clickhouse_family_variants as cfv
     from backend.app.services.small_variant_review_acmg import evidence_gene_missense_z
 
     annotations = _annotations(_OTHER, _MANE)
@@ -724,7 +724,7 @@ def test_the_frozen_missense_z_is_the_one_the_variant_list_serves() -> None:
         ]
     )
     served = _served(annotations)
-    served_z = asyncio.run(cfv._fetch_gene_constraint_metric_map(session, [served], assembly_id=_ASSEMBLY_ID))[
+    served_z = asyncio.run(clickhouse_family_annotations._fetch_gene_constraint_metric_map(session, [served], assembly_id=_ASSEMBLY_ID))[
         served.id
     ]["gene_missense_z"]
     record = types.SimpleNamespace(gene_symbols=["GENE1"], annotations=annotations)

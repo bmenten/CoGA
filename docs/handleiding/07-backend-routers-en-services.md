@@ -86,7 +86,7 @@ Paginagrenzen gaan altijd door `int(...)`, worden minstens 0 en staan zelf als p
 - **Grenzen per query:** een maximale uitvoeringstijd, querygrootte en geheugengrenzen, zodat één brede filter de server niet onbeperkt bezet. Een te zware query geeft een `422` met de vraag de zoekopdracht te verfijnen, geen onduidelijke `500`.
 - **Tijdelijke fouten:** bij een verbroken verbinding herstelt de client zich en probeert hij één keer opnieuw, zonder de query te wijzigen.
 
-**Waar in de code:** `backend/app/core/clickhouse.py` (grenzen en herstel); de vertaling van een te zware query naar `422` in `backend/app/services/clickhouse_family_variants.py`.
+**Waar in de code:** `backend/app/core/clickhouse.py` (grenzen en herstel); de vertaling van een te zware query naar `422` in `backend/app/services/clickhouse_family_shared.py`.
 
 ## Alle routers
 

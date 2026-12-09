@@ -37,10 +37,10 @@ from ..schemas.signed_record import (
     Unavailable,
 )
 from .clickhouse_family_variants import (
-    MAX_VARIANT_PAGE_SIZE,
     get_family_small_variants_page,
     get_family_structural_variants_page,
 )
+from .clickhouse_family_shared import MAX_VARIANT_PAGE_SIZE
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .stored_values import text_or_none as _text

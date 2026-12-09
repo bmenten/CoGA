@@ -42,6 +42,9 @@ import pytest
 
 from backend.tests.e2e._clinvar_release import clinvar_release
 from backend.tests.e2e._nipt_demo import DEMO, import_demo, prepare_copy
+from backend.app.services import clickhouse_family_annotations
+from backend.app.services import clickhouse_family_shared
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -178,7 +181,7 @@ async def _records(family_id: str, project_id: str, admin: Any) -> dict[str, Any
     """The family's records read whole, read without their annotation and annotated apart, and
     read whole one annotation set per details query (with the number of those queries)."""
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services import clickhouse_family_variants as cfv
+    from backend.tests._family_variant_patching import patch_family_variant_name
     from backend.app.services import nipt_service
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 
@@ -187,27 +190,27 @@ async def _records(family_id: str, project_id: str, admin: Any) -> dict[str, Any
             session, family_id=family_id, user=admin, project_id=project_id, analysis=None
         )
     filters = SmallVariantQueryFilters(page=1, page_size=100)
-    whole = await cfv._fetch_small_variant_rows(context, filters, limit=None)
-    calls_only = await cfv._fetch_small_variant_rows(context, filters, limit=None, annotated=False)
-    annotated = await cfv.annotate_small_variant_records(context, calls_only)
+    whole = await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters, limit=None)
+    calls_only = await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters, limit=None, annotated=False)
+    annotated = await clickhouse_family_annotations.annotate_small_variant_records(context, calls_only)
     queries: list[str] = []
-    execute = cfv._execute_clickhouse
+    execute = clickhouse_family_shared._execute_clickhouse
 
     async def counted(query: str, params: dict[str, Any]) -> Any:
         queries.append(query)
         return await execute(query, params)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(cfv, "_ANNOTATION_SET_CHUNK", 1)
-        patch.setattr(cfv, "_execute_clickhouse", counted)
-        one_set_per_query = await cfv._fetch_small_variant_rows(context, filters, limit=None)
+        patch_family_variant_name(patch, "_ANNOTATION_SET_CHUNK", 1)
+        patch_family_variant_name(patch, "_execute_clickhouse", counted)
+        one_set_per_query = await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters, limit=None)
     return {
         "whole": whole,
         "calls_only": calls_only,
         "annotated": annotated,
         "one_set_per_query": one_set_per_query,
         "details_queries": sum("variants/details" in query for query in queries),
-        "annotation_sets": len({cfv._annotation_set_identity(record) for record in whole}),
+        "annotation_sets": len({clickhouse_family_annotations._annotation_set_identity(record) for record in whole}),
     }
 
 

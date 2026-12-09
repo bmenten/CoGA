@@ -3,7 +3,7 @@
 Stores which genes a family's structural variants hit, so the small-variant workspace can
 flag genes that also carry an SV (the cross-type "second hit"). This module owns only the
 Postgres rows + the badge summary; the ClickHouse scan that populates it lives in
-``clickhouse_family_variants`` (which holds the SV helpers). See docs/snv-sv-compound-het.md.
+``clickhouse_family_sv_annotations`` (which holds the SV helpers). See docs/snv-sv-compound-het.md.
 
 The index records the storage-level SV data version it was built from; a family whose SVs
 have changed since (any insert, delete or restore) gets it rebuilt on the next read.

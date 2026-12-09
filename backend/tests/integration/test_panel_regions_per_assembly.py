@@ -72,7 +72,7 @@ def test_panel_regions_are_resolved_stored_and_read_per_assembly() -> None:
         get_postgres_sessionmaker,
         init_postgres_schema,
     )
-    from backend.app.services.clickhouse_family_variants import _fetch_panel_constraints
+    from backend.app.services.clickhouse_family_panels import _fetch_panel_constraints
     from backend.app.services.panel_metadata_service import (
         _PanelMember,
         _replace_panel_members,
@@ -136,7 +136,7 @@ def test_a_gene_named_by_its_ensembl_gene_id_is_read_by_the_id_and_by_its_symbol
         get_postgres_sessionmaker,
         init_postgres_schema,
     )
-    from backend.app.services.clickhouse_family_variants import _fetch_panel_constraints
+    from backend.app.services.clickhouse_family_panels import _fetch_panel_constraints
     from backend.app.services.panel_metadata_service import (
         _replace_panel_members,
         _resolve_gene_regions,

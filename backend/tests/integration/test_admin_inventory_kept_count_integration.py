@@ -49,7 +49,7 @@ def _records() -> list[Any]:
 
 
 def test_the_kept_count_equals_the_count_from_the_entries() -> None:
-    from backend.app.services.clickhouse_family_variants import kept_family_small_variant_total
+    from backend.app.services.clickhouse_family_small_reads import kept_family_small_variant_total
     from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.clickhouse_variant_storage import (
         count_family_small_variants,

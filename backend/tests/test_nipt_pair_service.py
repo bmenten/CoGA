@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from backend.app.schemas import ClinvarCogaOut
 from backend.app.services import nipt_analysis, nipt_service
-from backend.app.services.clickhouse_family_variants import CfdnaRecurrence
+from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import (
     SmallVariantCall,
     SmallVariantRecord,

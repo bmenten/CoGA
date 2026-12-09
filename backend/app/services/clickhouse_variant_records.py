@@ -74,7 +74,7 @@ _KNOWN_ANNOTATION_KEYS = {
 
 
 # Frozen: a panel's resolution, these regions included, is kept and handed to every
-# request that applies the panel (clickhouse_family_variants._fetch_panel_constraints).
+# request that applies the panel (clickhouse_family_panels._fetch_panel_constraints).
 @dataclass(frozen=True, slots=True)
 class Region:
     chr: str

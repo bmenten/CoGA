@@ -36,7 +36,6 @@ import pytest
 
 from backend.app.services import (
     bed_service,
-    clickhouse_family_variants,
     pgt_analysis,
     phased_marker_service,
 )
@@ -44,6 +43,7 @@ from backend.app.services.family_metadata_context import FamilyMetadataContext, 
 from backend.app.services.haplotype_block_builder import HaplotypeBlockBuilder
 from backend.app.services.sex_chromosomes import hemizygous_chromosome, hemizygous_interval
 from backend.tests._pgt_session_fakes import AnsweringSession
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 MB = 1_000_000
 X_SIZE = 156_040_895  # GRCh38 chrX
@@ -235,7 +235,7 @@ def _analysis(
     monkeypatch.setattr(bed_service, "fetch_interval_track_rows", fetch_blocks)
     monkeypatch.setattr(phased_marker_service, "fetch_interval_track_rows", fetch_blocks)
     monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", fetch_genotypes)
-    monkeypatch.setattr(clickhouse_family_variants, "fetch_imputed_phased_genotypes", fetch_genotypes)
+    patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch_genotypes)
     session = AnsweringSession({"FROM families": [{**ROI, "pgt": {"inheritance_model": model}}]})
     return asyncio.run(pgt_analysis.family_pgt_analysis(session, context))  # type: ignore[arg-type]
 

@@ -148,7 +148,7 @@ def _key(record: SmallVariantRecord) -> int:
 
 def test_genotype_site_sample_against_clickhouse(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.services import sample_integrity_service
-    from backend.app.services.clickhouse_family_variants import fetch_genotype_site_sample
+    from backend.app.services.clickhouse_family_genotypes import fetch_genotype_site_sample
     from backend.app.services.clickhouse_variant_storage import (
         bump_family_small_variant_data_version,
         ensure_clickhouse_variant_tables,

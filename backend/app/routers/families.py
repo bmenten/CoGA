@@ -61,10 +61,8 @@ from ..services.monarch_semsim import (
 )
 from ..services.access_control import CurrentUser
 from ..services.bed_service import precompute_family_lineage_safe
-from ..services.clickhouse_family_variants import (
-    family_gene_phenotype_score,
-    precompute_family_ranking_safe,
-)
+from ..services.clickhouse_family_phenotype import family_gene_phenotype_score
+from ..services.clickhouse_family_small_prioritized import precompute_family_ranking_safe
 
 router = APIRouter(prefix="/families", tags=["families"])
 

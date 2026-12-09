@@ -60,6 +60,7 @@ from backend.tests.integration._datastores import (
     vep_annotations,
     write_small_variants,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 pytestmark = pytest.mark.integration
 
@@ -327,7 +328,6 @@ def _stub_family_page_and_scope(
 ) -> Any:
     """Point the Explorer at the fresh project, stub the family page's hydration and
     ranking cache, and answer the panel with ``panel_genes``; the Explorer's scope."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     import backend.app.services.variant_explorer_service as explorer
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints
 
@@ -353,8 +353,8 @@ def _stub_family_page_and_scope(
     # Each family shows its proband.
     explorer_shows(monkeypatch, {stored[label]: [sample] for label, (sample, _variants) in _STORED.items()})
     monkeypatch.setattr(explorer, "_fetch_panel_constraints", _panel)
-    monkeypatch.setattr(family_variants, "_fetch_panel_constraints", _panel)
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _no_hydration)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", _panel)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
     return scope
 
 

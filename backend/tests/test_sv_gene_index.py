@@ -12,8 +12,9 @@ import types
 
 import pytest
 
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services.sv_gene_index_service import summarize_second_hit
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_sv_annotations
 
 
 def _sv(sv_type: str, gt: dict[str, str], ps: dict[str, int] | None = None) -> dict:
@@ -782,9 +783,9 @@ def _scan(monkeypatch, rows: list[tuple]) -> tuple[dict, int]:
         assert "e.calls.cn" in query  # the copy number a CNV's direction is read from
         return rows
 
-    monkeypatch.setattr(cfv, "execute_clickhouse", _fake_execute)
+    patch_family_variant_name(monkeypatch, "execute_clickhouse", _fake_execute)
     context = types.SimpleNamespace(assembly_name="GRCh38", family_uuid="u1")
-    return asyncio.run(cfv._scan_family_sv_gene_map(context))
+    return asyncio.run(clickhouse_family_sv_annotations._scan_family_sv_gene_map(context))
 
 
 def test_scan_groups_svs_by_gene(monkeypatch) -> None:
@@ -883,13 +884,12 @@ def _ensure_index(monkeypatch, session: _IndexSession, *, current_version: str) 
     async def fake_ensure_tables(assembly_name):
         return None
 
-    monkeypatch.setattr(cfv, "_scan_family_sv_gene_map", fake_scan)
-    monkeypatch.setattr(cfv, "ensure_clickhouse_variant_tables", fake_ensure_tables)
-    monkeypatch.setattr(
-        cfv, "get_family_structural_variant_data_version", fake_version, raising=False
+    patch_family_variant_name(monkeypatch, "_scan_family_sv_gene_map", fake_scan)
+    patch_family_variant_name(monkeypatch, "ensure_clickhouse_variant_tables", fake_ensure_tables)
+    patch_family_variant_name(monkeypatch, "get_family_structural_variant_data_version", fake_version, raising=False
     )
     context = types.SimpleNamespace(assembly_name="GRCh38", family_uuid="u1", family_id="F1")
-    asyncio.run(cfv._ensure_family_sv_gene_index(session, context))
+    asyncio.run(clickhouse_family_sv_annotations._ensure_family_sv_gene_index(session, context))
     return scans
 
 

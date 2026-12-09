@@ -22,10 +22,10 @@ import pytest
 
 from backend.tests._query_results import MappingRows
 from backend.app.services.clickhouse_family_variants import (
-    _fetch_structural_gene_filter,
     export_family_structural_variants,
     get_family_structural_variants_page,
 )
+from backend.app.services.clickhouse_family_panels import _fetch_structural_gene_filter
 from backend.app.services.clickhouse_variant_records import (
     PanelFilterConstraints,
     Region,

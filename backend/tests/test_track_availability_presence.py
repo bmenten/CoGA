@@ -13,8 +13,7 @@ import asyncio
 
 import pytest
 
-from backend.app.services import clickhouse_family_variants as cfv
-from backend.app.services.clickhouse_family_variants import (
+from backend.app.services.clickhouse_family_genotypes import (
     _small_variant_present_sample_names,
     _structural_present_sample_names,
 )
@@ -24,6 +23,7 @@ from backend.app.services.family_variant_filters import (
     StructuralVariantQueryFilters,
 )
 from backend.app.services.genotypes import genotype_vocabulary
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 
 def _context() -> FamilyMetadataContext:
@@ -55,7 +55,7 @@ def _patch_execute(monkeypatch, rows):
         captured["params"] = params or {}
         return rows
 
-    monkeypatch.setattr(cfv, "_execute_clickhouse", fake)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake)
     return captured
 
 
@@ -91,7 +91,7 @@ def test_explicit_reference_parent_present_iff_base_matches(monkeypatch):
         queries.append(query)
         return [(1,)] if "LIMIT 1" in query else []  # no ALT call; base-match has a row
 
-    monkeypatch.setattr(cfv, "_execute_clickhouse", fake)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake)
     present = asyncio.run(
         _small_variant_present_sample_names(_context(), _filters(sample_filters=["MOTHER:0/0"]))
     )
@@ -106,7 +106,7 @@ def test_explicit_sample_absent_when_base_does_not_match(monkeypatch):
     async def fake(query, params=None, data=None):
         return []  # both the ALT-call aggregate and the base-match probe are empty
 
-    monkeypatch.setattr(cfv, "_execute_clickhouse", fake)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake)
     present = asyncio.run(
         _small_variant_present_sample_names(_context(), _filters(sample_filters=["MOTHER:0/0"]))
     )
@@ -162,6 +162,6 @@ def test_empty_context_short_circuits(monkeypatch, presence, filters, context):
         called["n"] += 1
         return [("PROBAND",)]
 
-    monkeypatch.setattr(cfv, "_execute_clickhouse", fake)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake)
     assert asyncio.run(presence(context(), filters())) == set()
     assert called["n"] == 0  # never hits ClickHouse

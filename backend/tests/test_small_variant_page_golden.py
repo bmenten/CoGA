@@ -36,6 +36,9 @@ from backend.app.services.clickhouse_variant_records import (
 )
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.tests._segregation_flags import flag, members_of
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_variant_queries
+from backend.app.services import small_variant_gene_keys
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +50,7 @@ def _a_steady_small_variant_data_version(monkeypatch: pytest.MonkeyPatch) -> Non
     async def steady(_context: object) -> str:
         return "1:1"
 
-    monkeypatch.setattr(hub, "_family_small_variant_data_version", steady)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", steady)
 
 
 GOLDEN = Path(__file__).parent / "fixtures" / "small_variant_page_golden.json"
@@ -299,7 +302,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
 
     async def gene_total(*args, **kwargs):
         record("_fetch_small_variant_gene_total", *args, **kwargs)
-        return hub._gene_count(map(hub._gene_match_keys, rows[: hub._SMALL_COUNT_LIMIT]))
+        return small_variant_gene_keys._gene_count(map(small_variant_gene_keys._gene_match_keys, rows[: clickhouse_variant_queries._SMALL_COUNT_LIMIT]))
 
     async def hydrate(*args, **kwargs):
         record("_hydrate_small_variant_outs", *args, variants=[str(v.id) for v in kwargs.get("variants", [])])
@@ -318,7 +321,7 @@ async def _run(scenario: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dic
         "_fetch_small_variant_gene_total": gene_total,
         "_hydrate_small_variant_outs": hydrate,
     }.items():
-        monkeypatch.setattr(hub, name, fake)
+        patch_family_variant_name(monkeypatch, name, fake)
 
     request = {"page": 1, "page_size": 100, **scenario["request"]}
     try:

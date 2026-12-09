@@ -404,7 +404,7 @@ def test_the_classification_filters_keep_a_variant_by_the_class_its_review_shows
 
     from backend.app.core.postgres import get_postgres_sessionmaker, init_postgres_schema
     from backend.app.services.analysis_scope import AnalysisScope
-    from backend.app.services.clickhouse_family_variants import resolve_review_selection
+    from backend.app.services.clickhouse_family_small_items import resolve_review_selection
 
     async def _scenario() -> None:
         await init_postgres_schema()

@@ -329,7 +329,7 @@ without their records (`nipt_analysis_cache`, [monogenic-nipt.md](monogenic-nipt
 whose inputs are unchanged reads the kept analysis, and views that ask at once (the NIPT page's
 summary and variant list) share one computation. The computation reads the records without their
 annotation, takes each stored row out of the query's result as its record is built
-(`clickhouse_family_variants._drained`), and observes the records one at a time.
+(`clickhouse_family_small_reads._drained`), and observes the records one at a time.
 
 Measured on the synthetic demo NIPT family with 1.55 million low-level plasma rows added
 (plasma-only calls, 2 to 10 alt reads of 1,000), against Postgres 16 and ClickHouse 26.8
@@ -434,7 +434,9 @@ Backend, under `backend/app/`:
   `services/family_catalog.py` — the catalogue the dashboard and the Projects page read: the
   projects with their family and sample counts, and the families a page at a time, searched,
   scoped to the user's projects and ordered in SQL.
-- `services/clickhouse_family_variants.py`, `services/clickhouse_variant_queries.py` (the assembly) and the filter modules it builds on
+- `services/clickhouse_family_variants.py` (the family variant pages and exports), the
+  `services/clickhouse_family_*.py` modules it calls (panels, annotations, ranking, cfDNA, small
+  reads, SV search and the rest), `services/clickhouse_variant_queries.py` (the assembly) and the filter modules it builds on
   (`services/small_variant_*.py`, `services/structural_variant_*.py`, `services/variant_query_common.py`,
   `services/variant_record_builders.py`) — family-scoped variant queries and filters; `services/variant_explorer_service.py` — the
   cross-project explorer, and `services/variant_carrier_summary.py` its carrier summary;

@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from backend.app.services import nipt_list_annotation
-from backend.app.services.clickhouse_family_variants import CfdnaRecurrence
+from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import SmallVariantRecord
 from backend.app.services.nipt_list_annotation import ListAnnotation
 from backend.tests._nipt_service_fakes import as_loaded, wire_annotation

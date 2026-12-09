@@ -417,7 +417,7 @@ Every dataset kind has its own import function in a registry. A kind without an 
 
 The pipeline's **run parameters** (genome build, which caller made which variant class, which steps ran) are in the collapsible section *Analysis pipeline settings* on the family workspace and in the same section of the report, per analysis: a family with short-read and then long-read WGS has a section of each run, with the analysis in its title (`families.metadata.pipeline`, per analysis). In a family of several analyses every section names its analysis, also when only one carried a run record; the report shows only the run record of the analysis it signs out. An import of an analysis replaces that analysis's run record, and a re-import without one leaves none. The **tool versions** appear in the provenance footer and in the line *Modules & versions* of the report.
 
-**Where in the code:** `backend/app/services/family_package_datasets*.py` (the import functions per dataset) and `family_package_registration.py` (registering the family, samples and provenance); the display in `frontend/src/pages/families/PipelineSettingsPanel.tsx`.
+**Where in the code:** `backend/app/services/family_package_datasets*.py` (the import functions per dataset) and `family_package_registration.py` (registering the family) and `family_package_provenance.py` (samples and provenance); the display in `frontend/src/pages/families/PipelineSettingsPanel.tsx`.
 
 ## Following jobs and handling errors
 
@@ -542,7 +542,8 @@ The page *Package import* (`/package-import`) shows the deliveries and the impor
 | `backend/app/services/family_package_validation.py` · `family_package_dataset_check.py` · `family_package_variant_checks.py` · `family_package_track_checks.py` | The dry-run checks |
 | `backend/app/services/family_package_datasets*.py` | The import function per dataset |
 | `backend/app/services/family_package_nipt.py` · `nipt_target_coverage.py` · `vcf_call_metrics.py` | Monogenic NIPT: discovering the pair and importing it in order with the filter on the father's VCF, reading the coverage table, the caller metrics per call |
-| `backend/app/services/family_package_registration.py` | Registering the family and samples, recording provenance |
+| `backend/app/services/family_package_registration.py` | Registering the family |
+| `backend/app/services/family_package_provenance.py` | Registering the samples, recording provenance |
 | `backend/app/services/family_package_flags.py` | Reading and merging the import flag and marks: scopes, failed datasets, `ImportMark` |
 | `backend/app/services/family_package_marks.py` | Writing and ending the mark of an upload or import, `record_family_upload` |
 | `backend/app/services/family_package_deletions.py` | What a deletion reaches and its mark: `FamilyDeletion`, `DataReach` |

@@ -25,6 +25,7 @@ from backend.app.schemas import (
     VariantOut,
     VariantPriorityOut,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 
 def _variant() -> VariantOut:
@@ -244,7 +245,7 @@ async def test_a_variant_listed_twice_on_the_page_is_one_row_of_the_export(monke
             variants=[snv(100)],
         )
 
-    monkeypatch.setattr(clickhouse_family_variants, "get_family_small_variants_page", page)
+    patch_family_variant_name(monkeypatch, "get_family_small_variants_page", page)
 
     export = await clickhouse_family_variants.export_family_small_variants(
         None,  # type: ignore[arg-type]

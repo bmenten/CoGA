@@ -86,7 +86,7 @@ Page limits always go through `int(...)`, become at least 0 and are themselves p
 - **Limits per query:** a maximum execution time, query size and memory limits, so that one broad filter does not occupy the server without limit. A query that is too heavy gives a `422` asking the user to refine the search, not an unclear `500`.
 - **Transient errors:** on a broken connection the client recovers and tries once more, without changing the query.
 
-**Where in the code:** `backend/app/core/clickhouse.py` (limits and recovery); the translation of a query that is too heavy into `422` in `backend/app/services/clickhouse_family_variants.py`.
+**Where in the code:** `backend/app/core/clickhouse.py` (limits and recovery); the translation of a query that is too heavy into `422` in `backend/app/services/clickhouse_family_shared.py`.
 
 ## All routers
 

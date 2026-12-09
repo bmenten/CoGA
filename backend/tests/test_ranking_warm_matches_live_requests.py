@@ -20,15 +20,16 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services.clickhouse_variant_records import Region
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.clinvar_coga import ClinvarCogaRead
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.app.services.variant_ranking_cache import canonical_filters
 from backend.tests._family_contexts import proband_context
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_small_prioritized
+from backend.app.services import variant_query_common
 
-M = "backend.app.services.clickhouse_family_variants."
 
 # The gene the query leaves out, where the gene reference places it.
 _EXCLUDED_GENE_LOCUS = Region(chr="7", start=5_000, end=6_000)
@@ -77,29 +78,29 @@ def warm(monkeypatch: pytest.MonkeyPatch):
         assert gene_query == "GENEX"
         return [_EXCLUDED_GENE_LOCUS]
 
-    monkeypatch.setattr(M + "_prioritized_small_variants_page", rank)
-    monkeypatch.setattr(M + "_ensure_family_sv_gene_index", nothing)
-    monkeypatch.setattr(M + "get_sv_hit_genes", sv_hit_genes_now)
-    monkeypatch.setattr(M + "_fetch_gene_regions", gene_regions)
+    patch_family_variant_name(monkeypatch, "_prioritized_small_variants_page", rank)
+    patch_family_variant_name(monkeypatch, "_ensure_family_sv_gene_index", nothing)
+    patch_family_variant_name(monkeypatch, "get_sv_hit_genes", sv_hit_genes_now)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_regions", gene_regions)
 
     async def clinvar_now(_session: Any, assembly_name: str | None) -> ClinvarCogaRead:
         return ClinvarCogaRead(str(assembly_name), date(2026, 11, 22), True)
 
-    monkeypatch.setattr(M + "clinvar_coga_read", clinvar_now)
+    patch_family_variant_name(monkeypatch, "clinvar_coga_read", clinvar_now)
 
     async def in_turn(_family_uuid: str, run_warm: Any) -> bool:
         # The turn-taking is Postgres's (test_ranking_warm_one_at_a_time_integration.py).
         await run_warm()
         return True
 
-    monkeypatch.setattr(M + "one_ranking_warm_at_a_time", in_turn)
+    patch_family_variant_name(monkeypatch, "one_ranking_warm_at_a_time", in_turn)
     monkeypatch.setattr(postgres, "get_postgres_engine", lambda: None)
     monkeypatch.setattr(family_metadata_context, "build_family_metadata_context", context)
 
     async def run(stored_filters: dict[str, Any]) -> dict[str, Any]:
         monkeypatch.setattr(postgres, "get_postgres_sessionmaker", lambda: lambda: _Session(stored_filters))
         ranked.clear()
-        await cfv.precompute_family_ranking_safe("F1", user=None)
+        await clickhouse_family_small_prioritized.precompute_family_ranking_safe("F1", user=None)
         return dict(ranked)
 
     return run
@@ -120,8 +121,8 @@ async def test_the_warm_ranks_within_the_query_s_intervals_and_without_its_exclu
     ranked = await warm(stored)
 
     # Each resolved as a live request resolves it.
-    assert ranked["include_regions"] == cfv._parse_interval_regions("chr1:1000-2000")
-    assert ranked["exclude_regions"] == cfv._parse_interval_regions("chr2:3000-4000", label="Excluded interval")
+    assert ranked["include_regions"] == variant_query_common._parse_interval_regions("chr1:1000-2000")
+    assert ranked["exclude_regions"] == variant_query_common._parse_interval_regions("chr2:3000-4000", label="Excluded interval")
     assert ranked["exclude_gene_regions"] == [_EXCLUDED_GENE_LOCUS]
     assert ranked["exclude_gene_terms"] == ["GENEX"]
     # The no-review default view.

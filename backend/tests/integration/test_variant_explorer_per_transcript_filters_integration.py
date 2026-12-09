@@ -55,6 +55,7 @@ from backend.tests.integration._datastores import (
     vep_annotations,
     write_small_variants,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 pytestmark = pytest.mark.integration
 
@@ -254,10 +255,10 @@ def test_explorer_keeps_what_the_family_search_keeps(
 
     monkeypatch.setattr(explorer, "resolve_scope", _fake_scope)
     explorer_shows(monkeypatch, {family_uuid: [_SAMPLE]})
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _no_hydration)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
     # The family has no Postgres record, so its ranking is computed every time, never cached.
-    monkeypatch.setattr(family_variants, "get_cached_ranking", _not_cached)
-    monkeypatch.setattr(family_variants, "store_ranking", _not_cached)
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", _not_cached)
+    patch_family_variant_name(monkeypatch, "store_ranking", _not_cached)
 
     # The explorer names the impact and consequence lists in the plural.
     explorer_filters = {

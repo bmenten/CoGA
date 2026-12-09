@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 
-import backend.app.services.clickhouse_family_variants as _cfv
 from backend.app.services import small_variant_called_samples as called
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.small_variant_called_samples import (
@@ -17,6 +16,8 @@ from backend.app.services.small_variant_called_samples import (
     called_samples_of,
     kept_called_samples,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_genotypes
 
 
 class _Store:
@@ -117,15 +118,15 @@ async def test_the_list_reads_its_members_without_calls_once_per_data_version(mo
     async def data_version(_context: object) -> str:
         return version["now"]
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
-    monkeypatch.setattr(_cfv, "_family_small_variant_data_version", data_version)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", data_version)
     context = _family_context()
 
     def names(members: list[Any]) -> list[str]:
         return [member.sample_id for member in members]
 
-    assert names(await _cfv.family_members_without_calls(context, source=None)) == ["MOTHER", "FATHER"]
-    assert names(await _cfv.family_members_without_calls(context, source=None)) == ["MOTHER", "FATHER"]
+    assert names(await clickhouse_family_genotypes.family_members_without_calls(context, source=None)) == ["MOTHER", "FATHER"]
+    assert names(await clickhouse_family_genotypes.family_members_without_calls(context, source=None)) == ["MOTHER", "FATHER"]
     assert len(reads) == 1
     # A member hidden is left out at once.
     hidden = dataclasses.replace(
@@ -133,9 +134,9 @@ async def test_the_list_reads_its_members_without_calls_once_per_data_version(mo
         sample_rows=[row for row in context.sample_rows if row["sample_id"] != "MOTHER"],
         sample_name_to_uuid={name: uuid for name, uuid in context.sample_name_to_uuid.items() if name != "MOTHER"},
     )
-    assert names(await _cfv.family_members_without_calls(hidden, source=None)) == ["FATHER"]
+    assert names(await clickhouse_family_genotypes.family_members_without_calls(hidden, source=None)) == ["FATHER"]
     # Another callset is another read; a write of the family's variants moves the version.
-    await _cfv.family_members_without_calls(context, source="glimpse2")
+    await clickhouse_family_genotypes.family_members_without_calls(context, source="glimpse2")
     version["now"] = "2:9"
-    await _cfv.family_members_without_calls(context, source=None)
+    await clickhouse_family_genotypes.family_members_without_calls(context, source=None)
     assert [params.get("source") for params in reads[-2:]] == ["glimpse2", None]
