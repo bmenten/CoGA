@@ -28,7 +28,7 @@ from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageManifestBuildRequest
 from backend.app.services import annotation_manifest_service
 from backend.app.services import family_package_registration as registration
-from backend.app.services import import_watcher as watcher
+from backend.app.services import import_watcher_assess as watcher_assess
 from backend.app.services.annotation_manifest_service import _refresh_modules
 from backend.app.services.coga_package import PACKAGE_FILE_NAME, CogaPackage
 from backend.app.services.coga_package_manifest import package_manifest, proposed_package, proposed_sections
@@ -379,7 +379,7 @@ async def test_the_watcher_imports_a_full_copgtm_package_with_the_files_members(
     }
     (folder / PACKAGE_FILE_NAME).write_text(json.dumps(body), encoding="utf-8")
 
-    assessment = await watcher.assess_delivery(lambda: _NoRows(), folder)
+    assessment = await watcher_assess.assess_delivery(lambda: _NoRows(), folder)
 
     # The only issue: CoGA has no project PGT (the session answers no rows).
     assert [issue.code for issue in assessment.issues] == ["package_project_unknown"]
@@ -397,7 +397,7 @@ async def test_the_watcher_imports_a_full_copgtm_package_with_the_files_members(
     body["files"] = _files(folder)
     (folder / PACKAGE_FILE_NAME).write_text(json.dumps(body), encoding="utf-8")
 
-    assessment = await watcher.assess_delivery(lambda: _NoRows(), folder)
+    assessment = await watcher_assess.assess_delivery(lambda: _NoRows(), folder)
 
     warning = next(issue for issue in assessment.warnings if issue.code == "package_ped_differs")
     assert "of EMB2:" in warning.message
@@ -422,7 +422,7 @@ async def test_a_minimal_file_has_its_members_and_datasets_proposed(tmp_path: Pa
     }
     (folder / PACKAGE_FILE_NAME).write_text(json.dumps(body), encoding="utf-8")
 
-    assessment = await watcher.assess_delivery(lambda: _NoRows(), folder)
+    assessment = await watcher_assess.assess_delivery(lambda: _NoRows(), folder)
 
     codes = [issue.code for issue in assessment.warnings]
     assert "package_members_proposed" in codes and "package_datasets_proposed" in codes

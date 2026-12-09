@@ -70,20 +70,12 @@ from .family_package_fingerprint import PackageFolderTooLarge, package_fingerpri
 from .family_package_jobs import queue_family_import_job
 from .package_file_reads import forget_folder_reads
 from .coga_package import package_document_sha256
-from .import_watcher import (
-    GONE_AFTER_ROUNDS,
-    IMPORT_INBOX_CHAIN,
-    UPDATE_IMPORT_UNDER_A_CHANGE,
-    WATCHER_ACTOR,
-    CheckAgain,
-    _assess_again,
-    _fingerprint,
-    _names_in,
-    _store_check_again,
-    get_import_delivery,
-    latest_revision,
-    warnings_sha256 as warnings_digest,
-)
+from .import_watcher_assess import _assess_again, latest_revision
+from .import_watcher_common import IMPORT_INBOX_CHAIN, WATCHER_ACTOR
+from .import_watcher_common import warnings_sha256 as warnings_digest
+from .import_watcher_deliveries import UPDATE_IMPORT_UNDER_A_CHANGE, get_import_delivery
+from .import_watcher_folders import _fingerprint, _names_in
+from .import_watcher_store import GONE_AFTER_ROUNDS, CheckAgain, _store_check_again
 
 DELIVERY_NOT_FOUND = "Delivery not found"
 # The issues an approver resolves by choosing update or overwrite: the family exists.
@@ -230,7 +222,7 @@ async def approve_delivery(
 ) -> tuple[ImportDeliveryOut, FamilyPackageImportJobOut]:
     """Approve the delivery ``delivery_id`` (see the module's docstring) as its package is at
     ``revision``: queue its import job, or its dry run, as ``user``. Its warnings, when it has any,
-    are acknowledged as the list gave them (``warnings_sha256``, ``import_watcher.warnings_sha256``):
+    are acknowledged as the list gave them (``warnings_sha256``, ``import_watcher_common.warnings_sha256``):
     a check again since may have changed them. Refused: 404 for no such delivery; 409 for one in
     another state, one whose issues a choice does not resolve, one corrected since ``revision``,
     one whose warnings changed, or one whose folder changed; 400 for a choice that does not fit

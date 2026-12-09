@@ -26,7 +26,7 @@ from backend.app.schemas import ImportDeliveryChange
 from backend.app.services import import_delivery_review as review
 from backend.app.services import import_delivery_revisions as revisions
 from backend.app.services.coga_package import CogaPackage, package_document
-from backend.app.services.import_watcher import _pedigree_change_issue
+from backend.app.services.import_watcher_assess import _pedigree_change_issue
 
 
 def _document(**fields: Any) -> dict[str, Any]:

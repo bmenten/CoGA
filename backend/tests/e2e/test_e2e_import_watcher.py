@@ -108,6 +108,7 @@ async def _exercise(base: Path, second: Path, run: str) -> dict[str, Any]:
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.main import app
     from backend.app.services import import_watcher
+    from backend.app.services import import_watcher_common
     from backend.tests.e2e import _harness
 
     await ensure_postgres_schema()
@@ -243,7 +244,7 @@ async def _exercise(base: Path, second: Path, run: str) -> dict[str, Any]:
         out["verified"] = capture(
             await client.get(
                 "/api/admin/integrity/verify",
-                params={"table": "clinical_audit_events", "family_id": import_watcher.IMPORT_INBOX_CHAIN},
+                params={"table": "clinical_audit_events", "family_id": import_watcher_common.IMPORT_INBOX_CHAIN},
             )
         )
     async with sessionmaker() as session:
@@ -255,7 +256,7 @@ async def _exercise(base: Path, second: Path, run: str) -> dict[str, Any]:
                         "SELECT action, actor, after ->> 'folder', after ->> 'package_status' FROM clinical_audit_events "
                         "WHERE family_identifier = :chain AND after ->> 'folder' LIKE :run ORDER BY created_at, id"
                     ),
-                    {"chain": import_watcher.IMPORT_INBOX_CHAIN, "run": f"%{run}"},
+                    {"chain": import_watcher_common.IMPORT_INBOX_CHAIN, "run": f"%{run}"},
                 )
             ).all()
         ]
@@ -270,7 +271,7 @@ async def _exercise(base: Path, second: Path, run: str) -> dict[str, Any]:
                         "WHERE family_identifier = :chain AND action = 'import_delivery_checked_again' "
                         "AND after ->> 'folder' LIKE :run ORDER BY created_at, id"
                     ),
-                    {"chain": import_watcher.IMPORT_INBOX_CHAIN, "run": f"%{run}"},
+                    {"chain": import_watcher_common.IMPORT_INBOX_CHAIN, "run": f"%{run}"},
                 )
             ).mappings().all()
         ]

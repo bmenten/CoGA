@@ -5,9 +5,9 @@ the way a pipeline's delivery goes. A superuser names a package folder under the
 project it belongs to and, where they differ from the folder's, the family ID and the analysis.
 CoGA makes the package that a pipeline's ``coga-package.json`` would hold: the project, its
 assembly, the analysis and the family, with the members and datasets Discover proposes from the
-folder (``import_watcher._proposal``: from its PED, its per-sample folders and its layout), and
+folder (``import_watcher_assess._proposal``: from its PED, its per-sample folders and its layout), and
 records it as a delivery of origin ``manual`` (``import_deliveries.origin``). It is then checked as
-a pipeline's delivery is (``import_watcher.assess_content``), and corrected, approved or refused
+a pipeline's delivery is (``import_watcher_assess.assess_content``), and corrected, approved or refused
 the same way (``import_delivery_revisions``, ``import_delivery_review``).
 
 What differs from a pipeline's delivery:
@@ -55,7 +55,8 @@ from .family_package_common import manifest_text_sha256
 from .family_package_fingerprint import PackageFolderTooLarge, package_listing
 from .family_package_source import _authorized_local_roots, _ensure_authorized_package_path
 from .import_delivery_review import _delivery, _record
-from .import_watcher import OPEN_STATES, DeliveryAssessment, _issue, _proposal, assess_content
+from .import_watcher_assess import _proposal, assess_content
+from .import_watcher_common import OPEN_STATES, DeliveryAssessment, _issue
 
 MANUAL_PIPELINE_NAME = "CoGA, added by hand"
 ADDED_BY_HAND_WARNING = (
