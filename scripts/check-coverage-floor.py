@@ -319,6 +319,7 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/family_package_deletions.py": 85.0,
     "backend/app/services/family_package_flags.py": 85.0,
     "backend/app/services/family_package_marks.py": 85.0,
+    "backend/app/services/family_package_provenance.py": 85.0,
     "backend/app/services/family_package_members.py": 85.0,
     "backend/app/services/family_package_raw_files.py": 85.0,
     "backend/app/services/family_package_roi.py": 85.0,

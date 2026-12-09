@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from backend.app.services import family_package_provenance as provenance
 from backend.app.services import family_package_registration as registration
 
 from backend.app.services import family_package_flags, family_package_manifest, family_package_members, family_package_roi
@@ -142,21 +143,21 @@ def test_an_import_into_a_family_is_refused_when_it_shares_a_source(monkeypatch:
         return SimpleNamespace(manifest=manifest, callset=callset)
 
     monkeypatch.setattr(
-        registration, "dataset_scopes", lambda bundle, types: {"snv": {"source": bundle.callset, "samples": None}}
+        provenance, "dataset_scopes", lambda bundle, types: {"snv": {"source": bundle.callset, "samples": None}}
     )
     family = {"package_imports": {"short_read_wgs": _sourced(["snv"], "haplotypecaller")}}
-    assert registration._shared_source_message(family, bundle("long_read_wgs", "deepvariant")) is None
-    assert registration._shared_source_message(family, bundle("short_read_wgs", "haplotypecaller")) is None
-    refused = registration._shared_source_message(family, bundle("long_read_wgs", "haplotypecaller"))
+    assert provenance._shared_source_message(family, bundle("long_read_wgs", "deepvariant")) is None
+    assert provenance._shared_source_message(family, bundle("short_read_wgs", "haplotypecaller")) is None
+    refused = provenance._shared_source_message(family, bundle("long_read_wgs", "haplotypecaller"))
     assert refused is not None and "as 'haplotypecaller'" in refused
     assert "shape the import writes" in str(
-        registration._shared_source_message({"package_imports": {"pgt": {}}}, bundle("long_read_wgs", "x1"))
+        provenance._shared_source_message({"package_imports": {"pgt": {}}}, bundle("long_read_wgs", "x1"))
     )
     # A callset whose caller cannot be read now is never imported unchecked beside another
     # analysis; into a family of none, or of this analysis alone, the loader reads it and says why.
-    unresolved = registration._shared_source_message(family, bundle("long_read_wgs", family_package_flags.UNRESOLVED_SNV_SOURCE))
+    unresolved = provenance._shared_source_message(family, bundle("long_read_wgs", family_package_flags.UNRESOLVED_SNV_SOURCE))
     assert unresolved is not None and "could not read which caller made" in unresolved
-    assert registration._shared_source_message(family, bundle("short_read_wgs", family_package_flags.UNRESOLVED_SNV_SOURCE)) is None
+    assert provenance._shared_source_message(family, bundle("short_read_wgs", family_package_flags.UNRESOLVED_SNV_SOURCE)) is None
 
 
 def test_a_record_keeps_the_sources_it_listed() -> None:
@@ -549,7 +550,7 @@ def _cnipt_bundle(ped_text: str) -> Any:
 
 def _register_samples(session: _Samples, bundle: Any, others: Any) -> Any:
     return asyncio.run(
-        registration._register_package_samples(
+        provenance._register_package_samples(
             session,  # type: ignore[arg-type]
             bundle=bundle,
             family_uuid="u1",

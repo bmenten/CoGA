@@ -36,7 +36,7 @@ from app.schemas import (
 )
 from app.services import admin_service
 from app.services import family_member_management_service as members_service
-from app.services import family_package_registration
+from app.services import family_package_provenance
 from app.services import family_structure_audit as audit
 from app.services import family_structure_service as structure
 from app.services import integrity_anchor_service
@@ -861,9 +861,9 @@ async def test_a_package_imports_status_refresh_is_checked_for_a_pedigree_change
     async def no_raw_files(*_args: Any, **_kwargs: Any) -> None:
         return None
 
-    monkeypatch.setattr(family_package_registration, "read_structure_snapshot", snapshot)
-    monkeypatch.setattr(family_package_registration, "record_structure_change", structure_change)
-    monkeypatch.setattr(family_package_registration, "_record_package_raw_files", no_raw_files)
+    monkeypatch.setattr(family_package_provenance, "read_structure_snapshot", snapshot)
+    monkeypatch.setattr(family_package_provenance, "record_structure_change", structure_change)
+    monkeypatch.setattr(family_package_provenance, "_record_package_raw_files", no_raw_files)
 
     class _Session:
         async def execute(self, *_args: Any, **_kwargs: Any) -> Any:
@@ -890,14 +890,14 @@ async def test_a_package_imports_status_refresh_is_checked_for_a_pedigree_change
         package_fingerprint=None,
         delivery=None,
     )
-    monkeypatch.setattr(family_package_registration, "_manifest_pgt_metadata", lambda manifest: {})
-    monkeypatch.setattr(family_package_registration, "_normalize_manifest_samples", lambda samples: {})
-    monkeypatch.setattr(family_package_registration, "_sample_provenance", lambda bundle: {})
-    monkeypatch.setattr(family_package_registration, "_manifest_carrier_types", lambda manifest: {})
-    monkeypatch.setattr(family_package_registration, "_manifest_member_status_overrides", lambda manifest, ped: {})
-    monkeypatch.setattr(family_package_registration, "_dataset_provenance", lambda validation: [])
+    monkeypatch.setattr(family_package_provenance, "_manifest_pgt_metadata", lambda manifest: {})
+    monkeypatch.setattr(family_package_provenance, "_normalize_manifest_samples", lambda samples: {})
+    monkeypatch.setattr(family_package_provenance, "_sample_provenance", lambda bundle: {})
+    monkeypatch.setattr(family_package_provenance, "_manifest_carrier_types", lambda manifest: {})
+    monkeypatch.setattr(family_package_provenance, "_manifest_member_status_overrides", lambda manifest, ped: {})
+    monkeypatch.setattr(family_package_provenance, "_dataset_provenance", lambda validation: [])
 
-    await family_package_registration._register_package_provenance(
+    await family_package_provenance._register_package_provenance(
         _Session(),  # type: ignore[arg-type]
         bundle=bundle,  # type: ignore[arg-type]
         validation=SimpleNamespace(family_id=FAMILY),  # type: ignore[arg-type]
