@@ -562,28 +562,38 @@ async def _update_sv_file_metadata(
         sample_context = sample_contexts.get(sample_id)
         if sample_context is None:
             continue
-        result = await session.execute(
-            text("SELECT metadata FROM samples WHERE id = CAST(:sample_id AS uuid)"),
-            {"sample_id": sample_context.sample_uuid},
-        )
-        metadata = dict_or_empty(result.scalar_one_or_none())
-        sv_files = dict(metadata.get("sv_files") or {})
-        sv_files[source] = sample_filename
-        metadata["sv_files"] = sv_files
-        await session.execute(
-            text(
-                """
-                UPDATE samples
-                SET metadata = CAST(:metadata_json AS jsonb)
-                WHERE id = CAST(:sample_id AS uuid)
-                """
-            ),
-            {
-                "sample_id": sample_context.sample_uuid,
-                "metadata_json": json.dumps(metadata),
-            },
+        await record_sample_sv_file(
+            session, sample_uuid=sample_context.sample_uuid, source=source, filename=sample_filename
         )
     await session.commit()
+
+
+async def record_sample_sv_file(session: AsyncSession, *, sample_uuid: str, source: str, filename: str) -> None:
+    """Record ``filename`` as the sample's ``source`` SV file (``samples.metadata.sv_files``),
+    the sample's other metadata kept, in the caller's transaction: a package's SV dataset's
+    file (``_update_sv_file_metadata``) or a single-file SV upload's
+    (``structural_variant_upload``)."""
+    result = await session.execute(
+        text("SELECT metadata FROM samples WHERE id = CAST(:sample_id AS uuid)"),
+        {"sample_id": sample_uuid},
+    )
+    metadata = dict_or_empty(result.scalar_one_or_none())
+    sv_files = dict(metadata.get("sv_files") or {})
+    sv_files[source] = filename
+    metadata["sv_files"] = sv_files
+    await session.execute(
+        text(
+            """
+            UPDATE samples
+            SET metadata = CAST(:metadata_json AS jsonb)
+            WHERE id = CAST(:sample_id AS uuid)
+            """
+        ),
+        {
+            "sample_id": sample_uuid,
+            "metadata_json": json.dumps(metadata),
+        },
+    )
 
 
 class ParaphaseValueError(ValueError):

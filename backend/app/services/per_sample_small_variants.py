@@ -65,31 +65,24 @@ from .family_metadata_context import FamilyMetadataContext, SampleMetadataContex
 from .family_variant_write_lock import SMALL_VARIANTS, lock_family_variant_writes
 from .genotypes import genotype_notation_refusal, is_vcf_genotype
 from .import_progress import bytes_read_on_disk, file_size, read_stats
-from .variant_annotation_parser import (
-    AnnotationHeaderState,
-    clinvar_file_annotated,
-    extract_small_variant_annotations,
-    update_annotation_header_state,
-)
+from .variant_annotation_parser import extract_small_variant_annotations
 from .variant_upload_files import (
-    _first_present_float,
-    _first_present_int,
+    SnvMetaHeader,
     _iter_bounded_lines,
-    _parse_float_list,
-    _parse_int_list,
     _parse_qual,
+    all_filters_excluded,
+    excluded_filter_values,
+    no_small_variant_records_detail,
+    small_variant_call,
 )
 from .variant_upload_service import (
     SMALL_VARIANT_PROGRESS_INTERVAL,
     SMALL_VARIANT_UPLOAD_BATCH_SIZE,
-    _PROVENANCE_HEADER_CAP,
-    _PROVENANCE_SKIP_PREFIXES,
     _parse_format,
     _parse_info,
     _sample_call_ids,
 )
-from .vcf_call_metrics import record_filter_values, single_sample_call_metrics
-from .vcf_header_provenance import extract_header_provenance, merge_module_maps
+from .vcf_header_provenance import merge_module_maps
 
 logger = logging.getLogger(__name__)
 
@@ -182,8 +175,7 @@ class _PerSampleVcfReader:
         else:
             self._handle = io.TextIOWrapper(self._raw, encoding="utf-8", errors="replace")
         self._lines = _iter_bounded_lines(self._handle, kind="VCF")
-        self.annotation_state = AnnotationHeaderState()
-        self.provenance_lines: list[str] = []
+        self.header = SnvMetaHeader()
         self.contigs: list[str] = []
         self.columns: list[str] = []
         self.records_read = 0
@@ -199,17 +191,11 @@ class _PerSampleVcfReader:
         for line in self._lines:
             self.line_number += 1
             if line.startswith("##"):
-                if line.startswith("##INFO"):
-                    update_annotation_header_state(self.annotation_state, line.strip())
-                elif line.startswith("##contig"):
+                self.header.observe(line)
+                if line.startswith("##contig"):
                     match = _CONTIG_ID.match(line.strip())
                     if match:
                         self.contigs.append(normalize_chromosome(match.group(1)))
-                elif (
-                    not line.startswith(_PROVENANCE_SKIP_PREFIXES)
-                    and len(self.provenance_lines) < _PROVENANCE_HEADER_CAP
-                ):
-                    self.provenance_lines.append(line.rstrip())
                 continue
             if line.startswith("#CHROM"):
                 self.columns = line.rstrip("\r\n").split("\t")[9:]
@@ -267,7 +253,6 @@ class _PerSampleVcfReader:
                     f"{self.label}, line {self.line_number}: the genotype (GT) "
                     f"{genotype_notation_refusal(genotype)}"
                 )
-            record_filters = record_filter_values(filt)
             self._next = _SiteRecord(
                 reader=self.index,
                 chrom=chrom,
@@ -279,8 +264,7 @@ class _PerSampleVcfReader:
                 info=info,
                 fmt=fmt,
                 sample_field=sample_field,
-                excluded=bool(record_filters)
-                and all(value in self._excluded_filters for value in record_filters),
+                excluded=all_filters_excluded(filt, self._excluded_filters),
             )
             self._next_key = key
             return
@@ -325,18 +309,14 @@ def iter_merged_sites(readers: Sequence[_PerSampleVcfReader]) -> Iterator[list[_
 
 
 def _site_call(sample_id: str, record: _SiteRecord) -> SmallVariantCall:
-    fmt_vals = _parse_format(record.fmt, record.sample_field)
-    return SmallVariantCall(
-        sample=sample_id,
-        gt=fmt_vals.get("GT", "./."),
-        gq=_first_present_float(fmt_vals, "GQ"),
-        dp=_first_present_int(fmt_vals, "DP", "MED_DP", "MIN_DP"),
-        # DeepVariant writes the per-allele alt fraction as VAF, not AF.
-        af=_parse_float_list(fmt_vals.get("AF") or fmt_vals.get("VAF")),
-        ad=_parse_int_list(fmt_vals.get("AD")),
-        ps=_first_present_int(fmt_vals, "PS"),
-        filters=record_filter_values(record.filt),
-        metrics=single_sample_call_metrics(record.info, record.qual),
+    # Each file holds one sample: the record's FILTER and caller metrics are its call's own.
+    return small_variant_call(
+        sample_id,
+        _parse_format(record.fmt, record.sample_field),
+        filt=record.filt,
+        info=record.info,
+        qual=record.qual,
+        single_sample=True,
     )
 
 
@@ -372,7 +352,7 @@ def merged_site_record(
         filters=list(dict.fromkeys(record.filt for record in group if record.filt not in {"", "."})),
         gene_symbols=[],
         annotations=extract_small_variant_annotations(
-            info, readers[lead.reader].annotation_state, ref=lead.ref, alt=lead.alt
+            info, readers[lead.reader].header.annotation_state, ref=lead.ref, alt=lead.alt
         ),
         calls=calls,
         qual=max(quals) if quals else None,
@@ -421,7 +401,7 @@ async def upload_family_per_sample_small_variant_files(
     if not files:
         raise HTTPException(status_code=400, detail="No per-sample SNV file to import")
     assembly_name = context.assembly_name
-    excluded_filters = {str(value).strip() for value in (exclude_filters or []) if str(value).strip()}
+    excluded_filters = excluded_filter_values(exclude_filters)
     file_samples = [file.sample_id for file in files]
     if len(set(file_samples)) != len(file_samples):
         raise HTTPException(status_code=400, detail="Two per-sample SNV files name one sample")
@@ -530,13 +510,12 @@ async def upload_family_per_sample_small_variant_files(
                 await report()
 
         if counts.inserted == 0:
-            detail = "No valid small-variant records found"
-            if counts.skipped_filtered:
-                detail = (
-                    f"No small-variant records remained after excluding FILTER "
-                    f"{sorted(excluded_filters)} ({counts.skipped_filtered} record(s) dropped)"
-                )
-            raise HTTPException(status_code=400, detail=detail)
+            raise HTTPException(
+                status_code=400,
+                detail=no_small_variant_records_detail(
+                    skipped_filtered=counts.skipped_filtered, skipped_by_filter=0, excluded_filters=excluded_filters
+                ),
+            )
         await flush()
         await refresh_family_small_variant_summaries(assembly_name, context.family_uuid)
 
@@ -544,15 +523,7 @@ async def upload_family_per_sample_small_variant_files(
 
         annotation_provenance: dict[str, dict[str, Any]] = {}
         for reader in readers:
-            annotation_provenance = merge_module_maps(
-                annotation_provenance,
-                extract_header_provenance(
-                    reader.provenance_lines,
-                    modality="snv",
-                    clinvar_file_annotated=clinvar_file_annotated(reader.annotation_state),
-                    clinvar_file_name=reader.annotation_state.clinvar_file_name,
-                ).as_modules(),
-            )
+            annotation_provenance = merge_module_maps(annotation_provenance, reader.header.provenance_modules())
         await merge_vcf_header_provenance(
             session,
             family_uuid=context.family_uuid,

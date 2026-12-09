@@ -41,6 +41,7 @@ from backend.app.services import (
     family_package_common,
     per_sample_small_variants,
     structural_variant_upload,
+    variant_upload_files,
     variant_upload_service,
     vcf_fields,
 )
@@ -261,15 +262,15 @@ def test_no_number_parser_raises_on_an_infinite_value() -> None:
     assert not hasattr(clickhouse_variant_records, "_coerce_int")
     assert not hasattr(family_package_common, "_coerce_int")
     assert field_int("inf") is None
-    assert variant_upload_service._first_present_int({"DP": "inf", "MED_DP": "80"}, "DP", "MED_DP") == 80
-    assert variant_upload_service._first_present_int({"PS": "-inf"}, "PS") is None
-    assert variant_upload_service._first_present_float({"GQ": "inf"}, "GQ") is None
-    assert variant_upload_service._first_present_float({"GQ": "nan"}, "GQ") is None
-    assert variant_upload_service._first_present_float({"GQ": "50"}, "GQ") == 50.0
-    assert variant_upload_service._parse_int_list("10,inf") == [10, 0]
-    assert variant_upload_service._parse_qual("inf") is None
-    assert variant_upload_service._parse_qual("nan") is None
-    assert variant_upload_service._parse_qual("31.5") == 31.5
+    assert variant_upload_files._first_present_int({"DP": "inf", "MED_DP": "80"}, "DP", "MED_DP") == 80
+    assert variant_upload_files._first_present_int({"PS": "-inf"}, "PS") is None
+    assert variant_upload_files._first_present_float({"GQ": "inf"}, "GQ") is None
+    assert variant_upload_files._first_present_float({"GQ": "nan"}, "GQ") is None
+    assert variant_upload_files._first_present_float({"GQ": "50"}, "GQ") == 50.0
+    assert variant_upload_files._parse_int_list("10,inf") == [10, 0]
+    assert variant_upload_files._parse_qual("inf") is None
+    assert variant_upload_files._parse_qual("nan") is None
+    assert variant_upload_files._parse_qual("31.5") == 31.5
 
 
 # --- The depth columns -------------------------------------------------------------------------
