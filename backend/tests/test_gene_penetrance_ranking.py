@@ -1,5 +1,5 @@
 """The ranking reads the current list of genes known for incomplete penetrance
-(``clickhouse_family_variants._rank_small_variants``, ``gene_penetrance.gene_penetrance_of``).
+(``clickhouse_family_ranking._rank_small_variants``, ``gene_penetrance.gene_penetrance_of``).
 
 A variant of a gene on the list whose mode is dominant with incomplete penetrance weighs as
 dominant, and its priority says the gene is on the list; the same mode in a gene the list does
@@ -15,10 +15,11 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import GenePenetranceGeneOut
-from backend.app.services import clickhouse_family_variants as cfv
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.variant_prioritization import MODE_DOMINANT_INCOMPLETE_PENETRANCE
 from backend.tests._family_contexts import proband_context
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_ranking
 
 
 def _record(variant_id: str, gene: str) -> SmallVariantRecord:
@@ -50,12 +51,12 @@ def test_a_gene_on_the_list_weighs_an_unaffected_carrier_as_dominant(monkeypatch
     async def no_constraint(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
 
-    monkeypatch.setattr(cfv, "gene_penetrance_of", on_the_list)
-    monkeypatch.setattr(cfv, "_fetch_gene_constraint_metric_map", no_constraint)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", on_the_list)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", no_constraint)
     both = [MODE_DOMINANT_INCOMPLETE_PENETRANCE]
 
     ranked = asyncio.run(
-        cfv._rank_small_variants(
+        clickhouse_family_ranking._rank_small_variants(
             object(),  # type: ignore[arg-type]
             context=proband_context(),
             records=[_record("1-100-G-A", "Pena"), _record("1-200-G-A", "OTHERA")],

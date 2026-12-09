@@ -18,10 +18,10 @@ from ..schemas import (
     VariantPage,
 )
 from ..services.clickhouse_family_variants import (
-    MAX_VARIANT_PAGE_SIZE,
     export_family_structural_variants,
     get_family_structural_variants_page as get_family_structural_variants_clickhouse,
 )
+from ..services.clickhouse_family_shared import MAX_VARIANT_PAGE_SIZE
 from ..services.family_variant_filters import StructuralVariantQueryFilters
 from ..services.family_metadata_context import build_family_metadata_context
 from ..services.access_control import CurrentUser, changes_only_own_data

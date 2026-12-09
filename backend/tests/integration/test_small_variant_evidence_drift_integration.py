@@ -52,6 +52,8 @@ from backend.tests.integration._datastores import (
     stored_signout_snapshot,
     vep_annotations,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_annotations
 
 pytestmark = pytest.mark.integration
 
@@ -174,7 +176,7 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
     monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _no_hydration)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
     user = SimpleNamespace(username="analyst", email="analyst@example.org", id=None, role="supervisor")
     # PS3 strong (4) + PM2 supporting (1) + PP3 supporting (1) = 6: likely pathogenic.
@@ -469,7 +471,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
     monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _no_hydration)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
     user = SimpleNamespace(username="analyst", email="analyst@example.org", id=None, role="supervisor")
     # PM2 supporting (1) + PP2 supporting (1) + PP3 moderate (2) + PP4 supporting (1) = 5: VUS.
@@ -580,7 +582,7 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
                     s, context=_ctx_now(), page=1, page_size=10
                 )
                 served = {variant.id: variant for variant in page.variants}
-                metrics = await family_variants._fetch_gene_constraint_metric_map(
+                metrics = await clickhouse_family_annotations._fetch_gene_constraint_metric_map(
                     s, [served[_MISSENSE], served[_STOP_GAINED]], assembly_id=holder["assembly"]
                 )
             for frozen, variant_id in ((frozen_missense, _MISSENSE), (frozen_stop, _STOP_GAINED)):
@@ -779,7 +781,7 @@ def test_a_classification_freezes_the_vcfs_missense_z_when_the_genes_profile_hol
         return None
 
     monkeypatch.setattr(cds, "build_family_metadata_context", _ctx)
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _no_hydration)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
     user = SimpleNamespace(username="analyst", email="analyst@example.org", id=None, role="supervisor")
     # PM2 supporting (1) + PP2 supporting (1) = 2: VUS.

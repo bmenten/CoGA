@@ -35,7 +35,7 @@ from backend.app.services import report_signout_service as rss
 from backend.app.services import sample_integrity_service
 from backend.app.services import signed_record_nipt as srn
 from backend.app.services import signed_record_sections as srs
-from backend.app.services.clickhouse_family_variants import CfdnaRecurrence
+from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, SmallVariantCall, SmallVariantRecord
 from backend.app.services.nipt_diagnostic_filters import NiptDiagnosticCriteria
 from backend.app.services.coverage_read_depth import SampleCoverageTracks

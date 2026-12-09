@@ -11,6 +11,7 @@ import pytest
 
 from backend.app.core.csv_export import export_response_headers
 from backend.app.services import clickhouse_family_variants as cfv
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 
 def _page(
@@ -35,7 +36,7 @@ def _capture(monkeypatch, name: str, page) -> dict:
         seen.update(kwargs)
         return page
 
-    monkeypatch.setattr(cfv, name, _fake)
+    patch_family_variant_name(monkeypatch, name, _fake)
     return seen
 
 

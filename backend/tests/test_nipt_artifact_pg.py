@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from backend.tests._query_results import MappingRows
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
-from backend.app.services import clickhouse_family_variants, nipt_artifact_pg
+from backend.app.services import nipt_artifact_pg
 from backend.app.services.nipt_analysis import NiptQualityThresholds
 from backend.app.services.nipt_artifact_pg import (
     auto_seed_nipt_artifacts,
@@ -17,6 +17,8 @@ from backend.app.services.nipt_artifact_pg import (
     recurrence_rules,
 )
 from backend.tests._clinvar_release_fakes import READ, allele_key, wire_clinvar_alleles
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_cfdna
 
 
 @pytest.fixture(autouse=True)
@@ -96,7 +98,7 @@ def test_recurrence_rules_read_calls_by_the_quality_filter_and_the_fathers_class
 
 
 async def _candidates(**kwargs):
-    return await clickhouse_family_variants.fetch_recurrent_artifact_candidates(
+    return await clickhouse_family_cfdna.fetch_recurrent_artifact_candidates(
         "GRCh38",
         **{
             "clinvar_coga": NO_CLINVAR_COGA,
@@ -122,7 +124,7 @@ async def test_artifact_candidates_count_unexplained_low_vaf_calls_of_the_given_
         # (variant, unexplained low-VAF samples)
         return [("1-100-A-G", 12), ("2-200-C-T", 3)]
 
-    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", fake_execute)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute)
 
     assert await _candidates() == [("1-100-A-G", 12), ("2-200-C-T", 3)]
     query, params = captured["query"], captured["params"]
@@ -181,7 +183,7 @@ async def test_artifact_candidates_never_hold_a_clinvar_pathogenic_variant(
         queries.append(query)
         return recurrent
 
-    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", fake_execute)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute)
 
     # A conflicting record is no pathogenic call: its allele is seeded like a VUS.
     assert await _candidates(clinvar_coga=READ) == [
@@ -209,9 +211,9 @@ async def test_artifact_candidates_without_samples_or_threshold_read_nothing(
     async def no_query(query, params):
         raise AssertionError("nothing to count")
 
-    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", no_query)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", no_query)
     assert await _candidates(**kwargs) == []
-    assert await clickhouse_family_variants.fetch_recurrent_artifact_candidates(
+    assert await clickhouse_family_cfdna.fetch_recurrent_artifact_candidates(
         "",
         clinvar_coga=NO_CLINVAR_COGA,
         carrier_samples=["CF1"],
@@ -231,8 +233,8 @@ async def test_the_recurrence_count_reads_the_other_families_that_own_the_sample
         queries.append((query, params))
         return []
 
-    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", fake_execute)
-    count = clickhouse_family_variants.count_cfdna_recurrence
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute)
+    count = clickhouse_family_cfdna.count_cfdna_recurrence
     arguments = {"carrier_samples": ["CF1", "CF2"], "father_samples": ["FA1"], "rules": _RULES}
 
     await count("GRCh38", ["1-100-A-G"], families=["INDEX", "FAMILY2", "FAMILY1"], exclude_family_uuid="INDEX", **arguments)
@@ -595,16 +597,16 @@ async def test_protection_flags_read_the_pooled_annotation(monkeypatch: pytest.M
         # The highest population frequency over each variant's annotations on the assembly.
         return [("1-1-A-G", 0.12), ("1-2-A-G", 0.001), ("1-3-A-G", 0.001), ("1-4-A-G", 0.3)]
 
-    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", fake_execute)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute)
     # 1-3 is benign in the release; 1-4, common, also pathogenic: ClinVar names the reason.
     wire_clinvar_alleles(monkeypatch, {"1-2-A-G": "Pathogenic", "1-3-A-G": "Benign", "1-4-A-G": "Likely_pathogenic"})
     variant_ids = ["1-1-A-G", "1-2-A-G", "1-3-A-G", "1-4-A-G"]
 
-    flags = await clickhouse_family_variants.fetch_artifact_protection_flags("GRCh38", variant_ids, clinvar_coga=READ)
+    flags = await clickhouse_family_cfdna.fetch_artifact_protection_flags("GRCh38", variant_ids, clinvar_coga=READ)
 
     assert flags == {"1-1-A-G": "common", "1-2-A-G": "clinvar", "1-4-A-G": "clinvar"}
     # Without a release the frequency alone protects.
-    assert await clickhouse_family_variants.fetch_artifact_protection_flags(
+    assert await clickhouse_family_cfdna.fetch_artifact_protection_flags(
         "GRCh38", variant_ids, clinvar_coga=NO_CLINVAR_COGA
     ) == {"1-1-A-G": "common", "1-4-A-G": "common"}
 

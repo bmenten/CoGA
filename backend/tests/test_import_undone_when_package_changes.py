@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import family_package_import, family_package_raw_files, family_package_registration, imported_package_folders
+from backend.app.services import family_package_import, family_package_provenance, family_package_raw_files, imported_package_folders
 
 
 def _dataset(dataset_type: str, status: str, message: str | None = None) -> FamilyImportDatasetSummary:
@@ -263,6 +263,6 @@ async def test_a_family_without_the_record_is_left_as_it_is() -> None:
 def test_the_registration_keeps_the_record_the_family_had_before() -> None:
     import inspect
 
-    source = inspect.getsource(family_package_registration)
+    source = inspect.getsource(family_package_provenance)
     assert "(metadata -> 'package_imports' -> CAST(:record_key AS text)) - 'previous_import'" in source
     assert "jsonb_build_object('previous_analyses', metadata -> 'analyses')" in source

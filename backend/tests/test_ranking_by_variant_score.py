@@ -47,6 +47,11 @@ from backend.app.services.variant_prioritization import (
 )
 from backend.tests._ranking_cache_fakes import install_ranking_storage, sql_keeps
 from backend.tests._sv_fakes import gene_overlap, gene_reference, place_svs_in_genes
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_panels
+from backend.app.services import clickhouse_family_small_items
+from backend.app.services import clickhouse_family_small_prioritized
+from backend.app.services import clickhouse_family_sv_search
 
 BROAD = "0b5e1c1e-0000-4000-8000-0000000000b1"
 NARROW = "0b5e1c1e-0000-4000-8000-0000000000b2"
@@ -117,7 +122,6 @@ class _World:
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> _World:
     state = _World()
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _panel_version(_session: Any, panel_id: str | None) -> str | None:
         return "1:" if panel_id in state.panels else None
@@ -161,11 +165,11 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         ]
 
     install_ranking_storage(monkeypatch, state.cache, panel_version=_panel_version)
-    monkeypatch.setattr(m + "_affected_present_hpo", _seizures)
-    monkeypatch.setattr(m + "score_genes_for_hpo", _phenotype_scores)
-    monkeypatch.setattr(m + "_fetch_panel_constraints", _fetch_panel_constraints)
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch_rows)
-    monkeypatch.setattr(m + "_segregation_modes_by_variant", lambda *a, **k: {})
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _seizures)
+    patch_family_variant_name(monkeypatch, "score_genes_for_hpo", _phenotype_scores)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", _fetch_panel_constraints)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch_rows)
+    patch_family_variant_name(monkeypatch, "_segregation_modes_by_variant", lambda *a, **k: {})
     return state
 
 
@@ -176,11 +180,11 @@ def _open(
 
     async def _run() -> VariantPage:
         constraints = (
-            await cfv._fetch_panel_constraints(None, panel_id, assembly_id="assembly-uuid")
+            await clickhouse_family_panels._fetch_panel_constraints(None, panel_id, assembly_id="assembly-uuid")
             if panel_id
             else PanelFilterConstraints()
         )
-        return await cfv._prioritized_small_variants_page(
+        return await clickhouse_family_small_prioritized._prioritized_small_variants_page(
             None,  # type: ignore[arg-type]
             context=_context(),
             filters=SmallVariantQueryFilters(page=page, page_size=page_size, panel_id=panel_id),
@@ -336,7 +340,6 @@ SV_NOVEL_DEL = _sv("sv-novel-del", "DEL", "NOVEL", start=5_000_000)
 
 
 async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantPage:
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _fetch(*_a: Any, **_k: Any) -> list[StructuralVariantRecord]:
         return [SV_KNOWN_DUP, SV_NOVEL_DEL]
@@ -353,13 +356,13 @@ async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantP
     async def _phenotype_scores(_session: Any, *, gene_symbols: set[str], patient_hpo_ids: list[str]) -> dict:
         return {"KNOWN": GenePhenotypeScore(score=0.9, matched=[{"hpo_id": SEIZURE}])}
 
-    monkeypatch.setattr(m + "_fetch_structural_variant_rows", _fetch)
-    monkeypatch.setattr(m + "_structural_record_matches", lambda *a, **k: True)
-    monkeypatch.setattr(m + "_affected_present_hpo", _seizures)
-    monkeypatch.setattr(m + "score_genes_for_hpo", _phenotype_scores)
-    monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _no_ids)
-    monkeypatch.setattr(m + "get_structural_variant_review_map", _nothing)
-    monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: True)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _seizures)
+    patch_family_variant_name(monkeypatch, "score_genes_for_hpo", _phenotype_scores)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_ids)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     # Each over the exons of its gene; the novel gene LoF-intolerant.
     place_svs_in_genes(
         monkeypatch,
@@ -369,7 +372,7 @@ async def _sv_page(monkeypatch: pytest.MonkeyPatch, rank_by: RankBy) -> VariantP
         },
         [gene_reference("NOVEL", 0.99)],
     )
-    return await cfv._prioritized_structural_variants_page(
+    return await clickhouse_family_sv_search._prioritized_structural_variants_page(
         None,  # type: ignore[arg-type]
         context=_context(),
         filters=StructuralVariantQueryFilters(page=1, page_size=50),
@@ -415,7 +418,7 @@ async def test_a_ranked_page_names_the_score_it_is_ranked_by(monkeypatch: pytest
         return None
 
     async def _scope(*_a: Any, **_k: Any) -> Any:
-        return cfv._SmallVariantScope(
+        return clickhouse_family_small_items._SmallVariantScope(
             panel_constraints=PanelFilterConstraints(),
             review_variant_ids=None,
             excluded_review_variant_ids=set(),
@@ -429,12 +432,12 @@ async def test_a_ranked_page_names_the_score_it_is_ranked_by(monkeypatch: pytest
     async def _version(*_a: Any, **_k: Any) -> str:
         return "1:111"
 
-    monkeypatch.setattr(cfv, "_prioritized_small_variants_page", _ranked_small)
-    monkeypatch.setattr(cfv, "_prioritized_structural_variants_page", _ranked_sv)
-    monkeypatch.setattr(cfv, "_fetch_small_variant_summary", _no_summary)
-    monkeypatch.setattr(cfv, "_resolve_small_variant_scope", _scope)
-    monkeypatch.setattr(cfv, "_family_small_variant_data_version", _version)
-    monkeypatch.setattr(cfv, "_selected_structural_samples", lambda *_a, **_k: ["PROBAND"])
+    patch_family_variant_name(monkeypatch, "_prioritized_small_variants_page", _ranked_small)
+    patch_family_variant_name(monkeypatch, "_prioritized_structural_variants_page", _ranked_sv)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary", _no_summary)
+    patch_family_variant_name(monkeypatch, "_resolve_small_variant_scope", _scope)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", _version)
+    patch_family_variant_name(monkeypatch, "_selected_structural_samples", lambda *_a, **_k: ["PROBAND"])
 
     small = await cfv.get_family_small_variants_page(
         None,  # type: ignore[arg-type]

@@ -37,6 +37,7 @@ from backend.tests.integration._datastores import (
     run_closing_stores,
     write_small_variants,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 pytestmark = pytest.mark.integration
 
@@ -184,7 +185,6 @@ def stored() -> dict[str, Any]:
 @pytest.fixture
 def explorer_scope(monkeypatch: pytest.MonkeyPatch, stored: dict[str, Any]) -> None:
     """Scope the Explorer to the fresh project and stub the family page's hydration."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     import backend.app.services.variant_explorer_service as explorer
 
     scope = explorer.ExplorerScope(
@@ -208,7 +208,7 @@ def explorer_scope(monkeypatch: pytest.MonkeyPatch, stored: dict[str, Any]) -> N
 
     monkeypatch.setattr(explorer, "resolve_scope", _fake_scope)
     monkeypatch.setattr(explorer, "_pending_families", _brought_up_to_date)
-    monkeypatch.setattr(family_variants, "_hydrate_small_variant_outs", _no_hydration)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 
 
 def _observe(stored: dict[str, Any], **filters: Any) -> dict[str, Any]:

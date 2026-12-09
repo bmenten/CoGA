@@ -25,6 +25,8 @@ from backend.app.services.small_variant_locus_filters import _small_variant_wher
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_package_records import package_sources
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters, StructuralVariantQueryFilters
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_genotypes
 
 
 def _record(datasets: list[str], callset: str | None, members: list[str], at: str) -> dict[str, Any]:
@@ -175,7 +177,6 @@ def test_a_named_callset_is_read_among_the_analysis_s_own() -> None:
 def test_the_whole_family_s_sample_qc_reads_the_callset_it_names(monkeypatch: pytest.MonkeyPatch) -> None:
     # The QC of a family read for none of its analyses reads the genotypes of the callset it
     # chose, whatever analysis lists it: a genotype read holds no review.
-    from backend.app.services import clickhouse_family_variants as cfv
 
     queries: list[tuple[str, dict[str, Any]]] = []
 
@@ -183,19 +184,19 @@ def test_the_whole_family_s_sample_qc_reads_the_callset_it_names(monkeypatch: py
         queries.append((query, dict(params)))
         return []
 
-    monkeypatch.setattr(cfv, "_execute_clickhouse", execute)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", execute)
     context = FamilyMetadataContext(
         **{key: value for key, value in vars(_context(analysis_scope(_TWO_WGS))).items()},
         family_id="FAM1",
         assembly_id="assembly-uuid",
     )
-    asyncio.run(cfv.fetch_genotype_site_sample(context, scope="autosomes", limit=10, source="haplotypecaller"))
+    asyncio.run(clickhouse_family_genotypes.fetch_genotype_site_sample(context, scope="autosomes", limit=10, source="haplotypecaller"))
     query, params = queries[0]
     assert params["source"] == "haplotypecaller" and "scope_left_out_sources" not in params
     # The context it was given is unchanged: any other reading of it still names an analysis.
     assert context.scope.unnamed_among == ("short_read_wgs", "long_read_wgs")
     with pytest.raises(AnalysisNotNamed):
-        asyncio.run(cfv.fetch_genotype_site_sample(context, scope="autosomes", limit=10, source=None))
+        asyncio.run(clickhouse_family_genotypes.fetch_genotype_site_sample(context, scope="autosomes", limit=10, source=None))
 
 
 def test_an_inheritance_mode_reads_the_members_of_the_analysis() -> None:

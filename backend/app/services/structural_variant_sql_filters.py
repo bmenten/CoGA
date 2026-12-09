@@ -223,7 +223,7 @@ def _structural_variant_filter_clauses(
     """The clauses of a search's gene filter and gene panel, each by the panel rule
     (``_structural_panel_filter_condition``), and of its in-house recurrence: the SVs
     ``recurrent_keys`` names, which more other families carry than ``max_other_families``
-    allows (read once per search, ``clickhouse_family_variants._recurrent_structural_variant_keys``),
+    allows (read once per search, ``clickhouse_family_sv_annotations._recurrent_structural_variant_keys``),
     left out. On the rows of its scope (alias ``e``), binding their values in ``params``.
 
     These filters are applied in SQL. Pushing them into SQL is what makes a candidate cap

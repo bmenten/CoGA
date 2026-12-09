@@ -11,16 +11,20 @@ from clickhouse_connect.driver.exceptions import DatabaseError
 from fastapi import HTTPException
 
 from backend.app.services.clickhouse_family_variants import (
-    _execute_clickhouse,
-    _fetch_small_variant_rows,
-    _prioritized_small_variants_page,
-    _prioritized_structural_variants_page,
     export_family_small_variants,
     export_family_structural_variants,
-    family_members_without_calls,
-    fetch_genotype_site_sample,
     get_family_small_variants_page,
     get_family_structural_variants_page,
+)
+from backend.app.services.clickhouse_family_shared import _execute_clickhouse
+from backend.app.services.clickhouse_family_small_reads import _fetch_small_variant_rows
+from backend.app.services.clickhouse_family_small_prioritized import (
+    _prioritized_small_variants_page,
+)
+from backend.app.services.clickhouse_family_sv_search import _prioritized_structural_variants_page
+from backend.app.services.clickhouse_family_genotypes import (
+    family_members_without_calls,
+    fetch_genotype_site_sample,
 )
 from backend.app.services.clickhouse_variant_queries import _inheritance_result_items
 from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
@@ -67,6 +71,11 @@ from backend.tests._segregation_flags import flag, members_of, one_sample_people
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
 from backend.tests._gene_total_fakes import gene_total_from
 from backend.tests._sv_fakes import place_svs_in_genes
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_ranking
+from backend.app.services import small_variant_called_samples
+from backend.app.services import variant_query_common
+from backend.app.services import small_variant_gene_keys
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +87,7 @@ def _a_steady_small_variant_data_version(monkeypatch: pytest.MonkeyPatch) -> Non
     async def steady(_context: object) -> str:
         return "1:1"
 
-    monkeypatch.setattr(_cfv, "_family_small_variant_data_version", steady)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", steady)
 
 
 @pytest.fixture(autouse=True)
@@ -86,8 +95,7 @@ def _stub_small_variant_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake_fetch_small_variant_summary(_context):
         return None
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_summary",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary",
         fake_fetch_small_variant_summary,
     )
 
@@ -429,23 +437,18 @@ async def test_get_family_small_variants_page_uses_clickhouse_pagination(
     async def fake_fetch_summary(*_args, **_kwargs):
         return SmallVariantSummaryOut(total_variants=3, snv_count=2, indel_count=1)
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_summary",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary",
         fake_fetch_summary,
     )
 
@@ -511,20 +514,16 @@ async def test_get_family_small_variants_page_filters_simple_sample_gt_in_clickh
     async def fake_get_metric_map(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
@@ -584,23 +583,18 @@ async def test_get_family_small_variants_page_uses_bounded_total_without_countin
     async def fake_fetch_summary(*_args, **_kwargs):
         return SmallVariantSummaryOut(total_variants=1001, snv_count=1001, indel_count=0)
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_summary",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary",
         fake_fetch_summary,
     )
 
@@ -641,20 +635,16 @@ async def test_get_family_small_variants_page_count_only_probes_presence(
     async def fail_rows(*_args, **_kwargs):
         raise AssertionError("count_only must not fetch full variant rows")
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._count_small_variant_rows_bounded",
+    patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded",
         fail_count,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_summary",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary",
         fail_summary,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fail_rows,
     )
 
@@ -690,12 +680,10 @@ async def test_get_family_small_variants_track_mode_stops_before_heavy_fetch(
     async def fake_fetch_small_variant_rows(*_args, **_kwargs):
         raise AssertionError("track mode must not fetch rows when the count is capped")
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._count_small_variant_rows_bounded",
+    patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded",
         fake_count_small_variant_rows_bounded,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fake_fetch_small_variant_rows,
     )
 
@@ -766,11 +754,11 @@ async def test_a_small_variant_read_that_asks_for_every_row_is_bounded(
     async def no_review_state(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(_cfv, "_fetch_small_variant_rows", fake_fetch_small_variant_rows)
-    monkeypatch.setattr(_cfv, "_fetch_small_variant_summary", no_summary)
-    monkeypatch.setattr(_cfv, "_family_small_variant_data_version", no_version)
-    monkeypatch.setattr(_cfv, "_small_variant_outs", no_outs)
-    monkeypatch.setattr(_cfv, "_hydrate_small_variant_outs", no_review_state)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", fake_fetch_small_variant_rows)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_summary", no_summary)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", no_version)
+    patch_family_variant_name(monkeypatch, "_small_variant_outs", no_outs)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", no_review_state)
 
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
@@ -811,20 +799,16 @@ async def test_get_family_small_variants_page_filters_vep_annotations_in_clickho
     async def fake_get_metric_map(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
 
     page = await get_family_small_variants_page(
@@ -880,8 +864,7 @@ async def test_execute_clickhouse_maps_heavy_query_error_to_422(
             "MEMORY_LIMIT_EXCEEDED"
         )
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -906,11 +889,10 @@ async def test_execute_clickhouse_logs_a_failed_query_by_its_code_not_its_text(
             name="CANNOT_PARSE_TEXT",
         )
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "execute_clickhouse",
         fake_execute_clickhouse,
     )
-    logger_name = "backend.app.services.clickhouse_family_variants"
+    logger_name = "backend.app.services.clickhouse_family_shared"
     caplog.set_level(logging.ERROR, logger=logger_name)
 
     with pytest.raises(DatabaseError):
@@ -929,8 +911,7 @@ async def test_execute_clickhouse_returns_empty_for_missing_table(
     async def fake_execute_clickhouse(_query: str, _params: dict[str, object]):
         raise DatabaseError("Code: 60. DB::Exception: UNKNOWN_TABLE")
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -1052,25 +1033,20 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
     async def fake_fetch_cytoband_map(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_structural_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_structural_cytoband_map",
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map",
         fake_fetch_cytoband_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.fetch_sv_gene_locations",
+    patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
     # The page's in-house recurrence is its own query, which the integration test runs.
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_structural_recurrence_map",
+    patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map",
         fake_fetch_cytoband_map,
     )
 
@@ -1155,11 +1131,11 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
             for symbol in symbols
         ]
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
-    monkeypatch.setattr(_cfv, "get_structural_variant_review_map", nothing)
-    monkeypatch.setattr(_cfv, "_fetch_structural_cytoband_map", nothing)
-    monkeypatch.setattr(_cfv, "fetch_sv_gene_locations", locations)
-    monkeypatch.setattr(_cfv, "_fetch_structural_recurrence_map", nothing)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
+    patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", locations)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", nothing)
     monkeypatch.setattr(sv_gene_ranking, "list_gene_disease_links", disease_links)
     monkeypatch.setattr(sv_gene_ranking, "fetch_gene_constraint_metrics", nothing)
 
@@ -1194,16 +1170,13 @@ async def test_get_family_structural_variants_page_count_only_probes_presence(
     async def fail_rows(*_args, **_kwargs):
         raise AssertionError("count_only must not fetch full variant rows")
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_structural_variant_summary",
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_summary",
         fail_summary,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_structural_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows",
         fail_rows,
     )
 
@@ -1278,29 +1251,23 @@ async def _run_non_native_structural_page(
     async def fake_fetch_cytoband_map(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.list_matching_structural_variant_review_ids",
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids",
         fake_review_ids,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_structural_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_structural_cytoband_map",
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map",
         fake_fetch_cytoband_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.fetch_sv_gene_locations",
+    patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
     # The page's in-house recurrence is its own query, which the integration test runs.
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_structural_recurrence_map",
+    patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map",
         fake_fetch_cytoband_map,
     )
     kwargs: dict[str, object] = {
@@ -1339,8 +1306,7 @@ async def _run_non_native_structural_page(
 async def test_a_non_native_structural_page_says_whether_the_candidate_cap_cut_it(
     monkeypatch: pytest.MonkeyPatch, returned_rows: int, capped: bool
 ) -> None:
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
+    patch_family_variant_name(monkeypatch, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
         2,
     )
     page = await _run_non_native_structural_page(monkeypatch, returned_rows=returned_rows)
@@ -1369,8 +1335,7 @@ async def test_structural_track_reports_the_total_beyond_its_page(monkeypatch: p
 
 @pytest.mark.asyncio
 async def test_structural_track_flags_the_candidate_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
+    patch_family_variant_name(monkeypatch, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
         2,
     )
     # The genome track asks for every SV (page_size=0); past the cap it must be told.
@@ -1427,8 +1392,7 @@ async def test_fetch_small_variant_rows_uses_entry_source_column(
             return [_small_detail_row()]
         return [_small_entry_row()]
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -1499,8 +1463,7 @@ async def test_fetch_small_variant_rows_excludes_imputed_by_default(
             return [_small_detail_row()]
         return [_small_entry_row()]
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -1528,8 +1491,7 @@ async def test_fetch_small_variant_rows_pushes_panel_and_review_filters_to_click
             return [_small_detail_row()]
         return _entries_read(query, [_small_entry_row()])
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -1574,8 +1536,7 @@ async def test_fetch_small_variant_rows_keeps_large_panel_region_query_compact(
         queries.append((query, dict(params)))
         return []
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -1612,8 +1573,7 @@ async def test_fetch_small_variant_rows_pushes_simple_inheritance_to_clickhouse(
             return [_small_detail_row()]
         return _entries_read(query, [_small_entry_row()])
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -1643,8 +1603,7 @@ async def test_fetch_small_variant_rows_prefilters_expanded_carrier_candidates(
             return [_small_detail_row()]
         return _entries_read(query, [_small_entry_row(["MOM"])])
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -1886,24 +1845,19 @@ async def test_get_family_small_variants_page_applies_compound_het_inheritance(
     async def fake_get_metric_map(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fake_fetch_small_variant_rows,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.list_matching_small_variant_review_ids",
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids",
         fake_list_matching_review_ids,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
@@ -1970,24 +1924,19 @@ async def test_get_family_small_variants_page_returns_pair_groups_and_singletons
     async def fake_get_metric_map(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fake_fetch_small_variant_rows,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.list_matching_small_variant_review_ids",
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids",
         fake_list_matching_review_ids,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
 
     page = await get_family_small_variants_page(
@@ -2050,22 +1999,17 @@ async def test_the_grouped_view_lists_every_variant_with_the_compound_het_pairs_
     async def fake_no_ids(*_args, **_kwargs):
         return []
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fake_fetch_small_variant_rows,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.list_matching_small_variant_review_ids",
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids",
         fake_no_ids,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map", fake_empty
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map", fake_empty
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map", fake_empty
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", fake_empty
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
 
     page = await get_family_small_variants_page(
@@ -2144,31 +2088,24 @@ async def test_get_family_small_variants_page_supports_coga_like_inheritance_mod
         rows = await fake_fetch_small_variant_rows(_context, filters)
         return len(rows), False
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fake_fetch_small_variant_rows,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_gene_total",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_gene_total",
         gene_total_from(fake_fetch_small_variant_rows),
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.list_matching_small_variant_review_ids",
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids",
         fake_list_matching_review_ids,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._count_small_variant_rows_bounded",
+    patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded",
         fake_count_small_variant_rows_bounded,
     )
 
@@ -2245,31 +2182,24 @@ async def test_get_family_small_variants_page_excludes_review_tags(
     async def fake_count_small_variant_rows_bounded(*_args, **_kwargs):
         return 2, False
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fake_fetch_small_variant_rows,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_gene_total",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_gene_total",
         gene_total_from(fake_fetch_small_variant_rows),
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.list_matching_small_variant_review_ids",
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids",
         fake_list_matching_review_ids,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._count_small_variant_rows_bounded",
+    patch_family_variant_name(monkeypatch, "_count_small_variant_rows_bounded",
         fake_count_small_variant_rows_bounded,
     )
 
@@ -2311,24 +2241,19 @@ async def test_small_variant_track_mode_samples_across_filtered_region(
     async def fake_get_metric_map(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_small_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows",
         fake_fetch_small_variant_rows,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.list_matching_small_variant_review_ids",
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids",
         fake_list_matching_review_ids,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.get_small_variant_review_map",
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map",
         fake_get_review_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._fetch_gene_constraint_metric_map",
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map",
         fake_get_metric_map,
     )
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants.gene_penetrance_of", no_penetrance_list
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list
     )
 
     page = await get_family_small_variants_page(
@@ -2401,7 +2326,6 @@ async def test_prioritized_small_variants_tie_order_is_deterministic(
     rec_a = _small_variant("1-100-A-G", "GENE1", calls=calls, start=100)
     rec_b = _small_variant("1-200-A-G", "GENE1", calls=calls, start=200)
 
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _no_hpo(*_a, **_k):
         return (set(), {})
@@ -2422,18 +2346,18 @@ async def test_prioritized_small_variants_tie_order_is_deterministic(
         async def _fetch(*_a, **_k):
             return list(order)
 
-        monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
-        monkeypatch.setattr(m + "_family_small_variant_data_version", _version)
-        monkeypatch.setattr(m + "compute_ranking_hashes", _hashes)
-        monkeypatch.setattr(m + "get_cached_ranking", _none)
-        monkeypatch.setattr(m + "_serve_subpanel_from_superset", _none)
-        monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch)
-        monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
-        monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
-        monkeypatch.setattr(m + "_segregation_modes_by_variant", lambda *a, **k: {})
-        monkeypatch.setattr(m + "canonical_filters", lambda *a, **k: {})
-        monkeypatch.setattr(m + "store_ranking", _none)
-        monkeypatch.setattr(m + "_hydrate_small_variant_outs", _none)
+        patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
+        patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", _version)
+        patch_family_variant_name(monkeypatch, "compute_ranking_hashes", _hashes)
+        patch_family_variant_name(monkeypatch, "get_cached_ranking", _none)
+        patch_family_variant_name(monkeypatch, "_serve_subpanel_from_superset", _none)
+        patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch)
+        patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
+        patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
+        patch_family_variant_name(monkeypatch, "_segregation_modes_by_variant", lambda *a, **k: {})
+        patch_family_variant_name(monkeypatch, "canonical_filters", lambda *a, **k: {})
+        patch_family_variant_name(monkeypatch, "store_ranking", _none)
+        patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
         page = await _prioritized_small_variants_page(
             None,  # type: ignore[arg-type]
             context=_family_context(),
@@ -2477,7 +2401,6 @@ async def test_prioritized_ranking_cache_misses_after_the_family_variant_data_ch
     data = {"version": "1:111", "records": [rec_a]}
     cache: dict[str, dict] = {}
 
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _no_hpo(*_a, **_k):
         return (set(), {})
@@ -2520,16 +2443,16 @@ async def test_prioritized_ranking_cache_misses_after_the_family_variant_data_ch
     monkeypatch.setattr(vrc, "_panel_version", _none)
     monkeypatch.setattr(vrc, "_monarch_release", _none)
     monkeypatch.setattr(vrc, "_reference_versions", _refs)
-    monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
-    monkeypatch.setattr(m + "_family_small_variant_data_version", _version)
-    monkeypatch.setattr(m + "get_cached_ranking", _get_cached)
-    monkeypatch.setattr(m + "store_ranking", _store)
-    monkeypatch.setattr(m + "_serve_subpanel_from_superset", _none)
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch)
-    monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
-    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
-    monkeypatch.setattr(m + "_segregation_modes_by_variant", lambda *a, **k: {})
-    monkeypatch.setattr(m + "_hydrate_small_variant_outs", _none)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", _version)
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", _get_cached)
+    patch_family_variant_name(monkeypatch, "store_ranking", _store)
+    patch_family_variant_name(monkeypatch, "_serve_subpanel_from_superset", _none)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_segregation_modes_by_variant", lambda *a, **k: {})
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _none)
 
     async def _open():
         return await _prioritized_small_variants_page(
@@ -2603,7 +2526,7 @@ def test_a_cached_ranking_narrowed_to_some_variants_numbers_them_from_one() -> N
     ]
     records = [types.SimpleNamespace(variant_id="1-200-A-G"), types.SimpleNamespace(variant_id="1-100-A-G")]
 
-    priorities = _cfv._priorities_from_ranking(ranking, records, {})
+    priorities = clickhouse_family_ranking._priorities_from_ranking(ranking, records, {})
     assert priorities is not None
     assert {variant_id: (p.rank, p.combined_score) for variant_id, p in priorities.items()} == {
         "1-100-A-G": (1, 0.9),
@@ -2630,7 +2553,7 @@ def test_a_cached_ranking_that_cannot_be_read_is_never_served(ranking) -> None:
     # A bad cached blob falls back to a live computation: the caller computes the ranking
     # again rather than show priorities nobody computed for these variants.
     records = [types.SimpleNamespace(variant_id="1-100-A-G")]
-    assert _cfv._priorities_from_ranking(ranking, records, {}) is None
+    assert clickhouse_family_ranking._priorities_from_ranking(ranking, records, {}) is None
 
 
 async def _serve_from_cache(
@@ -2647,9 +2570,9 @@ async def _serve_from_cache(
     async def _no_review_state(*_a, **_k):
         return None
 
-    monkeypatch.setattr(_cfv, "_fetch_small_variant_rows", _fetch)
-    monkeypatch.setattr(_cfv, "_hydrate_small_variant_outs", _no_review_state)
-    page = await _cfv._serve_ranking_from_cache(
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_review_state)
+    page = await clickhouse_family_ranking._serve_ranking_from_cache(
         None,  # type: ignore[arg-type]
         context=_family_context(),
         filters=SmallVariantQueryFilters(page=1, page_size=50),
@@ -2680,10 +2603,10 @@ async def test_a_cached_ranking_fetches_its_variants_in_the_searchs_own_callset(
     async def _no_review_state(*_a, **_k):
         return None
 
-    monkeypatch.setattr(_cfv, "_fetch_small_variant_rows", _fetch)
-    monkeypatch.setattr(_cfv, "_hydrate_small_variant_outs", _no_review_state)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_review_state)
     ranking = [_ranked_entry("1-100-A-G", 0.9, 1, [["gene", "GENE1"]])]
-    await _cfv._serve_ranking_from_cache(
+    await clickhouse_family_ranking._serve_ranking_from_cache(
         None,  # type: ignore[arg-type]
         context=_family_context(),
         filters=SmallVariantQueryFilters(page=1, page_size=50, source=source),
@@ -2817,7 +2740,7 @@ def test_priorities_in_the_variant_score_order_leave_the_cached_ones_as_they_wer
         ]
     }
 
-    ordered = _cfv._priorities_in_order(priorities, "variant_score")
+    ordered = clickhouse_family_ranking._priorities_in_order(priorities, "variant_score")
 
     # The variant score, then the combined score, then the variant id, highest first, as the
     # combined order breaks its ties.
@@ -2834,7 +2757,7 @@ def test_priorities_in_the_variant_score_order_leave_the_cached_ones_as_they_wer
         ("1-300-A-G", 3),
         ("1-150-A-G", 4),
     ]
-    assert _cfv._priorities_in_order(priorities, "combined_score") is priorities
+    assert clickhouse_family_ranking._priorities_in_order(priorities, "combined_score") is priorities
 
 
 @pytest.mark.asyncio
@@ -2858,10 +2781,10 @@ async def test_a_prioritised_sv_search_that_can_keep_nothing_reads_no_svs(
     async def _unread(*_a, **_k):
         raise AssertionError("an SV search that can keep nothing reads no SVs")
 
-    monkeypatch.setattr(_cfv, "_structural_search_panel", _panel)
-    monkeypatch.setattr(_cfv, "_fetch_structural_gene_filter", _no_genes)
-    monkeypatch.setattr(_cfv, "list_matching_structural_variant_review_ids", _no_reviews)
-    monkeypatch.setattr(_cfv, "_fetch_structural_variant_rows", _unread)
+    patch_family_variant_name(monkeypatch, "_structural_search_panel", _panel)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", _no_genes)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _no_reviews)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _unread)
     filters = {
         "a panel with neither genes nor regions": {"panel_id": "panel-1"},
         "a gene the assembly does not know": {"gene": "NOTAGENE"},
@@ -2916,7 +2839,6 @@ async def test_prioritized_structural_variants_tie_order_is_deterministic(
     rec_a = _sv("sv-100", start=100)
     rec_b = _sv("sv-200", start=200)
 
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _no_hpo(*_a, **_k):
         return (set(), {})
@@ -2931,12 +2853,12 @@ async def test_prioritized_structural_variants_tie_order_is_deterministic(
         async def _fetch(*_a, **_k):
             return list(order)
 
-        monkeypatch.setattr(m + "_fetch_structural_variant_rows", _fetch)
-        monkeypatch.setattr(m + "_structural_record_matches", lambda *a, **k: True)
-        monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
-        monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _empty_set)
-        monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
-        monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
+        patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _fetch)
+        patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: True)
+        patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
+        patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _empty_set)
+        patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _empty)
+        patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
         place_svs_in_genes(monkeypatch, {})
         page = await _prioritized_structural_variants_page(
             None,  # type: ignore[arg-type]
@@ -3003,8 +2925,7 @@ async def test_a_reported_sv_beyond_the_candidate_cap_is_still_found(
     # read, so the cap bounds the reported SVs, not the callset: a read of the callset's first
     # rows up to the candidate cap, the reviewed ones kept only then, would miss a reported SV
     # past the cap.
-    m = "backend.app.services.clickhouse_family_variants."
-    monkeypatch.setattr(m + "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP", 2)
+    patch_family_variant_name(monkeypatch, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP", 2)
     callset = [_reported_sv(f"sv-{index}", start=index * 1000) for index in range(1, 6)]
     seen: list[dict] = []
 
@@ -3017,11 +2938,11 @@ async def test_a_reported_sv_beyond_the_candidate_cap_is_still_found(
     async def _no_hpo(*_a, **_k):
         return (set(), {})
 
-    monkeypatch.setattr(m + "_fetch_structural_variant_rows", _callset_fetch(callset, seen))
-    monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _reported)
-    monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
-    monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
-    monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _callset_fetch(callset, seen))
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _reported)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _empty)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
     # The assembly holds no transcripts, for the page and for the ranking.
     place_svs_in_genes(monkeypatch, {})
 
@@ -3045,7 +2966,6 @@ async def test_a_reported_sv_beyond_the_candidate_cap_is_still_found(
 async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    m = "backend.app.services.clickhouse_family_variants."
     seen: list[dict] = []
 
     async def _none(*_a, **_k):
@@ -3054,14 +2974,13 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
     async def _empty(*_a, **_k):
         return {}
 
-    monkeypatch.setattr(
-        m + "_fetch_structural_variant_rows",
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows",
         _callset_fetch([_reported_sv("sv-1", start=1000)], seen),
     )
-    monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _none)
-    monkeypatch.setattr(m + "get_structural_variant_review_map", _empty)
-    monkeypatch.setattr(m + "_fetch_structural_cytoband_map", _empty)
-    monkeypatch.setattr(m + "fetch_sv_gene_locations", _empty)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _none)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _empty)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
+    patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _empty)
 
     # A Python-side filter (the type) keeps the search off the native page; no review
     # selection means no id restriction in SQL.
@@ -3138,12 +3057,11 @@ def _patch_small_candidate_path(monkeypatch: pytest.MonkeyPatch, *, candidates: 
     async def _empty(*_a, **_k):
         return {}
 
-    m = "backend.app.services.clickhouse_family_variants."
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", fake_fetch)
-    monkeypatch.setattr(m + "list_matching_small_variant_review_ids", _empty_list)
-    monkeypatch.setattr(m + "get_small_variant_review_map", _empty)
-    monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
-    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", fake_fetch)
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids", _empty_list)
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map", _empty)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
     return limits
 
 
@@ -3172,12 +3090,11 @@ async def test_expanded_carrier_screening_keeps_each_partners_x_linked_variant(
     async def _empty(*_a, **_k):
         return {}
 
-    m = "backend.app.services.clickhouse_family_variants."
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", fake_fetch)
-    monkeypatch.setattr(m + "list_matching_small_variant_review_ids", _empty_list)
-    monkeypatch.setattr(m + "get_small_variant_review_map", _empty)
-    monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
-    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", fake_fetch)
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids", _empty_list)
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map", _empty)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
 
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
@@ -3218,8 +3135,8 @@ def test_the_gene_count_counts_each_variant_toward_its_cards_gene() -> None:
         _small_variant("d", "GENE2", calls=calls),
         _small_variant("e", "", calls=calls),
     ]
-    assert _cfv._gene_count(map(_cfv._gene_match_keys, records)) == 2
-    assert _cfv._gene_count([]) == 0
+    assert small_variant_gene_keys._gene_count(map(small_variant_gene_keys._gene_match_keys, records)) == 2
+    assert small_variant_gene_keys._gene_count([]) == 0
 
 
 @pytest.mark.asyncio
@@ -3246,12 +3163,11 @@ async def test_a_carrier_screen_counts_its_variants_and_genes_apart_from_its_res
     async def _empty(*_a, **_k):
         return {}
 
-    m = "backend.app.services.clickhouse_family_variants."
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", fake_fetch)
-    monkeypatch.setattr(m + "list_matching_small_variant_review_ids", _empty_list)
-    monkeypatch.setattr(m + "get_small_variant_review_map", _empty)
-    monkeypatch.setattr(m + "_fetch_gene_constraint_metric_map", _empty)
-    monkeypatch.setattr(m + "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", fake_fetch)
+    patch_family_variant_name(monkeypatch, "list_matching_small_variant_review_ids", _empty_list)
+    patch_family_variant_name(monkeypatch, "get_small_variant_review_map", _empty)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", _empty)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
 
     page = await get_family_small_variants_page(
         None,  # type: ignore[arg-type]
@@ -3372,8 +3288,7 @@ async def test_small_candidate_page_within_the_window_reports_no_limit(
 
 @pytest.mark.asyncio
 async def test_structural_export_over_the_candidate_cap_is_truncated(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
+    patch_family_variant_name(monkeypatch, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
         2,
     )
     # 3 rows for a cap of 2: the Python-filtered read missed at least one SV, while the
@@ -3400,14 +3315,13 @@ async def test_prioritized_small_ranking_that_filters_to_nothing_still_flags_the
     # own): the empty ranking covers only the window, so a matching variant may lie beyond
     # it. The early return keeps ranking_truncated, so the prioritised export does not say
     # "complete".
-    from backend.app.services.clickhouse_family_variants import _PRIORITIZE_CANDIDATE_LIMIT
+    from backend.app.services.clickhouse_family_phenotype import _PRIORITIZE_CANDIDATE_LIMIT
 
     calls = [_small_call("PROBAND", "0/1")]
     records = [
         _small_variant(f"1-{i}-A-G", f"GENE{i}", calls=calls, start=i)
         for i in range(1, _PRIORITIZE_CANDIDATE_LIMIT + 2)
     ]
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _no_hpo(*_a, **_k):
         return (set(), {})
@@ -3424,14 +3338,14 @@ async def test_prioritized_small_ranking_that_filters_to_nothing_still_flags_the
     async def _fetch(*_a, **_k):
         return list(records)
 
-    monkeypatch.setattr(m + "_affected_present_hpo", _no_hpo)
-    monkeypatch.setattr(m + "_family_small_variant_data_version", _version)
-    monkeypatch.setattr(m + "compute_ranking_hashes", _hashes)
-    monkeypatch.setattr(m + "get_cached_ranking", _none)
-    monkeypatch.setattr(m + "_serve_subpanel_from_superset", _none)
-    monkeypatch.setattr(m + "_fetch_small_variant_rows", _fetch)
-    monkeypatch.setattr(m + "canonical_filters", lambda *a, **k: {})
-    monkeypatch.setattr(m + "store_ranking", _none)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", _no_hpo)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", _version)
+    patch_family_variant_name(monkeypatch, "compute_ranking_hashes", _hashes)
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", _none)
+    patch_family_variant_name(monkeypatch, "_serve_subpanel_from_superset", _none)
+    patch_family_variant_name(monkeypatch, "_fetch_small_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "canonical_filters", lambda *a, **k: {})
+    patch_family_variant_name(monkeypatch, "store_ranking", _none)
     page = await _prioritized_small_variants_page(
         None,  # type: ignore[arg-type]
         context=_family_context(),
@@ -3458,11 +3372,9 @@ async def test_prioritized_small_ranking_that_filters_to_nothing_still_flags_the
 async def test_prioritized_structural_ranking_that_filters_to_nothing_still_flags_the_window(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
+    patch_family_variant_name(monkeypatch, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP",
         2,
     )
-    m = "backend.app.services.clickhouse_family_variants."
 
     async def _empty_set(*_a, **_k):
         return set()
@@ -3471,9 +3383,9 @@ async def test_prioritized_structural_ranking_that_filters_to_nothing_still_flag
         # cap + 1: the read overflowed
         return [types.SimpleNamespace(variant_id=f"sv{i}") for i in range(3)]
 
-    monkeypatch.setattr(m + "_fetch_structural_variant_rows", _fetch)
-    monkeypatch.setattr(m + "_structural_record_matches", lambda *a, **k: False)
-    monkeypatch.setattr(m + "list_matching_structural_variant_review_ids", _empty_set)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", _fetch)
+    patch_family_variant_name(monkeypatch, "_structural_record_matches", lambda *a, **k: False)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", _empty_set)
     page = await _prioritized_structural_variants_page(
         None,  # type: ignore[arg-type]
         context=_family_context(),
@@ -3507,8 +3419,7 @@ async def test_genotype_site_sample_takes_the_smallest_keys_over_every_autosome(
             (9, "17", 200, "C", "T", ["PROBAND", "MOM"], ["1|1", "0|1"], [40, None]),
         ]
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -3559,8 +3470,7 @@ async def test_genotype_site_sample_reads_a_call_below_gq_20_as_a_no_call(
             (3, "4", 300, "C", "T", ["FATHER"], ["0/1"], None),
         ]
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -3583,8 +3493,7 @@ async def test_genotype_site_sample_reads_chrx_outside_the_pseudoautosomal_regio
         queries.append((query, dict(params)))
         return []
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
 
@@ -3637,7 +3546,7 @@ async def test_members_without_calls_are_those_no_sampled_site_holds_a_called_ge
         queries.append((query, dict(params)))
         return [(2_000, ["PROBAND"])]
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     base = _family_context()
     rows = [dict(row) for row in base.sample_rows]
     rows[3]["clinical_status"] = "unknown"
@@ -3671,7 +3580,7 @@ async def test_members_without_calls_are_those_no_sampled_site_holds_a_called_ge
     assert "ORDER BY e.key, e.source, e.project_guid" in query
     assert "AND e.key <= (" in query and "SELECT max(sample_key)" in query
     assert query.count("LIMIT %(members_sample_limit)s") == 2
-    assert params["members_sample_limit"] == _cfv.MEMBERS_WITHOUT_CALLS_SITES
+    assert params["members_sample_limit"] == small_variant_called_samples.MEMBERS_WITHOUT_CALLS_SITES
     # A called genotype is a call; a no-call is none.
     assert "arrayFilter((sample_id, gt) ->" in query and "members_called_gts" in params
     assert "e.family_guid = %(family_guid)s" in query and "e.sign = 1" in query
@@ -3688,7 +3597,7 @@ async def test_members_without_calls_read_the_callset_the_list_names(monkeypatch
         queries.append((query, dict(params)))
         return [(12, ["MOM", "DAD", "SIB", "UNKNOWN_COLUMN"])]
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
 
     members = await family_members_without_calls(_family_context(), source="glimpse2")
 
@@ -3708,7 +3617,7 @@ async def test_members_without_calls_say_nothing_of_callsets_that_hold_no_row(
     async def fake_execute_clickhouse(query: str, params: dict[str, object]):
         return result
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     assert await family_members_without_calls(_family_context(), source=None) == []
 
 
@@ -3719,7 +3628,7 @@ async def test_members_without_calls_without_an_assembly_or_a_member_read_nothin
     async def fake_execute_clickhouse(query: str, params: dict[str, object]):
         raise AssertionError("no query without an assembly or a member")
 
-    monkeypatch.setattr(_cfv, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     assert await family_members_without_calls(dataclasses.replace(_family_context(), assembly_name=None), source=None) == []
     assert await family_members_without_calls(dataclasses.replace(_family_context(), sample_rows=[]), source=None) == []
 
@@ -3731,8 +3640,7 @@ async def test_genotype_site_sample_without_an_assembly_reads_nothing(
     async def fake_execute_clickhouse(query: str, params: dict[str, object]):
         raise AssertionError("no query without an assembly")
 
-    monkeypatch.setattr(
-        "backend.app.services.clickhouse_family_variants._execute_clickhouse",
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse",
         fake_execute_clickhouse,
     )
     context = dataclasses.replace(_family_context(), assembly_name=None)
@@ -3746,7 +3654,6 @@ async def test_genotype_site_sample_reads_its_rows_off_the_event_loop(
     # Up to 90,000 rows, each with every sample's genotype, are read in a worker thread
     # (OPS-9); a per-sample callset's genotypes from their allele depths. The first genotype
     # read waits for another coroutine to run on the loop meanwhile: it can only off the loop.
-    from backend.app.services import clickhouse_family_variants
     from backend.tests._event_loop_probe import LoopProbe
 
     async def fake_execute_clickhouse(query: str, params: dict[str, object]):
@@ -3755,10 +3662,9 @@ async def test_genotype_site_sample_reads_its_rows_off_the_event_loop(
             (2, "X", 3_000_200, "C", "T", ["MOM"], ["0/1"], [None], [[280, 20]]),
         ]
 
-    monkeypatch.setattr(clickhouse_family_variants, "_execute_clickhouse", fake_execute_clickhouse)
+    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     probe = LoopProbe()
-    monkeypatch.setattr(
-        clickhouse_family_variants, "vaf_genotype", probe.wrap(clickhouse_family_variants.vaf_genotype)
+    patch_family_variant_name(monkeypatch, "vaf_genotype", probe.wrap(variant_query_common.vaf_genotype)
     )
 
     rows = await probe.run(
@@ -3799,8 +3705,8 @@ async def test_a_search_a_write_lands_during_is_run_once_more(
         searched.append(kwargs["filters"])
         return VariantPage(total=len(searched), variants=[])
 
-    monkeypatch.setattr(_cfv, "_family_small_variant_data_version", version)
-    monkeypatch.setattr(_cfv, "_search_family_small_variants", search)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", version)
+    patch_family_variant_name(monkeypatch, "_search_family_small_variants", search)
 
     page = await _cfv.get_family_small_variants_page(
         None,  # type: ignore[arg-type]

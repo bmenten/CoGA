@@ -11,7 +11,7 @@ implementation.
   per family and gene: `sv_count` and the SVs as JSONB, each SV once however many of the family's
   projects store it, with each sample's genotype, phase set and copy number) and
   `family_sv_gene_index_status` (the SV and gene counts and `sv_data_version`, the SV data version the
-  index was built from). `_ensure_family_sv_gene_index` (`clickhouse_family_variants.py`) reads the
+  index was built from). `_ensure_family_sv_gene_index` (`clickhouse_family_sv_annotations.py`) reads the
   family's current SV data version and, when the stored one differs, scans the family's SVs to
   (re)build the index. `store_sv_gene_index` replaces it under a per-family advisory lock.
 - **Invalidation.** Every SV insert and delete in `clickhouse_variant_storage.py`, and the snapshot

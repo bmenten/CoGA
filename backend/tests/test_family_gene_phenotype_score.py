@@ -15,8 +15,9 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import clickhouse_family_variants as family_variants
 from backend.app.services.monarch_phenotype_score import GenePhenotypeScore
+from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services import clickhouse_family_phenotype
 
 TERMS = (["HP:0001250", "HP:0001263"], {"HP:0001250": "Seizure", "HP:0001263": "Global developmental delay"})
 CONTEXT = SimpleNamespace(family_uuid="family-uuid", family_id="FAM1")
@@ -34,13 +35,13 @@ def _patch(monkeypatch: pytest.MonkeyPatch, *, terms=TERMS, scores: dict[str, Ge
         asked.append({"genes": list(gene_symbols), "terms": list(patient_hpo_ids)})
         return scores or {}
 
-    monkeypatch.setattr(family_variants, "_affected_present_hpo", affected_terms)
-    monkeypatch.setattr(family_variants, "score_genes_for_hpo", score)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", affected_terms)
+    patch_family_variant_name(monkeypatch, "score_genes_for_hpo", score)
     return asked
 
 
 def _score(symbol: str):
-    return asyncio.run(family_variants.family_gene_phenotype_score(None, CONTEXT, symbol=symbol))  # type: ignore[arg-type]
+    return asyncio.run(clickhouse_family_phenotype.family_gene_phenotype_score(None, CONTEXT, symbol=symbol))  # type: ignore[arg-type]
 
 
 def test_the_score_is_the_rankings_for_the_gene_with_the_terms_it_matched(monkeypatch: pytest.MonkeyPatch) -> None:

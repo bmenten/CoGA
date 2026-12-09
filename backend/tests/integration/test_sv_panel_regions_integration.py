@@ -40,6 +40,7 @@ import pytest
 from backend.tests.integration._panel_region_cases import CHROMOSOMES as _CHROMOSOMES
 from backend.tests.integration._panel_region_cases import WINDOW as _WINDOW
 from backend.tests.integration._panel_region_cases import each_region_bounds
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 pytestmark = pytest.mark.integration
 
@@ -293,7 +294,6 @@ def _sv(variant_id: str, chrom: str, start: int, end: int, genes: list[str], sam
 
 def test_the_sv_search_applies_a_panel_of_any_size_in_sql_before_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.core.clickhouse import close_clickhouse_client
-    from backend.app.services import clickhouse_family_variants as hub
     from backend.app.services.clickhouse_family_variants import get_family_structural_variants_page
     from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
     from backend.app.services.clickhouse_variant_storage import (
@@ -338,10 +338,10 @@ def test_the_sv_search_applies_a_panel_of_any_size_in_sql_before_the_cap(monkeyp
     async def resolve(_session: Any, panel_id: str, *, assembly_id: str | None = None) -> PanelFilterConstraints:
         return chosen["panel"]
 
-    monkeypatch.setattr(hub, "_fetch_panel_constraints", resolve)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", resolve)
     stub_sv_postgres_lookups(monkeypatch)
     # A cap of three SVs: the six SVs outside the panel come first in the read's order.
-    monkeypatch.setattr(hub, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP", 3)
+    patch_family_variant_name(monkeypatch, "_SV_NON_NATIVE_STRUCTURAL_CANDIDATE_CAP", 3)
 
     async def _run() -> dict[str, Any]:
         try:

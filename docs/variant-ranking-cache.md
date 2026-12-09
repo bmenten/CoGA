@@ -513,13 +513,15 @@ above). "Computed N min ago" is when that broader ranking was computed.
 ## Where the code is
 
 - Cache rows and keys: `backend/app/services/variant_ranking_cache.py`
-- Serving, sub-panel reuse and warming: `backend/app/services/clickhouse_family_variants.py`
-  (`_prioritized_small_variants_page`, `_serve_ranking_from_cache`,
-  `_serve_subpanel_from_superset`, `_priorities_from_ranking`, `_superset_panel_if_unchanged`,
-  `precompute_family_ranking_safe`); what a search keeps, ranked or not:
-  `_kept_small_candidates`, `_small_inheritance_items`, and the ranked page
-  `_prioritized_items_page`
-- Resolving a panel and keeping its resolution: the same module (`_fetch_panel_constraints`,
+- Serving and sub-panel reuse: `backend/app/services/clickhouse_family_ranking.py`
+  (`_serve_ranking_from_cache`, `_serve_subpanel_from_superset`, `_priorities_from_ranking`,
+  `_superset_panel_if_unchanged`); the prioritised page and the warm:
+  `backend/app/services/clickhouse_family_small_prioritized.py`
+  (`_prioritized_small_variants_page`, `precompute_family_ranking_safe`); what a search keeps, ranked or not:
+  `_kept_small_candidates`, `_small_inheritance_items` in
+  `backend/app/services/clickhouse_family_small_items.py`, and the ranked page
+  `_prioritized_items_page` in `clickhouse_family_ranking.py`
+- Resolving a panel and keeping its resolution: `backend/app/services/clickhouse_family_panels.py` (`_fetch_panel_constraints`,
   `_read_panel_constraints`, `_panel_resolution_token`, `_PANEL_RESOLUTION_TOKEN_SQL`,
   `_panel_members`, `_fetch_gene_loci_for_terms`)
 - The panel filter: `backend/app/services/small_variant_locus_filters.py`

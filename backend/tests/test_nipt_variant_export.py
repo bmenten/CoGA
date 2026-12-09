@@ -32,7 +32,7 @@ from backend.app.routers.families_small_variants import _FAMILY_EXPORT_COLUMNS
 from backend.app.schemas import GenotypeOut, SmallVariantReviewOut, VariantOut
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.clinvar_coga import attach_clinvar_coga
-from backend.app.services.clickhouse_family_variants import CfdnaRecurrence
+from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.nipt import NiptTrio, multiple_pregnancy_note
 from backend.app.services.nipt_analysis import FetalFractionEstimate, NiptClassification, NiptSiteObservation
 from backend.app.services.nipt_service import (

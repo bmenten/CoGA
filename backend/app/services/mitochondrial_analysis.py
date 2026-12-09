@@ -21,11 +21,9 @@ from ..schemas import (
     MitoDNAVariantSampleCallOut,
 )
 from ..schemas.mito import MitoGeneConsequenceOut
-from .clickhouse_family_variants import (
-    _fetch_small_variant_rows,
-    _fetch_structural_variant_rows,
-    _with_structural_annotations,
-)
+from .clickhouse_family_small_reads import _fetch_small_variant_rows
+from .clickhouse_family_sv_search import _fetch_structural_variant_rows
+from .clickhouse_family_sv_annotations import _with_structural_annotations
 from .clickhouse_variant_records import (
     PanelFilterConstraints,
     SmallVariantCall,

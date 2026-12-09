@@ -55,12 +55,12 @@ from backend.app.services.structural_variant_review_pg import list_matching_stru
 from backend.app.schemas.variants import SvGeneLocationKind
 from backend.app.services.sv_gene_location import SvGeneLocation
 from backend.tests._sv_fakes import annotation_columns_keep, place_svs_in_genes, serve_record_annotations
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 _LIST_ROUTE = "/{family_id}/structural-variants"
 _EXPORT_ROUTE = "/{family_id}/structural-variants/export"
 _LIST = "/api/families/FAM001/structural-variants"
 _EXPORT = "/api/families/FAM001/structural-variants/export"
-_M = "backend.app.services.clickhouse_family_variants."
 _USER = CurrentUser(
     id="u1",
     username="reviewer",
@@ -602,16 +602,16 @@ def search(routes: TestClient, monkeypatch: pytest.MonkeyPatch) -> Callable[[lis
     async def no_phenotypes(*_args: Any, **_kwargs: Any) -> tuple[list[str], dict[str, str]]:
         return [], {}
 
-    monkeypatch.setattr(_M + "_fetch_structural_variant_rows", fetch_rows)
-    monkeypatch.setattr(_M + "_fetch_structural_variant_summary", summary)
-    monkeypatch.setattr(_M + "list_matching_structural_variant_review_ids", review_ids)
-    monkeypatch.setattr(_M + "_fetch_structural_gene_filter", gene_filter)
-    monkeypatch.setattr(_M + "_fetch_panel_constraints", panel)
-    monkeypatch.setattr(_M + "get_structural_variant_review_map", nothing)
-    monkeypatch.setattr(_M + "_fetch_structural_cytoband_map", nothing)
-    monkeypatch.setattr(_M + "_fetch_structural_recurrence_map", nothing)
-    monkeypatch.setattr(_M + "_recurrent_structural_variant_keys", recurrent_keys)
-    monkeypatch.setattr(_M + "_affected_present_hpo", no_phenotypes)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_rows", fetch_rows)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_variant_summary", summary)
+    patch_family_variant_name(monkeypatch, "list_matching_structural_variant_review_ids", review_ids)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_gene_filter", gene_filter)
+    patch_family_variant_name(monkeypatch, "_fetch_panel_constraints", panel)
+    patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
+    patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", nothing)
+    patch_family_variant_name(monkeypatch, "_recurrent_structural_variant_keys", recurrent_keys)
+    patch_family_variant_name(monkeypatch, "_affected_present_hpo", no_phenotypes)
     serve_record_annotations(monkeypatch)
     place_svs_in_genes(
         monkeypatch,

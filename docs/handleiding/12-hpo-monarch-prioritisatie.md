@@ -81,7 +81,7 @@ De prioritering draait bij `GET /api/families/{family_id}/small-variants?priorit
 - Elke variant toont zijn eigen rang.
 - Zo'n zoekopdracht leest één venster van 5.000 kandidaten, het grootste dat de zoekopdracht zonder prioritering leest. Loopt het over, dan zijn de rangschikking en de kandidaten allebei begrensd (`ranking_truncated` en `candidates_capped`). De telling is dan wat binnen het venster gevonden werd: een ondergrens.
 
-**Waar in de code:** `variant_prioritization.py`; de prioritering in `clickhouse_family_variants.py`; de score-uitsplitsing in de reviewdialoog.
+**Waar in de code:** `variant_prioritization.py`; de prioritering in `clickhouse_family_ranking.py`; de score-uitsplitsing in de reviewdialoog.
 
 ## De ranking-cache
 
@@ -128,7 +128,7 @@ Na een wijziging van fenotypes of stamboom rekent de backend de laatste rangschi
 
 Waarom: voor het Mendeliome (5300 genen en, met één rij per transcript, zo'n 40.000 loci) zou het opzoeken bij elke zoekopdracht meer kosten dan het berekenen van een klein deelpanel, ook bij een exacte treffer van de standaardweergave en bij de controle die een deelpanel uit de rangschikking van het Mendeliome bedient. Zo kost zo'n deelpanel ongeveer wat zijn eigen berekening kost. Een rij van `genes` die buiten de import om in de databank wordt geschreven, ziet een bewaarde opzoeking pas na de volgende import van de genreferentie of een herstart.
 
-**Waar in de code:** `backend/app/services/variant_ranking_cache.py`; het opzoeken van een panel in `backend/app/services/clickhouse_family_variants.py` (`_fetch_panel_constraints`); de ontwerpnota `docs/variant-ranking-cache.md`.
+**Waar in de code:** `backend/app/services/variant_ranking_cache.py`; het opzoeken van een panel in `backend/app/services/clickhouse_family_panels.py` (`_fetch_panel_constraints`); de ontwerpnota `docs/variant-ranking-cache.md`.
 
 ## Kandidaatgenen op de familiepagina
 
@@ -139,7 +139,7 @@ Het endpoint verzamelt de `present`-termen van de familie (of van één lid) en 
 - Bestaat het gen in CoGA? Dan linkt de UI naar het genprofiel (hoofdstuk 13).
 - Welke fenotypes van het gen heeft de familie wel of niet? De ontologie telt mee: een algemeen genfenotype telt ook als de patiënt een specifieker subtype heeft.
 
-**De score van één gen.** Voor een variant die geen rangschikking scoorde, leest de ACMG-dialoog de fenotypescore van zijn gen bij `GET /api/families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score` in `clickhouse_family_variants.py`). Dat is de score die de rangschikking het gen geeft: dezelfde `present`-termen van de aangedane leden, dezelfde lokale scoring. Heeft de familie geen termen of het gen geen Monarch-fenotypes, dan is de score leeg ("niet beoordeeld"), nooit 0. PP4 en de fenotypetrap van de de-novocriteria (PS2, PM6) lezen die score (hoofdstuk 10).
+**De score van één gen.** Voor een variant die geen rangschikking scoorde, leest de ACMG-dialoog de fenotypescore van zijn gen bij `GET /api/families/{family_id}/gene-phenotype-score?symbol=` (`family_gene_phenotype_score` in `clickhouse_family_phenotype.py`). Dat is de score die de rangschikking het gen geeft: dezelfde `present`-termen van de aangedane leden, dezelfde lokale scoring. Heeft de familie geen termen of het gen geen Monarch-fenotypes, dan is de score leeg ("niet beoordeeld"), nooit 0. PP4 en de fenotypetrap van de de-novocriteria (PS2, PM6) lezen die score (hoofdstuk 10).
 
 ## Veiligheid en traceerbaarheid
 

@@ -858,7 +858,7 @@ class _Registration:
 async def test_an_imports_record_keeps_its_mode_and_the_reference_delivery(
     monkeypatch: pytest.MonkeyPatch, import_mode: str, previous: Any, reference: str
 ) -> None:
-    from backend.app.services import family_package_registration as registration
+    from backend.app.services import family_package_provenance as registration
 
     async def nothing(*_args: Any, **_kwargs: Any) -> Any:
         return None

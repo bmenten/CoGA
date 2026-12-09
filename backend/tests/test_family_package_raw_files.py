@@ -29,7 +29,7 @@ from typing import Any
 import pytest
 
 from backend.app.core.config import settings
-from backend.app.services import family_package_registration, family_package_validation, raw_import_files_pg
+from backend.app.services import family_package_provenance, family_package_validation, raw_import_files_pg
 from backend.app.services import family_package_dataset_check, family_package_raw_files, family_package_track_checks
 from backend.app.services.family_package_common import (
     SUPPORTED_DATASETS,
@@ -167,7 +167,7 @@ async def test_a_nipt_pairs_coverage_tables_are_recorded_with_their_checksums(
     assert (kept["scope"], kept["managed"], kept["sample_id"]) == ("family", True, None)
     assert Path(kept["storage_path"]).is_relative_to(tmp_path / "data")
     # The sample's own package record names its table too.
-    package_record = family_package_registration._sample_provenance(bundle)
+    package_record = family_package_provenance._sample_provenance(bundle)
     assert package_record["CFDNA1"]["coverage"] == {"target_table": "coverage_CFDNA1.txt"}
 
 
@@ -275,7 +275,7 @@ async def test_a_pcf_entry_records_its_tables_under_each_of_their_names(
 
     _assert_recorded(rows, bundle, "PCF/EMB1_pcf_mat_data.csv", dataset="pcf", sample_id="EMB1")
     _assert_recorded(rows, bundle, "PCF/EMB1_pcf_pat_data.csv", dataset="pcf", sample_id="EMB1")
-    assert family_package_registration._sample_provenance(bundle)["EMB1"]["pcf"] == {
+    assert family_package_provenance._sample_provenance(bundle)["EMB1"]["pcf"] == {
         maternal_key: "PCF/EMB1_pcf_mat_data.csv",
         paternal_key: "PCF/EMB1_pcf_pat_data.csv",
     }

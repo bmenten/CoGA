@@ -22,7 +22,7 @@ from ..schemas import (
     SampleInventoryOut,
 )
 from ..schemas.admin import SmallVariantInventoryState
-from .clickhouse_family_variants import kept_family_small_variant_total
+from .clickhouse_family_small_reads import kept_family_small_variant_total
 from .clickhouse_integrity_monitor import integrity_monitor_state
 from .clickhouse_interval_tracks import (
     INTERVAL_TRACK_TYPES,

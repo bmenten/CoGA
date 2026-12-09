@@ -38,7 +38,7 @@ A background warm recomputes a family's ranking after an edit; one runs per fami
 with one more waiting (``one_ranking_warm_at_a_time``).
 
 This module owns only the hash + Postgres cache rows and the warm's turn; the (de)serialisation of variant
-records is done by the caller (clickhouse_family_variants) which holds those helpers.
+records is done by the caller (clickhouse_family_ranking) which holds those helpers.
 """
 
 from __future__ import annotations

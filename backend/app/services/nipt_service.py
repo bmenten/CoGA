@@ -34,22 +34,22 @@ from typing import TYPE_CHECKING, Callable, Collection, Iterable, Iterator, Mapp
 from ..core.sql import require_uuid
 from ..schemas import ClinvarCogaOut
 
-from .clickhouse_family_variants import (
-    _family_small_variant_data_version,
-    _fetch_gene_regions,
-    _fetch_panel_constraints,
-    _fetch_small_variant_rows,
+from .clickhouse_family_shared import _family_small_variant_data_version
+from .clickhouse_family_panels import _fetch_gene_regions, _fetch_panel_constraints
+from .clickhouse_family_small_reads import _fetch_small_variant_rows
+from .clickhouse_family_annotations import (
     _hydrate_small_variant_outs,
     _small_variant_outs,
+    annotate_small_variant_records,
+)
+from .clickhouse_family_cfdna import (
     CarrierCallRows,
     CfdnaRecurrence,
     CfdnaRecurrenceRules,
-    ReviewSelection,
-    annotate_small_variant_records,
     count_cfdna_recurrence,
     count_other_cfdna_samples,
-    resolve_review_selection,
 )
+from .clickhouse_family_small_items import ReviewSelection, resolve_review_selection
 from .small_variant_gene_keys import _gene_match_keys, _joined_genes, _primary_gene_keys
 from .variant_query_common import _parse_interval_regions, _split_gene_terms
 from .clickhouse_variant_records import (
@@ -1419,7 +1419,7 @@ def _pairing_father_state(item: NiptClassifiedVariant, qc: NiptQualityThresholds
 
 def _plasma_carries(site: NiptSiteObservation | None, rules: CfdnaRecurrenceRules) -> bool:
     """Whether the family's own plasma shows the allele, its call read as the recurrence count
-    reads another plasma's (``clickhouse_family_variants._cfdna_sample_calls``): at least
+    reads another plasma's (``clickhouse_family_cfdna._cfdna_sample_calls``): at least
     ``rules.min_alt_reads`` alt reads and ``rules.min_alt_fraction`` of its reads, or, without
     allele depths, a call."""
     if site is None or not site.cf_present or site.cf_depth_estimated:

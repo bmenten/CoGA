@@ -20,7 +20,7 @@ import pytest
 
 from backend.app.schemas import GeneLocation, PanelAppImportRequest
 from backend.app.services import panel_metadata_service as pms
-from backend.app.services.clickhouse_family_variants import (
+from backend.app.services.clickhouse_family_panels import (
     _fetch_gene_loci_for_terms,
     _fetch_panel_constraints,
 )

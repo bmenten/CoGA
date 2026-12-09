@@ -27,8 +27,8 @@ from backend.app.services.variant_query_common import _split_gene_terms, _varian
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region, SmallVariantRecord
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._gene_penetrance_fakes import no_penetrance_list
+from backend.tests._family_variant_patching import patch_family_variant_name
 
-_SEARCH = "backend.app.services.clickhouse_family_variants."
 
 
 def panel_sql_match(record: SmallVariantRecord, constraints: PanelFilterConstraints | None) -> bool:
@@ -162,10 +162,10 @@ def install_ranking_storage(
     monkeypatch.setattr(vrc, "_panel_version", panel_version)
     monkeypatch.setattr(vrc, "_monarch_release", nothing)
     monkeypatch.setattr(vrc, "_reference_versions", references)
-    monkeypatch.setattr(_SEARCH + "_family_small_variant_data_version", data_version)
-    monkeypatch.setattr(_SEARCH + "get_cached_ranking", get_cached)
-    monkeypatch.setattr(_SEARCH + "store_ranking", store)
-    monkeypatch.setattr(_SEARCH + "find_superset_candidates", supersets)
-    monkeypatch.setattr(_SEARCH + "_fetch_gene_constraint_metric_map", no_metrics)
-    monkeypatch.setattr(_SEARCH + "gene_penetrance_of", no_penetrance_list)
-    monkeypatch.setattr(_SEARCH + "_hydrate_small_variant_outs", nothing)
+    patch_family_variant_name(monkeypatch, "_family_small_variant_data_version", data_version)
+    patch_family_variant_name(monkeypatch, "get_cached_ranking", get_cached)
+    patch_family_variant_name(monkeypatch, "store_ranking", store)
+    patch_family_variant_name(monkeypatch, "find_superset_candidates", supersets)
+    patch_family_variant_name(monkeypatch, "_fetch_gene_constraint_metric_map", no_metrics)
+    patch_family_variant_name(monkeypatch, "gene_penetrance_of", no_penetrance_list)
+    patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", nothing)

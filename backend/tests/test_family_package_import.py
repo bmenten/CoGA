@@ -12,7 +12,6 @@ import pytest
 from fastapi import HTTPException
 import yaml
 
-from backend.app.services import clickhouse_family_variants as family_variants
 from backend.app.services import family_package_import as package_import
 from backend.app.core.config import settings
 from backend.app.services import family_package_validation
@@ -33,6 +32,7 @@ from backend.app.services.family_package_source import package_folder_path
 from backend.app.services.hpo_service import PhenotypeImport
 from backend.tests._family_import_fakes import admin_user, no_family_import_hold, no_variant_copy
 from backend.tests._kept_manifest import kept_manifest, validated
+from backend.app.services import variant_record_builders
 
 
 @pytest.fixture(autouse=True)
@@ -859,7 +859,7 @@ def test_needlr_annotations_are_exposed_for_structural_variants() -> None:
         sample_contexts=sample_contexts,
     )[0]
 
-    variant = family_variants._structural_variant_out(record, selected_samples=[], pedigree=FamilyPedigree())
+    variant = variant_record_builders._structural_variant_out(record, selected_samples=[], pedigree=FamilyPedigree())
 
     assert variant.gene == "SMN1"
     assert variant.gene_pli == 0.98

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from backend.app.services import bed_service, clickhouse_family_variants
+from backend.app.services import bed_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.haplotype_lineage_service import (
     MATERNAL,
@@ -30,6 +30,7 @@ from backend.app.services.haplotype_lineage_service import (
     annotate_lineage,
     one_copy_share_runs,
 )
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 MB = 1_000_000
 ASSEMBLY = "GRCh38"
@@ -439,7 +440,7 @@ def test_the_chromosome_view_reads_chrx_by_the_familys_assembly(monkeypatch: pyt
 
     monkeypatch.setattr(bed_service, "fetch_interval_track_rows", stored_rows)
     monkeypatch.setattr(bed_service, "haplotype_source_rows", no_sources)
-    monkeypatch.setattr(clickhouse_family_variants, "fetch_imputed_phased_genotypes", genotypes)
+    patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", genotypes)
 
     response = asyncio.run(
         bed_service.get_family_haplotypes_response(None, context=context, chr="X", start=REGION[0], end=REGION[1])

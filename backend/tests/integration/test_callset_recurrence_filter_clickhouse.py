@@ -38,6 +38,8 @@ import pytest
 
 from backend.tests.integration._datastores import drop_assembly_tables, run_closing_stores
 from backend.tests.integration._query_log import measured, projections_read, read_rows
+from backend.app.services import clickhouse_family_ranking
+from backend.app.services import clickhouse_family_small_reads
 
 pytestmark = pytest.mark.integration
 
@@ -144,7 +146,6 @@ async def _fill_other_families(assembly: str) -> None:
 
 
 def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> None:
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_small_variant_records,
@@ -159,8 +160,8 @@ def test_the_search_leaves_out_what_other_families_carry_in_the_callset() -> Non
 
     async def kept(**values: Any) -> tuple[frozenset[str], int]:
         filters = SmallVariantQueryFilters(page=1, page_size=100, **values)
-        rows = await family_variants._fetch_small_variant_rows(context, filters)
-        count, _capped = await family_variants._count_small_variant_rows_bounded(context, filters)
+        rows = await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters)
+        count, _capped = await clickhouse_family_small_reads._count_small_variant_rows_bounded(context, filters)
         return frozenset(record.variant_id for record in rows), count
 
     async def _run() -> dict[str, Any]:
@@ -219,7 +220,6 @@ def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writ
     cached ranking stays served; that import's end (its summary refresh) moves it; a write of the
     family's own rows moves it as it begins, and until it ends each read is a key of its own.
     Without the filter the key is the family's own version alone."""
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_storage import (
         begin_family_small_variant_write,
         delete_family_small_variants,
@@ -238,8 +238,8 @@ def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writ
 
     async def keys() -> tuple[str | None, str | None]:
         return (
-            await family_variants._ranked_small_variant_data_version(context, recurrence),
-            await family_variants._ranked_small_variant_data_version(context, plain),
+            await clickhouse_family_ranking._ranked_small_variant_data_version(context, recurrence),
+            await clickhouse_family_ranking._ranked_small_variant_data_version(context, plain),
         )
 
     async def _run() -> dict[str, tuple[str | None, str | None]]:
@@ -280,7 +280,6 @@ def test_the_ranking_key_follows_the_family_and_the_other_families_finished_writ
 
 
 def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_storage import (
         ensure_clickhouse_variant_tables,
         insert_small_variant_records,
@@ -298,7 +297,7 @@ def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:
 
     async def kept(maximum: int) -> frozenset[str]:
         filters = SmallVariantQueryFilters(page=1, page_size=100, max_callset_families=maximum)
-        return frozenset(record.variant_id for record in await family_variants._fetch_small_variant_rows(context, filters))
+        return frozenset(record.variant_id for record in await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters))
 
     async def _run() -> dict[int, frozenset[str]]:
         try:
@@ -333,7 +332,6 @@ def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:
 
 
 def test_the_filter_reads_the_other_families_by_position_and_allele() -> None:
-    import backend.app.services.clickhouse_family_variants as family_variants
     from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.clickhouse_variant_storage import (
         _SMALL_VARIANT_RECURRENCE_PROJECTION,
@@ -349,8 +347,8 @@ def test_the_filter_reads_the_other_families_by_position_and_allele() -> None:
     run = uuid4().hex[:8]
 
     async def search() -> tuple[frozenset[str], int]:
-        rows = await family_variants._fetch_small_variant_rows(context, filters)
-        count, _capped = await family_variants._count_small_variant_rows_bounded(context, filters)
+        rows = await clickhouse_family_small_reads._fetch_small_variant_rows(context, filters)
+        count, _capped = await clickhouse_family_small_reads._count_small_variant_rows_bounded(context, filters)
         return frozenset(record.variant_id for record in rows), count
 
     async def _run() -> tuple[dict[str, Any], dict[str, tuple[int, frozenset[str]]], str]:
