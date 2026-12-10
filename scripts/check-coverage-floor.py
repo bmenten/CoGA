@@ -117,6 +117,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/family_structure_audit.py": 95.0,  # (98.6, 2026-11-03)
     "backend/app/services/family_variant_filters.py": 96.0,  # (99.3)
     "backend/app/services/family_variant_write_lock.py": 97.0,  # (100.0)
+    # (86.6 measured locally: gene-info refresh worker and reference catalog updates)
+    "backend/app/services/gene_info_refresh.py": 83.0,
     # (98.5 measured locally: what the gene penetrance load reads of HPO and PanelApp)
     "backend/app/services/gene_penetrance_sources.py": 95.0,
     "backend/app/services/genotypes.py": 97.0,  # (100.0)
@@ -174,6 +176,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/qc_threshold_service.py": 96.0,  # (99.5, 2026-11-03)
     # (97.6 measured locally: the repeat count-unit warning and QA's record)
     "backend/app/services/reference_load_jobs.py": 95.0,  # (100.0 measured locally)
+    # (84.5 measured locally: GENCODE, cytoband, MANE, and HGNC reference parsers)
+    "backend/app/services/reference_parsers.py": 81.0,
     "backend/app/services/repeat_count_units.py": 96.0,  # (99.1, 2026-11-03)
     # (100.0 measured locally: the report code the EPD report quotes)
     "backend/app/services/report_code.py": 97.0,

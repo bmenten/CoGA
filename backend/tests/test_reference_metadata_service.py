@@ -279,3 +279,11 @@ def test_a_gene_table_upload_reads_each_transcript_with_its_exons(monkeypatch: p
         2,
         1,
     )
+
+
+def test_unknown_dataset_type_fails_with_400() -> None:
+    session = _UploadSession()
+    with pytest.raises(HTTPException) as exc_info:
+        _upload(session, "unknown_dataset", "chr1\t1\t2\tlabel\n", overwrite=False)  # type: ignore[arg-type]
+    assert exc_info.value.status_code == 400
+    assert "Unsupported reference dataset type" in str(exc_info.value.detail)

@@ -28,16 +28,13 @@ import asyncio
 import csv
 import hashlib
 import logging
-import os
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import date, timedelta
 from typing import Any
-from uuid import uuid4
 
 import httpx
 from fastapi import HTTPException
 from sqlalchemy import RowMapping, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error, error_text
@@ -60,7 +57,6 @@ from .reference_metadata_service import (
     parse_dgv_row,
     record_reference_import,
 )
-from .worker_tasks import stop_running_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -97,21 +93,15 @@ def _requester_lost(lapse: str) -> str:
 
 # Why a load is not run, or not committed, as the job's error says. None names the
 # account: the job does.
-REQUESTER_GONE_ERROR = _requester_lost("no longer exists")
-REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
-REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
-_REQUESTER_REFUSALS = RequesterRefusals(
-    gone=REQUESTER_GONE_ERROR, inactive=REQUESTER_INACTIVE_ERROR, not_admin=REQUESTER_NOT_ADMIN_ERROR
-)
+_REQUESTER_REFUSALS = RequesterRefusals.from_template(_requester_lost)
+REQUESTER_GONE_ERROR = _REQUESTER_REFUSALS.gone
+REQUESTER_INACTIVE_ERROR = _REQUESTER_REFUSALS.inactive
+REQUESTER_NOT_ADMIN_ERROR = _REQUESTER_REFUSALS.not_admin
 
 
 class DgvFileRefused(RuntimeError):
     """The file DGV served is not the pinned release, or holds no DGV rows: nothing is loaded."""
 
-
-# Each queued load's task, kept until it ends: the event loop holds only a weak reference to a
-# task, and one nothing else refers to may be collected before it is done.
-_RUNNING: set[asyncio.Task[None]] = set()
 
 # The load's job table (``reference_load_jobs``): claimed, written and closed as the reference
 # loads' jobs are.
@@ -219,22 +209,14 @@ def _releases() -> list[DgvPinnedReleaseOut]:
 async def get_dgv_load_status(session: AsyncSession) -> DgvLoadStatusOut:
     """The active load, the ten latest, and the release pinned per assembly, as the Reference
     page polls them. A job whose worker is gone is closed here first."""
-    await _JOBS.close_stale(session)
-    await session.commit()
-    rows = (
-        await session.execute(
-            text(f"SELECT {_JOB_COLUMNS} FROM dgv_load_jobs ORDER BY requested_at DESC LIMIT 10")
-        )
-    ).mappings().all()
+    rows = await _JOBS.list_recent(session, columns=_JOB_COLUMNS)
     jobs = [_job_out(row) for row in rows]
     active = next((job for job in jobs if job.status in ("queued", "running")), None)
     return DgvLoadStatusOut(active_job=active, recent_jobs=jobs, releases=_releases())
 
 
 def _start(job_id: str) -> None:
-    task = asyncio.create_task(_run_job(job_id))
-    _RUNNING.add(task)
-    task.add_done_callback(_RUNNING.discard)
+    _JOBS.spawn(_run_job(job_id))
 
 
 async def queue_dgv_load(
@@ -261,39 +243,29 @@ async def queue_dgv_load(
     ).mappings().first()
     if assembly_row is None:
         raise HTTPException(status_code=404, detail="Assembly not found")
-    try:
-        await _JOBS.close_stale(session)
-        row = (
-            await session.execute(
-                text(
-                    f"""
-                    INSERT INTO dgv_load_jobs (
-                        assembly_id, assembly_name, release, source_url, status, requested_by,
-                        requested_by_id
-                    )
-                    VALUES (
-                        CAST(:assembly_id AS uuid), :assembly_name, :release, :source_url, 'queued',
-                        :requested_by, CAST(:requested_by_id AS uuid)
-                    )
-                    RETURNING {_JOB_COLUMNS}
-                    """
-                ),
-                {
-                    "assembly_id": assembly_row["id"],
-                    "assembly_name": assembly_row["assembly_name"],
-                    "release": pin.release,
-                    "source_url": pin.url,
-                    "requested_by": requested_by.email if requested_by is not None else STARTUP_REQUESTER,
-                    "requested_by_id": requested_by.id if requested_by is not None else None,
-                },
+    row = await _JOBS.insert_queued(
+        session,
+        insert_sql=f"""
+            INSERT INTO dgv_load_jobs (
+                assembly_id, assembly_name, release, source_url, status, requested_by,
+                requested_by_id
             )
-        ).mappings().first()
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=409, detail="A DGV load is already queued or running.") from exc
-    if row is None:  # an INSERT ... RETURNING gives back the row it inserted
-        raise RuntimeError("The DGV load was not recorded")
+            VALUES (
+                CAST(:assembly_id AS uuid), :assembly_name, :release, :source_url, 'queued',
+                :requested_by, CAST(:requested_by_id AS uuid)
+            )
+            RETURNING {_JOB_COLUMNS}
+        """,
+        params={
+            "assembly_id": assembly_row["id"],
+            "assembly_name": assembly_row["assembly_name"],
+            "release": pin.release,
+            "source_url": pin.url,
+            "requested_by": requested_by.email if requested_by is not None else STARTUP_REQUESTER,
+            "requested_by_id": requested_by.id if requested_by is not None else None,
+        },
+        conflict_detail="A DGV load is already queued or running.",
+    )
     job = _job_out(row)
     _start(str(job.id))
     return job
@@ -472,7 +444,7 @@ def _progress_writer(job_id: str, worker_id: str) -> Callable[[int, int, int], A
 async def _run_job(job_id: str) -> None:
     # Every step, the claim included, is inside the error handling: a job left queued or running
     # once this ends would refuse every later load until it is closed as stale.
-    worker_id = f"{os.getpid()}-{uuid4().hex}"
+    worker_id = JobTable.new_worker_id()
     owner: str | None = None  # this worker, once it has taken the job
     try:
         job = await _JOBS.claim(job_id, worker_id)
@@ -530,8 +502,7 @@ async def _run_job(job_id: str) -> None:
                 ) from exc
             # Commit only while the job is still this worker's, and its requester still an
             # active administrator: the load ran for minutes.
-            if not await _JOBS.update(job_id, owner, "heartbeat_at = now()", {}):
-                raise JobClosed()
+            await _JOBS.heartbeat(job_id, owner)
             refusal = await _requester_refusal(job)
             if refusal is not None:
                 logger.warning(
@@ -587,4 +558,4 @@ async def _run_job(job_id: str) -> None:
 
 async def stop_dgv_load_jobs() -> None:
     """Cancel and await any in-flight DGV load tasks."""
-    await stop_running_tasks(_RUNNING)
+    await _JOBS.stop_all()

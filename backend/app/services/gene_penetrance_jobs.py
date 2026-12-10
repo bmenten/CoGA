@@ -27,16 +27,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any
-from uuid import uuid4
 
 import httpx
 from fastapi import HTTPException
 from sqlalchemy import RowMapping, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error, error_text
@@ -59,7 +56,7 @@ from .gene_penetrance_sources import (
 )
 from .hpo_release_download import HpoReleaseUnavailable, fetch_latest_hpo_release
 from .reference_load_jobs import JobClosed, JobTable
-from .worker_tasks import stop_running_tasks, stop_worker
+from .worker_tasks import stop_worker
 
 logger = logging.getLogger(__name__)
 
@@ -82,9 +79,6 @@ _STALE_ERROR = (
     f"restarted or redeployed. {_UNCHANGED} Load it again."
 )
 
-# Each queued load's task, kept until it ends: the event loop holds only a weak reference to a
-# task, and one nothing else refers to may be collected before it is done.
-_RUNNING: set[asyncio.Task[None]] = set()
 _worker_task: asyncio.Task[None] | None = None
 
 _JOBS = JobTable(
@@ -122,13 +116,7 @@ async def get_gene_penetrance_status(session: AsyncSession) -> GenePenetranceSta
     """Whether the daily check loads the list, the active load, the ten latest, and the current
     list with its genes, as the Reference page polls them. A job whose worker is gone is closed
     here first."""
-    await _JOBS.close_stale(session)
-    await session.commit()
-    rows = (
-        await session.execute(
-            text(f"SELECT {_JOB_COLUMNS} FROM gene_penetrance_load_jobs ORDER BY requested_at DESC LIMIT 10")
-        )
-    ).mappings().all()
+    rows = await _JOBS.list_recent(session, columns=_JOB_COLUMNS)
     jobs = [_job_out(row) for row in rows]
     current = await current_gene_penetrance_list(session)
     return GenePenetranceStatusOut(
@@ -147,30 +135,20 @@ async def get_gene_penetrance_status(session: AsyncSession) -> GenePenetranceSta
 
 async def _queue(session: AsyncSession, requested_by: str) -> GenePenetranceLoadJobOut:
     """Queue a load as ``requested_by``. 409 while another load is queued or running."""
-    try:
-        await _JOBS.close_stale(session)
-        row = (
-            await session.execute(
-                text(
-                    "INSERT INTO gene_penetrance_load_jobs (status, requested_by) "
-                    f"VALUES ('queued', :requested_by) RETURNING {_JOB_COLUMNS}"
-                ),
-                {"requested_by": requested_by},
-            )
-        ).mappings().one()
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(
-            status_code=409, detail="A gene penetrance load is already queued or running."
-        ) from exc
+    row = await _JOBS.insert_queued(
+        session,
+        insert_sql=(
+            "INSERT INTO gene_penetrance_load_jobs (status, requested_by) "
+            f"VALUES ('queued', :requested_by) RETURNING {_JOB_COLUMNS}"
+        ),
+        params={"requested_by": requested_by},
+        conflict_detail="A gene penetrance load is already queued or running.",
+    )
     return _job_out(row)
 
 
 def _start(job_id: str) -> None:
-    task = asyncio.create_task(_run_job(job_id))
-    _RUNNING.add(task)
-    task.add_done_callback(_RUNNING.discard)
+    _JOBS.spawn(_run_job(job_id))
 
 
 async def queue_gene_penetrance_load(
@@ -316,7 +294,7 @@ async def _load(job_id: str, owner: str, requested_by: str) -> None:
 async def _run_job(job_id: str) -> None:
     # Every step, the claim included, is inside the error handling: a job left queued or running
     # once this ends would refuse every later load until it is closed as stale.
-    worker_id = f"{os.getpid()}-{uuid4().hex}"
+    worker_id = JobTable.new_worker_id()
     owner: str | None = None  # this worker, once it has taken the job
     try:
         job = await _JOBS.claim(job_id, worker_id)
@@ -367,12 +345,7 @@ async def check_gene_penetrance_list() -> GenePenetranceLoadJobOut | None:
             return None
     await _run_job(str(job.id))
     async with get_postgres_sessionmaker()() as session:
-        row = (
-            await session.execute(
-                text(f"SELECT {_JOB_COLUMNS} FROM gene_penetrance_load_jobs WHERE id = CAST(:job AS uuid)"),
-                {"job": str(job.id)},
-            )
-        ).mappings().one()
+        row = await _JOBS.get_row(session, str(job.id), columns=_JOB_COLUMNS)
     return _job_out(row)
 
 
@@ -403,5 +376,5 @@ async def stop_gene_penetrance_weekly_load() -> None:
 
 async def stop_gene_penetrance_jobs() -> None:
     """Cancel and await any in-flight gene penetrance load tasks."""
-    await stop_running_tasks(_RUNNING)
+    await _JOBS.stop_all()
 

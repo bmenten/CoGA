@@ -52,11 +52,9 @@ from contextlib import suppress
 from datetime import timedelta
 from pathlib import Path
 from typing import TypeGuard
-from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import RowMapping, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error, own_error_message
@@ -73,7 +71,6 @@ from .reference_load_jobs import (
     requester_refusal,
 )
 from .reference_metadata_service import apply_reference_dataset_text
-from .worker_tasks import stop_running_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -104,9 +101,6 @@ _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 # The assemblies the build knows (its --assembly choices): each has ClinGen's pinned recurrent
 # CNV file. Only these are rebuilt without being asked.
 KNOWLEDGEBASE_ASSEMBLIES = ("GRCh38", "GRCh37")
-# Each queued rebuild's task, kept until it ends: the event loop holds only a weak reference to a
-# task, and one nothing else refers to may be collected before it is done.
-_RUNNING: set[asyncio.Task[None]] = set()
 
 
 def _requester_lost(lapse: str) -> str:
@@ -120,12 +114,10 @@ def _requester_lost(lapse: str) -> str:
 # Why a rebuild is not run, or what it built not loaded, as the job's error says: the
 # account that asked for it no longer exists, has been deactivated, or is no longer an
 # administrator, as the route required. None names the account: the job does.
-REQUESTER_GONE_ERROR = _requester_lost("no longer exists")
-REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
-REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
-_REQUESTER_REFUSALS = RequesterRefusals(
-    gone=REQUESTER_GONE_ERROR, inactive=REQUESTER_INACTIVE_ERROR, not_admin=REQUESTER_NOT_ADMIN_ERROR
-)
+_REQUESTER_REFUSALS = RequesterRefusals.from_template(_requester_lost)
+REQUESTER_GONE_ERROR = _REQUESTER_REFUSALS.gone
+REQUESTER_INACTIVE_ERROR = _REQUESTER_REFUSALS.inactive
+REQUESTER_NOT_ADMIN_ERROR = _REQUESTER_REFUSALS.not_admin
 
 
 # What the knowledgebase build script needs from the environment, and nothing else: it
@@ -266,20 +258,7 @@ _JOBS = JobTable(
 async def get_clinical_cnv_kb_status(session: AsyncSession) -> ClinicalCnvKbStatusOut:
     # What the admin page polls: a job whose worker is gone is closed here, so it no longer
     # shows as active and a new rebuild can be requested.
-    await _JOBS.close_stale(session)
-    await session.commit()
-    rows = (
-        await session.execute(
-            text(
-                f"""
-                SELECT {_JOB_COLUMNS}
-                FROM clinical_cnv_kb_jobs
-                ORDER BY requested_at DESC
-                LIMIT 10
-                """
-            )
-        )
-    ).mappings().all()
+    rows = await _JOBS.list_recent(session, columns=_JOB_COLUMNS)
     jobs = [_job_out(row) for row in rows]
     active = next((job for job in jobs if job.status in ("queued", "running")), None)
     script_available = _script_path() is not None
@@ -322,46 +301,29 @@ async def queue_clinical_cnv_kb_rebuild(
     # One active job at a time: while a job is queued or running, the insert violates the
     # partial unique index idx_clinical_cnv_kb_jobs_one_active (02_reference.sql). A job
     # whose worker is gone is closed first, in the same transaction.
-    try:
-        await _JOBS.close_stale(session)
-        row = (
-            await session.execute(
-                text(
-                    f"""
-                    INSERT INTO clinical_cnv_kb_jobs (
-                        assembly_id, assembly_name, status, skip_clinvar, requested_by, requested_by_id
-                    )
-                    VALUES (
-                        CAST(:assembly_id AS uuid), :assembly_name, 'queued', :skip_clinvar,
-                        :requested_by, CAST(:requested_by_id AS uuid)
-                    )
-                    RETURNING {_JOB_COLUMNS}
-                    """
-                ),
-                {
-                    "assembly_id": assembly_row["id"],
-                    "assembly_name": assembly_row["assembly_name"],
-                    "skip_clinvar": skip_clinvar,
-                    "requested_by": requested_by.email if requested_by is not None else STARTUP_REQUESTER,
-                    "requested_by_id": requested_by.id if requested_by is not None else None,
-                },
+    row = await _JOBS.insert_queued(
+        session,
+        insert_sql=f"""
+            INSERT INTO clinical_cnv_kb_jobs (
+                assembly_id, assembly_name, status, skip_clinvar, requested_by, requested_by_id
             )
-        ).mappings().first()
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="A clinical CNV knowledgebase rebuild is already queued or running.",
-        ) from exc
-
-    if row is None:  # an INSERT ... RETURNING gives back the row it inserted
-        raise RuntimeError("The clinical CNV knowledgebase rebuild was not recorded")
+            VALUES (
+                CAST(:assembly_id AS uuid), :assembly_name, 'queued', :skip_clinvar,
+                :requested_by, CAST(:requested_by_id AS uuid)
+            )
+            RETURNING {_JOB_COLUMNS}
+        """,
+        params={
+            "assembly_id": assembly_row["id"],
+            "assembly_name": assembly_row["assembly_name"],
+            "skip_clinvar": skip_clinvar,
+            "requested_by": requested_by.email if requested_by is not None else STARTUP_REQUESTER,
+            "requested_by_id": requested_by.id if requested_by is not None else None,
+        },
+        conflict_detail="A clinical CNV knowledgebase rebuild is already queued or running.",
+    )
     job = _job_out(row)
-    # Run the build in the background; it manages its own DB session.
-    task = asyncio.create_task(_run_job(str(job.id)))
-    _RUNNING.add(task)
-    task.add_done_callback(_RUNNING.discard)
+    _JOBS.spawn(_run_job(str(job.id)))
     return job
 
 
@@ -473,7 +435,7 @@ async def _await_build(process: asyncio.subprocess.Process, *, job_id: str, work
 async def _run_job(job_id: str) -> None:
     # Every step, the claim included, is inside the error handling: a job left queued or
     # running once this ends would refuse every later rebuild until it is closed as stale.
-    worker_id = f"{os.getpid()}-{uuid4().hex}"
+    worker_id = JobTable.new_worker_id()
     owner: str | None = None  # this worker, once it has taken the job
     tmp_dir: str | None = None
     try:
@@ -557,8 +519,7 @@ async def _run_job(job_id: str) -> None:
         # Replace the knowledgebase only while the job is still this worker's, and its
         # requester still an active administrator: the build ran for up to two hours, and an
         # account deleted, deactivated or demoted meanwhile has nothing loaded.
-        if not await _JOBS.update(job_id, owner, "heartbeat_at = now()", {}):
-            raise JobClosed()
+        await _JOBS.heartbeat(job_id, owner)
         refusal = await _requester_refusal(row.get("requested_by_id"), row.get("requested_by"))
         if refusal is not None:
             logger.warning(
@@ -613,4 +574,4 @@ async def _run_job(job_id: str) -> None:
 
 async def stop_clinical_cnv_kb_jobs() -> None:
     """Cancel and await any in-flight clinical CNV knowledgebase rebuild tasks."""
-    await stop_running_tasks(_RUNNING)
+    await _JOBS.stop_all()
