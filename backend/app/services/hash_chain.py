@@ -32,12 +32,17 @@ Design notes:
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable
 import hashlib
 import json
 import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Sequence
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 GENESIS = "GENESIS"
 
@@ -114,6 +119,108 @@ class ChainVerification:
     reason: str | None = None
 
 
+class ChainVerifier:
+    """Incremental hash-chain verifier that processes rows in bounded batches."""
+
+    __slots__ = ("_payload_of", "_prev_row_hash", "_rows_checked")
+
+    def __init__(self, payload_of: Callable[[dict[str, Any]], Any]) -> None:
+        self._payload_of = payload_of
+        self._prev_row_hash: str | None = None
+        self._rows_checked = 0
+
+    def verify_batch(self, rows: Sequence[dict[str, Any]]) -> ChainVerification | None:
+        """Verify one batch in chain order. Returns a failing ``ChainVerification`` on the
+        first broken link or tampered row, or ``None`` if the batch is intact."""
+        for row in rows:
+            index = self._rows_checked
+            stored_prev = row.get("prev_hash")
+            if index == 0:
+                # Chain origin: every writer stores the first row's prev_hash as NULL.
+                if stored_prev is not None:
+                    return ChainVerification(
+                        False, index, str(row.get("id")), "first chained row is not a genesis link"
+                    )
+            elif stored_prev != self._prev_row_hash:
+                return ChainVerification(
+                    False,
+                    index,
+                    str(row.get("id")),
+                    "prev_hash does not match the predecessor row_hash (row deleted or reordered)",
+                )
+            recomputed = chain_row_hash(stored_prev, self._payload_of(row))
+            if row.get("row_hash") != recomputed:
+                return ChainVerification(
+                    False, index, str(row.get("id")), "row_hash mismatch (row content tampered)"
+                )
+            self._prev_row_hash = row.get("row_hash")
+            self._rows_checked += 1
+        return None
+
+    def finish(self) -> ChainVerification:
+        return ChainVerification(True, self._rows_checked, None, None)
+
+
+async def verify_chain_in_batches(
+    fetch_batch: Callable[[Any, str | None, int], Awaitable[Sequence[dict[str, Any]]]],
+    payload_of: Callable[[dict[str, Any]], Any],
+    *,
+    batch_size: int = 1_000,
+) -> ChainVerification:
+    """Walk a hash chain in keyset batches, hashing each batch off the event loop."""
+    verifier = ChainVerifier(payload_of)
+    cursor_created_at: Any = None
+    cursor_id: str | None = None
+    while True:
+        batch = list(await fetch_batch(cursor_created_at, cursor_id, batch_size))
+        if not batch:
+            break
+        failed = await asyncio.to_thread(verifier.verify_batch, batch)
+        if failed is not None:
+            return failed
+        if len(batch) < batch_size:
+            break
+        last = batch[-1]
+        cursor_created_at = last.get("created_at")
+        cursor_id = str(last.get("id")) if last.get("id") is not None else None
+    return verifier.finish()
+
+
+async def verify_table_chain_in_batches(
+    session: AsyncSession,
+    *,
+    table: str,
+    columns: str,
+    chain_filter: str,
+    chain_params: dict[str, Any],
+    payload_of: Callable[[dict[str, Any]], Any],
+    batch_size: int = 1_000,
+) -> ChainVerification:
+    """Stream keyset batches from an append-only hash-chained table and verify off-loop."""
+
+    async def fetch_batch(
+        cursor_created_at: Any, cursor_id: str | None, limit: int
+    ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {**chain_params, "batch_limit": limit}
+        cursor_clause = ""
+        if cursor_created_at is not None and cursor_id is not None:
+            cursor_clause = " AND (created_at, id) > (:cursor_created_at, CAST(:cursor_id AS uuid))"
+            params["cursor_created_at"] = cursor_created_at
+            params["cursor_id"] = cursor_id
+        rows = (
+            await session.execute(
+                text(
+                    f"SELECT {columns} FROM {table} WHERE {chain_filter}{cursor_clause} "
+                    "ORDER BY created_at ASC, id ASC LIMIT :batch_limit"
+                ),
+                params,
+            )
+        ).mappings().all()
+        return [dict(row) for row in rows]
+
+    return await verify_chain_in_batches(fetch_batch, payload_of, batch_size=batch_size)
+
+
 def verify_chain(
     rows: Sequence[dict[str, Any]],
     payload_of: Callable[[dict[str, Any]], Any],
@@ -127,26 +234,6 @@ def verify_chain(
     Detects content tampering (recomputed ``row_hash`` mismatch) and deletion/reordering
     (a row's ``prev_hash`` no longer points at its predecessor's ``row_hash``).
     """
-    prev_row_hash: str | None = None
-    for index, row in enumerate(rows):
-        stored_prev = row.get("prev_hash")
-        if index == 0:
-            # Chain origin: every writer stores the first row's prev_hash as NULL.
-            if stored_prev is not None:
-                return ChainVerification(
-                    False, index, str(row.get("id")), "first chained row is not a genesis link"
-                )
-        elif stored_prev != prev_row_hash:
-            return ChainVerification(
-                False,
-                index,
-                str(row.get("id")),
-                "prev_hash does not match the predecessor row_hash (row deleted or reordered)",
-            )
-        recomputed = chain_row_hash(stored_prev, payload_of(row))
-        if row.get("row_hash") != recomputed:
-            return ChainVerification(
-                False, index, str(row.get("id")), "row_hash mismatch (row content tampered)"
-            )
-        prev_row_hash = row.get("row_hash")
-    return ChainVerification(True, len(rows), None, None)
+    verifier = ChainVerifier(payload_of)
+    failed = verifier.verify_batch(rows)
+    return failed if failed is not None else verifier.finish()

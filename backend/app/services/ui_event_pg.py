@@ -36,9 +36,7 @@ _WRITERS_DETAIL_KEYS = (ESCAPED_KEY, DELETED_USER_KEY)
 # An event written again after a commit whose outcome was unknown carries the same created_at,
 # and the key (event_id, created_at) holds it off, as in the request audit (audit_log_pg.py). A
 # batch the browser sends again is received again, at another created_at: the INSERT also skips
-# an event id the table holds from the day before on. The writers hold _WRITE_LOCK_KEY until they
-# commit, so two writes of one event never both find it missing.
-_WRITE_LOCK_KEY = "ui_events:write"
+# an event id the table holds from the day before on.
 _INSERT_UI_EVENT_SQL = text(
     """
     INSERT INTO ui_events (
@@ -171,7 +169,6 @@ async def _insert_ui_event_rows(
         get_postgres_sessionmaker(),
         _INSERT_UI_EVENT_SQL,
         [_ui_event_insert_params(payload, unlink_user=unlink_user) for payload in payloads],
-        lock_key=_WRITE_LOCK_KEY,
     )
 
 

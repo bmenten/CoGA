@@ -90,6 +90,8 @@ def _review(
         "classification": classification,
         "tags": [],
         "acmg_evidence_snapshot": snapshot,
+        "snapshot_captured_at": snapshot["captured_at"] if snapshot is not None else None,
+        "snapshot_clinvar_coga": snapshot["clinvar_coga"] if snapshot is not None else None,
         "updated_at": captured_at,
     }
 
@@ -107,9 +109,16 @@ class _Session:
         if "FROM families" in sql:
             return SimpleNamespace(all=lambda: [(FAMILY, {"analyses": ["long_read_wgs", "short_read_wgs"]})])
         rows = self.signed if "FROM report_signouts" in sql else self.reviews
-        if "acmg_evidence_snapshot IS NOT NULL" in sql:
-            # A query that left out the reviews without ACMG would let a shared review stand in
-            # for the analysis's own: what Postgres would return for it.
+        if "FROM small_variant_reviews r" in sql and "s.acmg_evidence_snapshot IS NOT NULL" in sql:
+            # Semi-join: keep every review of a (family_uuid, variant_id) that has at least one
+            # ACMG snapshot so an analysis's own non-ACMG review still overrides a shared review.
+            classified_keys = {
+                (row["family_uuid"], row["variant_id"])
+                for row in rows
+                if row["acmg_evidence_snapshot"] is not None
+            }
+            rows = [row for row in rows if (row["family_uuid"], row["variant_id"]) in classified_keys]
+        elif "acmg_evidence_snapshot IS NOT NULL" in sql:
             rows = [row for row in rows if row["acmg_evidence_snapshot"] is not None]
         return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: rows))
 

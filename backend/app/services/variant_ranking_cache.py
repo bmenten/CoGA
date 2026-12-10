@@ -43,16 +43,16 @@ records is done by the caller (clickhouse_family_ranking) which holds those help
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import date
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.postgres import get_postgres_sessionmaker
 from ..core.sql import canonical_uuid
 from .clickhouse_variant_storage import small_variant_data_version_being_written
 from .family_metadata_context import FamilyMetadataContext
@@ -67,9 +67,31 @@ from .hpo_service import get_loaded_hpo_release
 _ALGORITHM_VERSION = "18"
 # Keep only the few most-recent distinct query signatures per family.
 _MAX_CACHE_ROWS_PER_FAMILY = 6
+_MAX_CONCURRENT_RANKING_WARMS = 4
 
-_TRY_LOCK = text("SELECT pg_try_advisory_xact_lock(hashtext(:k))")
-_LOCK = text("SELECT pg_advisory_xact_lock(hashtext(:k))")
+
+@dataclass(slots=True)
+class _FamilyWarmSlot:
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    waiting: int = 0
+    active: int = 0
+
+
+_warm_slots_by_loop: dict[int, dict[str, _FamilyWarmSlot]] = {}
+_warm_semaphores_by_loop: dict[int, asyncio.Semaphore] = {}
+
+
+def _loop_warm_state() -> tuple[dict[str, _FamilyWarmSlot], asyncio.Semaphore]:
+    loop_id = id(asyncio.get_running_loop())
+    slots = _warm_slots_by_loop.get(loop_id)
+    if slots is None:
+        slots = {}
+        _warm_slots_by_loop[loop_id] = slots
+    sem = _warm_semaphores_by_loop.get(loop_id)
+    if sem is None:
+        sem = asyncio.Semaphore(_MAX_CONCURRENT_RANKING_WARMS)
+        _warm_semaphores_by_loop[loop_id] = sem
+    return slots, sem
 
 
 def canonical_filters(filters: Any) -> dict[str, Any]:
@@ -412,21 +434,26 @@ async def one_ranking_warm_at_a_time(family_uuid: str, warm: Callable[[], Awaita
     """Run ``warm``, a background warm of the family's ranking, unless another warm already
     waits to run; return whether it ran.
 
-    Each HPO term, member or pedigree edit asks for a warm. One runs per family at a time,
-    whichever API process asked, and one more waits for it. The waiting one reads the inputs
-    when its turn comes, after every edit that asked while it waited, so a request that finds a
-    warm waiting adds nothing: ten quick edits compute at most two rankings.
-
-    Two transaction-scoped advisory locks, each on a connection of its own: the waiting slot,
-    taken without waiting (a request that cannot take it leaves), and the running slot, waited
-    for. The waiting slot is freed once the running one is held, so the next edit's warm can
-    wait behind this one; the running slot when the warm ends, however it ends.
+    Each HPO term, member or pedigree edit asks for a warm. One runs per family at a time and
+    at most one more waits for it, bounded globally by ``_MAX_CONCURRENT_RANKING_WARMS``,
+    without holding Postgres pool connections open across the Monarch/ClickHouse computation.
     """
-    sessions = get_postgres_sessionmaker()
-    async with sessions() as running:
-        async with sessions() as waiting:
-            if not (await waiting.execute(_TRY_LOCK, {"k": f"family-ranking-warm:waiting:{family_uuid}"})).scalar_one():
-                return False
-            await running.execute(_LOCK, {"k": f"family-ranking-warm:running:{family_uuid}"})
-        await warm()
+    slots, sem = _loop_warm_state()
+    slot = slots.get(family_uuid)
+    if slot is None:
+        slot = _FamilyWarmSlot()
+        slots[family_uuid] = slot
+    if slot.waiting >= 1:
+        return False
+    slot.waiting += 1
+    slot.active += 1
+    try:
+        async with slot.lock:
+            slot.waiting -= 1
+            async with sem:
+                await warm()
+    finally:
+        slot.active -= 1
+        if slot.active == 0 and slots.get(family_uuid) is slot:
+            slots.pop(family_uuid, None)
     return True

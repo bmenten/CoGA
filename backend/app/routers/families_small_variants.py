@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import csv_document, export_response_headers
+from ..core.csv_export import csv_stream, export_response_headers
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_admin_user, get_current_user
 from ..schemas import (
@@ -493,7 +493,7 @@ async def export_family_small_variants_csv(
         else _FAMILY_EXPORT_COLUMNS
     )
     return StreamingResponse(
-        iter([csv_document(columns, export.rows, partial(_family_export_cell, members_without_calls=without_calls))]),
+        csv_stream(columns, export.rows, partial(_family_export_cell, members_without_calls=without_calls)),
         media_type="text/csv",
         headers=export_response_headers(
             f"family-{family_id}-small-variants",

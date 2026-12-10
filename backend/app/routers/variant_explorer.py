@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import EXPORT_PENDING_FAMILIES_HEADER, csv_document, export_response_headers
+from ..core.csv_export import EXPORT_PENDING_FAMILIES_HEADER, csv_stream, export_response_headers
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_user
 from ..schemas import (
@@ -354,7 +354,7 @@ async def export_global_small_variants_csv(
     )
     headers[EXPORT_PENDING_FAMILIES_HEADER] = str(export.pending_families)
     return StreamingResponse(
-        iter([csv_document(_EXPORT_COLUMNS, export.rows, _export_cell)]),
+        csv_stream(_EXPORT_COLUMNS, export.rows, _export_cell),
         media_type="text/csv",
         headers=headers,
     )

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.csv_export import TRUNCATED_BY_CANDIDATE_LIMIT, csv_document, export_response_headers
+from ..core.csv_export import TRUNCATED_BY_CANDIDATE_LIMIT, csv_stream, export_response_headers
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_user
 from ..schemas import (
@@ -711,7 +711,7 @@ async def export_family_nipt_variants_csv(
     # The file names the pregnancy whose analysis it holds: a family holds one per pregnancy.
     pregnancy = pregnancy_of(result.trio.analysis)
     return StreamingResponse(
-        iter([csv_document(NIPT_EXPORT_COLUMNS, rows, cell)]),
+        csv_stream(NIPT_EXPORT_COLUMNS, rows, cell),
         media_type="text/csv",
         headers=export_response_headers(
             f"family-{family_id}-{pregnancy}-nipt-variants" if pregnancy else f"family-{family_id}-nipt-variants",

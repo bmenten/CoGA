@@ -88,6 +88,9 @@ CREATE INDEX idx_audit_log_events_path
 CREATE INDEX idx_audit_log_events_status_code
     ON audit_log_events (status_code, created_at DESC, id DESC);
 
+CREATE INDEX idx_audit_log_events_user_id
+    ON audit_log_events (user_id) WHERE (user_id IS NOT NULL);
+
 -- Make the access audit trail append-only at the database level so the record
 -- of who-accessed-what-when cannot be quietly altered or erased -- a baseline
 -- expectation for a PHI system. The application only ever INSERTs here, so this
@@ -171,6 +174,9 @@ CREATE INDEX idx_ui_events_event_type
 
 CREATE INDEX idx_ui_events_path
     ON ui_events (path text_pattern_ops);
+
+CREATE INDEX idx_ui_events_user_id
+    ON ui_events (user_id) WHERE (user_id IS NOT NULL);
 
 -- Append-only like audit_log_events, which it complements: the application only
 -- ever INSERTs here, and no job deletes or rewrites a UI event. DELETE is blocked
@@ -317,6 +323,12 @@ CREATE TABLE raw_file_download_tickets (
 CREATE INDEX idx_raw_file_download_tickets_expires_at
     ON raw_file_download_tickets (expires_at);
 
+CREATE INDEX idx_raw_file_download_tickets_user_id
+    ON raw_file_download_tickets (user_id);
+
+CREATE INDEX idx_raw_file_download_tickets_file_id
+    ON raw_file_download_tickets (raw_import_file_id);
+
 -- ---------------------------------------------------------------------------
 -- family_annotation_manifest — per-analysis upstream annotation provenance
 -- ---------------------------------------------------------------------------
@@ -346,6 +358,9 @@ CREATE TABLE family_annotation_manifest (
     recorded_at   TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
     UNIQUE (family_id, analysis_type)
 );
+
+CREATE INDEX idx_family_annotation_manifest_assembly_id
+    ON family_annotation_manifest (assembly_id) WHERE (assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- family_analysis_gene_panels — the diagnostic gene panel of an analysis
@@ -405,6 +420,9 @@ CREATE INDEX idx_clinical_audit_events_family
 -- read and the verifier walk cheap.
 CREATE INDEX idx_clinical_audit_events_chain
     ON clinical_audit_events (family_identifier, created_at DESC, id DESC);
+
+CREATE INDEX idx_clinical_audit_events_actor_id
+    ON clinical_audit_events (actor_id) WHERE (actor_id IS NOT NULL);
 
 -- Append-only at the database level: DELETE is blocked outright; UPDATE is blocked
 -- except for the ON DELETE SET NULL cascades that null actor_id / family_id when an
@@ -468,6 +486,9 @@ CREATE TABLE report_signouts (
 -- deletion nulls family_id. It also serves the chain-head read and the verifier walk.
 CREATE UNIQUE INDEX uq_report_signouts_family_identifier_version
     ON report_signouts (family_identifier, version);
+
+CREATE INDEX idx_report_signouts_signed_out_by_id
+    ON report_signouts (signed_out_by_id) WHERE (signed_out_by_id IS NOT NULL);
 
 -- Append-only at the database level (a signed-out report must never change). DELETE
 -- is blocked; UPDATE is blocked except the ON DELETE SET NULL cascades that null

@@ -933,3 +933,31 @@ def test_every_clinical_event_names_its_user_one_way() -> None:
         and '"username", None) or getattr(' in path.read_text(encoding="utf-8")
     ]
     assert copies == []
+
+
+def test_verify_chain_in_batches_streams_and_detects_tampering_in_later_batch() -> None:
+    from backend.app.services.hash_chain import verify_chain_in_batches
+
+    rows: list[dict[str, object]] = []
+    prev: str | None = None
+    for idx in range(5):
+        payload = {"seq": idx}
+        row_hash = chain_row_hash(prev, payload)
+        rows.append({"id": f"00000000-0000-0000-0000-00000000000{idx}", "created_at": idx, "seq": idx, "prev_hash": prev, "row_hash": row_hash})
+        prev = row_hash
+
+    batches_fetched = 0
+
+    async def fetch(cursor_created_at, cursor_id, limit):
+        nonlocal batches_fetched
+        batches_fetched += 1
+        start = 0 if cursor_created_at is None else int(cursor_created_at) + 1
+        return rows[start : start + limit]
+
+    ok = asyncio.run(verify_chain_in_batches(fetch, lambda r: {"seq": r["seq"]}, batch_size=2))
+    assert (ok.verified, ok.rows_checked) == (True, 5)
+    assert batches_fetched == 3
+
+    rows[3]["seq"] = 999
+    bad = asyncio.run(verify_chain_in_batches(fetch, lambda r: {"seq": r["seq"]}, batch_size=2))
+    assert (bad.verified, bad.first_bad_row) == (False, rows[3]["id"])

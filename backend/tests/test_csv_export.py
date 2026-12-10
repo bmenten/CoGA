@@ -33,3 +33,28 @@ def test_csv_safe_cell_survives_round_trip_through_csv_reader() -> None:
     writer.writerow([csv_safe_cell("=1+2"), csv_safe_cell("normal")])
     rows = list(csv.reader(io.StringIO(buffer.getvalue())))
     assert rows == [["'=1+2", "normal"]]
+
+
+def test_csv_stream_and_async_stream_match_csv_document() -> None:
+    import asyncio
+    from backend.app.core.csv_export import csv_async_stream, csv_document, csv_stream
+
+    columns = [("gene", "Gene"), ("val", "Value")]
+    items = [{"gene": f"G{i}", "val": "=cmd" if i == 2 else str(i)} for i in range(7)]
+
+    def cell(row: dict[str, str], field: str) -> str:
+        return row[field]
+
+    expected = csv_document(columns, items, cell)
+    chunks = list(csv_stream(columns, items, cell, chunk_rows=3))
+    assert len(chunks) == 3
+    assert "".join(chunks) == expected
+
+    async def _pages():
+        yield items[:4]
+        yield items[4:]
+
+    async def _collect() -> str:
+        return "".join([chunk async for chunk in csv_async_stream(columns, _pages(), cell)])
+
+    assert asyncio.run(_collect()) == expected
