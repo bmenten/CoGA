@@ -841,9 +841,15 @@ def _pedigree_text_from_target(
         role = str(relationship.get("role_a") or "parent")
         parent_sex = str(target_members[parent_key].get("sex") or "und")
         if role == "father" or (role == "parent" and parent_sex == "male"):
-            parents_by_child[child_key]["father"] = parent
+            if parents_by_child[child_key]["father"] is None:
+                parents_by_child[child_key]["father"] = parent
+            else:
+                generic_parents[child_key].append(parent)
         elif role == "mother" or (role == "parent" and parent_sex == "female"):
-            parents_by_child[child_key]["mother"] = parent
+            if parents_by_child[child_key]["mother"] is None:
+                parents_by_child[child_key]["mother"] = parent
+            else:
+                generic_parents[child_key].append(parent)
         else:
             generic_parents[child_key].append(parent)
 
@@ -1703,21 +1709,36 @@ async def _merge_package_pedigree(
         link for link in await fetch_family_relationship_rows(session, family_uuid=family_uuid) if not ends(link) & removed_keys
     ]
     known = {_link_identity(link) for link in current}
-    parents = {
+    parent_roles_taken = {
         (_sample_key(str(link["sample_id_b"])), link.get("role_a"))
         for link in current
         if link.get("relationship_type") == "parent_child" and link.get("role_a") in ("father", "mother")
     }
+    parent_pairs = {
+        (_sample_key(str(link["sample_id_a"])), _sample_key(str(link["sample_id_b"])))
+        for link in current
+        if link.get("relationship_type") == "parent_child"
+    }
+    parent_counts: dict[str, int] = defaultdict(int)
+    for _parent_key, child_key in parent_pairs:
+        parent_counts[child_key] += 1
     new_links: list[Mapping[str, Any]] = []
     for link in relationships:
         identity = _link_identity(link)
         if identity in known or ends(link) & removed_keys:
             continue
-        if link.get("relationship_type") == "parent_child" and link.get("role_a") in ("father", "mother"):
-            parent_of = (_sample_key(str(link["sample_id_b"])), link.get("role_a"))
-            if parent_of in parents:
+        if link.get("relationship_type") == "parent_child":
+            parent_key = _sample_key(str(link["sample_id_a"]))
+            child_key = _sample_key(str(link["sample_id_b"]))
+            if (parent_key, child_key) in parent_pairs or parent_counts[child_key] >= 2:
                 continue
-            parents.add(parent_of)
+            if link.get("role_a") in ("father", "mother"):
+                parent_of = (child_key, link.get("role_a"))
+                if parent_of in parent_roles_taken:
+                    continue
+                parent_roles_taken.add(parent_of)
+            parent_pairs.add((parent_key, child_key))
+            parent_counts[child_key] += 1
         known.add(identity)
         new_links.append(link)
     if not added and not removed and not updates and not new_links:

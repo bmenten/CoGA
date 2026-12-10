@@ -71,18 +71,25 @@ export function personOfSamples(
 }
 
 /**
- * The sample ids of a child's father and mother. A role that two different members hold for
- * the child names no one: which of them is the parent is unknown.
+ * The sample ids of a child's father and mother, resolved at person level when `personOf` is
+ * supplied (so a link attached to any sample of the child or parent resolves to that person).
+ * A role that two different parent persons hold for the child names no one.
  */
 export function parentsOf(
   childId: string,
   links: readonly AcmgParentLink[] = [],
+  personOf: Readonly<Record<string, string>> = {},
 ): { father?: string; mother?: string } {
+  const canonical = (id: string): string => personOf[id] ?? id;
+  const childPerson = canonical(childId);
   const named = (role: AcmgParentLink['role']): string | undefined => {
-    const parents = new Set(
-      links.filter((link) => link.childId === childId && link.role === role).map((link) => link.parentId),
-    );
-    return parents.size === 1 ? [...parents][0] : undefined;
+    const byPerson = new Map<string, string>();
+    for (const link of links) {
+      if (link.role !== role || canonical(link.childId) !== childPerson) continue;
+      const parentPerson = canonical(link.parentId);
+      if (!byPerson.has(parentPerson)) byPerson.set(parentPerson, link.parentId);
+    }
+    return byPerson.size === 1 ? [...byPerson.values()][0] : undefined;
   };
   return { father: named('father'), mother: named('mother') };
 }
@@ -110,42 +117,79 @@ export interface SampleQcLike {
   mendelian_checks?: readonly MendelianCheckLike[] | null;
 }
 
+const PARENTAGE_PRECEDENCE: Record<AcmgParentageCheck['status'], number> = {
+  unconfirmed: 0,
+  confirmed: 1,
+  refuted: 2,
+};
+
 /**
- * What the Sample QC says of each parent of a child, by the parent's sample id: confirmed where
- * the pair's parent-child check passes (KING kinship and IBS0 read as parent and child) and the
- * child's Mendelian check, where one ran with that parent, passes too; refuted where the pair's
- * check fails; unconfirmed otherwise (a warning or too few sites, or a Mendelian check that warns
- * or fails beside a passing pair). A parent the Sample QC checked no parent-child pair for is
- * absent.
+ * What the Sample QC says of each parent of a child, matched at person level when `personOf`
+ * is provided and keyed by both each parent's sample id and their canonical person id.
+ * When multiple sample pairs exist for the same parent/child persons, `refuted` takes
+ * precedence over `confirmed`, which takes precedence over `unconfirmed`.
  */
 export function parentageFromSampleQc(
   childId: string,
   qc?: SampleQcLike | null,
+  personOf: Readonly<Record<string, string>> = {},
 ): Record<string, AcmgParentageCheck> {
-  const checks: Record<string, AcmgParentageCheck> = {};
+  const canonical = (id: string): string => personOf[id] ?? id;
+  const childPerson = canonical(childId);
+  const byParentPerson = new Map<string, AcmgParentageCheck>();
+  const sampleIdsByPerson = new Map<string, Set<string>>();
+
+  const record = (parentId: string, check: AcmgParentageCheck) => {
+    const parentPerson = canonical(parentId);
+    const ids = sampleIdsByPerson.get(parentPerson) ?? new Set<string>();
+    ids.add(parentId);
+    ids.add(parentPerson);
+    sampleIdsByPerson.set(parentPerson, ids);
+    const existing = byParentPerson.get(parentPerson);
+    if (!existing || PARENTAGE_PRECEDENCE[check.status] > PARENTAGE_PRECEDENCE[existing.status]) {
+      byParentPerson.set(parentPerson, check);
+    }
+  };
+
   for (const pair of qc?.relatedness_checks ?? []) {
     if (pair.expected_relationship !== 'parent-child') continue;
-    const parentId = pair.sample_a === childId ? pair.sample_b : pair.sample_b === childId ? pair.sample_a : null;
+    const parentId =
+      canonical(pair.sample_a) === childPerson
+        ? pair.sample_b
+        : canonical(pair.sample_b) === childPerson
+          ? pair.sample_a
+          : null;
     if (!parentId) continue;
     if (pair.status === 'fail') {
-      checks[parentId] = { status: 'refuted', message: pair.message };
+      record(parentId, { status: 'refuted', message: pair.message });
       continue;
     }
     if (pair.status !== 'pass' || pair.inferred_relationship !== 'parent-child') {
-      checks[parentId] = { status: 'unconfirmed', message: pair.message };
+      record(parentId, { status: 'unconfirmed', message: pair.message });
       continue;
     }
+    const parentPerson = canonical(parentId);
     // A Mendelian check that did not pass beside a passing pair: the QC contradicts itself.
     const mendelian = (qc?.mendelian_checks ?? []).find(
       (check) =>
-        check.child === childId &&
-        check.parents.includes(parentId) &&
+        canonical(check.child) === childPerson &&
+        check.parents.some((parent) => canonical(parent) === parentPerson) &&
         check.status !== 'pass' &&
         check.status !== 'skip',
     );
-    checks[parentId] = mendelian
-      ? { status: 'unconfirmed', message: `${pair.message} ${mendelian.message}` }
-      : { status: 'confirmed', message: pair.message };
+    record(
+      parentId,
+      mendelian
+        ? { status: 'unconfirmed', message: `${pair.message} ${mendelian.message}` }
+        : { status: 'confirmed', message: pair.message },
+    );
+  }
+
+  const checks: Record<string, AcmgParentageCheck> = {};
+  for (const [parentPerson, check] of byParentPerson.entries()) {
+    for (const key of sampleIdsByPerson.get(parentPerson) ?? [parentPerson]) {
+      checks[key] = check;
+    }
   }
   return checks;
 }

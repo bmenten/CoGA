@@ -107,32 +107,47 @@ def _call_carriage(call: SmallVariantCall | None) -> Carriage:
     return small_variant_carriage(call.gt, call.dp)
 
 
+def _person_is_confident_hom_ref(call_map: dict[str, SmallVariantCall], samples: Sequence[str]) -> bool:
+    """A person is confidently reference when none of their samples carries an ALT allele
+    and at least one sample has a confident hom-ref call."""
+    if any(_call_has_alt(call_map.get(sample)) for sample in samples):
+        return False
+    return any(_call_is_confident_hom_ref(call_map.get(sample)) for sample in samples)
+
+
+def _person_has_alt(call_map: dict[str, SmallVariantCall], samples: Sequence[str]) -> bool:
+    return any(_call_has_alt(call_map.get(sample)) for sample in samples)
+
+
 def _hemizygous_inheritance_ruled_out(
     call_map: dict[str, SmallVariantCall],
     *,
-    parents: set[str],
+    parent_persons: Sequence[tuple[str, ...]],
     chromosome: SexChromosome,
     parent_roles: dict[str, str],
 ) -> bool:
     """For a son at a position where he is hemizygous: can neither parent have passed it on?
 
     His X comes from his mother and his Y from his father, so that parent must be
-    confidently reference. The other parent does not pass that chromosome to a son and
-    need not be genotyped, but must not carry the ALT: an ALT call there points to an
-    artifact shared by the males, or a sample problem, not to a de novo event. When the
-    pedigree does not name the parent who transmits it, both parents must be confidently
-    reference, as for an autosome.
+    confidently reference across their samples. The other parent does not pass that
+    chromosome to a son and need not be genotyped, but must not carry the ALT in any sample.
+    When the pedigree does not name the transmitting parent, both parent persons must be
+    confidently reference, as for an autosome.
     """
     wanted = "mother" if chromosome == "X" else "father"
-    transmitting = [parent for parent in parents if parent_roles.get(parent) == wanted]
+    transmitting = [
+        person
+        for person in parent_persons
+        if any(parent_roles.get(sample) == wanted for sample in person)
+    ]
     if len(transmitting) != 1:
-        return len(parents) >= 2 and all(
-            _call_is_confident_hom_ref(call_map.get(parent)) for parent in parents
+        return len(parent_persons) >= 2 and all(
+            _person_is_confident_hom_ref(call_map, person) for person in parent_persons
         )
-    if not _call_is_confident_hom_ref(call_map.get(transmitting[0])):
+    if not _person_is_confident_hom_ref(call_map, transmitting[0]):
         return False
     return not any(
-        _call_has_alt(call_map.get(parent)) for parent in parents if parent != transmitting[0]
+        _person_has_alt(call_map, person) for person in parent_persons if person != transmitting[0]
     )
 
 
@@ -144,36 +159,42 @@ def _record_matches_de_novo(
     sample_sex: dict[str, str] | None = None,
     parent_roles: dict[str, str] | None = None,
     assembly_name: str | None = None,
+    people: FamilyPeople | None = None,
 ) -> bool:
-    """True de novo: carried by an affected child, and by no parent who could have passed it on.
-
-    On an autosome, in a PAR and in a daughter the child call must be heterozygous, and
-    both parents confidently reference (a full trio: both genotyped and sufficiently
-    covered); otherwise inheritance cannot be excluded and this returns False (the variant
-    may still match the dominant pattern). A homozygous-alt child with reference parents is
-    biologically implausible there (it would take two independent events) and almost always
-    a repetitive-region artifact, so it is left to the homozygous-recessive pattern.
-
-    A son is hemizygous on chrX and chrY outside the PARs, so there his call is an ALT call
-    of either ploidy: haploid ``1``, ``1/1``, or ``0/1`` (e.g. mosaic). Whether a parent
-    could have passed it on is then decided by :func:`_hemizygous_inheritance_ruled_out`.
-    """
+    """True de novo: carried by an affected child person, and by no parent person who could
+    have passed it on (aggregating multiple samples linked as the same individual)."""
     call_map = _small_call_map(record)
     sex_of = sample_sex or {}
     roles = parent_roles or {}
     hemizygous_on = hemizygous_chromosome(assembly_name, record.chr, record.start)
-    for child in affected_samples:
-        parents = child_parents.get(child) or set()
-        child_call = call_map.get(child)
-        if hemizygous_on is not None and _is_male_sex(sex_of.get(child, "")):
-            if _call_has_alt(child_call) and _hemizygous_inheritance_ruled_out(
-                call_map, parents=parents, chromosome=hemizygous_on, parent_roles=roles
+    affected_persons: tuple[tuple[str, ...], ...] = (
+        people.affected
+        if people is not None and people.affected
+        else tuple((sample,) for sample in affected_samples)
+    )
+    for child_person in affected_persons:
+        raw_parents: list[str] = []
+        for sample in child_person:
+            raw_parents.extend(sorted(child_parents.get(sample) or ()))
+        parent_persons = tuple(
+            dict.fromkeys(
+                people.samples_of(parent) if people is not None else (parent,)
+                for parent in raw_parents
+            )
+        )
+        is_male = any(_is_male_sex(sex_of.get(sample, "")) for sample in child_person)
+        if hemizygous_on is not None and is_male:
+            if _person_has_alt(call_map, child_person) and _hemizygous_inheritance_ruled_out(
+                call_map,
+                parent_persons=parent_persons,
+                chromosome=hemizygous_on,
+                parent_roles=roles,
             ):
                 return True
             continue
-        if len(parents) < 2 or not _call_is_het(child_call):
+        if len(parent_persons) < 2 or not any(_call_is_het(call_map.get(sample)) for sample in child_person):
             continue
-        if all(_call_is_confident_hom_ref(call_map.get(parent)) for parent in parents):
+        if all(_person_is_confident_hom_ref(call_map, parent) for parent in parent_persons):
             return True
     return False
 
@@ -245,8 +266,9 @@ def _compound_het_pair_verdict(
         return None
 
     if any(
-        _call_has_alt(left_calls.get(sample)) and _call_has_alt(right_calls.get(sample))
-        for sample in people.unaffected_samples
+        any(_call_has_alt(left_calls.get(sample)) for sample in person)
+        and any(_call_has_alt(right_calls.get(sample)) for sample in person)
+        for person in people.unaffected
     ):
         return None
 

@@ -126,4 +126,25 @@ describe('parentageFromSampleQc', () => {
     ).toEqual({});
     expect(parentageFromSampleQc('P', undefined)).toEqual({});
   });
+
+  it('resolves parentsOf and parentageFromSampleQc across same-individual samples', () => {
+    const personOf = { P1: 'P1', P2: 'P1', M1: 'M1', M2: 'M1' };
+    const links = [
+      { childId: 'P1', parentId: 'M1', role: 'mother' as const },
+      { childId: 'P2', parentId: 'M2', role: 'mother' as const },
+      { childId: 'P1', parentId: 'F', role: 'father' as const },
+    ];
+    expect(parentsOf('P2', links, personOf)).toEqual({ father: 'F', mother: 'M1' });
+
+    const checks = parentageFromSampleQc(
+      'P2',
+      {
+        relatedness_checks: [pair('M2', 'P1', 'pass'), pair('F', 'P1', 'fail', 'unrelated')],
+      },
+      personOf,
+    );
+    expect(checks.M1?.status).toBe('confirmed');
+    expect(checks.M2?.status).toBe('confirmed');
+    expect(checks.F?.status).toBe('refuted');
+  });
 });

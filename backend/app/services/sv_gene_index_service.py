@@ -217,10 +217,19 @@ def _phase_verdict(
     if snv_gt_by_sample is None or not affected:
         return PHASE_UNKNOWN
 
-    snv_het_in_affected = all(
-        classify_genotype(str(snv_gt_by_sample.get(sample, ""))) == HET for sample in affected
+    affected_people = (
+        tuple(dict.fromkeys(pedigree.people.samples_of(sample) for sample in sorted(affected)))
+        if pedigree is not None
+        else tuple((sample,) for sample in sorted(affected))
     )
-    sv_in_affected = all(_sv_carriage(sv, gene_svs, sample) == CARRIER for sample in affected)
+    snv_het_in_affected = all(
+        any(classify_genotype(str(snv_gt_by_sample.get(sample, ""))) == HET for sample in person)
+        for person in affected_people
+    )
+    sv_in_affected = all(
+        any(_sv_carriage(sv, gene_svs, sample) == CARRIER for sample in person)
+        for person in affected_people
+    )
     if not (snv_het_in_affected and sv_in_affected):
         return PHASE_UNKNOWN
 

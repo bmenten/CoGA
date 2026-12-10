@@ -55,13 +55,32 @@ def _member(sample_id: str, *, role: str, sex: str, clinical_status: str = "unaf
     }
 
 
+class _Scalars:
+    def __init__(self, rows: list[Any]) -> None:
+        self._rows = rows
+
+    def all(self) -> list[Any]:
+        return list(self._rows)
+
+
+class _Result:
+    def __init__(self, rows: list[Any] | None = None) -> None:
+        self._rows = rows or []
+
+    def scalars(self) -> _Scalars:
+        return _Scalars(self._rows)
+
+
 class _RecordingSession:
     def __init__(self) -> None:
         self.calls: list[tuple[str, Any]] = []
 
     async def execute(self, statement, params=None):
-        self.calls.append((str(statement), params))
-        return None
+        sql = str(statement)
+        self.calls.append((sql, params))
+        if "FROM families" in sql and isinstance(params, dict):
+            return _Result([params.get("family_uuid")])
+        return _Result([])
 
     async def commit(self) -> None:
         return None

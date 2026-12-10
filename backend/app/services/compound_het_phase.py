@@ -40,7 +40,7 @@ outside the PARs) has no second parental copy to trace, so he is not traced ther
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Collection, Iterable, Literal, Mapping, Sequence
+from typing import Callable, Iterable, Literal, Mapping, Sequence
 
 from .family_people import FamilyPeople, Person
 from .genotypes import ALT_CLASSES, HOM_REF, classify_genotype
@@ -133,6 +133,16 @@ class FamilyPedigree:
         }
         return next(iter(named)) if len(named) == 1 else None
 
+    def parent_persons(self, child: Person) -> tuple[Person, ...]:
+        """The distinct parent persons of ``child`` across all of ``child``'s samples."""
+        seen: list[Person] = []
+        for sample in child:
+            for parent in sorted(self.parents_of.get(sample, frozenset())):
+                person = self.people.samples_of(parent)
+                if person not in seen:
+                    seen.append(person)
+        return tuple(seen)
+
     def single_copy_samples(self, loci: Iterable[Locus]) -> frozenset[str]:
         """The males who carry a single copy at any of these loci (chrX/chrY outside the PARs)."""
         if not self.males:
@@ -143,6 +153,13 @@ class FamilyPedigree:
             if hemizygous_chromosome(self.assembly_name, chrom, int(position)) is not None:
                 return self.males
         return frozenset()
+
+    def single_copy_people(self, loci: Iterable[Locus]) -> frozenset[Person]:
+        """The male persons who carry a single copy at any of these loci."""
+        single_samples = self.single_copy_samples(loci)
+        if not single_samples:
+            return frozenset()
+        return frozenset(self.people.samples_of(sample) for sample in single_samples)
 
 
 def _passed_on_by(first_parent: Carriage, second_parent: Carriage) -> int | None:
@@ -162,14 +179,25 @@ def _passed_on_by(first_parent: Carriage, second_parent: Carriage) -> int | None
     return None  # both carry it, or neither is genotyped
 
 
-def _traced_through_parents(
-    parents: Collection[str],
+def _person_carriage(person: Person, carriage: Callable[[str], Carriage]) -> Carriage:
+    """Aggregate carriage across all samples belonging to one person."""
+    states = {carriage(sample) for sample in person}
+    if CARRIER in states:
+        return CARRIER
+    if NON_CARRIER in states:
+        return NON_CARRIER
+    return UNKNOWN_CARRIAGE
+
+
+def _traced_through_parent_persons(
+    parents: Sequence[Person],
     first: Callable[[str], Carriage],
     second: Callable[[str], Carriage],
 ) -> Phase:
     if not parents or len(parents) > 2:
         return PHASE_UNKNOWN  # no parents, or a pedigree error, not evidence
-    calls = [(first(parent), second(parent)) for parent in sorted(parents)]
+    ordered = sorted(parents)
+    calls = [(_person_carriage(parent, first), _person_carriage(parent, second)) for parent in ordered]
     if len(calls) == 1:
         calls.append((UNKNOWN_CARRIAGE, UNKNOWN_CARRIAGE))  # the parent the pedigree does not name
     (first_a, second_a), (first_b, second_b) = calls
@@ -184,21 +212,17 @@ def _traced_through_parents(
     return PHASE_CIS
 
 
-def traced_parent(parents: Collection[str], carriage: Callable[[str], Carriage]) -> str | None:
-    """The parent a child's copy of one hit came from, by the rule each hit of a pair is traced
-    with (``_traced_through_parents``): a parent who confidently lacks the hit cannot have
-    passed it on, so the other did; failing that, the only parent known to carry it. None
-    when it cannot be told, or when it is the parent the pedigree does not name."""
+def _traced_parent_person(parents: Sequence[Person], carriage: Callable[[str], Carriage]) -> Person | None:
     if not parents or len(parents) > 2:
         return None
-    named = sorted(parents)
-    calls = [carriage(parent) for parent in named]
+    ordered = sorted(parents)
+    calls = [_person_carriage(parent, carriage) for parent in ordered]
     if len(calls) == 1:
         calls.append(UNKNOWN_CARRIAGE)  # the parent the pedigree does not name
     index = _passed_on_by(calls[0], calls[1])
-    if index is None or index >= len(named):
+    if index is None or index >= len(ordered):
         return None
-    return named[index]
+    return ordered[index]
 
 
 def hit_origin(
@@ -208,21 +232,24 @@ def hit_origin(
     pedigree: FamilyPedigree | None,
     locus: Locus,
 ) -> str | None:
-    """The parent one hit traces to in every affected individual with parents (``traced_parent``),
+    """The parent one hit traces to in every affected individual with parents (``_traced_parent_person``),
     so that the hits of a gene can be told apart by the parental copy they sit on. None when
     no affected individual can be traced, when one of them cannot, or when they disagree; and
     for a male at a position where he carries a single copy, as the pair tracing skips him."""
     if pedigree is None:
         return None
-    single_copy = pedigree.single_copy_samples([locus])
-    children = [
-        child for child in affected if child not in single_copy and pedigree.parents_of.get(child)
+    single_copy = pedigree.single_copy_people([locus])
+    affected_people = tuple(dict.fromkeys(pedigree.people.samples_of(sample) for sample in affected))
+    traced_children = [
+        (person, parents)
+        for person in affected_people
+        if person not in single_copy and (parents := pedigree.parent_persons(person))
     ]
-    origins = {traced_parent(pedigree.parents_of[child], carriage) for child in children}
+    origins = {_traced_parent_person(parents, carriage) for _person, parents in traced_children}
     if len(origins) != 1:
         return None
     (origin,) = origins
-    return origin
+    return origin[0] if origin is not None else None
 
 
 def segregation_phase(
@@ -236,20 +263,28 @@ def segregation_phase(
 ) -> Phase:
     """The phase of two hits, from the family (see the module docstring).
 
-    ``first`` and ``second`` give each sample's carriage of the two hits. The caller has
-    already established that every affected individual carries both: ``affected`` are their
-    samples, of which only the parents are read. ``loci`` are the hits' positions, which
-    decide where a male carries one copy.
+    ``first`` and ``second`` give each sample's carriage of the two hits. Evaluation is
+    performed at person level via ``pedigree.people`` when provided so multiple samples of one
+    individual are aggregated rather than treated as separate relatives or parents.
     """
-    if any(first(sample) == CARRIER and second(sample) == CARRIER for sample in unaffected):
+    unaffected_people = (
+        tuple(dict.fromkeys(pedigree.people.samples_of(sample) for sample in unaffected))
+        if pedigree is not None
+        else tuple((sample,) for sample in unaffected)
+    )
+    if any(
+        _person_carriage(person, first) == CARRIER and _person_carriage(person, second) == CARRIER
+        for person in unaffected_people
+    ):
         return PHASE_CIS
     if pedigree is None:
         return PHASE_UNKNOWN
-    single_copy = pedigree.single_copy_samples(loci)
+    single_copy = pedigree.single_copy_people(loci)
+    affected_people = tuple(dict.fromkeys(pedigree.people.samples_of(sample) for sample in affected))
     verdicts = {
-        _traced_through_parents(pedigree.parents_of.get(child, frozenset()), first, second)
-        for child in affected
-        if child not in single_copy
+        _traced_through_parent_persons(pedigree.parent_persons(person), first, second)
+        for person in affected_people
+        if person not in single_copy
     }
     # A child with an intact copy rules the pair out as the explanation for all of them.
     if PHASE_CIS in verdicts:
