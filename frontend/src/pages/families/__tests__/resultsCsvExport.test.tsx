@@ -190,4 +190,42 @@ describe('Download CSV of the family SV list', () => {
     svResults({ variants: [] });
     expect(await screen.findByRole('button', { name: 'Download CSV' })).toBeDisabled();
   });
+
+  it('clears a stale export error banner when the filter query changes', async () => {
+    apiGet.mockImplementation((url: string) =>
+      String(url).includes('/export') ? Promise.reject(new Error('boom')) : Promise.resolve({ data: {} }),
+    );
+    const view = svResults({ linkSearch: '?type=DEL' });
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Download CSV' }));
+    expect(
+      await screen.findByText('Could not export structural variants. Try narrowing your filters and retry.'),
+    ).toBeInTheDocument();
+
+    const queryClient = createTestQueryClient();
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <StructuralVariantResults
+            familyId="FAM1"
+            filteredTotal={1}
+            linkSearch="?type=DUP"
+            members={[]}
+            onPageChange={vi.fn()}
+            overallTotal={1}
+            page={1}
+            tags={[]}
+            totalPages={1}
+            variants={[structuralVariant({ id: '2-100-200-DEL', chr: '2', start: 100, end: 200, type: 'DEL' })]}
+            listSort={{ sort: null, onSort: vi.fn() }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Could not export structural variants. Try narrowing your filters and retry.'),
+      ).not.toBeInTheDocument(),
+    );
+  });
 });

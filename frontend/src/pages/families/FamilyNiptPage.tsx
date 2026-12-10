@@ -6,7 +6,7 @@ import {
   pregnancyOf,
   smallVariantAnalyses,
 } from '../../lib/familyAnalyses';
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -132,7 +132,9 @@ const buildSearchParams = (f: SmallFilterState): Record<string, unknown> => {
     if (value && value.trim()) params[key] = value.trim();
   };
   const numeric = (key: string, value: string) => {
-    if (value && value.trim()) params[key] = Number(value);
+    if (!value || !value.trim()) return;
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) params[key] = parsed;
   };
   const flag = (key: string, value: string) => {
     if (value === 'true') params[key] = true;
@@ -210,6 +212,14 @@ const FamilyNiptPage: React.FC = () => {
   const [presetFeedback, setPresetFeedback] = useState<
     { tone: 'error' | 'success'; message: string } | null
   >(null);
+  const preferredProjectId = useMemo(
+    () => new URLSearchParams(location.search).get('project_id') || undefined,
+    [location.search],
+  );
+
+  useEffect(() => {
+    setPresetFeedback(null);
+  }, [familyId]);
 
   const {
     data: family,
@@ -230,7 +240,7 @@ const FamilyNiptPage: React.FC = () => {
     isLoading: referenceLoading,
     isError: referenceFailed,
     retry: retryReference,
-  } = useFamilyReference(family?.projects as string[] | undefined);
+  } = useFamilyReference(family?.projects as string[] | undefined, preferredProjectId);
 
   const {
     data: panels = [],
@@ -415,7 +425,7 @@ const FamilyNiptPage: React.FC = () => {
     refetch: refetchCoverage,
   } = useQuery<ApiNiptCoverageSummary>({
     queryKey: ['family', familyId, 'nipt', 'coverage', niptAnalysis, filters.panel_id, filters.gene],
-    enabled: Boolean(familyId && isMonogenicNipt),
+    enabled: Boolean(familyId && isMonogenicNipt && searchReady),
     queryFn: async () => {
       const params: Record<string, string> = { ...analysisParams };
       if (filters.panel_id) params.panel_id = filters.panel_id;
@@ -559,7 +569,7 @@ const FamilyNiptPage: React.FC = () => {
         kicker="Monogenic NIPT"
         familyId={familyId ?? ''}
         family={family}
-        projectId={projectId}
+        projectId={projectId ?? preferredProjectId}
         current="nipt"
         className="variant-workbench-card"
         actions={<AnalysisSelect analyses={niptAnalyses} analysis={niptAnalysis} onChange={selectAnalysis} />}

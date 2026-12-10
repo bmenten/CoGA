@@ -4,8 +4,14 @@ import { buildApiUnavailableMessage, isNetworkTransportError } from './errorMess
 
 const DEFAULT_API_BASE_URL = '/api';
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
-// Asked without a session's token: the sign-in, the sign-up and how users sign in.
-const AUTH_EXCLUDED_PATHS = new Set(['/auth/login', '/auth/signup', '/auth/config']);
+// Asked without a session's token: sign-in, token exchange, sign-up and how users sign in.
+const AUTH_EXCLUDED_PATHS = new Set([
+  '/auth/login',
+  '/auth/signup',
+  '/auth/config',
+  '/auth/cas/session',
+  '/auth/token',
+]);
 
 export const isAbsoluteUrl = (value: string): boolean => /^https?:\/\//i.test(value);
 
@@ -55,7 +61,14 @@ const api = axios.create({
 export const resolveApiUrl = (
   value: string,
   base: string = api.defaults.baseURL ?? apiBaseUrl,
-): string => (isAbsoluteUrl(value) ? value : `${base}${value}`);
+): string => {
+  if (isAbsoluteUrl(value)) {
+    return value;
+  }
+  const normalizedBase = base.replace(/\/+$/, '');
+  const normalizedValue = value.startsWith('/') ? value : `/${value}`;
+  return `${normalizedBase}${normalizedValue}`;
+};
 
 /**
  * The bearer token for a request of this session, or null without a session: the token the
@@ -134,13 +147,16 @@ export const endServerSession = (
   });
   let sent = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const hasWindow = typeof window !== 'undefined';
   const send = (): void => {
     if (sent) return;
     sent = true;
     clearTimeout(timer);
-    window.removeEventListener('pagehide', send);
+    if (hasWindow) {
+      window.removeEventListener('pagehide', send);
+    }
     try {
-      void fetch(`${apiBaseUrl}/auth/logout`, {
+      void fetch(resolveApiUrl('/auth/logout'), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         keepalive: true,
@@ -152,7 +168,9 @@ export const endServerSession = (
       answered();
     }
   };
-  window.addEventListener('pagehide', send);
+  if (hasWindow) {
+    window.addEventListener('pagehide', send);
+  }
   const waited = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, LOGOUT_WAITS_FOR_EVENTS_MS);
   });

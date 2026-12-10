@@ -216,6 +216,11 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
     setRoiInput(data?.roi?.query ?? '');
   }, [data?.roi?.query]);
 
+  useEffect(() => {
+    setRoiStatus(null);
+    setRoiBusy(false);
+  }, [familyId]);
+
   if (isLoading) {
     return (
       <PageState

@@ -1,7 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FamilyReportPage from '../FamilyReportPage';
+import { useReportSignOut } from '../reportSignOut';
 import { APP_VERSION_QUERY_KEY } from '../../../lib/appVersion';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { renderFamilyRoute } from '../../../test/familyRoute';
@@ -5479,6 +5482,104 @@ describe('FamilyReportPage', () => {
       await waitFor(() =>
         expect(screen.queryByText(/Parts of this report could not be loaded/)).not.toBeInTheDocument(),
       );
+    });
+
+    it('renders an explicit error instead of an empty report when the family project cannot resolve', async () => {
+      referenceMock.value = {
+        ...GRCH38_REFERENCE,
+        projectId: undefined,
+        isLoading: false,
+        isError: false,
+        retry: vi.fn(),
+      };
+      mockApi();
+      const baseImpl = apiMock.get.getMockImplementation();
+      apiMock.get.mockImplementation((url: string, config?: unknown) => {
+        if (url === '/families/F1') {
+          return Promise.resolve({
+            data: {
+              family_id: 'F1',
+              projects: ['missing-proj'],
+              members: [],
+              metadata: {},
+            },
+          });
+        }
+        return baseImpl ? baseImpl(url, config) : Promise.resolve({ data: {} });
+      });
+      renderPage();
+
+      expect(await screen.findByRole('heading', { name: 'Report could not be prepared' })).toBeInTheDocument();
+      expect(screen.getByText(/This is not a report without variants/)).toBeInTheDocument();
+    });
+
+    it('matches gene profiles by both queried alias symbol and canonical symbol', async () => {
+      mockApi();
+      const baseImpl = apiMock.get.getMockImplementation();
+      apiMock.get.mockImplementation((url: string, config?: unknown) => {
+        if (url.startsWith('/families/F1/small-variants')) {
+          return Promise.resolve({ data: { variants: [{ ...reportVariant, gene: 'ALIAS1' }], total: 1 } });
+        }
+        if (url === '/genes/profile') {
+          return Promise.resolve({
+            data: {
+              symbol: 'CANON1',
+              display_name: 'Canonical Gene 1',
+              summary: 'Canonical description for alias symbol.',
+              panels: [],
+              extra: {},
+            },
+          });
+        }
+        return baseImpl ? baseImpl(url, config) : Promise.resolve({ data: {} });
+      });
+      renderPage();
+
+      expect(await screen.findByText(/Canonical description for alias symbol/)).toBeInTheDocument();
+    });
+
+    it('ignores late sign-out responses and clears gate state when switching analysis mid-request', async () => {
+      let resolvePost: ((value: unknown) => void) | null = null;
+      apiMock.post.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolvePost = resolve;
+          }),
+      );
+      const onSigned = vi.fn();
+      const queryClient = createTestQueryClient();
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+
+      const { result, rerender } = renderHook(
+        ({ familyId, analysisType }: { familyId: string; analysisType: string | null }) =>
+          useReportSignOut(familyId, onSigned, { readOnly: false, canSignOut: true, analysisType }),
+        {
+          initialProps: { familyId: 'FAM1', analysisType: 'short_read_wgs' as string | null },
+          wrapper,
+        },
+      );
+
+      act(() => {
+        result.current.signOut();
+      });
+      await waitFor(() => expect(apiMock.post).toHaveBeenCalledTimes(1));
+      expect(apiMock.post).toHaveBeenCalledWith(
+        '/families/FAM1/report/sign-out',
+        expect.objectContaining({ analysis_type: 'short_read_wgs' }),
+      );
+
+      // Switch to another analysis while the first sign-out request is still in flight.
+      rerender({ familyId: 'FAM1', analysisType: 'long_read_wgs' });
+
+      await act(async () => {
+        resolvePost?.({ data: { version: 3 } });
+        await Promise.resolve();
+      });
+
+      // Late response from the previous analysis must not invoke onSigned for the new view.
+      expect(onSigned).not.toHaveBeenCalled();
     });
   });
 });

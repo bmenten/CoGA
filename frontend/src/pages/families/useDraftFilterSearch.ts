@@ -23,6 +23,14 @@ export const isFreshOpenSearch = (search: string): boolean =>
     (key) => key === 'project_id' || key === 'page' || key === ANALYSIS_PARAM || LIST_SORT_PARAMS.includes(key),
   );
 
+const normalizeLocationSearch = (search: string): string =>
+  !search ? '' : search.startsWith('?') ? search : `?${search}`;
+
+const parsePageParam = (params: URLSearchParams): number => {
+  const pageParam = params.get('page');
+  return pageParam ? Math.max(1, parseInt(pageParam, 10) || 1) : 1;
+};
+
 /** A search: the filters, each member's own filter. */
 export type FilterSearch<F, S> = { filters: F; sampleFilters: Record<string, S> };
 
@@ -93,9 +101,10 @@ export const useDraftFilterSearch = <
   locationProblem,
   onSearch,
 }: DraftFilterSearchConfig<F, S, C, P, M>) => {
-  // The family has no stable id: the fresh-open search lands once per member set.
+  // The family has no stable id: track the last (member set, URL search) applied so Back/Forward
+  // returning to a fresh-open URL re-applies defaults while an explicit Reset stays cleared.
   const familyKey = useMemo(() => members.map((member) => member.sample_id).join('|'), [members]);
-  const defaultInitKeyRef = useRef<string | null>(null);
+  const lastAppliedRef = useRef<{ familyKey: string; search: string } | null>(null);
 
   const [filters, setFilters] = useState(emptyFilters);
   const [draftFilters, setDraftFilters] = useState(emptyFilters);
@@ -130,24 +139,27 @@ export const useDraftFilterSearch = <
 
   useEffect(() => {
     if (!family) return;
-    const params = new URLSearchParams(locationSearch);
-    // No search in the URL: open on the type's default search, once the panels have settled
-    // (it may name a panel), and once per family, so a later Clear stays cleared.
-    if (isFreshOpenSearch(locationSearch)) {
-      if (!panelsLoaded || defaultInitKeyRef.current === familyKey) return;
-      defaultInitKeyRef.current = familyKey;
-      settle(freshOpenSearch(), 1, readListSort(params, sortColumns));
+    const normalizedSearch = normalizeLocationSearch(locationSearch);
+    const params = new URLSearchParams(normalizedSearch);
+    const nextPage = parsePageParam(params);
+    // No search in the URL: open on the type's default search once the panels have settled
+    // (it may name a panel). Re-sync when navigating back to a fresh-open URL from another search,
+    // while keeping an explicit Reset at the same URL cleared.
+    if (isFreshOpenSearch(normalizedSearch)) {
+      if (!panelsLoaded) return;
+      if (
+        lastAppliedRef.current?.familyKey === familyKey &&
+        lastAppliedRef.current.search === normalizedSearch
+      ) {
+        return;
+      }
+      lastAppliedRef.current = { familyKey, search: normalizedSearch };
+      settle(freshOpenSearch(), nextPage, readListSort(params, sortColumns));
       setSearchReady(true);
       return;
     }
-    // An explicit search counts as initialised, so Clear/Reset won't re-default.
-    defaultInitKeyRef.current = familyKey;
-    const pageParam = params.get('page');
-    settle(
-      readSearch(params),
-      pageParam ? Math.max(1, parseInt(pageParam, 10) || 1) : 1,
-      readListSort(params, sortColumns),
-    );
+    lastAppliedRef.current = { familyKey, search: normalizedSearch };
+    settle(readSearch(params), nextPage, readListSort(params, sortColumns));
     setSearchReady(true);
   }, [family, locationSearch, familyKey, panelsLoaded, freshOpenSearch, readSearch, settle, sortColumns]);
 
@@ -223,8 +235,12 @@ export const useDraftFilterSearch = <
     if (!family) return;
     setDraftLocationProblem(null);
     const resetSampleFilters = defaultSampleFilters(family.members);
+    const nextSearch = resetUrl(resetSampleFilters);
+    // Record the reset target URL so arriving at that fresh-open URL does not re-apply defaults.
+    lastAppliedRef.current = { familyKey, search: normalizeLocationSearch(nextSearch) };
     settle({ filters: emptyFilters, sampleFilters: resetSampleFilters }, 1, sort);
-    navigate({ search: resetUrl(resetSampleFilters) });
+    setSearchReady(true);
+    navigate({ search: nextSearch });
   };
 
   // Read another of the family's analyses: the filters stay, the list starts on its first page.
