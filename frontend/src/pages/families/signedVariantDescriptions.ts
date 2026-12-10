@@ -25,6 +25,8 @@ export interface SignedGenotype {
   af?: number[] | null;
   cn?: number | null;
   read_support?: number | null;
+  qual?: number | null;
+  filter?: string | null;
 }
 
 /** One sample's genotype as reviewed: "PROBAND 0/1 (depth 30, AD 15,15)". */
@@ -36,6 +38,8 @@ export const describeGenotype = (genotype: SignedGenotype): string => {
     genotype.af?.length ? `VAF ${genotype.af.join(',')}` : null,
     genotype.cn != null ? `copy number ${genotype.cn}` : null,
     genotype.read_support != null ? `${genotype.read_support} supporting reads` : null,
+    genotype.qual != null ? `QUAL ${genotype.qual}` : null,
+    genotype.filter ? `filter ${genotype.filter}` : null,
   ].filter((part): part is string => part !== null);
   return `${genotype.sample} ${genotype.gt}${details.length ? ` (${details.join(', ')})` : ''}`;
 };

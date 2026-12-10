@@ -30,6 +30,7 @@ import type {
   SnapshotCoverageTracks,
   SnapshotDrift,
   SnapshotFindingDrift,
+  SnapshotFindingReviewDrift,
   SnapshotGenePanels,
   SnapshotGeneReference,
   SnapshotMembers,
@@ -52,6 +53,7 @@ import type {
   SnapshotSampleQc,
   SnapshotSequencingQc,
   SnapshotStructuralDrift,
+  SnapshotStructuralEvidenceSnapshot,
   SnapshotUnreviewedFinding,
   SnapshotVariantDescriptions,
   Unavailable,
@@ -294,6 +296,8 @@ export interface SignedStructuralVariant {
   criteria: SignedCnvCriterion[];
   tags: string[];
   note: string | null;
+  /** Frozen structural-variant evidence at CNV classification, or null when not saved via CNV classify. */
+  evidenceSnapshot: SnapshotStructuralEvidenceSnapshot | null;
 }
 
 const acmgCriteria = (acmg: AcmgClassificationPayload | null): SignedAcmgCriterion[] =>
@@ -359,6 +363,7 @@ const structuralVariant = (entry: SnapshotReportedStructuralVariant): SignedStru
       })),
     tags: entry.tags,
     note: entry.note,
+    evidenceSnapshot: entry.evidence_snapshot,
   };
 };
 
@@ -498,6 +503,8 @@ export interface SignedReport {
   drift: SnapshotDrift;
   /** The SV/CNV classifications' evidence drift. */
   structuralDrift: SnapshotStructuralDrift;
+  /** The repeat and Paraphase reviews' evidence drift, as frozen at sign-out. */
+  findingReviewDrift: SnapshotFindingReviewDrift;
   driftAcknowledgement: SignedAcknowledgement;
   sampleQc: SignedSampleQc;
   qcAcknowledgement: SignedAcknowledgement;
@@ -550,6 +557,7 @@ export const parseSignedReport = (snapshot: ReportSnapshot): SignedReport => ({
   modules: snapshot.modules,
   drift: snapshot.drift,
   structuralDrift: snapshot.structural_drift,
+  findingReviewDrift: snapshot.finding_review_drift,
   driftAcknowledgement: { acknowledged: snapshot.acknowledged_drift, reason: snapshot.drift_acknowledgement_reason },
   sampleQc: sampleQc(snapshot.sample_qc),
   qcAcknowledgement: { acknowledged: snapshot.acknowledged_qc, reason: snapshot.qc_acknowledgement_reason },

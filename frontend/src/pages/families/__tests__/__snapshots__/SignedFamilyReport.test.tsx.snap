@@ -184,6 +184,30 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         SVs not requested.
       </p>
       <p
+        class="report-signout-qc"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Package folder
+        </span>
+         override acknowledged:
+         
+        CRAM re-aligned from the same reads.
+      </p>
+      <p
+        class="report-signout-qc"
+      >
+        <span
+          class="report-footer-label"
+        >
+          Unreviewed findings
+        </span>
+         override acknowledged:
+         
+        Not relevant to the referral.
+      </p>
+      <p
         class="report-signout-status"
       >
         This is the latest signed version
@@ -637,6 +661,11 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
             Resolution: 
             Segmental CNVs are assessed from 3 Mb.
           </li>
+          <li>
+            Read metrics:
+             
+            usable bins 6
+          </li>
         </ul>
         <h4
           class="report-subheading"
@@ -658,6 +687,16 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
         >
           Bounds of the rule
         </h4>
+        <p
+          class="report-paragraph"
+        >
+          Rule: profile 
+          nipt_conventional
+          , whole-chromosome share
+           
+          50.0%
+          .
+        </p>
         <p
           class="report-paragraph"
           role="note"
@@ -969,7 +1008,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
             class="report-signed-list"
           >
             <li>
-              PROBAND 0/1 (copy number 1, 18 supporting reads)
+              PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)
             </li>
           </ul>
         </div>
@@ -1022,6 +1061,20 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
             </span>
           </li>
         </ul>
+      </div>
+      <div
+        class="report-section"
+      >
+        <h3
+          class="report-subheading"
+        >
+          Evidence when classified
+        </h3>
+        <p
+          class="report-paragraph"
+        >
+          No evidence was frozen for this classification: it was not saved through CNV classify.
+        </p>
       </div>
       <div
         class="report-section"
@@ -1104,6 +1157,40 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           >
             Reviewed.
           </p>
+        </li>
+      </ul>
+    </section>
+    <section
+      aria-label="Other reviewed repeat and Paraphase findings"
+      class="surface-card report-signed-checks"
+    >
+      <h2
+        class="report-audit-heading"
+      >
+        Other reviewed repeat and Paraphase findings
+      </h2>
+      <p
+        class="report-paragraph"
+      >
+        Classified or reviewed repeat loci and Paraphase regions not tagged for reporting when version
+         
+        2
+         was signed:
+      </p>
+      <ul
+        class="report-signed-list"
+      >
+        <li>
+          <strong>
+            SMN1
+          </strong>
+           (
+          Paraphase region
+          )
+           — Pathogenic
+           · tags: report
+           · note: Reviewed.
+           (analyst, 2026-10-20 09:00 UTC)
         </li>
       </ul>
     </section>
@@ -1284,7 +1371,7 @@ exports[`SignedFamilyReport > renders every section of a full record, in order 1
           : 
           Grey zone
            (
-          grey zone from 45, premutation from 55, pathogenic from 201
+          benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000
           ; motif CGG
           ).
            

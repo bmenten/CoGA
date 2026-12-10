@@ -332,10 +332,10 @@ describe('parseSignedReport', () => {
     expect(longRead.analysis).toBe('long_read_wgs');
     expect(longRead.profileLabels).toEqual(['Long-read WGS', 'WGS default']);
     expect(longRead.samples).toEqual([{ sampleId: 'P1', verdict: 'warn', metrics: [SIGNED_COVERAGE_METRIC, Q30_METRIC] }]);
-    // A breached value with its verdict and limits, one within them as its value alone.
+    // Judged metrics (pass, warn, fail) include their verdict and cut-offs.
     expect(longRead.samples[0].metrics.map(describeSignedQcMetric)).toEqual([
       'Mean coverage 18 × (Warning; warning 20 ×, fail 10 ×)',
-      'Q30 93.0%',
+      'Q30 93.0% (Pass; warning 85%, fail 80%)',
     ]);
     expect(record.importIncomplete).toBeNull();
     expect(record.importUnfinished).toEqual([]);

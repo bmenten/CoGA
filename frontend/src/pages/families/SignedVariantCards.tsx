@@ -1,5 +1,8 @@
 import React from 'react';
-import type { SnapshotVariantDescriptions } from '../../lib/apiSchema.generated';
+import type {
+  SnapshotStructuralEvidenceSnapshot,
+  SnapshotVariantDescriptions,
+} from '../../lib/apiSchema.generated';
 import { formatCnvPoints } from '../../lib/cnvAcmg/format';
 import { ClassificationMotivationSentence, ReportClassificationChip } from './ReportClassification';
 import { formatUtcMinute } from '../../lib/format';
@@ -201,11 +204,35 @@ export const SmallVariantCard: React.FC<{ variant: SignedSmallVariant } & CardCo
   </article>
 );
 
+const describeStructuralFrozenEvidence = (snapshot: SnapshotStructuralEvidenceSnapshot): string => {
+  const ev = snapshot.evidence;
+  const parts = [
+    `${ev.sv_type} ${ev.chrom}:${ev.start.toLocaleString()}-${ev.end.toLocaleString()}`,
+    ev.sv_len !== null ? `${ev.sv_len.toLocaleString()} bp` : null,
+    ev.source ? `caller ${ev.source}` : null,
+    ev.gene_symbols.length
+      ? `${ev.gene_count} ${ev.gene_count === 1 ? 'gene' : 'genes'} (${ev.gene_symbols.slice(0, 10).join(', ')}${ev.gene_symbols.length > 10 ? ', …' : ''})`
+      : `${ev.gene_count} ${ev.gene_count === 1 ? 'gene' : 'genes'}`,
+    ev.pli !== null ? `pLI ${ev.pli}` : null,
+    ev.inheritance ? `inheritance ${ev.inheritance}` : null,
+  ].filter((part): part is string => part !== null);
+  return parts.join('; ');
+};
+
+const describeStructuralEvidenceVersions = (versions: Record<string, string>): string | null => {
+  const entries = Object.entries(versions);
+  return entries.length ? entries.map(([key, value]) => `${key} ${value}`).join(', ') : null;
+};
+
 export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant } & CardContext> = ({
   variant,
   descriptions,
   version,
-}) => (
+}) => {
+  const evidenceVersions = variant.evidenceSnapshot
+    ? describeStructuralEvidenceVersions(variant.evidenceSnapshot.versions)
+    : null;
+  return (
   <article className="surface-card report-variant">
     <div className="report-variant-head">
       <h2 className="section-title">Structural variant {variant.variantId}</h2>
@@ -242,6 +269,27 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
         </p>
       )}
     </div>
+    <div className="report-section">
+      <h3 className="report-subheading">Evidence when classified</h3>
+      {variant.evidenceSnapshot ? (
+        <>
+          <p className="report-paragraph">
+            The evidence was frozen when the variant was classified
+            {variant.evidenceSnapshot.captured_at
+              ? ` (${formatUtcMinute(variant.evidenceSnapshot.captured_at)})`
+              : ''}
+            {evidenceVersions ? `, with ${evidenceVersions}` : ''}.
+          </p>
+          <p className="report-paragraph">
+            {describeStructuralFrozenEvidence(variant.evidenceSnapshot)}.
+          </p>
+        </>
+      ) : (
+        <p className="report-paragraph">
+          No evidence was frozen for this classification: it was not saved through CNV classify.
+        </p>
+      )}
+    </div>
     {variant.note ? (
       <div className="report-section">
         <h3 className="report-subheading">Analyst note</h3>
@@ -251,4 +299,5 @@ export const StructuralVariantCard: React.FC<{ variant: SignedStructuralVariant 
     <p className="report-variant-locus">Tags: {variant.tags.join(', ') || 'none'}</p>
     <p className="report-signed-absent-line">{NOT_IN_RECORD_PER_VARIANT}</p>
   </article>
-);
+  );
+};

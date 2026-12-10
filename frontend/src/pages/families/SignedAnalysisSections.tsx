@@ -412,6 +412,10 @@ export const AnalysisSections: React.FC<{ record: SignedReport; version: number 
                               ? ` (${sample.copy_number.map((metric) => `${metric.label} ${metric.value ?? 'no call'}`).join(', ')})`
                               : ''
                           }${sample.copy_number_signal ? ', copy-number change' : ''}${
+                            sample.fusion_count !== null
+                              ? `, ${sample.fusion_count} fusion ${sample.fusion_count === 1 ? 'read' : 'reads'}`
+                              : ''
+                          }${
                             sample.allele_reading ? `, ${describeAlleleReading(sample.allele_reading)}` : ''
                           }`,
                       )

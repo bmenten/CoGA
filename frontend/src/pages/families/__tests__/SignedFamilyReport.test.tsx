@@ -278,7 +278,20 @@ const SNAPSHOT: ReportSnapshot = {
   paraphase_reviews: [
     { ...REVIEW, key: 'SMN1', reported: false, drift: { status: 'changed', changes: ['PROBAND: Total CN 4 → 3'] }, evidence_snapshot: null },
   ],
-  finding_review_drift: { checked: 2, drifted_count: 1, drifted: [] },
+  finding_review_drift: {
+    checked: 2,
+    drifted_count: 1,
+    drifted: [
+      {
+        kind: 'paraphase',
+        key: 'SMN1',
+        classification: 'pathogenic',
+        reported: false,
+        status: 'changed',
+        changes: ['PROBAND: Total CN 4 → 3'],
+      },
+    ],
+  },
   unreviewed_findings: [
     {
       kind: 'repeat',
