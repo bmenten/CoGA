@@ -41,6 +41,7 @@ export interface HaplotypeSampleLike {
 
 export interface HaplotypeMemberLike {
   sample_id: string;
+  person_id?: string | null;
   role?: string | null;
   affected?: boolean | null;
   sex?: string | null;
@@ -335,9 +336,13 @@ const inferDominantSignature = (
     (member) =>
       isAffectedMember(member) || (isCarrierStatus(member.carrier_status) && member.carrier_type === 'obligate'),
   );
-  if (informativeMembers.length < 2) return [];
+  const contributing = informativeMembers.filter(
+    (member) => carriedSignatureKeysForMember(member, segmentsBySample, region).size > 0,
+  );
+  const distinctPersons = new Set(contributing.map((member) => member.person_id || member.sample_id));
+  if (distinctPersons.size < 2) return [];
   const candidates = removeKnownNonRiskCarriers(
-    intersectCandidateKeys(informativeMembers, segmentsBySample, region),
+    intersectCandidateKeys(contributing, segmentsBySample, region),
     members,
     segmentsBySample,
     region,

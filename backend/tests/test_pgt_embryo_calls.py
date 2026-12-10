@@ -413,3 +413,43 @@ def test_a_correction_is_read_as_the_family_metadata_holds_it_or_left_out() -> N
     assert calls.phase_correction({"parent": "M", "chr": "7", "position": True}) is None
     assert calls.phase_correction({"parent": 1, "chr": "7", "position": 5}) is None
     assert calls.phase_corrections_near([{"parent": "M"}], Region("7", 1, 2)) == []
+
+
+def test_recombination_across_uninformative_gap_spanning_roi_is_detected() -> None:
+    # Previous block ends before the flank and next block starts after the flank,
+    # leaving an uninformative gap across the ROI where the crossover occurred.
+    segments = [
+        _block("0", "1", start=100_000, end=REGION.start - calls.ROI_RECOMBINATION_FLANK - 100_000),
+        _block("1", "1", start=REGION.end + calls.ROI_RECOMBINATION_FLANK + 100_000, end=3_000_000),
+    ]
+    assert calls.recombinations_near(segments, REGION) == [
+        REGION.end + calls.ROI_RECOMBINATION_FLANK + 100_000
+    ]
+
+
+def test_dominant_requires_two_distinct_contributing_persons_at_roi() -> None:
+    # Two affected members where one has no ROI blocks must not resolve a dominant haplotype.
+    members = [
+        {"sample_id": "A1", "role": "proband", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "A2", "role": "father", "clinical_status": "affected", "sex": "male"},
+    ]
+    samples = [
+        {"sample": "A1", "segments": [_block("1", "0", ("paternal", "unknown"))]},
+        {"sample": "A2", "segments": []},
+    ]
+    model = calls.infer_disease_haplotypes(samples=samples, members=members, inheritance_model="AD", region=REGION)
+    assert not model.informative and model.signatures == ()
+
+    # Two samples belonging to the same individual (same person_id) do not count as two persons.
+    dup_members = [
+        {"sample_id": "A1", "person_id": "P1", "role": "proband", "clinical_status": "affected", "sex": "male"},
+        {"sample_id": "A1_DUP", "person_id": "P1", "role": "proband", "clinical_status": "affected", "sex": "male"},
+    ]
+    dup_samples = [
+        {"sample": "A1", "segments": [_block("1", "0", ("paternal", "unknown"))]},
+        {"sample": "A1_DUP", "segments": [_block("1", "0", ("paternal", "unknown"))]},
+    ]
+    dup_model = calls.infer_disease_haplotypes(
+        samples=dup_samples, members=dup_members, inheritance_model="AD", region=REGION
+    )
+    assert not dup_model.informative and dup_model.signatures == ()

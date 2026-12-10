@@ -79,6 +79,36 @@ describe('haplotype risk inference', () => {
     expect(model.signatures).toEqual([]);
   });
 
+  it('requires at least two distinct affected persons contributing ROI candidates for dominant inference', () => {
+    const missingSecond = inferDiseaseHaplotypes({
+      samples: [
+        { sample: 'A1', segments: [{ chr: '1', start: 0, end: 100, hap1: '1', hap2: '0', hap1_lineage: 'paternal', hap2_lineage: 'unknown' }] },
+        { sample: 'A2', segments: [] },
+      ],
+      members: [
+        { sample_id: 'A1', role: 'proband', affected: true, sex: 'male' },
+        { sample_id: 'A2', role: 'father', affected: true, sex: 'male' },
+      ],
+      inheritanceModel: 'AD',
+      region,
+    });
+    expect(missingSecond.informative).toBe(false);
+
+    const duplicatePerson = inferDiseaseHaplotypes({
+      samples: [
+        { sample: 'A1', segments: [{ chr: '1', start: 0, end: 100, hap1: '1', hap2: '0', hap1_lineage: 'paternal', hap2_lineage: 'unknown' }] },
+        { sample: 'A1_DUP', segments: [{ chr: '1', start: 0, end: 100, hap1: '1', hap2: '0', hap1_lineage: 'paternal', hap2_lineage: 'unknown' }] },
+      ],
+      members: [
+        { sample_id: 'A1', person_id: 'P1', role: 'proband', affected: true, sex: 'male' },
+        { sample_id: 'A1_DUP', person_id: 'P1', role: 'proband', affected: true, sex: 'male' },
+      ],
+      inheritanceModel: 'AD',
+      region,
+    });
+    expect(duplicatePerson.informative).toBe(false);
+  });
+
   it('infers paternal and maternal recessive risk haplotypes from an affected child', () => {
     const members: HaplotypeMemberLike[] = [
       { sample_id: 'PROBAND', role: 'proband', affected: true, sex: 'female' },

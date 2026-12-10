@@ -571,6 +571,17 @@ def test_smooth_runs_commits_an_early_short_leading_tract_then_sustained_switch(
     assert runs == [(1_000_000, 0), (switch_at, 1)]
 
 
+def test_smooth_runs_handles_noisy_first_pin_and_isolated_error_in_crossover():
+    # Single stray pin at position 0 must not flip the leading tract.
+    pins = [(1_000_000, 1)] + [(1_000_000 + i * 10_000, 0) for i in range(1, 60)]
+    switch_at = 1_000_000 + 60 * 10_000
+    tail = [(switch_at + i * 10_000, 1) for i in range(60)]
+    # Single isolated genotyping error mid-crossover must not erase the switch.
+    tail[20] = (tail[20][0], 0)
+    runs = _smooth_runs(pins + tail, fallback=0, start_pos=1_000_000)
+    assert runs == [(1_000_000, 0), (switch_at, 1)]
+
+
 def test_segment_relative_blocks_splits_at_a_crossover():
     # The relative's transmitted homolog switches from raw0 (first half) to raw1
     # (second half); the anchor's shared homolog (and thus the colour) is fixed.

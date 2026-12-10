@@ -380,11 +380,13 @@ def _dominant(members: Sequence[Member], segments: SegmentMap, region: Region) -
         if is_affected_member(member)
         or (is_carrier_status(member.get("carrier_status")) and member.get("carrier_type") == "obligate")
     ]
-    if len(informative) < 2:
+    contributing = [member for member in informative if _carried(member, segments, region)]
+    distinct_persons = {str(member.get("person_id") or member.get("sample_id")) for member in contributing}
+    if len(distinct_persons) < 2:
         return []
     signature = _unique(
         _remove_known_non_carriers(
-            _intersect_candidates(informative, segments, region), members, segments, region
+            _intersect_candidates(contributing, segments, region), members, segments, region
         )
     )
     return [DiseaseSignature(signature.origin, signature.value, "dominant")] if signature else []
@@ -613,8 +615,10 @@ def recombinations_near(
         changed = any(
             previous.get(key) != current.get(key) for key in ("hap1", "hap2", "hap1_lineage", "hap2_lineage")
         )
+        prev_end = int(previous["end"])
         start = int(current["start"])
-        if changed and low <= start <= high:
+        gap_low, gap_high = min(prev_end, start), max(prev_end, start)
+        if changed and gap_low <= high and gap_high >= low:
             positions.append(start)
     return positions
 
