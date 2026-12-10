@@ -614,3 +614,78 @@ async def test_repeat_table_notes_a_male_with_two_chrx_alleles() -> None:
     assert call.status == "review"
     assert call.note == repeat_expansion_pg.MALE_X_DISTINCT_ALLELES_NOTE
     assert table.loci[0].status == "review"
+
+
+def test_parse_int_list_and_parse_mc_field_preserve_dot_placeholders() -> None:
+    assert repeat_expansion_pg.parse_int_list(".,120") == [None, 120]
+    assert repeat_expansion_pg.parse_int_list("60,.") == [60, None]
+    assert repeat_expansion_pg.parse_int_list(".") == []
+    assert repeat_expansion_pg.parse_mc_field("._40") == [[None, 40]]
+    assert repeat_expansion_pg.parse_mc_field("11_.,._40") == [[11, None], [None, 40]]
+    assert repeat_expansion_pg.parse_mc_field(".,._40") == [[], [None, 40]]
+
+
+def test_rfc1_mc_dot_placeholder_keeps_pathogenic_motif_index_aligned() -> None:
+    """RFC1 with MOTIFS=AAAAG,AAGGG and MC=11_.,._40 keeps 40 on AAGGG (index 1), never
+    shifting it onto AAAAG (index 0) and never deriving AAGGG from the benign allele's AL."""
+    rfc1_locus = {
+        "locus_id": "CANVAS_RFC1",
+        "gene": "RFC1",
+        "display_name": "RFC1",
+        "disease": "CANVAS",
+        "inheritance": "AR",
+        "motif": "AAGGG",
+        "motif_index": 0,
+        "warning_min": 11,
+        "pathogenic_min": 400,
+        "metadata": {},
+    }
+    params = trgt_insert_params(
+        named_loci(canvas_rfc1=rfc1_locus),
+        info_field="TRID=CANVAS_RFC1;END=39348480;MOTIFS=AAAAG,AAGGG",
+        format_field="GT:AL:ALLR:SD:MC",
+        sample_field="1/2:.,2000:.,1900-2100:.,18:11_.,._400",
+        chrom="chr4",
+        pos="39348424",
+        ref="AAAAG",
+        sex="female",
+        family_id="demo_family",
+    )
+
+    alleles = json.loads(params["alleles_json"])
+    assert len(alleles) == 2
+    assert alleles[0]["repeat_count"] is None
+    assert alleles[0]["bp_length"] is None
+    assert alleles[0]["confidence_interval"] is None
+    assert alleles[0]["support_reads"] is None
+    assert alleles[0]["motif_counts"] == [{"motif": "AAAAG", "count": 11}]
+    assert alleles[0]["status"] == "unknown"
+
+    assert alleles[1]["repeat_count"] == 400
+    assert alleles[1]["bp_length"] == 2000
+    assert alleles[1]["confidence_interval"] == "1900-2100"
+    assert alleles[1]["support_reads"] == 18
+    assert alleles[1]["motif_counts"] == [{"motif": "AAGGG", "count": 400}]
+    assert alleles[1]["status"] == "pathogenic"
+    assert params["status"] == "pathogenic"
+
+
+def test_single_motif_trgt_dot_in_al_and_sd_does_not_shift_second_allele() -> None:
+    params = trgt_insert_params(
+        named_loci(fxs_fmr1=_FMR1_LOCUS),
+        info_field="TRID=FXS_FMR1;END=147912110;MOTIFS=CGG",
+        format_field="GT:AL:SD:MC",
+        sample_field="1/2:.,660:.,14:.,220",
+        chrom="chrX",
+        pos="147912051",
+        ref="CGG",
+        sex="female",
+        family_id="demo_family",
+    )
+
+    alleles = json.loads(params["alleles_json"])
+    assert [allele["repeat_count"] for allele in alleles] == [None, 220]
+    assert [allele["bp_length"] for allele in alleles] == [None, 660]
+    assert [allele["support_reads"] for allele in alleles] == [None, 14]
+    assert [allele["status"] for allele in alleles] == ["unknown", "pathogenic"]
+    assert params["status"] == "pathogenic"

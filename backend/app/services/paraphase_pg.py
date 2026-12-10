@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
+import math
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -8,7 +11,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.config import settings
+from ..core.coga_logging import scrub_log
+from ..core.config import PARAPHASE_PINNED_REGIONS_SHA256, settings
 from ..core.sql import uuid_list_bindparam, uuid_values
 from ..schemas import (
     FamilyMemberOut,
@@ -27,6 +31,44 @@ from .stored_values import dict_or_empty
 REPO_PARAPHASE_MEDICAL_REGIONS_PATH = (
     Path(__file__).resolve().parents[3] / "data" / "ref-data" / "paraphase-medical-regions.json"
 )
+logger = logging.getLogger(__name__)
+
+
+class ParaphaseCatalogueRefused(RuntimeError):
+    """The Paraphase medical-regions catalogue is missing, unreadable, malformed, or unpinned."""
+
+
+_PARAPHASE_CATALOGUE_REMEDY = (
+    "Copy the repository's data/ref-data/paraphase-medical-regions.json there unchanged, or set "
+    "PARAPHASE_MEDICAL_REGIONS_PATH to such a copy. Updating the catalogue requires a reviewed "
+    "change that updates PARAPHASE_PINNED_REGIONS_SHA256 with the file."
+)
+
+
+def _refuse_paraphase_catalogue(message: str) -> ParaphaseCatalogueRefused:
+    logger.error("%s", message)
+    return ParaphaseCatalogueRefused(message)
+
+
+def read_shipped_paraphase_catalogue(path: Path) -> bytes:
+    """Return the Paraphase medical-regions catalogue bytes if its SHA-256 matches the pinned release."""
+    shown = scrub_log(path)
+    try:
+        payload = path.read_bytes()
+    except OSError as exc:
+        raise _refuse_paraphase_catalogue(
+            f"The Paraphase medical-regions catalogue {shown} cannot be read ({type(exc).__name__}), "
+            f"so it cannot be verified against the shipped release (SHA-256 {PARAPHASE_PINNED_REGIONS_SHA256}). "
+            f"{_PARAPHASE_CATALOGUE_REMEDY}"
+        ) from exc
+    digest = hashlib.sha256(payload).hexdigest()
+    if digest != PARAPHASE_PINNED_REGIONS_SHA256:
+        raise _refuse_paraphase_catalogue(
+            f"The Paraphase medical-regions catalogue {shown} does not match the shipped release: "
+            f"SHA-256 is {digest}, expected {PARAPHASE_PINNED_REGIONS_SHA256}. "
+            f"{_PARAPHASE_CATALOGUE_REMEDY}"
+        )
+    return payload
 
 
 # --- a result's fields, in either of Paraphase's layouts ---------------------------------------
@@ -143,84 +185,102 @@ def _candidate_paraphase_region_paths() -> list[Path]:
     return deduped
 
 
+def _parse_paraphase_medical_regions(payload: Any) -> list[dict[str, Any]]:
+    raw_regions = payload.get("regions") if isinstance(payload, dict) else payload
+    if not isinstance(raw_regions, list):
+        return []
+    # What every region's field_descriptions starts from; a region's own entry wins.
+    default_descriptions = _field_descriptions(
+        payload.get("field_descriptions") if isinstance(payload, dict) else None
+    )
+    regions: list[dict[str, Any]] = []
+    for raw_region in raw_regions:
+        if not isinstance(raw_region, dict):
+            continue
+        region_id = str(raw_region.get("region_id") or raw_region.get("id") or "").strip()
+        display_name = str(raw_region.get("display_name") or region_id).strip()
+        if not region_id or not display_name:
+            continue
+        regions.append(
+            {
+                "region_id": region_id,
+                "display_name": display_name,
+                "genes": [str(item).upper() for item in raw_region.get("genes") or [] if item],
+                "aliases": [str(item).lower() for item in raw_region.get("aliases") or [] if item],
+                "summary": raw_region.get("summary"),
+                "clinical_priority": int(raw_region.get("clinical_priority") or 999),
+                "key_copy_number_fields": [
+                    str(item) for item in raw_region.get("key_copy_number_fields") or [] if item
+                ],
+                "chromosome": str(raw_region.get("chromosome") or "autosome"),
+                "expected_copy_number": _expected_copy_number_block(
+                    raw_region.get("expected_copy_number")
+                ),
+                "key_read_fields": [
+                    str(item) for item in raw_region.get("key_read_fields") or [] if item
+                ],
+                "key_haplotype_fields": [
+                    str(item) for item in raw_region.get("key_haplotype_fields") or [] if item
+                ],
+                "key_extra_fields": [
+                    str(item) for item in raw_region.get("key_extra_fields") or [] if item
+                ],
+                "field_descriptions": {
+                    **default_descriptions,
+                    **_field_descriptions(raw_region.get("field_descriptions")),
+                },
+                "clinical": _clinical_block(raw_region.get("clinical")),
+                "status_rule": (
+                    raw_region["clinical"].get("status_rule")
+                    if isinstance(raw_region.get("clinical"), dict)
+                    and isinstance(raw_region["clinical"].get("status_rule"), dict)
+                    else None
+                ),
+                "allele_rule": _allele_rule(
+                    raw_region["clinical"].get("allele_rule")
+                    if isinstance(raw_region.get("clinical"), dict)
+                    else None
+                ),
+                "notes": [str(item) for item in raw_region.get("notes") or [] if item],
+                "disorders": [
+                    {
+                        "name": str(disorder.get("name") or ""),
+                        "omim_url": disorder.get("omim_url"),
+                    }
+                    for disorder in raw_region.get("disorders") or []
+                    if isinstance(disorder, dict) and disorder.get("name")
+                ],
+                "guide": _guide_sections(raw_region.get("guide")),
+            }
+        )
+    return regions
+
+
 @lru_cache(maxsize=1)
 def load_paraphase_medical_regions() -> list[dict[str, Any]]:
-    for path in _candidate_paraphase_region_paths():
+    paths = _candidate_paraphase_region_paths()
+    for path in paths:
         if not path.exists():
             continue
+        raw_bytes = read_shipped_paraphase_catalogue(path)
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        raw_regions = payload.get("regions") if isinstance(payload, dict) else payload
-        if not isinstance(raw_regions, list):
-            continue
-        # What every region's field_descriptions starts from; a region's own entry wins.
-        default_descriptions = _field_descriptions(
-            payload.get("field_descriptions") if isinstance(payload, dict) else None
-        )
-        regions: list[dict[str, Any]] = []
-        for raw_region in raw_regions:
-            if not isinstance(raw_region, dict):
-                continue
-            region_id = str(raw_region.get("region_id") or raw_region.get("id") or "").strip()
-            display_name = str(raw_region.get("display_name") or region_id).strip()
-            if not region_id or not display_name:
-                continue
-            regions.append(
-                {
-                    "region_id": region_id,
-                    "display_name": display_name,
-                    "genes": [str(item).upper() for item in raw_region.get("genes") or [] if item],
-                    "aliases": [str(item).lower() for item in raw_region.get("aliases") or [] if item],
-                    "summary": raw_region.get("summary"),
-                    "clinical_priority": int(raw_region.get("clinical_priority") or 999),
-                    "key_copy_number_fields": [
-                        str(item) for item in raw_region.get("key_copy_number_fields") or [] if item
-                    ],
-                    "chromosome": str(raw_region.get("chromosome") or "autosome"),
-                    "expected_copy_number": _expected_copy_number_block(
-                        raw_region.get("expected_copy_number")
-                    ),
-                    "key_read_fields": [
-                        str(item) for item in raw_region.get("key_read_fields") or [] if item
-                    ],
-                    "key_haplotype_fields": [
-                        str(item) for item in raw_region.get("key_haplotype_fields") or [] if item
-                    ],
-                    "key_extra_fields": [
-                        str(item) for item in raw_region.get("key_extra_fields") or [] if item
-                    ],
-                    "field_descriptions": {
-                        **default_descriptions,
-                        **_field_descriptions(raw_region.get("field_descriptions")),
-                    },
-                    "clinical": _clinical_block(raw_region.get("clinical")),
-                    "status_rule": (
-                        raw_region["clinical"].get("status_rule")
-                        if isinstance(raw_region.get("clinical"), dict)
-                        and isinstance(raw_region["clinical"].get("status_rule"), dict)
-                        else None
-                    ),
-                    "allele_rule": _allele_rule(
-                        raw_region["clinical"].get("allele_rule")
-                        if isinstance(raw_region.get("clinical"), dict)
-                        else None
-                    ),
-                    "notes": [str(item) for item in raw_region.get("notes") or [] if item],
-                    "disorders": [
-                        {
-                            "name": str(disorder.get("name") or ""),
-                            "omim_url": disorder.get("omim_url"),
-                        }
-                        for disorder in raw_region.get("disorders") or []
-                        if isinstance(disorder, dict) and disorder.get("name")
-                    ],
-                    "guide": _guide_sections(raw_region.get("guide")),
-                }
+            payload = json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise _refuse_paraphase_catalogue(
+                f"The Paraphase medical-regions catalogue {scrub_log(path)} is not valid UTF-8 JSON "
+                f"({type(exc).__name__})."
+            ) from exc
+        regions = _parse_paraphase_medical_regions(payload)
+        if not regions:
+            raise _refuse_paraphase_catalogue(
+                f"No medical region was read from the Paraphase catalogue {scrub_log(path)}."
             )
         return regions
-    return []
+    searched = ", ".join(scrub_log(path) for path in paths)
+    raise _refuse_paraphase_catalogue(
+        f"No Paraphase medical-regions catalogue was found (looked for {searched}; "
+        f"expected SHA-256 {PARAPHASE_PINNED_REGIONS_SHA256}). {_PARAPHASE_CATALOGUE_REMEDY}"
+    )
 
 
 def _allele_rule(raw: Any) -> dict[str, Any] | None:
@@ -308,10 +368,16 @@ def _clinical_block(raw: Any) -> dict[str, str] | None:
 
 
 def _condition_met(value: float, condition: dict[str, Any]) -> bool:
+    if not math.isfinite(value):
+        return False
     for op, target in condition.items():
+        if isinstance(target, bool):
+            return False
         try:
             bound = float(target)
         except (TypeError, ValueError):
+            return False
+        if not math.isfinite(bound):
             return False
         if op == "eq" and value != bound:
             return False
@@ -370,9 +436,8 @@ def _copy_number_status(
         if copy_number_signal or (fusion_count or 0) > 0:
             return "review"
         expected_fields = set(region.get("expected_copy_number") or {})
-        if any(
-            metric.value is None for metric in copy_number_metrics if metric.key in expected_fields
-        ):
+        metrics_by_key = {metric.key: metric.value for metric in copy_number_metrics}
+        if any(metrics_by_key.get(field) is None for field in expected_fields):
             return "no_call"
         return "none"
     return None
@@ -421,18 +486,18 @@ def _humanize_key(key: str) -> str:
 
 
 def _numeric_value(value: Any) -> float | None:
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
-    if isinstance(value, bool):
-        return float(int(value))
     if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str):
+        number = float(value)
+    elif isinstance(value, str):
         try:
-            return float(value)
+            number = float(value)
         except ValueError:
             return None
-    return None
+    else:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _metric(key: str, value: Any) -> ParaphaseMetricOut:

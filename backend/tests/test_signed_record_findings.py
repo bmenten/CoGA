@@ -119,13 +119,17 @@ def test_the_paraphase_catalogue_identity_versions_the_catalogue_a_worker_holds(
     """The Paraphase medical-regions catalogue is read once per worker and held: its identity,
     which the record freezes, is the version the sign-out check reads of it. A changed file is
     the worker's catalogue once the worker reads it again, and then moves the identity."""
+    import hashlib
+
     from backend.app.services import paraphase_pg
 
     configured = tmp_path / "regions.json"
 
     def write(norm: int) -> None:
         region = {"region_id": "synthetic", "genes": ["SYN1"], "expected_copy_number": {"gene_cn": [norm, norm]}}
-        configured.write_text(json.dumps({"regions": [region]}), encoding="utf-8")
+        raw = json.dumps({"regions": [region]}).encode("utf-8")
+        configured.write_bytes(raw)
+        monkeypatch.setattr(paraphase_pg, "PARAPHASE_PINNED_REGIONS_SHA256", hashlib.sha256(raw).hexdigest())
 
     write(2)
     monkeypatch.setattr(paraphase_pg.settings, "paraphase_medical_regions_path", str(configured))

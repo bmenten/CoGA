@@ -54,6 +54,7 @@ from .services.family_package_import import (
 from .services.ancestry_service import ancestry_worker, stop_ancestry_worker
 from .services.variant_carrier_summary import stop_variant_carrier_worker, variant_carrier_worker
 from .services.import_watcher import import_watcher, stop_import_watcher
+from .services.paraphase_pg import load_paraphase_medical_regions
 from .services.repeat_expansion_pg import seed_builtin_repeat_catalog
 from .services.reference_metadata_service import seed_builtin_reference_tracks
 from .services.reference_source_service import (
@@ -120,6 +121,7 @@ async def lifespan(app: FastAPI):
         session_factory = get_postgres_sessionmaker()
         async with session_factory() as session:
             await seed_builtin_repeat_catalog(session)
+            load_paraphase_medical_regions()
             await ensure_human_grch38_reference_on_startup(session)
             # Opt-in second assembly; never blocks startup if it fails.
             await ensure_human_t2t_reference_on_startup(session)

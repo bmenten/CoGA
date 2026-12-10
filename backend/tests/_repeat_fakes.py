@@ -180,11 +180,12 @@ def trgt_insert_params(
     chrom: str,
     pos: int | str,
     ref: str,
+    format_field: str = "GT:AL:MC",
     sex: str = "female",
     assembly_name: str | None = "GRCh38",
     family_id: str = "FAM1",
 ) -> dict[str, Any]:
-    """The row the import stores for one TRGT record (``GT:AL:MC``) of the sample ``sample``."""
+    """The row the import stores for one TRGT record of the sample ``sample``."""
     return repeat_expansion_pg._build_trgt_insert_params(
         sample_context=sample_context(sex=sex, assembly_name=assembly_name, family_id=family_id),
         locus_lookup=lookup,
@@ -192,7 +193,7 @@ def trgt_insert_params(
         pos=str(pos),
         ref=ref,
         info_field=info_field,
-        format_field="GT:AL:MC",
+        format_field=format_field,
         sample_field=sample_field,
         header_sample="sample",
         metadata={},
