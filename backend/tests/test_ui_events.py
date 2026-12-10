@@ -40,6 +40,11 @@ def test_mask_path_masks_numeric_id_segments() -> None:
     assert _mask_path("/projects/12345/page/2") == "/projects/:id/page/2"
 
 
+def test_mask_path_masks_alphanumeric_resource_identifiers() -> None:
+    assert _mask_path("/families/FAM2026-001/samples/S12345/nipt") == "/families/:id/samples/:id/nipt"
+    assert _mask_path("/reports/clinvar-reanalysis") == "/reports/clinvar-reanalysis"
+
+
 def test_clean_label_collapses_whitespace_and_truncates() -> None:
     assert _clean_label("  Apply\n  filters  ") == "Apply filters"
     assert len(_clean_label("x" * 500) or "") == 200

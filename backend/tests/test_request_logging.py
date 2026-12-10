@@ -64,7 +64,7 @@ def test_the_request_audit_and_the_ui_events_mask_one_list_of_keys() -> None:
     from app.routers import ui_events
 
     assert not hasattr(rl, "_SENSITIVE_PREFIXES") and not hasattr(ui_events, "_SENSITIVE_PREFIXES")
-    for key in ("Password", "secret_value", "TOKEN", "authorization", "api_key_id", "access_key"):
+    for key in ("Password", "secret_value", "TOKEN", "ticket", "authorization", "api_key_id", "access_key"):
         assert coga_logging.is_sensitive_key(key)
         assert _sanitize_for_logging({key: "value"}) == {key: "***"}
         assert ui_events._sanitize_detail({key: "value"}) == {key: "***"}
@@ -118,6 +118,19 @@ def test_parse_request_body_masks_form_urlencoded_password() -> None:
         "password": "***",
     }
     assert "hunter2" not in json.dumps(parsed)
+
+
+def test_parse_request_body_handles_mixed_case_content_type() -> None:
+    form_req = _request_with_content_type("Application/X-WWW-Form-Urlencoded; Charset=UTF-8")
+    assert _parse_request_body(form_req, b"username=u&password=hunter2") == {
+        "username": "u",
+        "password": "***",
+    }
+    upload_req = _request_with_content_type("Multipart/Form-Data; boundary=x")
+    assert _parse_request_body(upload_req, b"12345") == {
+        "_content_type": "Multipart/Form-Data; boundary=x",
+        "_bytes": 5,
+    }
 
 
 def test_parse_request_body_drops_unparseable_body() -> None:
@@ -378,10 +391,12 @@ def test_an_upload_or_an_oversized_body_is_recorded_by_its_size_only(content_typ
     ("headers", "recorded"),
     [
         ([(b"content-type", b"multipart/form-data; boundary=x"), (b"content-length", b"10")], {"_captured": False, "_reason": "stream_or_large_body"}),
+        ([(b"content-type", b"Multipart/Form-Data; boundary=x"), (b"content-length", b"10")], {"_captured": False, "_reason": "stream_or_large_body"}),
         ([(b"content-type", b"application/json"), (b"content-length", b"100001")], {"_captured": False, "_reason": "stream_or_large_body"}),
-        ([(b"content-type", b"application/json"), (b"content-length", b"not-a-number")], {"note": "PROBAND"}),
+        ([(b"content-type", b"application/json"), (b"transfer-encoding", b"chunked")], {"_captured": False, "_reason": "stream_or_large_body"}),
+        ([(b"content-type", b"application/json"), (b"content-length", b"not-a-number")], {"_captured": False, "_reason": "stream_or_large_body"}),
     ],
-    ids=["an-upload", "a-body-announced-too-large", "an-unreadable-length"],
+    ids=["an-upload", "mixed-case-upload", "a-body-announced-too-large", "chunked-body", "an-unreadable-length"],
 )
 def test_the_middleware_reads_no_upload_and_no_body_announced_too_large(monkeypatch, headers, recorded) -> None:
     captured: list = []
@@ -399,6 +414,31 @@ def test_the_middleware_reads_no_upload_and_no_body_announced_too_large(monkeypa
     asyncio.run(rl.log_request_response(request, call_next))
 
     assert captured[-1].request_body == recorded
+
+
+def test_referer_query_secrets_and_invalid_response_content_length(monkeypatch) -> None:
+    captured: list = []
+
+    async def _fake_write(payload):
+        captured.append(payload)
+
+    async def call_next(_request):
+        return JSONResponse({"ok": True}, headers={"content-length": "invalid"})
+
+    monkeypatch.setattr(rl, "write_audit_log_event", _fake_write)
+    monkeypatch.setattr(settings, "audit_log_query_string_mode", "sanitized")
+    request = _build_request("GET", "/api/families/F1")
+    request.scope["headers"] = [
+        (b"referer", b"https://coga.example/api/families/F1/qc-report/S1?token=secret-jwt&family_id=FAM1&tab=qc")
+    ]
+
+    response = asyncio.run(rl.log_request_response(request, call_next))
+
+    assert response.status_code == 200
+    assert captured[-1].referer is not None
+    assert "secret-jwt" not in captured[-1].referer
+    assert "FAM1" not in captured[-1].referer
+    assert "tab=qc" in captured[-1].referer
 
 
 def test_request_body_excluded_from_stdout_log_but_kept_in_audit(monkeypatch) -> None:

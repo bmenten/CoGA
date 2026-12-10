@@ -123,6 +123,48 @@ describe('API proxy', () => {
     expect(seen.at(-1)?.['x-forwarded-proto']).toBe('http');
   });
 
+  it('rejects path-traversal attempts before contacting the backend', async () => {
+    seen.length = 0;
+    const { hostname, port } = new URL(base);
+    for (const rawPath of ['/api/../metrics', '/api/%2e%2e/metrics', '/api/foo\\..\\metrics']) {
+      const status = await new Promise<{ status: number; body: string; csp: string | string[] | undefined }>((resolve, reject) => {
+        const req = http.request({ hostname, port, path: rawPath, method: 'GET' }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('end', () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              body: Buffer.concat(chunks).toString('utf8'),
+              csp: res.headers['content-security-policy'],
+            }),
+          );
+        });
+        req.on('error', reject);
+        req.end();
+      });
+      expect(status.status).toBe(400);
+      expect(status.csp).toBe(CSP);
+      expect(status.body).toContain('Invalid API request path');
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it('redacts token and ticket query parameters in proxy error logs', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await fetch(`${base}/api/hang?token=secret-bearer&ticket=ST-999&keep=1`);
+      expect(res.status).toBe(504);
+      expect(logged).toHaveBeenLastCalledWith(
+        'API proxy failed for %s %s',
+        'GET',
+        '/api/hang?token=***&ticket=***&keep=1',
+        expect.anything(),
+      );
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it('does not name the internal backend address when it is unreachable', async () => {
     await new Promise((resolve) => backend.close(resolve));
     backend.closeAllConnections?.();
