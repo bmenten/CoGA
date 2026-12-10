@@ -1,0 +1,298 @@
+"""Pedigree graph, nuclear core identification, and founder shade extraction for haplotype lineage colouring."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Collection, Iterable
+
+from .genotypes import one_copy_alleles, phased_haplotype_alleles
+from .same_individual import person_of, same_individual_pairs
+
+logger = logging.getLogger(__name__)
+
+# Lineage tags written onto each haplotype lane. The frontend maps:
+#   paternal -> blue palette (shade by hap value 0/1)
+#   maternal -> green palette (shade by hap value 0/1)
+#   untransmitted / unknown -> grey
+PATERNAL = "paternal"
+MATERNAL = "maternal"
+UNTRANSMITTED = "untransmitted"
+UNKNOWN = "unknown"
+
+# A parent and child share one whole haplotype, so on the side that did NOT
+# recombine to connect them, one homolog is present in the other individual at
+# essentially every informative site (consistency ~1.0) while the unshared homolog
+# is only there by chance (~0.5). We confirm the relationship — and which homolog
+# is shared — from that clearly-resolved side. Crucially this stays true even when
+# the OTHER side recombined mid-chromosome (its homologs then split ~50/50); the
+# per-block pin segmentation handles that side. Demanding a single genome-stable
+# pair instead would wrongly drop a relative on chromosomes where their shared
+# homolog crosses over.
+MIN_SHARED_CONSISTENCY = 0.90
+# Need at least this many informative (distinguishing) sites to trust a match.
+MIN_INFORMATIVE_SITES = 10
+# The chosen shared homolog must out-score its sibling homolog by at least this
+# margin. On het-rich imputed data a biallelic double-het site carries no
+# transmission direction, so both homologs can score high by chance; a true
+# parent-child share is asymmetric (one homolog ~1.0, the other ~0.5). Demanding
+# a clear margin rejects unrelated / mislabelled pairs that score symmetrically
+# high (the false-confirm failure mode), the way PLINK/Haplarithmisis restrict to
+# informative sites and look for a directional signal.
+MIN_HOMOLOG_MARGIN = 0.30
+# A handful of informative sites smeared over a huge span carry no real linkage
+# signal. Require at least this many informative (opposite-zygosity) sites per
+# megabase of the matched span before trusting the share — a per-Mb density floor.
+MIN_INFORMATIVE_PER_MB = 0.5
+
+# Recombination smoothing. A relative's shared homolog (or the anchor's, for a
+# downstream relative) switches at meiotic crossovers; isolated single-site
+# disagreements are imputation/phasing noise, not crossovers. A switch is only
+# committed once a run of contradicting pins is both long enough and wide enough,
+# matching the segregation-block builder in variant_upload_service so the
+# recombination boundaries line up with the children's tracks.
+LINEAGE_SWITCH_MIN_MARKERS = 50
+LINEAGE_SWITCH_MIN_SPAN = 500_000
+
+
+# The diploid IBD logic here assumes two homologs at every site, as on the autosomes
+# (``is_autosome``), in the PARs and between two members with two X's; chrX is read one
+# stretch at a time (``_lineage_stretches``), and chrY and chrM not at all, so relatives on
+# them are left grey rather than mis-coloured.
+
+
+def _normalize_role(role: str | None) -> str:
+    return str(role or "").strip().lower()
+
+
+def _allele_int(allele: str) -> int | None:
+    return int(allele) if allele.isdigit() else None
+
+
+def _one_copy_alleles(gt: str | None) -> tuple[int, int] | None:
+    """A man's call where he has one X, as the integer pair the matching reads
+    (``genotypes.one_copy_alleles``)."""
+    alleles = one_copy_alleles(gt)
+    return None if alleles is None else (int(alleles[0]), int(alleles[0]))
+
+
+def _phased_alleles(gt: str | None) -> tuple[int, int] | None:
+    """Parse a phased ``a|b`` genotype into integer alleles, or ``None`` if it is
+    unphased / missing / multi-allelic-with-dots."""
+    alleles = phased_haplotype_alleles(gt)
+    if alleles is None or not all(allele.isdigit() for allele in alleles):
+        return None
+    return int(alleles[0]), int(alleles[1])
+
+
+@dataclass(slots=True)
+class Pedigree:
+    """Minimal pedigree graph derived from family member + relationship rows."""
+
+    roles: dict[str, str]
+    # child sample name -> {"father": name, "mother": name} (parents by role_a)
+    parents_of: dict[str, dict[str, str]]
+    # parent sample name -> set of child sample names
+    children_of: dict[str, set[str]]
+    # sample name -> the members it is related to by an unknown degree (``relative`` edges)
+    relatives_of: dict[str, set[str]] = field(default_factory=dict)
+    # sample name -> the person it is (``same_individual.person_of``): two samples of one person
+    # linked as the same individual name one person; a sample no link names is its own.
+    person: dict[str, str] = field(default_factory=dict)
+
+    def parents(self, name: str) -> set[str]:
+        return set(self.parents_of.get(name, {}).values())
+
+    def neighbors(self, name: str) -> set[str]:
+        """All pedigree neighbours reachable by a single parent-child edge."""
+        return self.parents(name) | self.children_of.get(name, set())
+
+    def relatives(self, name: str) -> set[str]:
+        """The members ``name`` is related to by an unknown degree."""
+        return set(self.relatives_of.get(name, set()))
+
+
+def build_pedigree(
+    sample_rows: Iterable[dict[str, Any]],
+    relationship_rows: Iterable[dict[str, Any]],
+) -> Pedigree:
+    relationship_rows = list(relationship_rows)
+    roles: dict[str, str] = {}
+    for row in sample_rows:
+        name = str(row.get("sample_id") or "")
+        if name:
+            roles[name] = _normalize_role(row.get("role"))
+    parents_of: dict[str, dict[str, str]] = {}
+    children_of: dict[str, set[str]] = {}
+    relatives_of: dict[str, set[str]] = {}
+    for rel in relationship_rows:
+        if str(rel.get("relationship_type")) == "relative":
+            one, other = str(rel.get("sample_id_a") or ""), str(rel.get("sample_id_b") or "")
+            if one and other and one != other:
+                relatives_of.setdefault(one, set()).add(other)
+                relatives_of.setdefault(other, set()).add(one)
+            continue
+        if str(rel.get("relationship_type")) != "parent_child":
+            continue
+        parent = str(rel.get("sample_id_a") or "")
+        child = str(rel.get("sample_id_b") or "")
+        if not parent or not child or parent == child:
+            continue
+        role_a = _normalize_role(rel.get("role_a"))
+        side = "father" if role_a == "father" else "mother" if role_a == "mother" else role_a or "parent"
+        parents_of.setdefault(child, {})[side] = parent
+        children_of.setdefault(parent, set()).add(child)
+    return Pedigree(
+        roles=roles,
+        parents_of=parents_of,
+        children_of=children_of,
+        relatives_of=relatives_of,
+        person=person_of(same_individual_pairs(relationship_rows)),
+    )
+
+
+@dataclass(slots=True)
+class NuclearCore:
+    father: str | None
+    mother: str | None
+    children: set[str]
+    members: set[str] = field(default_factory=set)
+
+
+def _embryos_parent(
+    pedigree: Pedigree, side: str, embryos: list[str], holding: Collection[str] | None
+) -> str | None:
+    """The embryos' parent of ``side`` (``father``/``mother``): the one sample the embryos name,
+    else, when the samples they name are one person sampled twice (linked as the same
+    individual), the one of them that holds the data read (``holding``, the samples with
+    phased genotypes or blocks; any of them when none or several do), the parent of the most
+    embryos first, then by sample ID. None when they name none, or two people."""
+    named: dict[str, int] = {}
+    for embryo in embryos:
+        parent = pedigree.parents_of.get(embryo, {}).get(side)
+        if parent:
+            named[parent] = named.get(parent, 0) + 1
+    if len(named) <= 1:
+        return next(iter(named), None)
+    if len({pedigree.person.get(parent, parent) for parent in named}) != 1:
+        return None
+    pool = sorted(parent for parent in named if holding is not None and parent in holding) or sorted(named)
+    return max(pool, key=lambda parent: named[parent])
+
+
+def identify_core(pedigree: Pedigree, holding: Collection[str] | None = None) -> NuclearCore:
+    """Identify the index nuclear family.
+
+    PGT classifies the EMBRYOS, so the index parents are the embryos' parents. This
+    anchors on the youngest generation and (a) avoids mistaking grandparents for the
+    index couple, and (b) supports SINGLE-PARENT (donor) families where the embryos
+    have only one recorded parent — the other side is a donor/unknown and is left
+    ``None`` (its lane is greyed downstream). Families with no embryos fall back to
+    the couple sharing the most children.
+
+    A parent sampled twice whose embryos name either sample is one parent: the sample that holds
+    the data read (``holding``) is the core's (:func:`_embryos_parent`), and its own embryos are
+    the core's children; an embryo of the other sample is read as a relative.
+    """
+    embryos = sorted(name for name, role in pedigree.roles.items() if role == "embryo")
+    if embryos:
+        father = _embryos_parent(pedigree, "father", embryos, holding)
+        mother = _embryos_parent(pedigree, "mother", embryos, holding)
+        known_parent = father or mother
+        if known_parent:
+            if father and mother:
+                children = pedigree.children_of.get(father, set()) & pedigree.children_of.get(mother, set())
+            else:
+                children = set(pedigree.children_of.get(known_parent, set()))
+            members = {p for p in (father, mother) if p} | children
+            return NuclearCore(father=father, mother=mother, children=children, members=members)
+
+    # No embryos (or no recorded embryo parents): the couple sharing the most children.
+    fathers = [name for name, role in pedigree.roles.items() if role == "father" and name in pedigree.children_of]
+    mothers = [name for name, role in pedigree.roles.items() if role == "mother" and name in pedigree.children_of]
+    if not fathers or not mothers:
+        return NuclearCore(father=None, mother=None, children=set())
+
+    best: tuple[int, str, str, set[str]] | None = None
+    tied: list[tuple[str, str]] = []
+    for father in fathers:
+        for mother in mothers:
+            shared = pedigree.children_of.get(father, set()) & pedigree.children_of.get(mother, set())
+            if not shared:
+                continue
+            if best is None or len(shared) > best[0]:
+                best = (len(shared), father, mother, shared)
+                tied = [(father, mother)]
+            elif len(shared) == best[0]:
+                tied.append((father, mother))
+    if best is not None and len(tied) > 1:
+        # Counts only: the couples and their children are named by their sample IDs, which
+        # a log line never carries.
+        logger.warning(
+            "identify_core: ambiguous nuclear core — %d couples each share %d "
+            "child(ren); picking the first found. Lineage colouring may be grounded on the "
+            "wrong couple.",
+            len(tied),
+            best[0],
+        )
+    if best is None:
+        # No couple shares a child (single-parent data); fall back to the first
+        # father/mother and their direct children.
+        father = fathers[0]
+        mother = mothers[0]
+        children = pedigree.children_of.get(father, set()) | pedigree.children_of.get(mother, set())
+    else:
+        _, father, mother, children = best
+    members = {father, mother} | children
+    return NuclearCore(father=father, mother=mother, children=children, members=members)
+
+
+# --- founder shade recovery ---------------------------------------------------
+
+def _segment_value_on_lane(segments: list[dict[str, Any]], lane: str) -> int | None:
+    """The displayed shade (0/1) a parent shows on a haplotype lane.
+
+    A parent's stored blocks carry constant homolog labels (``hap1`` for raw
+    homolog 0, ``hap2`` for raw homolog 1) whose *value* is the post-orientation
+    shade — exactly what the frontend palette indexes. We read it straight off the
+    stored block, so the relative's shade always agrees with the parent's,
+    genome-wide, with no need to recompute the orientation flip."""
+    for seg in segments:
+        value = _allele_int(str(seg.get(lane) or ""))
+        if value in (0, 1):
+            return value
+    return None
+
+
+def _alleles_by_member(
+    genotype_rows: Iterable[tuple[Any, ...]],
+    one_copy: Collection[str] = frozenset(),
+) -> dict[str, dict[int, tuple[int, int]]]:
+    """Per member, the phased alleles at each site: {name: {pos: (a0, a1)}}. Rows
+    are ``(pos, ..., sample_ids, gts)`` — the optional middle holds ref/alt, which
+    this colouring path ignores. A member of ``one_copy`` (a man, on the X between the
+    PARs) is read as one allele (``_one_copy_alleles``)."""
+    out: dict[str, dict[int, tuple[int, int]]] = {}
+    for row in genotype_rows:
+        pos, sample_ids, gts = row[0], row[-2], row[-1]
+        for name, gt in zip(sample_ids, gts):
+            alleles = _one_copy_alleles(gt) if name in one_copy else _phased_alleles(gt)
+            if alleles is None:
+                continue
+            out.setdefault(name, {})[pos] = alleles
+    return out
+
+
+def founder_shade_map(parent_segments: list[dict[str, Any]]) -> dict[int, int]:
+    """Map a parent's raw homolog index (0/1) to its displayed shade (0/1).
+
+    Raw homolog 0 -> lane ``hap1``; raw homolog 1 -> lane ``hap2``."""
+    shade: dict[int, int] = {}
+    h1 = _segment_value_on_lane(parent_segments, "hap1")
+    h2 = _segment_value_on_lane(parent_segments, "hap2")
+    if h1 is not None:
+        shade[0] = h1
+    if h2 is not None:
+        shade[1] = h2
+    return shade
+

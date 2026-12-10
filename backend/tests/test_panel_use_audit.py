@@ -7,6 +7,8 @@ panels recorded, so the signed record says which panel version the analysis used
 
 from __future__ import annotations
 
+from backend.tests._nipt_service_fakes import patch_nipt_attr
+
 import asyncio
 import types
 from datetime import datetime, timezone
@@ -393,10 +395,10 @@ def test_the_nipt_coverage_records_its_panel_before_it_reads_the_panel(monkeypat
         steps.append("panel regions read")
         raise RuntimeError("stop here")
 
-    monkeypatch.setattr(nipt_service, "_resolve_family_trio_context", _trio_context)
-    monkeypatch.setattr(nipt_service, "record_family_panel_use", _record)
-    monkeypatch.setattr(nipt_service, "_load_target_rows", _targets)
-    monkeypatch.setattr(nipt_service, "_resolve_nipt_target_regions", _stop)
+    patch_nipt_attr(monkeypatch, "_resolve_family_trio_context", _trio_context)
+    patch_nipt_attr(monkeypatch, "record_family_panel_use", _record)
+    patch_nipt_attr(monkeypatch, "_load_target_rows", _targets)
+    patch_nipt_attr(monkeypatch, "_resolve_nipt_target_regions", _stop)
     with pytest.raises(RuntimeError):
         asyncio.run(
             nipt_service.get_family_nipt_coverage(object(), family_id="FAM1", user=_user(), panel_id=_PANEL_ID)

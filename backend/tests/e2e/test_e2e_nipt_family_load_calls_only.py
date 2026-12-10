@@ -110,10 +110,11 @@ def _added_records(source: str, father: str, plasma: str) -> list:
 def _family_read_whole() -> Iterator[None]:
     """The NIPT analysis and the variant list over the family's records read whole, each with
     its annotation, none annotated apart."""
-    from backend.app.services import nipt_list_annotation, nipt_service
+    from backend.app.services import nipt_list_annotation, nipt_loading, nipt_service
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+    from backend.tests._nipt_service_fakes import patch_nipt_attr
 
-    fetch = nipt_service._fetch_small_variant_rows
+    fetch = nipt_loading._fetch_small_variant_rows
 
     async def read_whole(*args: Any, annotated: bool = True, **kwargs: Any) -> list:
         return await fetch(*args, **kwargs)
@@ -128,9 +129,9 @@ def _family_read_whole() -> Iterator[None]:
     # kept for the same search read without their annotation (nipt_kept_list).
     nipt_service._KEPT_LISTS.clear()
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(nipt_service, "_load_family_records", whole)
-        patch.setattr(nipt_service, "_fetch_small_variant_rows", read_whole)
-        patch.setattr(nipt_service, "annotate_small_variant_records", as_read)
+        patch_nipt_attr(patch, "_load_family_records", whole)
+        patch_nipt_attr(patch, "_fetch_small_variant_rows", read_whole)
+        patch_nipt_attr(patch, "annotate_small_variant_records", as_read)
         patch.setattr(nipt_list_annotation, "annotate_small_variant_records", as_read)
         yield
 

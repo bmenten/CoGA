@@ -1,867 +1,140 @@
+"""TRGT repeat-expansion ingest, locus resolution, and facade re-exports."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
-import json
 import logging
-import math
-from pathlib import Path
 import re
-from typing import Any, Iterable, Mapping, cast
+from typing import Any
 
-from fastapi import HTTPException, UploadFile
-from sqlalchemy import RowMapping, bindparam, text
+from fastapi import HTTPException
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.coga_logging import error_text, scrub_log
-from ..core.config import STRCHIVE_PINNED_LOCI_SHA256, settings
-from ..core.sql import uuid_list_bindparam, uuid_values
-from ..schemas import (
-    FamilyMemberOut,
-    FamilyRepeatExpansionTableOut,
-    RepeatExpansionAlleleOut,
-    RepeatExpansionRowOut,
-    RepeatExpansionSampleCallOut,
-    RepeatExpansionTrackItemOut,
-    RepeatExpansionTrackResponse,
-)
-from ..schemas.tracks import RepeatReviewReason, RepeatStatus
-from .clinical_status import is_affected
-from .data_scope import chromosome_aliases, normalize_chromosome
-from .family_metadata_context import FamilyMetadataContext, SampleMetadataContext
-from .family_package_records import UNSPECIFIED_ANALYSIS
-from .stored_values import dict_or_empty, int_or_none as _as_int, list_or_empty
-from .upload_safety import decode_upload_text
+from ..core.coga_logging import error_text
+from ..core.config import settings
+from .data_scope import normalize_chromosome
+from .family_metadata_context import SampleMetadataContext
 from .family_package_common import (
     VcfSampleColumnError,
     known_vcf_sample_ids,
     per_sample_vcf_column,
     resolve_vcf_sample_id,
 )
-from .repeat_count_units import count_unit_warning, corrected_repeat_count, known_count_unit_difference
-from .repeat_expansion_catalog import BUILTIN_REPEAT_LOCI, PREMUTATION_MIN_BY_GENE
-from .sex_chromosomes import grc_build, hemizygous_chromosome, is_t2t_chm13
+from .family_package_records import UNSPECIFIED_ANALYSIS
+from .repeat_count_units import corrected_repeat_count
+from .repeat_expansion_classifier import (
+    MALE_X_DISTINCT_ALLELES_NOTE,
+    REPEAT_STATUS_RANK,
+    _call_status,
+    _classified_call,
+    _distinct_allele_sizes,
+    _has_triplet_interruption,
+    _is_male_hemizygous_locus,
+    _known_interruption_motifs,
+    _male_x_allele_note,
+    _motif_count_label,
+    _motif_count_summary,
+    _normalize_x_male_alleles,
+    _reclassify_repeat_alleles,
+    _review_reason,
+    _with_count_unit_warnings,
+    catalogue_motif_indices,
+    classify_repeat_count,
+    decode_repeat_upload_text,
+    parse_float_list,
+    parse_int_list,
+    parse_mc_field,
+    parse_ms_field,
+    summarize_repeat_status,
+)
+from .repeat_expansion_queries import (
+    _CALL_CATALOGUE_COLUMNS,
+    _CALL_CATALOGUE_JOINS,
+    get_family_repeat_expansion_table_response,
+    get_sample_repeat_expansion_track_response,
+)
+from .repeat_expansion_seeding import (
+    REPO_STRCHIVE_LOCI_PATH,
+    StrchiveReleaseRefused,
+    _as_text,
+    _configured_strchive_loci_paths,
+    _first_text,
+    _json_payload,
+    _load_configured_strchive_repeat_loci,
+    _normalize_strchive_repeat_locus,
+    _refuse_strchive_release,
+    _seed_repeat_catalog_entries,
+    _strchive_repeat_loci_from_payload,
+    _text_list,
+    _unique_texts,
+    _with_strchive_pages,
+    read_shipped_strchive_release,
+    seed_builtin_repeat_catalog,
+)
+from .sex_chromosomes import grc_build, is_t2t_chm13
+from .stored_values import dict_or_empty, int_or_none as _as_int, list_or_empty
 from .vcf_fields import parse_format, parse_info
 from .vcf_header_provenance import extract_header_provenance
 
 logger = logging.getLogger(__name__)
 
-REPO_STRCHIVE_LOCI_PATH = Path(__file__).resolve().parents[3] / "data" / "ref-data" / "STRchive-loci.json"
-
-
-def _json_payload(value: Any) -> str:
-    return json.dumps(value if value is not None else {})
-
-
-def _as_text(value: Any) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, list):
-        return ", ".join(str(item) for item in value if item not in (None, ""))
-    text_value = str(value).strip()
-    return text_value or None
-
-
-def _text_list(value: Any) -> list[str]:
-    if value in (None, ""):
-        return []
-    if isinstance(value, list):
-        return [str(item).strip() for item in value if str(item).strip()]
-    return [str(value).strip()]
-
-
-def _first_text(value: Any) -> str | None:
-    values = _text_list(value)
-    return values[0] if values else None
-
-
-def _unique_texts(values: Iterable[Any]) -> list[str]:
-    seen: set[str] = set()
-    unique: list[str] = []
-    for value in values:
-        for item in _text_list(value):
-            key = item.lower()
-            if key not in seen:
-                seen.add(key)
-                unique.append(item)
-    return unique
-
-
-def _normalize_strchive_repeat_locus(entry: dict[str, Any]) -> dict[str, Any] | None:
-    locus_id = _as_text(entry.get("id") or entry.get("locus_id") or entry.get("trid"))
-    gene = _as_text(entry.get("gene") or entry.get("gene_symbol"))
-    if not locus_id or not gene:
-        return None
-
-    pathogenic_motifs = _text_list(
-        entry.get("pathogenic_motif_reference_orientation") or entry.get("pathogenic_motifs")
-    )
-    reference_motifs = _text_list(
-        entry.get("reference_motif_reference_orientation") or entry.get("reference_motifs")
-    )
-    interruption_motifs = _unique_texts(
-        [
-            entry.get("interruption_reference_orientation"),
-            entry.get("interruption_gene_orientation"),
-        ]
-    )
-    motif = _first_text(pathogenic_motifs) or _first_text(reference_motifs) or _as_text(entry.get("motif"))
-    inheritance = _as_text(entry.get("inheritance"))
-    intermediate_min = _as_int(entry.get("intermediate_min"))
-    pathogenic_min = _as_int(entry.get("pathogenic_min"))
-    disease_id = _as_text(entry.get("disease_id"))
-    aliases = _unique_texts(
-        [
-            locus_id,
-            gene,
-            disease_id,
-            entry.get("stripy"),
-            entry.get("tr_atlas"),
-            entry.get("webstr_hg38"),
-            entry.get("webstr_hg19"),
-            entry.get("locus_tags"),
-            entry.get("disease_tags"),
-        ]
-    )
-
-    return {
-        "locus_id": locus_id,
-        "gene": gene,
-        "display_name": gene,
-        "disease": _as_text(entry.get("disease")) or disease_id or locus_id,
-        "inheritance": inheritance,
-        "motif": motif,
-        "motif_index": 0,
-        "warning_min": intermediate_min,
-        "pathogenic_min": pathogenic_min,
-        "x_linked": "X" in (inheritance or "").upper(),
-        "aliases": aliases,
-        "notes": _as_text(entry.get("details") or entry.get("disease_description")),
-        "metadata": {
-            "source": "STRchive",
-            # The locus whose page on strchive.org the repeat pages link to: this one.
-            "strchive_id": locus_id,
-            "reference_motifs": reference_motifs,
-            "pathogenic_motifs": pathogenic_motifs,
-            "interruption_motifs": interruption_motifs,
-            "benign_min": _as_int(entry.get("benign_min")),
-            "benign_max": _as_int(entry.get("benign_max")),
-            "intermediate_max": _as_int(entry.get("intermediate_max")),
-            "pathogenic_max": _as_int(entry.get("pathogenic_max")),
-            "motif_len": _as_int(entry.get("motif_len")),
-            "chrom": _as_text(entry.get("chrom")),
-            "start_hg38": _as_int(entry.get("start_hg38")),
-            "stop_hg38": _as_int(entry.get("stop_hg38")),
-            "hpo_terms": _text_list(entry.get("hpo_terms")),
-            "evidence": _text_list(entry.get("evidence")),
-            "references": _text_list(entry.get("references")),
-            "raw": entry,
-        },
-    }
-
-
-def _strchive_repeat_loci_from_payload(payload: Any) -> list[dict[str, Any]]:
-    entries: list[dict[str, Any]]
-    if isinstance(payload, list):
-        entries = [entry for entry in payload if isinstance(entry, dict)]
-    elif isinstance(payload, dict):
-        entries = [entry for entry in payload.values() if isinstance(entry, dict)]
-    else:
-        entries = []
-    return [
-        normalized
-        for entry in entries
-        if (normalized := _normalize_strchive_repeat_locus(entry)) is not None
-    ]
-
-
-def _configured_strchive_loci_paths() -> list[Path]:
-    raw_paths = [settings.trgt_strchive_loci_path, REPO_STRCHIVE_LOCI_PATH]
-    paths: list[Path] = []
-    seen: set[Path] = set()
-    for raw_path in raw_paths:
-        if not raw_path:
-            continue
-        path = Path(raw_path)
-        if path not in seen:
-            seen.add(path)
-            paths.append(path)
-    return paths
-
-
-class StrchiveReleaseRefused(RuntimeError):
-    """The STRchive file a start would read is not the shipped release, or there is none.
-
-    The built-in loci carry the shipped release's thresholds, so a call reads the
-    same whichever catalogue row its TRID finds only while the STRchive rows are that release
-    too. A start that would seed another file is refused before anything is written.
-    """
-
-
-_STRCHIVE_RELEASE_REMEDY = (
-    "Copy the repository's data/ref-data/STRchive-loci.json there unchanged (on Cloud Run: "
-    "gcloud storage cp data/ref-data/STRchive-loci.json gs://<reference-data bucket>/), or set "
-    "TRGT_STRCHIVE_LOCI_PATH to such a copy. Another STRchive release needs a reviewed change "
-    "that moves STRCHIVE_PINNED_LOCI_SHA256 with the file (docs/data-import.md, "
-    '"The STRchive release").'
-)
-
-
-def _refuse_strchive_release(message: str) -> StrchiveReleaseRefused:
-    # Logged as well as raised: the log writes a failed start's traceback without the
-    # exception's message (coga_logging), and the operator needs this one.
-    logger.error("%s", message)
-    return StrchiveReleaseRefused(message)
-
-
-def read_shipped_strchive_release(path: Path) -> bytes:
-    """The STRchive file's bytes, if it is the shipped release byte for byte.
-
-    The file states no release of its own, so its SHA-256 names it: the pin
-    ``STRCHIVE_PINNED_LOCI_SHA256``. An identical copy passes wherever it lies; any other
-    file, and one that cannot be read, raises ``StrchiveReleaseRefused``. The bytes checked
-    are the bytes returned, so the catalogue is built from exactly what was checked."""
-    shown = scrub_log(path)
-    try:
-        payload = path.read_bytes()
-    except OSError as exc:
-        raise _refuse_strchive_release(
-            f"The STRchive file {shown} cannot be read ({type(exc).__name__}), so it cannot be "
-            f"checked against the shipped release (SHA-256 {STRCHIVE_PINNED_LOCI_SHA256}). The "
-            f"backend does not start. {_STRCHIVE_RELEASE_REMEDY}"
-        ) from exc
-    digest = hashlib.sha256(payload).hexdigest()
-    if digest != STRCHIVE_PINNED_LOCI_SHA256:
-        raise _refuse_strchive_release(
-            f"The STRchive file {shown} is not the shipped STRchive release: its "
-            f"SHA-256 is {digest}, the shipped release's is {STRCHIVE_PINNED_LOCI_SHA256}. The "
-            "backend does not start, because the built-in repeat loci carry the shipped "
-            "release's thresholds and calls would be read against two releases. "
-            f"{_STRCHIVE_RELEASE_REMEDY}"
-        )
-    return payload
-
-
-def _load_configured_strchive_repeat_loci() -> list[dict[str, Any]]:
-    """The shipped STRchive release's loci, from the first configured file that exists:
-    ``TRGT_STRCHIVE_LOCI_PATH``, else the repository's copy.
-
-    That file must be the shipped release (``read_shipped_strchive_release``), and one must
-    exist: without one, a start would keep whatever STRchive rows an earlier start left, which
-    nothing checks, beside built-in rows that carry the shipped release's thresholds. Either
-    way the start is refused (``StrchiveReleaseRefused``) before anything is written."""
-    paths = _configured_strchive_loci_paths()
-    for path in paths:
-        if not path.exists():
-            continue
-        entries = _strchive_repeat_loci_from_payload(json.loads(read_shipped_strchive_release(path)))
-        if not entries:  # the shipped release has 82 loci: reading none is a defect here
-            raise _refuse_strchive_release(
-                f"No locus was read from the STRchive file {scrub_log(path)}, although it is the "
-                "shipped release. The backend does not start."
-            )
-        return entries
-    searched = ", ".join(scrub_log(path) for path in paths)
-    raise _refuse_strchive_release(
-        f"No STRchive file was found (looked for {searched}), so the repeat catalogue cannot be "
-        f"built from the shipped release (SHA-256 {STRCHIVE_PINNED_LOCI_SHA256}). The backend "
-        f"does not start. {_STRCHIVE_RELEASE_REMEDY}"
-    )
-
-
-async def _seed_repeat_catalog_entries(
-    session: AsyncSession,
-    entries: Iterable[dict[str, Any]],
-) -> None:
-    now = datetime.now(timezone.utc)
-    for entry in entries:
-        entry_metadata = entry.get("metadata", {})
-        metadata = {
-            "seeded": True,
-            "research_use_only": True,
-            **(entry_metadata if isinstance(entry_metadata, dict) else {}),
-        }
-        premutation_min = PREMUTATION_MIN_BY_GENE.get(str(entry.get("gene") or "").upper())
-        if premutation_min is not None:
-            metadata["premutation_min"] = premutation_min
-        await session.execute(
-            text(
-                """
-                INSERT INTO repeat_loci (
-                    locus_id,
-                    gene,
-                    display_name,
-                    disease,
-                    inheritance,
-                    motif,
-                    motif_index,
-                    warning_min,
-                    pathogenic_min,
-                    x_linked,
-                    aliases,
-                    notes,
-                    metadata,
-                    created_at,
-                    updated_at
-                )
-                VALUES (
-                    :locus_id,
-                    :gene,
-                    :display_name,
-                    :disease,
-                    :inheritance,
-                    :motif,
-                    :motif_index,
-                    :warning_min,
-                    :pathogenic_min,
-                    :x_linked,
-                    CAST(:aliases_json AS jsonb),
-                    :notes,
-                    CAST(:metadata_json AS jsonb),
-                    :created_at,
-                    :updated_at
-                )
-                ON CONFLICT (locus_id) DO UPDATE
-                SET
-                    gene = EXCLUDED.gene,
-                    display_name = EXCLUDED.display_name,
-                    disease = EXCLUDED.disease,
-                    inheritance = EXCLUDED.inheritance,
-                    motif = EXCLUDED.motif,
-                    motif_index = EXCLUDED.motif_index,
-                    warning_min = EXCLUDED.warning_min,
-                    pathogenic_min = EXCLUDED.pathogenic_min,
-                    x_linked = EXCLUDED.x_linked,
-                    aliases = EXCLUDED.aliases,
-                    notes = EXCLUDED.notes,
-                    metadata = EXCLUDED.metadata,
-                    updated_at = EXCLUDED.updated_at
-                """
-            ),
-            {
-                **entry,
-                "motif_index": int(entry.get("motif_index", 0)),
-                "x_linked": bool(entry.get("x_linked", False)),
-                "aliases_json": _json_payload(entry.get("aliases", [])),
-                "metadata_json": _json_payload(metadata),
-                "notes": entry.get("notes"),
-                "created_at": now,
-                "updated_at": now,
-            },
-        )
-
-
-# STRchive rows a start did not read from the shipped release: loci of another release an
-# earlier start seeded, or of the release before a reviewed change moved the pin.
-_DELETE_STRCHIVE_LOCI_OUTSIDE_RELEASE_SQL = text(
-    """
-    DELETE FROM repeat_loci
-    WHERE metadata ->> 'source' = 'STRchive'
-      AND NOT (locus_id = ANY(CAST(:locus_ids AS text[])))
-    """
-)
-
-
-def _with_strchive_pages(
-    builtin_loci: Iterable[dict[str, Any]], strchive_loci: Iterable[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """The built-in rows, each naming the STRchive locus of its gene (``strchive_id``), whose
-    thresholds it carries: the release's one locus for that gene, or none where the release
-    has none or several (ARX, HOXA13), since a gene's name cannot choose a tract."""
-    by_gene: dict[str, list[str]] = {}
-    for entry in strchive_loci:
-        by_gene.setdefault(str(entry.get("gene") or "").upper(), []).append(str(entry["locus_id"]))
-    rows = []
-    for entry in builtin_loci:
-        loci = by_gene.get(str(entry.get("gene") or "").upper(), [])
-        metadata = entry.get("metadata")
-        rows.append(
-            {
-                **entry,
-                "metadata": {
-                    **(metadata if isinstance(metadata, dict) else {}),
-                    "strchive_id": loci[0] if len(loci) == 1 else None,
-                },
-            }
-        )
-    return rows
-
-
-async def seed_builtin_repeat_catalog(session: AsyncSession) -> None:
-    """Write the repeat catalogue every start: the built-in loci and the shipped STRchive
-    release, upserted by ``locus_id``, in one transaction.
-
-    The STRchive file is checked first (``_load_configured_strchive_repeat_loci``): a file
-    that is not the shipped release, or none, refuses the start before anything is written.
-    The STRchive rows then become exactly that release's: a STRchive row it does not list,
-    left by an earlier start, is removed, so no TRID can find another release's thresholds."""
-    strchive_loci = _load_configured_strchive_repeat_loci()
-    await _seed_repeat_catalog_entries(session, _with_strchive_pages(BUILTIN_REPEAT_LOCI, strchive_loci))
-    await _seed_repeat_catalog_entries(session, strchive_loci)
-    await session.execute(
-        _DELETE_STRCHIVE_LOCI_OUTSIDE_RELEASE_SQL,
-        {"locus_ids": [str(entry["locus_id"]) for entry in strchive_loci]},
-    )
-    await session.commit()
-
-
-async def decode_repeat_upload_text(file: UploadFile) -> str:
-    return await decode_upload_text(file, kind="TRGT")
-
-
-def parse_int_list(value: str | None) -> list[int | None]:
-    if value in (None, "", "."):
-        return []
-    return [None if item in ("", ".") else int(item) for item in value.split(",")]
-
-
-def parse_float_list(value: str | None) -> list[float | None]:
-    if value in (None, "", "."):
-        return []
-    items: list[float | None] = []
-    for item in value.split(","):
-        if item in ("", "."):
-            items.append(None)
-            continue
-        number = float(item)
-        # ``nan`` and ``inf`` read as floats, which the stored JSON cannot hold: Postgres
-        # would refuse the insert.
-        if not math.isfinite(number):
-            raise ValueError(f"{item!r} is no finite number")
-        items.append(number)
-    return items
-
-
-def parse_mc_field(value: str | None) -> list[list[int | None]]:
-    if value in (None, "", "."):
-        return []
-    parsed: list[list[int | None]] = []
-    for allele in value.split(","):
-        if allele in ("", "."):
-            parsed.append([])
-            continue
-        parsed.append([None if item in ("", ".") else int(item) for item in allele.split("_")])
-    return parsed
-
-
-def parse_ms_field(value: str | None) -> list[str | None]:
-    if value in (None, "", "."):
-        return []
-    return [item if item not in ("", ".") else None for item in value.split(",")]
-
-
-def _known_interruption_motifs(locus_document: dict[str, Any]) -> set[str]:
-    metadata = locus_document.get("metadata")
-    if not isinstance(metadata, dict):
-        return set()
-    motifs = metadata.get("interruption_motifs")
-    return {motif.upper() for motif in _text_list(motifs)}
-
-
-def catalogue_motif_indices(catalog_motif: str | None, motifs: list[str]) -> list[int]:
-    """The indices, in a TRGT call's MOTIFS, of the catalogue's motif: the counts CoGA adds up
-    and classifies.
-
-    The motif itself and the same motif read from another base: a rotation is the same tandem
-    repeat. STRchive writes FRDA_FXN's motif AAG and its TRGT catalogue lists A, GAA and AAG,
-    so TRGT can count one GAA tract partly as GAA and partly as AAG; the repeat's count is the
-    sum of both. Empty when the call names neither."""
-    if not catalog_motif or not motifs:
-        return []
-    wanted = catalog_motif.upper()
-    return [
-        index
-        for index, motif in enumerate(motifs)
-        if len(motif) == len(wanted) and motif.upper() in wanted + wanted
-    ]
-
-
-def _motif_count_summary(motifs: list[str], counts: list[int | None]) -> list[dict[str, int | str]]:
-    summary: list[dict[str, int | str]] = []
-    for index, count in enumerate(counts):
-        if count is None:
-            continue
-        motif = motifs[index] if index < len(motifs) else f"motif_{index + 1}"
-        summary.append({"motif": motif, "count": int(count)})
-    return summary
-
-
-def _motif_count_label(motif_counts: list[dict[str, int | str]]) -> str | None:
-    nonzero = [
-        f"{item['motif']} {item['count']}"
-        for item in motif_counts
-        if int(item.get("count") or 0) > 0
-    ]
-    return " + ".join(nonzero) if len(nonzero) > 1 else None
-
-
-def _has_triplet_interruption(
-    *,
-    motif_counts: list[dict[str, int | str]],
-    canonical_motif: str | None,
-    interruption_motifs: set[str],
-) -> bool:
-    if not canonical_motif or len(canonical_motif) != 3 or not interruption_motifs:
-        return False
-    return any(
-        str(item.get("motif", "")).upper() in interruption_motifs
-        and int(item.get("count") or 0) > 0
-        for item in motif_counts
-    )
-
-
-def classify_repeat_count(
-    repeat_count: int | None,
-    warning_min: int | None,
-    pathogenic_min: int | None,
-    *,
-    benign_min: int | None = None,
-    benign_max: int | None = None,
-    pathogenic_max: int | None = None,
-    premutation_min: int | None = None,
-) -> str:
-    """Status for one allele's repeat count.
-
-    Almost every locus is pathogenic by *expansion*: bigger is worse, and "at or above
-    the threshold" is the whole rule. One catalogued locus is not: MIR7-2 (normal 4,
-    pathogenic 3) is pathogenic by *contraction*, so its normal count sits above
-    ``pathogenic_min`` and a bare ``>=`` test calls every healthy call pathogenic. A locus
-    pathogenic on both sides of its normal count (normal exactly 2, pathogenic 1 or 3)
-    reads the same way.
-
-    The two shapes are told apart by the catalog itself — a benign count at or above
-    ``pathogenic_min`` means repeat count and risk do not rise together — rather than by
-    naming genes. ``pathogenic_max`` cannot be that test: 78 of 82 loci record one, as
-    the largest count observed rather than a ceiling on harm, so treating it as a bound
-    would downgrade a 300-repeat HTT allele.
-
-    On a non-monotonic locus a count outside every stated range is ``review``, not
-    ``normal``: "further from the threshold is safer" is exactly the assumption that
-    fails there, and the catalog says nothing about those counts. ``review`` ranks above
-    ``normal`` so such an allele can never hide behind a normal one; ``unknown``
-    is kept for a no-call.
-
-    On a monotonic locus the thresholds alone decide: the benign
-    range is not consulted. Where the catalog's benign range shares its upper endpoint
-    with the grey zone (RFC1 11, SCA8/ATXN8OS 50), that count therefore reads as
-    ``intermediate`` — the conservative reading of an ambiguous boundary.
-
-    A locus with a premutation range (``premutation_min``, FMR1 55) splits the
-    intermediate range: below it the grey zone (``intermediate``), from it up to the
-    pathogenic threshold a ``premutation``, an allele that can expand to a full mutation
-    in a child, which a carrier screen reports.
-
-    A locus without thresholds -- no intermediate, premutation or pathogenic threshold:
-    no catalogue row matches the call's TRID, or the row states none (STRchive's MUC1, CEL,
-    POLG and VWA1) -- gives a called allele ``not_assessed``. Read as ``normal``, an
-    expansion there could not be seen. Where such a row states a benign range, a count inside
-    it is ``normal``: the catalogue calls that count benign (STRchive's POLG, exactly 10, and
-    VWA1, exactly 2; the owner's decision of 2026-10-14). Any other count there, above the range or
-    below it, stays ``not_assessed``: a benign range is not a threshold, and nothing says
-    where harm starts. A range is stated by both of its ends.
-
-    A row with a pathogenic threshold and a benign range below it, but no grey zone of its
-    own (no intermediate threshold), leaves the counts between the two unclassified: such a
-    count is neither benign nor pathogenic, and reads ``intermediate``, the cautious reading
-    of a gap (the owner's decision of 2026-10-27). Below the
-    benign range, and at a row without one, a count under the threshold stays ``normal``.
-    """
-    if repeat_count is None:
-        return "unknown"
-    if warning_min is None and pathogenic_min is None and premutation_min is None:
-        if benign_min is not None and benign_max is not None and benign_min <= repeat_count <= benign_max:
-            return "normal"
-        return "not_assessed"
-
-    # Non-monotonic: a benign count at or above the pathogenic threshold.
-    if (
-        benign_min is not None
-        and benign_max is not None
-        and pathogenic_min is not None
-        and benign_max >= pathogenic_min
-    ):
-        if benign_min <= repeat_count <= benign_max:
-            return "normal"
-        upper = pathogenic_max if pathogenic_max is not None else repeat_count
-        if pathogenic_min <= repeat_count <= upper:
-            return "pathogenic"
-        return "review"
-
-    if pathogenic_min is not None and repeat_count >= pathogenic_min:
-        return "pathogenic"
-    if premutation_min is not None and repeat_count >= premutation_min:
-        return "premutation"
-    if warning_min is not None and repeat_count >= warning_min:
-        return "intermediate"
-    # A pathogenic threshold and a benign range below it, without a grey zone of its own.
-    if (
-        warning_min is None
-        and pathogenic_min is not None
-        and benign_min is not None
-        and benign_max is not None
-        and repeat_count > benign_max
-    ):
-        return "intermediate"
-    return "normal"
-
-
-# How much attention a status calls for; the row / locus shows its most severe allele.
-# "review" (a count the catalog cannot classify) outranks "normal" so it surfaces in the
-# aberrant-only view; "unknown" (no call) ranks lowest. "not_assessed" (a count at a
-# locus without thresholds, outside any benign range stated there) outranks
-# "normal" for the same reason, and "review" so that a male's two chrX alleles at such a locus
-# keep saying why it was not assessed (the note still asks for review). A premutation ranks
-# between the grey zone and a full mutation.
-REPEAT_STATUS_RANK = {
-    "unknown": 0,
-    "normal": 1,
-    "review": 2,
-    "not_assessed": 3,
-    "intermediate": 4,
-    "premutation": 5,
-    "pathogenic": 6,
-}
-
-
-def summarize_repeat_status(statuses: Iterable[str]) -> str:
-    best = "unknown"
-    for status in statuses:
-        if REPEAT_STATUS_RANK.get(status, 0) > REPEAT_STATUS_RANK[best]:
-            best = status
-    return best
-
-
-def _reclassify_repeat_alleles(
-    alleles: Any,
-    *,
-    warning_min: int | None,
-    pathogenic_min: int | None,
-    benign_min: int | None = None,
-    benign_max: int | None = None,
-    pathogenic_max: int | None = None,
-    premutation_min: int | None = None,
-    count_offset: int | None = 0,
-) -> list[dict[str, Any]]:
-    """Each called allele's status against the thresholds given, whatever it was stored with.
-
-    The stored alleles hold TRGT's own count (``repeat_count``). Each allele read here holds it
-    as ``trgt_repeat_count``, and as ``repeat_count`` the count classified: TRGT's count plus
-    QA's correction for the catalogue row (``count_offset``, repeat_count_units), never below 0.
-    Every reader of a call (the family table, the genome track, the signed record) reads it
-    through here, so the correction QA records reaches each at once, whatever the call was
-    stored with.
-
-    Without any threshold an allele reads ``not_assessed``, and a count inside the benign
-    range the catalogue row states there reads ``normal``. A no-call keeps its stored status.
-    """
-    if not isinstance(alleles, list):
-        return []
-    reclassified: list[dict[str, Any]] = []
-    for allele in alleles:
-        if not isinstance(allele, dict):
-            continue
-        next_allele = dict(allele)
-        stored_count = next_allele.get("repeat_count")
-        trgt_count = None if stored_count is None else int(stored_count)
-        repeat_count = corrected_repeat_count(trgt_count, count_offset)
-        next_allele["trgt_repeat_count"] = trgt_count
-        next_allele["repeat_count"] = repeat_count
-        if repeat_count is not None:
-            next_allele["status"] = classify_repeat_count(
-                repeat_count,
-                warning_min,
-                pathogenic_min,
-                benign_min=benign_min,
-                benign_max=benign_max,
-                pathogenic_max=pathogenic_max,
-                premutation_min=premutation_min,
-            )
-        reclassified.append(next_allele)
-    return reclassified
-
-
-def _with_count_unit_warnings(
-    alleles: list[dict[str, Any]],
-    *,
-    warning_min: int | None,
-    pathogenic_min: int | None,
-    benign_min: int | None = None,
-    benign_max: int | None = None,
-    pathogenic_max: int | None = None,
-    premutation_min: int | None = None,
-) -> list[dict[str, Any]]:
-    """Each allele with its ``count_unit_warning`` (repeat_count_units): the boundaries within
-    the margin of its count, at every locus, since TRGT's count need not be the clinical repeat
-    number the locus's cut-offs count.
-
-    The boundaries are found by the classifier itself, with the thresholds the status was
-    read against, so the warning and the status never disagree on where a boundary is. A
-    no-call carries none. The statuses are left as they are. A locus
-    without any threshold or range has nothing a count could cross, so the classifier is not
-    asked there: a genome-wide TRGT catalogue holds mostly such loci.
-    """
-    ranges = (warning_min, pathogenic_min, benign_min, benign_max, pathogenic_max, premutation_min)
-    if all(value is None for value in ranges):
-        return [{**allele, "count_unit_warning": None} for allele in alleles]
-
-    def status_at(count: int) -> str:
-        return classify_repeat_count(
-            count,
-            warning_min,
-            pathogenic_min,
-            benign_min=benign_min,
-            benign_max=benign_max,
-            pathogenic_max=pathogenic_max,
-            premutation_min=premutation_min,
-        )
-
-    marked: list[dict[str, Any]] = []
-    for allele in alleles:
-        next_allele = dict(allele)
-        repeat_count = next_allele.get("repeat_count")
-        next_allele["count_unit_warning"] = (
-            None if repeat_count is None else count_unit_warning(int(repeat_count), status_at)
-        )
-        marked.append(next_allele)
-    return marked
-
-
-MALE_X_DISTINCT_ALLELES_NOTE = (
-    "Two different chrX alleles in a male: size mosaicism, TRGT run without "
-    "--karyotype XY, a recorded sex that does not match the sample, or 47,XXY. "
-    "Both alleles are shown; review."
-)
-
-
-def _is_male_hemizygous_locus(
-    *, sex: str | None, assembly_name: str | None, chrom: str, position: int
-) -> bool:
-    """A male's chrX outside the PARs, where he carries a single allele. Unknown PARs
-    (an assembly the PAR table does not list) count as diploid, so nothing is cut."""
-    return str(sex or "").lower() == "male" and (
-        hemizygous_chromosome(assembly_name, chrom, position) == "X"
-    )
-
-
-def _distinct_allele_sizes(alleles: list[dict[str, Any]]) -> set[tuple[Any, Any]]:
-    """The alleles' sizes as TRGT gave them: its own count (``trgt_repeat_count`` on an allele
-    read with QA's correction, ``repeat_count`` on one stored or being imported) and length. A
-    correction shifts every count alike, but the floor at 0 could make two counts one."""
-
-    def trgt_count(allele: dict[str, Any]) -> Any:
-        return allele["trgt_repeat_count"] if "trgt_repeat_count" in allele else allele.get("repeat_count")
-
-    return {
-        (trgt_count(allele), allele.get("bp_length"))
-        for allele in alleles
-        if trgt_count(allele) is not None or allele.get("bp_length") is not None
-    }
-
-
-def _normalize_x_male_alleles(
-    alleles: list[dict[str, Any]],
-    *,
-    sex: str,
-    chrom: str,
-    position: int,
-    assembly_name: str | None,
-) -> list[dict[str, Any]]:
-    """Collapse a male's chrX call to his single allele, but only when the two are one.
-
-    TRGT genotyped without ``--karyotype XY`` writes a male's allele twice, and that pair
-    is one allele. Two *different* sizes are never cut: TRGT orders alleles shortest
-    first, so keeping the first dropped the expansion -- a mosaic FMR1 full mutation,
-    or a premutation of a woman recorded as male -- and the locus read normal.
-    """
-    if len(alleles) < 2 or not _is_male_hemizygous_locus(
-        sex=sex, assembly_name=assembly_name, chrom=chrom, position=position
-    ):
-        return alleles
-    if len(_distinct_allele_sizes(alleles)) <= 1:
-        return alleles[:1]
-    return alleles
-
-
-def _male_x_allele_note(
-    alleles: list[dict[str, Any]],
-    *,
-    sex: str | None,
-    chrom: str,
-    position: int,
-    assembly_name: str | None,
-) -> str | None:
-    if len(_distinct_allele_sizes(alleles)) < 2:
-        return None
-    if not _is_male_hemizygous_locus(
-        sex=sex, assembly_name=assembly_name, chrom=chrom, position=position
-    ):
-        return None
-    return MALE_X_DISTINCT_ALLELES_NOTE
-
-
-def _call_status(alleles: list[dict[str, Any]], *, note: str | None) -> str:
-    """The worst allele's status; a call carrying a note is at least ``review``."""
-    status = summarize_repeat_status(allele.get("status", "unknown") for allele in alleles)
-    if note and REPEAT_STATUS_RANK.get(status, 0) < REPEAT_STATUS_RANK["review"]:
-        return "review"
-    return status
-
-
-def _review_reason(alleles: list[dict[str, Any]], status: str) -> RepeatReviewReason | None:
-    """Why a call reads ``review``: a count the catalogue cannot classify (an allele's own
-    status), else the male chrX note that raised it. None for any other status."""
-    if status != "review":
-        return None
-    if any(allele.get("status") == "review" for allele in alleles):
-        return "outside_ranges"
-    return "male_x_alleles"
-
-
-def _classified_call(
-    row: Mapping[str, Any] | RowMapping, *, sex: str | None, assembly_name: str | None
-) -> tuple[list[dict[str, Any]], RepeatStatus, str | None]:
-    """A stored call as the family table and the genome track read it: its alleles
-    reclassified against the catalogue row that classifies it (``_CALL_CATALOGUE_COLUMNS``),
-    each count corrected by QA's correction for that row (``count_offset``, CLIN-57) before it
-    is classified, each with its count-unit warning made from the corrected count, and the
-    call's status with the male chrX note, which it returns too. A call whose alleles say
-    nothing keeps its stored status."""
-    warning_min = row.get("warning_min")
-    pathogenic_min = row.get("pathogenic_min")
-    ranges = {
-        "benign_min": row.get("benign_min"),
-        "benign_max": row.get("benign_max"),
-        "pathogenic_max": row.get("pathogenic_max"),
-        "premutation_min": row.get("premutation_min"),
-    }
-    alleles = _reclassify_repeat_alleles(
-        row.get("alleles", []),
-        warning_min=warning_min,
-        pathogenic_min=pathogenic_min,
-        count_offset=_as_int(row.get("count_offset")) or 0,
-        **ranges,
-    )
-    alleles = _with_count_unit_warnings(
-        alleles,
-        warning_min=warning_min,
-        pathogenic_min=pathogenic_min,
-        **ranges,
-    )
-    note = _male_x_allele_note(
-        alleles,
-        sex=sex,
-        chrom=str(row.get("chr") or ""),
-        position=int(row.get("start", 0)),
-        assembly_name=assembly_name,
-    )
-    status = _call_status(alleles, note=note)
-    if status == "unknown":
-        status = row.get("status", "unknown")
-    # A status classify_repeat_count gives, or the one stored with the call; the response
-    # models refuse any other.
-    return alleles, cast(RepeatStatus, status), note
-
+__all__ = [
+    "MALE_X_DISTINCT_ALLELES_NOTE",
+    "REPEAT_STATUS_RANK",
+    "REPO_STRCHIVE_LOCI_PATH",
+    "RepeatLocusLookup",
+    "StrchiveReleaseRefused",
+    "TrgtSampleCalls",
+    "_CALL_CATALOGUE_COLUMNS",
+    "_CALL_CATALOGUE_JOINS",
+    "_as_text",
+    "_call_status",
+    "_classified_call",
+    "_configured_strchive_loci_paths",
+    "_distinct_allele_sizes",
+    "_first_text",
+    "_has_triplet_interruption",
+    "_is_male_hemizygous_locus",
+    "_json_payload",
+    "_known_interruption_motifs",
+    "_load_configured_strchive_repeat_loci",
+    "_male_x_allele_note",
+    "_motif_count_label",
+    "_motif_count_summary",
+    "_normalize_strchive_repeat_locus",
+    "_normalize_x_male_alleles",
+    "_reclassify_repeat_alleles",
+    "_refuse_strchive_release",
+    "_review_reason",
+    "_seed_repeat_catalog_entries",
+    "_strchive_repeat_loci_from_payload",
+    "_text_list",
+    "_unique_texts",
+    "_with_count_unit_warnings",
+    "_with_strchive_pages",
+    "catalogue_motif_indices",
+    "classify_repeat_count",
+    "clear_sample_repeat_expansions",
+    "decode_repeat_upload_text",
+    "get_family_repeat_expansion_table_response",
+    "get_sample_repeat_expansion_track_response",
+    "ingest_family_trgt_text",
+    "ingest_trgt_text",
+    "parse_float_list",
+    "parse_format",
+    "parse_info",
+    "parse_int_list",
+    "parse_mc_field",
+    "parse_ms_field",
+    "read_shipped_strchive_release",
+    "read_trgt_sample_calls",
+    "seed_builtin_repeat_catalog",
+    "settings",
+    "store_trgt_sample_calls",
+    "summarize_repeat_status",
+]
 
 # The catalogue the import resolves a call's TRID against, each row with QA's correction for it
 # (repeat_count_units, CLIN-57), so the status the import stores is read from the corrected
@@ -1699,344 +972,3 @@ async def ingest_family_trgt_text(
         "samples": len(matched_samples),
         "source_format": "trgt_family",
     }
-
-
-# The catalogue row that classifies a stored call, and what the call reads against it: the
-# family table and the genome track read a call alike, its thresholds and ranges from that row
-# and its counts with QA's correction for it (CLIN-14, CLIN-57).
-# Fixed SQL, interpolated into the two queries: nothing in it comes from a request.
-_CALL_CATALOGUE_COLUMNS = """                COALESCE(catalog.locus_id, repeat_expansions.locus_id) AS locus_id,
-                COALESCE(catalog.gene, repeat_expansions.gene) AS gene,
-                COALESCE(catalog.display_name, repeat_expansions.display_name) AS display_name,
-                COALESCE(catalog.disease, repeat_expansions.disease) AS disease,
-                COALESCE(catalog.inheritance, repeat_expansions.inheritance) AS inheritance,
-                repeat_expansions.chr,
-                repeat_expansions.start,
-                repeat_expansions."end",
-                COALESCE(catalog.motif, repeat_expansions.motif) AS motif,
-                -- Both thresholds from the catalogue row when one matched, a missing one
-                -- included; the stored pair only when no row matched.
-                CASE WHEN catalog.locus_id IS NULL THEN repeat_expansions.warning_min
-                     ELSE catalog.warning_min END AS warning_min,
-                CASE WHEN catalog.locus_id IS NULL THEN repeat_expansions.pathogenic_min
-                     ELSE catalog.pathogenic_min END AS pathogenic_min,
-                catalog.benign_min AS benign_min,
-                catalog.benign_max AS benign_max,
-                catalog.pathogenic_max AS pathogenic_max,
-                catalog.premutation_min AS premutation_min,
-                catalog.strchive_id AS strchive_id,
-                -- QA's record for the catalogue row that classifies the call, read in this
-                -- statement with the call, so the correction the call is classified with and
-                -- the record the signed record freezes beside it are one (CLIN-57). A call no
-                -- row matches has no correction.
-                COALESCE(units.count_offset, 0) AS count_offset,
-                units.reason AS count_units_reason,
-                units.updated_by_name AS count_units_updated_by,
-                units.updated_at AS count_units_updated_at,
-                repeat_expansions.status,
-                repeat_expansions.genotype,
-                repeat_expansions.allele_count,
-                repeat_expansions.alleles,
-                -- Why the import classified the call by no catalogue locus, where its TRID
-                -- names several; shown while no row matches it.
-                CASE WHEN catalog.locus_id IS NULL
-                     THEN repeat_expansions.metadata ->> 'locus_not_resolved' END AS locus_not_resolved"""
-
-_CALL_CATALOGUE_JOINS = """            -- The STRchive loci the call's names reach, as the catalogue join below matches
-            -- them: its locus_id, gene, display name and TRID.
-            LEFT JOIN LATERAL (
-                SELECT count(*) AS loci
-                FROM repeat_loci AS named
-                WHERE named.metadata ->> 'source' = 'STRchive'
-                  AND (
-                       lower(named.locus_id) = lower(repeat_expansions.locus_id)
-                    OR lower(named.gene) = lower(repeat_expansions.gene)
-                    OR lower(named.display_name) = lower(repeat_expansions.display_name)
-                    OR EXISTS (
-                         SELECT 1
-                         FROM jsonb_array_elements_text(named.aliases) AS alias(value)
-                         WHERE lower(alias.value) IN (
-                             lower(repeat_expansions.locus_id),
-                             lower(repeat_expansions.gene),
-                             lower(repeat_expansions.display_name),
-                             lower(repeat_expansions.metadata ->> 'trid')
-                         )
-                    )
-                  )
-            ) AS strchive_named ON TRUE
-            LEFT JOIN LATERAL (
-                SELECT
-                    repeat_loci.locus_id,
-                    repeat_loci.gene,
-                    repeat_loci.display_name,
-                    repeat_loci.disease,
-                    repeat_loci.inheritance,
-                    repeat_loci.motif,
-                    repeat_loci.warning_min,
-                    repeat_loci.pathogenic_min,
-                    -- Not columns: the ranges ride in the catalog metadata.
-                    (repeat_loci.metadata ->> 'benign_min')::int AS benign_min,
-                    (repeat_loci.metadata ->> 'benign_max')::int AS benign_max,
-                    (repeat_loci.metadata ->> 'pathogenic_max')::int AS pathogenic_max,
-                    (repeat_loci.metadata ->> 'premutation_min')::int AS premutation_min,
-                    repeat_loci.metadata ->> 'strchive_id' AS strchive_id
-                FROM repeat_loci
-                WHERE (
-                       lower(repeat_loci.locus_id) = lower(repeat_expansions.locus_id)
-                    OR lower(repeat_loci.gene) = lower(repeat_expansions.gene)
-                    OR lower(repeat_loci.display_name) = lower(repeat_expansions.display_name)
-                    OR EXISTS (
-                         SELECT 1
-                         FROM jsonb_array_elements_text(repeat_loci.aliases) AS alias(value)
-                         WHERE lower(alias.value) IN (
-                             lower(repeat_expansions.locus_id),
-                             lower(repeat_expansions.gene),
-                             lower(repeat_expansions.display_name),
-                             lower(repeat_expansions.metadata ->> 'trid')
-                         )
-                    )
-                  )
-                  -- Names that reach several STRchive loci (ARX's or HOXA13's tracts, a
-                  -- shared tag) choose none of them: only the locus the call was stored
-                  -- under classifies it. The import chose that tract by the call's position,
-                  -- which a name cannot do.
-                  AND (
-                       lower(repeat_loci.locus_id) = lower(repeat_expansions.locus_id)
-                    OR strchive_named.loci <= 1
-                  )
-                ORDER BY
-                    CASE
-                        WHEN lower(repeat_loci.locus_id) = lower(repeat_expansions.locus_id) THEN 0
-                        WHEN lower(repeat_loci.gene) = lower(repeat_expansions.gene) THEN 1
-                        ELSE 2
-                    END,
-                    -- A gene can be catalogued twice (built-in ATXN8OS and STRchive
-                    -- SCA8_ATXN8OS). Without a tie-breaker the call's thresholds would
-                    -- depend on row order: prefer the entry that carries the catalogued
-                    -- ranges, then a stable id.
-                    ((repeat_loci.metadata ->> 'benign_max') IS NOT NULL) DESC,
-                    repeat_loci.locus_id
-                LIMIT 1
-            ) AS catalog ON TRUE
-            LEFT JOIN repeat_locus_count_units AS units ON units.locus_id = catalog.locus_id"""
-
-
-async def get_family_repeat_expansion_table_response(
-    session: AsyncSession,
-    *,
-    context: FamilyMetadataContext,
-    count_only: bool = False,
-) -> FamilyRepeatExpansionTableOut:
-    sample_ids = list(context.sample_uuid_to_name)
-    if not sample_ids:
-        return FamilyRepeatExpansionTableOut(samples=[], loci=[])
-    if count_only:
-        # Presence check only: count distinct loci without the catalog LATERAL
-        # join, grouping, or row serialization the full table response does.
-        count_result = await session.execute(
-            text(
-                """
-                SELECT count(DISTINCT locus_id) AS loci_count
-                FROM repeat_expansions
-                WHERE family_id = CAST(:family_id AS uuid)
-                  AND sample_id IN :sample_ids
-                """
-            ).bindparams(uuid_list_bindparam("sample_ids")),
-            {"family_id": context.family_uuid, "sample_ids": uuid_values(sample_ids)},
-        )
-        return FamilyRepeatExpansionTableOut(loci_count=int(count_result.scalar() or 0))
-    result = await session.execute(
-        text(
-            f"""
-            SELECT
-                repeat_expansions.sample_id::text AS sample_uuid,
-{_CALL_CATALOGUE_COLUMNS}
-            FROM repeat_expansions
-{_CALL_CATALOGUE_JOINS}
-            WHERE repeat_expansions.family_id = CAST(:family_id AS uuid)
-              AND repeat_expansions.sample_id IN :sample_ids
-            ORDER BY repeat_expansions.chr, repeat_expansions.start, gene
-            """
-        ).bindparams(uuid_list_bindparam("sample_ids")),
-        {
-            "family_id": context.family_uuid,
-            "sample_ids": uuid_values(sample_ids),
-        },
-    )
-    rows = [dict(row) for row in result.mappings().all()]
-    member_meta = {
-        row["sample_uuid"]: {
-            "role": row.get("role"),
-            "affected": is_affected(row.get("clinical_status")),
-            "sex": row.get("sex"),
-        }
-        for row in context.sample_rows
-    }
-    grouped: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        warning_min = row.get("warning_min")
-        pathogenic_min = row.get("pathogenic_min")
-        meta = member_meta.get(row["sample_uuid"], {})
-        alleles, row_status, note = _classified_call(
-            row, sex=meta.get("sex"), assembly_name=context.assembly_name
-        )
-        review_reason = _review_reason(alleles, row_status)
-        # Why no catalogue locus classifies the call, where its TRID names several.
-        # It explains the status the alleles already have, so it does not raise it.
-        call_note = " ".join(part for part in (note, row.get("locus_not_resolved")) if part) or None
-        key = str(row.get("locus_id") or f'{row.get("chr")}:{row.get("start")}')
-        locus = grouped.setdefault(
-            key,
-            {
-                "locus_id": row.get("locus_id"),
-                "gene": row.get("gene"),
-                "display_name": row.get("display_name"),
-                "disease": row.get("disease"),
-                "inheritance": row.get("inheritance"),
-                "chr": row.get("chr"),
-                "start": int(row.get("start", 0)),
-                "end": int(row.get("end", 0)),
-                "motif": row.get("motif"),
-                "warning_min": warning_min,
-                "pathogenic_min": pathogenic_min,
-                "benign_min": row.get("benign_min"),
-                "benign_max": row.get("benign_max"),
-                "pathogenic_max": row.get("pathogenic_max"),
-                "premutation_min": row.get("premutation_min"),
-                "strchive_id": row.get("strchive_id"),
-                "count_offset": _as_int(row.get("count_offset")) or 0,
-                "count_units_reason": row.get("count_units_reason"),
-                "count_units_updated_by": row.get("count_units_updated_by"),
-                "count_units_updated_at": row.get("count_units_updated_at"),
-                "count_units_note": known_count_unit_difference(row.get("gene")),
-                "status": row_status,
-                "review_reason": review_reason,
-                "calls": {},
-            },
-        )
-        locus["status"] = summarize_repeat_status((locus["status"], row_status))
-        if locus["status"] == "review" and locus["review_reason"] != "outside_ranges":
-            # A count the catalogue cannot classify, in any call, is the locus's reason.
-            locus["review_reason"] = review_reason or locus["review_reason"]
-        elif locus["status"] != "review":
-            locus["review_reason"] = None
-        sample_name = context.sample_uuid_to_name.get(row["sample_uuid"], row["sample_uuid"])
-        locus["calls"][sample_name] = RepeatExpansionSampleCallOut(
-            sample=sample_name,
-            role=meta.get("role"),
-            affected=meta.get("affected"),
-            sex=meta.get("sex"),
-            genotype=row.get("genotype", "./."),
-            allele_count=int(row.get("allele_count", 0)),
-            alleles=[RepeatExpansionAlleleOut.model_validate(allele) for allele in alleles],
-            status=row_status,
-            review_reason=review_reason,
-            note=call_note,
-        )
-
-    ordered_rows = [RepeatExpansionRowOut(**row) for row in grouped.values()]
-    ordered_rows.sort(key=lambda row: (row.chr, row.start, row.gene, row.locus_id))
-    samples = [
-        FamilyMemberOut.model_validate(
-            {
-                "sample_id": row["sample_id"],
-                "role": row.get("role", "sibling"),
-                "affected": is_affected(row.get("clinical_status")),
-                "sex": row.get("sex", "und"),
-            }
-        )
-        for row in context.sample_rows
-    ]
-    return FamilyRepeatExpansionTableOut(
-        samples=samples, loci=ordered_rows, loci_count=len(ordered_rows)
-    )
-
-
-async def get_sample_repeat_expansion_track_response(
-    session: AsyncSession,
-    *,
-    context: FamilyMetadataContext,
-    sample_name: str,
-    chromosomes: Iterable[str] | None = None,
-    start: int | None = None,
-    end: int | None = None,
-) -> RepeatExpansionTrackResponse:
-    sample_uuid = context.sample_name_to_uuid.get(sample_name)
-    if sample_uuid is None:
-        return RepeatExpansionTrackResponse()
-
-    chrom_values: list[str] = []
-    for chromosome in chromosomes or []:
-        chrom_values.extend(chromosome_aliases(chromosome))
-    params: dict[str, Any] = {"sample_id": sample_uuid}
-    where_clauses = ["repeat_expansions.sample_id = CAST(:sample_id AS uuid)"]
-    if chrom_values:
-        where_clauses.append("repeat_expansions.chr IN :chromosomes")
-        params["chromosomes"] = chrom_values
-    if start is not None and end is not None and chrom_values:
-        where_clauses.append("repeat_expansions.start <= :end")
-        where_clauses.append("repeat_expansions.\"end\" >= :start")
-        params["start"] = start
-        params["end"] = end
-    # The catalogue row that classifies each call, and the call read against it, as the
-    # family table reads it.
-    query = text(
-        f"""
-        SELECT
-{_CALL_CATALOGUE_COLUMNS}
-        FROM repeat_expansions
-{_CALL_CATALOGUE_JOINS}
-        WHERE {' AND '.join(where_clauses)}
-        ORDER BY repeat_expansions.chr, repeat_expansions.start
-        """
-    )
-    if chrom_values:
-        query = query.bindparams(bindparam("chromosomes", expanding=True))
-    result = await session.execute(query, params)
-    sex = next(
-        (row.get("sex") for row in context.sample_rows if str(row.get("sample_uuid")) == str(sample_uuid)),
-        None,
-    )
-    items = []
-    for row in result.mappings().all():
-        alleles, status, _note = _classified_call(row, sex=sex, assembly_name=context.assembly_name)
-        items.append(
-            RepeatExpansionTrackItemOut(
-                sample=sample_name,
-                locus_id=row["locus_id"],
-                gene=row["gene"],
-                display_name=row["display_name"],
-                disease=row["disease"],
-                chr=row["chr"],
-                start=int(row["start"]),
-                end=int(row["end"]),
-                motif=row.get("motif"),
-                warning_min=row.get("warning_min"),
-                pathogenic_min=row.get("pathogenic_min"),
-                status=status,
-                review_reason=_review_reason(alleles, status),
-                # The counts as the family table reads them, with QA's correction, and TRGT's
-                # own beside them.
-                allele_repeat_counts=[
-                    int(allele["repeat_count"]) for allele in alleles if allele.get("repeat_count") is not None
-                ],
-                allele_trgt_repeat_counts=[
-                    int(allele["trgt_repeat_count"])
-                    for allele in alleles
-                    if allele.get("trgt_repeat_count") is not None
-                ],
-                allele_bp_lengths=[
-                    int(allele["bp_length"])
-                    for allele in row.get("alleles", [])
-                    if allele.get("bp_length") is not None
-                ],
-                count_offset=_as_int(row.get("count_offset")) or 0,
-                count_units_note=known_count_unit_difference(row.get("gene")),
-                count_unit_warnings=[
-                    allele["count_unit_warning"]
-                    for allele in alleles
-                    if allele.get("count_unit_warning") is not None
-                ],
-            )
-        )
-    return RepeatExpansionTrackResponse(items=items)

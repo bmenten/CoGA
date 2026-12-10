@@ -29,7 +29,7 @@ from fastapi.testclient import TestClient
 from backend.app.core.postgres import get_postgres_session
 from backend.app.dependencies import get_current_user
 from backend.app.main import app
-from backend.app.services import repeat_count_units, repeat_expansion_pg
+from backend.app.services import repeat_count_units, repeat_expansion_classifier, repeat_expansion_pg
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.repeat_count_units import (
     COUNT_UNIT_MARGIN,
@@ -178,7 +178,7 @@ def test_a_locus_without_any_threshold_or_range_is_not_classified_again(monkeypa
         asked.append(count)
         return "not_assessed"
 
-    monkeypatch.setattr(repeat_expansion_pg, "classify_repeat_count", classify)
+    monkeypatch.setattr(repeat_expansion_classifier, "classify_repeat_count", classify)
     alleles = [{"repeat_count": 12, "status": "not_assessed"}, {"status": "unknown"}]
 
     marked = repeat_expansion_pg._with_count_unit_warnings(alleles, warning_min=None, pathogenic_min=None)

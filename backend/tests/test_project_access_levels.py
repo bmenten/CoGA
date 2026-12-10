@@ -37,7 +37,12 @@ from backend.app.routers import auth as auth_router
 from backend.app.routers import families as families_router
 from backend.app.routers import families_small_variants as small_variants_router
 from backend.app.routers import families_structural_variants as structural_variants_router
-from backend.app.services import family_catalog, metadata_service
+from backend.app.services import (
+    family_catalog,
+    metadata_service,
+    project_metadata_service,
+    user_account_service,
+)
 from backend.app.services.access_control import (
     AUDIT_TRAIL_DETAIL,
     READ_ONLY_DETAIL,
@@ -576,8 +581,8 @@ def _project_update(monkeypatch: pytest.MonkeyPatch, **changes: Any) -> dict[str
     async def known_users(session: Any, user_ids: list[str]) -> list[str]:
         return list(dict.fromkeys(user_ids))
 
-    monkeypatch.setattr(metadata_service, "_fetch_project_mapping", project)
-    monkeypatch.setattr(metadata_service, "_validate_project_user_ids", known_users)
+    monkeypatch.setattr(project_metadata_service, "_fetch_project_mapping", project)
+    monkeypatch.setattr(project_metadata_service, "_validate_project_user_ids", known_users)
     session = _CapturingSession()
     asyncio.run(
         metadata_service.update_project_record(
@@ -668,7 +673,7 @@ def test_the_signed_in_user_and_the_user_list_carry_the_reader_projects(monkeypa
     async def by_email(session: Any, email: str) -> dict[str, Any]:
         return mapping
 
-    monkeypatch.setattr(metadata_service, "_fetch_user_mapping_by_email", by_email)
+    monkeypatch.setattr(user_account_service, "_fetch_user_mapping_by_email", by_email)
     user = asyncio.run(metadata_service.get_current_user_by_email(None, READER))
 
     assert user is not None

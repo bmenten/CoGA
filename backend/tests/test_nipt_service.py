@@ -30,7 +30,7 @@ from backend.app.services.nipt_service import (
     run_family_nipt_analysis,
 )
 from backend.tests._clinvar_release_fakes import READ
-from backend.tests._nipt_service_fakes import as_loaded, nipt_family, wire_clinvar_release, wire_nipt_reads
+from backend.tests._nipt_service_fakes import patch_nipt_attr, as_loaded, nipt_family, wire_clinvar_release, wire_nipt_reads
 from backend.tests._family_variant_patching import patch_family_variant_name
 from backend.app.services import clickhouse_family_small_items
 
@@ -326,7 +326,7 @@ async def test_run_family_nipt_analysis_rejects_non_nipt_family(
     async def fake_get_family_record(_session, _family_id, _user):
         return family
 
-    monkeypatch.setattr(nipt_service, "get_family_record", fake_get_family_record)
+    patch_nipt_attr(monkeypatch, "get_family_record", fake_get_family_record)
 
     with pytest.raises(HTTPException) as excinfo:
         await run_family_nipt_analysis(
@@ -360,7 +360,7 @@ async def test_run_family_nipt_analysis_says_why_a_nipt_familys_trio_is_not_reso
     async def fake_get_family_record(_session, _family_id, _user):
         return family
 
-    monkeypatch.setattr(nipt_service, "get_family_record", fake_get_family_record)
+    patch_nipt_attr(monkeypatch, "get_family_record", fake_get_family_record)
 
     with pytest.raises(HTTPException) as excinfo:
         await run_family_nipt_analysis(
@@ -711,7 +711,7 @@ async def test_the_maternal_and_recessive_views_load_the_rows_of_the_parents_all
             loads.append(kwargs.get("carrier_calls"))
         return await inner_fetch(context, filters, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", recording_fetch)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", recording_fetch)
     await get_family_nipt_variants(
         session=None,  # type: ignore[arg-type]
         family_id="NIPT001",
@@ -815,8 +815,8 @@ async def test_get_family_nipt_variants_applies_the_interval_and_exclusion_lists
         assert (gene_query, assembly_id) == ("GENE4", "assembly-uuid")
         return [Region("1", 5_000, 5_100)]
 
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", recording_fetch)
-    monkeypatch.setattr(nipt_service, "_fetch_gene_regions", fake_gene_regions)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", recording_fetch)
+    patch_nipt_attr(monkeypatch, "_fetch_gene_regions", fake_gene_regions)
 
     await get_family_nipt_variants(
         session=None,  # type: ignore[arg-type]
@@ -857,7 +857,7 @@ async def test_get_family_nipt_variants_refuses_an_unreadable_interval(
         loads.append(args)
         return []
 
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", no_fetch)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", no_fetch)
 
     with pytest.raises(HTTPException) as refused:
         await get_family_nipt_variants(
@@ -892,7 +892,7 @@ def _record_variant_load_limits(monkeypatch: pytest.MonkeyPatch) -> list[int | N
             limits.append(kwargs.get("limit"))
         return await inner_fetch(context, filters, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", recording_fetch)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", recording_fetch)
     return limits
 
 
@@ -909,7 +909,7 @@ async def test_a_variant_list_past_the_classification_limit_says_so(
         filtered=[*_de_novo_and_cat3_records(), _a_third_record_after_the_others()],
     )
     limits = _record_variant_load_limits(monkeypatch)
-    monkeypatch.setattr(nipt_service, "NIPT_VARIANT_FETCH_LIMIT", 2)
+    patch_nipt_attr(monkeypatch, "NIPT_VARIANT_FETCH_LIMIT", 2)
 
     result = await get_family_nipt_variants(
         session=None,  # type: ignore[arg-type]
@@ -933,7 +933,7 @@ async def test_a_variant_list_that_fits_the_classification_limit_is_complete(
     _wire_variants_mocks(
         monkeypatch, cohort=_cohort_cat7_records(), filtered=_de_novo_and_cat3_records()
     )
-    monkeypatch.setattr(nipt_service, "NIPT_VARIANT_FETCH_LIMIT", 2)
+    patch_nipt_attr(monkeypatch, "NIPT_VARIANT_FETCH_LIMIT", 2)
 
     result = await get_family_nipt_variants(
         session=None,  # type: ignore[arg-type]
@@ -1037,9 +1037,9 @@ def _wire_panel(monkeypatch: pytest.MonkeyPatch, constraints: PanelFilterConstra
             steps.append(("variant load", kwargs.get("panel_constraints")))
         return await inner_fetch(context, filters, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "record_family_panel_use", record_use)
-    monkeypatch.setattr(nipt_service, "_fetch_panel_constraints", panel_constraints)
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", recording_fetch)
+    patch_nipt_attr(monkeypatch, "record_family_panel_use", record_use)
+    patch_nipt_attr(monkeypatch, "_fetch_panel_constraints", panel_constraints)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", recording_fetch)
     return steps
 
 
@@ -1168,7 +1168,7 @@ def _wire_family_rows(
         ]
         return as_loaded(rows if limit is None else rows[:limit], annotated)
 
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", fetch)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", fetch)
     return loads
 
 
@@ -1263,7 +1263,7 @@ async def test_a_tagged_variant_past_the_classification_limit_is_listed(
     # limit, the review tags would lose a reported variant beyond it; read by id in the
     # load, they never do.
     _wire_family_rows(monkeypatch, _family_records())
-    monkeypatch.setattr(nipt_service, "NIPT_VARIANT_FETCH_LIMIT", 2)
+    patch_nipt_attr(monkeypatch, "NIPT_VARIANT_FETCH_LIMIT", 2)
     session = _ReviewSession({"1-9200-A-G": {"tags": ["report"]}})
 
     listed = await _nipt_list(session, review_tags=["report"])
@@ -1384,8 +1384,8 @@ async def test_the_target_coverage_is_read_by_the_family_too(monkeypatch: pytest
         calls.append(kwargs)
         return []
 
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", fake_fetch)
-    monkeypatch.setattr(nipt_service, "nipt_coverage_source", lambda _trio: "targets")
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", fake_fetch)
+    patch_nipt_attr(monkeypatch, "nipt_coverage_source", lambda _trio: "targets")
     context = SimpleNamespace(
         family_uuid="family-uuid", assembly_name="GRCh38", sample_name_to_uuid={"cfdna-1": "cfdna-uuid"}
     )
@@ -1420,7 +1420,7 @@ async def test_get_family_nipt_coverage_over_family_roi(
         assert source == "web"  # the coverage BED, the plasma's track of read depth
         return [{"chr": "1", "start": 100, "end": 200, "value": 30.0}]
 
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", fake_fetch_coverage)
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", fake_fetch_coverage)
     _plasma_coverage_is_a_bed(monkeypatch)
 
     coverage = await get_family_nipt_coverage(
@@ -1449,7 +1449,7 @@ async def test_the_coverage_over_a_panel_is_recorded_and_reads_its_regions(monke
         # A bin without a value holds no coverage, and is not read as zero.
         return [{"chr": "7", "start": 1_000, "end": 1_100, "value": 45.0}, {"chr": "7", "start": 1_000, "end": 1_100, "value": None}]
 
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", fake_fetch_coverage)
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", fake_fetch_coverage)
     _plasma_coverage_is_a_bed(monkeypatch)
 
     coverage = await get_family_nipt_coverage(
@@ -1489,7 +1489,7 @@ async def test_get_family_nipt_coverage_labels_gene_regions(
             return []
         return [{"chr": "17", "start": 43044295, "end": 43125483, "value": 80.0}]
 
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", fake_fetch_coverage)
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", fake_fetch_coverage)
     _plasma_coverage_is_a_bed(monkeypatch)
 
     session = _FakeGeneSession(

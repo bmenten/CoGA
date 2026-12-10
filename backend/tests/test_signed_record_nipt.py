@@ -50,6 +50,7 @@ from backend.app.services.sample_integrity_qc import evaluate_nipt_category_qc
 from backend.tests._signed_record_fixture import built, json_of, nipt_section, record_sections, reported_variant
 from backend.tests._clinvar_release_fakes import READ
 from backend.tests._nipt_service_fakes import (
+    patch_nipt_attr,
     as_loaded,
     gate_bound_loader,
     listed_artifact_recurrence,
@@ -354,25 +355,25 @@ def _wire(
         assert exclude_family_uuid == FAMILY_UUID
         return 12
 
-    monkeypatch.setattr(nipt_service, "get_family_record", fake_family_record)
-    monkeypatch.setattr(nipt_service, "build_family_metadata_context", fake_context)
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", fake_fetch)
+    patch_nipt_attr(monkeypatch, "get_family_record", fake_family_record)
+    patch_nipt_attr(monkeypatch, "build_family_metadata_context", fake_context)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", fake_fetch)
     wire_data_version(monkeypatch)
     wire_annotation(monkeypatch, cohort)
     if clinvar is None:
         wire_clinvar_release(monkeypatch)
     else:
         wire_clinvar_release(monkeypatch, READ, held=clinvar)
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", fake_tracks)
-    monkeypatch.setattr(nipt_service, "load_nipt_artifacts", listed_artifacts)
-    monkeypatch.setattr(nipt_service, "load_nipt_gate_bound", gate_bound_loader(gate_bounds))
-    monkeypatch.setattr(nipt_service, "_hydrate_small_variant_outs", no_hydration)
-    monkeypatch.setattr(nipt_service, "assay_cfdna_carrier_samples", carriers)
-    monkeypatch.setattr(nipt_service, "assay_father_samples", fathers)
-    monkeypatch.setattr(nipt_service, "sample_families", owning_families)
-    monkeypatch.setattr(nipt_service, "count_cfdna_recurrence", count_recurrence)
-    monkeypatch.setattr(nipt_service, "count_other_cfdna_samples", count_others)
-    monkeypatch.setattr(nipt_service, "coverage_tracks_by_sample", fake_coverage_tracks)
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", fake_tracks)
+    patch_nipt_attr(monkeypatch, "load_nipt_artifacts", listed_artifacts)
+    patch_nipt_attr(monkeypatch, "load_nipt_gate_bound", gate_bound_loader(gate_bounds))
+    patch_nipt_attr(monkeypatch, "_hydrate_small_variant_outs", no_hydration)
+    patch_nipt_attr(monkeypatch, "assay_cfdna_carrier_samples", carriers)
+    patch_nipt_attr(monkeypatch, "assay_father_samples", fathers)
+    patch_nipt_attr(monkeypatch, "sample_families", owning_families)
+    patch_nipt_attr(monkeypatch, "count_cfdna_recurrence", count_recurrence)
+    patch_nipt_attr(monkeypatch, "count_other_cfdna_samples", count_others)
+    patch_nipt_attr(monkeypatch, "coverage_tracks_by_sample", fake_coverage_tracks)
     return track_reads
 
 
@@ -853,7 +854,7 @@ async def test_the_coverage_notes_are_frozen_as_the_nipt_page_shows_them_over_th
 @pytest.mark.asyncio
 async def test_a_coverage_check_that_reads_every_track_as_depth_freezes_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
     _wire(monkeypatch, targets=[], roi=_ROI, coverage={"web": "read_depth"})
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", _no_coverage_rows)
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", _no_coverage_rows)
     section = await _section([], _Session(roi=_ROI_ROW, panel=False))
     page = await nipt_service.get_family_nipt_coverage(session=None, family_id="NIPTFAM1", user=None)  # type: ignore[arg-type]
     assert section["coverage_notes"]["notes"] == page.notes == []
@@ -1123,7 +1124,7 @@ async def test_the_record_freezes_the_locked_criteria_and_the_diagnostic_candida
         assert panel_id == _PANEL_ID
         return PanelFilterConstraints(genes=("GENEA", "GENEB", "GENEC"), regions=())
 
-    monkeypatch.setattr(nipt_service, "_fetch_panel_constraints", constraints)
+    patch_nipt_attr(monkeypatch, "_fetch_panel_constraints", constraints)
     section = await _section([])
     frozen = section["diagnostic_candidates"]
     assert frozen["criteria"] == NiptDiagnosticCriteria().frozen()
@@ -1142,7 +1143,7 @@ async def test_a_candidate_list_cut_at_the_limit_is_frozen_capped_and_gates_the_
 ) -> None:
     # The scope holds more variants than the analysis classifies at once (here, one).
     _wire(monkeypatch, gate_bounds=QA_GATE_BOUND)
-    monkeypatch.setattr(nipt_service, "NIPT_VARIANT_FETCH_LIMIT", 1)
+    patch_nipt_attr(monkeypatch, "NIPT_VARIANT_FETCH_LIMIT", 1)
     section = await _section([])
     assert section["diagnostic_candidates"]["capped"] is True
     assert [subject for subject, _why in _concerns(section)] == ["NIPT diagnostic candidates"]
@@ -1340,7 +1341,8 @@ def _wire_sign_out(monkeypatch: pytest.MonkeyPatch) -> None:
     async def unfinished(_session, _family_uuid, _scope):
         return {}
 
-    for module in (nipt_service, sample_integrity_service, rss):
+    patch_nipt_attr(monkeypatch, "build_family_metadata_context", context)
+    for module in (sample_integrity_service, rss):
         monkeypatch.setattr(module, "build_family_metadata_context", context)
     monkeypatch.setattr(sample_integrity_service, "get_family_record", family)
     monkeypatch.setattr(sample_integrity_service, "fetch_family_variant_sources", nipt_callset)
@@ -1407,8 +1409,8 @@ async def test_a_sign_out_reads_one_nipt_analysis_for_its_sample_qc_and_its_reco
         analyses.append(trio.father_sample_id)
         return analyse(records, trio, qc, inputs, artifact_lookup, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "load_nipt_artifacts", curated_meanwhile)
-    monkeypatch.setattr(nipt_service, "_analyse_family_sites", counted)
+    patch_nipt_attr(monkeypatch, "load_nipt_artifacts", curated_meanwhile)
+    patch_nipt_attr(monkeypatch, "_analyse_family_sites", counted)
 
     snapshot = json_of(await rss.build_report_snapshot(_SignOutSession(), family_id="NIPTFAM1", user=None))  # type: ignore[arg-type]
 
@@ -1456,7 +1458,7 @@ async def test_a_nipt_analysis_that_failed_in_a_sign_out_is_read_as_failed_by_it
         loads.append("records")
         raise RuntimeError("ClickHouse is not answering")
 
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", unreadable)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", unreadable)
 
     snapshot = json_of(await rss.build_report_snapshot(_SignOutSession(), family_id="NIPTFAM1", user=None))  # type: ignore[arg-type]
 
@@ -1510,7 +1512,7 @@ async def test_a_database_error_in_the_sample_qc_nipt_step_leaves_the_sign_out_r
     _wire(monkeypatch)
     _wire_sign_out(monkeypatch)
     # The list read as the analysis reads it: by its own query.
-    monkeypatch.setattr(nipt_service, "load_nipt_artifacts", nipt_artifact_pg.load_nipt_artifacts)
+    patch_nipt_attr(monkeypatch, "load_nipt_artifacts", nipt_artifact_pg.load_nipt_artifacts)
     reads_after_the_qc: list[str] = []
 
     async def sequencing_qc(_session, _context, _scope=None):

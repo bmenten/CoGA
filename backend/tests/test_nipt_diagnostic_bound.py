@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.services import nipt_service
+from backend.app.services import nipt_observations, nipt_service
 from backend.app.services.clickhouse_variant_records import SmallVariantRecord
 from backend.app.services.clickhouse_variant_rows import _annotation_columns
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
@@ -32,9 +32,9 @@ def _criteria_values(annotation: dict[str, Any]) -> dict[str, float | None]:
     """Each value the criteria read of one annotation, by its key (``triage_annotation`` over
     the annotation alone)."""
     values: dict[str, float | None] = {}
-    frequencies = nipt_service._annotation_population_frequencies(annotation)
-    for key in nipt_service._POPULATION_AF_KEYS:
-        values[key] = frequencies.get(key, nipt_service._coerce_float(annotation.get(key)))
+    frequencies = nipt_observations._annotation_population_frequencies(annotation)
+    for key in nipt_observations._POPULATION_AF_KEYS:
+        values[key] = frequencies.get(key, nipt_observations._coerce_float(annotation.get(key)))
     return values
 
 

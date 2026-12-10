@@ -1,21 +1,19 @@
+"""Family and sample metadata queries, RBAC visibility lookups, and facade re-exports."""
+
 from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Literal
 
 from fastapi import HTTPException
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
-from ..core.config import settings
-from ..core.sql import require_uuid, uuid_list_bindparam, uuid_values
+from ..core.sql import require_uuid, uuid_values
 from ..schemas import (
     ApiId,
-    AssemblyOut,
     FamilyMemberOut,
     FamilyOut,
     FamilyPackageSourceChangeOut,
@@ -23,15 +21,10 @@ from ..schemas import (
     FamilyRelationshipOut,
     FamilyStatusRef,
     FamilyStructureVersionOut,
-    ProjectOut,
     SampleSequencingQcEvaluationOut,
-    SpeciesOut,
-    UserRead,
     UserRefOut,
 )
 from .access_control import (
-    ANALYST,
-    READER,
     CurrentUser,
     RecordNotVisible,
     require_change_access,
@@ -45,11 +38,117 @@ from .clinical_status import is_affected
 from .family_package_records import family_package_records
 from .family_variant_write_lock import VARIANT_TYPES, lock_family_variant_writes
 from .pedigree_text import PedMember, pedigree_text
-from .small_variant_review_tags import deactivate_project_tag_definitions
+from .project_metadata_service import (
+    _ASSEMBLY_COLUMNS,
+    _PROJECT_SELECT,
+    _SPECIES_COLUMNS,
+    _assembly_out_from_mapping,
+    _fetch_project_mapping,
+    _project_families_refusal,
+    _project_out_from_mapping,
+    _project_reader_ids,
+    _set_project_user_links,
+    _species_out_from_mapping,
+    _validate_project_user_ids,
+    _validate_species_and_assembly,
+    create_assembly_record,
+    create_project_record,
+    create_species_record,
+    delete_project_record,
+    fetch_project_mappings,
+    get_assembly_mapping,
+    get_species_mapping,
+    list_assembly_records,
+    list_species_records,
+    update_project_record,
+)
 from .stored_values import dict_or_empty
+from .user_account_service import (
+    ARCHIVED_ACTIVATION_DETAIL,
+    KEPT_RECORDS_DELETE_DETAIL,
+    NOT_WAITING_DELETE_DETAIL,
+    READER_PROJECT_NOT_MEMBER_DETAIL,
+    _USER_COLUMNS,
+    _USER_PROJECT_ACCESS,
+    _USER_SIGN_IN_COLUMNS,
+    _account_project_access,
+    _current_user_from_mapping,
+    _fetch_all_user_mappings,
+    _fetch_user_mapping_by_email,
+    _fetch_user_mapping_by_id,
+    _lock_project_memberships,
+    _user_read_from_mapping,
+    _write_account_project_access,
+    create_user_account,
+    delete_waiting_user_account,
+    end_account_sessions,
+    get_auth_user_mapping_by_email,
+    get_current_user_by_email,
+    get_current_user_by_id,
+    get_user_account_mapping,
+    list_user_accounts,
+    organisation_sign_in_name,
+    update_user_account,
+)
 
 logger = logging.getLogger(__name__)
 
+__all__ = [
+    "ARCHIVED_ACTIVATION_DETAIL",
+    "KEPT_RECORDS_DELETE_DETAIL",
+    "NOT_WAITING_DELETE_DETAIL",
+    "READER_PROJECT_NOT_MEMBER_DETAIL",
+    "_ASSEMBLY_COLUMNS",
+    "_PROJECT_SELECT",
+    "_SPECIES_COLUMNS",
+    "_USER_COLUMNS",
+    "_USER_PROJECT_ACCESS",
+    "_USER_SIGN_IN_COLUMNS",
+    "_account_project_access",
+    "_assembly_out_from_mapping",
+    "_current_user_from_mapping",
+    "_fetch_all_user_mappings",
+    "_fetch_project_mapping",
+    "_fetch_user_mapping_by_email",
+    "_fetch_user_mapping_by_id",
+    "_lock_project_memberships",
+    "_project_families_refusal",
+    "_project_out_from_mapping",
+    "_project_reader_ids",
+    "_set_project_user_links",
+    "_species_out_from_mapping",
+    "_user_read_from_mapping",
+    "_validate_project_user_ids",
+    "_validate_species_and_assembly",
+    "_write_account_project_access",
+    "create_assembly_record",
+    "create_project_record",
+    "create_species_record",
+    "create_user_account",
+    "delete_project_record",
+    "delete_waiting_user_account",
+    "end_account_sessions",
+    "family_status_ref_from_mapping",
+    "fetch_project_mappings",
+    "get_accessible_family_mapping",
+    "get_accessible_sample_mapping",
+    "get_assembly_mapping",
+    "get_auth_user_mapping_by_email",
+    "get_current_user_by_email",
+    "get_current_user_by_id",
+    "get_family_record",
+    "get_species_mapping",
+    "get_user_account_mapping",
+    "list_assembly_records",
+    "list_species_records",
+    "list_user_accounts",
+    "organisation_sign_in_name",
+    "update_family_project_assignments",
+    "update_family_roi_record",
+    "update_project_record",
+    "update_user_account",
+    "user_ref_from_mapping",
+]
 
 def _structure_pedigree_text(
     family_id: str,
@@ -130,63 +229,6 @@ def _family_member_out_from_row(row: dict[str, Any]) -> FamilyMemberOut:
     )
 
 
-def organisation_sign_in_name() -> str:
-    """How an account bound to an object ID signs in: through the organisation's CAS
-    server when that is the sign-in configured, else with Microsoft."""
-    return "cas" if settings.cas_enabled else "microsoft"
-
-
-def _user_read_from_mapping(mapping: dict[str, Any]) -> UserRead:
-    return UserRead(
-        id=ApiId(str(mapping["id"])),
-        username=mapping["username"],
-        email=mapping["email"],
-        first_name=mapping.get("first_name") or "",
-        last_name=mapping.get("last_name") or "",
-        affiliation=mapping.get("affiliation") or "",
-        sign_in=organisation_sign_in_name() if mapping.get("azure_object_id") else "password",
-        is_active=bool(mapping["is_active"]),
-        role=mapping["role"],
-        projects=unique_strings(mapping.get("metadata_project_ids")),
-        reader_projects=unique_strings(mapping.get("reader_project_ids")),
-        created_at=mapping["created_at"],
-        activated_at=mapping.get("activated_at"),
-        archived_at=mapping.get("archived_at"),
-    )
-
-
-def _species_out_from_mapping(mapping: dict[str, Any]) -> SpeciesOut:
-    return SpeciesOut(
-        id=ApiId(str(mapping["id"])),
-        name=mapping["name"],
-        common_name=mapping["common_name"],
-        tax_id=int(mapping["tax_id"]),
-    )
-
-
-def _assembly_out_from_mapping(mapping: dict[str, Any]) -> AssemblyOut:
-    return AssemblyOut(
-        id=ApiId(str(mapping["id"])),
-        species_id=ApiId(str(mapping["species_id"])),
-        assembly_name=mapping["assembly_name"],
-        version=mapping["version"],
-        release_date=mapping["release_date"],
-    )
-
-
-def _project_out_from_mapping(mapping: dict[str, Any]) -> ProjectOut:
-    return ProjectOut(
-        id=ApiId(str(mapping["id"])),
-        name=mapping["name"],
-        description=mapping.get("description"),
-        species_id=ApiId(str(mapping["species_id"])),
-        assembly_id=ApiId(str(mapping["assembly_id"])),
-        user_ids=_api_id_list(mapping.get("user_ids")),
-        reader_user_ids=_api_id_list(mapping.get("reader_user_ids")),
-        metadata=dict_or_empty(mapping.get("metadata")),
-    )
-
-
 def user_ref_from_mapping(family_mapping: dict[str, Any], prefix: str) -> UserRefOut | None:
     user_id = family_mapping.get(f"{prefix}id")
     if not user_id:
@@ -255,886 +297,6 @@ def _family_out_from_mapping(
         read_only=read_only,
         can_sign_out=can_sign_out,
     )
-
-
-# A project with its species, its assembly and the users that can use it.
-_PROJECT_SELECT = """SELECT
-                p.id::text AS id,
-                p.name,
-                p.description,
-                p.species_id::text AS species_id,
-                p.assembly_id::text AS assembly_id,
-                p.metadata,
-                s.name AS species_name,
-                a.assembly_name,
-                a.version AS assembly_version,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.user_id::text)
-                    FILTER (WHERE pu.user_id IS NOT NULL),
-                    '{}'::text[]
-                ) AS user_ids,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.user_id::text)
-                    FILTER (WHERE pu.user_id IS NOT NULL AND pu.access_level = 'reader'),
-                    '{}'::text[]
-                ) AS reader_user_ids
-            FROM projects p
-            JOIN species s ON s.id = p.species_id
-            JOIN assemblies a ON a.id = p.assembly_id
-            LEFT JOIN project_users pu ON pu.project_id = p.id"""
-
-
-# The columns of a user read with the projects it can use (``_USER_PROJECT_ACCESS``): the
-# account's own fields, and for a sign-in the password hash and when its sessions ended.
-_USER_COLUMNS = """
-                u.id::text AS id,
-                u.username,
-                u.role,
-                u.email,
-                u.first_name,
-                u.last_name,
-                u.affiliation,
-                u.is_active,
-                u.created_at,
-                u.activated_at,
-                u.archived_at,
-                u.azure_object_id::text AS azure_object_id"""
-_USER_SIGN_IN_COLUMNS = """u.hashed_password,
-                u.sessions_ended_at"""
-_USER_PROJECT_ACCESS = """COALESCE(
-                    ARRAY_AGG(DISTINCT pu.project_id::text)
-                    FILTER (WHERE pu.project_id IS NOT NULL),
-                    '{}'::text[]
-                ) AS metadata_project_ids,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT pu.project_id::text)
-                    FILTER (WHERE pu.project_id IS NOT NULL AND pu.access_level = 'reader'),
-                    '{}'::text[]
-                ) AS reader_project_ids
-            FROM users u
-            LEFT JOIN project_users pu ON pu.user_id = u.id"""
-_SPECIES_COLUMNS = "id::text AS id, name, common_name, tax_id"
-_ASSEMBLY_COLUMNS = "id::text AS id, species_id::text AS species_id, assembly_name, version, release_date"
-
-
-async def _fetch_user_mapping_by_email(session: AsyncSession, email: str) -> dict[str, Any] | None:
-    result = await session.execute(
-        text(
-            f"""
-            SELECT {_USER_COLUMNS}, {_USER_SIGN_IN_COLUMNS}, {_USER_PROJECT_ACCESS}
-            WHERE u.email = :email
-            GROUP BY u.id
-            """
-        ),
-        {"email": email},
-    )
-    row = result.mappings().first()
-    return dict(row) if row is not None else None
-
-
-async def _fetch_user_mapping_by_id(session: AsyncSession, user_id: str) -> dict[str, Any] | None:
-    result = await session.execute(
-        text(
-            f"""
-            SELECT {_USER_COLUMNS}, {_USER_SIGN_IN_COLUMNS}, {_USER_PROJECT_ACCESS}
-            WHERE u.id = CAST(:user_id AS uuid)
-            GROUP BY u.id
-            """
-        ),
-        {"user_id": user_id},
-    )
-    row = result.mappings().first()
-    return dict(row) if row is not None else None
-
-
-async def _fetch_all_user_mappings(session: AsyncSession) -> list[dict[str, Any]]:
-    result = await session.execute(
-        text(
-            f"""
-            SELECT {_USER_COLUMNS}, {_USER_PROJECT_ACCESS}
-            GROUP BY u.id
-            ORDER BY lower(u.email)
-            """
-        )
-    )
-    return [dict(row) for row in result.mappings().all()]
-
-
-async def get_current_user_by_email(session: AsyncSession, email: str) -> CurrentUser | None:
-    mapping = await _fetch_user_mapping_by_email(session, email)
-    return _current_user_from_mapping(mapping) if mapping is not None else None
-
-
-async def get_current_user_by_id(session: AsyncSession, user_id: str) -> CurrentUser | None:
-    """The account with this id and its projects, or None: how a record keeps its user (an
-    import job's requester), as an e-mail address or a user name may change."""
-    mapping = await _fetch_user_mapping_by_id(session, user_id)
-    return _current_user_from_mapping(mapping) if mapping is not None else None
-
-
-def _current_user_from_mapping(mapping: dict[str, Any]) -> CurrentUser:
-    metadata_project_ids = unique_strings(mapping.get("metadata_project_ids"))
-    return CurrentUser(
-        id=str(mapping["id"]),
-        username=mapping["username"],
-        email=mapping["email"],
-        first_name=mapping.get("first_name") or "",
-        last_name=mapping.get("last_name") or "",
-        affiliation=mapping.get("affiliation") or "",
-        azure_object_id=mapping.get("azure_object_id"),
-        is_active=bool(mapping["is_active"]),
-        role=mapping["role"],
-        projects=metadata_project_ids,
-        metadata_project_ids=metadata_project_ids,
-        reader_project_ids=unique_strings(mapping.get("reader_project_ids")),
-        created_at=mapping["created_at"],
-        activated_at=mapping.get("activated_at"),
-        archived_at=mapping.get("archived_at"),
-        sessions_ended_at=mapping.get("sessions_ended_at"),
-    )
-
-
-async def get_auth_user_mapping_by_email(
-    session: AsyncSession,
-    email: str,
-) -> dict[str, Any] | None:
-    return await _fetch_user_mapping_by_email(session, email)
-
-
-async def end_account_sessions(
-    session: AsyncSession, *, user_id: str, token_issued_at: float | None = None
-) -> datetime:
-    """End every session of the account: from now on ``get_current_user`` refuses each token
-    issued to it before now, on every device, CoGA's own and Microsoft's alike. A sign-in after
-    it starts a new session. Returns when the sessions ended.
-
-    The time is this server's clock, as the issue time of CoGA's own tokens is, and at least
-    just after ``token_issued_at``, the issue time of the token the logout was made with, so
-    that token is refused too: a Microsoft token's is the latest its date allows, which can be
-    a little after now. It never moves back, should another instance's clock have run ahead
-    when it was last set.
-    """
-    ended = datetime.now(timezone.utc)
-    if token_issued_at is not None:
-        ended = max(ended, datetime.fromtimestamp(token_issued_at, timezone.utc) + timedelta(microseconds=1))
-    result = await session.execute(
-        text(
-            "UPDATE users SET sessions_ended_at = GREATEST(sessions_ended_at, :ended) "
-            "WHERE id = CAST(:user_id AS uuid) "
-            "RETURNING sessions_ended_at"
-        ),
-        {"ended": ended, "user_id": user_id},
-    )
-    stored = result.scalar_one()
-    await session.commit()
-    return stored
-
-
-async def create_user_account(
-    session: AsyncSession,
-    *,
-    email: str,
-    hashed_password: str,
-    first_name: str,
-    last_name: str,
-    affiliation: str,
-) -> UserRead | None:
-    existing = await session.execute(
-        text("SELECT id FROM users WHERE email = :email"),
-        {"email": email},
-    )
-    if existing.scalar_one_or_none() is not None:
-        # Return None rather than raising a distinct "already registered" error:
-        # the signup handler deliberately renders an identical response for new
-        # and existing emails so the endpoint cannot enumerate accounts. Skipping
-        # the insert + admin notification is the only difference, and it is not
-        # observable by the client.
-        return None
-
-    created = await session.execute(
-        text(
-            """
-            INSERT INTO users (
-                username,
-                hashed_password,
-                role,
-                email,
-                first_name,
-                last_name,
-                affiliation,
-                is_active,
-                metadata,
-                created_at,
-                activated_at
-            )
-            VALUES (
-                :username,
-                :hashed_password,
-                'viewer',
-                :email,
-                :first_name,
-                :last_name,
-                :affiliation,
-                false,
-                '{}'::jsonb,
-                :created_at,
-                NULL
-            )
-            RETURNING id::text
-            """
-        ),
-        {
-            "username": email,
-            "hashed_password": hashed_password,
-            "email": email,
-            "first_name": first_name,
-            "last_name": last_name,
-            "affiliation": affiliation,
-            "created_at": datetime.now(timezone.utc),
-        },
-    )
-    user_id = str(created.scalar_one())
-    await session.commit()
-    mapping = await _fetch_user_mapping_by_id(session, user_id)
-    if mapping is None:
-        raise HTTPException(status_code=500, detail="Failed to create user")
-    return _user_read_from_mapping(mapping)
-
-
-async def list_user_accounts(session: AsyncSession) -> list[UserRead]:
-    return [_user_read_from_mapping(mapping) for mapping in await _fetch_all_user_mappings(session)]
-
-
-async def get_user_account_mapping(session: AsyncSession, user_id: str) -> dict[str, Any] | None:
-    """One account's row as the account list reads it, or None."""
-    return await _fetch_user_mapping_by_id(session, user_id)
-
-
-# An archived account is inactive (users_archived_inactive_check): it is restored first.
-ARCHIVED_ACTIVATION_DETAIL = (
-    "This account is archived: restore it from the archive before activating it."
-)
-# Only an account that was never active is deleted: any other has done or been named in what
-# the records keep, and is archived instead.
-NOT_WAITING_DELETE_DETAIL = (
-    "Only an account that was never activated can be deleted. Archive this one instead."
-)
-KEPT_RECORDS_DELETE_DETAIL = (
-    "CoGA keeps records that name this account, so it cannot be deleted. Archive it instead."
-)
-
-
-# A reader project the account is not a member of: the project side's rule, seen from the account.
-READER_PROJECT_NOT_MEMBER_DETAIL = (
-    "A reader project must be one of the account's projects: add it to its projects too"
-)
-
-
-async def _lock_project_memberships(session: AsyncSession) -> None:
-    """Hold the lock every writer of ``project_users`` takes before it reads the memberships it
-    replaces, until its transaction ends.
-
-    The memberships are written from two sides: a project's (its members, on *Projects &
-    access*) and an account's (its projects, on *Users*). Each side replaces a whole list, so
-    without the lock a save from one side could land between the other's read and its write,
-    and an account's audit row would record as replaced memberships that were not the ones
-    there. Both are rare administrator changes: one lock for all of them costs nothing.
-    """
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-        {"k": "project-memberships"},
-    )
-
-
-async def _account_project_access(
-    session: AsyncSession,
-    *,
-    user_id: str,
-    project_ids: list[str] | None,
-    reader_project_ids: list[str] | None,
-) -> tuple[dict[str, str], dict[str, str]]:
-    """The account's project memberships now and as the change asks them, each as
-    ``{project id: access level}``, refused before any write when the change names a project
-    that does not exist (404) or a reader project that is not one of the account's (400).
-
-    The memberships are read under ``_lock_project_memberships``, so they are the ones the
-    change replaces."""
-    rows = await session.execute(
-        text(
-            "SELECT project_id::text AS project_id, access_level FROM project_users "
-            "WHERE user_id = CAST(:user_id AS uuid)"
-        ),
-        {"user_id": user_id},
-    )
-    was = {str(row.project_id): str(row.access_level) for row in rows}
-    projects = list(dict.fromkeys(project_ids)) if project_ids is not None else list(was)
-    # A project that does not exist is not found, whichever list names it.
-    named = list(dict.fromkeys([*(project_ids or []), *(reader_project_ids or [])]))
-    if named:
-        found = await session.execute(
-            text("SELECT id::text AS id FROM projects WHERE id IN :project_ids").bindparams(
-                uuid_list_bindparam("project_ids")
-            ),
-            {"project_ids": uuid_values(named)},
-        )
-        if len({str(row.id) for row in found}) != len(named):
-            raise HTTPException(status_code=404, detail="Project not found")
-    if reader_project_ids is not None:
-        readers = set(reader_project_ids)
-        if not readers <= set(projects):
-            raise HTTPException(status_code=400, detail=READER_PROJECT_NOT_MEMBER_DETAIL)
-    else:
-        # Without a reader list, each project the account stays in keeps its level.
-        readers = {project_id for project_id in projects if was.get(project_id) == READER}
-    return was, {project_id: READER if project_id in readers else ANALYST for project_id in projects}
-
-
-async def _write_account_project_access(
-    session: AsyncSession,
-    *,
-    user_id: str,
-    was: dict[str, str],
-    now: dict[str, str],
-) -> dict[str, dict[str, Any]]:
-    """Make ``now`` the account's memberships, and say what changed as the account change
-    records it: its ``project_ids`` and its ``reader_project_ids``, each from and to."""
-    if now == was:
-        return {}
-    gone = [project_id for project_id in was if project_id not in now]
-    if gone:
-        await session.execute(
-            text(
-                "DELETE FROM project_users WHERE user_id = CAST(:user_id AS uuid) "
-                "AND project_id IN :project_ids"
-            ).bindparams(uuid_list_bindparam("project_ids")),
-            {"user_id": user_id, "project_ids": uuid_values(gone)},
-        )
-    for project_id, level in now.items():
-        if was.get(project_id) == level:
-            continue
-        await session.execute(
-            text(
-                """
-                INSERT INTO project_users (project_id, user_id, access_level)
-                VALUES (CAST(:project_id AS uuid), CAST(:user_id AS uuid), :access_level)
-                ON CONFLICT (project_id, user_id) DO UPDATE SET access_level = EXCLUDED.access_level
-                """
-            ),
-            {"project_id": project_id, "user_id": user_id, "access_level": level},
-        )
-    changes: dict[str, dict[str, Any]] = {}
-    if set(was) != set(now):
-        changes["project_ids"] = {"from": sorted(was), "to": sorted(now)}
-    was_readers = sorted(project_id for project_id, level in was.items() if level == READER)
-    now_readers = sorted(project_id for project_id, level in now.items() if level == READER)
-    if was_readers != now_readers:
-        changes["reader_project_ids"] = {"from": was_readers, "to": now_readers}
-    return changes
-
-
-async def update_user_account(
-    session: AsyncSession,
-    *,
-    user_id: str,
-    is_active: bool | None,
-    role: str | None = None,
-    archived: bool | None = None,
-    project_ids: list[str] | None = None,
-    reader_project_ids: list[str] | None = None,
-) -> tuple[UserRead, dict[str, dict[str, Any]]]:
-    """Set an account's activation, its global role, whether it is archived, and its
-    projects with its level in each.
-
-    Archiving deactivates the account; an archived account is restored before it is
-    activated again (409 otherwise). The first activation records when (``activated_at``),
-    which ends the account's wait for approval. ``project_ids``, given, are the account's
-    projects from now on; ``reader_project_ids`` those among them where it is a reader (see
-    ``UserUpdate``). All of it is written in one transaction, or nothing is.
-
-    Returns the account and what changed, each field as ``{"from": ..., "to": ...}``: the
-    request audit records it (``request_meta.account_change``). The row is locked while it is
-    read and changed, and the memberships with ``_lock_project_memberships``, so the "from" is
-    the value the change replaced.
-    """
-    sets_projects = project_ids is not None or reader_project_ids is not None
-    if sets_projects:
-        # Before the account's row: a project's save holds this lock while its insert waits
-        # for the rows of its members' accounts.
-        await _lock_project_memberships(session)
-    current = (
-        await session.execute(
-            text(
-                "SELECT role, is_active, activated_at, archived_at FROM users "
-                "WHERE id = CAST(:user_id AS uuid) FOR UPDATE"
-            ),
-            {"user_id": user_id},
-        )
-    ).mappings().first()
-    if current is None:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    was_archived = current["archived_at"] is not None
-    to_archived = was_archived if archived is None else archived
-    to_active = bool(current["is_active"]) if is_active is None else is_active
-    if to_archived and not was_archived:
-        to_active = False
-    if to_active and to_archived:
-        await session.rollback()
-        raise HTTPException(status_code=409, detail=ARCHIVED_ACTIVATION_DETAIL)
-
-    access: tuple[dict[str, str], dict[str, str]] | None = None
-    if sets_projects:
-        try:
-            access = await _account_project_access(
-                session,
-                user_id=user_id,
-                project_ids=project_ids,
-                reader_project_ids=reader_project_ids,
-            )
-        except HTTPException:
-            await session.rollback()
-            raise
-
-    changes: dict[str, dict[str, Any]] = {}
-    if to_active != bool(current["is_active"]):
-        changes["is_active"] = {"from": bool(current["is_active"]), "to": to_active}
-    if role is not None and role != current["role"]:
-        changes["role"] = {"from": current["role"], "to": role}
-    if to_archived != was_archived:
-        changes["archived"] = {"from": was_archived, "to": to_archived}
-    if access is not None:
-        was, now = access
-        changes |= await _write_account_project_access(session, user_id=user_id, was=was, now=now)
-    if {"is_active", "role", "archived"} & changes.keys():
-        await session.execute(
-            text(
-                """
-                UPDATE users
-                SET is_active = :is_active,
-                    role = :role,
-                    activated_at = CASE
-                        WHEN :is_active THEN COALESCE(activated_at, timezone('utc', now()))
-                        ELSE activated_at
-                    END,
-                    archived_at = CASE
-                        WHEN NOT :archived THEN NULL
-                        ELSE COALESCE(archived_at, timezone('utc', now()))
-                    END
-                WHERE id = CAST(:user_id AS uuid)
-                """
-            ),
-            {
-                "user_id": user_id,
-                "is_active": to_active,
-                "role": changes.get("role", {}).get("to", current["role"]),
-                "archived": to_archived,
-            },
-        )
-    await session.commit()
-
-    updated_mapping = await _fetch_user_mapping_by_id(session, user_id)
-    if updated_mapping is None:
-        raise HTTPException(status_code=404, detail="User not found")
-    return _user_read_from_mapping(updated_mapping), changes
-
-
-async def delete_waiting_user_account(session: AsyncSession, *, user_id: str) -> dict[str, Any]:
-    """Delete an account that was never active: a sign-up or a first CAS sign-in an
-    administrator does not approve.
-
-    An account that is or was active is refused (409): it is archived instead, so that every
-    record naming it still does. A deletion the database refuses, for a record that names the
-    account, is refused the same way. Returns what the request audit records of the account
-    (``request_meta.account_change``): its row is gone once this returns.
-    """
-    row = (
-        await session.execute(
-            text(
-                """
-                SELECT id::text AS id, email, username, first_name, last_name, affiliation,
-                       is_active, activated_at, archived_at, created_at,
-                       azure_object_id IS NOT NULL AS organisation_account
-                FROM users
-                WHERE id = CAST(:user_id AS uuid)
-                FOR UPDATE
-                """
-            ),
-            {"user_id": user_id},
-        )
-    ).mappings().first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="User not found")
-    if row["is_active"] or row["activated_at"] is not None:
-        await session.rollback()
-        raise HTTPException(status_code=409, detail=NOT_WAITING_DELETE_DETAIL)
-    try:
-        async with session.begin_nested():
-            await session.execute(
-                text("DELETE FROM users WHERE id = CAST(:user_id AS uuid)"),
-                {"user_id": user_id},
-            )
-    except DBAPIError as exc:
-        await session.rollback()
-        logger.warning("account %s not deleted: %s", row["id"], describe_error(exc))
-        raise HTTPException(status_code=409, detail=KEPT_RECORDS_DELETE_DETAIL) from exc
-    await session.commit()
-    return {
-        "user_id": row["id"],
-        "email": row["email"],
-        "deleted": True,
-        "username": row["username"],
-        "name": f"{row['first_name'] or ''} {row['last_name'] or ''}".strip(),
-        "affiliation": row["affiliation"] or "",
-        "sign_in": organisation_sign_in_name() if row["organisation_account"] else "password",
-        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
-        "archived": row["archived_at"] is not None,
-    }
-
-
-async def list_species_records(session: AsyncSession) -> list[SpeciesOut]:
-    result = await session.execute(
-        text(
-            f"""
-            SELECT {_SPECIES_COLUMNS}
-            FROM species
-            ORDER BY lower(name)
-            """
-        )
-    )
-    return [_species_out_from_mapping(dict(row)) for row in result.mappings().all()]
-
-
-async def create_species_record(
-    session: AsyncSession,
-    *,
-    name: str,
-    common_name: str,
-    tax_id: int,
-) -> SpeciesOut:
-    existing = await session.execute(
-        text("SELECT id FROM species WHERE name = :name OR tax_id = :tax_id"),
-        {"name": name, "tax_id": tax_id},
-    )
-    if existing.scalar_one_or_none() is not None:
-        raise HTTPException(status_code=409, detail="Species already exists")
-
-    created = await session.execute(
-        text(
-            """
-            INSERT INTO species (name, common_name, tax_id)
-            VALUES (:name, :common_name, :tax_id)
-            RETURNING id::text AS id, name, common_name, tax_id
-            """
-        ),
-        {"name": name, "common_name": common_name, "tax_id": tax_id},
-    )
-    await session.commit()
-    return _species_out_from_mapping(dict(created.mappings().one()))
-
-
-async def get_species_mapping(session: AsyncSession, species_id: str) -> dict[str, Any]:
-    result = await session.execute(
-        text(
-            f"""
-            SELECT {_SPECIES_COLUMNS}
-            FROM species
-            WHERE id = CAST(:species_id AS uuid)
-            """
-        ),
-        {"species_id": species_id},
-    )
-    row = result.mappings().first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Species not found")
-    return dict(row)
-
-
-async def get_assembly_mapping(session: AsyncSession, assembly_id: str) -> dict[str, Any]:
-    result = await session.execute(
-        text(
-            f"""
-            SELECT {_ASSEMBLY_COLUMNS}
-            FROM assemblies
-            WHERE id = CAST(:assembly_id AS uuid)
-            """
-        ),
-        {"assembly_id": assembly_id},
-    )
-    row = result.mappings().first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Assembly not found")
-    return dict(row)
-
-
-async def list_assembly_records(session: AsyncSession) -> list[AssemblyOut]:
-    result = await session.execute(
-        text(
-            f"""
-            SELECT {_ASSEMBLY_COLUMNS}
-            FROM assemblies
-            ORDER BY assembly_name
-            """
-        )
-    )
-    return [_assembly_out_from_mapping(dict(row)) for row in result.mappings().all()]
-
-
-async def create_assembly_record(
-    session: AsyncSession,
-    *,
-    species_id: str,
-    assembly_name: str,
-    version: str,
-    release_date: Any,
-) -> AssemblyOut:
-    """An assembly is its name (``assemblies.assembly_name`` is unique): 409 when one of that
-    name exists, whatever its species or version."""
-    await get_species_mapping(session, species_id)
-    created = (
-        await session.execute(
-            text(
-                """
-                INSERT INTO assemblies (species_id, assembly_name, version, release_date)
-                VALUES (CAST(:species_id AS uuid), :assembly_name, :version, :release_date)
-                ON CONFLICT (assembly_name) DO NOTHING
-                RETURNING id::text AS id, species_id::text AS species_id, assembly_name, version, release_date
-                """
-            ),
-            {
-                "species_id": species_id,
-                "assembly_name": assembly_name,
-                "version": version,
-                "release_date": release_date,
-            },
-        )
-    ).mappings().first()
-    if created is None:
-        await session.rollback()
-        raise HTTPException(status_code=409, detail=f"An assembly named {assembly_name} already exists")
-    await session.commit()
-    return _assembly_out_from_mapping(dict(created))
-
-
-async def _validate_project_user_ids(session: AsyncSession, user_ids: list[str]) -> list[str]:
-    deduped = list(dict.fromkeys(user_ids))
-    if not deduped:
-        return []
-    stmt = text("SELECT id::text AS id FROM users WHERE id IN :user_ids").bindparams(
-        uuid_list_bindparam("user_ids")
-    )
-    result = await session.execute(stmt, {"user_ids": uuid_values(deduped)})
-    found = {str(row.id) for row in result}
-    if len(found) != len(deduped):
-        raise HTTPException(status_code=404, detail="One or more users were not found")
-    return deduped
-
-
-async def _validate_species_and_assembly(
-    session: AsyncSession,
-    species_id: str,
-    assembly_id: str,
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    species = await get_species_mapping(session, species_id)
-    assembly = await get_assembly_mapping(session, assembly_id)
-    if assembly["species_id"] != species["id"]:
-        raise HTTPException(status_code=404, detail="Assembly not found")
-    return species, assembly
-
-
-def _project_reader_ids(user_ids: list[str], reader_user_ids: list[str]) -> list[str]:
-    """The readers among a project's members, refused unless each one is a member."""
-    readers = list(dict.fromkeys(reader_user_ids))
-    outsiders = [user_id for user_id in readers if user_id not in set(user_ids)]
-    if outsiders:
-        raise HTTPException(
-            status_code=400,
-            detail="A reader must be a member of the project: add them to its users too",
-        )
-    return readers
-
-
-async def _set_project_user_links(
-    session: AsyncSession,
-    project_id: str,
-    user_ids: list[str],
-    reader_user_ids: list[str],
-) -> None:
-    """Make these users the project's members: the readers among them read its records, the
-    others are analysts, who read and change them."""
-    readers = set(_project_reader_ids(user_ids, reader_user_ids))
-    await session.execute(
-        text("DELETE FROM project_users WHERE project_id = CAST(:project_id AS uuid)"),
-        {"project_id": project_id},
-    )
-    if not user_ids:
-        return
-    for user_id in user_ids:
-        await session.execute(
-            text(
-                """
-                INSERT INTO project_users (project_id, user_id, access_level)
-                VALUES (CAST(:project_id AS uuid), CAST(:user_id AS uuid), :access_level)
-                ON CONFLICT DO NOTHING
-                """
-            ),
-            {
-                "project_id": project_id,
-                "user_id": user_id,
-                "access_level": READER if user_id in readers else ANALYST,
-            },
-        )
-
-
-async def fetch_project_mappings(
-    session: AsyncSession,
-    *,
-    project_ids: list[str] | None = None,
-) -> list[dict[str, Any]]:
-    if project_ids is None:
-        result = await session.execute(
-            text(
-                f"""
-                {_PROJECT_SELECT}
-                GROUP BY p.id, s.name, a.assembly_name, a.version
-                ORDER BY lower(p.name)
-                """
-            )
-        )
-    else:
-        if not project_ids:
-            return []
-        stmt = text(
-            f"""
-            {_PROJECT_SELECT}
-            WHERE p.id IN :project_ids
-            GROUP BY p.id, s.name, a.assembly_name, a.version
-            ORDER BY lower(p.name)
-            """
-        ).bindparams(uuid_list_bindparam("project_ids"))
-        result = await session.execute(stmt, {"project_ids": uuid_values(project_ids)})
-    return [dict(row) for row in result.mappings().all()]
-
-
-async def _fetch_project_mapping(session: AsyncSession, project_id: str) -> dict[str, Any]:
-    rows = await fetch_project_mappings(session, project_ids=[project_id])
-    if not rows:
-        raise HTTPException(status_code=404, detail="Project not found")
-    return rows[0]
-
-
-async def create_project_record(
-    session: AsyncSession,
-    *,
-    name: str,
-    description: str | None,
-    species_id: str,
-    assembly_id: str,
-    user_ids: list[str],
-    reader_user_ids: list[str],
-) -> ProjectOut:
-    await _lock_project_memberships(session)
-    await _validate_species_and_assembly(session, species_id, assembly_id)
-    validated_user_ids = await _validate_project_user_ids(session, user_ids)
-    reader_ids = _project_reader_ids(validated_user_ids, reader_user_ids)
-
-    existing = await session.execute(
-        text("SELECT id FROM projects WHERE name = :name"),
-        {"name": name},
-    )
-    if existing.scalar_one_or_none() is not None:
-        raise HTTPException(status_code=409, detail="Project already exists")
-
-    created = await session.execute(
-        text(
-            """
-            INSERT INTO projects (name, description, species_id, assembly_id, metadata)
-            VALUES (:name, :description, CAST(:species_id AS uuid), CAST(:assembly_id AS uuid), '{}'::jsonb)
-            RETURNING id::text
-            """
-        ),
-        {
-            "name": name,
-            "description": description,
-            "species_id": species_id,
-            "assembly_id": assembly_id,
-        },
-    )
-    project_id = str(created.scalar_one())
-    await _set_project_user_links(session, project_id, validated_user_ids, reader_ids)
-    await session.commit()
-    return _project_out_from_mapping(await _fetch_project_mapping(session, project_id))
-
-
-async def update_project_record(
-    session: AsyncSession,
-    *,
-    project_id: str,
-    name: str | None,
-    description: str | None,
-    species_id: str | None,
-    assembly_id: str | None,
-    user_ids: list[str] | None,
-    reader_user_ids: list[str] | None,
-) -> ProjectOut:
-    # Before the members are read: an account's save on Users may change them meanwhile.
-    await _lock_project_memberships(session)
-    existing = await _fetch_project_mapping(session, project_id)
-
-    updates: dict[str, Any] = {}
-    if name is not None:
-        name_lookup = await session.execute(
-            text("SELECT id::text AS id FROM projects WHERE name = :name"),
-            {"name": name},
-        )
-        existing_name_match = name_lookup.mappings().first()
-        if existing_name_match is not None and existing_name_match["id"] != project_id:
-            raise HTTPException(status_code=409, detail="Project already exists")
-        updates["name"] = name
-    if description is not None:
-        updates["description"] = description
-    if species_id is not None or assembly_id is not None:
-        if not species_id or not assembly_id:
-            raise HTTPException(
-                status_code=400,
-                detail="Species and assembly must be updated together",
-            )
-        await _validate_species_and_assembly(session, species_id, assembly_id)
-        updates["species_id"] = species_id
-        updates["assembly_id"] = assembly_id
-
-    if updates:
-        set_clause = []
-        params: dict[str, Any] = {"project_id": project_id}
-        for index, (field, value) in enumerate(updates.items()):
-            placeholder = f"value_{index}"
-            if field in {"species_id", "assembly_id"}:
-                set_clause.append(f"{field} = CAST(:{placeholder} AS uuid)")
-            else:
-                set_clause.append(f"{field} = :{placeholder}")
-            params[placeholder] = value
-        await session.execute(
-            text(f"UPDATE projects SET {', '.join(set_clause)} WHERE id = CAST(:project_id AS uuid)"),
-            params,
-        )
-
-    validated_user_ids = (
-        await _validate_project_user_ids(session, user_ids)
-        if user_ids is not None
-        else unique_strings(existing.get("user_ids"))
-    )
-    # Without a reader list, each member keeps their level and one added is an analyst.
-    reader_ids = (
-        _project_reader_ids(validated_user_ids, reader_user_ids)
-        if reader_user_ids is not None
-        else [
-            user_id
-            for user_id in unique_strings(existing.get("reader_user_ids"))
-            if user_id in set(validated_user_ids)
-        ]
-    )
-    await _set_project_user_links(session, project_id, validated_user_ids, reader_ids)
-    await session.commit()
-    return _project_out_from_mapping(await _fetch_project_mapping(session, project_id))
 
 
 async def _fetch_family_rows(
@@ -1558,57 +720,6 @@ async def get_accessible_sample_mapping(
     # As for a family: a reader's change to the sample is refused at its checkpoint.
     require_change_access(mapping.get("family_project_ids"), user)
     return mapping
-
-
-def _project_families_refusal(families: int) -> str:
-    """Why a project linked to ``families`` families is not deleted, for the administrator."""
-    held = "1 family is" if families == 1 else f"{families} families are"
-    each = "it" if families == 1 else "each"
-    return (
-        f"{held} linked to this project. Move {each} to other projects, or to none, or delete "
-        f"{'it' if families == 1 else 'them'} in Admin → Family & sample data first: a family's "
-        "small and structural variants are stored per project, and would stay behind under "
-        "the deleted one."
-    )
-
-
-async def delete_project_record(session: AsyncSession, *, project_id: str) -> None:
-    """Delete an administrator's project that no family is linked to; refused (409) while one is.
-
-    A family's small and structural variants are stored once per project it is linked to, and
-    the deletion would drop the links (``ON DELETE CASCADE``) but leave the rows under the
-    deleted project, where none of the family's reads looks: a family in no other project
-    would show none (the owner's decision, 2026-11-10). A change of the family's projects
-    moves its rows (``update_family_project_assignments``), so each family is moved, or
-    deleted, first.
-    """
-    # Its memberships go with it: not while an account's save gives access to it.
-    await _lock_project_memberships(session)
-    await _fetch_project_mapping(session, project_id)
-    # The project's row is locked before its families are counted: a link to it being written
-    # holds a share lock on the row (its foreign-key check) and commits before the count, and
-    # one written after waits for the deletion, then finds no project.
-    await session.execute(
-        text("SELECT 1 FROM projects WHERE id = CAST(:project_id AS uuid) FOR UPDATE"),
-        {"project_id": project_id},
-    )
-    families = (
-        await session.execute(
-            text("SELECT count(*) FROM family_projects WHERE project_id = CAST(:project_id AS uuid)"),
-            {"project_id": project_id},
-        )
-    ).scalar_one()
-    if families:
-        raise HTTPException(status_code=409, detail=_project_families_refusal(int(families)))
-    # Its review tags stay, deactivated, and the deletion detaches them: the
-    # reviews, signed records and audit events that hold a tag's key keep reading it as
-    # that tag, and no new tag takes the key. One transaction, so neither goes alone.
-    await deactivate_project_tag_definitions(session, project_id=project_id)
-    await session.execute(
-        text("DELETE FROM projects WHERE id = CAST(:project_id AS uuid)"),
-        {"project_id": project_id},
-    )
-    await session.commit()
 
 
 async def update_family_roi_record(

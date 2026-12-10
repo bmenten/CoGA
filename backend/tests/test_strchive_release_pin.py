@@ -35,7 +35,7 @@ import pytest
 
 from backend.app import main as app_main
 from backend.app.core import config
-from backend.app.services import repeat_expansion_pg
+from backend.app.services import repeat_expansion_pg, repeat_expansion_seeding
 from backend.tests._repeat_fakes import RecordingSession
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -69,7 +69,7 @@ def _rewritten_copy(tmp_path: Path) -> Path:
 
 def _configure(monkeypatch: pytest.MonkeyPatch, *, setting: Path | None, repository: Path) -> None:
     monkeypatch.setattr(repeat_expansion_pg.settings, "trgt_strchive_loci_path", str(setting) if setting else None)
-    monkeypatch.setattr(repeat_expansion_pg, "REPO_STRCHIVE_LOCI_PATH", repository)
+    monkeypatch.setattr(repeat_expansion_seeding, "REPO_STRCHIVE_LOCI_PATH", repository)
 
 
 def _strchive_upserts(session: RecordingSession) -> list[str]:

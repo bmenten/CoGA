@@ -7,6 +7,8 @@ kept, and a failed one is not kept. Synthetic inputs only.
 
 from __future__ import annotations
 
+from backend.tests._nipt_service_fakes import patch_nipt_attr
+
 import asyncio
 from dataclasses import replace
 from typing import Any
@@ -239,8 +241,8 @@ async def test_shared_nipt_analysis_deduplicates_concurrent_callers(monkeypatch:
         await release.wait()
         return sentinel
 
-    monkeypatch.setattr(nipt_service, "_kept_family_analysis", fake_kept)
-    monkeypatch.setattr(nipt_service, "_analysis_key", lambda *_args: ("k",))
+    patch_nipt_attr(monkeypatch, "_kept_family_analysis", fake_kept)
+    patch_nipt_attr(monkeypatch, "_analysis_key", lambda *_args: ("k",))
     shared = nipt_service.SharedNiptAnalysis()
     first = asyncio.create_task(shared.analysis(None, None, None, "a", None))  # type: ignore[arg-type]
     await started.wait()

@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.services import metadata_service
+from backend.app.services import metadata_service, project_metadata_service
 
 PROJECT = "00000000-0000-4000-8000-00000000d001"
 
@@ -67,7 +67,7 @@ def _project_found(monkeypatch) -> None:
     async def _found(session, project_id):
         return {"id": project_id}
 
-    monkeypatch.setattr(metadata_service, "_fetch_project_mapping", _found)
+    monkeypatch.setattr(project_metadata_service, "_fetch_project_mapping", _found)
 
 
 def _delete(session: _Session) -> None:

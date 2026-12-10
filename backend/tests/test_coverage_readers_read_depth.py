@@ -34,6 +34,8 @@ source, as ClickHouse does. The readers run through their public entries:
 
 from __future__ import annotations
 
+from backend.tests._nipt_service_fakes import patch_nipt_attr
+
 from datetime import datetime, timezone
 from typing import Any
 
@@ -85,7 +87,7 @@ class _CoverageStore:
             clickhouse_interval_tracks, "interval_track_contents_by_sample", self.contents_by_sample
         )
         monkeypatch.setattr(mitochondrial_analysis, "fetch_interval_track_rows", self.fetch_rows)
-        monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", self.fetch_rows)
+        patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", self.fetch_rows)
 
     @staticmethod
     def _wanted(chromosomes) -> set[str]:
@@ -487,8 +489,8 @@ async def _nipt_coverage(monkeypatch: pytest.MonkeyPatch, store: _CoverageStore)
         )
 
     store.install(monkeypatch)
-    monkeypatch.setattr(nipt_service, "get_family_record", fake_family_record)
-    monkeypatch.setattr(nipt_service, "build_family_metadata_context", fake_context)
+    patch_nipt_attr(monkeypatch, "get_family_record", fake_family_record)
+    patch_nipt_attr(monkeypatch, "build_family_metadata_context", fake_context)
     coverage = await nipt_service.get_family_nipt_coverage(
         None,  # type: ignore[arg-type]
         family_id="NIPT_FAMILY",

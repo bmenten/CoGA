@@ -182,12 +182,14 @@ async def _scoped(monkeypatch: pytest.MonkeyPatch, context: Any, family_uuid: st
     """The scope's diagnostic candidates (every variant, no panel) as the report reads them, the
     recurrence read in no other family; ``bounded`` False reads the scope without the bound."""
     from backend.app.services import nipt_service
+    from backend.app.services import nipt_loading
     from backend.app.services.analysis_scope import AnalysisScope
     from backend.app.services.clinvar_coga import ClinvarCogaRead
     from backend.app.services.nipt import NiptTrio
     from backend.app.services.nipt_analysis import NiptQualityThresholds
     from backend.app.services.nipt_analysis_cache import NiptAnalysisInputs
     from backend.app.services.nipt_qc_gate import resolve_nipt_gate_bound
+    from backend.tests._nipt_service_fakes import patch_nipt_attr
 
     qc = NiptQualityThresholds()
     trio = NiptTrio(father_sample_id=_FATHER, cfdna_sample_id=_PLASMA)
@@ -209,20 +211,20 @@ async def _scoped(monkeypatch: pytest.MonkeyPatch, context: Any, family_uuid: st
             father_samples=[],
             families=[],
             family_uuid=family_uuid,
-            rules=nipt_service.recurrence_rules(qc),
+            rules=nipt_loading.recurrence_rules(qc),
             qc=qc,
         )
 
-    fetch = nipt_service._fetch_small_variant_rows
+    fetch = nipt_loading._fetch_small_variant_rows
 
     async def unbounded(*args: Any, diagnostic_bound: Any = None, **kwargs: Any) -> Any:
         return await fetch(*args, **kwargs)
 
     with monkeypatch.context() as patched:
-        patched.setattr(nipt_service, "_recurrence_scope", no_other_family)
+        patch_nipt_attr(patched, "_recurrence_scope", no_other_family)
         if not bounded:
-            patched.setattr(nipt_service, "_fetch_small_variant_rows", unbounded)
-        family = await nipt_service._analyse_family(context, trio, qc, inputs)
+            patch_nipt_attr(patched, "_fetch_small_variant_rows", unbounded)
+        family = await nipt_loading._analyse_family(context, trio, qc, inputs)
         candidates, _filters = await nipt_service._scoped_diagnostic_candidates(
             None,  # type: ignore[arg-type]  # no panel: the session is not read
             context,

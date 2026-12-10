@@ -28,13 +28,26 @@ import pytest
 
 from backend.app.schemas import FamilyMemberOut, FamilyOut, FamilyRegionOfInterestOut
 from backend.app.services.analysis_scope import AnalysisScope
-from backend.app.services import nipt_list_annotation, nipt_service
+from backend.app.services import nipt_coverage_service, nipt_list_annotation, nipt_loading, nipt_service
 from backend.app.services.clinvar_coga import NO_CLINVAR_COGA, ClinvarCogaRead
 from backend.app.services.nipt_artifact_pg import recurrence_rules
 from backend.app.services.nipt_qc_gate import NiptGateBound, resolve_nipt_gate_bound
 from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 from backend.app.services.clickhouse_variant_records import SmallVariantRecord
 from backend.tests._clinvar_release_fakes import wire_clinvar_alleles
+
+_NIPT_MODULES = (nipt_loading, nipt_coverage_service, nipt_service)
+
+
+def patch_nipt_attr(monkeypatch: pytest.MonkeyPatch, name: str, value: Any) -> None:
+    """Patch ``name`` on every split NIPT service module that binds it."""
+    patched = False
+    for module in _NIPT_MODULES:
+        if hasattr(module, name):
+            monkeypatch.setattr(module, name, value)
+            patched = True
+    if not patched:
+        raise AttributeError(f"No NIPT service module defines {name!r}")
 
 
 # The recurrence a fake artifact list records for an allele given by id alone: a typical
@@ -75,7 +88,7 @@ def wire_annotation(monkeypatch: pytest.MonkeyPatch, records: list[SmallVariantR
     async def annotate(_context: Any, loaded: list[SmallVariantRecord]) -> list[SmallVariantRecord]:
         return [replace(record, annotations=list(stored[record.variant_id])) for record in loaded]
 
-    monkeypatch.setattr(nipt_service, "annotate_small_variant_records", annotate)
+    patch_nipt_attr(monkeypatch, "annotate_small_variant_records", annotate)
     monkeypatch.setattr(nipt_list_annotation, "annotate_small_variant_records", annotate)
 
 
@@ -92,7 +105,7 @@ def wire_clinvar_release(
     async def release(_session: Any, _assembly_name: Any) -> ClinvarCogaRead:
         return read
 
-    monkeypatch.setattr(nipt_service, "clinvar_coga_read", release)
+    patch_nipt_attr(monkeypatch, "clinvar_coga_read", release)
     if held is not None:
         wire_clinvar_alleles(monkeypatch, held, read=read)
 
@@ -114,8 +127,8 @@ def wire_data_version(monkeypatch: pytest.MonkeyPatch, version: str | None = Non
     async def settled_version(_assembly_name: str) -> str:
         return settled
 
-    monkeypatch.setattr(nipt_service, "_family_small_variant_data_version", data_version)
-    monkeypatch.setattr(nipt_service, "get_assembly_small_variant_settled_version", settled_version)
+    patch_nipt_attr(monkeypatch, "_family_small_variant_data_version", data_version)
+    patch_nipt_attr(monkeypatch, "get_assembly_small_variant_settled_version", settled_version)
 
 
 def nipt_family(
@@ -196,18 +209,18 @@ def wire_nipt_reads(
         assert list(sample_ids) == [*(carrier_samples or []), *(father_samples or [])]
         return ["assay-family-uuid"]
 
-    monkeypatch.setattr(nipt_service, "get_family_record", family_record)
-    monkeypatch.setattr(nipt_service, "build_family_metadata_context", metadata_context)
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", fetch)
+    patch_nipt_attr(monkeypatch, "get_family_record", family_record)
+    patch_nipt_attr(monkeypatch, "build_family_metadata_context", metadata_context)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", fetch)
     wire_data_version(monkeypatch)
     wire_annotation(monkeypatch, [*cohort, *filtered])
-    monkeypatch.setattr(nipt_service, "load_nipt_artifacts", listed_artifacts)
-    monkeypatch.setattr(nipt_service, "load_nipt_gate_bound", gate_bound_loader())
+    patch_nipt_attr(monkeypatch, "load_nipt_artifacts", listed_artifacts)
+    patch_nipt_attr(monkeypatch, "load_nipt_gate_bound", gate_bound_loader())
     wire_clinvar_release(monkeypatch)
-    monkeypatch.setattr(nipt_service, "_hydrate_small_variant_outs", no_hydration)
-    monkeypatch.setattr(nipt_service, "assay_cfdna_carrier_samples", assay_carriers)
-    monkeypatch.setattr(nipt_service, "assay_father_samples", assay_fathers)
-    monkeypatch.setattr(nipt_service, "sample_families", owning_families)
+    patch_nipt_attr(monkeypatch, "_hydrate_small_variant_outs", no_hydration)
+    patch_nipt_attr(monkeypatch, "assay_cfdna_carrier_samples", assay_carriers)
+    patch_nipt_attr(monkeypatch, "assay_father_samples", assay_fathers)
+    patch_nipt_attr(monkeypatch, "sample_families", owning_families)
     counts: list[list[str]] = []
 
     async def count_recurrence(
@@ -231,6 +244,6 @@ def wire_nipt_reads(
         assert exclude_family_uuid == "family-uuid"
         return other_samples
 
-    monkeypatch.setattr(nipt_service, "count_cfdna_recurrence", count_recurrence)
-    monkeypatch.setattr(nipt_service, "count_other_cfdna_samples", count_others)
+    patch_nipt_attr(monkeypatch, "count_cfdna_recurrence", count_recurrence)
+    patch_nipt_attr(monkeypatch, "count_other_cfdna_samples", count_others)
     return counts
