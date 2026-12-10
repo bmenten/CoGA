@@ -78,10 +78,23 @@ class _Ncbi:
         async def refusals(_session: Any, assembly: str) -> list[weekly.WeeklyRefusal]:
             return list(self.refusals.get(assembly, []))
 
-        async def mark_mailed(_session: Any, job_id: str) -> None:
+        async def claim_mailed(_session: Any, job_id: str) -> bool:
+            claimed = False
+            for assembly, kept in self.refusals.items():
+                updated = []
+                for refusal in kept:
+                    if refusal.job_id == job_id and not refusal.mailed:
+                        updated.append(replace(refusal, mailed=True))
+                        claimed = True
+                    else:
+                        updated.append(refusal)
+                self.refusals[assembly] = updated
+            return claimed
+
+        async def release_mailed(_session: Any, job_id: str) -> None:
             for assembly, kept in self.refusals.items():
                 self.refusals[assembly] = [
-                    replace(refusal, mailed=True) if refusal.job_id == job_id else refusal for refusal in kept
+                    replace(refusal, mailed=False) if refusal.job_id == job_id else refusal for refusal in kept
                 ]
 
         async def run(assembly: str, *, requested_by: str) -> ClinvarLoadJobOut | None:
@@ -114,7 +127,8 @@ class _Ncbi:
         monkeypatch.setattr(weekly, "newest_clinvar_release", newest)
         monkeypatch.setattr(weekly, "current_clinvar_release", current)
         monkeypatch.setattr(weekly, "_weekly_refusals", refusals)
-        monkeypatch.setattr(weekly, "_mark_mailed", mark_mailed)
+        monkeypatch.setattr(weekly, "_claim_refusal_mail", claim_mailed)
+        monkeypatch.setattr(weekly, "_release_refusal_mail", release_mailed)
         monkeypatch.setattr(weekly, "run_clinvar_load", run)
         monkeypatch.setattr(weekly, "administrator_addresses", admins)
         monkeypatch.setattr(weekly, "mail_enabled", lambda: True)
@@ -308,3 +322,99 @@ def test_the_check_runs_only_with_the_setting_on_and_stops_with_the_server(monke
     assert checks == []
     asyncio.run(run(True))
     assert checks == [1]
+
+
+def test_concurrent_replicas_send_weekly_refusal_email_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    ncbi = _Ncbi(monkeypatch, held=["GRCh38"])
+    ncbi.current = {"GRCh38": _CURRENT}
+    ncbi.refusals = {
+        "GRCh38": [
+            weekly.WeeklyRefusal(
+                job_id="00000000-0000-0000-0000-000000000099",
+                assembly_name="GRCh38",
+                release=_NEWER,
+                error="record drop exceeded 5%",
+                mailed=False,
+            )
+        ]
+    }
+
+    async def both() -> None:
+        await asyncio.gather(
+            weekly._tell_administrators("GRCh38"),
+            weekly._tell_administrators("GRCh38"),
+        )
+
+    asyncio.run(both())
+    assert len(ncbi.mails) == 1
+
+
+def test_claim_and_release_refusal_mail_sql_and_release_error_handling(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class _SqlSession:
+        def __init__(self, row: tuple[str] | None) -> None:
+            self.row = row
+            self.statements: list[tuple[str, dict[str, Any]]] = []
+            self.commits = 0
+
+        async def execute(self, statement: Any, params: dict[str, Any]) -> Any:
+            self.statements.append((str(statement), dict(params)))
+            row = self.row
+            return type("R", (), {"first": staticmethod(lambda: row)})()
+
+        async def commit(self) -> None:
+            self.commits += 1
+
+    claimed_session = _SqlSession(("job-1",))
+    assert asyncio.run(weekly._claim_refusal_mail(claimed_session, "job-1")) is True  # type: ignore[arg-type]
+    assert "SET mailed_at = now()" in claimed_session.statements[0][0]
+    assert claimed_session.commits == 1
+
+    busy_session = _SqlSession(None)
+    assert asyncio.run(weekly._claim_refusal_mail(busy_session, "job-1")) is False  # type: ignore[arg-type]
+    assert busy_session.commits == 1
+
+    release_session = _SqlSession(None)
+    asyncio.run(weekly._release_refusal_mail(release_session, "job-1"))  # type: ignore[arg-type]
+    assert "SET mailed_at = NULL" in release_session.statements[0][0]
+    assert release_session.commits == 1
+
+    # Already-claimed refusal skips sending; a release failure after send error logs a warning
+    # without masking the send failure.
+    ncbi = _Ncbi(monkeypatch, held=["GRCh38"])
+    ncbi.current = {"GRCh38": _CURRENT}
+    ncbi.refusals = {
+        "GRCh38": [
+            weekly.WeeklyRefusal(
+                job_id="00000000-0000-0000-0000-000000000091",
+                assembly_name="GRCh38",
+                release=_NEWER,
+                error="record drop exceeded 5%",
+                mailed=False,
+            )
+        ]
+    }
+
+    async def always_busy(_session: Any, _job_id: str) -> bool:
+        return False
+
+    monkeypatch.setattr(weekly, "_claim_refusal_mail", always_busy)
+    asyncio.run(weekly._tell_administrators("GRCh38"))
+    assert ncbi.mails == []
+
+    async def claim_ok(_session: Any, _job_id: str) -> bool:
+        return True
+
+    async def release_fails(_session: Any, _job_id: str) -> None:
+        raise RuntimeError("db unavailable")
+
+    def send_fails(_msg: EmailMessage) -> None:
+        raise RuntimeError("smtp down")
+
+    monkeypatch.setattr(weekly, "_claim_refusal_mail", claim_ok)
+    monkeypatch.setattr(weekly, "_release_refusal_mail", release_fails)
+    monkeypatch.setattr(weekly, "send_mail", send_fails)
+    with caplog.at_level("WARNING", logger=weekly.logger.name):
+        asyncio.run(weekly._tell_administrators("GRCh38"))
+    assert "Could not release ClinVar refusal mail claim (RuntimeError)" in caplog.text

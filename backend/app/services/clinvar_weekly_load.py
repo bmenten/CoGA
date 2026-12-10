@@ -99,9 +99,26 @@ async def _weekly_refusals(session: AsyncSession, assembly: str) -> list[WeeklyR
     ]
 
 
-async def _mark_mailed(session: AsyncSession, job_id: str) -> None:
+async def _claim_refusal_mail(session: AsyncSession, job_id: str) -> bool:
+    """Atomically claim a refused job's notification mail so concurrent replicas send at most once."""
+    claimed = (
+        await session.execute(
+            text(
+                "UPDATE clinvar_load_jobs SET mailed_at = now() "
+                "WHERE id = CAST(:job AS uuid) AND mailed_at IS NULL "
+                "RETURNING id"
+            ),
+            {"job": job_id},
+        )
+    ).first()
+    await session.commit()
+    return claimed is not None
+
+
+async def _release_refusal_mail(session: AsyncSession, job_id: str) -> None:
+    """Release a claimed notification mail after a delivery failure so the next check retries."""
     await session.execute(
-        text("UPDATE clinvar_load_jobs SET mailed_at = now() WHERE id = CAST(:job AS uuid)"),
+        text("UPDATE clinvar_load_jobs SET mailed_at = NULL WHERE id = CAST(:job AS uuid)"),
         {"job": job_id},
     )
     await session.commit()
@@ -152,10 +169,21 @@ async def _tell_administrators(assembly: str) -> None:
                 return
             current = await current_clinvar_release(session, assembly)
             for refusal in untold:
-                await asyncio.to_thread(
-                    send_mail, refusal_message(refusal, current.release if current else None, recipients)
-                )
-                await _mark_mailed(session, refusal.job_id)
+                if not await _claim_refusal_mail(session, refusal.job_id):
+                    continue
+                try:
+                    await asyncio.to_thread(
+                        send_mail, refusal_message(refusal, current.release if current else None, recipients)
+                    )
+                except Exception:
+                    try:
+                        await _release_refusal_mail(session, refusal.job_id)
+                    except Exception as release_exc:  # noqa: BLE001 - preserve the send error
+                        logger.warning(
+                            "Could not release ClinVar refusal mail claim (%s)",
+                            describe_error(release_exc),
+                        )
+                    raise
     except MailNotSent as exc:
         logger.error(
             "the mail about the ClinVar release that was not released was not sent: %s; the next check "

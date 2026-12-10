@@ -413,13 +413,16 @@ async def execute_clickhouse_statement(
     data: Sequence[tuple[Any, ...]] | None = None,
     *,
     retry: bool | None = None,
+    query_settings: dict[str, Any] | None = None,
 ) -> Any:
     """Run ``query`` with ``params``, or insert ``data`` (none: nothing is sent). Non-row
     commands default to ``retry=False`` so writes are never re-run after an ambiguous drop."""
     if data is not None:
         if not data:
             return None
-        return await execute_clickhouse(query, list(data))
+        return await execute_clickhouse(query, list(data), query_settings=query_settings)
+    if query_settings is not None:
+        return await execute_clickhouse(query, params or {}, retry=retry, query_settings=query_settings)
     return await execute_clickhouse(query, params or {}, retry=retry)
 
 

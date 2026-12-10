@@ -18,11 +18,17 @@ and outcome (services/operational_metrics.py), beside the structured ERROR log.
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import logging
+from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import text
+
+from ..core.coga_logging import describe_error
 from ..core.config import settings
+from ..core.postgres import get_postgres_engine
 from .clickhouse_variant_storage import (
     check_clickhouse_variant_integrity,
     list_clickhouse_variant_assemblies,
@@ -30,6 +36,8 @@ from .clickhouse_variant_storage import (
 from .worker_tasks import stop_worker
 
 logger = logging.getLogger(__name__)
+
+_INTEGRITY_LEADER_LOCK_KEY = "coga:clickhouse-integrity-monitor"
 
 _worker_task: asyncio.Task | None = None
 _stop_event: asyncio.Event | None = None
@@ -102,6 +110,53 @@ async def run_integrity_sweep() -> dict[str, dict[str, Any]]:
     return dict(_last_results)
 
 
+@asynccontextmanager
+async def _integrity_sweep_leadership() -> AsyncIterator[bool]:
+    """Non-blocking advisory leader lock so only one replica runs a ClickHouse integrity
+    sweep at a time across multi-replica deployments."""
+    connection = None
+    acquired = False
+    try:
+        connection = await get_postgres_engine().connect()
+        acquired = bool(
+            (
+                await connection.execute(
+                    text("SELECT pg_try_advisory_lock(hashtext(:key))"),
+                    {"key": _INTEGRITY_LEADER_LOCK_KEY},
+                )
+            ).scalar_one()
+        )
+        await connection.commit()
+    except Exception as exc:  # noqa: BLE001 - never silently suppress sweeps if lock lookup fails
+        logger.warning(
+            "ClickHouse integrity monitor could not acquire leader lock (%s); running sweep",
+            describe_error(exc),
+        )
+        if connection is not None:
+            await connection.close()
+            connection = None
+        yield True
+        return
+    try:
+        yield acquired
+    finally:
+        if connection is not None:
+            try:
+                if acquired:
+                    await connection.execute(
+                        text("SELECT pg_advisory_unlock(hashtext(:key))"),
+                        {"key": _INTEGRITY_LEADER_LOCK_KEY},
+                    )
+                    await connection.commit()
+            except Exception as exc:  # noqa: BLE001 - connection close releases lock anyway
+                logger.warning(
+                    "ClickHouse integrity monitor could not release leader lock (%s)",
+                    describe_error(exc),
+                )
+            finally:
+                await connection.close()
+
+
 async def _integrity_monitor_worker() -> None:
     assert _stop_event is not None
     # Let the app settle before the first sweep; bail out if shutdown beats the delay.
@@ -114,9 +169,13 @@ async def _integrity_monitor_worker() -> None:
         pass
     while not _stop_event.is_set():
         try:
-            await run_integrity_sweep()
-        except Exception:
-            logger.exception("ClickHouse integrity sweep failed")
+            async with _integrity_sweep_leadership() as leads:
+                if leads:
+                    await run_integrity_sweep()
+                else:
+                    logger.info("ClickHouse integrity sweep skipped: another replica is running it")
+        except Exception as exc:  # noqa: BLE001 - worker loop must keep running
+            logger.error("ClickHouse integrity sweep failed (%s)", describe_error(exc))
         try:
             await asyncio.wait_for(
                 _stop_event.wait(), timeout=settings.clickhouse_integrity_interval_seconds

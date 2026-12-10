@@ -384,7 +384,7 @@ What is left is CPU. The imports of one process share its one GIL (Python's glob
 lock), so together they use one core, whatever `FAMILY_IMPORT_WORKER_COUNT` says; in the API's
 process they share it with the requests too. So the import workers run in
 [import-worker processes](#import-worker-processes) of their own, one core each, and the API
-runs none (Docker Compose; not on Google Cloud). A process pool inside one import would
+runs none (Docker Compose and the Google Cloud Run import-worker pool). A process pool inside one import would
 speed up that import alone, and would end the reader's one-batch bound (above).
 
 ### Interval-track import

@@ -58,7 +58,15 @@ class _ClickHouse:
         self.ensured: list[str] = []
         self.answer: Callable[[str], Any] = lambda _query: []
 
-    async def execute(self, query: str, params: dict[str, Any] | None = None, data: Any = None) -> Any:
+    async def execute(
+        self,
+        query: str,
+        params: dict[str, Any] | None = None,
+        data: Any = None,
+        *,
+        retry: bool | None = None,
+        query_settings: dict[str, Any] | None = None,
+    ) -> Any:
         self.sent.append(_Sent(query, params, data))
         return self.answer(query)
 

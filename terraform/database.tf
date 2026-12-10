@@ -23,6 +23,11 @@ resource "google_sql_database_instance" "postgres" {
     disk_autoresize   = true
     disk_type         = "PD_SSD"
 
+    database_flags {
+      name  = "max_connections"
+      value = tostring(var.db_max_connections)
+    }
+
     ip_configuration {
       ipv4_enabled                                  = false
       private_network                               = google_compute_network.vpc_network.id

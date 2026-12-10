@@ -45,7 +45,7 @@ _CLEAN = [("all_1_1_0", True, ""), ("all_2_2_0", True, "")]
 def _integrity_execute(*, existing, check_results, detached, gene_keys, annotation_keys):
     """An async `_execute` stub that dispatches on the query text."""
 
-    async def _execute(query, params=None, data=None):
+    async def _execute(query, params=None, data=None, *, retry=None, query_settings=None):
         q = " ".join(query.split())
         if "FROM system.tables" in q:
             return [(name,) for name in existing]
@@ -141,7 +141,7 @@ def test_integrity_missing_when_no_tables(monkeypatch) -> None:
 # --- safe gene_index rebuild -------------------------------------------------
 
 def _rebuild_execute(recorder, *, check_rows, rebuilt_keys, source_keys):
-    async def _execute(query, params=None, data=None):
+    async def _execute(query, params=None, data=None, *, retry=None, query_settings=None):
         q = " ".join(query.split())
         recorder.append(q)
         if q.startswith("CHECK TABLE"):
@@ -248,10 +248,10 @@ def test_the_verdict_is_the_single_value() -> None:
 def _count_checks(execute):
     calls: list[str] = []
 
-    async def _counting(query, params=None, data=None):
+    async def _counting(query, params=None, data=None, **kwargs):
         if " ".join(query.split()).startswith("CHECK TABLE"):
             calls.append(query)
-        return await execute(query, params, data)
+        return await execute(query, params, data, **kwargs)
 
     return _counting, calls
 
@@ -308,7 +308,7 @@ def test_a_passing_table_is_checked_once(monkeypatch) -> None:
 
 
 def _fixed_check_execute(*, verdict, parts):
-    async def _execute(query, params=None, data=None):
+    async def _execute(query, params=None, data=None, *, retry=None, query_settings=None):
         q = " ".join(query.split())
         if "FROM system.tables" in q:
             return [(name,) for name in DATA_TABLES]

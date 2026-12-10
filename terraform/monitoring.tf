@@ -236,6 +236,96 @@ resource "google_monitoring_alert_policy" "uptime" {
   }
 }
 
+# Infrastructure capacity alerts for Cloud SQL Postgres and the ClickHouse VM.
+resource "google_monitoring_alert_policy" "cloudsql_connections" {
+  count        = var.metrics_collection_enabled ? 1 : 0
+  display_name = "CoGA: Cloud SQL connections nearing max_connections"
+  combiner     = "OR"
+  severity     = "WARNING"
+  user_labels  = merge(var.labels, { coga_alert = "cloudsql_connections" })
+
+  conditions {
+    display_name = "Cloud SQL PostgreSQL backends exceed 80% of max_connections"
+    condition_threshold {
+      filter          = "metric.type=\"cloudsql.googleapis.com/database/postgresql/num_backends\" AND resource.type=\"cloudsql_database\" AND resource.label.database_id=\"${var.project_id}:${google_sql_database_instance.postgres.name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = floor(var.db_max_connections * 0.8)
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MEAN"
+      }
+      trigger {
+        count = 1
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  notification_channels = local.alert_channels
+
+  documentation {
+    content   = "Active PostgreSQL connections on ${google_sql_database_instance.postgres.name} have exceeded 80% of db_max_connections (${var.db_max_connections}) for 5 minutes. Check Cloud Run replica count, import workers, and long-running transactions."
+    mime_type = "text/markdown"
+  }
+}
+
+resource "google_monitoring_alert_policy" "clickhouse_vm_resources" {
+  count        = var.metrics_collection_enabled ? 1 : 0
+  display_name = "CoGA: ClickHouse VM disk or memory utilization high"
+  combiner     = "OR"
+  severity     = "WARNING"
+  user_labels  = merge(var.labels, { coga_alert = "clickhouse_vm_resources" })
+
+  conditions {
+    display_name = "ClickHouse VM disk utilization above 80%"
+    condition_threshold {
+      filter          = "metric.type=\"agent.googleapis.com/disk/percent_used\" AND resource.type=\"gce_instance\" AND resource.label.instance_id=\"${google_compute_instance.clickhouse.instance_id}\" AND metric.label.state=\"used\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 80
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MEAN"
+      }
+      trigger {
+        count = 1
+      }
+    }
+  }
+
+  conditions {
+    display_name = "ClickHouse VM memory utilization above 85%"
+    condition_threshold {
+      filter          = "metric.type=\"agent.googleapis.com/memory/percent_used\" AND resource.type=\"gce_instance\" AND resource.label.instance_id=\"${google_compute_instance.clickhouse.instance_id}\" AND metric.label.state=\"used\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 85
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MEAN"
+      }
+      trigger {
+        count = 1
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  notification_channels = local.alert_channels
+
+  documentation {
+    content   = "The ClickHouse VM (${google_compute_instance.clickhouse.name}) has exceeded 80% disk usage or 85% memory usage for 5 minutes. Grow clickhouse_data_disk_gb or clickhouse_machine_type before merges fail or OOM."
+    mime_type = "text/markdown"
+  }
+}
+
 # Warnings, not errors: the apply goes ahead, and the plan says what would leave the alerting
 # toothless.
 check "alerts_reach_someone" {
