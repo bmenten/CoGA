@@ -29,7 +29,7 @@ FROM fsouza/fake-gcs-server:1.56.1@sha256:797ce226d62f947c009dc40246b30cfb456b84
 FROM gcr.io/cloud-builders/docker:20.10.24@sha256:3aec31447a9396fe31802f3fcc2f12ce5898070fc501bb6a2b91932d6686b8b0 AS cloud-build-docker
 
 # The Terraform version .github/workflows/build.yml installs (terraform_version).
-FROM hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f AS terraform
+FROM hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475 AS terraform
 
 # The metrics collector beside the backend on Cloud Run (terraform/variables.tf,
 # metrics_collector_image).
