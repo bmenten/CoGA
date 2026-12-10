@@ -5,6 +5,7 @@ several folders at once (``import_watcher``)."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Collection
 import logging
 import os
 from dataclasses import dataclass, field
@@ -80,7 +81,7 @@ def _holds_package_file(folder: Path) -> bool:
     return True
 
 
-def marked_folders(root: Path) -> WatchedFolderListing | None:
+def marked_folders(root: Path, *, skip_folders: Collection[str] = ()) -> WatchedFolderListing | None:
     """The package folders in the watched folder ``root`` that hold a package file, as selection
     takes them (``_listed_package_folder``: links resolved, none out of the import roots), and
     whether ``root`` lists nothing but hidden entries; None when ``root`` cannot be read.
@@ -91,20 +92,33 @@ def marked_folders(root: Path) -> WatchedFolderListing | None:
     folder too, outside any project folder: its delivery needs attention for it
     (``package_not_in_project_folder``). A project folder that cannot be listed is named
     (``unreadable``): the deliveries in it are not missing, as for a watched folder that cannot be
-    read."""
+    read.
+
+    Entries matching ``skip_folders`` (already settled imported folders on an incremental round)
+    bypass ``_holds_package_file`` ``lstat`` calls while staying present in ``folders`` so
+    ``mark_missing`` does not treat them as gone."""
     if not root.is_dir():
         return None
     names = _names_in(root)
     if names is None:
         return None
+    skipped = set(skip_folders) if skip_folders else None
     folders: list[Path] = []
+    seen: set[Path] = set()
     unreadable: list[Path] = []
     for name in names:
-        child = _listed_package_folder(root / name)
+        raw_child = root / name
+        if skipped is not None and str(raw_child) in skipped:
+            if raw_child not in seen:
+                seen.add(raw_child)
+                folders.append(raw_child)
+            continue
+        child = _listed_package_folder(raw_child)
         if child is None or not child.is_dir():
             continue
-        if _holds_package_file(child):
-            if child not in folders:
+        if (skipped is not None and str(child) in skipped) or _holds_package_file(child):
+            if child not in seen:
+                seen.add(child)
                 folders.append(child)
             continue
         inner_names = _names_in(child)
@@ -112,9 +126,19 @@ def marked_folders(root: Path) -> WatchedFolderListing | None:
             unreadable.append(child)
             continue
         for inner in inner_names:
-            folder = _listed_package_folder(child / inner)
-            if folder is not None and folder.is_dir() and _holds_package_file(folder) and folder not in folders:
-                folders.append(folder)
+            raw_inner = child / inner
+            if skipped is not None and str(raw_inner) in skipped:
+                if raw_inner not in seen:
+                    seen.add(raw_inner)
+                    folders.append(raw_inner)
+                continue
+            folder = _listed_package_folder(raw_inner)
+            if folder is None or not folder.is_dir():
+                continue
+            if (skipped is not None and str(folder) in skipped) or _holds_package_file(folder):
+                if folder not in seen:
+                    seen.add(folder)
+                    folders.append(folder)
     return WatchedFolderListing(folders=folders, empty=not names, unreadable=unreadable)
 
 

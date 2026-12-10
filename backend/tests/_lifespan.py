@@ -56,6 +56,7 @@ LIFESPAN_STEPS = (
     "stop_dgv_load_jobs",
     "stop_clinvar_load_jobs",
     "stop_gene_penetrance_jobs",
+    "cancel_background_verifications",
     "stop_audit_log_worker",
     "stop_ui_event_worker",
     "close_clickhouse_client",

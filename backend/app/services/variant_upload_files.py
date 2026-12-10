@@ -21,7 +21,12 @@ import zlib
 from fastapi import HTTPException, UploadFile
 
 from ..core.coga_logging import error_text
-from .annotation_table_parser import VepAnnotationLookup, _parse_vep_tsv_annotation_lines
+from .annotation_table_parser import (
+    StreamingVepAnnotationLookup,
+    VepAnnotationLookup,
+    _parse_vep_tsv_annotation_lines,
+    open_streaming_vep_tsv_lookup,
+)
 from .clickhouse_column_bounds import column_float32
 from .clickhouse_variant_records import SmallVariantCall
 from .bounded_download import TruncatedBgzfError, require_bgzf_file_end
@@ -149,6 +154,12 @@ def _iter_upload_text_lines(file: UploadFile, *, kind: str):
 def _parse_vep_tsv_annotation_upload(file: UploadFile) -> VepAnnotationLookup:
     return _parse_vep_tsv_annotation_lines(
         _iter_upload_text_lines(file, kind="VEP TSV annotation"),
+    )
+
+
+def _open_streaming_vep_tsv_upload(file: UploadFile) -> StreamingVepAnnotationLookup:
+    return open_streaming_vep_tsv_lookup(
+        lambda: _iter_upload_text_lines(file, kind="VEP TSV annotation"),
     )
 
 

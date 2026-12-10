@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 import errno
 import json
 import os
 from pathlib import Path
+import threading
+import time
 from typing import Any
 
 from fastapi import HTTPException
@@ -153,6 +156,41 @@ def scan_family_import_packages() -> list[dict[str, Any]]:
             for inner in sorted(folder.iterdir(), key=lambda path: path.name.lower()):
                 listed(inner, child.name)
     return packages
+
+
+_PACKAGE_SCAN_CACHE_TTL_SECONDS = 15.0
+_package_scan_cache_lock = threading.Lock()
+_package_scan_cache: dict[
+    tuple[Callable[[], list[dict[str, Any]]], tuple[str, ...]],
+    tuple[float, list[dict[str, Any]]],
+] = {}
+
+
+def invalidate_package_scan_cache() -> None:
+    """Clear the short-lived ``/api/family-imports/packages`` directory-scan cache."""
+    with _package_scan_cache_lock:
+        _package_scan_cache.clear()
+
+
+def cached_scan_family_import_packages(
+    scan_fn: Callable[[], list[dict[str, Any]]] = scan_family_import_packages,
+    *,
+    ttl_seconds: float = _PACKAGE_SCAN_CACHE_TTL_SECONDS,
+) -> list[dict[str, Any]]:
+    """Run ``scan_fn`` with a short TTL cache keyed on configured roots to avoid repeated
+    directory walks across concurrent ``/api/family-imports/packages`` requests."""
+    if ttl_seconds <= 0:
+        return scan_fn()
+    cache_key = (scan_fn, tuple(settings.family_import_roots))
+    now = time.monotonic()
+    with _package_scan_cache_lock:
+        entry = _package_scan_cache.get(cache_key)
+        if entry is not None and (now - entry[0]) < ttl_seconds:
+            return [dict(item) for item in entry[1]]
+    result = scan_fn()
+    with _package_scan_cache_lock:
+        _package_scan_cache[cache_key] = (time.monotonic(), [dict(item) for item in result])
+    return result
 
 
 def _symlink_loop_error(exc: BaseException) -> bool:

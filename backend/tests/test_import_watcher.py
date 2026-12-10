@@ -2026,3 +2026,47 @@ async def test_a_delivery_gone_forgets_the_reads_remembered_of_its_folder(tmp_pa
 
     forget = [params for sql, params in calls if "DELETE FROM package_file_reads" in sql]
     assert forget == [{"prefixes": [str(gone) + "/"]}]
+
+
+def test_marked_folders_skips_lstat_on_settled_folders_and_package_scan_caches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.app.services import family_package_source as source
+    from backend.app.services import import_watcher_folders as watcher_folders
+
+    monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path)])
+    project = tmp_path / "PROJ"
+    settled_pkg = _package(project, "FAM_SETTLED")
+    _complete_file(settled_pkg)
+    new_pkg = _package(project, "FAM_NEW")
+    _complete_file(new_pkg)
+
+    lstat_calls: list[Path] = []
+    real_holds = watcher_folders._holds_package_file
+
+    def tracked_holds(folder: Path) -> bool:
+        lstat_calls.append(folder)
+        return real_holds(folder)
+
+    monkeypatch.setattr(watcher_folders, "_holds_package_file", tracked_holds)
+    listing = watcher_folders.marked_folders(tmp_path, skip_folders={str(settled_pkg.resolve())})
+    assert listing is not None
+    resolved_folders = {p.resolve() for p in listing.folders}
+    assert resolved_folders == {settled_pkg.resolve(), new_pkg.resolve()}
+    # Settled folder bypassed _holds_package_file lstat while staying present for mark_missing.
+    assert settled_pkg.resolve() not in {p.resolve() for p in lstat_calls}
+    assert new_pkg.resolve() in {p.resolve() for p in lstat_calls}
+
+    # Verify cached_scan_family_import_packages reuses cached result within TTL.
+    source.invalidate_package_scan_cache()
+    scan_count = 0
+
+    def fake_scan() -> list[dict[str, Any]]:
+        nonlocal scan_count
+        scan_count += 1
+        return [{"folder_path": "/tmp/pkg", "name": "PKG", "family_id": "PKG", "has_ped": True}]
+
+    first = source.cached_scan_family_import_packages(fake_scan, ttl_seconds=60.0)
+    second = source.cached_scan_family_import_packages(fake_scan, ttl_seconds=60.0)
+    assert first == second and scan_count == 1
+    source.invalidate_package_scan_cache()

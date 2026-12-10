@@ -25,7 +25,10 @@ from ..services.family_package_jobs import (
     get_family_import_job,
     list_family_import_jobs,
 )
-from ..services.family_package_source import scan_family_import_packages
+from ..services.family_package_source import (
+    cached_scan_family_import_packages,
+    scan_family_import_packages,
+)
 from ..services.family_package_common import manifest_text_problem
 from ..services.import_delivery_review import approve_delivery, refuse_delivery
 from ..services.import_delivery_revisions import delivery_package, revise_delivery
@@ -66,8 +69,8 @@ async def list_available_family_packages(
     # A superuser and an administrator see every project's families, so the families imported
     # from a folder tell the caller nothing they may not know.
     del user
-    # Offloaded: it lists the import folders, which may be a network share or a mounted bucket.
-    packages = await asyncio.to_thread(scan_family_import_packages)
+    # Offloaded and TTL-cached: lists the import folders, which may be a network share or bucket.
+    packages = await asyncio.to_thread(cached_scan_family_import_packages, scan_family_import_packages)
     folders = [str(package["folder_path"]) for package in packages]
     imported = await imported_package_folders(session, folders)
     changed = await folders_changed_during_import(session, folders)

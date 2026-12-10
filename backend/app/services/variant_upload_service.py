@@ -83,7 +83,7 @@ from .variant_upload_files import (
     excluded_filter_values,
     no_small_variant_records_detail,
     small_variant_call,
-    _parse_vep_tsv_annotation_upload,
+    _open_streaming_vep_tsv_upload,
     _read_off_the_event_loop,
     _refuse_bgzf_without_its_end,
     _upload_metadata,
@@ -441,7 +441,7 @@ async def upload_family_small_variant_file(
     excluded_filters = excluded_filter_values(exclude_filters)
     if annotation_file is not None:
         vep_annotations = await asyncio.to_thread(
-            _parse_vep_tsv_annotation_upload,
+            _open_streaming_vep_tsv_upload,
             annotation_file,
         )
     annotation_version = "vep_tsv" if vep_annotations is not None else "vcf_info"
@@ -524,7 +524,14 @@ async def upload_family_small_variant_file(
         bytes_total = _upload_size(file) if progress is not None else None
         concordance = ClinvarConcordance(context.assembly_name or "")
 
+        vep_pass_started = False
+
         def read_records(*, write: bool) -> Generator[_LoopStep, None, _SmallVariantFileRead]:
+            nonlocal vep_pass_started
+            if vep_annotations is not None:
+                if vep_pass_started:
+                    vep_annotations.reset()
+                vep_pass_started = True
             """Read the whole file, record by record, and build each record as it is stored.
             With ``write``, store them a batch at a time and report the progress; without,
             store nothing: the check of a file before it replaces stored rows.
@@ -747,6 +754,8 @@ async def upload_family_small_variant_file(
                     ),
                 )
 
+            if vep_annotations is not None:
+                vep_annotations.finish()
             yield flush_variant_batch
             return read
 

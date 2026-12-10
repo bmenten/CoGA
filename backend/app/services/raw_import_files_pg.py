@@ -518,16 +518,136 @@ async def get_raw_import_file(session: AsyncSession, file_id: str) -> dict[str, 
     return await asyncio.to_thread(_row_to_dict, row)
 
 
-# Inline checksum verification is bounded so a multi-GB CRAM/BAM can't tie up a
-# worker (and the synchronous Verify response) for minutes. Above the size cap the
-# hash is skipped and reported as `too_large`; the wait_for is a backstop for slow
-# storage on sub-cap files.
+# Inline checksum verification is bounded so a multi-GB CRAM/BAM can't tie up an HTTP
+# worker for minutes. Files above the size cap (or inline timeout) are queued onto a bounded
+# background worker that computes the full SHA-256 and caches the verdict for follow-up reads.
 _VERIFY_MAX_BYTES = 2 * 1024**3  # 2 GiB
 _VERIFY_TIMEOUT_SECONDS = 30
+_BACKGROUND_VERIFY_MAX_CONCURRENCY = 2
+_BACKGROUND_VERIFY_CACHE_LIMIT = 256
+
+_BackgroundVerifyKey = tuple[str, str, str | None, int | None, int | None]
+_background_verify_results: dict[_BackgroundVerifyKey, dict[str, Any]] = {}
+_background_verify_tasks: dict[_BackgroundVerifyKey, asyncio.Task[None]] = {}
+_background_verify_semaphores: dict[int, asyncio.Semaphore] = {}
+
+
+def _background_verify_semaphore() -> asyncio.Semaphore:
+    loop_id = id(asyncio.get_running_loop())
+    sem = _background_verify_semaphores.get(loop_id)
+    if sem is None:
+        sem = asyncio.Semaphore(_BACKGROUND_VERIFY_MAX_CONCURRENCY)
+        _background_verify_semaphores[loop_id] = sem
+    return sem
+
+
+def _verdict_for_hash(
+    file_id: str,
+    expected: str | None,
+    computed_sha: str | None,
+) -> dict[str, Any]:
+    if computed_sha is None:
+        return {
+            "file_id": file_id,
+            "status": "missing",
+            "expected_sha256": expected,
+            "computed_sha256": None,
+            "message": "The source file is no longer present at its storage path.",
+        }
+    if not expected:
+        return {
+            "file_id": file_id,
+            "status": "unverifiable",
+            "expected_sha256": None,
+            "computed_sha256": computed_sha,
+            "message": "No checksum was recorded for this file; nothing to verify against.",
+        }
+    if computed_sha == expected:
+        return {
+            "file_id": file_id,
+            "status": "verified",
+            "expected_sha256": expected,
+            "computed_sha256": computed_sha,
+            "message": "Checksum matches; file integrity verified.",
+        }
+    return {
+        "file_id": file_id,
+        "status": "mismatch",
+        "expected_sha256": expected,
+        "computed_sha256": computed_sha,
+        "message": "Checksum does NOT match the recorded value. The file may be corrupted or altered.",
+    }
+
+
+def _store_background_verdict(key: _BackgroundVerifyKey, verdict: dict[str, Any]) -> None:
+    if len(_background_verify_results) >= _BACKGROUND_VERIFY_CACHE_LIMIT:
+        oldest_key = next(iter(_background_verify_results))
+        _background_verify_results.pop(oldest_key, None)
+    _background_verify_results[key] = verdict
+
+
+def _queue_background_verification(
+    key: _BackgroundVerifyKey,
+    *,
+    file_id: str,
+    path: Path,
+    expected: str | None,
+    reason: str,
+) -> dict[str, Any]:
+    cached = _background_verify_results.get(key)
+    if cached is not None:
+        return dict(cached)
+    existing_task = _background_verify_tasks.get(key)
+    if existing_task is None or existing_task.done():
+        sem = _background_verify_semaphore()
+
+        async def _run() -> None:
+            try:
+                async with sem:
+                    computed_sha, _computed_size = await asyncio.to_thread(_hash_and_size, path)
+                _store_background_verdict(key, _verdict_for_hash(file_id, expected, computed_sha))
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - background verify must not leak unhandled task error
+                logger.warning(
+                    "Background checksum verification failed for raw file %s (%s)",
+                    scrub_log(file_id),
+                    describe_error(exc),
+                )
+            finally:
+                _background_verify_tasks.pop(key, None)
+
+        _background_verify_tasks[key] = asyncio.create_task(_run())
+    return {
+        "file_id": file_id,
+        "status": "queued",
+        "expected_sha256": expected,
+        "computed_sha256": None,
+        "message": (
+            f"{reason}; full SHA-256 verification has been queued in the background. "
+            "Re-run Verify to retrieve the completed verdict."
+        ),
+    }
+
+
+async def cancel_background_verifications() -> None:
+    """Cancel and await any in-flight background raw-file verification tasks on shutdown."""
+    tasks = list(_background_verify_tasks.values())
+    _background_verify_tasks.clear()
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+    _background_verify_results.clear()
+    _background_verify_semaphores.clear()
 
 
 async def verify_raw_import_file(record: dict[str, Any]) -> dict[str, Any]:
     """Recompute the SHA-256 of the stored file and compare to the recorded value.
+
+    Files above ``_VERIFY_MAX_BYTES`` (or that exceed the inline timeout) are queued onto a
+    bounded background worker so multi-gigabyte CRAM/WGS VCF files still obtain a full
+    cryptographic verdict without blocking the HTTP request.
 
     A recorded location CoGA does not read from is refused (403) before anything is read: a
     path outside its family's package folders and the upload folder (``readable_folders``, with
@@ -535,6 +655,7 @@ async def verify_raw_import_file(record: dict[str, Any]) -> dict[str, Any]:
     storage_path = record.get("storage_path") or ""
     package_folders = tuple(record.get("package_folders") or ())
     expected = record.get("sha256")
+    file_id = str(record["id"])
 
     def readable() -> str | None:
         return readable_local_path(storage_path, readable_folders(package_folders))
@@ -543,69 +664,42 @@ async def verify_raw_import_file(record: dict[str, Any]) -> dict[str, Any]:
     if storage_path and real is None:
         raise _refuse_outside_folders(record, OUTSIDE_FOLDERS_DETAIL)
     if real is None or not await asyncio.to_thread(os.path.isfile, real):
-        return {
-            "file_id": record["id"],
-            "status": "missing",
-            "expected_sha256": expected,
-            "computed_sha256": None,
-            "message": "The source file is no longer present at its storage path.",
-        }
+        return _verdict_for_hash(file_id, expected, None)
     # Read by its real path: the path checked is the path hashed.
     path = Path(real)
     try:
-        file_size: int | None = (await asyncio.to_thread(path.stat)).st_size
+        st = await asyncio.to_thread(path.stat)
+        file_size: int | None = st.st_size
+        mtime_ns: int | None = st.st_mtime_ns
     except OSError:
         file_size = None
+        mtime_ns = None
+    verify_key: _BackgroundVerifyKey = (file_id, real, expected, file_size, mtime_ns)
     if file_size is not None and file_size > _VERIFY_MAX_BYTES:
-        return {
-            "file_id": record["id"],
-            "status": "too_large",
-            "expected_sha256": expected,
-            "computed_sha256": None,
-            "message": (
-                f"File is {file_size / 1024**3:.1f} GB; inline checksum verification is "
-                f"skipped above {_VERIFY_MAX_BYTES // 1024**3} GB to avoid blocking the request."
+        return _queue_background_verification(
+            verify_key,
+            file_id=file_id,
+            path=path,
+            expected=expected,
+            reason=(
+                f"File is {file_size / 1024**3:.1f} GB (above the "
+                f"{_VERIFY_MAX_BYTES // 1024**3} GB inline limit)"
             ),
-        }
+        )
     try:
-        computed_sha, computed_size = await asyncio.wait_for(
+        computed_sha, _computed_size = await asyncio.wait_for(
             asyncio.to_thread(_hash_and_size, path),
             timeout=_VERIFY_TIMEOUT_SECONDS,
         )
     except asyncio.TimeoutError:
-        return {
-            "file_id": record["id"],
-            "status": "too_large",
-            "expected_sha256": expected,
-            "computed_sha256": None,
-            "message": (
-                f"Checksum verification timed out after {_VERIFY_TIMEOUT_SECONDS}s; "
-                "the file is too large to verify inline."
-            ),
-        }
-    if not expected:
-        return {
-            "file_id": record["id"],
-            "status": "unverifiable",
-            "expected_sha256": None,
-            "computed_sha256": computed_sha,
-            "message": "No checksum was recorded for this file; nothing to verify against.",
-        }
-    if computed_sha == expected:
-        return {
-            "file_id": record["id"],
-            "status": "verified",
-            "expected_sha256": expected,
-            "computed_sha256": computed_sha,
-            "message": "Checksum matches; file integrity verified.",
-        }
-    return {
-        "file_id": record["id"],
-        "status": "mismatch",
-        "expected_sha256": expected,
-        "computed_sha256": computed_sha,
-        "message": "Checksum does NOT match the recorded value. The file may be corrupted or altered.",
-    }
+        return _queue_background_verification(
+            verify_key,
+            file_id=file_id,
+            path=path,
+            expected=expected,
+            reason=f"Inline checksum verification timed out after {_VERIFY_TIMEOUT_SECONDS}s",
+        )
+    return _verdict_for_hash(file_id, expected, computed_sha)
 
 
 def _managed_file_to_unlink(storage_path: str, managed_root: str) -> str | None:
