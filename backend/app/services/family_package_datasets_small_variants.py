@@ -536,6 +536,7 @@ async def _import_haplotypes_dataset(job: DatasetImportJob) -> FamilyImportDatas
                     track_type="haplotype",
                     source="glimpse2",
                 )
+                await session.commit()
         raise
     haplotype_origin = await _record_pipeline_haplotype_origin(job)
     return summary.model_copy(

@@ -4,7 +4,6 @@ stored as the samples' ``apcad`` track, source ``apcad``. Unlike the other track
 
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 import re
@@ -42,6 +41,7 @@ from .family_package_tracks import (
     _store_track_rows,
 )
 from .import_progress import bytes_read_on_disk, file_size, read_stats
+from .variant_upload_files import _in_worker_thread
 from .vcf_fields import field_float, field_int, parse_format, parse_info
 
 # How often an APCAD VCF's import reports the bytes it has read, in records.
@@ -576,7 +576,7 @@ async def _import_apcad_vcf_file(
             bytes_total=file_size(path) if progress is not None else None,
             reports_progress=progress is not None,
         )
-        while (step := await asyncio.to_thread(next, steps, None)) is not None:
+        while (step := await _in_worker_thread(next, steps, None)) is not None:
             if isinstance(step, dict):
                 if progress is not None:
                     await progress(step)
@@ -623,7 +623,7 @@ async def _import_apcad_track_file(
     if not target_contexts:
         return {}
     if _is_vcf_file(path):
-        found, any_record = await asyncio.to_thread(
+        found, any_record = await _in_worker_thread(
             _apcad_vcf_samples_with_values,
             path,
             sample_contexts=sample_contexts,
@@ -633,7 +633,7 @@ async def _import_apcad_track_file(
         if not any_record and selected_sample_id is not None:
             return {}
     else:
-        holds_a_row = await asyncio.to_thread(
+        holds_a_row = await _in_worker_thread(
             _apcad_interval_file_holds_a_row,
             path,
             sample_context=next(iter(target_contexts.values())),

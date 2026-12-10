@@ -183,7 +183,7 @@ class _UploadPhase(Enum):
 # What a mark becomes after a failure: removed (``end``), removed once what the upload
 # wrote is deleted again (``end_once_deleted``), turned into the import-incomplete flag
 # (``flag``), or left as it is (``keep``).
-_MarkUndo = Literal["end", "end_once_deleted", "flag", "keep"]
+_MarkUndo = Literal["end", "end_once_deleted", "end_once_dropped", "flag", "keep"]
 
 
 @dataclass(frozen=True)
@@ -204,7 +204,7 @@ _RULES: Final[dict[_UploadPhase, _PhaseRule]] = {
     _UploadPhase.REPLACING: _PhaseRule(began=True, drop_staged=False, delete_written=False, mark="flag"),
     _UploadPhase.WRITING: _PhaseRule(began=True, drop_staged=False, delete_written=True, mark="end_once_deleted"),
     _UploadPhase.WRITING_OVER_REPLACED: _PhaseRule(began=True, drop_staged=False, delete_written=True, mark="flag"),
-    _UploadPhase.WRITING_STAGED: _PhaseRule(began=True, drop_staged=True, delete_written=False, mark="keep"),
+    _UploadPhase.WRITING_STAGED: _PhaseRule(began=True, drop_staged=True, delete_written=False, mark="end_once_dropped"),
     _UploadPhase.REWRITING: _PhaseRule(began=True, drop_staged=False, delete_written=False, mark="keep"),
 }
 _Step = Literal["stage", "replace", "write", "rewrite"]
@@ -250,11 +250,13 @@ class _UploadWrite:
         fails is logged; the upload's own error is raised."""
         undo = _RULES[self.phase]
         assembly_name, family_uuid = self.assembly_name, self.family_uuid
+        dropped = False
         if undo.drop_staged:
             # A per-sample upload that failed before its rewrite: the stored rows were never
             # touched, and what it staged goes.
             try:
                 await drop_staged_family_small_variant_entries(assembly_name, family_uuid)
+                dropped = True
             except Exception as drop_error:  # noqa: BLE001 - the upload's own error is raised
                 logger.warning(
                     "Failed to drop a failed upload's staged small-variant rows: %s", describe_error(drop_error)
@@ -294,7 +296,11 @@ class _UploadWrite:
                 scope=scope,
                 mark=self.mark,
             )
-        elif undo.mark == "end" or (undo.mark == "end_once_deleted" and deleted):
+        elif (
+            undo.mark == "end"
+            or (undo.mark == "end_once_deleted" and deleted)
+            or (undo.mark == "end_once_dropped" and dropped)
+        ):
             # Nothing stored was replaced, and what the upload wrote is removed again (or it
             # wrote nothing): the family is as it was before the upload. Otherwise the mark
             # stays, as the upload's rows may be left partly written.
@@ -862,6 +868,9 @@ async def upload_family_small_variant_file(
             modality="snv",
         )
         await session.commit()
+        # Data and metadata are committed: a post-commit failure (concordance/progress)
+        # must never undo or delete already-committed rows.
+        upload_write = None
         # The file's own alleles on both sides: a per-sample upload's, its samples' alone.
         clinvar_concordance = await concordance.report(
             session,

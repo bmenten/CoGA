@@ -414,12 +414,12 @@ def _advance(steps: Generator[_StepT, None, _ReadT]) -> tuple[bool, _StepT | Non
         return True, None, stop.value
 
 
-async def _in_worker_thread(function: Callable[..., _StepT], *args: Any) -> _StepT:
-    """``function(*args)`` in a worker thread, as ``asyncio.to_thread`` runs it. Cancelled
+async def _in_worker_thread(function: Callable[..., _StepT], *args: Any, **kwargs: Any) -> _StepT:
+    """``function(*args, **kwargs)`` in a worker thread, as ``asyncio.to_thread`` runs it. Cancelled
     meanwhile, it waits for the thread before it raises: a thread cannot be stopped, and the
     upload's way out (its clean-up, the caller closing the file the thread reads) must not
     run beside it."""
-    work = asyncio.ensure_future(asyncio.to_thread(function, *args))
+    work = asyncio.ensure_future(asyncio.to_thread(function, *args, **kwargs))
     try:
         return await asyncio.shield(work)
     except asyncio.CancelledError:

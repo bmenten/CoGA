@@ -199,12 +199,15 @@ async def test_execute_clickhouse_retries_insert_after_request_body_write_failur
 @pytest.mark.parametrize(
     ("message", "attempts"),
     [
-        # Transient, and again on the fresh client: retried once, then raised.
+        # Pre-send body-write failure: retried once on a fresh client, then raised.
         ("Network Error: [Errno None] Can not write request body", 2),
+        # Post-send disconnect: may already have inserted rows, so never auto-retried.
+        ("Network Error: Server disconnected", 1),
+        ("Network Error: Connection reset by peer", 1),
         # Not transient: raised at once.
         ("Code: 53. DB::Exception: Type mismatch", 1),
     ],
-    ids=["transient-twice", "not-transient"],
+    ids=["pre-send-body-write", "post-send-disconnect", "post-send-reset", "not-transient"],
 )
 async def test_an_insert_that_fails_is_raised_never_dropped(
     monkeypatch: pytest.MonkeyPatch, message: str, attempts: int
@@ -381,10 +384,36 @@ async def test_execute_clickhouse_without_retry_raises_a_transient_error(
     monkeypatch.setattr(clickhouse.asyncio, "sleep", _no_sleep)
 
     with pytest.raises(OperationalError):
-        await clickhouse.execute_clickhouse("INSERT INTO t SELECT * FROM s", retry=False)
+        await clickhouse.execute_clickhouse("INSERT INTO t SELECT * FROM s")
 
     assert len(created) == 1
     assert len(created[0].commands) == 1
+
+
+@pytest.mark.asyncio
+async def test_execute_clickhouse_does_not_retry_read_timeouts(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _TimeoutClient(_RecordingAsyncClient):
+        async def query(self, query: str, parameters=None, settings=None):
+            self.queries.append((query, parameters, settings))
+            raise OperationalError("Read timed out")
+
+    created: list[_RecordingAsyncClient] = []
+
+    async def fake_create_clickhouse_client():
+        client = _TimeoutClient(f"client-{len(created) + 1}")
+        created.append(client)
+        return client
+
+    monkeypatch.setattr(clickhouse, "_async_client", None)
+    monkeypatch.setattr(clickhouse, "_client_lock", None)
+    monkeypatch.setattr(clickhouse, "_create_clickhouse_client", fake_create_clickhouse_client)
+    monkeypatch.setattr(clickhouse.asyncio, "sleep", _no_sleep)
+
+    with pytest.raises(OperationalError):
+        await clickhouse.execute_clickhouse("SELECT 1", {})
+
+    assert len(created) == 1
+    assert len(created[0].queries) == 1
 
 
 @pytest.mark.asyncio
@@ -430,6 +459,12 @@ async def test_create_client_writes_inline_ca_pem_and_verifies(monkeypatch):
     assert captured["server_host_name"] == "coga-clickhouse"
     ca_path = captured["ca_cert"]
     assert "MIIBdummybase64" in Path(ca_path).read_text()
+    assert captured["connector_limit"] == 100
+    assert captured["connector_limit_per_host"] == 64
+
+    await clickhouse.close_clickhouse_client()
+    assert not Path(ca_path).exists()
+    assert clickhouse._ca_cert_path is None
 
 
 @pytest.mark.asyncio
