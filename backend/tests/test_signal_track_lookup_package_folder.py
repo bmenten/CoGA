@@ -113,6 +113,18 @@ def test_a_track_whose_analysis_has_no_package_folder_is_never_looked_for_in_the
     assert _finds_nothing("cnv/S1.depth.bw", str(data / "families" / "RUN-LR"))
 
 
+def test_signal_track_rejects_disallowed_file_extension(data: Path) -> None:
+    _place(data, "families/RUN-LR/cnv/secret.txt", "secret", "S1")
+    assert (
+        signal_tracks._resolve_track_path(
+            "cnv/secret.txt",
+            str(data / "families" / "RUN-LR"),
+            extensions=signal_tracks._TRACK_KINDS[KIND]["extensions"],
+        )
+        is None
+    )
+
+
 # Recorded paths of F1's long-read package that lead into F1's other package or F2's, as an
 # edited `samples.metadata` row could hold them.
 CLIMBING_PATHS = {

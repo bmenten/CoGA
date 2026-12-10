@@ -59,6 +59,15 @@ def sign_in_a_viewer_who_reads(
     async def signed_in() -> CurrentUser:
         return a_viewer()
 
+    async def load_qc_user(_session: Any, user_id: str, _issued_at: float) -> CurrentUser:
+        viewer = a_viewer()
+        assert user_id == viewer.id
+        return viewer
+
+    for router in routers:
+        if hasattr(router, "_load_qc_report_user"):
+            monkeypatch.setattr(router, "_load_qc_report_user", load_qc_user)
+
     async def keep_audit_row(payload: Any) -> None:
         return None
 

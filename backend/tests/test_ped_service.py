@@ -27,6 +27,7 @@ All IDs are synthetic.
 from __future__ import annotations
 
 import io
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException, UploadFile
@@ -132,6 +133,27 @@ class _RecordingSession:
 
 class _FakeUser:
     id = "user-1"
+
+
+@pytest.mark.asyncio
+async def test_replace_existing_families_refuses_non_admin_before_querying_families(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queried = False
+
+    async def fail_if_queried(*_args, **_kwargs):
+        nonlocal queried
+        queried = True
+        return []
+
+    monkeypatch.setattr(ped_service, "_existing_family_rows", fail_if_queried)
+    analyst = SimpleNamespace(id="u-1", role="analyst")
+    with pytest.raises(HTTPException) as exc:
+        await ped_service._replace_existing_families(
+            None, ["INVISIBLE_FAM"], True, analyst, via="family_builder"  # type: ignore[arg-type]
+        )
+    assert exc.value.status_code == 403
+    assert queried is False
 
 
 def _no_database(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:

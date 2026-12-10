@@ -607,16 +607,25 @@ async def test_a_track_whose_analysis_has_no_package_folder_is_not_taken_from_th
     assert await _track(session) == ([], 404, 404)
 
 
-async def _report(session: Any) -> str | int:
+async def _report(session: Any, monkeypatch: pytest.MonkeyPatch | None = None) -> str | int:
     """What following S1's QC-report link serves, or the status the link request answers."""
+    dummy_user = SimpleNamespace(id="user-1", is_active=True, sessions_ended_at=None)
+    dummy_request = SimpleNamespace(state=SimpleNamespace())
     try:
         link = await family_qc_reports.get_family_qc_report_link(
-            "F1", "S1", analysis=ANALYSIS, session=session, user=object()  # type: ignore[arg-type]
+            "F1", "S1", analysis=ANALYSIS, session=session, user=dummy_user  # type: ignore[arg-type]
         )
     except HTTPException as exc:
         return exc.status_code
     token = link.url.split("token=", 1)[1]
-    response = await family_qc_reports.get_family_qc_report("F1", "S1", token=token, analysis=ANALYSIS, session=session)
+    if monkeypatch is not None:
+        async def _load(_session: Any, _uid: str, _iat: float) -> Any:
+            return dummy_user
+
+        monkeypatch.setattr(family_qc_reports, "_load_qc_report_user", _load)
+    response = await family_qc_reports.get_family_qc_report(
+        dummy_request, "F1", "S1", token=token, analysis=ANALYSIS, session=session  # type: ignore[arg-type]
+    )
     return Path(response.path).read_text()
 
 
@@ -627,7 +636,7 @@ async def test_a_qc_report_recorded_in_a_package_on_the_share_is_served(
     _members(monkeypatch, "F1", "S1")
     session = _Session({"S1": {"sequencing_qc": {ANALYSIS: {"report": "qc/S1.html"}}}}, _package(data))
 
-    assert await _report(session) == "report of S1"
+    assert await _report(session, monkeypatch) == "report of S1"
 
 
 @pytest.mark.asyncio
@@ -661,21 +670,21 @@ async def test_a_qc_report_gone_from_its_package_is_not_looked_for_in_the_family
     assert await _report(session) == 404
 
 
-def test_the_qc_report_query_reads_the_familys_package_folder(data: Path) -> None:
-    class _Recording(_Session):
-        sql: list[str] = []
-
-        async def execute(self, statement: Any, params: Any = None) -> Any:
-            self.sql.append(" ".join(str(statement).split()))
-            return await super().execute(statement, params)
-
-    session = _Recording({"S1": {"sequencing_qc": {ANALYSIS: {"report": " qc/S1.html "}}}}, _package(data))
+def test_the_qc_report_query_reads_the_familys_package_folder(
+    data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _members(monkeypatch, "F1", "S1")
+    session = _Session({"S1": {"sequencing_qc": {ANALYSIS: {"report": " qc/S1.html "}}}}, _package(data))
+    dummy_user = SimpleNamespace(id="user-1", is_active=True, sessions_ended_at=None)
 
     report = asyncio.run(
-        family_qc_reports._recorded_report(session, family_id="F1", sample_id="S1", analysis=ANALYSIS)  # type: ignore[arg-type]
+        family_qc_reports._recorded_report_path(
+            session,  # type: ignore[arg-type]
+            family_id="F1",
+            sample_id="S1",
+            analysis=ANALYSIS,
+            user=dummy_user,  # type: ignore[arg-type]
+        )
     )
 
-    assert report == family_qc_reports._RecordedReport(" qc/S1.html ", _package(data))
-    # The sample's QC of that analysis, read in that analysis's package folder (family_package_records).
-    assert "s.metadata -> 'sequencing_qc' -> CAST(:analysis AS text)" in session.sql[0]
-    assert "f.metadata -> 'package_imports' -> CAST(:analysis AS text) ->> 'folder_path'" in session.sql[0]
+    assert report == family_qc_reports._RecordedReport("qc/S1.html", _package(data))

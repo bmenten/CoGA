@@ -211,16 +211,9 @@ def recorded(data: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str,
         folders = {folder for _path, folder in families[family_id].values() if folder is not None}
         return {"short_read_wgs": {"folder_path": folder} for folder in folders}
 
-    async def recorded_report(session: Any, *, family_id: str, sample_id: str, analysis: str) -> Any:
-        report = families.get(family_id, {}).get(sample_id)
-        if report is None:
-            raise HTTPException(status_code=404, detail="No QC report is recorded for this sample")
-        return family_qc_reports._RecordedReport(*report)
-
     sign_in_a_viewer_who_reads(
         monkeypatch, families, family_qc_reports, recorded=sample_metadata, package_records=package_records
     )
-    monkeypatch.setattr(family_qc_reports, "_recorded_report", recorded_report)
     return families
 
 
@@ -230,7 +223,7 @@ async def _open(client: httpx.AsyncClient, family_id: str, sample_id: str) -> tu
     link = await client.get(
         f"/api{url_path('families', family_id, 'qc-report', sample_id, 'link')}", params={"analysis": "short_read_wgs"}
     )
-    token = family_qc_reports._qc_report_token(family_id, sample_id, "short_read_wgs")
+    token = family_qc_reports._qc_report_token(family_id, sample_id, "short_read_wgs", user_id="user-viewer")
     report = await client.get(
         f"/api{url_path('families', family_id, 'qc-report', sample_id)}",
         params={"analysis": "short_read_wgs", "token": token},
@@ -273,3 +266,57 @@ async def test_the_link_and_the_report_reach_only_the_analysis_own_report(
     not_found = b'{"detail":"QC report file is no longer available"}'
     assert refused == {sample: (404, 404, not_found) for sample in refused}
     assert f2 == (200, 200, _content("RUN-F2", "S2"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("reports")
+async def test_qc_report_download_attributes_user_and_rejects_deactivated_or_signed_out(
+    data: Path,
+    recorded: dict[str, dict[str, tuple[str, str | None]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from backend.app.middleware import request_logging
+    from backend.tests._family_folder_app import a_viewer
+
+    recorded["F1"] = {"S1": ("qc/S1.html", str(data / "families" / "RUN-SR"))}
+    audited: list[Any] = []
+
+    async def capture_audit(payload: Any) -> None:
+        audited.append(payload)
+
+    monkeypatch.setattr(request_logging, "write_audit_log_event", capture_audit)
+    async with asgi_client() as client:
+        link = await client.get(
+            f"/api{url_path('families', 'F1', 'qc-report', 'S1', 'link')}", params={"analysis": "short_read_wgs"}
+        )
+        assert link.status_code == 200
+        url = f"{ORIGIN}/api{link.json()['url']}"
+        ok = await client.get(url)
+        assert ok.status_code == 200
+        assert audited[-1].user_id == "user-viewer"
+        assert audited[-1].user_email == "viewer@example.com"
+
+        # Deactivated user cannot redeem an already-minted QC report link.
+        monkeypatch.undo()
+        inactive = a_viewer().model_copy(update={"is_active": False})
+
+        async def load_inactive(_session: Any, _uid: str) -> Any:
+            return inactive
+
+        monkeypatch.setattr(family_qc_reports, "get_current_user_by_id", load_inactive)
+        with pytest.raises(HTTPException) as exc:
+            await family_qc_reports._load_qc_report_user(None, "user-viewer", datetime.now(timezone.utc).timestamp())  # type: ignore[arg-type]
+        assert exc.value.status_code == 403
+
+        # User signed out after token was issued is also refused.
+        signed_out = a_viewer().model_copy(update={"sessions_ended_at": datetime.now(timezone.utc) + timedelta(seconds=60)})
+
+        async def load_signed_out(_session: Any, _uid: str) -> Any:
+            return signed_out
+
+        monkeypatch.setattr(family_qc_reports, "get_current_user_by_id", load_signed_out)
+        with pytest.raises(HTTPException) as exc2:
+            await family_qc_reports._load_qc_report_user(None, "user-viewer", datetime.now(timezone.utc).timestamp())  # type: ignore[arg-type]
+        assert exc2.value.status_code == 403

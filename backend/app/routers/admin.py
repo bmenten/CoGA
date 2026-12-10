@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.coga_logging import describe_error, error_text, own_error_message
 from ..core.content_disposition import content_disposition
 from ..core.postgres import get_postgres_session
+from ..core.sql import require_uuid
 from ..dependencies import get_current_admin_user, get_current_superuser
 from ..schemas import (
     AuditLogPageOut,
@@ -541,12 +542,13 @@ async def list_variant_tags(
     user: CurrentUser = Depends(get_current_superuser),
 ) -> List[SmallVariantTagDefinitionOut]:
     del user
+    scoped_project_id = require_uuid(project_id, "Invalid project id") if project_id else None
     return await list_small_variant_tag_definitions(
         session,
         family_uuid="",
-        project_ids=[],
-        project_id=project_id,
-        include_all_project_tags=True,
+        project_ids=[scoped_project_id] if scoped_project_id else [],
+        project_id=scoped_project_id,
+        include_all_project_tags=scoped_project_id is None,
     )
 
 

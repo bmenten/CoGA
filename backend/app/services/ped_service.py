@@ -487,6 +487,8 @@ async def _replace_existing_families(
     Before each family goes, the phenotypes it goes with are recorded as removed on its
     clinical audit trail, then its deletion, as made by ``user`` through ``via`` (a PED
     upload, its file ``source``, or the Family Builder)."""
+    if overwrite:
+        _ensure_user_can_replace_existing_families(user)
     existing_rows = await _existing_family_rows(session, family_ids)
     if not existing_rows:
         return []
@@ -496,7 +498,6 @@ async def _replace_existing_families(
             status_code=409,
             detail=f"Family id already exists: {', '.join(map(visible, existing_family_ids))}",
         )
-    _ensure_user_can_replace_existing_families(user)
     family_uuid_by_id = {str(row["family_id"]): str(row["family_uuid"]) for row in existing_rows}
     # Each family's variant writes wait for this replacement to commit, and it for theirs.
     # Taken family by family in one order, so two replacements never wait for each other.

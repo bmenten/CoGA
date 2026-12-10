@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 import threading
+from types import SimpleNamespace
 from typing import Any
 import uuid
 
@@ -35,23 +36,24 @@ def recorded_report(monkeypatch: pytest.MonkeyPatch) -> set[int]:
         loop_threads.add(threading.get_ident())
         return family_qc_reports._RecordedReport(_REPORT)
 
-    async def recorded(_session: Any, *, family_id: str, sample_id: str, analysis: str) -> Any:
-        loop_threads.add(threading.get_ident())
-        return family_qc_reports._RecordedReport(_REPORT)
+    async def load_user(_session: Any, _user_id: str, _issued_at: float) -> Any:
+        return SimpleNamespace(id="user-1", is_active=True, sessions_ended_at=None)
 
     monkeypatch.setattr(family_qc_reports, "_recorded_report_path", recorded_path)
-    monkeypatch.setattr(family_qc_reports, "_recorded_report", recorded)
+    monkeypatch.setattr(family_qc_reports, "_load_qc_report_user", load_user)
     monkeypatch.setattr(settings, "secret_key", "k" * 64)
     return loop_threads
 
 
 async def _link_and_report() -> tuple[Any, Any]:
+    dummy_user = SimpleNamespace(id="user-1")
+    dummy_request = SimpleNamespace(state=SimpleNamespace())
     link = await family_qc_reports.get_family_qc_report_link(
-        "F1", "S1", analysis="long_read_wgs", session=None, user=None  # type: ignore[arg-type]
+        "F1", "S1", analysis="long_read_wgs", session=None, user=dummy_user  # type: ignore[arg-type]
     )
-    token = family_qc_reports._qc_report_token("F1", "S1", "long_read_wgs")
+    token = family_qc_reports._qc_report_token("F1", "S1", "long_read_wgs", user_id="user-1")
     report = await family_qc_reports.get_family_qc_report(
-        "F1", "S1", token=token, analysis="long_read_wgs", session=None  # type: ignore[arg-type]
+        dummy_request, "F1", "S1", token=token, analysis="long_read_wgs", session=None  # type: ignore[arg-type]
     )
     return link, report
 

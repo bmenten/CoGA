@@ -343,7 +343,8 @@ async def test_the_roles_below_superuser_are_refused_by_the_tag_checks(role: str
         await small_variant_review_tags._ensure_projects_visible(
             _Session(), project_ids=[PROJECT], user=user
         )
-    assert refused.value.status_code == 403
+    # Answered like a project that does not exist (REQ-SEC-001).
+    assert (refused.value.status_code, refused.value.detail) == (404, "Project not found")
 
 
 # --- the user list -------------------------------------------------------------------------
