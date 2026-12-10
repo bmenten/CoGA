@@ -1048,10 +1048,12 @@ async def test_restoring_a_family_snapshot_moves_the_sv_and_interval_data_versio
 
     executed: list[str] = []
     sent_once: list[str] = []
+    seen_settings: list[dict[str, object] | None] = []
     bumped: list[tuple[str, str]] = []
 
-    async def fake_execute(query, params=None, *, retry=True):
+    async def fake_execute(query, params=None, *, retry=True, query_settings=None):
         executed.append(" ".join(query.split()))
+        seen_settings.append(query_settings)
         if not retry:
             sent_once.append(executed[-1])
         if "FROM system.tables" in query:  # the restore's check: every backup table is there
@@ -1089,3 +1091,31 @@ async def test_restoring_a_family_snapshot_moves_the_sv_and_interval_data_versio
     assert len(reinserts) == len(snapshot_module._FAMILY_TABLE_RELS)
     assert sent_once == reinserts
     assert "SETTINGS optimize_on_insert = 0" in reinserts[0]
+    for sql, q_settings in zip(executed, seen_settings, strict=True):
+        if sql.startswith(("ALTER TABLE", "INSERT INTO")):
+            assert q_settings == {"max_execution_time": snapshot_module.settings.clickhouse_snapshot_timeout_seconds}
+
+
+@pytest.mark.asyncio
+async def test_entries_table_partitions_by_project_and_family_bucket_and_stores_primary_gene(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    statements: list[str] = []
+
+    async def fake_execute(query: str, *_args, **_kwargs):
+        statements.append(query)
+        return []
+
+    monkeypatch.setattr(cvs, "_execute", fake_execute)
+    cvs._ensured_variant_table_assemblies.discard("GRCh38")
+    try:
+        await cvs.ensure_clickhouse_variant_tables("GRCh38")
+    finally:
+        cvs._ensured_variant_table_assemblies.discard("GRCh38")
+
+    entries_ddl = next(sql for sql in statements if "SNV_INDEL/entries`" in sql and "CREATE TABLE" in sql)
+    assert "PARTITION BY (project_guid, modulo(cityHash64(family_guid), 32))" in entries_ddl
+    assert "`primary_gene` LowCardinality(String)" in entries_ddl
+    assert "`primary_gene_id` LowCardinality(String)" in entries_ddl
+    assert "primary_gene" in cvs.SMALL_VARIANT_ENTRY_COLUMNS
+    assert "primary_gene_id" in cvs.SMALL_VARIANT_ENTRY_COLUMNS

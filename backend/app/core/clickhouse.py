@@ -442,13 +442,15 @@ async def execute_clickhouse(
     parameters: Any = None,
     *,
     retry: bool | None = None,
+    query_settings: dict[str, Any] | None = None,
 ) -> Any:
     """Run ``query``; a transient read error is retried once on a fresh client. Commands that
     do not return rows default to ``retry=False`` so mutations and ``INSERT … SELECT`` never
     run twice after a dropped answer. A read is stopped when the client of the GET request it
-    serves goes away (:class:`RequestReads`)."""
+    serves goes away (:class:`RequestReads`). ``query_settings`` overrides ClickHouse settings
+    for this call alone (e.g. a longer ``max_execution_time`` on snapshot/restore queries)."""
     if isinstance(parameters, list) and _INSERT_QUERY_PATTERN.match(query):
-        return await insert_clickhouse(query, parameters)
+        return await insert_clickhouse(query, parameters, settings=query_settings)
     returns_rows = _query_returns_rows(query)
     effective_retry = returns_rows if retry is None else retry
     reads = _request_reads.get()
@@ -458,9 +460,20 @@ async def execute_clickhouse(
         async with _client_in_use() as client:
             try:
                 if not returns_rows:
+                    if query_settings:
+                        return await client.command(
+                            query,
+                            parameters=parameters or {},
+                            settings=query_settings,
+                        )
                     return await client.command(query, parameters=parameters or {})
                 with reads.read() as read_settings:
-                    result = await client.query(query, parameters=parameters or {}, settings=read_settings)
+                    merged_settings = (
+                        {**(read_settings or {}), **query_settings}
+                        if query_settings
+                        else read_settings
+                    )
+                    result = await client.query(query, parameters=parameters or {}, settings=merged_settings)
                 # The result's own list, not a copy: the result outlives this call a while (the
                 # client's executor future holds it), so only a reader that takes each row out of
                 # this list frees the rows as it reads them.

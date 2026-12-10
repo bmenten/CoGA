@@ -334,7 +334,15 @@ def _wire(
         return ["OTHERFAMILY"]
 
     async def count_recurrence(
-        _assembly, variant_ids, *, carrier_samples, father_samples, families, exclude_family_uuid, rules
+        _assembly,
+        variant_ids,
+        *,
+        carrier_samples,
+        father_samples,
+        families,
+        exclude_family_uuid,
+        rules,
+        project_ids=None,
     ):
         assert families == ["OTHERFAMILY"]
         assert exclude_family_uuid == FAMILY_UUID

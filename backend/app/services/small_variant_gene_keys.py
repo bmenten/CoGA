@@ -38,11 +38,22 @@ def _gene_match_keys(record: SmallVariantRecord) -> GeneMatchKeys:
     return _gene_match_keys_of(record.annotations, record.gene_symbols)
 
 
+def _gene_match_keys_from_primary(gene: str | None, gene_id: str | None) -> GeneMatchKeys:
+    """Match keys built directly from stored ``(primary_gene, primary_gene_id)`` values."""
+    clean_gene = str(gene).strip() if gene is not None else ""
+    clean_gene_id = str(gene_id).strip() if gene_id is not None else ""
+    return tuple(
+        (kind, value)
+        for kind, value in (("gene_id", clean_gene_id or None), ("gene", clean_gene or None))
+        if value
+    )
+
+
 def _gene_match_keys_of(annotations: Sequence[dict[str, Any]], gene_symbols: Sequence[str]) -> GeneMatchKeys:
     """The gene id and the symbol of a variant's card's gene (``_primary_gene_keys_of``), each a
     key its gene is matched by; none for a variant without a gene."""
     gene, gene_id = _primary_gene_keys_of(annotations, gene_symbols)
-    return tuple((kind, value) for kind, value in (("gene_id", gene_id), ("gene", gene)) if value)
+    return _gene_match_keys_from_primary(gene, gene_id)
 
 
 def _gene_root(joined: dict[tuple[str, str], tuple[str, str]], key: tuple[str, str]) -> tuple[str, str]:

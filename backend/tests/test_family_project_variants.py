@@ -991,14 +991,29 @@ def _registration(monkeypatch, *, refuse: bool) -> list[str]:
     return steps
 
 
+class _FamilyExistsScalars:
+    def all(self) -> list[str | None]:
+        return [None]
+
+
+class _FamilyExistsResult:
+    def scalars(self) -> _FamilyExistsScalars:
+        return _FamilyExistsScalars()
+
+    def first(self) -> None:
+        return None
+
+
 class _LinkSession:
     def __init__(self, steps: list[str]) -> None:
         self.steps = steps
 
     async def execute(self, statement, params=None):
         sql = " ".join(str(statement).split())
+        if "pg_advisory_xact_lock" in sql or "LEFT JOIN samples" in sql:
+            return _FamilyExistsResult()
         self.steps.append(" ".join(sql.split(" ")[:3]))
-        return SimpleNamespace(first=lambda: None)
+        return _FamilyExistsResult()
 
     async def commit(self) -> None:
         self.steps.append("commit")

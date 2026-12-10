@@ -47,6 +47,7 @@ import re
 from uuid import uuid4
 
 from ..core.clickhouse import execute_clickhouse
+from ..core.coga_logging import describe_error
 from ..core.config import settings
 from .clickhouse_interval_tracks import bump_family_interval_data_version, ensure_clickhouse_interval_table
 from .clickhouse_variant_ids import _require_clickhouse_identifier
@@ -134,6 +135,11 @@ def _snapshot_specs(assembly_name: str, token: str) -> list[tuple[str, str]]:
 _PROJECT_SCOPED_RELS = frozenset({"SNV_INDEL/entries", "SV/entries"})
 
 
+def _snapshot_query_settings() -> dict[str, int]:
+    """Dedicated non-interactive execution timeout for snapshot and restore queries."""
+    return {"max_execution_time": int(settings.clickhouse_snapshot_timeout_seconds)}
+
+
 def _backup_create_ddl(rel: str, source: str, backup: str) -> str:
     """Create a throwaway backup table without heavy skip-indexes or projections."""
     if rel == "SNV_INDEL/entries":
@@ -185,6 +191,7 @@ async def snapshot_family_clickhouse_state(
                 f"INSERT INTO {backup} SELECT * FROM {source} {where}",
                 params,
                 retry=False,
+                query_settings=_snapshot_query_settings(),
             )
     except Exception:
         await discard_family_clickhouse_snapshot(snapshot)
@@ -247,11 +254,16 @@ async def restore_family_clickhouse_state(snapshot: FamilyClickHouseSnapshot) ->
                 f"ALTER TABLE {source} DELETE WHERE family_guid = %(family_guid)s "
                 "SETTINGS mutations_sync = 1",
                 {"family_guid": family_guid},
+                query_settings=_snapshot_query_settings(),
             )
             insert_sql = f"INSERT INTO {source} SELECT * FROM {backup}"
             if source.endswith("/SNV_INDEL/entries`"):
                 insert_sql += " SETTINGS optimize_on_insert = 0"
-            await execute_clickhouse(insert_sql, retry=False)
+            await execute_clickhouse(
+                insert_sql,
+                retry=False,
+                query_settings=_snapshot_query_settings(),
+            )
         # Summaries are not snapshotted (they are derived); rebuild them from the
         # now-restored SNV entries so counts match the restored data exactly.
         await refresh_family_small_variant_summaries(snapshot.assembly_name, family_guid)
@@ -271,9 +283,11 @@ async def discard_family_clickhouse_snapshot(
     for _source, backup in snapshot.specs:
         try:
             await execute_clickhouse(f"DROP TABLE IF EXISTS {backup} SYNC")
-        except Exception:  # cleanup must not mask the import outcome
+        except Exception as exc:  # noqa: BLE001 - cleanup must not mask the import outcome
             logger.warning(
-                "Failed to drop import snapshot backup table %s", backup, exc_info=True
+                "Failed to drop import snapshot backup table %s (%s)",
+                backup,
+                describe_error(exc),
             )
 
 

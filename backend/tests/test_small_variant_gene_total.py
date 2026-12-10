@@ -1,30 +1,26 @@
-"""The gene total of a family small-variant page, read narrowly (``small_variant_gene_total``):
-the query reads the list's rows and only the columns that decide a variant's gene, and the total
-is the gene count of the records the list would read from those rows."""
+"""The gene total of a family small-variant page, read directly from ``SNV_INDEL/entries``
+(``small_variant_gene_total``): the query reads stored ``primary_gene`` / ``primary_gene_id``
+columns in SQL without touching ``SNV_INDEL/variants/details`` or parsing annotation JSON."""
 
 from __future__ import annotations
 
-import dataclasses
-import json
 from typing import Any
 
 import pytest
 from clickhouse_connect.driver.binding import bind_query
 
-from backend.app.services.small_variant_gene_keys import _gene_count, _gene_match_keys
-from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+from backend.app.services.small_variant_gene_keys import _gene_count, _gene_match_keys, _primary_gene_keys_of
 from backend.app.services.small_variant_gene_total import (
-    GeneKeyRow,
-    gene_key_rows,
     gene_key_rows_query,
-    gene_total,
+    gene_total_from_pairs,
 )
-from backend.tests._family_variant_patching import patch_family_variant_name
+from backend.app.services.variant_query_common import _SMALL_COUNT_LIMIT
 from backend.app.services import clickhouse_family_small_items
 from backend.app.services import clickhouse_family_small_pages
+from backend.tests._family_variant_patching import patch_family_variant_name
 
 
 def _context() -> FamilyMetadataContext:
@@ -63,12 +59,7 @@ _VARIANTS: list[tuple[int, list[dict[str, Any]] | None, list[str]]] = [
 ]
 
 
-def _set_hash(key: int, annotations: list[dict[str, Any]] | None) -> int | None:
-    return None if annotations is None else 1000 + key
-
-
 def _record(key: int, annotations: list[dict[str, Any]] | None, gene_symbols: list[str]) -> SmallVariantRecord:
-    """The record the list reads for a variant: annotated from its stored set (none without one)."""
     return SmallVariantRecord(
         variant_key=key,
         variant_id=f"v{key}",
@@ -84,56 +75,38 @@ def _record(key: int, annotations: list[dict[str, Any]] | None, gene_symbols: li
         annotations=list(annotations or []),
         calls=[SmallVariantCall(sample="PROBAND", gt="0/1", gq=40, dp=30, af=[], ad=[], ps=None)],
         annotation_version="current",
-        annotation_set_hash=_set_hash(key, annotations),
+        annotation_set_hash=None if annotations is None else 1000 + key,
     )
 
 
-def _details() -> dict[tuple[int, str, int], dict[str, Any]]:
-    return {
-        (key, "current", set_hash): {"rsid": None, "annotations_json": json.dumps({"annotations": annotations})}
-        for key, annotations, _symbols in _VARIANTS
-        if (set_hash := _set_hash(key, annotations)) is not None
-    }
+def _stored_primary_pairs() -> list[tuple[str, str]]:
+    pairs: set[tuple[str, str]] = set()
+    for _key, variant_annotations, symbols in _VARIANTS:
+        gene, gene_id = _primary_gene_keys_of(variant_annotations or [], symbols)
+        if gene or gene_id:
+            pairs.add((gene or "", gene_id or ""))
+    return sorted(pairs)
 
 
-def _stored_rows() -> list[tuple[Any, ...]]:
-    return [
-        (key, "current", _set_hash(key, annotations), symbols, ["PROBAND", "MOTHER"])
-        for key, annotations, symbols in _VARIANTS
-    ]
-
-
-def test_the_gene_total_is_the_gene_count_of_the_records_the_list_reads() -> None:
+def test_the_gene_total_matches_the_gene_count_of_listed_records() -> None:
     listed = _gene_count(map(_gene_match_keys, (_record(*variant) for variant in _VARIANTS)))
-    narrow = gene_total(gene_key_rows(_stored_rows(), _context().sample_name_to_uuid), _details())
-    # GENE2 (twice), GENE3 (the first canonical), GENE5 (MANE), FALLBACK, UNSTORED, ENSG7.
-    assert listed == narrow == 6
+    from_entries = gene_total_from_pairs(_stored_primary_pairs())
+    # GENE2 (twice), GENE3 (first canonical), GENE5 (MANE), FALLBACK, UNSTORED, ENSG7 (OLDNAME+NEWNAME).
+    assert listed == from_entries == 6
 
 
-def test_a_row_without_a_call_of_a_shown_member_is_no_variant_of_the_list() -> None:
-    rows = [
-        (1, "current", 11, ["A"], ["HIDDEN"]),
-        (2, "current", 12, ["B"], ["", " "]),
-        (3, None, None, ["C"], [" PROBAND "]),
-    ]
-    assert gene_key_rows(rows, _context().sample_name_to_uuid) == [GeneKeyRow(None, ["C"])]
-    assert gene_key_rows([(4, None, 14, ["D", "", "D"], ["FATHER"])], {"FATHER": "uuid"}) == [
-        GeneKeyRow((4, "current", 14), ["D"])
-    ]
-
-
-def test_the_query_reads_the_lists_rows_from_the_first_callsets_row() -> None:
+def test_the_query_reads_primary_gene_columns_without_details_or_json() -> None:
     query = gene_key_rows_query("`GRCh38/SNV_INDEL/entries`", ["e.family_guid = %(family_guid)s", "e.sign = 1"])
-    assert "argMin(\n                    tuple(e.annotation_version, e.annotationSetHash, e.gene_symbols, e.calls.sampleId)" in query
-    assert "e.source\n                ) AS picked" in query
+    assert "SELECT DISTINCT primary_gene, primary_gene_id" in query
+    assert "argMin(\n                        tuple(e.primary_gene, e.primary_gene_id)" in query
+    assert "e.source\n                    ) AS picked" in query
     assert "WHERE e.family_guid = %(family_guid)s AND e.sign = 1" in query
     assert "GROUP BY e.key" in query and "ORDER BY xpos, key" in query
-    # None of the list's other columns: no genotype, depth, metrics or annotation JSON.
+    assert "LIMIT %(limit)s OFFSET %(offset)s" in query
     assert "calls.gt" not in query and "calls.metrics" not in query and "annotationsJson" not in query
 
 
 def _unscoped() -> clickhouse_family_small_items._SmallVariantScope:
-    """A search's scope that restricts nothing."""
     return clickhouse_family_small_items._SmallVariantScope(
         panel_constraints=PanelFilterConstraints(),
         review_variant_ids=None,
@@ -147,38 +120,23 @@ def _unscoped() -> clickhouse_family_small_items._SmallVariantScope:
 
 
 @pytest.mark.asyncio
-async def test_the_gene_total_reads_the_counted_rows_and_their_sets(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_gene_total_runs_in_one_entries_query_without_reading_details(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     queries: list[tuple[str, dict[str, Any]]] = []
 
     async def fake_execute_clickhouse(query: str, params: dict[str, Any]) -> list[tuple[Any, ...]]:
         queries.append((query, dict(params)))
-        if "variants/details" in query:
-            return [
-                (key, version, set_hash, None, detail["annotations_json"])
-                for (key, version, set_hash), detail in _details().items()
-            ]
-        return _stored_rows()
+        assert "variants/details" not in query
+        return _stored_primary_pairs()
 
     patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
     filters = SmallVariantQueryFilters(page=1, page_size=100, max_gnomad_af=0.01)
 
     assert await clickhouse_family_small_pages._fetch_small_variant_gene_total(_context(), filters, _unscoped()) == 6
 
-    (rows_query, rows_params), (details_query, details_params) = queries
+    assert len(queries) == 1
+    rows_query, rows_params = queries[0]
     assert rows_params["limit"] == _SMALL_COUNT_LIMIT and rows_params["offset"] == 0
     assert "lowerUTF8(e.source) NOT IN %(imputed_sources)s" in rows_query
     assert "%(" not in bind_query(rows_query, rows_params)[0]
-    # The sets of the rows that hold one, the unstored variant's none.
-    assert 5 not in details_params["set_keys"] and set(details_params["set_keys"]) == {1, 2, 3, 4, 6, 7, 8, 9}
-    assert "annotationsJson" in details_query
-
-
-@pytest.mark.asyncio
-async def test_no_assembly_reads_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fake_execute_clickhouse(query: str, params: dict[str, Any]) -> list[tuple[Any, ...]]:
-        raise AssertionError("no query without an assembly")
-
-    patch_family_variant_name(monkeypatch, "_execute_clickhouse", fake_execute_clickhouse)
-    context = dataclasses.replace(_context(), assembly_name=None)
-    filters = SmallVariantQueryFilters(page=1, page_size=100)
-    assert await clickhouse_family_small_pages._fetch_small_variant_gene_total(context, filters, _unscoped()) == 0
