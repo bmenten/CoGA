@@ -33,12 +33,15 @@ from backend.app.services.small_variant_locus_filters import (
     _small_panel_filter_condition,
     _small_region_filter_condition,
 )
+from backend.app.services.clickhouse_variant_ids import _small_table_name
 from backend.app.services.clickhouse_variant_records import PanelFilterConstraints, Region
 from backend.app.services.clinvar_coga import ClinvarCogaRead
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+from backend.app.services import variant_explorer_carriers as vec
+from backend.app.services import variant_explorer_filters as vef
 from backend.app.services import variant_explorer_service as ves
-from backend.app.services.variant_explorer_service import (
+from backend.app.services.variant_explorer_filters import (
     _classification_rank,
     _IMPACT_RANK,
     ExplorerScope,
@@ -47,7 +50,6 @@ from backend.app.services.variant_explorer_service import (
     _carriers_where,
     _first_non_empty,
     _most_severe,
-    _small_table_name,
 )
 
 
@@ -197,7 +199,7 @@ def test_the_explorer_reads_the_calls_their_family_shows() -> None:
     # adds the family (``variant_carrier_summary``); the sample genotype filter and the
     # carriers read the pairs (family, sample) of each member in its own family.
     members = (*_MEMBERS, ves._ShownMember(family_uuid="f3", sample_id="S1", sample_uuid="u1"))
-    assert ves._shown_calls(members) == (("f1", "S1"), ("f1", "S2"), ("f2", "S3"), ("f3", "S1"))
+    assert vef._shown_calls(members) == (("f1", "S1"), ("f1", "S2"), ("f2", "S3"), ("f3", "S1"))
     params: dict[str, Any] = {}
     clauses = _carriers_where(_SCOPE, GlobalVariantFilters(), params, tag_variant_ids=None, shown_members=members)
     # No variant row of the summary has key 0 (its markers do), and a family counts when it is
@@ -747,7 +749,7 @@ def test_review_filter_reads_one_id_past_its_cap_in_variant_id_order() -> None:
     # The tag / classification filter takes at most `limit` ids. Postgres returns them in
     # variant_id order with one more, so a capped list is the same on every request and the
     # caller knows more matched.
-    from backend.app.services.variant_explorer_service import _variant_ids_matching_reviews
+    from backend.app.services.variant_explorer_carriers import _variant_ids_matching_reviews
 
     session = _RecordingSession(rows=[("1-100-A-G",), ("1-200-A-G",), ("1-300-A-G",)])
     variant_ids, capped = asyncio.run(
@@ -772,7 +774,7 @@ def test_review_filter_reads_one_id_past_its_cap_in_variant_id_order() -> None:
 def test_the_classification_filter_matches_a_review_whatever_the_case_of_its_label() -> None:
     # The classification is free text: a review or a filter may hold "Likely Pathogenic - class
     # 4". Both sides are lowercased, as the family page compares them.
-    from backend.app.services.variant_explorer_service import _variant_ids_matching_reviews
+    from backend.app.services.variant_explorer_carriers import _variant_ids_matching_reviews
 
     session = _RecordingSession(rows=[("1-100-A-G",)])
     asyncio.run(
@@ -1019,7 +1021,7 @@ def test_the_classification_filter_keeps_a_review_by_the_class_it_shows_as_the_f
     # integration/test_variant_explorer_export_integration.py evaluates the SQL on Postgres
     # beside the Python rule, and compares this filter with the family search's.
     from backend.app.services.review_pg_utils import review_class_label_sql
-    from backend.app.services.variant_explorer_service import _variant_ids_matching_reviews
+    from backend.app.services.variant_explorer_carriers import _variant_ids_matching_reviews
 
     session = _RecordingSession(rows=[("1-100-A-G",)])
     asyncio.run(
@@ -1179,10 +1181,10 @@ def _family_panel(panel: PanelFilterConstraints) -> tuple[str | None, dict[str, 
 
 
 def _region_join(panel: PanelFilterConstraints) -> str:
-    from backend.app.services.variant_explorer_service import _region_key_condition
+    from backend.app.services.variant_explorer_filters import _region_key_condition
 
     condition = _region_key_condition(
-        _SCOPE, ves._family_search_filters(GlobalVariantFilters(), _SCOPE), panel.regions, prefix="panel_region", params={}
+        _SCOPE, vef._family_search_filters(GlobalVariantFilters(), _SCOPE), panel.regions, prefix="panel_region", params={}
     )
     assert condition is not None
     return condition
@@ -1246,14 +1248,14 @@ def test_the_region_join_reads_the_regions_as_the_family_page_does() -> None:
     # One reading of a region (_small_region_bounds): the chromosome by its match key ("chr"
     # dropped, M read as MT), start and end in order, each region once, one without a
     # chromosome left out.
-    from backend.app.services.variant_explorer_service import _region_key_condition
+    from backend.app.services.variant_explorer_filters import _region_key_condition
 
     panel = _panel(
         regions=(("chr1", 200, 100), ("1", 100, 200), ("chrM", 5, 10), ("", 1, 2), ("X", 7, 7))
     )
     explorer_params: dict[str, Any] = {}
     family_params: dict[str, Any] = {}
-    unfiltered = ves._family_search_filters(GlobalVariantFilters(), _SCOPE)
+    unfiltered = vef._family_search_filters(GlobalVariantFilters(), _SCOPE)
     condition = _region_key_condition(_SCOPE, unfiltered, panel.regions, prefix="panel_region", params=explorer_params)
     _small_region_filter_condition(panel.regions, prefix="panel_region", params=family_params)
     assert explorer_params == family_params == {
@@ -1373,7 +1375,7 @@ def test_the_cursor_belongs_to_the_panels_genes_and_regions() -> None:
 
 
 def _patch_common(monkeypatch, *, rows, cap=2, links=()):
-    monkeypatch.setattr(ves, "_VARIANT_CARRIER_ROW_LIMIT", cap)
+    monkeypatch.setattr(vec, "_VARIANT_CARRIER_ROW_LIMIT", cap)
 
     async def fake_scope(session, user, assembly_id):
         return types.SimpleNamespace(assembly_name="GRCh38", assembly_id="a1", project_ids=["p1"])
@@ -1397,19 +1399,19 @@ def _patch_common(monkeypatch, *, rows, cap=2, links=()):
 
     async def fake_members(session, project_ids):
         return [
-            ves._ShownMember(family_uuid="famA", sample_id="s1", sample_uuid="u1", role="proband"),
-            ves._ShownMember(family_uuid="famA", sample_id="s2", sample_uuid="u2", role="mother"),
-            ves._ShownMember(family_uuid="famB", sample_id="s3", sample_uuid="u3", role="proband"),
+            vef._ShownMember(family_uuid="famA", sample_id="s1", sample_uuid="u1", role="proband"),
+            vef._ShownMember(family_uuid="famA", sample_id="s2", sample_uuid="u2", role="mother"),
+            vef._ShownMember(family_uuid="famB", sample_id="s3", sample_uuid="u3", role="proband"),
         ]
 
-    monkeypatch.setattr(ves, "resolve_scope", fake_scope)
-    monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
-    monkeypatch.setattr(ves, "_fetch_family_meta", fake_family_meta)
+    monkeypatch.setattr(vec, "resolve_scope", fake_scope)
+    monkeypatch.setattr(vec, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(vec, "_fetch_family_meta", fake_family_meta)
     async def fake_links(session, assembly_id):
         return list(links)
 
-    monkeypatch.setattr(ves, "_shown_members", fake_members)
-    monkeypatch.setattr(ves, "same_individual_links", fake_links)
+    monkeypatch.setattr(vec, "_shown_members", fake_members)
+    monkeypatch.setattr(vec, "same_individual_links", fake_links)
     return captured
 
 
@@ -1503,7 +1505,7 @@ async def test_without_a_member_the_carriers_ask_clickhouse_nothing(monkeypatch)
     async def no_members(session, project_ids):
         return []
 
-    monkeypatch.setattr(ves, "_shown_members", no_members)
+    monkeypatch.setattr(vec, "_shown_members", no_members)
     result = await ves.get_variant_carriers(None, user=types.SimpleNamespace(), variant_key=1)
 
     assert "query" not in captured
@@ -1521,10 +1523,10 @@ async def test_fetch_annotation_display_maps_columns_without_gene_symbols(monkey
         # key, gene_ids, impacts, effects, hgvsc_values, hgvsp_values
         return [(1, ["ENSG1"], ["HIGH"], ["missense_variant"], ["c.1A>T"], ["p.Met1?"])]
 
-    monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
-    monkeypatch.setattr(ves, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
+    monkeypatch.setattr(vec, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(vec, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
 
-    result = await ves._fetch_annotation_display("GRCh38", {1: ("1", 100)})
+    result = await vec._fetch_annotation_display("GRCh38", {1: ("1", 100)})
 
     # The gene_symbols aggregate, which nothing reads, is not selected, nor the annotation's
     # ClinVar, which no row shows, and the remaining columns map to their indices.
@@ -1616,11 +1618,11 @@ async def test_annotation_display_is_read_by_position_and_key_in_chunks(monkeypa
         queries.append((query, params))
         return []
 
-    monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
-    monkeypatch.setattr(ves, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
-    monkeypatch.setattr(ves, "_COLUMN_KEYS_AT_ONCE", 2)
+    monkeypatch.setattr(vec, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(vec, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
+    monkeypatch.setattr(vec, "_COLUMN_KEYS_AT_ONCE", 2)
 
-    await ves._fetch_annotation_display("GRCh38", {1: ("1", 100), 2: ("1", 100), 3: ("X", 7)})
+    await vec._fetch_annotation_display("GRCh38", {1: ("1", 100), 2: ("1", 100), 3: ("X", 7)})
 
     assert len(queries) == 4  # two chunks, the index and the transcripts of each
     for query, _params in queries:
@@ -1629,7 +1631,7 @@ async def test_annotation_display_is_read_by_position_and_key_in_chunks(monkeypa
         ((1, 2), (("1", 100), ("chr1", 100))),
         ((3,), (("X", 7), ("chrX", 7))),
     ]
-    assert await ves._fetch_annotation_display("GRCh38", {}) == {}
+    assert await vec._fetch_annotation_display("GRCh38", {}) == {}
     assert len(queries) == 4
 
 
@@ -1650,10 +1652,10 @@ async def test_a_rows_consequence_and_hgvs_come_from_the_transcript_whose_impact
              ["ENST1:c.3G>A", "ENST2:c.7C>T", "ENST3:c.9C>T"], ["ENSP1:p.Leu1=", "ENSP2:p.Gln3*", "ENSP3:p.Gln3*"])
         ]
 
-    monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
-    monkeypatch.setattr(ves, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
+    monkeypatch.setattr(vec, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(vec, "_small_table_name", lambda assembly, suffix: f"db.{suffix.rsplit('/', 1)[1]}")
 
-    result = await ves._fetch_annotation_display("GRCh38", {1: ("1", 100)})
+    result = await vec._fetch_annotation_display("GRCh38", {1: ("1", 100)})
 
     # Of the two HIGH transcripts the canonical one, with its own consequence and HGVS.
     assert result[1]["shown"] == ["stop_gained", "ENST3:c.9C>T", "ENSP3:p.Gln3*"]
@@ -1902,10 +1904,10 @@ async def test_resolve_scope_breaks_equal_project_count_ties_deterministically(m
         return list(rows)
 
     async def fake_clinvar(_session, assembly):
-        return ves.ClinvarCogaRead(assembly_name=assembly, release=None, available=False)
+        return ClinvarCogaRead(assembly_name=assembly, release=None, available=False)
 
-    monkeypatch.setattr(ves, "_accessible_project_rows", fake_accessible)
-    monkeypatch.setattr(ves, "clinvar_coga_read", fake_clinvar)
+    monkeypatch.setattr(vec, "_accessible_project_rows", fake_accessible)
+    monkeypatch.setattr(vec, "clinvar_coga_read", fake_clinvar)
 
     first = await ves.resolve_scope(None, None, None)  # type: ignore[arg-type]
     rows.reverse()
@@ -1918,7 +1920,7 @@ async def test_resolve_scope_breaks_equal_project_count_ties_deterministically(m
 async def test_get_variant_carriers_falls_back_to_carriers_table_and_deduplicates_before_limit(monkeypatch) -> None:
     queries: list[str] = []
     scope = ves.ExplorerScope(assembly_id="a1", assembly_name="GRCh38", project_ids=["p1", "p2"])
-    shown = [ves._ShownMember(family_uuid="f1", sample_id="PROBAND", sample_uuid="s1", role="proband")]
+    shown = [vef._ShownMember(family_uuid="f1", sample_id="PROBAND", sample_uuid="s1", role="proband")]
 
     async def fake_scope(*_args, **_kwargs):
         return scope
@@ -1940,11 +1942,11 @@ async def test_get_variant_carriers_falls_back_to_carriers_table_and_deduplicate
             return [(1_000_000_100,)]
         return [("f1", "PROBAND", "1/1", "1-100-A-G")]
 
-    monkeypatch.setattr(ves, "resolve_scope", fake_scope)
-    monkeypatch.setattr(ves, "_shown_members", fake_shown)
-    monkeypatch.setattr(ves, "_fetch_family_meta", fake_meta)
-    monkeypatch.setattr(ves, "same_individual_links", fake_links)
-    monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(vec, "resolve_scope", fake_scope)
+    monkeypatch.setattr(vec, "_shown_members", fake_shown)
+    monkeypatch.setattr(vec, "_fetch_family_meta", fake_meta)
+    monkeypatch.setattr(vec, "same_individual_links", fake_links)
+    monkeypatch.setattr(vec, "execute_clickhouse", fake_execute)
 
     out = await ves.get_variant_carriers(None, user=None, variant_key=42)  # type: ignore[arg-type]
     assert out.total_samples == 1 and out.hom_samples == 1
@@ -1970,7 +1972,7 @@ async def test_list_explorer_samples_applies_escaped_prefix_and_limit(monkeypatc
                 mappings=lambda: SimpleNamespace(all=lambda: [{"sample_id": "PROB_1%A"}]),
             )
 
-    monkeypatch.setattr(ves, "_accessible_project_rows", fake_projects)
+    monkeypatch.setattr(vec, "_accessible_project_rows", fake_projects)
     out = await ves.list_explorer_samples(
         _Session(),  # type: ignore[arg-type]
         user=None,  # type: ignore[arg-type]

@@ -23,7 +23,7 @@ from backend.app.services import gene_metadata_service
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.data_scope import is_primary_chromosome
 from backend.app.services.gene_info_jobs_pg import HumanGeneContext
-from backend.app.services.gene_metadata_service import (
+from backend.app.services.gene_external_links import (
     _build_external_links,
     _first_identifier,
     _pick_primary_gene_doc,

@@ -416,7 +416,7 @@ async def _exercise(family_id: str, panelapp_id: int) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory) -> dict[str, Any]:
-    from backend.app.services import panel_metadata_service, raw_import_files_pg
+    from backend.app.services import raw_import_files_pg
     from backend.tests.e2e import _harness
 
     panelapp_id = 910_000_000 + uuid4().int % 80_000_000
@@ -429,7 +429,9 @@ def run(tmp_path_factory) -> dict[str, Any]:
     # The upload keeps a managed copy of each file; keep it out of the repository's data/.
     mp.setattr(raw_import_files_pg, "DATA_DIR", tmp_path_factory.mktemp("family_panel_region_join_upload"))
     # PanelApp itself is not called: the import reads the test's panel.
-    mp.setattr(panel_metadata_service, "fetch_panelapp_panel", panelapp)
+    from backend.app.services import panel_panelapp_mendeliome
+
+    mp.setattr(panel_panelapp_mendeliome, "fetch_panelapp_panel", panelapp)
     try:
         return _harness.run_async(lambda: _exercise(f"ENG15_{uuid4().hex[:8].upper()}", panelapp_id))
     finally:

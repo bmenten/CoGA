@@ -171,7 +171,9 @@ def test_a_classification_freezes_its_frequencies_and_scores_and_drifts_when_the
         return None
 
     # One authorised view of the family, wherever a service builds it.
-    for module in (rss, cds, ams, signout_check):
+    from backend.app.services import signout_queries
+
+    for module in (rss, cds, ams, signout_check, signout_queries):
         monkeypatch.setattr(module, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)
@@ -467,7 +469,9 @@ def test_a_classification_freezes_its_consequence_lof_call_and_missense_z_and_dr
     async def _no_hydration(session, *, context, variants):
         return None
 
-    for module in (rss, cds, ams, signout_check):
+    from backend.app.services import signout_queries
+
+    for module in (rss, cds, ams, signout_check, signout_queries):
         monkeypatch.setattr(module, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "get_family_sample_integrity_qc", _qc)
     monkeypatch.setattr(rss, "_canonical_sequencing_qc", _sequencing_qc)

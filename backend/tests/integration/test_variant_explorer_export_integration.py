@@ -162,11 +162,13 @@ def test_explorer_export_says_when_it_was_cut(monkeypatch) -> None:
 
         # Two variants are tagged report. With the filter's cap at one, the search takes the
         # first in variant_id order and the export says it was partial; at two it is whole.
-        monkeypatch.setattr(svc, "_MAX_TAG_FILTER_VARIANT_IDS", 1)
+        from backend.app.services import variant_explorer_carriers as carriers
+
+        monkeypatch.setattr(carriers, "_MAX_TAG_FILTER_VARIANT_IDS", 1)
         partial = await _export(50, review_tags=["report"])
         assert [row.variant_id for row in partial.rows] == ["1-100-A-G"]
         assert partial.truncated_reason == "review-filter-limit"
-        monkeypatch.setattr(svc, "_MAX_TAG_FILTER_VARIANT_IDS", 2)
+        monkeypatch.setattr(carriers, "_MAX_TAG_FILTER_VARIANT_IDS", 2)
         whole = await _export(50, review_tags=["report"])
         assert sorted(row.variant_id for row in whole.rows) == ["1-100-A-G", "1-200-A-G"]
         assert whole.truncated is False
@@ -339,6 +341,8 @@ def test_explorer_shows_the_class_a_review_holds_by_its_tag_and_filters_as_the_f
         # The classification filter keeps the variants a family search's classification filter
         # keeps in some family: by the class each review, or its pair review, shows.
         async with session_factory() as session:
+            from backend.app.services import variant_explorer_carriers as carriers
+
             for wanted in (
                 "Pathogenic - class 5",
                 "Likely pathogenic - class 4",
@@ -347,7 +351,7 @@ def test_explorer_shows_the_class_a_review_holds_by_its_tag_and_filters_as_the_f
                 "Likely benign - class 2",
                 "acmg_class_4",
             ):
-                explorer, _capped = await svc._variant_ids_matching_reviews(
+                explorer, _capped = await carriers._variant_ids_matching_reviews(
                     session, project_ids=[project], classifications=[wanted], tags=[], limit=100
                 )
                 family_search: set[str] = set()
@@ -356,12 +360,12 @@ def test_explorer_shows_the_class_a_review_holds_by_its_tag_and_filters_as_the_f
                         session, family_uuid=family, scope=AnalysisScope(), classifications=[wanted]
                     )
                 assert set(explorer) == family_search, wanted
-            kept, _capped = await svc._variant_ids_matching_reviews(
+            kept, _capped = await carriers._variant_ids_matching_reviews(
                 session, project_ids=[project], classifications=["Likely pathogenic - class 4"], tags=[], limit=100
             )
             # A review classified by its class tag alone is kept by its class too.
             assert sorted(kept) == ["1-100-A-G", "1-400-A-G"]
-            tagged, _capped = await svc._variant_ids_matching_reviews(
+            tagged, _capped = await carriers._variant_ids_matching_reviews(
                 session, project_ids=[project], classifications=[], tags=["acmg_class_4"], limit=100
             )
             assert sorted(tagged) == ["1-100-A-G", "1-400-A-G"]

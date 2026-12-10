@@ -315,7 +315,9 @@ async def test_hpo_admin_summary_describes_the_ontology_that_is_loaded(
         reads.append(session)
         return {"release_version": None, "release_date": None, "imported_at": imported_at}
 
-    monkeypatch.setattr(hpo_service, "get_loaded_hpo_release", loaded)
+    from backend.app.services import hpo_admin_service
+
+    monkeypatch.setattr(hpo_admin_service, "get_loaded_hpo_release", loaded)
     session = _FakeSession([_FakeResult([{"total_terms": 2, "active_terms": 2, "obsolete_terms": 0}])])
     summary = await get_hpo_admin_summary(session)
 

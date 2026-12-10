@@ -31,6 +31,7 @@ from backend.app.services.family_package_common import (
 SAMPLES = ("S1", "S2")
 
 _DATASET_MODULE = re.compile(r"^(backend\.)?app\.services\.family_package_dataset(s|_job)(_\w+)?$")
+_IMPORT_MODULE = re.compile(r"^(backend\.)?app\.services\.family_package_import(_\w+)?$")
 
 
 def patch_dataset_modules(monkeypatch: pytest.MonkeyPatch, name: str, value: Any) -> None:
@@ -39,6 +40,14 @@ def patch_dataset_modules(monkeypatch: pytest.MonkeyPatch, name: str, value: Any
     importer under test makes, whichever dataset module that importer lives in."""
     for module_name, module in list(sys.modules.items()):
         if _DATASET_MODULE.match(module_name) and hasattr(module, name):
+            monkeypatch.setattr(module, name, value)
+
+
+def patch_import_modules(monkeypatch: pytest.MonkeyPatch, name: str, value: Any) -> None:
+    """Replace ``name`` in every package-import module that holds it, in both module trees the
+    tests import (``app`` and ``backend.app``)."""
+    for module_name, module in list(sys.modules.items()):
+        if _IMPORT_MODULE.match(module_name) and hasattr(module, name):
             monkeypatch.setattr(module, name, value)
 
 

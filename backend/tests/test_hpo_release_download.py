@@ -23,10 +23,10 @@ from pydantic import ValidationError
 
 from backend.app.core.http_resilience import https_only_client
 from backend.app.core import config
-from backend.app.routers import admin as admin_router
+from backend.app.routers import admin_references as admin_router
 from backend.app.schemas import HpoOntologySyncRequest
 from backend.app.services import hpo_release_download as release_download
-from backend.app.services import hpo_service
+from backend.app.services import hpo_admin_service, hpo_service
 
 _OBO = """format-version: 1.2
 data-version: hp/releases/2026-09-01
@@ -191,7 +191,7 @@ def loaded(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def loaded_release(_session: Any) -> dict[str, Any] | None:
         return state or None
 
-    monkeypatch.setattr(hpo_service, "get_loaded_hpo_release", loaded_release)
+    monkeypatch.setattr(hpo_admin_service, "get_loaded_hpo_release", loaded_release)
     return state
 
 
@@ -272,9 +272,9 @@ def sync_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         imported.append(kwargs)
         return {"terms": 2, "synonyms": 0, "edges": 1, "closure_rows": 3}
 
-    monkeypatch.setattr(hpo_service, "preview_hpo_ontology_sync", preview)
-    monkeypatch.setattr(hpo_service, "get_hpo_admin_summary", summary)
-    monkeypatch.setattr(hpo_service, "import_hpo_ontology", record_import)
+    monkeypatch.setattr(hpo_admin_service, "preview_hpo_ontology_sync", preview)
+    monkeypatch.setattr(hpo_admin_service, "get_hpo_admin_summary", summary)
+    monkeypatch.setattr(hpo_admin_service, "import_hpo_ontology", record_import)
     return imported
 
 

@@ -29,7 +29,7 @@ from backend.tests._query_results import MappingRows
 from backend.app.core.clickhouse import clickhouse_dataset_key
 from backend.app.services import gene_info_jobs_pg, sex_chromosomes
 from backend.app.services import panel_metadata_service as pms
-from backend.app.services.gene_metadata_service import (
+from backend.app.services.gene_external_links import (
     _build_external_links,
     _gnomad_dataset_name,
     _ucsc_db_name,

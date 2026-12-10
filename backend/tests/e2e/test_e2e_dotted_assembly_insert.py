@@ -63,7 +63,9 @@ async def _exercise() -> dict[str, int]:
             {"db": settings.clickhouse_database, "prefix": f"{dataset}/%"},
         ):
             await execute_clickhouse(f"DROP TABLE IF EXISTS {settings.clickhouse_database}.`{name}` SYNC")
-        cvs._ensured_variant_table_assemblies.discard(dataset)
+        from backend.app.services import clickhouse_variant_ddl
+
+        clickhouse_variant_ddl._ensured_variant_table_assemblies.discard(dataset)
         cit._ensured_interval_table_assemblies.discard(intervals)
 
 

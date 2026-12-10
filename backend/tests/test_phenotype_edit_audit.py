@@ -138,10 +138,12 @@ def recorded(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def record_event(_session: Any, **event: Any) -> None:
         events.append({**event, "committed_before": session.commits})
 
+    from backend.app.services import hpo_phenotype_audit
+
     monkeypatch.setattr(hpo_service, "_sample_uuid_for", sample_uuid)
     monkeypatch.setattr(hpo_service, "_existing_hpo_terms", known_terms)
     monkeypatch.setattr(hpo_service, "_annotation_by_id", annotation_by_id)
-    monkeypatch.setattr(hpo_service, "record_clinical_event", record_event)
+    monkeypatch.setattr(hpo_phenotype_audit, "record_clinical_event", record_event)
     return {"session": session, "store": store, "events": events}
 
 

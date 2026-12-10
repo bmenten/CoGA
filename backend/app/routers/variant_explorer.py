@@ -25,6 +25,7 @@ from ..schemas import (
 )
 from ..services.access_control import CurrentUser, has_superuser_rights
 from ..services.small_variant_review_tags import list_small_variant_tag_definitions
+from ..services.variant_explorer_carriers import _accessible_project_rows
 from ..services.variant_explorer_service import (
     GlobalVariantFilters,
     export_global_small_variants,
@@ -32,7 +33,6 @@ from ..services.variant_explorer_service import (
     list_explorer_assemblies,
     list_explorer_samples,
     search_global_small_variants,
-    _accessible_project_rows,
 )
 from ..services.variant_explorer_views import (
     explorer_frequency_view,

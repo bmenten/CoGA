@@ -184,9 +184,11 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
     # The failures a failing package injects: its ``dataset`` fails before it writes
     # anything, and ClickHouse fails its restore's re-insert of the ``restore`` table from
     # the backup, once, after that table's delete has run.
+    from backend.app.services import family_package_import_datasets
+
     failing: dict[str, str | None] = {"dataset": None, "restore": None}
     reinserts_failed: list[str] = []
-    real_import_dataset = package_import._import_dataset
+    real_import_dataset = family_package_import_datasets._import_dataset
 
     async def import_dataset(*args, **kwargs):
         if failing["dataset"] and kwargs["summary"].dataset_type == failing["dataset"]:
@@ -209,7 +211,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
             raise RuntimeError("e2e: ClickHouse failed the restore's re-insert")
         return await real_execute(query, parameters, **kwargs)
 
-    mp.setattr(package_import, "_import_dataset", import_dataset)
+    mp.setattr(family_package_import_datasets, "_import_dataset", import_dataset)
     mp.setattr(snapshots, "execute_clickhouse", execute)
 
     suffix = uuid4().hex[:8].upper()

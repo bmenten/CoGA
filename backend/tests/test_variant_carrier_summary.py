@@ -582,9 +582,15 @@ def writes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         log.append(" ".join(query.split()))
         return [("x",)] if "system.tables" in query else []
 
-    monkeypatch.setattr(storage, "detach_family_variant_carriers", detach)
-    monkeypatch.setattr(storage, "_execute", execute)
-    monkeypatch.setattr(storage, "ensure_clickhouse_variant_tables", ensure)
+    from backend.app.services import (
+        clickhouse_variant_ddl,
+        clickhouse_variant_project_copy,
+    )
+
+    monkeypatch.setattr(clickhouse_variant_ddl, "detach_family_variant_carriers", detach)
+    for mod in (storage, clickhouse_variant_ddl, clickhouse_variant_project_copy):
+        monkeypatch.setattr(mod, "_execute", execute)
+        monkeypatch.setattr(mod, "ensure_clickhouse_variant_tables", ensure)
     monkeypatch.setattr(snapshot, "execute_clickhouse", execute_clickhouse)
     return log
 

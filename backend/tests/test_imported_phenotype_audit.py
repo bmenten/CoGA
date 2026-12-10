@@ -151,8 +151,10 @@ def events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     async def known_terms(_session: Any, hpo_ids: Any) -> set[str]:
         return {hpo_id for hpo_id in hpo_ids if hpo_id in LABELS}
 
-    monkeypatch.setattr(hpo_service, "record_clinical_event", record_event)
-    monkeypatch.setattr(hpo_service, "list_family_hpo_annotations", read)
+    from backend.app.services import hpo_phenotype_audit
+
+    monkeypatch.setattr(hpo_phenotype_audit, "record_clinical_event", record_event)
+    monkeypatch.setattr(hpo_phenotype_audit, "list_family_hpo_annotations", read)
     monkeypatch.setattr(hpo_service, "_existing_hpo_terms", known_terms)
     return written
 

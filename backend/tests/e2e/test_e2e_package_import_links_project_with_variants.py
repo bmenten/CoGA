@@ -207,18 +207,20 @@ async def _exercise(root: Path, sv_only: Path) -> dict[str, Any]:
             out["presence_after_next_import"] = await presence()
 
             # An overwrite into B that fails after its dataset: put back from its snapshot.
+            from backend.app.services import family_package_import_datasets
+
             await _in_project_a_alone(family_uuid, project_a)
-            real_import_dataset = package_import._import_dataset
+            real_import_dataset = family_package_import_datasets._import_dataset
 
             async def import_then_fail(*args: Any, **kwargs: Any) -> Any:
                 await real_import_dataset(*args, **kwargs)
                 raise RuntimeError("injected failure after the dataset")
 
-            package_import._import_dataset = import_then_fail
+            family_package_import_datasets._import_dataset = import_then_fail
             try:
                 out["failed_into_b"] = await run_import(project_b, "overwrite")
             finally:
-                package_import._import_dataset = real_import_dataset
+                family_package_import_datasets._import_dataset = real_import_dataset
             out["after_failed_into_b"] = await _rows(family_uuid)
             out["projects_after_failed_into_b"] = await _family_projects(family_uuid)
             out["state_after_failed_into_b"] = await _import_state(family_uuid)

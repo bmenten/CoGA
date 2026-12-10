@@ -150,8 +150,10 @@ def explorer_shows(monkeypatch: Any, members: dict[str, list[str]]) -> None:
     stored under, and each search brings the summary up to date for these families first
     (``reconcile_variant_carriers``), as the variant-carrier worker would have."""
 
+    import backend.app.services.clickhouse_variant_ids as variant_ids
     import backend.app.services.variant_carrier_state as carrier_state
     import backend.app.services.variant_carrier_summary as summary
+    import backend.app.services.variant_explorer_carriers as explorer_carriers
     import backend.app.services.variant_explorer_service as explorer
     from backend.app.core.clickhouse import execute_clickhouse
 
@@ -170,7 +172,7 @@ def explorer_shows(monkeypatch: Any, members: dict[str, list[str]]) -> None:
             return {}
         rows = await execute_clickhouse(
             "SELECT family_guid, groupUniqArray(project_guid) "
-            f"FROM {explorer._small_table_name('GRCh38', 'entries')} "
+            f"FROM {variant_ids._small_table_name('GRCh38', 'entries')} "
             "WHERE family_guid IN %(families)s AND sign = 1 GROUP BY family_guid",
             {"families": tuple(wanted)},
         )
@@ -189,6 +191,7 @@ def explorer_shows(monkeypatch: Any, members: dict[str, list[str]]) -> None:
         return []
 
     monkeypatch.setattr(explorer, "_shown_members", _shown_members)
+    monkeypatch.setattr(explorer_carriers, "_shown_members", _shown_members)
     monkeypatch.setattr(carrier_state, "_desired_states", _desired_states)
     monkeypatch.setattr(explorer, "_pending_families", _brought_up_to_date)
 

@@ -46,6 +46,8 @@ from types import SimpleNamespace
 from typing import Any, Callable
 
 import pytest
+
+from backend.tests._package_dataset_fakes import patch_import_modules
 from sqlalchemy.exc import OperationalError
 
 from backend.app.core.config import settings
@@ -250,9 +252,9 @@ def _job_statements(monkeypatch: pytest.MonkeyPatch, store: _Store) -> None:
             store.job.update(completed_at="ended", worker_id=None)
         return True
 
-    monkeypatch.setattr(package_import, "_record_job_family", record_family)
-    monkeypatch.setattr(package_import, "_beat_family_import_job", beat)
-    monkeypatch.setattr(package_import, "_update_job_progress", update)
+    patch_import_modules(monkeypatch, "_record_job_family", record_family)
+    patch_import_modules(monkeypatch, "_beat_family_import_job", beat)
+    patch_import_modules(monkeypatch, "_update_job_progress", update)
 
 
 def _claimed_as_interrupted(store: _Store) -> dict[str, Any]:
@@ -287,9 +289,7 @@ class _Held:
 def _datasets(monkeypatch: pytest.MonkeyPatch, store: _Store, outcomes: dict[str, Any]) -> None:
     """Run the datasets in ``outcomes`` order: a status ends one so, an exception fails it,
     a callable is awaited first (the dataset's writes), a ``_Held`` holds it."""
-    monkeypatch.setattr(
-        package_import,
-        "_enabled_dataset_summaries",
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries",
         lambda _validation: [
             FamilyImportDatasetSummary(dataset_type=name, status="valid") for name in outcomes
         ],
@@ -309,7 +309,7 @@ def _datasets(monkeypatch: pytest.MonkeyPatch, store: _Store, outcomes: dict[str
             raise outcome
         return summary.model_copy(update={"status": outcome, "message": outcome})
 
-    monkeypatch.setattr(package_import, "_import_dataset", import_dataset)
+    patch_import_modules(monkeypatch, "_import_dataset", import_dataset)
 
 
 @pytest.fixture
@@ -360,7 +360,7 @@ def job(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Store:
         "build_family_metadata_context": nothing,
         "precompute_family_haplotype_lineage": nothing,
     }.items():
-        monkeypatch.setattr(package_import, name, value)
+        patch_import_modules(monkeypatch, name, value)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
     monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     _job_statements(monkeypatch, store)
@@ -392,7 +392,7 @@ async def test_an_import_whose_job_another_worker_ended_is_stopped_by_its_heartb
     # dataset, and the import is then let go on.
     snv = _Held(reading=0.5)
     _datasets(monkeypatch, job, {"snv": snv, "coverage": "imported"})
-    monkeypatch.setattr(package_import, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
+    patch_import_modules(monkeypatch, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
     caplog.set_level(logging.WARNING, logger=package_import.logger.name)
 
     run = _run_job()
@@ -431,7 +431,7 @@ async def test_a_heartbeat_that_cannot_be_written_does_not_stop_the_import(job, 
     # fails (a lost connection, say) is tried again.
     snv = _Held()
     _datasets(monkeypatch, job, {"snv": snv, "coverage": "imported"})
-    monkeypatch.setattr(package_import, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
+    patch_import_modules(monkeypatch, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
     job.reachable = False
 
     run = _run_job()
@@ -450,7 +450,7 @@ async def test_an_import_that_has_ended_is_left_to_record_its_end(job, monkeypat
     # The import's own end ends the job; a beat that comes while that update commits finds
     # no row, and stops nothing: the import has ended.
     _datasets(monkeypatch, job, {"snv": "imported"})
-    monkeypatch.setattr(package_import, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
+    patch_import_modules(monkeypatch, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
     caplog.set_level(logging.WARNING, logger=package_import.logger.name)
     recorded = package_import._update_job_progress
 
@@ -460,7 +460,7 @@ async def test_an_import_that_has_ended_is_left_to_record_its_end(job, monkeypat
             await _until(lambda: False in job.beats)  # committing while the heartbeat beats
         return written
 
-    monkeypatch.setattr(package_import, "_update_job_progress", slow_end)
+    patch_import_modules(monkeypatch, "_update_job_progress", slow_end)
 
     await asyncio.wait_for(_run_job(), timeout=5)
 
@@ -491,7 +491,7 @@ async def test_a_worker_that_is_itself_stopped_stops_its_import_as_before(job, m
 async def test_a_worker_stopped_as_its_heartbeat_stops_the_import_is_stopped_too(job, monkeypatch) -> None:
     snv = _Held()
     _datasets(monkeypatch, job, {"snv": snv})
-    monkeypatch.setattr(package_import, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
+    patch_import_modules(monkeypatch, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.01)
     run = _run_job()
     await asyncio.wait_for(snv.inside.wait(), timeout=5)
 
@@ -499,7 +499,7 @@ async def test_a_worker_stopped_as_its_heartbeat_stops_the_import_is_stopped_too
         run.cancel()  # the backend stops this worker, as the heartbeat finds the job ended
         return False
 
-    monkeypatch.setattr(package_import, "_beat_family_import_job", beat_as_the_backend_shuts_down)
+    patch_import_modules(monkeypatch, "_beat_family_import_job", beat_as_the_backend_shuts_down)
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(run, timeout=5)
     assert family_package_flags.pending_datasets(job.unfinished[JOB]) == {"snv"}
@@ -765,8 +765,8 @@ def _snapshot_postgres(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     async def restore(*_args: Any, **_kwargs: Any) -> None:
         restored.append("postgres restored")
 
-    monkeypatch.setattr(package_import, "snapshot_family_postgres_state", snapshot)
-    monkeypatch.setattr(package_import, "restore_family_postgres_state", restore)
+    patch_import_modules(monkeypatch, "snapshot_family_postgres_state", snapshot)
+    patch_import_modules(monkeypatch, "restore_family_postgres_state", restore)
     return restored
 
 
@@ -905,7 +905,7 @@ async def test_a_restore_that_fails_flags_every_dataset_of_the_import_as_failed(
         async def postgres_restore_fails(*_args: Any, **_kwargs: Any) -> None:
             raise OperationalError("DELETE FROM repeat_expansions", {}, ConnectionResetError())
 
-        monkeypatch.setattr(package_import, "restore_family_postgres_state", postgres_restore_fails)
+        patch_import_modules(monkeypatch, "restore_family_postgres_state", postgres_restore_fails)
     else:
         clickhouse.fail = _reinserts_from_a_backup
 

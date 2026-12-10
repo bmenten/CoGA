@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from backend.app.core.postgres import get_postgres_session
 from backend.app.main import app
 from backend.app.routers import admin as admin_router
+from backend.app.routers import admin_references
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.monarch_ingest import MonarchSourceError
 
@@ -98,7 +99,7 @@ def test_monarch_search_returns_diseases_with_links(monarch_admin_client) -> Non
             },
         }
 
-    monkeypatch.setattr(admin_router, "search_monarch_associations", fake_search)
+    monkeypatch.setattr(admin_references, "search_monarch_associations", fake_search)
 
     response = client.get("/api/admin/monarch/search?q=huntington&limit=10")
 
@@ -145,8 +146,8 @@ def _patch_refresh(monkeypatch, regenerate) -> None:
     async def fake_refresh(session):
         return dict(_REFRESH_SUMMARY)
 
-    monkeypatch.setattr(admin_router, "refresh_monarch", fake_refresh)
-    monkeypatch.setattr(admin_router, "regenerate_mendeliome", regenerate)
+    monkeypatch.setattr(admin_references, "refresh_monarch", fake_refresh)
+    monkeypatch.setattr(admin_references, "regenerate_mendeliome", regenerate)
 
 
 def test_monarch_refresh_reports_the_regenerated_mendeliome(monarch_admin_client) -> None:
@@ -199,8 +200,8 @@ def test_monarch_data_that_cannot_be_used_answers_502_not_500(monarch_admin_clie
     async def regenerate(session, user):
         regenerated.append(user)
 
-    monkeypatch.setattr(admin_router, "refresh_monarch", unusable)
-    monkeypatch.setattr(admin_router, "regenerate_mendeliome", regenerate)
+    monkeypatch.setattr(admin_references, "refresh_monarch", unusable)
+    monkeypatch.setattr(admin_references, "regenerate_mendeliome", regenerate)
     response = client.post("/api/admin/monarch/refresh")
 
     assert response.status_code == 502

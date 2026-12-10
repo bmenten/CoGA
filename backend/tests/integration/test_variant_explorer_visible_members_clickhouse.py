@@ -206,7 +206,10 @@ def explorer_scope(monkeypatch: pytest.MonkeyPatch, stored: dict[str, Any]) -> N
         assert not status.pending
         return []
 
+    import backend.app.services.variant_explorer_carriers as explorer_carriers
+
     monkeypatch.setattr(explorer, "resolve_scope", _fake_scope)
+    monkeypatch.setattr(explorer_carriers, "resolve_scope", _fake_scope)
     monkeypatch.setattr(explorer, "_pending_families", _brought_up_to_date)
     patch_family_variant_name(monkeypatch, "_hydrate_small_variant_outs", _no_hydration)
 

@@ -38,7 +38,6 @@ from backend.app.routers import families_small_variants as snv_router
 from backend.app.services import (
     annotation_manifest_service,
     bed_service,
-    family_package_import,
     family_package_jobs,
     family_package_registration,
     report_signout_service,
@@ -485,7 +484,9 @@ def _frozen(at: str, datasets: list[str]) -> dict[str, Any]:
 
 
 def test_the_gate_message_names_a_single_file_upload_that_did_not_finish() -> None:
-    message = report_signout_service._import_gate_message(
+    from backend.app.services import signout_gate_messages
+
+    message = signout_gate_messages._import_gate_message(
         None, built(dict[str, SnapshotUnfinishedImport], {_UPLOAD_KEY: _frozen("2026-10-14T08:30:00+00:00", ["sv_sniffles"])})
     )
 
@@ -498,7 +499,9 @@ def test_the_gate_message_names_a_single_file_upload_that_did_not_finish() -> No
 
 
 def test_the_gate_message_names_a_deletion_and_an_import_apart() -> None:
-    message = report_signout_service._import_gate_message(
+    from backend.app.services import signout_gate_messages
+
+    message = signout_gate_messages._import_gate_message(
         None,
         built(dict[str, SnapshotUnfinishedImport], {
             "job-1": {
@@ -575,7 +578,9 @@ async def test_an_import_that_brings_an_uploads_data_again_strikes_it_off_the_ma
     assert left is not None
     assert left.unfinished[mark.key]["whole_family"] == [{"dataset": "bed_coverage", "scope": _COVERAGE_S1}]
     # The import's log names the upload, not an import's restore.
-    message = family_package_import._still_unwritten_message("F1", left.unfinished)
+    from backend.app.services import family_package_import_messages
+
+    message = family_package_import_messages._still_unwritten_message("F1", left.unfinished)
     assert message.startswith(
         "Family F1 stays marked import-incomplete: an earlier write of its data did not finish "
         "(a single-file upload, still to bring again: bed_coverage)"

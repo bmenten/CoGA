@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 from backend.app.core.postgres import get_postgres_session
 from backend.app.main import app
 from backend.app.routers import admin as admin_router
+from backend.app.routers import admin_references
 from backend.app.routers import families as families_router
 from backend.app.routers import hpo as hpo_router
 from backend.app.services.access_control import CurrentUser
@@ -113,7 +114,7 @@ def test_admin_hpo_terms_endpoint(hpo_api_client) -> None:
             }
         ]
 
-    monkeypatch.setattr(admin_router, "list_hpo_admin_terms", fake_admin_terms)
+    monkeypatch.setattr(admin_references, "list_hpo_admin_terms", fake_admin_terms)
 
     response = client.get("/api/admin/hpo/terms?q=seizure")
 

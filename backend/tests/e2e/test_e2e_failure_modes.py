@@ -201,7 +201,9 @@ async def _collect(base: Path) -> dict:
     count_before = await count_family_small_variants(_harness.ASSEMBLY, fu, project_ids=[project_id]) if fu else 0
     root_v2 = _write_pkg(base / f"{fid}_v2", family_id=fid, snv_body=_TWO_VARIANT_VCF)
 
-    real_import_dataset = package_import._import_dataset
+    from backend.app.services import family_package_import_datasets
+
+    real_import_dataset = family_package_import_datasets._import_dataset
 
     async def _import_then_fail(*args, **kwargs):
         # Let the dataset actually import (overwriting the family's ClickHouse rows),
@@ -209,11 +211,11 @@ async def _collect(base: Path) -> dict:
         await real_import_dataset(*args, **kwargs)
         raise RuntimeError("injected failure after dataset import")
 
-    package_import._import_dataset = _import_then_fail
+    family_package_import_datasets._import_dataset = _import_then_fail
     try:
         res_restore = await run_import(root_v2, conflict_mode="overwrite")
     finally:
-        package_import._import_dataset = real_import_dataset
+        family_package_import_datasets._import_dataset = real_import_dataset
     count_after = await count_family_small_variants(_harness.ASSEMBLY, fu, project_ids=[project_id]) if fu else 0
     out["restore"] = {
         "completed": res_restore.completed,
@@ -230,18 +232,18 @@ async def _collect(base: Path) -> dict:
     fu = await family_uuid(fid)
     root_v2 = _write_pkg(base / f"{fid}_v2", family_id=fid, snv_body=_TWO_VARIANT_VCF)
 
-    real_restore = package_import.restore_family_clickhouse_state
+    real_restore = family_package_import_datasets.restore_family_clickhouse_state
 
     async def _failing_restore(*args, **kwargs):
         raise RuntimeError("injected restore failure")
 
-    package_import._import_dataset = _import_then_fail
-    package_import.restore_family_clickhouse_state = _failing_restore
+    family_package_import_datasets._import_dataset = _import_then_fail
+    family_package_import_datasets.restore_family_clickhouse_state = _failing_restore
     try:
         res_fallback = await run_import(root_v2, conflict_mode="overwrite")
     finally:
-        package_import._import_dataset = real_import_dataset
-        package_import.restore_family_clickhouse_state = real_restore
+        family_package_import_datasets._import_dataset = real_import_dataset
+        family_package_import_datasets.restore_family_clickhouse_state = real_restore
     out["restore_fallback"] = {
         "completed": res_fallback.completed,
         "flag": await import_incomplete_flag(fid),

@@ -31,7 +31,12 @@ from typing import Any, NamedTuple
 import pytest
 
 from backend.app.core import clickhouse as clickhouse_core
-from backend.app.services import clickhouse_variant_storage as cvs
+from backend.app.services import (
+    clickhouse_variant_ddl,
+    clickhouse_variant_maintenance,
+    clickhouse_variant_project_copy,
+    clickhouse_variant_storage as cvs,
+)
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.clickhouse_variant_rows import ENTRY_TRANSCRIPT_FIELDS, SmallVariantRows, prepare_small_variants
 from backend.app.services.genotypes import genotype_vocabulary
@@ -82,8 +87,10 @@ class _ClickHouse:
 def clickhouse(monkeypatch: pytest.MonkeyPatch) -> _ClickHouse:
     """ClickHouse faked at the storage's edge, the assembly's tables taken as set up."""
     fake = _ClickHouse()
-    monkeypatch.setattr(cvs, "_execute", fake.execute)
-    monkeypatch.setattr(cvs, "ensure_clickhouse_variant_tables", fake.ensure)
+    for mod in (cvs, clickhouse_variant_ddl, clickhouse_variant_project_copy, clickhouse_variant_maintenance):
+        monkeypatch.setattr(mod, "_execute", fake.execute)
+    for mod in (cvs, clickhouse_variant_ddl, clickhouse_variant_project_copy, clickhouse_variant_maintenance):
+        monkeypatch.setattr(mod, "ensure_clickhouse_variant_tables", fake.ensure)
     return fake
 
 
@@ -92,8 +99,9 @@ def clickhouse_tables(monkeypatch: pytest.MonkeyPatch) -> _ClickHouse:
     """ClickHouse faked at the storage's edge, the tables set up as written: the process's
     "already set up" record emptied, so the setup runs."""
     fake = _ClickHouse()
-    monkeypatch.setattr(cvs, "_execute", fake.execute)
-    monkeypatch.setattr(cvs, "_ensured_variant_table_assemblies", set())
+    for mod in (cvs, clickhouse_variant_ddl, clickhouse_variant_project_copy, clickhouse_variant_maintenance):
+        monkeypatch.setattr(mod, "_execute", fake.execute)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_ensured_variant_table_assemblies", set())
     return fake
 
 
@@ -155,7 +163,9 @@ async def test_ensure_variant_tables_only_creates_tables(clickhouse_tables: _Cli
     ddl = clickhouse_tables.statements()
     assert ddl and all(q.startswith("CREATE TABLE IF NOT EXISTS") for q in ddl)
     created = {q.split("`")[1] for q in ddl}
-    expected = {name for _vt, _kind, name in cvs._expected_clickhouse_variant_tables("GRCh38")}
+    from backend.app.services import clickhouse_variant_ids
+
+    expected = {name for _vt, _kind, name in clickhouse_variant_ids._expected_clickhouse_variant_tables("GRCh38")}
     assert expected <= created
 
 
@@ -193,13 +203,13 @@ async def test_two_setups_of_one_assembly_at_once_create_its_tables_once(
         await asyncio.sleep(0)
         return await clickhouse_tables.execute(query, params, data)
 
-    monkeypatch.setattr(cvs, "_execute", slow)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", slow)
 
     await asyncio.gather(cvs.ensure_clickhouse_variant_tables("GRCh38"), cvs.ensure_clickhouse_variant_tables("GRCh38"))
 
     creates = [s for s in clickhouse_tables.statements() if s.startswith("CREATE TABLE")]
     assert creates and len(creates) == len(set(creates))
-    assert "GRCh38" in cvs._ensured_variant_table_assemblies
+    assert "GRCh38" in clickhouse_variant_ddl._ensured_variant_table_assemblies
     # Ready: a later call sends nothing.
     sent = len(clickhouse_tables.sent)
     await cvs.ensure_clickhouse_variant_tables("GRCh38")
@@ -278,7 +288,7 @@ async def test_optimize_clickhouse_variant_tables_skips_materialized_views(
     async def fake_status(assembly_name: str) -> dict[str, object]:
         return {"assembly_name": assembly_name, "health": "ready", "tables": []}
 
-    monkeypatch.setattr(cvs, "get_clickhouse_variant_storage_status", fake_status)
+    monkeypatch.setattr(clickhouse_variant_maintenance, "get_clickhouse_variant_storage_status", fake_status)
 
     status = await cvs.optimize_clickhouse_variant_tables("GRCh38", final=True)
 
@@ -306,7 +316,7 @@ async def test_rebuild_small_variant_gene_index_is_explicit_batched_maintenance(
     async def fake_status(assembly_name: str) -> dict[str, object]:
         return {"assembly_name": assembly_name, "health": "ready"}
 
-    monkeypatch.setattr(cvs, "get_clickhouse_variant_storage_status", fake_status)
+    monkeypatch.setattr(clickhouse_variant_maintenance, "get_clickhouse_variant_storage_status", fake_status)
 
     status = await cvs.rebuild_small_variant_gene_index("GRCh38")
 
@@ -880,7 +890,7 @@ async def test_a_write_takes_the_carrier_contribution_out_once_not_per_batch(
     async def detach(_assembly: str, family: str) -> None:
         detached.append(family)
 
-    monkeypatch.setattr(cvs, "detach_family_variant_carriers", detach)
+    monkeypatch.setattr(clickhouse_variant_ddl, "detach_family_variant_carriers", detach)
     monkeypatch.setattr(cvs, "small_variant_rows", lambda *a, **k: SmallVariantRows([], [("row",)], [], [], []))
     await cvs.begin_family_small_variant_write("GRCh38", "fam-1")
     for _batch in range(3):
@@ -1032,7 +1042,7 @@ async def test_every_familys_version_is_read_at_once_and_none_before_the_tables_
     clickhouse.answer = answer(made=False)
     assert await cvs.family_small_variant_written_versions("GRCh38") == {}
     [(_query, params, _data)] = clickhouse.sent
-    assert params == {"database": cvs.settings.clickhouse_database, "name": "GRCh38/SNV_INDEL/family_data_version"}
+    assert params == {"database": clickhouse_variant_ddl.settings.clickhouse_database, "name": "GRCh38/SNV_INDEL/family_data_version"}
 
     clickhouse.sent.clear()
     clickhouse.answer = answer(made=True)
@@ -1114,12 +1124,12 @@ async def test_entries_table_partitions_by_project_and_family_bucket_and_stores_
         statements.append(query)
         return []
 
-    monkeypatch.setattr(cvs, "_execute", fake_execute)
-    cvs._ensured_variant_table_assemblies.discard("GRCh38")
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", fake_execute)
+    clickhouse_variant_ddl._ensured_variant_table_assemblies.discard("GRCh38")
     try:
         await cvs.ensure_clickhouse_variant_tables("GRCh38")
     finally:
-        cvs._ensured_variant_table_assemblies.discard("GRCh38")
+        clickhouse_variant_ddl._ensured_variant_table_assemblies.discard("GRCh38")
 
     entries_ddl = next(sql for sql in statements if "SNV_INDEL/entries`" in sql and "CREATE TABLE" in sql)
     assert "PARTITION BY (project_guid, modulo(cityHash64(family_guid), 32))" in entries_ddl

@@ -286,7 +286,9 @@ def test_explorer_export_through_a_capped_review_filter_is_reported_truncated(mo
     # _MAX_TAG_FILTER_VARIANT_IDS ids. Past it a match can be missing however few rows the
     # file holds, so the export says its search was partial, not "the first N rows".
     svc, seen = _explorer_service(monkeypatch, matching=2)
-    monkeypatch.setattr(svc, "_MAX_TAG_FILTER_VARIANT_IDS", 3)
+    from backend.app.services import variant_explorer_carriers as vec
+
+    monkeypatch.setattr(vec, "_MAX_TAG_FILTER_VARIANT_IDS", 3)
     tagged = ["1-500-A-G", "1-100-A-G", "1-400-A-G", "1-200-A-G", "1-300-A-G"]
     export = _export(
         svc,
@@ -303,7 +305,9 @@ def test_explorer_export_through_a_capped_review_filter_is_reported_truncated(mo
 
 def test_explorer_export_through_a_review_filter_within_its_cap_is_complete(monkeypatch) -> None:
     svc, seen = _explorer_service(monkeypatch, matching=2)
-    monkeypatch.setattr(svc, "_MAX_TAG_FILTER_VARIANT_IDS", 3)
+    from backend.app.services import variant_explorer_carriers as vec
+
+    monkeypatch.setattr(vec, "_MAX_TAG_FILTER_VARIANT_IDS", 3)
     report = svc.GlobalVariantFilters(review_tags=["report"])
     export = _export(svc, _ReviewSession(["1-300-A-G", "1-100-A-G", "1-200-A-G"]), filters=report)
     assert export.truncated is False
@@ -319,7 +323,9 @@ def test_a_capped_review_filter_outranks_the_row_cap(monkeypatch) -> None:
     # Both cuts at once: the review cut says more (a match can be missing anywhere in the
     # file, not only past its last row), as the candidate cut does for the family exports.
     svc, _seen = _explorer_service(monkeypatch, matching=50)
-    monkeypatch.setattr(svc, "_MAX_TAG_FILTER_VARIANT_IDS", 3)
+    from backend.app.services import variant_explorer_carriers as vec
+
+    monkeypatch.setattr(vec, "_MAX_TAG_FILTER_VARIANT_IDS", 3)
     export = _export(
         svc,
         _ReviewSession([f"1-{100 + index}-A-G" for index in range(10)]),

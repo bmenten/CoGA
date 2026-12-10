@@ -131,8 +131,8 @@ async def _fill_other_families(assembly: str) -> None:
     ``_FILL_ROWS`` rows each, written in SQL; then every partition of ``entries`` merged to
     one part, its projection rebuilt."""
     from backend.app.core.clickhouse import execute_clickhouse
+    from backend.app.services.clickhouse_variant_ddl import FAMILY_BUCKET_PARTITION
     from backend.app.services.clickhouse_variant_ids import _small_table_name
-    from backend.app.services.clickhouse_variant_storage import FAMILY_BUCKET_PARTITION
 
     entries = _small_table_name(assembly, "entries")
     bucket_rows = await execute_clickhouse(
@@ -340,9 +340,9 @@ def test_every_pregnancy_of_a_callset_is_read_as_one_callset() -> None:
 
 
 def test_the_filter_reads_the_other_families_by_position_and_allele() -> None:
+    from backend.app.services.clickhouse_variant_ddl import _SMALL_VARIANT_RECURRENCE_PROJECTION
     from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.clickhouse_variant_storage import (
-        _SMALL_VARIANT_RECURRENCE_PROJECTION,
         ensure_clickhouse_variant_tables,
         insert_small_variant_records,
     )

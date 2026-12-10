@@ -32,6 +32,8 @@ from typing import Any, Mapping
 
 import pytest
 
+from backend.tests._package_dataset_fakes import patch_import_modules
+
 from backend.app.core import clickhouse as clickhouse_core
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
@@ -790,12 +792,12 @@ def package(stores: _Stores, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", register)
-    monkeypatch.setattr(package_import, "hold_family_variant_writes", hold)
-    monkeypatch.setattr(package_import, "hold_family_import", no_family_import_hold)
-    monkeypatch.setattr(package_import, "copy_variants_to_linked_projects", no_variant_copy)
-    monkeypatch.setattr(package_import, "clear_analysis_import_records", no_records_to_clear)
-    monkeypatch.setattr(package_import, "_existing_package_entity_warnings", no_warnings)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", register)
+    patch_import_modules(monkeypatch, "hold_family_variant_writes", hold)
+    patch_import_modules(monkeypatch, "hold_family_import", no_family_import_hold)
+    patch_import_modules(monkeypatch, "copy_variants_to_linked_projects", no_variant_copy)
+    patch_import_modules(monkeypatch, "clear_analysis_import_records", no_records_to_clear)
+    patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
     monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     return root

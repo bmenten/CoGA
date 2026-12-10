@@ -48,7 +48,7 @@ from backend.app.schemas import (
     SmallVariantReviewUpdate,
     StructuralVariantReviewUpdate,
 )
-from backend.app.services import gene_info_bulk_sources, reference_source_service
+from backend.app.services import reference_source_service
 from backend.app.services.access_control import CurrentUser
 
 FAMILY = "FAM_ENG4"
@@ -118,7 +118,9 @@ def test_a_gene_homolog_serves_no_percent_identity_or_coverage() -> None:
     assert not {"percent_id", "percent_coverage"} & set(_properties("GeneHomologOut"))
 
     # The one source of homologs, dbNSFP's mouse and zebrafish genes, writes neither.
-    written = gene_info_bulk_sources._dbnsfp_homologs(
+    from backend.app.services import gene_info_dbnsfp_parser
+
+    written = gene_info_dbnsfp_parser._dbnsfp_homologs(
         {"mgi_mouse_gene": "Brca1", "zfin_zebrafish_gene": "brca1"}
     )
     assert [entry["symbol"] for entry in written] == ["Brca1", "brca1"]
@@ -129,7 +131,9 @@ def test_a_gene_homolog_serves_no_ensembl_id_or_platform_flag() -> None:
     assert not {"ensembl_gene_id", "in_platform"} & set(_properties("GeneHomologOut"))
 
     # dbNSFP, the one source of homologs, names a mouse and a zebrafish gene by symbol only.
-    written = gene_info_bulk_sources._dbnsfp_homologs(
+    from backend.app.services import gene_info_dbnsfp_parser
+
+    written = gene_info_dbnsfp_parser._dbnsfp_homologs(
         {"mgi_mouse_gene": "Brca1", "zfin_zebrafish_gene": "brca1"}
     )
     assert [set(entry) for entry in written] == [{"species_name", "common_name", "symbol", "homology_type"}] * 2

@@ -97,11 +97,13 @@ async def _collect(root: Path, mp: pytest.MonkeyPatch) -> dict:
     jobs: list[str] = []
 
     # The import's datasets: each call is recorded, and the first one of a run can be held.
+    from backend.app.services import family_package_import_datasets
+
     started: list[str] = []
     hold_dataset = asyncio.Event()
     dataset_held = asyncio.Event()
     release_dataset = asyncio.Event()
-    real_import_dataset = family_package_import._import_dataset
+    real_import_dataset = family_package_import_datasets._import_dataset
 
     async def _import_dataset(*args, **kwargs):
         started.append(kwargs["summary"].dataset_type)
@@ -111,7 +113,7 @@ async def _collect(root: Path, mp: pytest.MonkeyPatch) -> dict:
             await release_dataset.wait()
         return await real_import_dataset(*args, **kwargs)
 
-    mp.setattr(family_package_import, "_import_dataset", _import_dataset)
+    mp.setattr(family_package_import_datasets, "_import_dataset", _import_dataset)
 
     async def _signouts() -> dict[str, int]:
         return {table: await _count(table) for table in _COUNTS}

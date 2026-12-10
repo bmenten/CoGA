@@ -51,8 +51,8 @@ from ..core.coga_logging import describe_error
 from ..core.config import settings
 from .clickhouse_interval_tracks import bump_family_interval_data_version, ensure_clickhouse_interval_table
 from .clickhouse_variant_ids import _require_clickhouse_identifier
+from .clickhouse_variant_ddl import _SMALL_VARIANT_ENTRY_COLUMNS_DDL
 from .clickhouse_variant_storage import (
-    _SMALL_VARIANT_ENTRY_COLUMNS_DDL,
     begin_family_small_variant_write,
     bump_family_structural_variant_data_version,
     ensure_clickhouse_variant_tables,

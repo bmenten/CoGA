@@ -29,7 +29,7 @@ from backend.app.services import small_variant_review_acmg as acmg
 from backend.app.services.clinvar_coga import ClinvarCogaRead
 from backend.app.services.clinvar_releases import ClinvarRelease
 from backend.app.schemas.signed_record import ReportSnapshotBody
-from backend.app.services.report_signout_service import _drift_concerns
+from backend.app.services.signout_gate_messages import _drift_concerns
 
 _WHEN = datetime(2026, 11, 27, tzinfo=timezone.utc)
 

@@ -23,9 +23,16 @@ from typing import Any
 
 import pytest
 
+from backend.tests._package_dataset_fakes import patch_import_modules
+
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyPackageValidationOut
-from backend.app.services import family_package_fingerprint, family_package_import, family_package_jobs, family_package_validation
+from backend.app.services import (
+    family_package_fingerprint,
+    family_package_import_messages as family_package_import,
+    family_package_jobs,
+    family_package_validation,
+)
 from backend.app.services.family_package_common import _issue
 from backend.app.services.family_package_fingerprint import PackageFolderTooLarge, package_fingerprint
 from backend.app.services.family_package_validation import load_validated_family_package, take_package_fingerprint
@@ -450,7 +457,7 @@ async def test_a_folder_that_can_no_longer_be_read_counts_as_changed(package: Pa
     def refuse(*_args: Any, **_kwargs: Any) -> Any:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(family_package_import, "package_fingerprint", refuse)
+    patch_import_modules(monkeypatch, "package_fingerprint", refuse)
     logs: list[str] = []
 
     assert await family_package_import._package_changed_since_validation(bundle, logs) is True

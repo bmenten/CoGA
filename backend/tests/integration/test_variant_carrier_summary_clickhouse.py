@@ -257,6 +257,7 @@ async def _reference(session: Any, scope: Any, filters: Any) -> dict[str, tuple[
     homozygous when any of its calls of the variant is (another callset's), heterozygous
     otherwise."""
     from backend.app.core.clickhouse import execute_clickhouse
+    from backend.app.services import variant_explorer_filters as explorer_filters
     from backend.app.services import variant_explorer_service as explorer
     from backend.app.services.clickhouse_variant_queries import _small_annotation_filter_clauses
     from backend.app.services.small_variant_locus_filters import _small_row_filter_clauses
@@ -265,9 +266,9 @@ async def _reference(session: Any, scope: Any, filters: Any) -> dict[str, tuple[
     members = await explorer._shown_members(session, scope.project_ids)
     params: dict[str, Any] = {
         "project_guids": tuple(scope.project_ids),
-        "shown_calls": explorer._shown_calls(members) or (("", ""),),
+        "shown_calls": explorer_filters._shown_calls(members) or (("", ""),),
     }
-    query_filters = explorer._family_search_filters(filters, scope)
+    query_filters = explorer_filters._family_search_filters(filters, scope)
     clauses = ["e.sign = 1", "e.project_guid IN %(project_guids)s"]
     clauses += _small_row_filter_clauses(scope, query_filters, params=params, exclude_imputed=not filters.include_imputed)
     clauses += _small_annotation_filter_clauses(scope, query_filters, params=params)
@@ -279,7 +280,7 @@ async def _reference(session: Any, scope: Any, filters: Any) -> dict[str, tuple[
                uniqExact(sample_id) - uniqExactIf(sample_id, is_hom), uniqExactIf(sample_id, is_hom)
         FROM (
             SELECT e.key AS key, e.variantId AS variantId, e.family_guid AS family_guid, sample_id, ({hom}) AS is_hom
-            FROM {explorer._small_table_name(_ASSEMBLY, 'entries')} AS e
+            FROM {explorer_filters._small_table_name(_ASSEMBLY, 'entries')} AS e
             ARRAY JOIN e.`calls.sampleId` AS sample_id, e.`calls.gt` AS gt
             WHERE {' AND '.join(clauses)} AND {carrier} AND (e.family_guid, sample_id) IN %(shown_calls)s
         )
@@ -641,7 +642,9 @@ def test_a_broad_filter_read_window_by_window_lists_what_one_query_lists(
                 expected = await _reference(session, scope, search_filters)
                 for sort, order in _SORTS:
                     one = await _ordered(session, scope, search_filters, sort, order)
-                    monkeypatch.setattr(explorer, "_ONE_QUERY_SET_ROWS", 1)
+                    from backend.app.services import variant_explorer_filters as explorer_filters
+
+                    monkeypatch.setattr(explorer_filters, "_ONE_QUERY_SET_ROWS", 1)
                     monkeypatch.setattr(explorer, "WINDOW_BASES", window_bases)
                     monkeypatch.setattr(explorer, "explorer_windows", counted_windows)
                     windowed = await _ordered(session, scope, search_filters, sort, order)

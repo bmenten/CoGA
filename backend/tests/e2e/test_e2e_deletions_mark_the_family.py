@@ -327,17 +327,18 @@ async def _refused_overwrite(base: Path, mp: pytest.MonkeyPatch) -> dict[str, An
 
     # The restore finds no backup to put the family back from (untouched): proves the loader
     # itself refused the bad VEP file before deleting the stored callset.
+    from backend.app.services import family_package_import_datasets
     from backend.app.services.clickhouse_family_snapshot import FamilyRestoreRefused
 
     failing = {"backup": False}
-    real_restore = package_import.restore_family_clickhouse_state
+    real_restore = family_package_import_datasets.restore_family_clickhouse_state
 
     async def restore(*args, **kwargs):
         if failing["backup"]:
             raise FamilyRestoreRefused("e2e: the family's backup was missing on restore")
         return await real_restore(*args, **kwargs)
 
-    mp.setattr(package_import, "restore_family_clickhouse_state", restore)
+    mp.setattr(family_package_import_datasets, "restore_family_clickhouse_state", restore)
 
     family_id = f"FAM_REFUSED_{uuid4().hex[:8].upper()}"
     out: dict[str, Any] = {"family_id": family_id, "steps": {}}

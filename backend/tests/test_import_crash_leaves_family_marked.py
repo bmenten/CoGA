@@ -26,6 +26,8 @@ from typing import Any
 
 import pytest
 
+from backend.tests._package_dataset_fakes import patch_import_modules
+
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import family_package_import as package_import
@@ -150,12 +152,18 @@ def family(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Family:
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", register)
-    monkeypatch.setattr(package_import, "hold_family_variant_writes", hold)
-    monkeypatch.setattr(package_import, "hold_family_import", no_family_import_hold)
-    monkeypatch.setattr(package_import, "copy_variants_to_linked_projects", no_variant_copy)
-    monkeypatch.setattr(package_import, "clear_analysis_import_records", no_records_to_clear)
-    monkeypatch.setattr(package_import, "_existing_package_entity_warnings", no_warnings)
+    async def default_snapshot(*_args: Any, **_kwargs: Any) -> Any:
+        return SimpleNamespace(specs=())
+
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", register)
+    patch_import_modules(monkeypatch, "hold_family_variant_writes", hold)
+    patch_import_modules(monkeypatch, "hold_family_import", no_family_import_hold)
+    patch_import_modules(monkeypatch, "copy_variants_to_linked_projects", no_variant_copy)
+    patch_import_modules(monkeypatch, "clear_analysis_import_records", no_records_to_clear)
+    patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
+    patch_import_modules(monkeypatch, "snapshot_family_postgres_state", default_snapshot)
+    patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", default_snapshot)
+    patch_import_modules(monkeypatch, "discard_family_clickhouse_snapshot", nothing)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
     monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     return state
@@ -165,9 +173,7 @@ def _datasets(monkeypatch: pytest.MonkeyPatch, outcomes: dict[str, Any]) -> list
     """Run the datasets in ``outcomes`` order: a status ends it so, an exception fails it,
     and an ``asyncio.Event`` holds it until the test stops the import there."""
     started: list[str] = []
-    monkeypatch.setattr(
-        package_import,
-        "_enabled_dataset_summaries",
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries",
         lambda _validation: [
             FamilyImportDatasetSummary(dataset_type=name, status="valid") for name in outcomes
         ],
@@ -183,7 +189,7 @@ def _datasets(monkeypatch: pytest.MonkeyPatch, outcomes: dict[str, Any]) -> list
             raise outcome
         return summary.model_copy(update={"status": outcome, "message": outcome})
 
-    monkeypatch.setattr(package_import, "_import_dataset", import_dataset)
+    patch_import_modules(monkeypatch, "_import_dataset", import_dataset)
     return started
 
 
@@ -276,7 +282,7 @@ async def test_an_entry_another_import_removed_while_this_one_waited_is_written_
         family.unfinished.clear()  # the other import's clear
         yield
 
-    monkeypatch.setattr(package_import, "hold_family_variant_writes", hold_after_the_other_import)
+    patch_import_modules(monkeypatch, "hold_family_variant_writes", hold_after_the_other_import)
 
     await _stopped_in(family, held)
 
@@ -294,8 +300,8 @@ async def test_a_stop_while_a_failed_overwrite_is_put_back_leaves_every_dataset_
     _datasets(monkeypatch, {"snv": "imported", "coverage": RuntimeError("bad BED")})
     in_restore = asyncio.Event()
 
-    async def snapshot(*_args: Any, **_kwargs: Any) -> str:
-        return "snapshot"
+    async def snapshot(*_args: Any, **_kwargs: Any) -> Any:
+        return SimpleNamespace(specs=())
 
     async def restore_until_the_process_dies(*_args: Any, **_kwargs: Any) -> None:
         in_restore.set()
@@ -306,7 +312,7 @@ async def test_a_stop_while_a_failed_overwrite_is_put_back_leaves_every_dataset_
         "snapshot_family_clickhouse_state": snapshot,
         "restore_family_clickhouse_state": restore_until_the_process_dies,
     }.items():
-        monkeypatch.setattr(package_import, name, value)
+        patch_import_modules(monkeypatch, name, value)
 
     await _stopped_in(family, in_restore, conflict_mode="overwrite")
 
@@ -330,14 +336,14 @@ async def test_an_import_that_fails_before_its_first_dataset_leaves_the_failure_
         raise HTTPException(status_code=404, detail="Sample not found")
         yield  # pragma: no cover
 
-    monkeypatch.setattr(package_import, "hold_family_variant_writes", hold_a_sample_was_deleted)
+    patch_import_modules(monkeypatch, "hold_family_variant_writes", hold_a_sample_was_deleted)
     put_back: list[tuple[str, str]] = []
 
     async def put_back_record(_session: Any, family_uuid: str, record_key: str) -> None:
         family.events.append(("put back",))
         put_back.append((family_uuid, record_key))
 
-    monkeypatch.setattr(package_import, "put_back_family_package_record", put_back_record)
+    patch_import_modules(monkeypatch, "put_back_family_package_record", put_back_record)
 
     with pytest.raises(HTTPException):
         await _import(family)
@@ -360,7 +366,7 @@ async def test_an_import_that_fails_before_marking_the_family_leaves_nothing(fam
     async def register_refused(_session: Any, **_kwargs: Any):
         raise RuntimeError("Family 'FAM001' already exists; choose update or overwrite to import data.")
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", register_refused)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", register_refused)
 
     with pytest.raises(RuntimeError):
         await _import(family, conflict_mode="cancel")
@@ -399,12 +405,12 @@ async def test_a_failed_overwrite_put_back_removes_its_entry(family, monkeypatch
     restored: list[str] = []
     owners: list[Any] = []
 
-    async def snapshot(*_args: Any, **_kwargs: Any) -> str:
-        return "snapshot"
+    async def snapshot(*_args: Any, **_kwargs: Any) -> Any:
+        return SimpleNamespace(specs=())
 
-    async def clickhouse_snapshot(*_args: Any, owner: Any = None, **_kwargs: Any) -> str:
+    async def clickhouse_snapshot(*_args: Any, owner: Any = None, **_kwargs: Any) -> Any:
         owners.append(owner)
-        return "snapshot"
+        return SimpleNamespace(specs=())
 
     async def restore(*_args: Any, **_kwargs: Any) -> None:
         restored.append("restored")
@@ -419,7 +425,7 @@ async def test_a_failed_overwrite_put_back_removes_its_entry(family, monkeypatch
         "restore_family_postgres_state": restore,
         "discard_family_clickhouse_snapshot": discard,
     }.items():
-        monkeypatch.setattr(package_import, name, value)
+        patch_import_modules(monkeypatch, name, value)
 
     result = await _import(family, conflict_mode="overwrite")
 
@@ -441,7 +447,7 @@ async def test_a_new_family_nothing_imported_into_goes_with_its_entry(family, mo
         deleted.append(context.family_uuid)
         family.unfinished = {}  # the row, and its metadata, are gone
 
-    monkeypatch.setattr(package_import, "_delete_family_shell", delete_shell)
+    patch_import_modules(monkeypatch, "_delete_family_shell", delete_shell)
 
     await _import(family, conflict_mode="cancel")
 
@@ -478,19 +484,6 @@ async def test_an_overwrite_that_imports_what_the_stopped_import_had_not_finishe
     held = asyncio.Event()
     _datasets(monkeypatch, {"snv": "imported", "coverage": held})
     await _stopped_in(family, held)
-
-    async def snapshot(*_args: Any, **_kwargs: Any) -> str:
-        return "snapshot"
-
-    async def discard(*_args: Any, **_kwargs: Any) -> None:
-        return None
-
-    for name, value in {
-        "snapshot_family_postgres_state": snapshot,
-        "snapshot_family_clickhouse_state": snapshot,
-        "discard_family_clickhouse_snapshot": discard,
-    }.items():
-        monkeypatch.setattr(package_import, name, value)
 
     # An overwrite without coverage leaves the half-written coverage as it is.
     _datasets(monkeypatch, {"snv": "imported"})
@@ -569,7 +562,7 @@ async def test_after_a_failed_restore_nothing_the_import_wrote_counts_as_importe
         "restore_family_clickhouse_state": restore_fails,
         "discard_family_clickhouse_snapshot": discard,
     }.items():
-        monkeypatch.setattr(package_import, name, value)
+        patch_import_modules(monkeypatch, name, value)
     await _import(family, conflict_mode="overwrite", job_id="job-2")
 
     assert family.incomplete["failed_datasets"] == ["coverage", "snv"]
@@ -623,15 +616,13 @@ def _run_job_with(monkeypatch: pytest.MonkeyPatch, row: dict[str, Any], execute:
         updates.append(kwargs)
         return True  # recorded: the job is this worker's
 
-    monkeypatch.setattr(package_import, "get_postgres_sessionmaker", lambda: lambda: _JobSession(row))
-    monkeypatch.setattr(package_import, "get_current_user_by_id", user)
-    monkeypatch.setattr(package_import, "execute_family_package_import", execute)
-    monkeypatch.setattr(package_import, "_update_job_progress", update_job_progress)
-    monkeypatch.setattr(
-        package_import, "precompute_family_haplotype_lineage", lambda _session, _context: asyncio.sleep(0)
+    patch_import_modules(monkeypatch, "get_postgres_sessionmaker", lambda: lambda: _JobSession(row))
+    patch_import_modules(monkeypatch, "get_current_user_by_id", user)
+    patch_import_modules(monkeypatch, "execute_family_package_import", execute)
+    patch_import_modules(monkeypatch, "_update_job_progress", update_job_progress)
+    patch_import_modules(monkeypatch, "precompute_family_haplotype_lineage", lambda _session, _context: asyncio.sleep(0)
     )
-    monkeypatch.setattr(
-        package_import, "build_family_metadata_context", lambda *_args, **_kwargs: asyncio.sleep(0)
+    patch_import_modules(monkeypatch, "build_family_metadata_context", lambda *_args, **_kwargs: asyncio.sleep(0)
     )
     return updates
 
@@ -679,8 +670,8 @@ async def test_a_running_job_keeps_its_heartbeat_until_it_ends(monkeypatch) -> N
         return SimpleNamespace(error=None, family_id=FAMILY, validation=None, datasets=[], logs=[])
 
     _run_job_with(monkeypatch, _job_row([]), execute)
-    monkeypatch.setattr(package_import, "_beat_family_import_job", beat)
-    monkeypatch.setattr(package_import, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.02)
+    patch_import_modules(monkeypatch, "_beat_family_import_job", beat)
+    patch_import_modules(monkeypatch, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.02)
 
     await package_import.run_family_import_job(job_id="job-1", worker_id="worker-1")
     during = len(beats)
@@ -705,8 +696,8 @@ async def test_the_heartbeat_stops_with_the_import_once_the_job_is_no_longer_thi
         return SimpleNamespace(error=None, family_id=FAMILY, validation=None, datasets=[], logs=[])
 
     updates = _run_job_with(monkeypatch, _job_row([]), execute)
-    monkeypatch.setattr(package_import, "_beat_family_import_job", beat)
-    monkeypatch.setattr(package_import, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.02)
+    patch_import_modules(monkeypatch, "_beat_family_import_job", beat)
+    patch_import_modules(monkeypatch, "FAMILY_IMPORT_HEARTBEAT_SECONDS", 0.02)
 
     await package_import.run_family_import_job(job_id="job-1", worker_id="worker-1")
 
@@ -745,10 +736,10 @@ async def test_the_worker_runs_no_job_the_claim_ended_as_interrupted(monkeypatch
     async def run(*, job_id: str, worker_id: str) -> None:
         ran.append(job_id)
 
-    monkeypatch.setattr(package_import, "get_postgres_sessionmaker", lambda: _Session)
-    monkeypatch.setattr(package_import, "claim_next_family_import_job", claim)
-    monkeypatch.setattr(package_import, "run_family_import_job", run)
-    monkeypatch.setattr(package_import, "FAMILY_IMPORT_WORKER_POLL_SECONDS", 0)
+    patch_import_modules(monkeypatch, "get_postgres_sessionmaker", lambda: _Session)
+    patch_import_modules(monkeypatch, "claim_next_family_import_job", claim)
+    patch_import_modules(monkeypatch, "run_family_import_job", run)
+    patch_import_modules(monkeypatch, "FAMILY_IMPORT_WORKER_POLL_SECONDS", 0)
 
     await asyncio.wait_for(package_import.family_package_import_worker(stop), timeout=5)
 

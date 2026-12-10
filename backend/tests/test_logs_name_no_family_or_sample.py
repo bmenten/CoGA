@@ -24,7 +24,6 @@ from typing import Any, Awaitable, Callable
 
 import pytest
 
-from backend.app.services import family_package_import as fpi
 from backend.app.services import family_package_registration as registration
 from backend.app.services import family_package_deletions, family_package_flags, family_package_marks
 
@@ -140,7 +139,7 @@ _WRITES: dict[str, Callable[[_FailingSession], Awaitable[Any]]] = {
     "the flag of a restore that failed": lambda session: registration._flag_family_restore_failed(
         session, _context(), failed_datasets=["snv"], job_id="job-1", mark=_mark(), scopes={}  # type: ignore[arg-type]
     ),
-    "the clear of a completed import": lambda session: fpi._clear_family_import_incomplete(
+    "the clear of a completed import": lambda session: registration._clear_family_import_incomplete(
         session, _context(), import_key="job-1", analysis_type="unspecified"  # type: ignore[arg-type]
     ),
     "the end of an upload's mark": lambda session: family_package_marks.end_family_write_mark(

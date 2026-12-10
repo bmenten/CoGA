@@ -90,8 +90,11 @@ def _capture_ddl(monkeypatch) -> list[str]:
         statements.append(" ".join(query.split()))
         return []
 
+    from backend.app.services import clickhouse_variant_ddl
+
     monkeypatch.setattr(cvs, "_execute", fake_execute)
-    monkeypatch.setattr(cvs, "_ensured_variant_table_assemblies", set())
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", fake_execute)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_ensured_variant_table_assemblies", set())
     return statements
 
 
@@ -187,8 +190,12 @@ async def test_the_key_lookup_insert_names_the_source(monkeypatch) -> None:
     async def fake_ensure(_assembly):
         return None
 
+    from backend.app.services import clickhouse_variant_ddl
+
     monkeypatch.setattr(cvs, "_execute", fake_execute)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", fake_execute)
     monkeypatch.setattr(cvs, "ensure_clickhouse_variant_tables", fake_ensure)
+    monkeypatch.setattr(clickhouse_variant_ddl, "ensure_clickhouse_variant_tables", fake_ensure)
     await cvs.insert_structural_variant_records("GRCh38", "fam-1", ["p1"], [_sv("spectre")])
     lookup = [(query, data) for query, data in issued if "SV/key_lookup" in query]
     assert len(lookup) == 1

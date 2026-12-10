@@ -41,7 +41,11 @@ from backend.app.schemas.signed_record import (
 from backend.app.services import annotation_manifest_service as ams
 from backend.app.services import family_package_jobs
 from backend.app.services import family_package_flags, family_package_marks
-from backend.app.services import report_signout_service as rss
+from backend.app.services import (
+    report_signout_service as rss,
+    signout_gate_messages as sgm,
+    signout_queries as sq,
+)
 from backend.app.services import signout_check as check
 from backend.app.services.access_control import SIGN_OUT_ROLE_DETAIL
 from backend.app.services.finding_review_pg import FindingReviews
@@ -267,6 +271,7 @@ def _patch_common(
         return {key: unfinished_import(**entry) for key, entry in (import_unfinished or {}).items()}
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
     monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "reported_variants", _reviews)
@@ -313,6 +318,7 @@ def test_sign_out_is_refused_below_supervisor_before_any_gate(monkeypatch, role:
         raise AssertionError("a sign-out below supervisor must be refused before its snapshot is built")
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "build_report_snapshot", _must_not_build)
     session = _Session()
     user = types.SimpleNamespace(username="lab-analyst", email="a@x.org", id=None, role=role)
@@ -348,6 +354,7 @@ def _patch_off_scope(monkeypatch, assembly_name):
         raise AssertionError("an off-scope family must be refused before its snapshot is built")
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "build_report_snapshot", _must_not_build)
 
 
@@ -400,6 +407,7 @@ def test_a_validated_assembly_is_configured_not_hard_coded(monkeypatch) -> None:
         return types.SimpleNamespace(family_uuid="u1", family_id="FAM1", assembly_id=None, assembly_name="T2T-CHM13v2.0", sample_rows=[])
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     out = asyncio.run(rss.sign_out_report(_Session(), family_id="FAM1", user=_user()))
     assert out["version"] == 1
 
@@ -686,6 +694,7 @@ def _sign_out_two_families(monkeypatch) -> _SignoutTable:
         return {}
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "_import_incomplete_state", _complete_import, raising=False)
     monkeypatch.setattr(rss, "_import_unfinished_state", _no_unfinished_import, raising=False)
     table = _SignoutTable()
@@ -772,7 +781,7 @@ def test_a_deleted_familys_record_keeps_its_report_code_from_a_new_sign_out() ->
     code = report_code("FAM1", 2, _CONTENT_HASH)
     assert code is not None
     assert asyncio.run(_REPORT_CODE_TAKEN(_CodeSession([_code_row(family_uuid=None)]), code)) is True
-    assert "family_id" not in " ".join(str(rss._REPORT_CODE_CANDIDATES).split()).split("WHERE")[1]
+    assert "family_id" not in " ".join(str(sq._REPORT_CODE_CANDIDATES).split()).split("WHERE")[1]
 
 
 def test_sign_out_blocks_unacknowledged_drift(monkeypatch) -> None:
@@ -907,7 +916,7 @@ def test_serialize_signout_exposes_frozen_software_identity() -> None:
         "software_version": "2.0.0",
         "git_sha": "deadbeef",
     }
-    serialized = rss._serialize_signout(row)
+    serialized = sq._serialize_signout(row)
     assert serialized["software_version"] == "2.0.0"
     assert serialized["git_sha"] == "deadbeef"
 
@@ -949,6 +958,7 @@ def test_build_report_snapshot_hash_is_drift_order_independent(monkeypatch) -> N
             return SampleIntegrityReport(overall_status="pass")
 
         monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+        monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
         monkeypatch.setattr(rss, "analysis_annotation_manifest", _manifest)
         monkeypatch.setattr(rss, "classification_drift", _drift)
         monkeypatch.setattr(rss, "reported_variants", _reviews)
@@ -1560,9 +1570,9 @@ def test_an_acknowledged_refusal_audits_the_named_reasons_and_freezes_the_checks
     ],
 )
 def test_a_reason_reads_on_from_the_name_it_starts_with(message, reads) -> None:
-    assert rss._named("Sample X", message) == reads
+    assert sgm._named("Sample X", message) == reads
     # With nothing to name, the message as it is.
-    assert rss._named(None, message) == message
+    assert sgm._named(None, message) == message
 
 
 def _qc(**checks) -> SnapshotSampleQc:
@@ -1582,7 +1592,7 @@ def test_a_check_without_its_message_still_gives_its_reason() -> None:
         sex_checks=[sex_check("AUNT", inferred_sex="indeterminate")],
     )
 
-    assert rss._unverifiable_swap_checks(qc) == [
+    assert sgm._unverifiable_swap_checks(qc) == [
         "Samples CHILD and FATHER: relatedness (expected parent-child) could not be verified.",
         "Sample CHILD (child of MOTHER): Mendelian consistency could not be verified.",
         "Sample SIB: too few informative sites for a reliable estimate.",
@@ -1592,7 +1602,7 @@ def test_a_check_without_its_message_still_gives_its_reason() -> None:
         "sample.",
     ]
     # The prompt lists only checks with a message, each named.
-    summary = rss._qc_failure_summary(
+    summary = sgm._qc_failure_summary(
         _qc(
             sex_checks=[sex_check("AUNT", status="warn")],
             paternity_check=paternity_check("FATHER", status="warn", message="Paternal transmission off its expectation."),
@@ -1731,14 +1741,14 @@ def test_a_failed_check_without_its_message_is_listed_by_what_it_is() -> None:
         category_qc_check=category_qc_check(status="fail"),
     )
 
-    assert rss._failed_qc_checks(qc) == [
+    assert sgm._failed_qc_checks(qc) == [
         "Sample CHILD: sex check failed.",
         "Samples CHILD and FATHER: relatedness check failed.",
         "Sample CHILD (child of FATHER and MOTHER): Mendelian check failed.",
         "Sample FATHER (father): NIPT paternity check failed.",
         "NIPT category-distribution check failed.",
     ]
-    assert rss._warning_qc_checks(qc, []) == []
+    assert sgm._warning_qc_checks(qc, []) == []
 
 
 # ---------------------------------------------------------------------------
@@ -1881,6 +1891,7 @@ def _patch_qc_thresholds(monkeypatch, resolver) -> None:
         return _qc_context()
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
 
 
 def test_sign_out_audit_records_what_the_snapshot_could_not_capture(monkeypatch) -> None:
@@ -2020,7 +2031,7 @@ def _patch_check(monkeypatch, *, reviews):
 
 def _gate_message(state: dict | None = None, unfinished: dict | None = None) -> str:
     """``_import_gate_message`` over the frozen state as the record holds it."""
-    return rss._import_gate_message(
+    return sgm._import_gate_message(
         None if state is None else built(SnapshotImportIncomplete, state),
         None if unfinished is None else built(dict[str, SnapshotUnfinishedImport], unfinished),
     )
@@ -3156,11 +3167,11 @@ def test_a_signed_version_altered_past_its_shape_is_refused(monkeypatch, caplog)
     # cannot render it, and the read says so with nothing of what the record holds.
     row = {**_stored_row(), "snapshot": {**_SIGNED_SNAPSHOT, "note": "ALTERED"}}
 
-    with caplog.at_level("ERROR", logger=rss.logger.name), pytest.raises(HTTPException) as excinfo:
+    with caplog.at_level("ERROR", logger=sq.logger.name), pytest.raises(HTTPException) as excinfo:
         _detail_of(monkeypatch, row)
 
     assert excinfo.value.status_code == 500
-    assert excinfo.value.detail == rss._UNREADABLE_RECORD
+    assert excinfo.value.detail == sq._UNREADABLE_RECORD
     assert "ALTERED" not in excinfo.value.detail
     # The hash mismatch is logged, as for any altered record.
     assert any("content hash mismatch" in r.getMessage() for r in caplog.records)
@@ -3184,7 +3195,7 @@ def test_serialize_signout_exposes_the_frozen_import_acknowledgement() -> None:
         "import_incomplete_acknowledged": True,
         "import_incomplete_acknowledgement_reason": _IMPORT_ACK_REASON,
     }
-    serialized = rss._serialize_signout(row)
+    serialized = sq._serialize_signout(row)
     assert serialized["import_incomplete_failed_datasets"] == ["snv", "sv"]
     assert serialized["import_incomplete_job_id"] == _IMPORT_JOB_ID
     assert serialized["import_incomplete_acknowledged"] is True
@@ -4457,7 +4468,7 @@ def test_a_conventional_nipt_record_that_froze_no_result_gates_the_sign_out() ->
     unread = {"unavailable": "The conventional NIPT results could not be read."}
 
     def _concerns(analysis_type: str | None, cnipt: dict | None) -> list[str]:
-        return rss._cnipt_concerns(built(ReportSnapshotBody, quiet_body(analysis_type=analysis_type, cnipt=cnipt)))
+        return sgm._cnipt_concerns(built(ReportSnapshotBody, quiet_body(analysis_type=analysis_type, cnipt=cnipt)))
 
     assert _concerns("conventional_nipt:ZW1", unread) == [
         "Conventional NIPT: the results could not be read: the record holds no result of a maternal plasma."
@@ -4648,9 +4659,9 @@ def test_a_listed_version_names_its_report_code() -> None:
         "content_hash": "ab" * 32,
         "family_identifier": "FAM1",
     }
-    assert rss._serialize_signout(row)["report_code"] == report_code("FAM1", 2, "ab" * 32)
+    assert sq._serialize_signout(row)["report_code"] == report_code("FAM1", 2, "ab" * 32)
     # A row whose fields cannot make one names none, rather than a wrong one.
-    assert rss._serialize_signout({**row, "family_identifier": None})["report_code"] is None
+    assert sq._serialize_signout({**row, "family_identifier": None})["report_code"] is None
 
 
 class _CodeSession:
@@ -4696,6 +4707,7 @@ def _visible_family(monkeypatch, *, family_uuid: str = _FAMILY_UUID, raises: Exc
         return types.SimpleNamespace(family_uuid=family_uuid, family_id=family_identifier, assembly_id=None, assembly_name=None)
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     return asked
 
 
@@ -5116,11 +5128,11 @@ def test_a_family_of_one_analysis_is_checked_whole(monkeypatch) -> None:
 
 
 def test_a_failed_dataset_names_the_analyses_and_an_upload_it_failed_in() -> None:
-    assert rss._failed_dataset_words("snv", ["long_read_wgs"]) == "snv (long-read WGS)"
-    assert rss._failed_dataset_words("snv", [None, "long_read_wgs"]) == "snv (long-read WGS, an upload)"
+    assert sgm._failed_dataset_words("snv", ["long_read_wgs"]) == "snv (long-read WGS)"
+    assert sgm._failed_dataset_words("snv", [None, "long_read_wgs"]) == "snv (long-read WGS, an upload)"
     # Only uploads, or a package that named no analysis: the dataset alone.
-    assert rss._failed_dataset_words("snv", [None]) == "snv"
-    assert rss._failed_dataset_words("snv", ["unspecified"]) == "snv"
+    assert sgm._failed_dataset_words("snv", [None]) == "snv"
+    assert sgm._failed_dataset_words("snv", ["unspecified"]) == "snv"
 
 
 def test_another_analysis_s_failure_leaves_an_analysis_s_frozen_flag_as_it_was() -> None:
@@ -5777,6 +5789,7 @@ def test_the_drift_gate_checks_the_reviews_the_record_freezes(monkeypatch) -> No
         return built(RecordSections, copy.deepcopy(_RECORD_SECTIONS))
 
     monkeypatch.setattr(rss, "build_family_metadata_context", _ctx)
+    monkeypatch.setattr(sq, "build_family_metadata_context", _ctx)
     monkeypatch.setattr(rss, "finding_kinds_held", _kinds)
     monkeypatch.setattr(rss, "classification_drift", _drift)
     monkeypatch.setattr(rss, "build_record_sections", _sections)

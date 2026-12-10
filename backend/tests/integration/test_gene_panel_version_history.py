@@ -239,9 +239,11 @@ def test_a_panelapp_import_is_version_1_and_an_import_with_other_genes_the_next(
     async def _fetch(requested_id, version=None):
         return {"id": requested_id, "name": f"Panel versions {tag}", "version": "3.1"}
 
-    monkeypatch.setattr(pms, "fetch_panelapp_panel", _fetch)
+    from backend.app.services import panel_panelapp_mendeliome
+
+    monkeypatch.setattr(panel_panelapp_mendeliome, "fetch_panelapp_panel", _fetch)
     monkeypatch.setattr(
-        pms,
+        panel_panelapp_mendeliome,
         "extract_panelapp_import_content",
         lambda payload, **kwargs: PanelAppImportContent(
             genes=list(imported_genes), gene_symbols={}, regions=[], metadata={}

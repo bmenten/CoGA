@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from backend.app.core.postgres import get_postgres_session
 from backend.app.main import app
 from backend.app.routers import admin as admin_router
+from backend.app.routers import admin_clinical
 from backend.app.routers import families as families_router
 from backend.app.routers import families_nipt as families_nipt_router
 from backend.app.routers import lookups as lookups_router
@@ -196,10 +197,10 @@ def test_admin_family_status_crud(family_metadata_client) -> None:
     async def fake_delete(session, *, key):
         deleted["key"] = key
 
-    monkeypatch.setattr(admin_router, "list_family_statuses", fake_list)
-    monkeypatch.setattr(admin_router, "create_family_status", fake_create)
-    monkeypatch.setattr(admin_router, "update_family_status", fake_update)
-    monkeypatch.setattr(admin_router, "delete_family_status", fake_delete)
+    monkeypatch.setattr(admin_clinical, "list_family_statuses", fake_list)
+    monkeypatch.setattr(admin_clinical, "create_family_status", fake_create)
+    monkeypatch.setattr(admin_clinical, "update_family_status", fake_update)
+    monkeypatch.setattr(admin_clinical, "delete_family_status", fake_delete)
 
     list_response = client.get("/api/admin/family-statuses")
     assert list_response.status_code == 200
