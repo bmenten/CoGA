@@ -203,7 +203,7 @@ const SmallVariantTrack: React.FC<Props> = ({
       salientOnly,
       requestFilters,
     ),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params: Record<string, unknown> = {
         chr: chrom,
         start: regionStart,
@@ -219,6 +219,7 @@ const SmallVariantTrack: React.FC<Props> = ({
       const res = await api.get(apiPath`/families/${familyId}/small-variants`, {
         params,
         paramsSerializer: REPEATED_KEY_PARAMS,
+        signal,
       });
       return res.data as VariantPage;
     },
@@ -232,9 +233,10 @@ const SmallVariantTrack: React.FC<Props> = ({
   );
   const { data: tagDefinitions = [] } = useQuery<TagDefinition[]>({
     queryKey: familyTrackKey(familyId, 'small-variant-tags'),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(apiPath`/families/${familyId}/small-variant-tags`, {
         params: { include_inactive: true },
+        signal,
       });
       return res.data as TagDefinition[];
     },

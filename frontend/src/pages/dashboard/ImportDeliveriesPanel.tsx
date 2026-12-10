@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { pollInterval, VISIBLE_TAB_POLLING } from '../../lib/polling';
 import { apiPath } from '../../lib/apiPath';
@@ -146,6 +146,8 @@ const FailedImport: React.FC<{ delivery: Delivery }> = ({ delivery }) => {
   );
 };
 
+const DELIVERIES_PAGE_SIZE = 50;
+
 /** The packages pipelines delivered into the watched import folders, waiting for a decision. */
 const ImportDeliveriesPanel: React.FC = () => {
   const queryClient = useQueryClient();
@@ -155,23 +157,27 @@ const ImportDeliveriesPanel: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<'success' | 'error'>('success');
 
-  const deliveriesQuery = useQuery<Delivery[]>({
+  const deliveriesQuery = useInfiniteQuery<Delivery[]>({
     queryKey: ['family-import-deliveries'],
-    queryFn: async () => {
+    initialPageParam: 0,
+    queryFn: async ({ pageParam, signal }) => {
       const response = await api.get('/family-imports/deliveries', {
-        params: { limit: 200 },
+        params: { limit: DELIVERIES_PAGE_SIZE, offset: pageParam as number },
+        signal,
       });
       return (response.data as Delivery[]) || [];
     },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length >= DELIVERIES_PAGE_SIZE ? allPages.length * DELIVERIES_PAGE_SIZE : undefined,
     refetchInterval: (query) =>
       pollInterval(
-        Boolean(query.state.data?.some((d) => ACTIVE_STATES.has(d.state))),
+        Boolean(query.state.data?.pages.some((page) => page.some((d) => ACTIVE_STATES.has(d.state)))),
         30_000
       ),
     ...VISIBLE_TAB_POLLING,
   });
   const deliveries = useMemo(
-    () => deliveriesQuery.data ?? [],
+    () => deliveriesQuery.data?.pages.flat() ?? [],
     [deliveriesQuery.data]
   );
   const open = deliveries.filter(
@@ -596,6 +602,18 @@ const ImportDeliveriesPanel: React.FC = () => {
               ))}
             </tbody>
           </table>
+          {deliveriesQuery.hasNextPage ? (
+            <div className="compact-toolbar dashboard-toolbar">
+              <button
+                type="button"
+                className="button-secondary"
+                disabled={deliveriesQuery.isFetchingNextPage}
+                onClick={() => void deliveriesQuery.fetchNextPage()}
+              >
+                {deliveriesQuery.isFetchingNextPage ? 'Loading older deliveries…' : 'Load older deliveries'}
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : deliveriesQuery.isLoading ? (
         <p className="table-subtle">Loading the deliveries…</p>

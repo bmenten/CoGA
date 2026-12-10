@@ -86,7 +86,7 @@ const VariantTrack: React.FC<Props> = ({
       pageSize,
       filters,
     ),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params: Record<string, unknown> = {
         chr: chrom,
         start: regionStart,
@@ -100,6 +100,7 @@ const VariantTrack: React.FC<Props> = ({
       const res = await api.get(apiPath`/families/${familyId}/structural-variants`, {
         params,
         paramsSerializer: REPEATED_KEY_PARAMS,
+        signal,
       });
       return res.data as TrackPage;
     },

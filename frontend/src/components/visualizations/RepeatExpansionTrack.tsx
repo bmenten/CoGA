@@ -52,7 +52,7 @@ const RepeatExpansionTrack: React.FC<Props> = ({
       overviewMode ? null : regionEnd,
       projectId,
     ),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params: Record<string, string | number | undefined> = {
         chr: chrom,
         project_id: projectId,
@@ -65,6 +65,7 @@ const RepeatExpansionTrack: React.FC<Props> = ({
         apiPath`/families/${familyId}/repeat-expansions/sample/${sampleId}`,
         {
           params,
+          signal,
         },
       );
       return response.data as ApiRepeatExpansionTrackResponse;

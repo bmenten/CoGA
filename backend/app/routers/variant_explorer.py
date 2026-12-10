@@ -79,10 +79,12 @@ async def list_assemblies(
 @router.get("/samples", response_model=List[str])
 async def list_samples(
     assembly_id: str | None = None,
+    q: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=50, ge=1, le=500),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> List[str]:
-    return await list_explorer_samples(session, user, assembly_id=assembly_id)
+    return await list_explorer_samples(session, user, assembly_id=assembly_id, q=q, limit=limit)
 
 
 @router.get("/small-variant-tags", response_model=List[SmallVariantTagDefinitionOut])

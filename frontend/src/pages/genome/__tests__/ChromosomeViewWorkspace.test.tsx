@@ -32,6 +32,7 @@ vi.mock('../../../lib/api', () => ({
       baseURL: 'http://test-api',
     },
   },
+  resolveApiUrl: (value: string) => `http://test-api${value}`,
 }));
 
 vi.mock('../../../components/visualizations/CoverageSegmentsChart', () => ({
@@ -688,6 +689,7 @@ describe('ChromosomeViewWorkspace', () => {
     await waitFor(() =>
       expect(api.get as unknown as Mock).toHaveBeenCalledWith('/genes/search', {
         params: { q: 'BRCA1' },
+        signal: expect.any(AbortSignal),
       }),
     );
 

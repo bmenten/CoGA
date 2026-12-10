@@ -16,6 +16,7 @@ vi.mock('../../../lib/api', () => ({
       baseURL: 'http://test-api',
     },
   },
+  resolveApiUrl: (value: string) => `http://test-api${value}`,
 }));
 
 vi.mock('../../../lib/reference', () => ({

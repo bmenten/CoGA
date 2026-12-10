@@ -1675,6 +1675,17 @@ async def test_the_list_gives_the_deliveries_that_wait_first() -> None:
     assert order.index("d.state = ANY(CAST(:first AS text[]))") < order.index("d.state_changed_at DESC")
     assert set(params["first"]) == {"incomplete", "ready", "needs_attention", "queued", "changed_after_import", "failed"}
     assert params["limit"] == watcher_deliveries.DELIVERY_LIST_LIMIT
+    assert params["offset"] == 0
+
+    store.clear()
+    assert (
+        await watcher_deliveries.list_import_deliveries(_ListSession(), states=None, limit=50, offset=100)  # type: ignore[arg-type]
+        == []
+    )
+    ((paged_sql, paged_params),) = store
+    assert "OFFSET :offset" in paged_sql
+    assert paged_params["limit"] == 50
+    assert paged_params["offset"] == 100
 
 
 @pytest.mark.asyncio

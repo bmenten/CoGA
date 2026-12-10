@@ -17,7 +17,7 @@ import SegmentalDuplicationTrack from '../visualizations/SegmentalDuplicationTra
 type Props = ComponentProps<typeof SegmentalDuplicationTrack>;
 type QueryOptions = {
   queryKey: unknown[];
-  queryFn: () => Promise<unknown>;
+  queryFn: (context: { signal?: AbortSignal }) => Promise<unknown>;
   enabled?: boolean;
 };
 
@@ -103,12 +103,14 @@ describe('SegmentalDuplicationTrack', () => {
       22_000_000,
     ]);
     expect(options.enabled).toBe(true);
-    await expect(options.queryFn()).resolves.toEqual([LCR22A]);
+    const controller = new AbortController();
+    await expect(options.queryFn({ signal: controller.signal })).resolves.toEqual([LCR22A]);
     // Each identifier is one encoded path segment; the window travels as query params.
     expect(apiGetMock).toHaveBeenCalledWith(
       '/segmental-duplications/GRCh38%2Fhg38/22',
       {
         params: { start: 18_000_000, end: 22_000_000 },
+        signal: controller.signal,
       }
     );
   });

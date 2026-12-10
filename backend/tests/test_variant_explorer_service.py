@@ -1952,3 +1952,35 @@ async def test_get_variant_carriers_falls_back_to_carriers_table_and_deduplicate
     entries_query = queries[-1]
     assert "GROUP BY family_guid, sample_id" in entries_query
     assert entries_query.index("GROUP BY family_guid, sample_id") < entries_query.index("LIMIT %(carrier_limit)s")
+
+
+@pytest.mark.asyncio
+async def test_list_explorer_samples_applies_escaped_prefix_and_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    captured: list[tuple[str, dict[str, Any]]] = []
+
+    async def fake_projects(_session: Any, _user: Any) -> list[dict[str, str]]:
+        return [{"project_id": "11111111-1111-1111-1111-111111111111", "assembly_id": "asm-38", "assembly_name": "GRCh38"}]
+
+    class _Session:
+        async def execute(self, stmt: Any, params: Any = None) -> Any:
+            captured.append((str(stmt), dict(params or {})))
+            return SimpleNamespace(
+                mappings=lambda: SimpleNamespace(all=lambda: [{"sample_id": "PROB_1%A"}]),
+            )
+
+    monkeypatch.setattr(ves, "_accessible_project_rows", fake_projects)
+    out = await ves.list_explorer_samples(
+        _Session(),  # type: ignore[arg-type]
+        user=None,  # type: ignore[arg-type]
+        assembly_id="asm-38",
+        q="Prob_1%",
+        limit=25,
+    )
+    assert out == ["PROB_1%A"]
+    ((sql, params),) = captured
+    assert "LIKE :prefix ESCAPE" in sql
+    assert "LIMIT :limit" in sql
+    assert params["prefix"] == "prob\\_1\\%%"
+    assert params["limit"] == 25

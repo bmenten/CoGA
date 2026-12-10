@@ -329,7 +329,8 @@ describe('GlobalSmallVariantExplorerPage', () => {
       await findResults();
 
       expect(apiGetMock).toHaveBeenCalledWith('/variant-explorer/samples', {
-        params: { assembly_id: 'asm-38' },
+        params: { assembly_id: 'asm-38', limit: 50 },
+        signal: expect.any(AbortSignal),
       });
       const listId = genotypeCard().getByPlaceholderText('add sample…').getAttribute('list') ?? '';
       await waitFor(() =>
@@ -350,8 +351,24 @@ describe('GlobalSmallVariantExplorerPage', () => {
 
       await waitFor(() => expect(lastVariantRequest().get('assembly_id')).toBe('asm-37'));
       expect(apiGetMock).toHaveBeenCalledWith('/variant-explorer/samples', {
-        params: { assembly_id: 'asm-37' },
+        params: { assembly_id: 'asm-37', limit: 50 },
+        signal: expect.any(AbortSignal),
       });
+    });
+
+    it('queries /variant-explorer/samples with the typed prefix and limit', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await findResults();
+
+      await user.type(genotypeCard().getByPlaceholderText('add sample…'), 'S2');
+
+      await waitFor(() =>
+        expect(apiGetMock).toHaveBeenCalledWith('/variant-explorer/samples', {
+          params: { assembly_id: 'asm-38', q: 'S2', limit: 50 },
+          signal: expect.any(AbortSignal),
+        }),
+      );
     });
 
     it('sends no search when no assembly is accessible', async () => {

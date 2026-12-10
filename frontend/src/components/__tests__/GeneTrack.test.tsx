@@ -402,3 +402,18 @@ test('a failed pan draws nothing from the previous window', async () => {
   await waitFor(() => expect(geneGroups(container)).toHaveLength(0));
   expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
 });
+
+test('switches to binned canvas density mode above 10 Mb without creating per-gene SVG nodes', () => {
+  answer({
+    genes: [
+      gene({ hgnc_symbol: 'G1', start: 1_000_000, end: 1_200_000 }),
+      gene({ hgnc_symbol: 'G2', start: 5_000_000, end: 5_200_000 }),
+    ],
+  });
+  const { container } = renderTrack(0, 20_000_000);
+  const canvas = container.querySelector('canvas[data-gene-render-mode="density"]');
+  expect(canvas).toBeInTheDocument();
+  expect(canvas).toHaveAttribute('role', 'img');
+  expect(canvas).toHaveAttribute('aria-label', 'Genes on chr1:0–20,000,000: 2 (G1, G2)');
+  expect(container.querySelector('svg')).not.toBeInTheDocument();
+});

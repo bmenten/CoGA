@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -24,6 +24,9 @@ const REGION_COLUMNS: Array<['gene' | 'assembly' | 'chr' | 'start' | 'end', stri
   ['start', 'Start'],
   ['end', 'End'],
 ];
+
+const REGIONS_PAGE_SIZE = 100;
+const FILTER_DEBOUNCE_MS = 150;
 
 /** A human Ensembl gene ID as a panel keeps it: ENSG and eleven digits, in capitals and
  * without its version; null for any other name (ENSA is a gene symbol). */
@@ -132,6 +135,21 @@ const GenePanelDetailPage: React.FC = () => {
     start: '',
     end: '',
   });
+  const [debouncedFilters, setDebouncedFilters] = useState(filters);
+  const [regionPage, setRegionPage] = useState(1);
+
+  useEffect(() => {
+    if (filters === debouncedFilters) return;
+    const timer = setTimeout(() => {
+      setDebouncedFilters(filters);
+      setRegionPage(1);
+    }, FILTER_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [filters, debouncedFilters]);
+
+  useEffect(() => {
+    setRegionPage(1);
+  }, [panelId, sortKey, sortAsc]);
 
   const currentGenes = useMemo(() => panel?.genes ?? [], [panel]);
   const currentKeys = useMemo(() => new Set(currentGenes.map(geneKey)), [currentGenes]);
@@ -318,14 +336,14 @@ const GenePanelDetailPage: React.FC = () => {
     const label = (gene: string) => (symbols[gene] ? `${symbols[gene]} (${gene})` : gene);
     return [...panel.regions]
       .filter((r) =>
-        (!filters.gene ||
-          label(r.gene).toLowerCase().includes(filters.gene.toLowerCase())) &&
-        (!filters.assembly ||
-          (r.assembly ?? '').toLowerCase().includes(filters.assembly.toLowerCase())) &&
-        (!filters.chr ||
-          r.chr.toLowerCase().includes(filters.chr.toLowerCase())) &&
-        (!filters.start || String(r.start).includes(filters.start)) &&
-        (!filters.end || String(r.end).includes(filters.end)),
+        (!debouncedFilters.gene ||
+          label(r.gene).toLowerCase().includes(debouncedFilters.gene.toLowerCase())) &&
+        (!debouncedFilters.assembly ||
+          (r.assembly ?? '').toLowerCase().includes(debouncedFilters.assembly.toLowerCase())) &&
+        (!debouncedFilters.chr ||
+          r.chr.toLowerCase().includes(debouncedFilters.chr.toLowerCase())) &&
+        (!debouncedFilters.start || String(r.start).includes(debouncedFilters.start)) &&
+        (!debouncedFilters.end || String(r.end).includes(debouncedFilters.end)),
       )
       .sort((a, b) => {
         // A gene sorts as it is shown: by its symbol, where it has one.
@@ -335,7 +353,14 @@ const GenePanelDetailPage: React.FC = () => {
         if (aVal > bVal) return sortAsc ? 1 : -1;
         return 0;
       });
-  }, [panel, filters, sortKey, sortAsc]);
+  }, [panel, debouncedFilters, sortKey, sortAsc]);
+
+  const totalRegionPages = Math.max(1, Math.ceil(regions.length / REGIONS_PAGE_SIZE));
+  const clampedRegionPage = Math.min(regionPage, totalRegionPages);
+  const pagedRegions = useMemo(() => {
+    const start = (clampedRegionPage - 1) * REGIONS_PAGE_SIZE;
+    return regions.slice(start, start + REGIONS_PAGE_SIZE);
+  }, [regions, clampedRegionPage]);
 
   // The names in the panel's gene list that got no coordinates in any loaded assembly when
   // the version was saved: a typo, an old symbol, a name no gene reference knows.
@@ -708,7 +733,7 @@ const GenePanelDetailPage: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {regions.map((r) => {
+              {pagedRegions.map((r) => {
                 const removed = removalKeys.has(geneKey(r.gene));
                 return (
                   // The assembly is part of the key: chrM loci are identical in GRCh38 and T2T.
@@ -744,6 +769,31 @@ const GenePanelDetailPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {totalRegionPages > 1 ? (
+          <div className="compact-toolbar dashboard-toolbar" aria-label="Panel regions pagination">
+            <span className="table-subtle">
+              Showing {((clampedRegionPage - 1) * REGIONS_PAGE_SIZE + 1).toLocaleString()}–
+              {Math.min(clampedRegionPage * REGIONS_PAGE_SIZE, regions.length).toLocaleString()} of{' '}
+              {regions.length.toLocaleString()} regions (page {clampedRegionPage} of {totalRegionPages})
+            </span>
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={clampedRegionPage <= 1}
+              onClick={() => setRegionPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={clampedRegionPage >= totalRegionPages}
+              onClick={() => setRegionPage((p) => Math.min(totalRegionPages, p + 1))}
+            >
+              Next
+            </button>
+          </div>
+        ) : null}
       </section>
     </div>
   );

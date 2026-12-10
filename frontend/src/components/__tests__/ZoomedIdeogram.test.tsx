@@ -17,7 +17,7 @@ import ZoomedIdeogram from '../visualizations/ZoomedIdeogram';
 type Props = ComponentProps<typeof ZoomedIdeogram>;
 type QueryOptions = {
   queryKey: unknown[];
-  queryFn: () => Promise<unknown>;
+  queryFn: (context: { signal?: AbortSignal }) => Promise<unknown>;
   staleTime?: number;
   gcTime?: number;
 };
@@ -137,9 +137,10 @@ describe('ZoomedIdeogram', () => {
     const options = lastQueryOptions();
     expect(options.queryKey).toEqual(['chromosome', 'GRCh38', '1/../2']);
     expect(options.staleTime).toBe(Infinity);
-    await expect(options.queryFn()).resolves.toEqual(CHROMOSOME);
+    const controller = new AbortController();
+    await expect(options.queryFn({ signal: controller.signal })).resolves.toEqual(CHROMOSOME);
     // The chromosome is one encoded path segment.
-    expect(apiGetMock).toHaveBeenCalledWith('/chromosomes/GRCh38/1%2F..%2F2');
+    expect(apiGetMock).toHaveBeenCalledWith('/chromosomes/GRCh38/1%2F..%2F2', { signal: controller.signal });
 
     // A pan or zoom keeps the same key, so the bands are not fetched again.
     rerender(

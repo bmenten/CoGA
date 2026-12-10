@@ -23,6 +23,11 @@ interface Props {
 const NO_PANELS: Record<string, string[]> = {};
 const GENE_HEIGHT = 8;
 const LINE_HEIGHT = GENE_HEIGHT + 4;
+// Above 10 Mb a chromosome can hold thousands of genes: switch to a binned canvas
+// density histogram so panning and zooming stay responsive without thousands of SVG nodes.
+const DENSITY_SPAN_THRESHOLD_BP = 10_000_000;
+const DENSITY_HEIGHT = 28;
+const DENSITY_BIN_PX = 4;
 // The strand chevrons along an intron: one every CHEVRON_SPACING px, each CHEVRON_HALF_WIDTH px
 // either side of its point, and none that would touch an exon or the arrow at the gene's end.
 const CHEVRON_SPACING = 12;
@@ -85,13 +90,15 @@ const GeneTrack: React.FC<Props> = ({
   regionEnd,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
 
   const { data: rawGenes, isError, refetch } = useQuery<GeneOut[]>({
     queryKey: ["genes", assembly, chrom, regionStart, regionEnd],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(apiPath`/genes/${assembly}/${chrom}`, {
         params: { start: regionStart, end: regionEnd },
+        signal,
       });
       return res.data as GeneOut[];
     },
@@ -105,26 +112,54 @@ const GeneTrack: React.FC<Props> = ({
     isError,
   );
 
+  const regionLength = regionEnd - regionStart;
+  const isDensityMode = regionLength > DENSITY_SPAN_THRESHOLD_BP;
+
   // The track names genes by symbol: a gene a panel names by its Ensembl gene ID is listed
-  // under the ID's symbol.
+  // under the ID's symbol. Skip panel lookup in wide density mode (no per-gene tooltip).
   const { data: panelMap = NO_PANELS } = usePanelsByGene(
-    useMemo(() => genes?.map((gene) => gene.hgnc_symbol) ?? [], [genes]),
+    useMemo(() => (isDensityMode ? [] : (genes?.map((gene) => gene.hgnc_symbol) ?? [])), [genes, isDensityMode]),
   );
 
-  const regionLength = regionEnd - regionStart;
   const geneFill = cssVar("--color-gene-fill");
   const geneStroke = cssVar("--color-gene-stroke");
 
-  const { genesWithLines, svgHeight } = useMemo(() => {
-    if (!genes) return { genesWithLines: [], svgHeight: 0 };
-    const lines: number[] = [];
+  const overlappingGenes = useMemo(() => {
+    if (!genes) return [];
     // Only what overlaps the region, as on the other interval tracks: while a pan loads, the
     // previous window's genes are held, and one left of the new window would be drawn at its
     // left edge under its own name, as if that gene lay there.
-    const sortedGenes = genes
+    return genes
       .filter((g) => g.end > regionStart && g.start < regionEnd)
       .sort((a, b) => a.start - b.start);
-    const withLines = sortedGenes.map((g) => {
+  }, [genes, regionStart, regionEnd]);
+
+  const densityBins = useMemo(() => {
+    if (!isDensityMode || !overlappingGenes.length || width <= 0 || regionLength <= 0) {
+      return null;
+    }
+    const binCount = Math.max(1, Math.min(Math.ceil(width / DENSITY_BIN_PX), Math.floor(width)));
+    const counts = new Uint32Array(binCount);
+    const samples: string[][] = Array.from({ length: binCount }, () => []);
+    let maxCount = 0;
+    for (const g of overlappingGenes) {
+      const clampedStart = Math.max(g.start, regionStart);
+      const clampedEnd = Math.min(g.end, regionEnd);
+      const firstBin = Math.max(0, Math.min(binCount - 1, Math.floor(((clampedStart - regionStart) / regionLength) * binCount)));
+      const lastBin = Math.max(firstBin, Math.min(binCount - 1, Math.floor(((clampedEnd - regionStart) / regionLength) * binCount)));
+      for (let bin = firstBin; bin <= lastBin; bin += 1) {
+        counts[bin] += 1;
+        if (counts[bin] > maxCount) maxCount = counts[bin];
+        if (samples[bin].length < 4 && g.hgnc_symbol) samples[bin].push(g.hgnc_symbol);
+      }
+    }
+    return { binCount, counts, samples, maxCount };
+  }, [isDensityMode, overlappingGenes, regionStart, regionEnd, regionLength, width]);
+
+  const { genesWithLines, svgHeight } = useMemo(() => {
+    if (isDensityMode || !overlappingGenes.length) return { genesWithLines: [], svgHeight: 0 };
+    const lines: number[] = [];
+    const withLines = overlappingGenes.map((g) => {
       const start = Math.max(g.start, regionStart);
       const end = Math.min(g.end, regionEnd);
       let lineIndex = 0;
@@ -133,27 +168,45 @@ const GeneTrack: React.FC<Props> = ({
       return { g, start, end, lineIndex, exons: numberExons(g) };
     });
     return { genesWithLines: withLines, svgHeight: lines.length * LINE_HEIGHT + 4 };
-  }, [genes, regionStart, regionEnd]);
+  }, [isDensityMode, overlappingGenes, regionStart, regionEnd]);
   const hasGenes = (genes?.length || 0) > 0;
-  const containerHeight = Math.max(svgHeight, 24);
+  const containerHeight = isDensityMode ? DENSITY_HEIGHT : Math.max(svgHeight, 24);
 
   // The track's name for a screen reader: the genes in the region. A failure is
   // never "none", and neither is a pan whose window has not arrived yet: the
   // held genes are named, like they are drawn, only where they lie in the new region.
   // A view with no width asks for nothing, so it is not "loading" either.
-  const genesInView = genesWithLines.map(({ g }) => g);
   const geneSummary = isError
     ? "failed to load"
     : !hasRegionInView(regionStart, regionEnd)
       ? NO_REGION_IN_VIEW
-      : genesInView.length > 0
-        ? describeGenes(genesInView)
+      : overlappingGenes.length > 0
+        ? describeGenes(overlappingGenes)
         : rawGenes
           ? "none"
           : "loading";
   const ariaLabel = `Genes on ${describeTrackRegion(chrom, regionStart, regionEnd)}: ${geneSummary}`;
 
   useEffect(() => {
+    if (!isDensityMode) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, width, DENSITY_HEIGHT);
+    if (!densityBins || densityBins.maxCount === 0) return;
+    const binWidth = width / densityBins.binCount;
+    ctx.fillStyle = geneStroke || "#2563eb";
+    for (let i = 0; i < densityBins.binCount; i += 1) {
+      const count = densityBins.counts[i];
+      if (!count) continue;
+      const barHeight = Math.max(2, Math.round((count / densityBins.maxCount) * (DENSITY_HEIGHT - 4)));
+      ctx.fillRect(i * binWidth, DENSITY_HEIGHT - 2 - barHeight, Math.max(1, binWidth - 1), barHeight);
+    }
+  }, [isDensityMode, densityBins, width, geneStroke]);
+
+  useEffect(() => {
+    if (isDensityMode) return;
     const svg = select(svgRef.current);
     svg.selectAll("*").remove();
     const tooltip = select(tooltipRef.current);
@@ -321,20 +374,66 @@ const GeneTrack: React.FC<Props> = ({
 
       g.append("path").attr("d", arrowPath).attr("fill", cssVar("--color-gene-stroke"));
     });
-  }, [genesWithLines, panelMap, width, regionLength, regionStart, regionEnd, geneFill, geneStroke]);
+  }, [isDensityMode, genesWithLines, panelMap, width, regionLength, regionStart, regionEnd, geneFill, geneStroke]);
+
+  const handleDensityMouseMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    const tooltip = select(tooltipRef.current);
+    if (!densityBins || width <= 0) {
+      tooltip.style("display", "none");
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const localX = event.clientX - rect.left;
+    const bin = Math.max(0, Math.min(densityBins.binCount - 1, Math.floor((localX / width) * densityBins.binCount)));
+    const count = densityBins.counts[bin];
+    if (!count) {
+      tooltip.style("display", "none");
+      return;
+    }
+    const sampleNames = densityBins.samples[bin];
+    const offset = 12;
+    const estimatedWidth = 280;
+    const left =
+      event.clientX + offset + estimatedWidth > window.innerWidth
+        ? Math.max(offset, event.clientX - offset - estimatedWidth)
+        : event.clientX + offset;
+    tooltip
+      .style("display", "block")
+      .style("left", `${left}px`)
+      .style("top", `${event.clientY + offset}px`)
+      .html(
+        `<div>${count.toLocaleString()} ${count === 1 ? "gene" : "genes"} in bin (zoom in &le; 10 Mb for exons)</div>` +
+          (sampleNames.length
+            ? `<div>${escapeHtml(sampleNames.join(", "))}${count > sampleNames.length ? ", …" : ""}</div>`
+            : ""),
+      );
+  };
 
   return (
     <div
       style={{ position: "relative", width, height: containerHeight }}
       className="text-text"
     >
-      <svg
-        ref={svgRef}
-        width={width}
-        height={containerHeight}
-        role="img"
-        aria-label={ariaLabel}
-      />
+      {isDensityMode ? (
+        <canvas
+          ref={canvasRef}
+          width={width}
+          height={containerHeight}
+          role="img"
+          aria-label={ariaLabel}
+          data-gene-render-mode="density"
+          onMouseMove={handleDensityMouseMove}
+          onMouseLeave={() => select(tooltipRef.current).style("display", "none")}
+        />
+      ) : (
+        <svg
+          ref={svgRef}
+          width={width}
+          height={containerHeight}
+          role="img"
+          aria-label={ariaLabel}
+        />
+      )}
       {isError && <VizErrorOverlay what="genes" onRetry={() => void refetch()} />}
       {!isError && genes !== null && !hasGenes && (
         <div className="viz-empty-overlay">No genes in this region</div>

@@ -97,9 +97,10 @@ const DgvTrack: React.FC<Props> = ({
 
   const { data: rawData, isError, refetch } = useQuery<DgvTrackOut>({
     queryKey: ['dgv', assembly, chrom, regionStart, regionEnd],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(apiPath`/dgv/${assembly}/${chrom}`, {
         params: { start: regionStart, end: regionEnd },
+        signal,
       });
       return res.data as DgvTrackOut;
     },

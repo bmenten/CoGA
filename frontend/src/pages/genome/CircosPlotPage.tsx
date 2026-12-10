@@ -107,8 +107,8 @@ const CircosPlotPage: FC = () => {
   } = useQuery<ChromosomeOut[]>({
     queryKey: ['circos-chromosomes', assemblyName],
     enabled: Boolean(assemblyName),
-    queryFn: async () => {
-      const response = await api.get<ChromosomeOut[]>(apiPath`/chromosomes/${assemblyName}/details`);
+    queryFn: async ({ signal }) => {
+      const response = await api.get<ChromosomeOut[]>(apiPath`/chromosomes/${assemblyName}/details`, { signal });
       return response.data;
     },
   });
@@ -124,9 +124,10 @@ const CircosPlotPage: FC = () => {
     refetch: refetchVariants,
   } = useQuery<{ variants: Variant[]; capped: boolean; limit: number | null }>({
     queryKey: ['family-circos', familyId, queryParams.toString()],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(
-        apiPath`/families/${familyId}/structural-variants?${raw(queryParams.toString())}`
+        apiPath`/families/${familyId}/structural-variants?${raw(queryParams.toString())}`,
+        { signal },
       );
       return {
         // Every SV is drawn, whatever its type.

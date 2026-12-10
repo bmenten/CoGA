@@ -109,7 +109,7 @@ def _source_change(value: Any) -> PackageSourceChangeOut | None:
 
 
 async def list_import_deliveries(
-    session: AsyncSession, *, states: list[str] | None, limit: int
+    session: AsyncSession, *, states: list[str] | None, limit: int, offset: int = 0
 ) -> list[ImportDeliveryOut]:
     """The deliveries, those in ``LISTED_FIRST_STATES`` (and an imported one an administrator may
     approve again) first, then the latest change first; with ``states``, those in one of them."""
@@ -125,12 +125,14 @@ async def list_import_deliveries(
                     d.state = ANY(CAST(:first AS text[])) OR (d.state = 'imported' AND {UPDATE_IMPORT_UNDER_A_CHANGE})
                 ) DESC, d.state_changed_at DESC, d.id
                 LIMIT :limit
+                OFFSET :offset
                 """
             ),
             {
                 "states": states,
                 "first": list(LISTED_FIRST_STATES),
                 "limit": max(1, min(int(limit), DELIVERY_LIST_LIMIT)),
+                "offset": max(0, int(offset)),
             },
         )
     ).mappings().all()
