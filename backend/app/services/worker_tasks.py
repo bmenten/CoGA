@@ -23,3 +23,13 @@ async def stop_worker(task: asyncio.Task[Any] | None, stop_event: asyncio.Event 
     task.cancel()
     with suppress(asyncio.CancelledError):
         await task
+
+
+async def stop_running_tasks(tasks: set[asyncio.Task[Any]]) -> None:
+    """Cancel every in-flight task in ``tasks`` and wait until all have settled."""
+    running = list(tasks)
+    if not running:
+        return
+    for task in running:
+        task.cancel()
+    await asyncio.gather(*running, return_exceptions=True)

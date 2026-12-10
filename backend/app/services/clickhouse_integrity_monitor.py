@@ -27,6 +27,7 @@ from .clickhouse_variant_storage import (
     check_clickhouse_variant_integrity,
     list_clickhouse_variant_assemblies,
 )
+from .worker_tasks import stop_worker
 
 logger = logging.getLogger(__name__)
 
@@ -135,15 +136,9 @@ async def start_clickhouse_integrity_monitor() -> None:
 
 async def stop_clickhouse_integrity_monitor() -> None:
     global _worker_task, _stop_event
-    if _worker_task is None:
-        _stop_event = None
-        return
-    if _stop_event is not None:
-        _stop_event.set()
+    task, _worker_task = _worker_task, None
+    stop, _stop_event = _stop_event, None
     try:
-        await _worker_task
+        await stop_worker(task, stop)
     except Exception:
         logger.exception("ClickHouse integrity monitor failed during shutdown")
-    finally:
-        _worker_task = None
-        _stop_event = None
