@@ -95,9 +95,24 @@ from .family_package_flags import (
 )
 from .family_package_marks import unfinished_entry_writer
 from .family_variant_write_lock import try_share_family_variant_writes
-from .hash_chain import ChainVerification, canonical_hash, canonical_json, canonical_timestamp, chain_row_hash, verify_chain
+from .hash_chain import ChainVerification, canonical_hash, canonical_timestamp, chain_row_hash, verify_chain
 from .access_control import CurrentUser, RecordNotVisible, require_sign_out_authority
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE
+from .signout_gates import (
+    DRIFT_GATE,
+    DRIFT_GATE_SPEC,
+    IMPORT_GATE,
+    IMPORT_GATE_SPEC,
+    PACKAGE_SOURCE_GATE,
+    PACKAGE_SOURCE_GATE_SPEC,
+    QC_GATE,
+    QC_GATE_SPEC,
+    UNREVIEWED_GATE,
+    UNREVIEWED_GATE_SPEC,
+    GateEvaluationInput,
+    concerns_fingerprint as concerns_fingerprint,
+    evaluate_signout_gates,
+)
 from .nipt_kept_list import fresh_nipt_reads
 from .nipt_service import SharedNiptAnalysis
 from .package_changed_after_import import family_package_source_changes
@@ -823,46 +838,9 @@ def _package_source_concerns(changes: Sequence[SnapshotPackageSourceChange]) -> 
     }
 
 
-# The gates an analyst acknowledges, each in its own dialog (reportSignOut.tsx), and the
-# request field that carries the fingerprint of the concerns that dialog showed.
-DRIFT_GATE = "evidence_drift"
-QC_GATE = "sample_qc"
-IMPORT_GATE = "import_incomplete"
-PACKAGE_SOURCE_GATE = "package_source_change"
-UNREVIEWED_GATE = "unreviewed_findings"
-_FINGERPRINT_FIELDS = {
-    DRIFT_GATE: "drift_concerns_fingerprint",
-    QC_GATE: "qc_concerns_fingerprint",
-    IMPORT_GATE: "import_incomplete_concerns_fingerprint",
-    PACKAGE_SOURCE_GATE: "package_source_change_concerns_fingerprint",
-    UNREVIEWED_GATE: "unreviewed_findings_concerns_fingerprint",
-}
-
 # What a drift entry holds of the review rather than of its drift: who saved it last, and
 # when. A note or a tag saved on a drifted classification changes them; its drift stays.
 _REVIEW_SAVED = {"classified_by", "classified_at"}
-
-
-def _as_json(value: Any) -> Any:
-    """``value`` as JSON reads it back: as the refusal carries it, and as the record holds it."""
-    return json.loads(json.dumps(value, default=str))
-
-
-def concerns_fingerprint(gate: str, concerns: Mapping[str, Any]) -> str:
-    """The fingerprint of the concerns a gate's refusal lists for its dialog.
-
-    SHA-256 over the canonical JSON of the gate and its concerns, each list of concerns in a
-    stable order (sorted by its items' canonical JSON), so the same concerns read in another
-    order give the same fingerprint. The concerns hold no time, and nothing that changes
-    while they do not (:func:`_drift_concerns`, :func:`_import_concerns`). The dialog sends
-    it back with the acknowledgement, and a sign-out whose concerns no longer have it is
-    refused with them as they are now: an acknowledgement covers the concerns it was shown.
-    """
-    canonical = {
-        key: sorted(value, key=canonical_json) if isinstance(value, list) else value
-        for key, value in _as_json(concerns).items()
-    }
-    return canonical_hash({"gate": gate, "concerns": canonical})
 
 
 def _drift_concerns(body: ReportSnapshotBody) -> dict[str, Any]:
@@ -897,48 +875,6 @@ def _import_concerns(
             key: entry.model_dump(mode="json", exclude={"at"}) for key, entry in import_unfinished.items()
         },
     }
-
-
-def _gate_refusal(
-    gate: str, detail: Mapping[str, Any], concerns: Mapping[str, Any], *, changed: bool = False
-) -> HTTPException:
-    """The 409 of a gate: what its dialog shows, with the fingerprint of its concerns, which
-    the dialog sends back with the acknowledgement. ``changed``: the request acknowledged
-    other concerns than the gate's now, which the refusal gives for a fresh acknowledgement."""
-    return HTTPException(
-        status_code=409,
-        detail={
-            "gate": gate,
-            **detail,
-            "concerns_fingerprint": concerns_fingerprint(gate, concerns),
-            "concerns_changed": changed,
-        },
-    )
-
-
-def _refuse_unless_shown(
-    gate: str,
-    acknowledged: str | None,
-    detail: Mapping[str, Any],
-    concerns: Mapping[str, Any],
-) -> None:
-    """Refuse an acknowledgement of ``gate`` that does not cover its concerns as they are now.
-
-    Without a fingerprint it says nothing of what it covers (422; the SPA, the only client,
-    always sends the one its dialog was given). One that is not the fingerprint of the
-    concerns now (one arose, went, or changed after the dialog listed them) gets the gate's
-    refusal again (409) with the concerns as they are now. Neither writes anything.
-    """
-    if not acknowledged:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"An acknowledgement must carry the fingerprint of the concerns its dialog "
-                f"showed ({_FINGERPRINT_FIELDS[gate]}, from the refusal that listed them)."
-            ),
-        )
-    if acknowledged != concerns_fingerprint(gate, concerns):
-        raise _gate_refusal(gate, detail, concerns, changed=True)
 
 
 async def _refuse_while_family_is_written(
@@ -1565,8 +1501,9 @@ async def sign_out_report(
     # An import claimed while the snapshot was read may have written part of what it read.
     await _refuse_if_import_started(session, context)
 
-    # One gate, one acknowledgement: the small-variant, the SV/CNV and the repeat and Paraphase
-    # review drift together (REQ-TRACE-015).
+    # Evaluate all five acknowledgable sign-out gates in canonical order: evidence drift,
+    # sample-integrity QC, incomplete import, post-import package folder changes, and unreviewed
+    # repeat/Paraphase findings.
     structural_drifted_count = body.structural_drift.drifted_count
     finding_drifted_count = body.finding_review_drift.drifted_count
     drifted_count = body.drift.drifted_count + structural_drifted_count + finding_drifted_count
@@ -1581,8 +1518,6 @@ async def sign_out_report(
     structural_part = (
         f" ({'; '.join(part for part in drift_parts if part)})" if any(drift_parts) else ""
     )
-    # The refusal lists the classifications it counts, as the other gates' refusals list
-    # their concerns, and as the acknowledgement covers them.
     drift_concerns = _drift_concerns(body)
     drift_refusal = {
         "message": (
@@ -1592,42 +1527,14 @@ async def sign_out_report(
         ),
         **drift_concerns,
     }
-    if drifted_count and not acknowledge_drift:
-        raise _gate_refusal(DRIFT_GATE, drift_refusal, drift_concerns)
-    # Overriding the drift gate is attested like the QC override: with a reason that is
-    # frozen into the content hash and the audit event.
-    drift_reason = (drift_acknowledgement_reason or "").strip()
-    if drifted_count and acknowledge_drift and not drift_reason:
-        raise HTTPException(
-            status_code=422,
-            detail="A reason is required to acknowledge evidence drift.",
-        )
-    if drifted_count:
-        _refuse_unless_shown(DRIFT_GATE, drift_concerns_fingerprint, drift_refusal, drift_concerns)
 
-    # Sample-QC gate (after the drift gate; each gate guards an independent concern and
-    # is acknowledged independently). Only a hard "fail" blocks (TF-06 H4 sample/pedigree
-    # swap, S5 catastrophic); acknowledging requires a non-empty reason, which — like the
-    # QC verdict itself — is frozen into the content hash below.
     sample_qc = body.sample_qc
     qc_status = sample_qc.overall_status
     qc_hard_fail = qc_status in _QC_BLOCKING_STATUSES
-    # A swap that manifests as MISSING data leaves the swap-relevant check unable to run
-    # (it never becomes "fail"); gate those unverifiable asserted-pedigree checks too so
-    # they cannot sign out silently.
     qc_unverifiable = _unverifiable_swap_checks(sample_qc)
-    # A NIPT family's NIPT quality checks that failed (signed_record_nipt): its record holds
-    # the NIPT results, and male DNA as the maternal plasma or fetal-sex signals that
-    # disagree are sample-integrity concerns (TF-06 H4) the same acknowledgement covers.
     nipt_failed = _nipt_failed_checks(body)
-    # A conventional NIPT family's plasmas without a result, and results that rest on
-    # provisional bounds (signed_record_cnipt): the same acknowledgement covers them.
     cnipt_concerns = _cnipt_concerns(body)
     qc_blocks = qc_hard_fail or bool(qc_unverifiable) or bool(nipt_failed) or bool(cnipt_concerns)
-    # Every concern of the refusal, each in its own group, as the sign-out dialog lists them
-    # before the reason is written, and as the audit event records what the acknowledgement
-    # covered: the checks that failed, those that could not run, the NIPT quality
-    # checks that failed, and the warnings beside them, which do not gate on their own.
     qc_failed = _failed_qc_checks(sample_qc)
     qc_warnings = _warning_qc_checks(sample_qc, qc_unverifiable)
     qc_concerns = {
@@ -1644,80 +1551,25 @@ async def sign_out_report(
         "qc_summary": _qc_failure_summary(sample_qc, nipt_failed, cnipt_concerns),
         **qc_concerns,
     }
-    if qc_blocks and not acknowledge_qc:
-        raise _gate_refusal(QC_GATE, qc_refusal, qc_concerns)
-    qc_reason = (qc_acknowledgement_reason or "").strip()
-    if qc_blocks and acknowledge_qc and not qc_reason:
-        raise HTTPException(
-            status_code=422,
-            detail="A reason is required to acknowledge a sample-integrity QC concern.",
-        )
-    if qc_blocks:
-        _refuse_unless_shown(QC_GATE, qc_concerns_fingerprint, qc_refusal, qc_concerns)
 
-    # Incomplete-import gate (after the QC gate, and like it acknowledged independently
-    # with a reason frozen into the content hash). A family-package import that partly
-    # failed keeps the family, and the datasets that did import, flagged import_incomplete,
-    # so a report that could lack whole datasets is never signed out without a warning. An
-    # import that stopped part-way (its process ended) left
-    # no flag, only its import_unfinished entry: the same gate, one acknowledgement.
     import_incomplete = body.import_incomplete
     import_unfinished = body.import_unfinished
     import_gated = import_incomplete is not None or bool(import_unfinished)
     import_concerns = _import_concerns(import_incomplete, import_unfinished)
     import_refusal = {
         "message": _import_gate_message(import_incomplete, import_unfinished),
-        # The import state as the record freezes it.
         **body.model_dump(mode="json", include={"import_incomplete", "import_unfinished"}),
     }
-    if import_gated and not acknowledge_import_incomplete:
-        raise _gate_refusal(IMPORT_GATE, import_refusal, import_concerns)
-    import_acknowledged = import_gated and acknowledge_import_incomplete
-    import_reason = (import_incomplete_acknowledgement_reason or "").strip()
-    if import_acknowledged and not import_reason:
-        raise HTTPException(
-            status_code=422,
-            detail="A reason is required to acknowledge an incomplete import.",
-        )
-    if import_gated:
-        _refuse_unless_shown(
-            IMPORT_GATE, import_incomplete_concerns_fingerprint, import_refusal, import_concerns
-        )
-    # Package-folder gate (the owner's decisions of 2026-11-11): the folder the family's source
-    # files are served from is no longer as its data was imported whole, or is gone or cannot be
-    # read, so the read files, signal tracks and QC report CoGA serves from it may not be those
-    # imported. A warning to acknowledge with a reason, frozen into the content hash; the sign-out
-    # stays possible. A gone folder a superuser confirmed as archived does not warn: the snapshot
-    # records it.
+
     package_source_changes = body.package_source_changes
-    # One per analysis whose folder changed: every change but a gone folder confirmed as archived.
     package_source_gating = [change for change in package_source_changes if change.archived is None]
-    package_source_gated = bool(package_source_gating)
     package_source_archived = len(package_source_gating) < len(package_source_changes)
     package_source_concerns = _package_source_concerns(package_source_gating)
     package_source_refusal = {
         "message": " ".join(_package_source_gate_message(change) for change in package_source_gating),
         "package_source_changes": [change.model_dump(mode="json") for change in package_source_gating],
     }
-    if package_source_gated and not acknowledge_package_source_change:
-        raise _gate_refusal(PACKAGE_SOURCE_GATE, package_source_refusal, package_source_concerns)
-    package_source_acknowledged = package_source_gated and acknowledge_package_source_change
-    package_source_reason = (package_source_change_acknowledgement_reason or "").strip()
-    if package_source_acknowledged and not package_source_reason:
-        raise HTTPException(
-            status_code=422,
-            detail="A reason is required to acknowledge a package folder that changed after its import.",
-        )
-    if package_source_gated:
-        _refuse_unless_shown(
-            PACKAGE_SOURCE_GATE,
-            package_source_change_concerns_fingerprint,
-            package_source_refusal,
-            package_source_concerns,
-        )
-    # Unreviewed-findings gate (REQ-TRACE-016, TF-06 H1): each repeat locus and Paraphase region
-    # with an abnormal call and no review, which the analyst acknowledges with a reason. Its
-    # concerns are the record's own list, which holds no time.
+
     unreviewed = body.unreviewed_findings
     unreviewed_concerns = {"unreviewed_findings": [finding.model_dump(mode="json") for finding in unreviewed]}
     unreviewed_refusal = {
@@ -1729,22 +1581,64 @@ async def sign_out_report(
         ),
         **unreviewed_concerns,
     }
-    if unreviewed and not acknowledge_unreviewed_findings:
-        raise _gate_refusal(UNREVIEWED_GATE, unreviewed_refusal, unreviewed_concerns)
-    unreviewed_acknowledged = bool(unreviewed) and acknowledge_unreviewed_findings
-    unreviewed_reason = (unreviewed_findings_acknowledgement_reason or "").strip()
-    if unreviewed_acknowledged and not unreviewed_reason:
-        raise HTTPException(
-            status_code=422,
-            detail="A reason is required to acknowledge findings without a review.",
+
+    gate_outcomes = evaluate_signout_gates(
+        (
+            GateEvaluationInput(
+                spec=DRIFT_GATE_SPEC,
+                gated=bool(drifted_count),
+                concerns=drift_concerns,
+                refusal_detail=drift_refusal,
+                acknowledge=acknowledge_drift,
+                reason=drift_acknowledgement_reason,
+                fingerprint=drift_concerns_fingerprint,
+            ),
+            GateEvaluationInput(
+                spec=QC_GATE_SPEC,
+                gated=qc_blocks,
+                concerns=qc_concerns,
+                refusal_detail=qc_refusal,
+                acknowledge=acknowledge_qc,
+                reason=qc_acknowledgement_reason,
+                fingerprint=qc_concerns_fingerprint,
+            ),
+            GateEvaluationInput(
+                spec=IMPORT_GATE_SPEC,
+                gated=import_gated,
+                concerns=import_concerns,
+                refusal_detail=import_refusal,
+                acknowledge=acknowledge_import_incomplete,
+                reason=import_incomplete_acknowledgement_reason,
+                fingerprint=import_incomplete_concerns_fingerprint,
+            ),
+            GateEvaluationInput(
+                spec=PACKAGE_SOURCE_GATE_SPEC,
+                gated=bool(package_source_gating),
+                concerns=package_source_concerns,
+                refusal_detail=package_source_refusal,
+                acknowledge=acknowledge_package_source_change,
+                reason=package_source_change_acknowledgement_reason,
+                fingerprint=package_source_change_concerns_fingerprint,
+            ),
+            GateEvaluationInput(
+                spec=UNREVIEWED_GATE_SPEC,
+                gated=bool(unreviewed),
+                concerns=unreviewed_concerns,
+                refusal_detail=unreviewed_refusal,
+                acknowledge=acknowledge_unreviewed_findings,
+                reason=unreviewed_findings_acknowledgement_reason,
+                fingerprint=unreviewed_findings_concerns_fingerprint,
+            ),
         )
-    if unreviewed:
-        _refuse_unless_shown(
-            UNREVIEWED_GATE,
-            unreviewed_findings_concerns_fingerprint,
-            unreviewed_refusal,
-            unreviewed_concerns,
-        )
+    )
+    drift_outcome = gate_outcomes[DRIFT_GATE]
+    qc_outcome = gate_outcomes[QC_GATE]
+    import_outcome = gate_outcomes[IMPORT_GATE]
+    package_source_outcome = gate_outcomes[PACKAGE_SOURCE_GATE]
+    unreviewed_outcome = gate_outcomes[UNREVIEWED_GATE]
+    import_acknowledged = import_outcome.acknowledged
+    package_source_acknowledged = package_source_outcome.acknowledged
+    unreviewed_acknowledged = unreviewed_outcome.acknowledged
 
     prev_hash = (
         await session.execute(_SIGNOUT_CHAIN_HEAD, {"fident": context.family_id})
@@ -1761,18 +1655,16 @@ async def sign_out_report(
             version=version,
             generated_at=moment.isoformat(),
             signed_out_by=actor,
-            acknowledged_drift=bool(drifted_count) and acknowledge_drift,
-            drift_acknowledgement_reason=drift_reason if (drifted_count and acknowledge_drift) else None,
-            acknowledged_qc=qc_blocks and acknowledge_qc,
-            qc_acknowledgement_reason=qc_reason if (qc_blocks and acknowledge_qc) else None,
-            acknowledged_import_incomplete=import_acknowledged,
-            import_incomplete_acknowledgement_reason=import_reason if import_acknowledged else None,
-            acknowledged_package_source_change=package_source_acknowledged,
-            package_source_change_acknowledgement_reason=(
-                package_source_reason if package_source_acknowledged else None
-            ),
-            acknowledged_unreviewed_findings=unreviewed_acknowledged,
-            unreviewed_findings_acknowledgement_reason=unreviewed_reason if unreviewed_acknowledged else None,
+            acknowledged_drift=drift_outcome.acknowledged,
+            drift_acknowledgement_reason=drift_outcome.reason,
+            acknowledged_qc=qc_outcome.acknowledged,
+            qc_acknowledgement_reason=qc_outcome.reason,
+            acknowledged_import_incomplete=import_outcome.acknowledged,
+            import_incomplete_acknowledgement_reason=import_outcome.reason,
+            acknowledged_package_source_change=package_source_outcome.acknowledged,
+            package_source_change_acknowledgement_reason=package_source_outcome.reason,
+            acknowledged_unreviewed_findings=unreviewed_outcome.acknowledged,
+            unreviewed_findings_acknowledgement_reason=unreviewed_outcome.reason,
         )
 
     # The report code is made from the family, the version and the content hash
@@ -1917,25 +1809,11 @@ async def sign_out_report(
             # The fingerprint of the concerns each acknowledgement covered, which its dialog
             # showed: the concerns the record froze, which the sign-out checked
             # against it (None: that gate held nothing to acknowledge).
-            "drift_concerns_fingerprint": (
-                concerns_fingerprint(DRIFT_GATE, drift_concerns) if snapshot["acknowledged_drift"] else None
-            ),
-            "qc_concerns_fingerprint": (
-                concerns_fingerprint(QC_GATE, qc_concerns) if snapshot["acknowledged_qc"] else None
-            ),
-            "import_incomplete_concerns_fingerprint": (
-                concerns_fingerprint(IMPORT_GATE, import_concerns) if import_acknowledged else None
-            ),
-            "package_source_change_concerns_fingerprint": (
-                concerns_fingerprint(PACKAGE_SOURCE_GATE, package_source_concerns)
-                if package_source_acknowledged
-                else None
-            ),
-            "unreviewed_findings_concerns_fingerprint": (
-                concerns_fingerprint(UNREVIEWED_GATE, unreviewed_concerns)
-                if unreviewed_acknowledged
-                else None
-            ),
+            "drift_concerns_fingerprint": drift_outcome.fingerprint,
+            "qc_concerns_fingerprint": qc_outcome.fingerprint,
+            "import_incomplete_concerns_fingerprint": import_outcome.fingerprint,
+            "package_source_change_concerns_fingerprint": package_source_outcome.fingerprint,
+            "unreviewed_findings_concerns_fingerprint": unreviewed_outcome.fingerprint,
             # What the signed record could not capture (a failed lookup), so the trail
             # says the record is incomplete rather than leaving it to be noticed.
             "not_captured": gaps,

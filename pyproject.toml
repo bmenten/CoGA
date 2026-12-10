@@ -167,6 +167,7 @@ files = [
     "backend/app/services/repeat_count_units.py",
     "backend/app/services/report_code.py",
     "backend/app/services/report_signout_service.py",
+    "backend/app/services/signout_gates.py",
     "backend/app/services/review_pg_utils.py",
     "backend/app/services/roi_gene_lookup.py",
     "backend/app/services/same_individual.py",
