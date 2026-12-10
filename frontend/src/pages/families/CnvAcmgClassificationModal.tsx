@@ -39,7 +39,11 @@ const suggestionInput = (variant: StructuralVariant): CnvVariantInput => ({
   genePli: variant.gene_pli ?? variant.annotation_extra?.pli ?? null,
   inheritance: variant.annotation_extra?.inheritance ?? null,
   geneCount:
-    typeof variant.gene_count === 'number' ? variant.gene_count : variant.gene_symbols?.length ?? null,
+    typeof variant.gene_count === 'number'
+      ? variant.gene_count
+      : variant.gene_symbols && variant.gene_symbols.length > 0
+        ? variant.gene_symbols.length
+        : null,
 });
 
 export default function CnvAcmgClassificationModal({

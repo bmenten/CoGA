@@ -940,6 +940,70 @@ describe('evaluateAcmg — in-silico availability', () => {
     const greyRevel = evaluateAcmg({ effect: 'missense_variant', revel: 0.5 });
     expect([find(greyRevel, 'PP3'), find(greyRevel, 'BP4')]).toEqual([undefined, undefined]);
   });
+
+  it('does not override indeterminate REVEL or elevated SpliceAI with AlphaMissense BP4', () => {
+    // REVEL in the grey zone must not be overridden by AlphaMissense likely_benign or likely_pathogenic.
+    const greyWithAmBenign = evaluateAcmg({
+      effect: 'missense_variant',
+      revel: 0.5,
+      spliceai_max: 0.01,
+      alpha_missense_class: 'likely_benign',
+    });
+    expect(find(greyWithAmBenign, 'BP4')).toBeUndefined();
+    expect(find(greyWithAmBenign, 'PP3')).toBeUndefined();
+
+    // AlphaMissense likely_benign must not emit BP4 when SpliceAI >= SPLICEAI_NO_IMPACT (0.10).
+    const spliceElevated = evaluateAcmg({
+      effect: 'missense_variant',
+      spliceai_max: 0.15,
+      alpha_missense_class: 'likely_benign',
+    });
+    expect(find(spliceElevated, 'BP4')).toBeUndefined();
+  });
+
+  it('does not emit duplicate not_applicable criteria for compound VEP effects', () => {
+    const suggestions = evaluateAcmg({
+      effect: 'missense_variant&splice_acceptor_variant',
+      gene_missense_z: 4.5,
+    });
+    const pp2Entries = suggestions.filter((s) => s.code === 'PP2');
+    expect(pp2Entries).toHaveLength(1);
+    expect(pp2Entries[0].disposition).toBe('consider');
+
+    const inframeMissense = evaluateAcmg({
+      effect: 'inframe_deletion&missense_variant',
+    });
+    const pm4Entries = inframeMissense.filter((s) => s.code === 'PM4');
+    expect(pm4Entries).toHaveLength(1);
+    expect(pm4Entries[0].disposition).toBe('consider');
+  });
+
+  it('reports proband absence cleanly instead of missing parental genotypes when proband is 0/0', () => {
+    const suggestions = evaluateAcmg(
+      { effect: 'missense_variant' },
+      undefined,
+      undefined,
+      {
+        members: [
+          { sampleId: 'P', role: 'proband', affected: true, gt: '0/0', dp: 30 },
+          { sampleId: 'F', role: 'father', affected: false, gt: '0/0', dp: 30 },
+          { sampleId: 'M', role: 'mother', affected: false, gt: '0/0', dp: 30 },
+        ],
+        parentLinks: [
+          { childId: 'P', parentId: 'F', role: 'father' },
+          { childId: 'P', parentId: 'M', role: 'mother' },
+        ],
+      },
+    );
+    expect(find(suggestions, 'PS2')).toMatchObject({
+      disposition: 'not_applicable',
+      evidence: 'Proband does not carry the variant — not de novo.',
+    });
+    expect(find(suggestions, 'PM6')).toMatchObject({
+      disposition: 'not_applicable',
+      evidence: 'Proband does not carry the variant — not de novo.',
+    });
+  });
 });
 
 describe('buildInitialSelections', () => {
