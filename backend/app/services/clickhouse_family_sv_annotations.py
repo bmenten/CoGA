@@ -10,6 +10,7 @@ from typing import Any, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.clickhouse import execute_clickhouse
+from ..core.coga_logging import describe_error
 from ..schemas import SmallVariantReviewOut, SvRecurrenceOut, SvSecondHitOut, VariantOut
 from .cytoband_labels import fetch_cytoband_labels
 from .family_metadata_context import FamilyMetadataContext
@@ -315,8 +316,12 @@ async def _attach_sv_second_hits(
     *,
     context: FamilyMetadataContext,
     variants: Sequence[VariantOut],
-) -> None:
-    """Flag small variants whose gene is also hit by a structural variant (best-effort)."""
+) -> bool:
+    """Flag small variants whose gene is also hit by a structural variant.
+
+    Returns ``True`` when the SV second-hit overlay could not be loaded so callers can surface
+    an explicit warning rather than showing an unannotated page silently.
+    """
     try:
         await _ensure_family_sv_gene_index(session, context)
         genes: set[str] = set()
@@ -326,7 +331,7 @@ async def _attach_sv_second_hits(
             session, family_uuid=context.family_uuid, gene_symbols=genes
         )
         if not second_hits:
-            return
+            return False
         people = context.people
         pedigree = _family_pedigree(context)
         for variant in variants:
@@ -365,5 +370,11 @@ async def _attach_sv_second_hits(
                         "gene": matched_gene,
                     }
                 )
-    except Exception:  # the second-hit overlay must never break the page
-        logger.warning("SV second-hit overlay failed for family %s", context.family_uuid, exc_info=True)
+        return False
+    except Exception as exc:  # noqa: BLE001 — surface unavailability without failing the page
+        logger.warning(
+            "SV second-hit overlay failed for family %s (%s)",
+            context.family_uuid,
+            describe_error(exc),
+        )
+        return True

@@ -6758,6 +6758,7 @@ export interface VariantPage {
   ranked_by: "combined_score" | "variant_score" | null;
   variants: VariantOut[];
   variant_groups: (SmallVariantCompoundHetGeneOut | SmallVariantCarrierGeneOut)[];
+  sv_second_hit_unavailable: boolean;
   summary: Record<string, Record<string, number>> | null;
   small_variant_summary: SmallVariantSummaryOut | null;
   members_without_calls: MemberWithoutCallsOut[] | null;

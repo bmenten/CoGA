@@ -653,6 +653,8 @@ class VariantPage(BaseModel):
     variants: List[VariantOut] = Field(default_factory=list)
     # The grouped results: compound-het genes, or an expanded carrier screen's genes.
     variant_groups: List[SmallVariantResultGroupOut] = Field(default_factory=list)
+    # True when the structural-variant second-hit overlay could not be loaded for this page.
+    sv_second_hit_unavailable: bool = False
     summary: Optional[Dict[str, Dict[str, int]]] = None
     small_variant_summary: Optional[SmallVariantSummaryOut] = None
     # The family small-variant list's members without calls in the callsets it reads, of the

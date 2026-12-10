@@ -1313,14 +1313,39 @@ def test_a_family_without_genotypes_says_its_checks_could_not_run() -> None:
             "fail",
             "maternal transmission 20% far from 50% (10/50 maternal-het sites) — wrong mother or sample issue.",
         ),
-        # Fewer than 20 maternal-het sites: the transmission is not judged.
+        # Fewer than 20 maternal-het sites: maternal lineage is unverifiable, never a pass.
         (
             {2: 19},
-            "pass",
-            "Category distribution within expectation — maternal transmission 0%, 0 de-novo, 0 paternal-absent.",
+            "warn",
+            "NIPT maternal lineage could not be verified (19/20 maternal-informative sites) — possible wrong mother.",
+        ),
+        (
+            {},
+            "warn",
+            "NIPT category QC could not be verified (no cfDNA category sites).",
         ),
     ],
 )
 def test_the_nipt_category_qc_bands(counts: dict[int, int], status: str, message: str) -> None:
     qc = evaluate_nipt_category_qc(counts)
     assert (qc.status, qc.message) == (status, message)
+
+
+def test_half_siblings_are_expected_second_degree_not_full_siblings() -> None:
+    rng = random.Random(77)
+    father1, father2, mother = _founder(rng), _founder(rng), _founder(rng)
+    c1, c2 = _child(rng, father1, mother), _child(rng, father2, mother)
+    spec = PedigreeSpec(
+        recorded_sex={"F1": "male", "F2": "male", "M": "female", "C1": "female", "C2": "male"},
+        parents_of={"C1": {"father": "F1", "mother": "M"}, "C2": {"father": "F2", "mother": "M"}},
+    )
+    report = evaluate_sample_integrity(
+        {"F1": father1, "F2": father2, "M": mother, "C1": c1, "C2": c2},
+        {},
+        spec,
+        profile=_WGS,
+    )
+    half_sibs = _pair(report, "C1", "C2")
+    assert half_sibs.expected_relationship == "second-degree"
+    assert half_sibs.status == "pass"
+    assert _relationship_status("second-degree", "unrelated", 2000, "m")[0] == "fail"

@@ -1061,6 +1061,23 @@ def test_a_listed_allele_the_father_carries_stays_in_when_it_recurs_in_few_plasm
         )
         == "clinvar"
     )
+    # Alternate representation: father's call lives on a counterpart MNV record over the same bases.
+    plasma_snv = _record("7-100-A-G", [_call(PLASMA, [1350, 150])])
+    father_mnv = _record("7-100-AC-GT", [_hc_call(FATHER, [30, 28])])
+    counterparts = nipt_service.nipt_counterparts(
+        [plasma_snv, father_mnv], father_sample_id=FATHER, cfdna_sample_id=PLASMA
+    )
+    removed_alt, protected_alt = family_artifact_ids(
+        [plasma_snv],
+        {"7-100-A-G": 1},
+        clinvar_coga={},
+        father_sample_id=FATHER,
+        cfdna_sample_id=PLASMA,
+        qc=qc,
+        counterparts=counterparts,
+    )
+    assert removed_alt == set()
+    assert protected_alt == {"7-100-A-G": "paternal_carrier"}
 
 
 @pytest.mark.asyncio

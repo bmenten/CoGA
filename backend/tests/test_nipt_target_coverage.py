@@ -220,3 +220,19 @@ def test_the_sex_profile_of_maternal_plasma() -> None:
     # A target without a mean depth is left out of the means.
     unmeasured = sex_chromosome_coverage([*autosomes, _target("X", 0, 100, 1300.0), _target("Y", 0, 100, None)])
     assert (unmeasured.profile, unmeasured.y_targets) == ("no_chrY_targets", 0)
+
+
+def test_summarize_target_coverage_empty_gene_filter_returns_no_targets() -> None:
+    rows = [
+        TargetCoverageRow(
+            chrom="chr7", start=100, end=200, attribute="CFTR_ex1", gene="CFTR", mean=500.0, proportion_covered=100.0
+        ),
+        TargetCoverageRow(
+            chrom="chr13", start=300, end=400, attribute="GJB2_ex1", gene="GJB2", mean=450.0, proportion_covered=100.0
+        ),
+    ]
+    unfiltered = summarize_target_coverage(rows, genes=None, include_passing=True)
+    empty_panel = summarize_target_coverage(rows, genes=[], include_passing=True)
+    assert unfiltered.targets == 2
+    assert empty_panel.targets == 0
+    assert empty_panel.genes == []

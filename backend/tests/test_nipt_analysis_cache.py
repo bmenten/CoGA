@@ -221,3 +221,31 @@ async def test_a_computation_running_when_the_cache_is_cleared_is_not_kept() -> 
     await running
     await _read(cache, analyses)
     assert len(analyses.computed) == 2
+
+
+@pytest.mark.asyncio
+async def test_shared_nipt_analysis_deduplicates_concurrent_callers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.services import nipt_service
+
+    calls = 0
+    started = asyncio.Event()
+    release = asyncio.Event()
+    sentinel = object()
+
+    async def fake_kept(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        return sentinel
+
+    monkeypatch.setattr(nipt_service, "_kept_family_analysis", fake_kept)
+    monkeypatch.setattr(nipt_service, "_analysis_key", lambda *_args: ("k",))
+    shared = nipt_service.SharedNiptAnalysis()
+    first = asyncio.create_task(shared.analysis(None, None, None, "a", None))  # type: ignore[arg-type]
+    await started.wait()
+    second = asyncio.create_task(shared.analysis(None, None, None, "a", None))  # type: ignore[arg-type]
+    await asyncio.sleep(0)
+    release.set()
+    assert await asyncio.gather(first, second) == [sentinel, sentinel]
+    assert calls == 1

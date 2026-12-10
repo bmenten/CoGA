@@ -492,6 +492,13 @@ const FamilySmallVariantsPage: React.FC = () => {
         </p>
       ) : null}
 
+      {data?.sv_second_hit_unavailable ? (
+        <p className="status-note status-note--warning" role="alert">
+          Structural-variant second-hit annotations could not be loaded for this page; review the
+          Structural Variants tab directly.
+        </p>
+      ) : null}
+
       <div className="variant-results-region">
         {/* A new search covers the previous results while it runs; the same search run again
             (after a review saved under a review filter) leaves them usable, with the header's

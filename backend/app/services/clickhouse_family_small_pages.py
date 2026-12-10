@@ -99,16 +99,19 @@ async def _small_variants_track_page(
         **scope.row_filters(),
     )
     variants = await _small_variant_outs(context, filters, fetched_records)
-    await _hydrate_small_variant_outs(
-        session,
-        context=context,
-        variants=variants,
+    sv_second_hit_unavailable = bool(
+        await _hydrate_small_variant_outs(
+            session,
+            context=context,
+            variants=variants,
+        )
     )
     return VariantPage(
         total=total,
         total_is_estimated=False,
         count_limit=safe_track_result_limit,
         variants=variants,
+        sv_second_hit_unavailable=sv_second_hit_unavailable,
     )
 
 
@@ -162,11 +165,14 @@ async def _small_variants_native_page(
     unfiltered_total = small_variant_summary.total_variants if small_variant_summary else None
     page_records = fetched_records[:page_size]
     variants = await _small_variant_outs(context, filters, page_records)
+    sv_second_hit_unavailable = False
     if variants:
-        await _hydrate_small_variant_outs(
-            session,
-            context=context,
-            variants=variants,
+        sv_second_hit_unavailable = bool(
+            await _hydrate_small_variant_outs(
+                session,
+                context=context,
+                variants=variants,
+            )
         )
     return VariantPage(
         total=total,
@@ -178,6 +184,7 @@ async def _small_variants_native_page(
         count_limit=_SMALL_COUNT_LIMIT - 1,
         variants=variants,
         small_variant_summary=small_variant_summary,
+        sv_second_hit_unavailable=sv_second_hit_unavailable,
     )
 
 
@@ -253,10 +260,12 @@ async def _small_variants_candidate_page(
         skip = max(page - 1, 0) * page_size if page_size else 0
         page_records = listed[skip: skip + page_size] if page_size else listed[skip:]
     variants = await _small_variant_outs(context, filters, page_records)
-    await _hydrate_small_variant_outs(
-        session,
-        context=context,
-        variants=variants,
+    sv_second_hit_unavailable = bool(
+        await _hydrate_small_variant_outs(
+            session,
+            context=context,
+            variants=variants,
+        )
     )
     return VariantPage(
         total=0 if track_mode else reported_total,
@@ -270,6 +279,7 @@ async def _small_variants_candidate_page(
         candidate_limit=inheritance_candidate_rows,
         variants=variants,
         small_variant_summary=small_variant_summary,
+        sv_second_hit_unavailable=sv_second_hit_unavailable,
     )
 
 
@@ -297,7 +307,7 @@ async def _small_variants_items_page(
     total_is_estimated = candidates_capped or read_filled or total >= _SMALL_COUNT_LIMIT
     skip = max(page - 1, 0) * page_size if page_size else 0
     page_items = items[skip: skip + page_size] if page_size else items[skip:]
-    page_single_variants, page_variant_groups = await _small_item_outs(
+    page_single_variants, page_variant_groups, sv_second_hit_unavailable = await _small_item_outs(
         session, context=context, filters=filters, items=page_items
     )
     records = _item_records(items)
@@ -314,4 +324,5 @@ async def _small_variants_items_page(
         variants=page_single_variants,
         variant_groups=page_variant_groups,
         small_variant_summary=small_variant_summary,
+        sv_second_hit_unavailable=sv_second_hit_unavailable,
     )

@@ -1457,15 +1457,19 @@ def test_the_qc_refusal_names_the_nipt_father(monkeypatch) -> None:
     )
     # The maternal lineage and the fetal sex are read from the cfDNA as a whole: their
     # checks hold no sample, and their sentences stay as they were.
+    maternal_unverifiable = (
+        "NIPT maternal lineage could not be verified (4/20 maternal-informative sites) — "
+        "possible wrong mother."
+    )
     assert detail["unverifiable_checks"] == [
         paternity,
-        "NIPT maternal lineage could not be verified (too few maternal-informative sites) — "
-        "possible wrong mother.",
+        maternal_unverifiable,
     ]
     assert detail["qc_summary"]["messages"] == [
         paternity,
         "Fetal sex indeterminate — too few informative paternal-X sites (0 paternal-X "
         "transmitted, 0 absent of 0 sites).",
+        maternal_unverifiable,
     ]
     # The paternity that could not run is listed once, among the checks that could not run.
     assert detail["warning_checks"] == [
@@ -3966,7 +3970,7 @@ def test_a_nipt_refusal_lists_each_group_of_concerns_beside_the_failures(monkeyp
     assert detail["unverifiable_checks"] == [
         "Sample FATHER1 (father): too few paternal-informative sites (3 homozygous, 0 het) to "
         "assess paternity.",
-        "NIPT maternal lineage could not be verified (too few maternal-informative sites) — "
+        "NIPT maternal lineage could not be verified (4/20 maternal-informative sites) — "
         "possible wrong mother.",
     ]
     assert detail["nipt_failed_checks"] == [_NIPT_REFUSED[1]]
