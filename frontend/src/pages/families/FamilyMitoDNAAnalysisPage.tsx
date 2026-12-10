@@ -136,13 +136,18 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
     'Not linked',
   );
   const orderedSamples = useMemo(() => orderedByFamilyRole(mtDNA?.samples || []), [mtDNA?.samples]);
-  const { mothers, fathers, maternalLine, children } = useMemo(() => {
-    const maternal = orderedSamples.filter((sample) => sample.role !== 'father');
+  const { mothers, fathers, maternalLine, children, nonMaternalLabel } = useMemo(() => {
+    const maternal = orderedSamples.filter((sample) => Boolean(sample.maternal_line));
+    const nonMaternal = orderedSamples.filter((sample) => !sample.maternal_line);
+    const label = nonMaternal.every((sample) => sample.role === 'father')
+      ? 'Father'
+      : 'Outside maternal line';
     return {
-      mothers: orderedSamples.filter((sample) => sample.role === 'mother'),
-      fathers: orderedSamples.filter((sample) => sample.role === 'father'),
+      mothers: maternal.filter((sample) => sample.role === 'mother'),
+      fathers: nonMaternal,
       maternalLine: maternal,
       children: maternal.filter((sample) => sample.role !== 'mother'),
+      nonMaternalLabel: label,
     };
   }, [orderedSamples]);
 
@@ -491,7 +496,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
               )}
               <tr className="family-mtdna-summary-group">
                 <th colSpan={8} scope="rowgroup">
-                  Father
+                  {nonMaternalLabel}
                 </th>
               </tr>
               {fathers.map((sample) => (
@@ -791,7 +796,7 @@ const FamilyMitoDNAAnalysisPage: React.FC = () => {
                             empty: maternalLine.length ? undefined : 'No maternal-line sample',
                           },
                           ...maternalLine.map((sample) => mitoGenotypeRow(sample, variant.calls[sample.sample_id])),
-                          { group: 'Father', empty: fathers.length ? undefined : 'No father sample' },
+                          { group: nonMaternalLabel, empty: fathers.length ? undefined : 'No father sample' },
                           ...fathers.map((sample) => mitoGenotypeRow(sample, variant.calls[sample.sample_id])),
                         ]}
                       />

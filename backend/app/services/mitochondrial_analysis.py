@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections import deque
 from dataclasses import dataclass
 from typing import Any, Iterable, Literal, Sequence
 from urllib.parse import quote
@@ -213,40 +214,86 @@ def _position_locus(position: int, gene: str | None = None) -> dict[str, Any]:
     return (named or loci or [_INTERGENIC])[0]
 
 
+_CLINICAL_SIG_SPLIT_RE = re.compile(r"[,;&|/]+")
+_PATHOGENIC_SIGS = frozenset({"pathogenic", "likely_pathogenic"})
+_BENIGN_SIGS = frozenset({"benign", "likely_benign", "polymorphism"})
+
+
+def _parse_clinical_source(texts: Sequence[str]) -> str:
+    joined = " ".join(texts).strip()
+    if not joined:
+        return "unknown"
+    if "conflict" in joined.lower():
+        return "uncertain"
+    parts = [
+        re.sub(r"[\s_-]+", " ", part).strip()
+        for item in texts
+        for part in _CLINICAL_SIG_SPLIT_RE.split(item.lower())
+        if part.strip()
+    ]
+    has_path = any("pathogenic" in part and "likely" not in part for part in parts)
+    has_likely_path = any("pathogenic" in part and "likely" in part for part in parts)
+    has_benign = any("benign" in part and "likely" not in part for part in parts)
+    has_likely_benign = any("benign" in part and "likely" in part for part in parts)
+    has_poly = any("polymorphism" in part or "common" in part for part in parts)
+    has_vus = any("uncertain" in part or "vus" in part for part in parts)
+    has_reported = any("reported" in part or "confirmed" in part or "cfrm" in part for part in parts)
+
+    if (has_path or has_likely_path) and (has_benign or has_likely_benign or has_poly):
+        return "uncertain"
+    if has_path:
+        return "pathogenic"
+    if has_likely_path:
+        return "likely_pathogenic"
+    if has_benign:
+        return "benign"
+    if has_likely_benign:
+        return "likely_benign"
+    if has_poly:
+        return "polymorphism"
+    if has_vus:
+        return "uncertain"
+    if has_reported:
+        return "reported"
+    return "unknown"
+
+
+def _combine_clinical_significance(clinvar_sig: str, mitomap_sig: str) -> str:
+    if clinvar_sig == "unknown":
+        return mitomap_sig
+    if mitomap_sig == "unknown":
+        return clinvar_sig
+    if "uncertain" in (clinvar_sig, mitomap_sig):
+        return "uncertain"
+    pair = (clinvar_sig, mitomap_sig)
+    if (clinvar_sig in _PATHOGENIC_SIGS and mitomap_sig in _BENIGN_SIGS) or (
+        mitomap_sig in _PATHOGENIC_SIGS and clinvar_sig in _BENIGN_SIGS
+    ):
+        return "uncertain"
+    if ("reported" in pair) and (clinvar_sig in _BENIGN_SIGS or mitomap_sig in _BENIGN_SIGS):
+        return "uncertain"
+    if clinvar_sig in _PATHOGENIC_SIGS or mitomap_sig in _PATHOGENIC_SIGS:
+        return "pathogenic" if "pathogenic" in pair else "likely_pathogenic"
+    if clinvar_sig in _BENIGN_SIGS or mitomap_sig in _BENIGN_SIGS:
+        if "benign" in pair:
+            return "benign"
+        return "likely_benign" if "likely_benign" in pair else "polymorphism"
+    return "reported"
+
+
 def _clinical_significance(annotation: dict[str, Any], clinvar_coga: ClinvarCogaOut | None) -> str:
-    """The variant's status in one word: its ClinVar, in CoGA's release (the annotation's ClinVar
-    is not read), joined with MITOMAP's."""
-    status_text = " ".join(
+    """The variant's status in one word: its ClinVar (CoGA's release, never the annotation's)
+    and MITOMAP parsed independently so aggregate labels like ``Pathogenic/Likely_pathogenic``
+    stay ``pathogenic`` and cross-source disagreements yield ``uncertain``."""
+    clinvar_sig = _parse_clinical_source(_list_texts(clinvar_classification(clinvar_coga)))
+    mitomap_sig = _parse_clinical_source(
         _list_texts(
-            clinvar_classification(clinvar_coga),
             _annotation_value(annotation, "mitomap_status", "mitomapClinicalSignificance", "status"),
             _annotation_value(annotation, "classification"),
             _annotation_value(annotation, "variant_status", "variantStatus"),
         )
-    ).lower()
-    if not status_text:
-        return "unknown"
-    # ClinVar's "Conflicting classifications of pathogenicity" contains "pathogenic" but is
-    # neither pathogenic nor benign, as in variant_prioritization and the frontend's ClinVar
-    # reading: checked after the words below, it would read as pathogenic and the mt ACMG
-    # evaluator suggest PP5. A conflicting record makes the status uncertain, whatever else is joined.
-    if "conflict" in status_text:
-        return "uncertain"
-    if "pathogenic" in status_text and "likely" in status_text:
-        return "likely_pathogenic"
-    if "pathogenic" in status_text:
-        return "pathogenic"
-    if "benign" in status_text and "likely" in status_text:
-        return "likely_benign"
-    if "benign" in status_text:
-        return "benign"
-    if "polymorphism" in status_text or "common" in status_text:
-        return "polymorphism"
-    if "uncertain" in status_text or "vus" in status_text:
-        return "uncertain"
-    if "reported" in status_text or "confirmed" in status_text or "cfrm" in status_text:
-        return "reported"
-    return "unknown"
+    )
+    return _combine_clinical_significance(clinvar_sig, mitomap_sig)
 
 
 def _consequence_terms(annotation: dict[str, Any]) -> list[str]:
@@ -414,8 +461,9 @@ def _alt_depth(call: SmallVariantCall) -> int | None:
 def _read_depth(call: SmallVariantCall) -> int | None:
     if call.dp is not None:
         return int(call.dp)
-    if call.ad:
-        return sum(call.ad)
+    depths = [int(value) for value in call.ad if value is not None]
+    if depths:
+        return sum(depths)
     return None
 
 
@@ -464,13 +512,14 @@ def _call_display(call: SmallVariantCall) -> str:
 
 def _member_meta(context: FamilyMetadataContext) -> dict[str, dict[str, Any]]:
     return {
-        str(row.get("sample_id")): {
+        sample_id: {
+            "person_id": context.people.samples_of(sample_id)[0],
             "role": row.get("role"),
             "affected": is_affected(row.get("clinical_status")),
             "sex": row.get("sex"),
         }
         for row in context.sample_rows
-        if str(row.get("sample_id") or "").strip()
+        if (sample_id := str(row.get("sample_id") or "").strip())
     }
 
 
@@ -478,10 +527,13 @@ def _call_out(
     call: SmallVariantCall,
     *,
     member_by_sample: dict[str, dict[str, Any]],
+    maternal_line_members: frozenset[str] = frozenset(),
 ) -> MitoDNAVariantSampleCallOut:
     meta = member_by_sample.get(call.sample, {})
     return MitoDNAVariantSampleCallOut(
         sample=call.sample,
+        person_id=meta.get("person_id") or call.sample,
+        maternal_line=call.sample in maternal_line_members,
         role=meta.get("role"),
         affected=meta.get("affected"),
         sex=meta.get("sex"),
@@ -522,12 +574,15 @@ class _MaternalLine:
     fathers: frozenset[str] = frozenset()
     # The samples of every child of that mother, the proband's among them.
     children: frozenset[str] = frozenset()
+    # Every sample in the proband's matrilineal lineage (connected via mother-child edges).
+    members: frozenset[str] = frozenset()
 
 
-def _maternal_line(context: FamilyMetadataContext, samples: Sequence[MitoDNASampleOut]) -> _MaternalLine:
+def _maternal_line(context: FamilyMetadataContext, samples: Sequence[MitoDNASampleOut] | None = None) -> _MaternalLine:
     """The proband's maternal line. mtDNA passes from a mother to each of her children, so the
-    calls that decide are those of the proband's mother and father and of the children: the
-    proband and every member the pedigree gives the same mother.
+    calls that decide transmission are those of the proband's mother and father and of the children:
+    the proband and every member the pedigree gives the same mother. ``members`` spans the full
+    matrilineal connected component via mother-child edges (excluding fathers and paternal relatives).
 
     The proband is a person (``FamilyMetadataContext.people``): a variant in one of their tissues
     is theirs, with or without a mother in the pedigree. The parents are the ones the pedigree
@@ -535,18 +590,44 @@ def _maternal_line(context: FamilyMetadataContext, samples: Sequence[MitoDNASamp
     person), not the members with the role "mother" or "father": a PED import gives everyone
     with a child that role, so a paternal grandmother who carried the variant would read as a
     carrier mother."""
-    proband_sample = next((sample.sample_id for sample in samples if sample.role == "proband"), None)
+    if samples is not None:
+        proband_sample = next((sample.sample_id for sample in samples if sample.role == "proband"), None)
+    else:
+        proband_sample = next(
+            (
+                str(row.get("sample_id") or "").strip()
+                for row in context.sample_rows
+                if row.get("role") == "proband" and str(row.get("sample_id") or "").strip()
+            ),
+            None,
+        )
     if proband_sample is None:
         return _MaternalLine()
     proband = context.people.samples_of(proband_sample)
     links = links_per_person(_parent_child_links(context), same_individual_pairs(context.relationship_rows))
     mothers = frozenset(parent for child, parent, role in links if child in proband and role == "mother")
     siblings = (child for child, parent, role in links if role == "mother" and parent in mothers)
+    mother_adj: dict[str, set[str]] = {}
+    for child, parent, role in links:
+        if role != "mother":
+            continue
+        mother_adj.setdefault(child, set()).add(parent)
+        mother_adj.setdefault(parent, set()).add(child)
+    visited: set[str] = set(proband)
+    queue: deque[str] = deque(proband)
+    while queue:
+        current = queue.popleft()
+        for neighbor in mother_adj.get(current, ()):
+            for sample_id in context.people.samples_of(neighbor):
+                if sample_id not in visited:
+                    visited.add(sample_id)
+                    queue.append(sample_id)
     return _MaternalLine(
         proband=proband,
         mothers=mothers,
         fathers=frozenset(parent for child, parent, role in links if child in proband and role == "father"),
         children=frozenset({*proband, *siblings}),
+        members=frozenset(visited),
     )
 
 
@@ -598,7 +679,11 @@ def _variant_out(
     mtdna_samples: set[str] | None = None,
 ) -> MitoDNAVariantOut:
     calls = {
-        call.sample: _call_out(call, member_by_sample=member_by_sample)
+        call.sample: _call_out(
+            call,
+            member_by_sample=member_by_sample,
+            maternal_line_members=line.members,
+        )
         for call in record.calls
         if call.sample in member_by_sample
     }
@@ -968,6 +1053,7 @@ def _sample_outs(
     records: Sequence[SmallVariantRecord],
     coverage_map: dict[str, MitoDNACoverageOut],
     qc_thresholds: dict[str, dict[str, float | None]] | None = None,
+    maternal_line_members: frozenset[str] = frozenset(),
 ) -> list[MitoDNASampleOut]:
     variant_depth_map = _sample_variant_depth_coverage(records)
     samples: list[MitoDNASampleOut] = []
@@ -980,6 +1066,8 @@ def _sample_outs(
         samples.append(
             MitoDNASampleOut(
                 sample_id=sample_id,
+                person_id=context.people.samples_of(sample_id)[0],
+                maternal_line=sample_id in maternal_line_members,
                 role=row.get("role"),
                 affected=is_affected(row.get("clinical_status")),
                 sex=row.get("sex"),
@@ -1090,11 +1178,13 @@ async def get_family_mitochondrial_analysis_response(
     resolved_thresholds = await resolve_analysis_qc_thresholds(
         session, family_uuid=context.family_uuid, analysis=analysis
     )
+    line = _maternal_line(context)
     samples = _sample_outs(
         context,
         records=records,
         coverage_map=coverage_map,
         qc_thresholds=resolved_thresholds["thresholds"],
+        maternal_line_members=line.members,
     )
     # Coverage can derive from a coverage track or from variant-call depth, so it
     # is read off the resolved sample outs (same logic the full response uses).
@@ -1102,7 +1192,6 @@ async def get_family_mitochondrial_analysis_response(
         sample.coverage.source is not None or sample.coverage.mean_depth is not None
         for sample in samples
     )
-    line = _maternal_line(context, samples)
     # Members with any mtDNA data: a coverage track of read depth or call depth on some MT
     # record. A track of log2 ratios alone does not count (_mt_depth_sources).
     mtdna_samples = {

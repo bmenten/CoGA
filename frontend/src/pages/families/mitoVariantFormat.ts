@@ -58,6 +58,7 @@ export const toSmallVariantForAcmg = (
   const proband =
     samples.find((s) => (s.role ?? '').toLowerCase() === 'proband') ??
     samples.find((s) => s.affected);
+  const sampleById = new Map(samples.map((s) => [s.sample_id, s]));
   const frequencies = mtPopulationFrequencies(variant.annotation);
   return {
     id: variant.variant_id,
@@ -91,13 +92,18 @@ export const toSmallVariantForAcmg = (
       disorders: variant.annotation.disorders ?? [],
       maternalTransmission: variant.maternal_transmission ?? null,
       probandHaplogroup: proband?.haplogroup ?? null,
-      calls: Object.values(variant.calls).map((call) => ({
-        sampleId: call.sample,
-        role: call.role ?? undefined,
-        affected: call.affected ?? undefined,
-        zygosity: call.zygosity,
-        alleleFraction: call.allele_fraction ?? null,
-      })),
+      calls: Object.values(variant.calls).map((call) => {
+        const sample = sampleById.get(call.sample);
+        return {
+          sampleId: call.sample,
+          personId: call.person_id ?? sample?.person_id ?? call.sample,
+          maternalLine: call.maternal_line ?? sample?.maternal_line,
+          role: call.role ?? undefined,
+          affected: call.affected ?? undefined,
+          zygosity: call.zygosity,
+          alleleFraction: call.allele_fraction ?? null,
+        };
+      }),
     },
   };
 };
