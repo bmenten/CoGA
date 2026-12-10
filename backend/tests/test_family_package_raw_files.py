@@ -393,3 +393,25 @@ def test_every_file_validation_checks_is_one_the_import_records(
     )
     assert "source_format" not in read_as_files
     assert read_as_files - family_package_raw_files._PROVENANCE_PATH_KEYS == set()
+
+
+@pytest.mark.asyncio
+async def test_record_package_raw_files_logs_sanitized_warning_on_failure(caplog) -> None:
+    import logging
+
+    class _FailingSession:
+        async def execute(self, *_args, **_kwargs):
+            raise RuntimeError("sensitive-token-should-not-appear")
+
+    bundle = SimpleNamespace(delivery=None, root=Path("/nonexistent"), manifest=SimpleNamespace(datasets={}))
+    caplog.set_level(logging.WARNING, logger=family_package_raw_files.logger.name)
+
+    await family_package_raw_files._record_package_raw_files(
+        _FailingSession(),  # type: ignore[arg-type]
+        bundle=bundle,  # type: ignore[arg-type]
+        family_uuid="11111111-1111-1111-1111-111111111111",
+        family_identifier="FAM1",
+    )
+
+    assert "RuntimeError" in caplog.text
+    assert "sensitive-token-should-not-appear" not in caplog.text

@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import String, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.coga_logging import describe_error
 from ..core.sql import canonical_uuid
 from .ccnv_output import CCNV_ROLES
 from .family_package_fingerprint import PackageFolderTooLarge, package_fingerprint
@@ -246,8 +247,8 @@ async def _record_package_raw_files(
         await _record_kept_manifest(
             session, bundle=bundle, family_uuid=family_uuid, family_identifier=family_identifier
         )
-    except Exception:  # pragma: no cover - provenance is non-critical
-        logger.warning("Failed to record raw import file provenance", exc_info=True)
+    except Exception as exc:  # noqa: BLE001 - provenance is non-critical
+        logger.warning("Failed to record raw import file provenance (%s)", describe_error(exc))
 
 
 # The keys of a package record (``family_package_records``) that keep what the family had before

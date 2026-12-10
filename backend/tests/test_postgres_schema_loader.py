@@ -91,3 +91,130 @@ def test_the_tag_definitions_baseline_holds_no_update_of_rows() -> None:
     assert (
         "CREATE TABLE small_variant_tag_definition_project_links" in joined
     )
+
+
+def test_split_preserves_semicolons_and_dashes_in_single_quoted_strings() -> None:
+    sql = """
+    CREATE TABLE notes (
+        a text DEFAULT 'foo;bar',
+        b text DEFAULT 'it''s;still -- text'
+    );
+    INSERT INTO notes (a) VALUES ('x -- not a comment; y');
+    """
+    stmts = _split_sql_script(sql)
+    assert len(stmts) == 2
+    assert "'foo;bar'" in stmts[0]
+    assert "'it''s;still -- text'" in stmts[0]
+    assert stmts[1] == "INSERT INTO notes (a) VALUES ('x -- not a comment; y')"
+
+
+def test_reading_request_session_settles_release_across_all_entry_points(monkeypatch) -> None:
+    import asyncio
+    from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
+    from backend.app.core.postgres import ReadingRequestSession
+
+    events: list[str] = []
+
+    async def fake_start(self, is_ctxmanager: bool = False):
+        events.append(f"start:{self.nested}")
+        return self
+
+    async def fake_connection(self, *args, **kwargs):
+        events.append("connection")
+        return "conn"
+
+    async def fake_stream(self, *args, **kwargs):
+        events.append("stream")
+        return "stream"
+
+    async def fake_close(self):
+        events.append("close")
+
+    monkeypatch.setattr(AsyncSessionTransaction, "start", fake_start)
+    monkeypatch.setattr(AsyncSession, "connection", fake_connection)
+    monkeypatch.setattr(AsyncSession, "stream", fake_stream)
+    monkeypatch.setattr(AsyncSession, "close", fake_close)
+
+    async def run() -> None:
+        session = ReadingRequestSession()
+
+        def schedule_release(tag: str) -> None:
+            async def _release() -> None:
+                events.append(f"settled:{tag}")
+
+            session._release = asyncio.create_task(_release())
+
+        schedule_release("begin")
+        await asyncio.sleep(0)
+        await session.begin()
+
+        schedule_release("nested")
+        await asyncio.sleep(0)
+        await session.begin_nested()
+
+        schedule_release("conn")
+        await asyncio.sleep(0)
+        assert await session.connection() == "conn"
+
+        schedule_release("stream")
+        await asyncio.sleep(0)
+        assert await session.stream("SELECT 1") == "stream"
+
+        # close() shields an in-flight release even if it raises, then still closes.
+        async def _failing_release() -> None:
+            events.append("settled:close")
+            raise RuntimeError("transient release error")
+
+        session._release = asyncio.create_task(_failing_release())
+        await asyncio.sleep(0)
+        await session.close()
+
+    asyncio.run(run())
+    assert events == [
+        "settled:begin",
+        "start:False",
+        "settled:nested",
+        "start:True",
+        "settled:conn",
+        "connection",
+        "settled:stream",
+        "stream",
+        "settled:close",
+        "close",
+    ]
+
+
+def test_cloud_sql_connector_initializes_once_under_concurrency(monkeypatch) -> None:
+    import asyncio
+    import sys
+    import types
+    from backend.app.core import postgres as pg
+
+    created = 0
+
+    class _FakeConnector:
+        async def connect_async(self, *_args, **_kwargs):
+            return "conn"
+
+        async def close_async(self) -> None:
+            pass
+
+    async def fake_create_async_connector():
+        nonlocal created
+        await asyncio.sleep(0.01)
+        created += 1
+        return _FakeConnector()
+
+    fake_mod = types.ModuleType("google.cloud.sql.connector")
+    fake_mod.create_async_connector = fake_create_async_connector  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "google.cloud.sql.connector", fake_mod)
+    monkeypatch.setattr(pg, "_connector", None)
+    monkeypatch.setattr(pg, "_connector_lock", None)
+
+    async def run() -> list[str]:
+        return list(await asyncio.gather(pg._cloud_sql_connect(), pg._cloud_sql_connect(), pg._cloud_sql_connect()))
+
+    assert asyncio.run(run()) == ["conn", "conn", "conn"]
+    assert created == 1
+    monkeypatch.setattr(pg, "_connector", None)
+    monkeypatch.setattr(pg, "_connector_lock", None)

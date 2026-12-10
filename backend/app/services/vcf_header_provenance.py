@@ -44,9 +44,14 @@ Design notes
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
+
+from ..core.coga_logging import describe_error
+
+logger = logging.getLogger(__name__)
 
 # Header lines longer than this are truncated when stored raw (command lines can
 # be kilobytes); the parsed version fields are unaffected.
@@ -456,7 +461,8 @@ def extract_header_provenance(
                 _set_module(prov.modules, "snpeff", detail=gm.group(0) if gm else None, overwrite=False)
             else:
                 _parse_generic(key, value, prov)
-        except Exception:  # noqa: BLE001 — provenance must never break ingestion
+        except Exception as exc:  # noqa: BLE001 — provenance must never break ingestion
+            logger.debug("Skipping malformed VCF header line (%s)", describe_error(exc))
             continue
 
     # Strelka states its version on a line of its own (``##source=strelka``,
@@ -585,7 +591,8 @@ def extract_vep_tab_provenance(
                 )
             elif key in _VEP_TAB_ALLOW:
                 _set_module(modules, key, version=value, overwrite=False)
-        except Exception:  # noqa: BLE001 — provenance must never break ingestion
+        except Exception as exc:  # noqa: BLE001 — provenance must never break ingestion
+            logger.debug("Skipping malformed VEP tab header line (%s)", describe_error(exc))
             continue
     if clinvar_file_annotated:
         modules["clinvar"] = clinvar_file_module(clinvar_file_name)

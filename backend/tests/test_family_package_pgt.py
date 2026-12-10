@@ -1488,8 +1488,19 @@ async def test_an_embryo_only_in_the_family_tables_gets_a_verdict_on_its_pgt_met
         ],
     )
 
+    class _SavepointSession:
+        def begin_nested(self):
+            class _Savepoint:
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *_exc):
+                    return False
+
+            return _Savepoint()
+
     await metadata_service._attach_sequencing_qc_verdicts(
-        object(),  # type: ignore[arg-type]
+        _SavepointSession(),  # type: ignore[arg-type]
         family_uuid="family-uuid",
         family=family,
     )

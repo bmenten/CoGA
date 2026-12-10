@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 from itertools import batched
+import logging
 from typing import Any, Iterable, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.coga_logging import describe_error
 from ..schemas import VariantInternalCohortOut, VariantOut
 from .cytoband_labels import fetch_cytoband_labels
 from .family_metadata_context import FamilyMetadataContext
@@ -27,6 +29,8 @@ from .genotypes import ALT_CLASSES, HOM_ALT, clickhouse_genotype_condition
 from .vcf_fields import field_int
 from .clickhouse_family_shared import _execute_clickhouse, _merge_params
 from .clickhouse_family_sv_annotations import _attach_sv_second_hits
+
+logger = logging.getLogger(__name__)
 
 
 async def _fetch_gene_constraint_metric_map(
@@ -119,7 +123,8 @@ async def _hydrate_small_variant_outs(
         internal_map = await _fetch_internal_cohort_map(
             context, [str(variant.id) for variant in variants]
         )
-    except Exception:  # noqa: BLE001  # pragma: no cover - internal frequency is best-effort
+    except Exception as exc:  # noqa: BLE001 - internal frequency is best-effort
+        logger.warning("Internal cohort lookup failed (%s)", describe_error(exc))
         internal_map = {}
     for variant in variants:
         variant.internal_cohort = internal_map.get(str(variant.id))
@@ -139,15 +144,17 @@ async def _hydrate_small_variant_outs(
             variant.gene_missense_z = metrics.get("gene_missense_z")
 
     try:
-        cytoband_map = await fetch_cytoband_labels(
-            session,
-            assembly_id=context.assembly_id,
-            loci=[
-                (str(variant.id), variant.chr, variant.start, variant.end)
-                for variant in variants
-            ],
-        )
-    except Exception:  # noqa: BLE001  # pragma: no cover - the band is decoration, never the page
+        async with session.begin_nested():
+            cytoband_map = await fetch_cytoband_labels(
+                session,
+                assembly_id=context.assembly_id,
+                loci=[
+                    (str(variant.id), variant.chr, variant.start, variant.end)
+                    for variant in variants
+                ],
+            )
+    except Exception as exc:  # noqa: BLE001 - the band is decoration, never the page
+        logger.warning("Cytoband lookup failed (%s)", describe_error(exc))
         cytoband_map = {}
     for variant in variants:
         variant.cytoband = cytoband_map.get(str(variant.id))
