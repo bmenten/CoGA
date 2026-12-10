@@ -98,7 +98,7 @@ _SYSTEM_REQUESTERS = frozenset(get_args(SystemRequester))
 # The clinical audit chain each release made current is an event of.
 CLINVAR_RELEASE_CHAIN = "system:clinvar-releases"
 CLINVAR_RELEASE_ACTION = "clinvar_release_current"
-# A release with more than this share fewer rows than the current one is not released (B3b).
+# A release with more than this share fewer rows than the current one is not released.
 MAX_RECORD_DROP = 0.05
 # The worker writes the job's progress and heartbeat at most this often, and a job with no sign
 # of its load for the stale window has lost its worker.

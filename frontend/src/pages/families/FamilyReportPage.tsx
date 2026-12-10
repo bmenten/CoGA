@@ -379,7 +379,7 @@ const LiveFamilyReport: React.FC = () => {
   });
   // The small variants' drift and the structural variants' / CNVs' drift, in one banner; a
   // ClinVar review status or stars that moved on the same classification apart, as the
-  // sign-out does not count it (B5).
+  // sign-out does not count it.
   const { counted: smallDrift, noted: notedDrift } = splitNotedDrift(drift?.drifted ?? []);
   const structuralDrift = drift?.structural?.drifted ?? [];
   const driftCount = (drift?.drifted_count ?? 0) + (drift?.structural?.drifted_count ?? 0);

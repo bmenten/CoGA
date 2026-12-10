@@ -22,6 +22,7 @@ from backend.app.services.stored_values import (
     list_or_empty,
     strict_int_or_none,
     text_or_none,
+    unique_strings,
 )
 
 # --- dict_or_empty and list_or_empty ---------------------------------------------------------
@@ -125,3 +126,10 @@ def test_every_service_reads_through_the_shared_readers() -> None:
 def test_a_repeat_catalogue_rows_metadata_is_read_as_a_json_object() -> None:
     assert repeat_expansion_pg._row_metadata({"metadata": {"source": "STRchive"}}) == {"source": "STRchive"}
     assert repeat_expansion_pg._row_metadata({}) == {}
+
+
+def test_unique_strings_deduplicates_and_handles_none_and_scalars() -> None:
+    assert unique_strings(None) == []
+    assert unique_strings(" GENE1 ") == ["GENE1"]
+    assert unique_strings(42) == ["42"]
+    assert unique_strings([" a ", None, "", "  ", "b", "a", "c"]) == ["a", "b", "c"]

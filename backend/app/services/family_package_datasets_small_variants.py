@@ -375,7 +375,7 @@ async def _import_snv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
                         file=upload,
                         annotation_file=annotation_upload,
                         overwrite=True,
-                        format_hint=callset,  # type: ignore[arg-type]
+                        format_hint=callset,
                         progress=report_snv_progress,
                         sample_aliases=sample_aliases,
                         exclude_filters=exclude_filters,
@@ -389,7 +389,7 @@ async def _import_snv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
                 sample_contexts=sample_contexts,
                 file=upload,
                 overwrite=True,
-                format_hint=callset,  # type: ignore[arg-type]
+                format_hint=callset,
                 progress=report_snv_progress,
                 sample_aliases=sample_aliases,
                 exclude_filters=exclude_filters,

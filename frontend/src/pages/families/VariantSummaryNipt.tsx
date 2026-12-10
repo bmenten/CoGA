@@ -3,6 +3,7 @@ import * as d3 from 'd3';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
+import { formatCount } from '../../lib/format';
 import type {
   NiptChromosomeTransmissionOut,
   NiptStatisticsGroupOut,
@@ -76,7 +77,6 @@ const NOT_CLASSIFIED_LABEL: Record<string, string> = {
   other: 'other',
 };
 
-const formatCount = (value: number): string => value.toLocaleString('en-US');
 const share = (part: number, whole: number): string =>
   whole ? `${((part / whole) * 100).toFixed(1)}%` : '—';
 const vaf = (value?: number | null): string => (value == null ? '—' : value.toFixed(3));

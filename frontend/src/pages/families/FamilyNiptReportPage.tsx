@@ -26,7 +26,6 @@ import {
 import type {
   FamilyMember,
   NiptSmallVariantPage,
-  SmallVariant,
   SmallVariantPage,
 } from './smallVariantTypes';
 import { apiPath } from '../../lib/apiPath';
@@ -769,7 +768,7 @@ const FamilyNiptReportPage: React.FC = () => {
               ? `the analysis’s diagnostic panel, ${describeDiagnosticPanel(diagnostic)}, as the sign-out freezes it, whatever the scope of the list below.`
               : 'no diagnostic panel is set, so every variant of the analysis; the sign-out asks for a reason.'
           }
-          renderVariant={(candidate) => <ReportVariant variant={candidate.variant as unknown as SmallVariant} />}
+          renderVariant={(candidate) => <ReportVariant variant={candidate.variant} />}
         />
       ) : null}
 

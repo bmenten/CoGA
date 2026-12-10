@@ -23,7 +23,7 @@ import pytest
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
     clinvar_concordance,
-    family_package_dataset_job,
+    family_package_datasets,
     variant_upload_service,
     variant_upload_stream,
 )
@@ -540,7 +540,7 @@ async def test_the_importer_loads_the_plasma_first_and_filters_the_paternal_file
         family_context=_context(),
         sample_contexts=_sample_contexts(),
     )
-    summary = await family_package_dataset_job.DATASET_IMPORTERS["snv"](job)
+    summary = await family_package_datasets.DATASET_IMPORTERS["snv"](job)
 
     assert summary.status == "imported"
     assert list(summary.summary) == ["CFDNA1", "FATHER1"]
@@ -587,7 +587,7 @@ async def test_the_importer_reports_the_bytes_of_both_files_read(
         sample_contexts=_sample_contexts(),
         progress=progress,
     )
-    summary = await family_package_dataset_job.DATASET_IMPORTERS["snv"](job)
+    summary = await family_package_datasets.DATASET_IMPORTERS["snv"](job)
 
     plasma = (tmp_path / "CFDNA1.mutect2.vcf.gz").stat().st_size
     father = (tmp_path / "FATHER1.mutect2.vcf.gz").stat().st_size

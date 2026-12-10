@@ -3,7 +3,7 @@
 One review per family and assembly per repeat locus (the catalogue's ``locus_id``, a TRGT
 TRID) and per Paraphase region (Paraphase's ``gene_symbol`` key), as small variants and
 structural variants have one per variant (docs/repeat-paraphase-review-design.md, B1): tags
-from the family's tag catalogue, a note, and a classification on the scale of its type (B4),
+from the family's tag catalogue, a note, and a classification on the scale of its type,
 beside CoGA's automatic status, which a review never changes.
 
 A review that carries a judgement the report rests on (a classification, or the Report tag)
@@ -14,7 +14,7 @@ for a Paraphase region its entry in ``signed_record_findings.paraphase_results``
 time each result was loaded. A save that changes the classification or adds the Report tag
 freezes them again; a save of tags or the note alone keeps them, so it cannot clear a change
 in the calls without a new judgement (as an ACMG or CNV classification keeps its evidence).
-The sign-out compares the frozen calls with the calls as they are then (B5): see
+The sign-out compares the frozen calls with the calls as they are then: see
 :func:`finding_reviews_for_record`.
 
 Saves are serialized per review and refused when the review changed since the client loaded
@@ -196,7 +196,7 @@ def has_review_content(row: Mapping[str, Any] | None) -> bool:
 
 def bears_judgement(row: Mapping[str, Any] | None) -> bool:
     """Whether a review carries a judgement the report rests on: a classification or the
-    Report tag. Only these freeze their calls and are checked for drift (B13)."""
+    Report tag. Only these freeze their calls and are checked for drift."""
     if not row:
         return False
     return bool(str(row.get("classification") or "").strip()) or REPORT_TAG in _normalize_tags(

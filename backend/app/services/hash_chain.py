@@ -100,6 +100,20 @@ def canonical_json(payload: Any) -> str:
     )
 
 
+def same_canonical_json(left: Any, right: Any) -> bool:
+    """Compare a frozen JSONB value against a live value (numeric equality for ints/floats)."""
+    if (
+        isinstance(left, (int, float))
+        and isinstance(right, (int, float))
+        and not isinstance(left, bool)
+        and not isinstance(right, bool)
+    ):
+        return float(left) == float(right)
+    return canonical_json(json.loads(json.dumps(left, default=str))) == canonical_json(
+        json.loads(json.dumps(right, default=str))
+    )
+
+
 def canonical_hash(payload: Any) -> str:
     """SHA-256 over the canonical encoding of a payload."""
     return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()

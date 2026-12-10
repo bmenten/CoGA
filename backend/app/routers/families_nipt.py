@@ -1,5 +1,7 @@
+from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
@@ -192,7 +194,7 @@ def _qc_out(summary: NiptFamilySummary) -> NiptQcOut:
             provisional=gate.bound.provisional,
         ),
         fetal_sex=NiptFetalSexOut(
-            call=fetal_sex.call,  # type: ignore[arg-type]
+            call=fetal_sex.call,
             status=fetal_sex.status,
             paternal_x=fetal_sex.paternal_x.inferred,
             x_transmitted=fetal_sex.paternal_x.x_transmitted,
@@ -280,7 +282,7 @@ def _recurrence_out(recurrence: NiptRecurrence | None) -> NiptRecurrenceOut:
         paternal_low_vaf=counts.paternal_low_vaf,
         unexplained_low_vaf=counts.unexplained_low_vaf,
         unexplained_median_vaf=counts.unexplained_median_vaf,
-        protection=recurrence.protection,  # type: ignore[arg-type]
+        protection=recurrence.protection,
     )
 
 
@@ -322,9 +324,9 @@ def _nipt_variant_out(item: NiptClassifiedVariant) -> NiptVariantOut:
         father_call_variant_id=_represented_by(site, FATHER_CALL_OTHER_REPRESENTATION),
         de_novo=(
             NiptDeNovoTriageOut(
-                window=item.de_novo.window,  # type: ignore[arg-type]
+                window=item.de_novo.window,
                 score=item.de_novo.score,
-                label=item.de_novo.label,  # type: ignore[arg-type]
+                label=item.de_novo.label,
                 reasons=item.de_novo.reasons,
                 other_cfdna_carriers=item.de_novo.other_cfdna_carriers,
             )
@@ -413,6 +415,20 @@ async def get_family_nipt_statistics(
     )
 
 
+@dataclass(frozen=True)
+class _NiptVariantSearch:
+    query_filters: dict[str, Any]
+    categories: list[int] | None
+    min_confidence: float | None
+    inheritance: str | None
+    include_not_inherited: bool
+    de_novo_priority: str
+    review_tags: list[str]
+    exclude_review_tags: list[str]
+    max_unexplained_recurrence: int | None
+    analysis: str | None
+
+
 def _nipt_variant_search(
     category: list[int] | None = Query(None),
     min_confidence: FiniteThreshold = None,
@@ -473,11 +489,11 @@ def _nipt_variant_search(
     max_unexplained_recurrence: int | None = Query(None, ge=0),
     # The pregnancy whose monogenic NIPT is read, of a family that holds several.
     analysis: NiptAnalysisParam = None,
-) -> dict[str, Any]:
+) -> _NiptVariantSearch:
     """A NIPT variant search, as ``get_family_nipt_variants`` takes it: the variant list and
     its CSV export read the same parameters, so the file holds the list the page showed."""
-    return {
-        "query_filters": {
+    return _NiptVariantSearch(
+        query_filters={
             "gene": gene,
             "exclude_gene": exclude_gene,
             "panel_id": panel_id,
@@ -516,16 +532,16 @@ def _nipt_variant_search(
             "mane_only": mane_only,
             "lof_only": lof_only,
         },
-        "categories": category,
-        "min_confidence": min_confidence,
-        "inheritance": inheritance,
-        "include_not_inherited": include_not_inherited,
-        "de_novo_priority": de_novo_priority,
-        "review_tags": review_tags,
-        "exclude_review_tags": exclude_review_tags,
-        "max_unexplained_recurrence": max_unexplained_recurrence,
-        "analysis": analysis,
-    }
+        categories=category,
+        min_confidence=min_confidence,
+        inheritance=inheritance,
+        include_not_inherited=include_not_inherited,
+        de_novo_priority=de_novo_priority,
+        review_tags=review_tags,
+        exclude_review_tags=exclude_review_tags,
+        max_unexplained_recurrence=max_unexplained_recurrence,
+        analysis=analysis,
+    )
 
 
 @router.get("/{family_id}/nipt/variants", response_model=NiptVariantPage)
@@ -534,7 +550,7 @@ async def get_family_nipt_variants_page(
     page: int = 1,
     page_size: int = Query(default=100, ge=0, le=MAX_VARIANT_PAGE_SIZE),
     project_id: str | None = None,
-    search: dict[str, Any] = Depends(_nipt_variant_search),
+    search: _NiptVariantSearch = Depends(_nipt_variant_search),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> NiptVariantPage:
@@ -545,7 +561,16 @@ async def get_family_nipt_variants_page(
         project_id=project_id,
         page=page,
         page_size=page_size,
-        **search,
+        query_filters=search.query_filters,
+        categories=search.categories,
+        min_confidence=search.min_confidence,
+        inheritance=search.inheritance,
+        include_not_inherited=search.include_not_inherited,
+        de_novo_priority=search.de_novo_priority,
+        review_tags=search.review_tags,
+        exclude_review_tags=search.exclude_review_tags,
+        max_unexplained_recurrence=search.max_unexplained_recurrence,
+        analysis=search.analysis,
     )
     trio = result.trio
     return NiptVariantPage(
@@ -564,7 +589,7 @@ async def get_family_nipt_variants_page(
         gene_total=result.gene_total,
         variant_total=result.variant_total,
         not_classified=[
-            NiptNotClassifiedOut(variant_id=variant_id, reason=reason)  # type: ignore[arg-type]
+            NiptNotClassifiedOut(variant_id=variant_id, reason=reason)
             for variant_id, reason in sorted(result.not_classified.items())
         ],
         clinvar_coga_release=result.clinvar_coga_release,
@@ -676,7 +701,7 @@ def _nipt_export_cell(
 async def export_family_nipt_variants_csv(
     family_id: str,
     project_id: str | None = None,
-    search: dict[str, Any] = Depends(_nipt_variant_search),
+    search: _NiptVariantSearch = Depends(_nipt_variant_search),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> StreamingResponse:
@@ -696,7 +721,16 @@ async def export_family_nipt_variants_csv(
         page=1,
         page_size=None,
         panel_search="nipt_variants_export",
-        **search,
+        query_filters=search.query_filters,
+        categories=search.categories,
+        min_confidence=search.min_confidence,
+        inheritance=search.inheritance,
+        include_not_inherited=search.include_not_inherited,
+        de_novo_priority=search.de_novo_priority,
+        review_tags=search.review_tags,
+        exclude_review_tags=search.exclude_review_tags,
+        max_unexplained_recurrence=search.max_unexplained_recurrence,
+        analysis=search.analysis,
     )
     # The recessive view's variants by gene, as its list groups them; a variant is in one gene.
     rows = [
@@ -782,7 +816,7 @@ async def put_nipt_diagnostic_panel(
 def _diagnostic_candidate_out(candidate: NiptDiagnosticCandidate) -> NiptDiagnosticCandidateOut:
     return NiptDiagnosticCandidateOut(
         variant=_nipt_variant_out(candidate.item),
-        confidence=candidate.confidence,  # type: ignore[arg-type]
+        confidence=candidate.confidence,
         flags=list(candidate.flags),
     )
 

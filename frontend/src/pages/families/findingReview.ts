@@ -9,7 +9,7 @@ import { pendingNoteAuthorship } from './smallVariantResultUtils';
 
 /**
  * The analyst's review of a repeat locus and of a Paraphase region (docs/repeat-paraphase-
- * review-design.md): tags, a note and a classification on the type's own scale (B4), beside
+ * review-design.md): tags, a note and a classification on the type's own scale, beside
  * CoGA's automatic status, which it never changes. One per family and assembly per locus or
  * region; the backend freezes the calls a classification or the Report tag rests on and says
  * whether they still are the family's (`drift`).

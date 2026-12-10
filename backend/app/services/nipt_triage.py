@@ -142,11 +142,15 @@ class DeNovoAnnotation:
     clinvar_pathogenic: bool = False
 
 
+DeNovoWindowBand = Literal["strict", "loose", "below", "above"]
+DeNovoLabel = Literal["high", "medium", "low", "excluded_recurrent", "outside_window"]
+
+
 @dataclass(slots=True)
 class DeNovoTriage:
-    window: str  # strict | loose | below | above
+    window: DeNovoWindowBand
     score: int
-    label: str  # DE_NOVO_LABELS
+    label: DeNovoLabel
     reasons: list[str] = field(default_factory=list)
     other_cfdna_carriers: int = 0
 
@@ -204,6 +208,7 @@ def triage_de_novo(
     vaf = site.cf_vaf if site.cf_vaf is not None else (
         (site.cf_alt_reads or 0) / site.cf_dp if site.cf_dp else 0.0
     )
+    position: DeNovoWindowBand
     if window.strict_min <= vaf <= window.strict_max:
         position, base = "strict", _BASE_STRICT
     elif window.loose_min <= vaf <= window.loose_max:
@@ -271,6 +276,7 @@ def triage_de_novo(
     # the R pipeline's recurrence exclusion (a research triage) would hide it.
     if not unique and annotation.clinvar_pathogenic:
         reasons.append("ClinVar pathogenic: not excluded as recurrent")
+    label: DeNovoLabel
     if in_window and not unique and not annotation.clinvar_pathogenic:
         label = "excluded_recurrent"
     elif position == "strict" and eligible_for_high and score >= HIGH_PRIORITY_MIN_SCORE:

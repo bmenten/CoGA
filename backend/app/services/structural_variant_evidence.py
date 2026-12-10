@@ -1,5 +1,5 @@
 """The evidence a structural-variant / CNV classification rests on (clinical traceability,
-Phase 1 — the SV/CNV counterpart of the small-variant evidence snapshot).
+the SV/CNV counterpart of the small-variant evidence snapshot).
 
 Saving a CNV (ClinGen 2019) scoring freezes what it was made on into
 ``structural_variant_reviews.cnv_evidence_snapshot``; the classification-drift check and
@@ -37,7 +37,6 @@ hand. So the snapshot holds:
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from typing import Any, Mapping, Sequence
 
@@ -53,7 +52,7 @@ from .clickhouse_variant_records import StructuralVariantRecord
 from .compound_het_phase import FamilyPedigree
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
-from .hash_chain import canonical_hash, canonical_json, jsonb_float
+from .hash_chain import canonical_hash, jsonb_float, same_canonical_json as _same
 from .sv_annotation_info import _structural_pli
 from .structural_variant_inheritance import structural_inheritance_text
 
@@ -214,14 +213,6 @@ def frozen_evidence_source(snapshot: Any) -> str | None:
     row of the SV again."""
     source = (_frozen_evidence(snapshot) or {}).get("source")
     return source if isinstance(source, str) else None
-
-
-def _same(left: Any, right: Any) -> bool:
-    # Through the JSON encoding the stored snapshot went through, so a value read back
-    # from JSONB and a fresh one compare equal when unchanged.
-    return canonical_json(json.loads(json.dumps(left, default=str))) == canonical_json(
-        json.loads(json.dumps(right, default=str))
-    )
 
 
 def _changed_groups(frozen: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:

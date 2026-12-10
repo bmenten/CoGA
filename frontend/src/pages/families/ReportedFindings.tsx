@@ -10,7 +10,7 @@ import { FINDING_DRIFT_LABEL, differsFromStatus, findingClassificationLabel, typ
  * B2, B7): on the live report from the pages' tables, on a signed version from its record. Each
  * names its gene and disease, every member's call with CoGA's status, the analyst's
  * classification and note, whether that classification agrees with none of the calls (H18),
- * and whether the calls changed since the review (B5). The signed version lists every call
+ * and whether the calls changed since the review. The signed version lists every call
  * besides, under what the analysis looked at.
  */
 export interface ReportedFinding {

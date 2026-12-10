@@ -28,6 +28,7 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass, field
+from typing import Literal
 from typing import Callable, Iterable, Mapping, Sequence
 
 NIPT_MODEL_REFERENCE = "R NIPT-M v0.7.3 validation (22 families with trio exomes)"
@@ -1367,7 +1368,9 @@ def chry_fetal_sex(chry_profile: str | None, ff: float) -> str:
     return "indeterminate"
 
 
-def combined_fetal_sex(paternal_x: str, chry_profile: str | None, ff: float) -> str:
+def combined_fetal_sex(
+    paternal_x: str, chry_profile: str | None, ff: float
+) -> Literal["female", "male", "indeterminate", "discordant"]:
     """The fetal sex from the two independent signals: the father's X alleles in the plasma
     (``infer_fetal_sex``) and the plasma's chrY coverage (``nipt_target_coverage``).
 
@@ -1375,7 +1378,12 @@ def combined_fetal_sex(paternal_x: str, chry_profile: str | None, ff: float) -> 
     disagree, ``indeterminate`` when neither tells.
     """
     chry = chry_fetal_sex(chry_profile, ff)
-    calls = {call for call in (paternal_x, chry) if call in ("female", "male")}
+    calls: set[Literal["female", "male"]] = set()
+    for call in (paternal_x, chry):
+        if call == "female":
+            calls.add("female")
+        elif call == "male":
+            calls.add("male")
     if len(calls) > 1:
         return "discordant"
     return calls.pop() if calls else "indeterminate"

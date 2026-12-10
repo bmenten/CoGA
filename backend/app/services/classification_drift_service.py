@@ -1,4 +1,4 @@
-"""Classification evidence drift (clinical traceability, Phase 1).
+"""Classification evidence drift (clinical traceability).
 
 For each ACMG-classified small variant, compare the evidence frozen at
 classification time (``small_variant_reviews.acmg_evidence_snapshot``) against the
@@ -30,7 +30,6 @@ the specifics.
 from __future__ import annotations
 
 from datetime import datetime
-import json
 from typing import Any, Iterable, Mapping, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,7 +43,7 @@ from .access_control import CurrentUser
 from .small_variant_inheritance_pairs import _family_pedigree
 from .clickhouse_variant_records import _status_terms
 from .clinvar_coga import clinvar_coga_by_id, clinvar_coga_read
-from .hash_chain import canonical_json
+from .hash_chain import same_canonical_json as _same
 from .small_variant_review_acmg import (
     EVIDENCE_ALLELE_FIELD,
     EVIDENCE_CONSEQUENCE_FIELDS,
@@ -148,22 +147,6 @@ def _evidence_values(snapshot: Mapping[str, Any]) -> tuple[dict[str, Any] | None
     return (values or None), readable
 
 
-def _same(left: Any, right: Any) -> bool:
-    """Whether a frozen value and the current one are the same: numbers by value (JSONB
-    keeps a number's digits, not whether it was an int or a float), anything else through
-    the JSON encoding the stored snapshot went through."""
-    if (
-        isinstance(left, (int, float))
-        and isinstance(right, (int, float))
-        and not isinstance(left, bool)
-        and not isinstance(right, bool)
-    ):
-        return float(left) == float(right)
-    return canonical_json(json.loads(json.dumps(left, default=str))) == canonical_json(
-        json.loads(json.dumps(right, default=str))
-    )
-
-
 def _moved_values(frozen: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
     """The frozen values that are not the same now, in the order a reviewer reads them."""
     moved = [field for field, value in frozen.items() if not _same(value, current.get(field))]
@@ -227,7 +210,7 @@ def _diff(snapshot: dict[str, Any], current: dict[str, Any] | None) -> dict[str,
     # than silently reporting "current". A value seen to move is a drift whatever else is
     # missing.
     # Another review status or other stars of CoGA's same classification is ``noted``: the
-    # drift check shows it, and the sign-out does not count it (B5).
+    # drift check shows it, and the sign-out does not count it.
     if changed:
         status = "drifted"
     elif not snap_hash or not cur_hash or not readable:

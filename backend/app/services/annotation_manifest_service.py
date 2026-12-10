@@ -1,4 +1,4 @@
-"""Per-analysis annotation/reference version manifest (clinical traceability, Phase 0).
+"""Per-analysis annotation/reference version manifest (clinical traceability).
 
 Consolidates which annotation modules/versions backed an analysis's data so its report
 can state its provenance (see docs/clinical-traceability.md). It merges two layers:
@@ -39,7 +39,11 @@ from .analysis_scope import analysis_holding
 from .clinical_audit_service import audit_actor, record_clinical_event
 from .clinvar_releases import current_clinvar_release
 from .family_analysis_types import family_analyses
-from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
+from .family_metadata_context import (
+    FamilyMetadataContext,
+    build_family_metadata_context,
+    fetch_family_metadata as _family_metadata,
+)
 from .family_package_records import UNSPECIFIED_ANALYSIS, analysis_label
 from .gene_penetrance import current_gene_penetrance_list
 from .gene_penetrance import reference_module as penetrance_reference_module
@@ -209,15 +213,6 @@ async def _family_manifest_rows(session: AsyncSession, family_uuid: str) -> list
         )
     ).mappings().all()
     return [dict(row) for row in rows]
-
-
-_FAMILY_METADATA = text("SELECT metadata FROM families WHERE id = CAST(:family_uuid AS uuid)")
-
-
-async def _family_metadata(session: AsyncSession, family_uuid: str) -> dict[str, Any]:
-    """The family's ``families.metadata``: its analyses and its package records."""
-    metadata = (await session.execute(_FAMILY_METADATA, {"family_uuid": family_uuid})).scalar_one_or_none()
-    return dict_or_empty(metadata)
 
 
 # Stands in for a module version the provenance lookup could not read.

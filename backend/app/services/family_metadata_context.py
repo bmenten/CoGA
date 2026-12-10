@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import uuid_list_bindparam, uuid_values
+from .stored_values import dict_or_empty
 from .clinical_status import is_affected
 from .haplotype_phase_correction import FAMILY_METADATA_KEY as PHASE_CORRECTIONS_KEY, corrections_from_metadata
 from .analysis_scope import WHOLE_FAMILY_SCOPE, AnalysisScope, analysis_scope
@@ -270,6 +271,15 @@ async def build_family_metadata_context(
         scope=scope,
         family_metadata=family_metadata if isinstance(family_metadata, dict) else {},
     )
+
+
+_FAMILY_METADATA_SQL = text("SELECT metadata FROM families WHERE id = CAST(:family_uuid AS uuid)")
+
+
+async def fetch_family_metadata(session: AsyncSession, family_uuid: str) -> dict[str, Any]:
+    """Read ``families.metadata`` for ``family_uuid``, returning an empty dict if absent."""
+    metadata = (await session.execute(_FAMILY_METADATA_SQL, {"family_uuid": family_uuid})).scalar_one_or_none()
+    return dict_or_empty(metadata)
 
 
 async def build_sample_metadata_context(

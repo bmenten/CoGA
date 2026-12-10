@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable
+from typing import Any, Iterable, Literal
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -95,17 +95,21 @@ def _api_id_list(values: Iterable[Any] | None) -> list[ApiId]:
     return [ApiId(value) for value in unique_strings(values)]
 
 
-def _clinical_status_from_row(row: dict[str, Any]) -> str:
+def _clinical_status_from_row(row: dict[str, Any]) -> Literal["unknown", "unaffected", "affected"]:
     status = str(row.get("clinical_status") or "").strip().lower()
-    if status in {"unknown", "unaffected", "affected"}:
-        return status
+    if status == "unaffected":
+        return "unaffected"
+    if status == "affected":
+        return "affected"
     return "unknown"
 
 
-def _carrier_status_from_row(row: dict[str, Any]) -> str:
+def _carrier_status_from_row(row: dict[str, Any]) -> Literal["unknown", "not_carrier", "carrier"]:
     status = str(row.get("carrier_status") or "").strip().lower()
-    if status in {"unknown", "not_carrier", "carrier"}:
-        return status
+    if status == "not_carrier":
+        return "not_carrier"
+    if status == "carrier":
+        return "carrier"
     return "unknown"
 
 
@@ -117,8 +121,8 @@ def _family_member_out_from_row(row: dict[str, Any]) -> FamilyMemberOut:
         affected=is_affected(clinical_status),
         sex=row["sex"],
         tissue=row.get("tissue"),
-        clinical_status=clinical_status,  # type: ignore[arg-type]
-        carrier_status=_carrier_status_from_row(row),  # type: ignore[arg-type]
+        clinical_status=clinical_status,
+        carrier_status=_carrier_status_from_row(row),
         carrier_type=row.get("carrier_type"),
         carrier_evidence=dict_or_empty(row.get("carrier_evidence")),
         active=bool(row.get("active", True)),

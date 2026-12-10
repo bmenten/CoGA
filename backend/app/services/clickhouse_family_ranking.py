@@ -427,7 +427,7 @@ async def _rank_small_variants(
 
     The phenotype score of each gene against the affected members' HPO terms is the costly
     part (~10s for the Mendeliome default view), which the ranking cache saves. ClinVar is read
-    by the design's one rule (B8): CoGA's release of the request (``clinvar_coga_release``,
+    by the single ClinVar precedence rule: CoGA's release of the request (``clinvar_coga_release``,
     which the cache key holds with the filters) where it holds the allele, else the annotation.
     """
     segregation_evaluated = bool(context.people.affected)

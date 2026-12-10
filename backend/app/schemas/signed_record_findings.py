@@ -139,9 +139,7 @@ class SnapshotParaphaseSample(SnapshotParaphaseEvidenceSample):
     loaded_at: Optional[str]
 
 
-class SnapshotParaphaseEvidenceGene(_Strict):
-    """A region's results, as a review's evidence froze them (``paraphase_region_evidence``)."""
-
+class _SnapshotParaphaseGeneBase(_Strict):
     gene: str
     region_id: Optional[str]
     region: Optional[str]
@@ -150,11 +148,16 @@ class SnapshotParaphaseEvidenceGene(_Strict):
     status_rule: Optional[Dict[str, JsonValue]]
     allele_rule: Optional[Dict[str, JsonValue]]
     expected_copy_number: Optional[Dict[str, List[Number]]]
+
+
+class SnapshotParaphaseEvidenceGene(_SnapshotParaphaseGeneBase):
+    """A region's results, as a review's evidence froze them (``paraphase_region_evidence``)."""
+
     samples: List[SnapshotParaphaseEvidenceSample]
 
 
-class SnapshotParaphaseGene(SnapshotParaphaseEvidenceGene):
-    samples: List[SnapshotParaphaseSample]  # type: ignore[assignment]
+class SnapshotParaphaseGene(_SnapshotParaphaseGeneBase):
+    samples: List[SnapshotParaphaseSample]
 
 
 class SnapshotParaphase(_Strict):

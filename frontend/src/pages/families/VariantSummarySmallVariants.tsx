@@ -2,6 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath } from '../../lib/apiPath';
+import { formatCount } from '../../lib/format';
 import Histogram from '../../components/visualizations/Histogram';
 import type {
   FamilySmallVariantStatisticsOut,
@@ -17,8 +18,6 @@ import { VariantSummarySectionState } from './VariantSummarySectionState';
  * directly called callsets, as `GET /families/{id}/small-variant-statistics` counts them. The
  * server counts; this lays the figures out per sample.
  */
-
-const formatCount = (value: number): string => value.toLocaleString('en-US');
 
 /** A ratio to two decimals, or a dash when its denominator is 0. */
 export const formatRatio = (numerator: number, denominator: number): string =>

@@ -219,7 +219,21 @@ _PATHOGENIC_SIGS = frozenset({"pathogenic", "likely_pathogenic"})
 _BENIGN_SIGS = frozenset({"benign", "likely_benign", "polymorphism"})
 
 
-def _parse_clinical_source(texts: Sequence[str]) -> str:
+MitoClinicalSignificance = Literal[
+    "pathogenic",
+    "likely_pathogenic",
+    "benign",
+    "likely_benign",
+    "reported",
+    "uncertain",
+    "polymorphism",
+    "unknown",
+]
+MitoZygosity = Literal["homoplasmic", "heteroplasmic", "low_level", "reference", "no_call", "unknown"]
+MitoQcStatus = Literal["pass", "warn", "fail", "skip"]
+
+
+def _parse_clinical_source(texts: Sequence[str]) -> MitoClinicalSignificance:
     joined = " ".join(texts).strip()
     if not joined:
         return "unknown"
@@ -258,7 +272,9 @@ def _parse_clinical_source(texts: Sequence[str]) -> str:
     return "unknown"
 
 
-def _combine_clinical_significance(clinvar_sig: str, mitomap_sig: str) -> str:
+def _combine_clinical_significance(
+    clinvar_sig: MitoClinicalSignificance, mitomap_sig: MitoClinicalSignificance
+) -> MitoClinicalSignificance:
     if clinvar_sig == "unknown":
         return mitomap_sig
     if mitomap_sig == "unknown":
@@ -281,7 +297,9 @@ def _combine_clinical_significance(clinvar_sig: str, mitomap_sig: str) -> str:
     return "reported"
 
 
-def _clinical_significance(annotation: dict[str, Any], clinvar_coga: ClinvarCogaOut | None) -> str:
+def _clinical_significance(
+    annotation: dict[str, Any], clinvar_coga: ClinvarCogaOut | None
+) -> MitoClinicalSignificance:
     """The variant's status in one word: its ClinVar (CoGA's release, never the annotation's)
     and MITOMAP parsed independently so aggregate labels like ``Pathogenic/Likely_pathogenic``
     stay ``pathogenic`` and cross-source disagreements yield ``uncertain``."""
@@ -442,7 +460,7 @@ def _annotation_for_record(record: SmallVariantRecord, *, clinvar_coga: ClinvarC
         helix_af_het=_float(_annotation_value(annotation, "helix_af_het")),
         gene_consequences=_gene_consequences(record),
         category=_text(locus.get("category")),
-        clinical_significance=_clinical_significance(annotation, clinvar_coga),  # type: ignore[arg-type]
+        clinical_significance=_clinical_significance(annotation, clinvar_coga),
         clinvar_coga=clinvar_coga,
         disorders=disorders,
         polymorphism_notes=polymorphism_notes,
@@ -478,7 +496,7 @@ def _allele_fraction(call: SmallVariantCall) -> float | None:
     return None
 
 
-def _zygosity(call: SmallVariantCall) -> str:
+def _zygosity(call: SmallVariantCall) -> MitoZygosity:
     af = _allele_fraction(call)
     if af is not None:
         if af >= HOMOPLASMY_THRESHOLD:
@@ -541,7 +559,7 @@ def _call_out(
         allele_fraction=_allele_fraction(call),
         depth=_read_depth(call),
         alt_depth=_alt_depth(call),
-        zygosity=_zygosity(call),  # type: ignore[arg-type]
+        zygosity=_zygosity(call),
         display=_call_display(call),
     )
 
@@ -999,17 +1017,28 @@ def _sample_qc(
         _nested(metadata, ("package_sample_metadata", "mtdna", "min_mean_depth"))
     )
     configured = thresholds or {}
-    status = explicit_status or "skip"
+    status: MitoQcStatus = "skip"
+    if explicit_status == "pass":
+        status = "pass"
+    elif explicit_status == "warn":
+        status = "warn"
+    elif explicit_status == "fail":
+        status = "fail"
     gated = False
 
-    def _apply(metric_key: str, value: float | None, direction: str, describe) -> None:
+    def _apply(
+        metric_key: str,
+        value: float | None,
+        direction: Literal["higher_is_worse", "lower_is_worse"],
+        describe,
+    ) -> None:
         nonlocal status, gated
         bounds = configured.get(metric_key) or {}
         warn_value = bounds.get("warn_value")
         error_value = bounds.get("error_value")
         verdict = evaluate_metric(
             value,
-            direction=direction,  # type: ignore[arg-type]
+            direction=direction,
             warn_value=warn_value,
             error_value=error_value,
         )
@@ -1039,7 +1068,7 @@ def _sample_qc(
     if status == "skip" and gated:
         status = "pass"
     return MitoDNAQcOut(
-        status=status,  # type: ignore[arg-type]
+        status=status,
         notes=list(dict.fromkeys(notes)),
         contamination=contamination,
         mean_depth=mean_depth,

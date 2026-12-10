@@ -1,4 +1,4 @@
-"""Wire the monogenic NIPT analysis core to family data (Phase 5).
+"""Wire the monogenic NIPT analysis core to family data.
 
 Resolves the NIPT trio for a family, loads the father + cfDNA calls from ClickHouse and the
 plasma's (and father's) per-target coverage, turns them into ``NiptSiteObservation`` rows,
@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import asdict, astuple, dataclass, field, replace
 from datetime import date
+from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -709,7 +710,12 @@ PATERNAL_CARRIER_PROTECTION_MAX_VAF = 0.30
 PATERNAL_CARRIER_PROTECTION_MAX_RECURRENCE = 3
 
 
-def artifact_protection(record: SmallVariantRecord, clinvar_coga: ClinvarCogaOut | None) -> str | None:
+NiptProtection = Literal["clinvar", "common"]
+NiptNotClassifiedReason = Literal["not_in_data", "artifact_list", "no_plasma_call"]
+NiptCandidateConfidence = Literal["standard", "low"]
+
+
+def artifact_protection(record: SmallVariantRecord, clinvar_coga: ClinvarCogaOut | None) -> NiptProtection | None:
     """Why the artifact list may not remove ``record`` from the family's analysis:
     ``clinvar`` or ``common`` (a population frequency above 5%); None when nothing does."""
     annotation = triage_annotation(record, clinvar_coga)
@@ -816,7 +822,7 @@ def listed_artifact_protection(
     """Why a listed allele stays in the family's analysis: ``clinvar`` or ``common``
     (``artifact_protection``), or ``paternal_carrier`` (``paternal_carrier_protection``);
     None when the list removes it."""
-    reason = artifact_protection(record, clinvar_coga)
+    reason: str | None = artifact_protection(record, clinvar_coga)
     if reason is None and paternal_carrier_protection(
         record,
         recurrence,
@@ -846,7 +852,7 @@ class NiptRecurrence:
 
     other_samples: int
     counts: CfdnaRecurrence
-    protection: str | None
+    protection: NiptProtection | None
     plasma_calls: bool
     father_carries: bool
 
@@ -892,7 +898,7 @@ class NiptVariantsResult:
     # The variants the review-tag filter selects that the analysis does not classify, so
     # that no list shows them, whatever the other filters, and why (variant id -> reason,
     # as the signed record names a reported one); empty without a review-tag filter.
-    not_classified: dict[str, str] = field(default_factory=dict)
+    not_classified: dict[str, NiptNotClassifiedReason] = field(default_factory=dict)
     # The ClinVar release CoGA loaded that the analysis read, which the listed variants' ClinVar
     # is from. None where the search ends before its variants are read (a review-tag filter or a
     # gene panel that selects none).
@@ -1964,7 +1970,7 @@ class _ClassifiedList:
     variants: list[NiptClassifiedVariant]
     recessive_genes: list[NiptRecessiveGene]
     capped: bool
-    not_classified: dict[str, str]
+    not_classified: dict[str, NiptNotClassifiedReason]
     annotated: frozenset[str]
 
     @property
@@ -2031,7 +2037,7 @@ async def _classified_list(
     review = search.review
     # The selected variants no list can show, whatever the other filters: the analysis
     # does not classify them. Read as the signed record reads the reported ones.
-    not_classified: dict[str, str] = {}
+    not_classified: dict[str, NiptNotClassifiedReason] = {}
     if review.include:
         _selected, not_classified = await _classify_selected(context, review.include - review.exclude, family, trio, qc)
     panel = search.panel
@@ -2149,7 +2155,7 @@ class NiptDiagnosticCandidate:
 
     item: NiptClassifiedVariant
     annotation: DiagnosticAnnotation
-    confidence: str = "standard"
+    confidence: NiptCandidateConfidence = "standard"
     flags: list[str] = field(default_factory=list)
 
 
@@ -2409,7 +2415,7 @@ class NiptFamilyRecord:
     variants: list[NiptClassifiedVariant]
     # Each reported variant it does not classify, and why: not_in_data, artifact_list or
     # no_plasma_call.
-    unclassified: dict[str, str]
+    unclassified: dict[str, NiptNotClassifiedReason]
     # The recessive fetal risk of the genes the reported variants make both parents carriers
     # in, as the recessive view computes it over them.
     recessive_genes: list[RecessiveGeneRisk]
@@ -2423,9 +2429,9 @@ class NiptFamilyRecord:
 
 # Why a reported variant, or one the variant list's review-tag filter selects, has no NIPT
 # classification.
-NOT_IN_DATA = "not_in_data"
-ON_ARTIFACT_LIST = "artifact_list"
-NO_PLASMA_CALL = "no_plasma_call"
+NOT_IN_DATA: NiptNotClassifiedReason = "not_in_data"
+ON_ARTIFACT_LIST: NiptNotClassifiedReason = "artifact_list"
+NO_PLASMA_CALL: NiptNotClassifiedReason = "no_plasma_call"
 # The de novo triage's positions inside the family's fetal window.
 _FETAL_WINDOWS = frozenset({"strict", "loose"})
 
@@ -2436,7 +2442,7 @@ async def _classify_selected(
     family: _FamilyAnalysis,
     trio: NiptTrio,
     qc: NiptQualityThresholds,
-) -> tuple[list[NiptClassifiedVariant], dict[str, str]]:
+) -> tuple[list[NiptClassifiedVariant], dict[str, NiptNotClassifiedReason]]:
     """``wanted`` among the family's variants, with their annotation, each classified as the
     variant list classifies it (no filter, no minimum confidence), and
     why the analysis classifies none of the others (variant id -> reason): not in the family's
@@ -2450,7 +2456,7 @@ async def _classify_selected(
     classified = await family.classify(records, trio, qc)
     found = {record.variant_id for record in records}
     classified_ids = {item.record.variant_id for item in classified}
-    unclassified: dict[str, str] = {}
+    unclassified: dict[str, NiptNotClassifiedReason] = {}
     for variant_id in sorted(wanted - classified_ids):
         if variant_id not in found:
             unclassified[variant_id] = NOT_IN_DATA

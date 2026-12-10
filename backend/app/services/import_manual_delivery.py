@@ -1,6 +1,6 @@
 """A folder a person adds to Deliveries by hand: CoGA makes its package from the folder.
 
-Phase 3 of the owner's plan of 2026-11-10 (docs/coga-package.md): a family added by hand goes
+A family added by hand goes through the same import delivery pipeline as watched folders (docs/coga-package.md):
 the way a pipeline's delivery goes. A superuser names a package folder under the import roots, the
 project it belongs to and, where they differ from the folder's, the family ID and the analysis.
 CoGA makes the package that a pipeline's ``coga-package.json`` would hold: the project, its

@@ -682,7 +682,7 @@ async def upsert_small_variant_review(
         compound_het_data = _compound_het_clear_payload()
 
     async def _audit(new_state: dict[str, Any]) -> None:
-        # The before -> after of this save in the immutable clinical audit trail (Phase 2),
+        # The before -> after of this save in the immutable clinical audit trail,
         # in the save's transaction: the variant's own review, then the pair reviews, each
         # naming the analysis whose review it is.
         await record_review_changes(
@@ -785,7 +785,7 @@ async def upsert_small_variant_review(
     if compound_het_data is not None:
         data.update(compound_het_data)
 
-    # The before -> after state for the immutable clinical audit trail (Phase 2): the
+    # The before -> after state for the immutable clinical audit trail: the
     # classification text as stored, so a change sent through the API alone is audited too.
     new_state = {
         "acmg_class": acmg_class,
