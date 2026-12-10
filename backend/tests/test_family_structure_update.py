@@ -138,6 +138,7 @@ def _patch(
     monkeypatch.setattr(service, "_replace_relationship_rows", fake_noop)
     monkeypatch.setattr(service, "_record_family_structure_version", fake_record_version)
     monkeypatch.setattr(service, "_pedigree_text_from_target", lambda **_kwargs: "")
+    monkeypatch.setattr(service, "lock_family_variant_writes", fake_noop)
     monkeypatch.setattr(service, "get_family_record", fake_family_record)
     return recorded
 

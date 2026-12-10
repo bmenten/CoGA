@@ -39,7 +39,7 @@ deletes nothing when one is missing (``FamilyRestoreRefused``).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import logging
@@ -50,8 +50,9 @@ from ..core.clickhouse import execute_clickhouse
 from ..core.config import settings
 from .clickhouse_interval_tracks import bump_family_interval_data_version, ensure_clickhouse_interval_table
 from .clickhouse_variant_ids import _require_clickhouse_identifier
-from .variant_carrier_summary import detach_family_variant_carriers
 from .clickhouse_variant_storage import (
+    _SMALL_VARIANT_ENTRY_COLUMNS_DDL,
+    begin_family_small_variant_write,
     bump_family_structural_variant_data_version,
     ensure_clickhouse_variant_tables,
     refresh_family_small_variant_summaries,
@@ -130,16 +131,33 @@ def _snapshot_specs(assembly_name: str, token: str) -> list[tuple[str, str]]:
     ]
 
 
+_PROJECT_SCOPED_RELS = frozenset({"SNV_INDEL/entries", "SV/entries"})
+
+
+def _backup_create_ddl(rel: str, source: str, backup: str) -> str:
+    """Create a throwaway backup table without heavy skip-indexes or projections."""
+    if rel == "SNV_INDEL/entries":
+        return (
+            f"CREATE TABLE {backup} ({_SMALL_VARIANT_ENTRY_COLUMNS_DDL}) "
+            "ENGINE = MergeTree ORDER BY tuple()"
+        )
+    return f"CREATE TABLE {backup} AS {source}"
+
+
 async def snapshot_family_clickhouse_state(
-    assembly_name: str, family_uuid: str, *, owner: str | None = None
+    assembly_name: str,
+    family_uuid: str,
+    *,
+    owner: str | None = None,
+    project_ids: Sequence[str] | None = None,
 ) -> FamilyClickHouseSnapshot:
     """Copy the family's rows out of every family-scoped ClickHouse table.
 
-    Each backup table is created with the source's exact structure + engine
-    (``CREATE TABLE … AS …``, so CollapsingMergeTree ``sign`` and ORDER BY are
-    preserved) then filled with just this family's rows. On partial failure the
-    already-created backups are dropped before re-raising, so nothing leaks. The fill is
-    not retried on a transient error: a second run could store the rows twice.
+    Throwaway ``SNV_INDEL/entries`` backup tables omit the source's skip-indexes and
+    recurrence projection, and project-scoped tables prune by ``project_guid`` when
+    ``project_ids`` is given. On partial failure the already-created backups are dropped
+    before re-raising, so nothing leaks. The fill is not retried on a transient error: a
+    second run could store the rows twice.
 
     ``owner`` is the import's key, which names the backup tables: a backup the import
     could not drop (its process stopped) is then found by it. Without one the tables
@@ -154,13 +172,18 @@ async def snapshot_family_clickhouse_state(
         token=token,
         specs=_snapshot_specs(assembly_name, token),
     )
+    project_tuple = tuple(dict.fromkeys(str(pid) for pid in (project_ids or ()) if str(pid)))
     try:
-        for source, backup in snapshot.specs:
-            await execute_clickhouse(f"CREATE TABLE {backup} AS {source}")
+        for rel, (source, backup) in zip(_FAMILY_TABLE_RELS, snapshot.specs, strict=True):
+            await execute_clickhouse(_backup_create_ddl(rel, source, backup))
+            params: dict[str, object] = {"family_guid": snapshot.family_uuid}
+            where = "WHERE family_guid = %(family_guid)s"
+            if project_tuple and rel in _PROJECT_SCOPED_RELS:
+                where += " AND project_guid IN %(project_ids)s"
+                params["project_ids"] = project_tuple
             await execute_clickhouse(
-                f"INSERT INTO {backup} SELECT * FROM {source} "
-                "WHERE family_guid = %(family_guid)s",
-                {"family_guid": snapshot.family_uuid},
+                f"INSERT INTO {backup} SELECT * FROM {source} {where}",
+                params,
                 retry=False,
             )
     except Exception:
@@ -209,22 +232,36 @@ async def restore_family_clickhouse_state(snapshot: FamilyClickHouseSnapshot) ->
             "deleted nothing."
         )
     family_guid = snapshot.family_uuid
-    # The family's rows change: its contribution to the carrier summary goes first.
-    await detach_family_variant_carriers(snapshot.assembly_name, family_guid)
-    for source, backup in snapshot.specs:
-        await execute_clickhouse(
-            f"ALTER TABLE {source} DELETE WHERE family_guid = %(family_guid)s "
-            "SETTINGS mutations_sync = 1",
-            {"family_guid": family_guid},
-        )
-        await execute_clickhouse(f"INSERT INTO {source} SELECT * FROM {backup}", retry=False)
-    # Summaries are not snapshotted (they are derived); rebuild them from the
-    # now-restored SNV entries so counts match the restored data exactly.
-    await refresh_family_small_variant_summaries(snapshot.assembly_name, family_guid)
-    # An SV→gene index built from the failed import's SVs while it ran must not outlive
-    # the restore.
-    await bump_family_structural_variant_data_version(snapshot.assembly_name, family_guid)
-    await bump_family_interval_data_version(snapshot.assembly_name, [family_guid])
+    # Detach from the carrier summary AND mark the family's small-variant data version as
+    # unsettled before mutating any table so concurrent readers never cache half-restored state.
+    await begin_family_small_variant_write(snapshot.assembly_name, family_guid)
+    sv_mutated = False
+    interval_mutated = False
+    try:
+        for source, backup in snapshot.specs:
+            if "/SV/" in source:
+                sv_mutated = True
+            elif "/INTERVAL/" in source:
+                interval_mutated = True
+            await execute_clickhouse(
+                f"ALTER TABLE {source} DELETE WHERE family_guid = %(family_guid)s "
+                "SETTINGS mutations_sync = 1",
+                {"family_guid": family_guid},
+            )
+            insert_sql = f"INSERT INTO {source} SELECT * FROM {backup}"
+            if source.endswith("/SNV_INDEL/entries`"):
+                insert_sql += " SETTINGS optimize_on_insert = 0"
+            await execute_clickhouse(insert_sql, retry=False)
+        # Summaries are not snapshotted (they are derived); rebuild them from the
+        # now-restored SNV entries so counts match the restored data exactly.
+        await refresh_family_small_variant_summaries(snapshot.assembly_name, family_guid)
+    finally:
+        # Bump SV and interval data versions even if a later table fails so no stale SV->gene
+        # index or interval cache survives a partial restore.
+        if sv_mutated:
+            await bump_family_structural_variant_data_version(snapshot.assembly_name, family_guid)
+        if interval_mutated:
+            await bump_family_interval_data_version(snapshot.assembly_name, [family_guid])
 
 
 async def discard_family_clickhouse_snapshot(

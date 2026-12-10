@@ -152,6 +152,7 @@ async def _ensure_family_from_ped(
     family_id = _package_family_id(validation, bundle)
     existing = await _fetch_existing_family(session, family_id=family_id)
     created = existing is None
+    added_project_link: tuple[str, str] | None = None
     if existing is None:
         outside = await same_individual_outside_message(session, family_id=family_id, bundle=bundle)
         if outside is not None:
@@ -243,57 +244,87 @@ async def _ensure_family_from_ped(
             warnings.append(
                 _issue(SAME_INDIVIDUAL_NOT_MADE, same_individual_not_made_message(not_made, family_id=family_id))
             )
+        existing_uuid = str(existing["family_uuid"])
         if resolved_project_id is not None:
-            # The family is linked to the import's project below: one on another assembly
-            # than its stored variants is refused, as for a change of its projects, before
-            # the family is marked or linked (the owner's decision of 2026-11-10).
+            # Check assembly compatibility under the family's write lock before marking the family.
+            await lock_family_variant_writes(session, existing_uuid, VARIANT_TYPES, samples=())
             try:
-                await refuse_project_on_other_assembly(
-                    session, str(existing["family_uuid"]), resolved_project_id
-                )
+                await refuse_project_on_other_assembly(session, existing_uuid, resolved_project_id)
             except HTTPException as refused:
                 raise ImportRefused(str(refused.detail)) from None
         if import_mark is not None:
             # Before the first write of the family.
             await _mark_family_import_unfinished(
-                session, family_uuid=str(existing["family_uuid"]), mark=import_mark
+                session, family_uuid=existing_uuid, mark=import_mark
             )
         if differences or (overwrite and not_made):
             await _take_package_pedigree(session, family_id=family_id, bundle=bundle, user=user, overwrite=overwrite)
         if resolved_project_id is not None:
-            await session.execute(
-                text(
-                    """
-                    INSERT INTO family_projects (family_id, project_id)
-                    VALUES (CAST(:family_uuid AS uuid), CAST(:project_id AS uuid))
-                    ON CONFLICT DO NOTHING
-                    """
-                ),
-                {"family_uuid": existing["family_uuid"], "project_id": resolved_project_id},
-            )
+            # Re-verify under the variant-write lock in the same transaction as the insert so
+            # no concurrent variant write on another assembly races the project link.
+            await lock_family_variant_writes(session, existing_uuid, VARIANT_TYPES, samples=())
+            try:
+                await refuse_project_on_other_assembly(session, existing_uuid, resolved_project_id)
+            except HTTPException as refused:
+                raise ImportRefused(str(refused.detail)) from None
+            inserted_link = (
+                await session.execute(
+                    text(
+                        """
+                        INSERT INTO family_projects (family_id, project_id)
+                        VALUES (CAST(:family_uuid AS uuid), CAST(:project_id AS uuid))
+                        ON CONFLICT DO NOTHING
+                        RETURNING project_id::text
+                        """
+                    ),
+                    {"family_uuid": existing_uuid, "project_id": resolved_project_id},
+                )
+            ).first()
+            if inserted_link is not None:
+                added_project_link = (existing_uuid, resolved_project_id)
             await session.commit()
 
-    context = await build_family_metadata_context(
-        session,
-        family_identifier=family_id,
-        user=user,
-        project_id=resolved_project_id,
-    )
-    await _register_package_provenance(
-        session,
-        bundle=bundle,
-        validation=validation,
-        family_uuid=context.family_uuid,
-        family_identifier=context.family_id,
-        user=user,
-        import_mode="new_family" if created else conflict_mode,
-    )
-    roi_issue = await _apply_manifest_roi(
-        session,
-        bundle=bundle,
-        context=context,
-        keep_family_roi=await _keeps_family_roi(session, family_id=context.family_id, bundle=bundle),
-    )
+    try:
+        context = await build_family_metadata_context(
+            session,
+            family_identifier=family_id,
+            user=user,
+            project_id=resolved_project_id,
+        )
+        await _register_package_provenance(
+            session,
+            bundle=bundle,
+            validation=validation,
+            family_uuid=context.family_uuid,
+            family_identifier=context.family_id,
+            user=user,
+            import_mode="new_family" if created else conflict_mode,
+        )
+        roi_issue = await _apply_manifest_roi(
+            session,
+            bundle=bundle,
+            context=context,
+            keep_family_roi=await _keeps_family_roi(session, family_id=context.family_id, bundle=bundle),
+        )
+    except Exception:
+        if added_project_link is not None:
+            link_family_uuid, link_project_id = added_project_link
+            try:
+                await session.rollback()
+                await session.execute(
+                    text(
+                        """
+                        DELETE FROM family_projects
+                        WHERE family_id = CAST(:family_uuid AS uuid)
+                          AND project_id = CAST(:project_id AS uuid)
+                        """
+                    ),
+                    {"family_uuid": link_family_uuid, "project_id": link_project_id},
+                )
+                await session.commit()
+            except Exception:  # noqa: BLE001 - best-effort rollback of the new project link
+                logger.warning("Failed to roll back new family_projects link after registration error")
+        raise
     if roi_issue is not None and warnings is not None:
         warnings.append(roi_issue)
     return context, created

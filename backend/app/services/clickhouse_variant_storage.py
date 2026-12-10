@@ -685,8 +685,7 @@ async def delete_family_small_variants(
     *,
     source: str | None = None,
 ) -> None:
-    await ensure_clickhouse_variant_tables(assembly_name)
-    await _before_entries_write(assembly_name, family_uuid)
+    await begin_family_small_variant_write(assembly_name, family_uuid)
     params: dict[str, Any] = {"family_guid": family_uuid}
     if source is not None:
         # Source-scoped delete: only clear this callset's entries (e.g. re-importing
@@ -750,13 +749,15 @@ async def delete_family_structural_variants(
     if source is not None:
         scope += " AND source = %(source)s"
         params["source"] = source
-    for suffix in ("entries", "variants/details", "key_lookup", "cohort_sites"):
-        await _execute(
-            f"ALTER TABLE {_structural_table_name(assembly_name, suffix)} DELETE "
-            f"WHERE {scope} SETTINGS mutations_sync = 1",
-            params,
-        )
-    await bump_family_structural_variant_data_version(assembly_name, family_uuid)
+    try:
+        for suffix in ("entries", "variants/details", "key_lookup", "cohort_sites"):
+            await _execute(
+                f"ALTER TABLE {_structural_table_name(assembly_name, suffix)} DELETE "
+                f"WHERE {scope} SETTINGS mutations_sync = 1",
+                params,
+            )
+    finally:
+        await bump_family_structural_variant_data_version(assembly_name, family_uuid)
 
 
 # The variants one lookup of stored shared rows names: a query's text holds its bound values,

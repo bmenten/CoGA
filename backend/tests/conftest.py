@@ -30,16 +30,16 @@ def _variant_carrier_summary_left_alone(request: pytest.FixtureRequest, monkeypa
     path = Path(str(request.node.fspath))
     if {"e2e", "integration"} & set(path.parts) or path.name == "test_variant_carrier_summary.py":
         return
-    from backend.app.services import clickhouse_family_snapshot, clickhouse_variant_storage
+    from backend.app.services import clickhouse_variant_storage
 
     async def left_alone(*_args: object, **_kwargs: object) -> None:
         return None
 
     # Some tests import the backend as ``app`` (the backend folder on sys.path): the same
-    # modules under a second name.
-    modules = [clickhouse_variant_storage, clickhouse_family_snapshot] + [
+    # module under a second name.
+    modules = [clickhouse_variant_storage] + [
         sys.modules[name]
-        for name in ("app.services.clickhouse_variant_storage", "app.services.clickhouse_family_snapshot")
+        for name in ("app.services.clickhouse_variant_storage",)
         if name in sys.modules
     ]
     for module in modules:

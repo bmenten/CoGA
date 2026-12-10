@@ -736,10 +736,19 @@ async def test_a_structure_edit_holds_the_pedigree_lock_before_it_reads_the_pedi
     }.items():
         monkeypatch.setattr(structure, name, fake)
 
+    class _Scalars:
+        def all(self) -> list[str]:
+            return ["fam-uuid"]
+
+    class _Result:
+        def scalars(self) -> _Scalars:
+            return _Scalars()
+
     class _Session:
-        async def execute(self, statement: Any, params: Any = None) -> None:
+        async def execute(self, statement: Any, params: Any = None) -> _Result:
             if "pg_advisory_xact_lock" in str(statement):
                 steps.append(f"lock {params['k']}")
+            return _Result()
 
         async def commit(self) -> None:
             steps.append("commit")

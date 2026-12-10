@@ -402,7 +402,7 @@ async def test_a_failed_overwrite_put_back_removes_its_entry(family, monkeypatch
     async def snapshot(*_args: Any, **_kwargs: Any) -> str:
         return "snapshot"
 
-    async def clickhouse_snapshot(*_args: Any, owner: Any = None) -> str:
+    async def clickhouse_snapshot(*_args: Any, owner: Any = None, **_kwargs: Any) -> str:
         owners.append(owner)
         return "snapshot"
 

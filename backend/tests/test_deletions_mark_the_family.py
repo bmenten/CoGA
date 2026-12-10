@@ -478,8 +478,10 @@ async def test_a_sample_deletion_whose_process_stops_leaves_the_family_marked_fo
     # Every small variant and SV of the family, which it rewrites, and S2's tracks; not S1's
     # tracks, nor what Postgres alone holds (the TRGT calls, deleted in its transaction).
     assert _items(mark) == _SMALL | _SV | _S2_TRACKS
-    # Written under the family's locks, before the first ClickHouse write.
-    assert database.events[:3] == [("lock",), ("mark",), ("delete tracks", "uuid-S2")]
+    # Written under the family's locks, before any Postgres or ClickHouse delete, and
+    # uncommitted Postgres deletes precede the irreversible ClickHouse deletes.
+    assert database.events[:2] == [("lock",), ("mark",)]
+    assert database.events.index(("delete from samples",)) < database.events.index(("delete tracks", "uuid-S2"))
 
 
 @pytest.mark.asyncio

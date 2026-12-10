@@ -983,6 +983,10 @@ def _registration(monkeypatch, *, refuse: bool) -> list[str]:
     monkeypatch.setattr(registration.ped_service, "build_pedigree_text", stored_pedigree)
     monkeypatch.setattr(registration, "_package_family_id", lambda _validation, _bundle: "FAM001")
     monkeypatch.setattr(registration, "refuse_project_on_other_assembly", refuse_other_assembly)
+    async def no_lock(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(registration, "lock_family_variant_writes", no_lock)
     monkeypatch.setattr(registration, "_mark_family_import_unfinished", mark)
     return steps
 
@@ -994,6 +998,7 @@ class _LinkSession:
     async def execute(self, statement, params=None):
         sql = " ".join(str(statement).split())
         self.steps.append(" ".join(sql.split(" ")[:3]))
+        return SimpleNamespace(first=lambda: None)
 
     async def commit(self) -> None:
         self.steps.append("commit")
@@ -1242,6 +1247,7 @@ async def test_an_import_into_a_project_on_the_familys_assembly_is_checked_then_
     assert steps == [
         f"check {B}",
         "mark",
+        f"check {B}",
         "INSERT INTO family_projects",
         "commit",
     ]

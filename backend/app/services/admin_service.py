@@ -693,7 +693,12 @@ async def delete_sample_data_by_type(
     if data_type == "structural_variants":
         # Held from the read of the family's rows until the commit below, so no other
         # write of the family's SVs runs between the read and the rewrite.
-        await lock_family_variant_writes(session, sample_row["family_uuid"], [STRUCTURAL_VARIANTS])
+        await lock_family_variant_writes(
+            session,
+            sample_row["family_uuid"],
+            [STRUCTURAL_VARIANTS],
+            samples=[sample_row["sample_uuid"]],
+        )
         sample_rows = (await _sample_rows_by_family(session, [sample_row["family_uuid"]]))[sample_row["family_uuid"]]
         contexts = await _family_assembly_contexts(
             session,
@@ -758,7 +763,7 @@ async def delete_family_data_by_type(
     family_uuid = await _resolve_family_uuid(session, family_id)
     # Until the commit below, so no write that read the family's rows before the delete
     # writes them back after it.
-    await lock_family_variant_writes(session, family_uuid, [SMALL_VARIANTS])
+    await lock_family_variant_writes(session, family_uuid, [SMALL_VARIANTS], samples=())
     sample_rows = (await _sample_rows_by_family(session, [family_uuid]))[family_uuid]
     contexts = await _family_assembly_contexts(
         session,
@@ -825,7 +830,12 @@ async def _delete_sample_with_data(
     # Held from the reads of the family's rows until the commit below: no other write of
     # the family's variants runs between them and the rewrites, nor after them, before the
     # sample is gone.
-    await lock_family_variant_writes(session, sample_row["family_uuid"], VARIANT_TYPES)
+    await lock_family_variant_writes(
+        session,
+        sample_row["family_uuid"],
+        VARIANT_TYPES,
+        samples=[sample_row["sample_uuid"]],
+    )
     sample_rows = (await _sample_rows_by_family(session, [sample_row["family_uuid"]]))[sample_row["family_uuid"]]
     contexts = await _family_assembly_contexts(
         session,
@@ -834,7 +844,30 @@ async def _delete_sample_with_data(
         sample_rows=sample_rows,
     )
     sample_name = str(sample_row["sample_id"])
-    # Before the first ClickHouse write, committed on a connection of its own.
+    # Perform all reads, Postgres locks, and uncommitted Postgres mutations before taking
+    # the irreversible ClickHouse deletes/rewrites so any Postgres lock or constraint error
+    # fails cleanly without altering ClickHouse.
+    structural_replacements = await _structural_variant_rows_without_sample(contexts, sample_row)
+    small_before = 0
+    structural_before = 0
+    for context in contexts:
+        if not context.assembly_name:
+            continue
+        small_before += await count_family_small_variants(
+            context.assembly_name,
+            context.family_uuid,
+            project_ids=context.project_ids,
+        )
+    for context, _structural_stored, _structural_rows in structural_replacements:
+        if not context.assembly_name:
+            continue
+        structural_before += await count_family_structural_variants(
+            context.assembly_name,
+            context.family_uuid,
+            project_ids=context.project_ids,
+        )
+    managed_files = await sample_managed_files(session, sample_row["sample_uuid"])
+    # Before any delete (Postgres or ClickHouse), record the mark on a connection of its own.
     deletion = await FamilyDeletion.begin(
         session,
         family_uuid=sample_row["family_uuid"],
@@ -847,15 +880,8 @@ async def _delete_sample_with_data(
     )
     deletions.append(deletion)
 
-    deletion.reach(DataReach(INTERVAL_TRACK_DATA, sample=sample_name))
-    for context in contexts:
-        if not context.assembly_name:
-            continue
-        await delete_interval_tracks(
-            context.assembly_name,
-            family_uuid=sample_row["family_uuid"],
-            sample_uuid=sample_row["sample_uuid"],
-        )
+    # Run all Postgres locks and uncommitted mutations before any irreversible ClickHouse write
+    # so a Postgres lock or constraint error fails cleanly without modifying ClickHouse.
     bed_deleted = await delete_interval_track_sources(
         session,
         sample_uuid=sample_row["sample_uuid"],
@@ -870,59 +896,6 @@ async def _delete_sample_with_data(
         ),
         {"sample_uuid": sample_row["sample_uuid"]},
     )
-
-    structural_replacements = await _structural_variant_rows_without_sample(contexts, sample_row)
-    small_before = 0
-    structural_before = 0
-    # Each rewrite deletes every sample's rows and writes them back without the sample's
-    # calls, putting them back when it fails: until it ends, and when they cannot be put back,
-    # every sample's may be missing; once it completes, the sample's.
-    for context in contexts:
-        if not context.assembly_name:
-            continue
-        small_before += await count_family_small_variants(
-            context.assembly_name,
-            context.family_uuid,
-            project_ids=context.project_ids,
-        )
-        async with deletion.rewrite(
-            failed=DataReach(SMALL_VARIANT_DATA), done=DataReach(SMALL_VARIANT_DATA, sample=sample_name)
-        ):
-            await _rewrite_small_variants_without_sample(context, sample_name)
-    for context, structural_stored, structural_rows in structural_replacements:
-        if not context.assembly_name:
-            continue
-        structural_before += await count_family_structural_variants(
-            context.assembly_name,
-            context.family_uuid,
-            project_ids=context.project_ids,
-        )
-        async with deletion.rewrite(
-            failed=DataReach(STRUCTURAL_VARIANT_DATA),
-            done=DataReach(STRUCTURAL_VARIANT_DATA, sample=sample_name),
-        ):
-            await rewrite_family_structural_variants(
-                context.assembly_name, context.family_uuid, structural_rows, stored=structural_stored
-            )
-    small_after = 0
-    structural_after = 0
-    for context in contexts:
-        if not context.assembly_name:
-            continue
-        small_after += await count_family_small_variants(
-            context.assembly_name,
-            context.family_uuid,
-            project_ids=context.project_ids,
-        )
-        structural_after += await count_family_structural_variants(
-            context.assembly_name,
-            context.family_uuid,
-            project_ids=context.project_ids,
-        )
-
-    # The kept copies of the sample's uploaded files, read before its rows go and unlinked
-    # once they have gone, after the commit.
-    managed_files = await sample_managed_files(session, sample_row["sample_uuid"])
     # The sample's phenotypes go with it (individual_hpo cascades from samples): recorded as
     # removed, under the phenotype lock each change of them takes, before the pedigree lock,
     # as a PED upload that replaces a family takes them.
@@ -950,6 +923,53 @@ async def _delete_sample_with_data(
         source=SAMPLE_DELETED,
         metadata={"sample_id": sample_row["sample_id"]},
     )
+
+    deletion.reach(DataReach(INTERVAL_TRACK_DATA, sample=sample_name))
+    for context in contexts:
+        if not context.assembly_name:
+            continue
+        await delete_interval_tracks(
+            context.assembly_name,
+            family_uuid=sample_row["family_uuid"],
+            sample_uuid=sample_row["sample_uuid"],
+        )
+
+    # Each rewrite deletes every sample's rows and writes them back without the sample's
+    # calls, putting them back when it fails: until it ends, and when they cannot be put back,
+    # every sample's may be missing; once it completes, the sample's.
+    for context in contexts:
+        if not context.assembly_name:
+            continue
+        async with deletion.rewrite(
+            failed=DataReach(SMALL_VARIANT_DATA), done=DataReach(SMALL_VARIANT_DATA, sample=sample_name)
+        ):
+            await _rewrite_small_variants_without_sample(context, sample_name)
+    for context, structural_stored, structural_rows in structural_replacements:
+        if not context.assembly_name:
+            continue
+        async with deletion.rewrite(
+            failed=DataReach(STRUCTURAL_VARIANT_DATA),
+            done=DataReach(STRUCTURAL_VARIANT_DATA, sample=sample_name),
+        ):
+            await rewrite_family_structural_variants(
+                context.assembly_name, context.family_uuid, structural_rows, stored=structural_stored
+            )
+    small_after = 0
+    structural_after = 0
+    for context in contexts:
+        if not context.assembly_name:
+            continue
+        small_after += await count_family_small_variants(
+            context.assembly_name,
+            context.family_uuid,
+            project_ids=context.project_ids,
+        )
+        structural_after += await count_family_structural_variants(
+            context.assembly_name,
+            context.family_uuid,
+            project_ids=context.project_ids,
+        )
+
     await deletion.finished(session, deleted_sample=sample_name)
     await session.commit()
     # Committed: the files go now. One that cannot be unlinked is left and logged; the
@@ -1013,7 +1033,7 @@ async def _delete_family_with_data(
     family_uuid = await _resolve_family_uuid(session, family_id)
     # Until the family is gone (the commit below): a write that waits for it then finds no
     # family and writes nothing.
-    await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES)
+    await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples=())
     sample_rows = (await _sample_rows_by_family(session, [family_uuid]))[family_uuid]
     contexts = await _family_assembly_contexts(
         session,

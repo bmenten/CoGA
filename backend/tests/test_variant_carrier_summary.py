@@ -551,7 +551,6 @@ def writes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return [("x",)] if "system.tables" in query else []
 
     monkeypatch.setattr(storage, "detach_family_variant_carriers", detach)
-    monkeypatch.setattr(snapshot, "detach_family_variant_carriers", detach)
     monkeypatch.setattr(storage, "_execute", execute)
     monkeypatch.setattr(storage, "ensure_clickhouse_variant_tables", ensure)
     monkeypatch.setattr(snapshot, "execute_clickhouse", execute_clickhouse)

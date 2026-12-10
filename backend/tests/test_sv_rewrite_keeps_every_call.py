@@ -438,6 +438,10 @@ async def test_admin_delete_writes_back_every_other_call_and_field(monkeypatch) 
     monkeypatch.setattr(admin_service, "fetch_family_structural_variant_rows", fake.fetch)
     monkeypatch.setattr(admin_service, "count_family_structural_variants", count)
     monkeypatch.setattr(admin_service, "rewrite_family_structural_variants", fake.rewrite)
+    async def no_lock(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(admin_service, "lock_family_variant_writes", no_lock)
     # Its mark is test_deletions_mark_the_family.py's.
     monkeypatch.setattr(admin_service, "FamilyDeletion", UnmarkedDeletion)
 
