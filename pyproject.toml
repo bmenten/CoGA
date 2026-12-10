@@ -52,6 +52,7 @@ files = [
     "backend/app/services/clickhouse_family_genotypes.py",
     "backend/app/services/clickhouse_family_panels.py",
     "backend/app/services/clickhouse_family_phenotype.py",
+    "backend/app/services/clickhouse_family_cleanup.py",
     "backend/app/services/clickhouse_family_ranking.py",
     "backend/app/services/clickhouse_family_shared.py",
     "backend/app/services/clickhouse_family_small_items.py",
@@ -131,6 +132,7 @@ files = [
     "backend/app/services/genotypes.py",
     "backend/app/services/haplotype_block_storage.py",
     "backend/app/services/haplotype_lineage_service.py",
+    "backend/app/services/haplotype_view_service.py",
     "backend/app/services/hash_chain.py",
     "backend/app/services/import_delivery_review.py",
     "backend/app/services/import_delivery_revisions.py",
@@ -160,6 +162,7 @@ files = [
     "backend/app/services/nipt_variant_statistics.py",
     "backend/app/services/package_changed_after_import.py",
     "backend/app/services/panel_use_audit.py",
+    "backend/app/services/ped_parser.py",
     "backend/app/services/pgt_analysis.py",
     "backend/app/services/pgt_embryo_calls.py",
     "backend/app/services/pgt_embryo_qc.py",
@@ -214,6 +217,7 @@ files = [
     "backend/app/services/variant_record_builders.py",
     "backend/app/services/variant_upload_files.py",
     "backend/app/services/variant_upload_service.py",
+    "backend/app/services/variant_upload_stream.py",
     "backend/app/services/worker_tasks.py",
 ]
 plugins = ["pydantic.mypy"]

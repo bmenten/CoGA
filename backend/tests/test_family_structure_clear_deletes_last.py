@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyStructureUpdate
-from backend.app.services import family_structure_service as service
+from backend.app.services import clickhouse_family_cleanup, family_structure_service as service
 from backend.tests._deletion_mark_fakes import UnmarkedDeletion
 from backend.tests._family_structure_fakes import admin_user, fake_structure_reads, member_row
 
@@ -70,15 +70,18 @@ def events(monkeypatch) -> list[str]:
     for name, value in {
         "lock_family_variant_writes": record("lock"),
         "delete_interval_track_sources": record("delete interval track sources"),
-        "delete_family_small_variants": record("ClickHouse: delete small variants"),
-        "delete_family_structural_variants": record("ClickHouse: delete structural variants"),
-        "delete_interval_tracks": record("ClickHouse: delete interval tracks"),
         "_update_member_row": record("update member"),
         "_record_family_structure_version": record("record structure version"),
         # Its mark is test_deletions_mark_the_family.py's.
         "FamilyDeletion": UnmarkedDeletion,
     }.items():
         monkeypatch.setattr(service, name, value)
+    for name, value in {
+        "delete_family_small_variants": record("ClickHouse: delete small variants"),
+        "delete_family_structural_variants": record("ClickHouse: delete structural variants"),
+        "delete_interval_tracks": record("ClickHouse: delete interval tracks"),
+    }.items():
+        monkeypatch.setattr(clickhouse_family_cleanup, name, value)
     return recorded
 
 

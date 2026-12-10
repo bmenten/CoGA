@@ -34,7 +34,7 @@ from app.schemas import (
     FamilyStructureUpdate,
     FamilyStructureUpdateOut,
 )
-from app.services import admin_service
+from app.services import admin_service, clickhouse_family_cleanup
 from app.services import family_member_management_service as members_service
 from app.services import family_package_provenance
 from app.services import family_structure_audit as audit
@@ -1212,9 +1212,6 @@ def _admin_family_delete(monkeypatch, steps: list[str], *, failing: str | None =
         "count_family_structural_variants": counted,
         "record_phenotypes_deleted_with_family": phenotypes_deleted,
         "record_family_deleted": family_deleted,
-        "delete_family_small_variants": step("ClickHouse: delete small variants"),
-        "delete_family_structural_variants": step("ClickHouse: delete structural variants"),
-        "delete_interval_tracks": step("ClickHouse: delete interval tracks"),
         "delete_interval_track_sources": step("delete interval track sources", 0),
         # The family's kept copies of uploads, read before its rows go (unlinked after the
         # commit).
@@ -1223,6 +1220,12 @@ def _admin_family_delete(monkeypatch, steps: list[str], *, failing: str | None =
         "FamilyDeletion": UnmarkedDeletion,
     }.items():
         monkeypatch.setattr(admin_service, name, fake)
+    for name, fake in {
+        "delete_family_small_variants": step("ClickHouse: delete small variants"),
+        "delete_family_structural_variants": step("ClickHouse: delete structural variants"),
+        "delete_interval_tracks": step("ClickHouse: delete interval tracks"),
+    }.items():
+        monkeypatch.setattr(clickhouse_family_cleanup, name, fake)
 
 
 class _DeleteSession:

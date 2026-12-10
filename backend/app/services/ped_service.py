@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.sql import require_uuid
 from ..schemas import ManualPedFamilyCreate, ManualPedMemberCreate, PedFamilyResult, PedUploadResult
+from .clickhouse_family_cleanup import delete_family_clickhouse_data
 from .clinical_audit_service import audit_actor
-from .family_identifiers import IDENTIFIER_RULE, identifier_problem, visible
+from .family_identifiers import visible
 from .family_structure_audit import (
     FAMILY_CREATED,
     PEDIGREE_REPLACED,
@@ -30,6 +31,11 @@ from .family_analysis_types import (
     pregnancy_of,
 )
 from .nipt import MONOGENIC_NIPT_ANALYSIS_TYPE, NIPT_CFDNA_ASSAY
+from .ped_parser import (
+    _require_storable_id as _require_storable_id,
+    normalize_ped_status,
+    parse_ped_families,
+)
 from .pedigree_text import PedMember, pedigree_text, phenotype_code, sex_code
 from .upload_safety import decode_upload_text
 from .hpo_service import (
@@ -49,43 +55,7 @@ from .access_control import (
 )
 
 INHERITANCE_MODELS = {"AD", "AR", "XLD", "XLR", "mitochondrial"}
-
-
-def _require_storable_id(value: str, *, kind: str) -> None:
-    """Refuse (400) a family or sample ID that CoGA cannot store (see family_identifiers)."""
-    problem = identifier_problem(value)
-    if problem is not None:
-        raise HTTPException(status_code=400, detail=f"{kind} '{visible(value)}' {problem}. {IDENTIFIER_RULE}")
-
-
-def _parse_ped_text(text_value: str) -> dict[str, list[dict[str, str]]]:
-    lines = [line for line in text_value.splitlines() if line.strip()]
-    if not lines:
-        raise HTTPException(status_code=400, detail="PED file is empty")
-    families: dict[str, list[dict[str, str]]] = {}
-    for line in lines:
-        parts = line.strip().split()
-        if len(parts) < 6:
-            continue
-        family_id, individual_id, father_id, mother_id, sex, phenotype = parts[:6]
-        families.setdefault(family_id, []).append(
-            {
-                "iid": individual_id,
-                "pid": father_id,
-                "mid": mother_id,
-                "sex": sex,
-                "phen": phenotype,
-            }
-        )
-    # A PED field holds no whitespace, but it can hold another control character.
-    for family_id, members in families.items():
-        _require_storable_id(family_id, kind="Family ID")
-        for member in members:
-            _require_storable_id(member["iid"], kind="Sample ID")
-            for parent_id in (member["pid"], member["mid"]):
-                if parent_id not in {"", "0"}:
-                    _require_storable_id(parent_id, kind="Parent ID")
-    return families
+_parse_ped_text = parse_ped_families
 
 
 # PED's sex and phenotype columns, by the one rule the family's PED text is written with
@@ -95,13 +65,9 @@ _phenotype_code_from_clinical_status = phenotype_code
 
 
 def _pedigree_status_from_phenotype(phenotype: str) -> str:
-    normalized = phenotype.strip().lower()
-    if normalized == "1":
-        return "unaffected"
-    if normalized == "2":
-        return "affected"
-    if normalized in {"0", "-9"}:
-        return "unknown"
+    status = normalize_ped_status(phenotype, allow_labels=False)
+    if status is not None:
+        return status
     raise HTTPException(
         status_code=400,
         detail=f"Unsupported PED phenotype '{visible(phenotype)}'. Use 0/-9 for missing, 1 for unaffected, or 2 for affected.",
@@ -557,23 +523,10 @@ async def _delete_replaced_family_data(
     replaced: list[tuple[str, str]] | None, deletions: list[Any] | None = None
 ) -> None:
     """Delete the ClickHouse data of the families a PED upload or a manual family replaced
-    (``_replace_existing_families``) -- their small variants, structural variants and
-    interval tracks, as a structure change that clears a family's data deletes them
-    (``family_structure_service._delete_family_clickhouse_data``) -- last, after everything
-    else of the replacement is written and just before its commit: a check that refuses the
-    upload leaves them, with the family the rollback brings back. The variant-write locks
-    taken with the replacement are still held. Each delete is recorded on its family's
-    ``FamilyDeletion`` (``deletions``) as it begins.
-
-    The interval tracks go too, so none stays in ClickHouse under a family that is gone.
-    Postgres's records of them (``sample_interval_track_sources``) go with the family's row,
-    which they reference ``ON DELETE CASCADE``."""
-    # Imported here: family_structure_service imports this module.
-    from .family_structure_service import _delete_family_clickhouse_data
-
+    (``_replace_existing_families``) last, just before commit."""
     by_family = {deletion.family_uuid: deletion for deletion in deletions or ()}
     for assembly_name, family_uuid in replaced or ():
-        await _delete_family_clickhouse_data(family_uuid, [assembly_name], by_family.get(family_uuid))
+        await delete_family_clickhouse_data(family_uuid, [assembly_name], by_family.get(family_uuid))
 
 
 async def _end_replacement(session: AsyncSession, deletions: list[Any]) -> None:

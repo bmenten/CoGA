@@ -36,6 +36,7 @@ import pytest
 
 from backend.app.services import (
     bed_service,
+    haplotype_view_service,
     pgt_analysis,
     phased_marker_service,
 )
@@ -232,7 +233,7 @@ def _analysis(
     async def fetch_genotypes(_context, *, chrom, start, end, limit, source="glimpse2"):
         return [(pos, "A", "G", names, gts) for pos, names, gts in genotypes if start <= pos <= end]
 
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", fetch_blocks)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", fetch_blocks)
     monkeypatch.setattr(phased_marker_service, "fetch_interval_track_rows", fetch_blocks)
     monkeypatch.setattr(phased_marker_service, "fetch_imputed_phased_genotypes", fetch_genotypes)
     patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch_genotypes)
@@ -631,10 +632,10 @@ def _serve_the_stored_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
         # What Postgres records of the blocks: test_outdated_haplotype_blocks.py covers it.
         return []
 
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", rows)
-    monkeypatch.setattr(bed_service, "_apply_haplotype_lineage", same)
-    monkeypatch.setattr(bed_service, "_apply_haplotype_lineage_genomewide", same)
-    monkeypatch.setattr(bed_service, "haplotype_source_rows", no_sources)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", rows)
+    monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage", same)
+    monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage_genomewide", same)
+    monkeypatch.setattr(haplotype_view_service, "haplotype_source_rows", no_sources)
 
 
 def _one_copy_marks(response) -> dict[tuple[str, str, int], bool]:
@@ -687,7 +688,7 @@ async def test_t2t_marks_one_copy_by_its_own_pars(monkeypatch: pytest.MonkeyPatc
     async def rows(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
         return [dict(row) for row in t2t_blocks]
 
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", rows)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", rows)
     marks = {}
     for assembly in ("T2T-CHM13v2.0", "GRCh38"):
         response = await bed_service.get_family_haplotypes_response(

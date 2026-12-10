@@ -11,7 +11,7 @@ import random
 
 import pytest
 
-from backend.app.services import bed_service, haplotype_lineage_service
+from backend.app.services import bed_service, haplotype_lineage_service, haplotype_view_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.haplotype_lineage_service import (
     GREY,
@@ -1111,7 +1111,7 @@ def test_a_window_colours_a_relative_of_unknown_degree_from_the_genome_wide_prec
         return precomputed
 
     patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", fetch)
-    monkeypatch.setattr(bed_service, "_fetch_precomputed_lineage", stored_lineage)
+    monkeypatch.setattr(haplotype_view_service, "_fetch_precomputed_lineage", stored_lineage)
     context = _relative_context()
     window = {"chr": "1", "start": 24_000_000, "end": 26_000_000, "ps": None}
     stored = {

@@ -26,7 +26,11 @@ from fastapi import HTTPException, UploadFile
 import pytest
 
 from backend.app.schemas import ManualPedFamilyCreate, ManualPedMemberCreate
-from backend.app.services import family_package_deletions, family_structure_service, ped_service
+from backend.app.services import (
+    clickhouse_family_cleanup,
+    family_package_deletions,
+    ped_service,
+)
 from backend.tests._deletion_mark_fakes import UnmarkedDeletion
 
 _STORED = {"family_uuid": "uuid-old", "family_id": "FAM1"}
@@ -91,10 +95,10 @@ def events(monkeypatch) -> list[tuple[Any, ...]]:
     monkeypatch.setattr(ped_service, "family_clickhouse_assemblies", assemblies)
     monkeypatch.setattr(ped_service, "lock_family_variant_writes", lock)
     monkeypatch.setattr(ped_service, "_create_family", create)
-    # The structure clear's ClickHouse deletes, which the replacement runs.
-    monkeypatch.setattr(family_structure_service, "delete_family_small_variants", delete("small variants"))
-    monkeypatch.setattr(family_structure_service, "delete_family_structural_variants", delete("structural variants"))
-    monkeypatch.setattr(family_structure_service, "delete_interval_tracks", delete("interval tracks"))
+    # The shared ClickHouse family cleanup deletes, which the replacement runs.
+    monkeypatch.setattr(clickhouse_family_cleanup, "delete_family_small_variants", delete("small variants"))
+    monkeypatch.setattr(clickhouse_family_cleanup, "delete_family_structural_variants", delete("structural variants"))
+    monkeypatch.setattr(clickhouse_family_cleanup, "delete_interval_tracks", delete("interval tracks"))
     monkeypatch.setattr(ped_service, "record_family_deleted", family_deleted)
 
     async def record_phenotypes(_session, *, family_uuid, change, **_kwargs) -> int:

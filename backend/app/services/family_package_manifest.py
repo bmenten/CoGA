@@ -11,45 +11,15 @@ from ..schemas import (
 from .clinical_status import is_affected
 from .family_analysis_types import FETUS_ROLE, is_pregnancy_analysis_type
 from .family_package_common import PackageManifest, ParsedPed, PedMember, _issue, _normalize_header_key, sample_id_issues
+from .ped_parser import (
+    PED_ROLE_VALUES as _PED_ROLE_VALUES,
+    normalize_ped_sex as _normalize_ped_sex,
+    parse_ped_text_strict,
+)
 from .sample_tissue import known_tissue
 from .stored_values import dict_or_empty
 
-_PED_SEX_CODES = {
-    "0": "0",
-    "unknown": "0",
-    "und": "0",
-    "u": "0",
-    "1": "1",
-    "male": "1",
-    "m": "1",
-    "2": "2",
-    "female": "2",
-    "f": "2",
-}
-
-
-_PED_STATUS_VALUES = {
-    "unknown": "unknown",
-    "unk": "unknown",
-    "normal": "unaffected",
-    "unaffected": "unaffected",
-    "healthy": "unaffected",
-    "control": "unaffected",
-    "affected": "affected",
-    "case": "affected",
-}
-
-
-_PED_NUMERIC_STATUS_VALUES = {
-    "-9": "unknown",
-    "0": "unknown",
-    "1": "unaffected",
-    "2": "affected",
-}
-
-
-_PED_ROLE_VALUES = {"proband", "father", "mother", "sibling", "embryo", "fetus", "relative"}
-
+_parse_ped_text_strict = parse_ped_text_strict
 
 _TRUE_VALUES = {"1", "true", "yes", "y", "carrier"}
 # A PED carrier column that says "not a carrier".
@@ -57,68 +27,6 @@ _NOT_CARRIER_VALUES = {"0", "false", "no", "n", "not_carrier", "notcarrier", "no
 
 
 _INHERITANCE_MODELS = {"AD", "AR", "XLD", "XLR", "mitochondrial"}
-
-
-def _normalize_ped_sex(value: str) -> str | None:
-    return _PED_SEX_CODES.get(value.strip().lower())
-
-
-def _parse_ped_annotations(extra_columns: list[str]) -> tuple[dict[str, str], set[str]]:
-    annotations: dict[str, str] = {}
-    flags: set[str] = set()
-    for raw_token in extra_columns:
-        token = raw_token.strip()
-        if not token:
-            continue
-        if "=" in token:
-            key, value = token.split("=", 1)
-            annotations[_normalize_header_key(key)] = value.strip()
-        else:
-            flags.add(token.lower())
-    return annotations, flags
-
-
-def _ped_clinical_status(
-    phenotype: str,
-    *,
-    annotations: dict[str, str],
-    flags: set[str],
-) -> str | None:
-    for key in ("clinicalstatus", "status", "phenotype"):
-        value = annotations.get(key)
-        if value is None:
-            continue
-        normalized = _normalize_ped_status(value)
-        if normalized is not None:
-            return normalized
-    for flag in flags:
-        normalized = _normalize_ped_status(flag)
-        if normalized is not None:
-            return normalized
-    return _normalize_ped_status(phenotype)
-
-
-def _normalize_ped_status(value: str) -> str | None:
-    token = value.strip().lower()
-    return _PED_NUMERIC_STATUS_VALUES.get(token) or _PED_STATUS_VALUES.get(token)
-
-
-def _ped_role_hint(
-    *,
-    annotations: dict[str, str],
-    flags: set[str],
-) -> str | None:
-    for key in ("role", "sampletype", "type"):
-        value = annotations.get(key)
-        if value is None:
-            continue
-        normalized = value.strip().lower()
-        if normalized in _PED_ROLE_VALUES:
-            return normalized
-    for flag in flags:
-        if flag in _PED_ROLE_VALUES:
-            return flag
-    return None
 
 
 def _ped_carrier_type(member: PedMember) -> str | None:
@@ -978,138 +886,6 @@ def _manifest_relationship_issues(
             continue
         errors.append(_issue("manifest_same_individual_link_invalid", message, sample_id=first))
     return errors
-
-
-def _parse_ped_text_strict(text_value: str) -> tuple[ParsedPed | None, list[FamilyImportValidationIssue]]:
-    errors: list[FamilyImportValidationIssue] = []
-    members: list[PedMember] = []
-    seen_samples: set[str] = set()
-    duplicate_samples: set[str] = set()
-    rows: list[tuple[int, list[str]]] = []
-    for line_no, line in enumerate(text_value.splitlines(), start=1):
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        parts = stripped.split()
-        if len(parts) < 6:
-            errors.append(
-                _issue(
-                    "ped_malformed_row",
-                    f"PED row {line_no} has {len(parts)} columns; expected at least 6",
-                )
-            )
-            continue
-        rows.append((line_no, parts))
-
-    for line_no, parts in rows:
-        family_id, individual_id, father_id, mother_id, sex, phenotype = parts[:6]
-        extra_columns = parts[6:]
-        annotations, flags = _parse_ped_annotations(extra_columns)
-        normalized_sex = _normalize_ped_sex(sex)
-        clinical_status = _ped_clinical_status(phenotype, annotations=annotations, flags=flags)
-        role_hint = _ped_role_hint(annotations=annotations, flags=flags)
-        if individual_id in seen_samples:
-            duplicate_samples.add(individual_id)
-        seen_samples.add(individual_id)
-        if normalized_sex is None:
-            errors.append(
-                _issue(
-                    "ped_invalid_sex",
-                    f"PED row {line_no} has unsupported sex code '{sex}'",
-                    sample_id=individual_id,
-                )
-            )
-            normalized_sex = sex
-        if clinical_status is None:
-            errors.append(
-                _issue(
-                    "ped_invalid_phenotype",
-                    f"PED row {line_no} has unsupported phenotype/status '{phenotype}'",
-                    sample_id=individual_id,
-                )
-            )
-            clinical_status = "unknown"
-        members.append(
-            PedMember(
-                family_id=family_id,
-                iid=individual_id,
-                pid=father_id,
-                mid=mother_id,
-                sex=normalized_sex,
-                phen=phenotype,
-                line_no=line_no,
-                clinical_status=clinical_status,
-                role_hint=role_hint,
-                extra=dict(annotations),
-                extra_columns=extra_columns,
-            )
-        )
-
-    if not members:
-        errors.append(_issue("ped_empty", "PED file does not contain any sample rows"))
-        return None, errors
-    for sample_id in sorted(duplicate_samples):
-        errors.append(_issue("ped_duplicate_sample", f"PED sample ID is duplicated: {sample_id}", sample_id=sample_id))
-
-    sample_ids = [member.iid for member in members]
-    sample_id_set = set(sample_ids)
-    member_by_id = {member.iid: member for member in members}
-    for member in members:
-        if member.pid not in {"", "0"} and member.pid not in sample_id_set:
-            errors.append(
-                _issue(
-                    "ped_missing_father",
-                    f"Father ID '{member.pid}' for sample '{member.iid}' is not present in the PED",
-                    sample_id=member.iid,
-                )
-            )
-        if member.mid not in {"", "0"} and member.mid not in sample_id_set:
-            errors.append(
-                _issue(
-                    "ped_missing_mother",
-                    f"Mother ID '{member.mid}' for sample '{member.iid}' is not present in the PED",
-                    sample_id=member.iid,
-                )
-            )
-        father = member_by_id.get(member.pid)
-        mother = member_by_id.get(member.mid)
-        if father is not None and father.sex == "2":
-            errors.append(
-                _issue(
-                    "ped_father_sex_mismatch",
-                    f"Father ID '{member.pid}' for sample '{member.iid}' has female sex in the PED",
-                    sample_id=member.iid,
-                )
-            )
-        if mother is not None and mother.sex == "1":
-            errors.append(
-                _issue(
-                    "ped_mother_sex_mismatch",
-                    f"Mother ID '{member.mid}' for sample '{member.iid}' has male sex in the PED",
-                    sample_id=member.iid,
-                )
-            )
-
-    family_ids = list(dict.fromkeys(member.family_id for member in members))
-    return ParsedPed(
-        family_ids=family_ids,
-        members=members,
-        sample_ids=sample_ids,
-        text="\n".join(
-            " ".join(
-                [
-                    member.family_id,
-                    member.iid,
-                    member.pid,
-                    member.mid,
-                    member.sex,
-                    member.phen,
-                    *member.extra_columns,
-                ]
-            )
-            for member in members
-        ),
-    ), errors
 
 
 def _normalize_manifest_samples(samples: dict[str, Any] | list[Any] | None) -> dict[str, dict[str, Any]]:
