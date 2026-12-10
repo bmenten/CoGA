@@ -11,7 +11,7 @@
 # The builder at the tag and digest ci/pinned-images.Dockerfile pins, which Dependabot
 # refreshes (backend/tests/test_pinned_images.py holds the two alike).
 steps:
-  - name: gcr.io/cloud-builders/docker:20.10.24@sha256:99f0e932c7c728e3443ee75c89a23acebf6e4bb8a79062b9fb92d1e5c7e72cf1
+  - name: gcr.io/cloud-builders/docker:20.10.24@sha256:3aec31447a9396fe31802f3fcc2f12ce5898070fc501bb6a2b91932d6686b8b0
     args:
       - build
       - -f
