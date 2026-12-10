@@ -21,6 +21,7 @@ Anything else raises ``AzureTokenError``. The token itself is never logged.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass
@@ -97,6 +98,7 @@ class _SigningKeys:
 
 
 _signing_keys: _SigningKeys | None = None
+_signing_keys_lock = asyncio.Lock()
 
 
 def reset_signing_keys() -> None:
@@ -137,32 +139,41 @@ async def _signing_key(tenant_id: str, kid: str) -> dict[str, Any] | None:
     global _signing_keys
     now = time.monotonic()
     cached = _signing_keys if _signing_keys is not None and _signing_keys.tenant_id == tenant_id else None
-    unknown_kid = False
     if cached is not None and now - cached.fetched_at < _SIGNING_KEYS_MAX_AGE_SECONDS:
         if kid in cached.keys:
             return cached.keys[kid]
         if now - cached.unknown_kid_fetched_at < _SIGNING_KEYS_REFETCH_INTERVAL_SECONDS:
             return None
-        unknown_kid = True
-    try:
-        keys = await _fetch_signing_keys(tenant_id)
-    except (httpx.HTTPError, ValueError, AzureTokenError) as exc:
-        if cached is not None:
-            # Microsoft unreachable: the keys of the last fetch still check the tokens they
-            # signed, and the next fetch is tried after the interval.
-            if unknown_kid:
-                cached.unknown_kid_fetched_at = now
-            else:
-                cached.fetched_at = now - _SIGNING_KEYS_MAX_AGE_SECONDS + _SIGNING_KEYS_REFETCH_INTERVAL_SECONDS
-            return cached.keys.get(kid)
-        raise AzureTokenError(f"the directory's signing keys could not be read ({error_text(exc)})") from exc
-    _signing_keys = _SigningKeys(
-        tenant_id=tenant_id,
-        keys=keys,
-        fetched_at=now,
-        unknown_kid_fetched_at=now if unknown_kid else float("-inf"),
-    )
-    return keys.get(kid)
+
+    async with _signing_keys_lock:
+        now = time.monotonic()
+        cached = _signing_keys if _signing_keys is not None and _signing_keys.tenant_id == tenant_id else None
+        unknown_kid = False
+        if cached is not None and now - cached.fetched_at < _SIGNING_KEYS_MAX_AGE_SECONDS:
+            if kid in cached.keys:
+                return cached.keys[kid]
+            if now - cached.unknown_kid_fetched_at < _SIGNING_KEYS_REFETCH_INTERVAL_SECONDS:
+                return None
+            unknown_kid = True
+        try:
+            keys = await _fetch_signing_keys(tenant_id)
+        except (httpx.HTTPError, ValueError, AzureTokenError) as exc:
+            if cached is not None:
+                # Microsoft unreachable: the keys of the last fetch still check the tokens they
+                # signed, and the next fetch is tried after the interval.
+                if unknown_kid:
+                    cached.unknown_kid_fetched_at = now
+                else:
+                    cached.fetched_at = now - _SIGNING_KEYS_MAX_AGE_SECONDS + _SIGNING_KEYS_REFETCH_INTERVAL_SECONDS
+                return cached.keys.get(kid)
+            raise AzureTokenError(f"the directory's signing keys could not be read ({error_text(exc)})") from exc
+        _signing_keys = _SigningKeys(
+            tenant_id=tenant_id,
+            keys=keys,
+            fetched_at=now,
+            unknown_kid_fetched_at=now if unknown_kid else float("-inf"),
+        )
+        return keys.get(kid)
 
 
 def _claim_text(claims: dict[str, Any], name: str) -> str | None:

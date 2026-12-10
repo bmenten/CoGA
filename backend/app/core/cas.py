@@ -154,12 +154,17 @@ async def _fetch_answer(ticket: str) -> bytes:
     params: dict[str, Any] = {"service": settings.cas_service_url, "ticket": ticket}
     try:
         async with httpx.AsyncClient(timeout=_FETCH_TIMEOUT_SECONDS, follow_redirects=False) as client:
-            response = await client.get(f"{settings.cas_server_url}/serviceValidate", params=params)
+            async with client.stream("GET", f"{settings.cas_server_url}/serviceValidate", params=params) as response:
+                if response.status_code != 200:
+                    raise CasError(f"the CAS server answered HTTP {response.status_code}")
+                chunks = bytearray()
+                async for chunk in response.aiter_bytes():
+                    chunks.extend(chunk)
+                    if len(chunks) > _MAX_ANSWER_BYTES:
+                        raise CasError("the CAS answer is too large")
+                return bytes(chunks)
     except httpx.HTTPError as exc:
         raise CasError(f"the CAS server could not be reached ({type(exc).__name__})") from exc
-    if response.status_code != 200:
-        raise CasError(f"the CAS server answered HTTP {response.status_code}")
-    return response.content
 
 
 async def verify_service_ticket(ticket: str) -> AzureIdentity:

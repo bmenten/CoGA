@@ -51,12 +51,33 @@ class _FakeSession:
         if "SELECT failure_count, last_failure_at" in sql:
             return _FakeResult(mapping=self.rows.get(key))
         if "INSERT INTO auth_login_attempts" in sql:
+            assert "ON CONFLICT (scope_type, scope_value)" in sql
+            assert "auth_login_attempts.failure_count" in sql
+            existing = self.rows.get(key)
+            now = params["now"]
+            if (
+                existing is None
+                or existing.get("last_failure_at") is None
+                or existing["last_failure_at"] < params["attempt_window_start"]
+            ):
+                count = 1
+            else:
+                count = max(int(existing["failure_count"]), 0) + 1
+            if count < params["threshold"]:
+                locked_until = None
+            else:
+                exponent = min(count - params["threshold"], 30)
+                backoff = min(
+                    params["base_backoff_seconds"] * (2**exponent),
+                    params["max_backoff_seconds"],
+                )
+                locked_until = now + timedelta(seconds=backoff)
             self.rows[key] = {
-                "failure_count": params["failure_count"],
-                "last_failure_at": params["last_failure_at"],
-                "locked_until": params["locked_until"],
+                "failure_count": count,
+                "last_failure_at": now,
+                "locked_until": locked_until,
             }
-            return _FakeResult()
+            return _FakeResult(mapping={"failure_count": count, "locked_until": locked_until})
         if "DELETE FROM auth_login_attempts" in sql:
             self.rows.pop(key, None)
             return _FakeResult()

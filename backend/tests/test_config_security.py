@@ -151,13 +151,24 @@ def test_a_complete_production_configuration_starts() -> None:
         ("POSTGRES_APP_PASSWORD", "   ", "POSTGRES_APP_PASSWORD"),
         ("POSTGRES_PASSWORD", "change-me", "POSTGRES_PASSWORD"),
         ("POSTGRES_PASSWORD", "admin", "POSTGRES_PASSWORD"),
+        ("POSTGRES_PASSWORD", "", "POSTGRES_PASSWORD"),
+        ("POSTGRES_PASSWORD", "   ", "POSTGRES_PASSWORD"),
         ("ADMIN_PASSWORD", "change-me", "ADMIN_PASSWORD"),
+        ("ADMIN_PASSWORD", "", "ADMIN_PASSWORD"),
+        ("ADMIN_PASSWORD", "   ", "ADMIN_PASSWORD"),
+        ("ADMIN_PASSWORD", "too-short-pass", "ADMIN_PASSWORD"),
     ],
 )
 def test_production_refuses_weak_or_missing_secrets(field, value, named) -> None:
     with pytest.raises(ValidationError) as excinfo:
         Settings(_env_file=None, **{**_VALID_PRODUCTION, field: value})
     assert named in str(excinfo.value)
+
+
+def test_production_refuses_empty_family_import_roots() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(_env_file=None, **{**_VALID_PRODUCTION, "FAMILY_IMPORT_ROOTS": []})
+    assert "FAMILY_IMPORT_ROOTS" in str(excinfo.value)
 
 
 def test_development_does_not_require_production_secrets() -> None:

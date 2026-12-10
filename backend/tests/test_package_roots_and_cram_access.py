@@ -23,6 +23,32 @@ def test_local_package_path_allowed_under_configured_root(monkeypatch, tmp_path)
     assert family_package_source._ensure_authorized_package_path(target) == target.resolve()
 
 
+def test_local_package_path_rejects_import_root_itself(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path)])
+    with pytest.raises(HTTPException) as exc:
+        family_package_source._ensure_authorized_package_path(tmp_path)
+    assert exc.value.status_code == 403
+
+
+def test_local_package_path_refuses_empty_roots_outside_development(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "family_import_roots", [])
+    monkeypatch.setattr(settings, "app_env", "production")
+    with pytest.raises(HTTPException) as exc:
+        family_package_source._ensure_authorized_package_path(tmp_path / "F1")
+    assert exc.value.status_code == 403
+
+
+def test_family_folders_within_handles_trailing_slash(tmp_path):
+    from app.core import family_folders
+
+    real_root = tmp_path / "real_data"
+    real_root.mkdir()
+    sample = real_root / "S1.cram"
+    sample.write_bytes(b"ok")
+
+    assert family_folders.within(str(sample), str(real_root) + "/") is True
+
+
 def test_local_package_path_traversal_rejected(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path)])
     with pytest.raises(HTTPException) as exc:
