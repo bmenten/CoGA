@@ -520,9 +520,14 @@ CREATE TABLE integrity_anchors (
     heads            JSONB NOT NULL,                     -- sorted [{family_identifier, table, height, head_row_hash}]
     chain_count      INTEGER NOT NULL,                   -- len(heads)
     key_id           TEXT NOT NULL,                      -- signing key id (or 'unsigned')
-    algo             TEXT NOT NULL DEFAULT 'ed25519',    -- signature algorithm ('ed25519' | 'unsigned')
+    algo             TEXT NOT NULL DEFAULT 'ed25519'     -- signature algorithm ('ed25519' | 'unsigned')
+                         CHECK (algo IN ('ed25519', 'unsigned')),
     public_key       TEXT,                               -- base64 raw Ed25519 public key (auditor reference)
-    signature        TEXT                                -- base64 Ed25519 signature over canonical_json(signed_core)
+    signature        TEXT,                               -- base64 Ed25519 signature over canonical_json(signed_core)
+    CHECK (
+        (algo = 'ed25519' AND signature IS NOT NULL AND public_key IS NOT NULL)
+        OR (algo = 'unsigned' AND signature IS NULL AND public_key IS NULL)
+    )
 );
 
 

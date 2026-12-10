@@ -222,8 +222,27 @@ def test_coga_app_role_is_locked_out_of_append_only_mutations() -> None:
                     ),
                     {"fl": label, "u": uid},
                 )
+                delivery_id = (
+                    await s.execute(
+                        text(
+                            "INSERT INTO import_deliveries (watch_root, folder_path, folder_name, "
+                            "package_fingerprint, state) VALUES ('/inbox', :fp, :fl, :sha, 'ready') "
+                            "RETURNING id::text"
+                        ),
+                        {"fp": f"/inbox/{label}", "fl": label, "sha": "a" * 64},
+                    )
+                ).scalar_one()
+                await s.execute(
+                    text(
+                        "INSERT INTO import_delivery_revisions (delivery_id, revision, base_sha256, "
+                        "package, package_sha256, changes, reason, created_by, created_by_name) "
+                        "VALUES (CAST(:d AS uuid), 1, :sha, '{}'::jsonb, :sha, '[]'::jsonb, "
+                        "'cascade', CAST(:u AS uuid), 'x')"
+                    ),
+                    {"d": delivery_id, "sha": "a" * 64, "u": uid},
+                )
                 await s.commit()
-            async with sm() as s:  # as coga_app: the delete + 6-way cascade must succeed
+            async with sm() as s:  # as coga_app: the delete + 7-way cascade must succeed
                 await s.execute(text("SET LOCAL ROLE coga_app"))
                 await s.execute(
                     text("DELETE FROM users WHERE id = CAST(:u AS uuid)"), {"u": uid}
@@ -272,6 +291,15 @@ def test_coga_app_role_is_locked_out_of_append_only_mutations() -> None:
                         {"fl": label},
                     )
                 ).first()
+                idr = (
+                    await s.execute(
+                        text(
+                            "SELECT created_by, created_by_name FROM import_delivery_revisions "
+                            "WHERE delivery_id = CAST(:d AS uuid)"
+                        ),
+                        {"d": delivery_id},
+                    )
+                ).first()
                 assert cae is not None and cae[0] is None, cae
                 assert ale is not None and ale[0] is None, ale
                 assert rso is not None and rso[0] is None, rso
@@ -279,6 +307,7 @@ def test_coga_app_role_is_locked_out_of_append_only_mutations() -> None:
                 assert qtc is not None and tuple(qtc) == (None, "x@x.org", 10), qtc
                 assert fsv is not None and tuple(fsv) == (None, fam), fsv
                 assert uie is not None and tuple(uie) == (None, "x@x.org"), uie
+                assert idr is not None and tuple(idr) == (None, "x"), idr
 
             # Deleting the family works for coga_app too: its ON DELETE SET NULL cascade nulls
             # family_id on the clinical audit trail, the sign-outs and the structure versions

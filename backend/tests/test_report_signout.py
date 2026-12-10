@@ -535,6 +535,8 @@ def test_sign_out_keeps_writers_out_from_before_its_snapshot_until_it_commits(mo
                 order.append("report codes locked")
             elif "pg_advisory_xact_lock_shared" in sql and params.get("k") == "clinvar-current-release":
                 order.append("ClinVar release held")
+            elif "pg_advisory_xact_lock_shared" in sql and str(params.get("k", "")).startswith("fsv:"):
+                order.append("pedigree chain held")
             elif "pg_advisory_xact_lock" in sql:
                 order.append("sign-out chain locked")
             elif "INSERT INTO report_signouts" in sql:
@@ -550,16 +552,17 @@ def test_sign_out_keeps_writers_out_from_before_its_snapshot_until_it_commits(mo
     out = asyncio.run(rss.sign_out_report(_OrderedSession(), family_id="FAM1", user=_user()))
 
     assert out["version"] == 1
-    # The variant-write locks before the sign-out chain's, as every writer takes them
-    # first; the second import check after the snapshot and before anything is written.
+    # The variant-write locks before the sign-out and pedigree locks, all taken before the
+    # snapshot read; the second import check after the snapshot and before anything is written.
     assert order == [
         "import jobs checked",
         "variant writes shared",
+        "sign-out chain locked",
+        "pedigree chain held",
         "snapshot read",
         # Every read of the current ClinVar release in the record is of one release.
         "ClinVar release held",
         "import jobs checked",
-        "sign-out chain locked",
         # Held to the commit, so no other sign-out takes the same report code meanwhile.
         "report codes locked",
         "signed",

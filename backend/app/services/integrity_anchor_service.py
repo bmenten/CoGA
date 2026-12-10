@@ -144,6 +144,7 @@ def _core_of(anchor: Mapping[Any, Any], heads: list[dict[str, Any]]) -> dict[str
 
 
 _SIGNATURE_INVALID_REASON = "Ed25519 signature verification failed"
+_UNKNOWN_ALGO_REASON = "unrecognised anchor signature algorithm"
 
 
 def _signature_failure(
@@ -375,7 +376,8 @@ async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerificat
         )
 
     # Signature: verify with the CONFIGURED key (not any stored public_key column).
-    if anchor["algo"] == "ed25519":
+    algo = anchor["algo"]
+    if algo == "ed25519":
         failure = _signature_failure(_load_signing_key(), anchor, core)
         if failure is not None:
             return AnchorVerification(
@@ -386,6 +388,12 @@ async def verify_against_latest_anchor(session: AsyncSession) -> AnchorVerificat
                     else _SIGNATURE_INVALID_REASON
                 ),
             )
+    elif algo != "unsigned":
+        return AnchorVerification(
+            status="signature_invalid",
+            anchor_seq=anchor["anchor_seq"],
+            reason=_UNKNOWN_ALGO_REASON,
+        )
 
     # Prefix check: each anchored head must still be the row_hash at that height.
     live_hashes = await _live_hashes_of_heads(session, heads)
@@ -534,10 +542,18 @@ async def verify_anchor_chain(session: AsyncSession) -> AnchorVerification:
         broken = walk.step(anchor)
         if broken is not None:
             return broken
-        if anchor["algo"] != "ed25519":
+        algo = anchor["algo"]
+        if algo == "unsigned":
             unsigned += 1
             continue
         if first_signature_failure is not None:
+            continue
+        if algo != "ed25519":
+            first_signature_failure = AnchorVerification(
+                status="signature_invalid",
+                anchor_seq=anchor["anchor_seq"],
+                reason=_UNKNOWN_ALGO_REASON,
+            )
             continue
         failure = _signature_failure(key, anchor, _core_of(anchor, list(anchor["heads"])))
         if failure is not None:
