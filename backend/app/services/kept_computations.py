@@ -61,6 +61,8 @@ class _Entry(Generic[InputsT, ResultT]):
     inputs: InputsT
     task: asyncio.Task[ResultT]
     size: int = 0
+    waiters: int = 0
+    superseded: bool = False
 
 
 class KeptComputations(Generic[KeyT, InputsT, ResultT]):
@@ -84,12 +86,23 @@ class KeptComputations(Generic[KeyT, InputsT, ResultT]):
         data version again once it is computed."""
         entry = self._entries.get(key)
         if entry is None or entry.inputs != inputs:
+            if entry is not None:
+                entry.superseded = True
+                if entry.waiters == 0 and not entry.task.done():
+                    entry.task.cancel()
             entry = _Entry(inputs, asyncio.ensure_future(self._computed(key, inputs, compute, data_version)))
             self._entries[key] = entry
         self._entries.move_to_end(key)
         self._let_go_of_oldest()
-        # Shielded: a request that goes away leaves the computation running for the others.
-        return await asyncio.shield(entry.task)
+        # Shielded while active so one request disconnecting does not abort a shared entry,
+        # while a superseded entry whose last waiter leaves is cancelled immediately.
+        entry.waiters += 1
+        try:
+            return await asyncio.shield(entry.task)
+        finally:
+            entry.waiters -= 1
+            if entry.superseded and entry.waiters == 0 and not entry.task.done():
+                entry.task.cancel()
 
     async def _computed(
         self,
@@ -140,7 +153,10 @@ class KeptComputations(Generic[KeyT, InputsT, ResultT]):
         """Let go of the least recently read results while they are more, or larger, than
         the bounds allow."""
         while self._over_bounds():
-            self._entries.popitem(last=False)
+            _key, evicted = self._entries.popitem(last=False)
+            evicted.superseded = True
+            if evicted.waiters == 0 and not evicted.task.done():
+                evicted.task.cancel()
 
     def _over_bounds(self) -> bool:
         if len(self._entries) > self._max_kept:

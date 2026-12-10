@@ -413,3 +413,12 @@ def test_a_view_summed_while_the_fingerprint_moved_is_answered_but_not_kept(
     monkeypatch.setattr(explorer, "execute_clickhouse", moving)
     assert _gene_page().genes
     assert _summed_again(fake, _gene_page)
+
+
+def test_distinct_filters_coexist_in_kept_views_without_clobbering_each_other(stores: Any) -> None:
+    fake = stores([(1, ["1"], 1, 10)], {})
+    assert _summed_again(fake, lambda: _gene_page(max_gnomad_af=0.01))
+    assert _summed_again(fake, lambda: _gene_page(max_gnomad_af=0.05))
+    # Both filter sets remain kept in their own slots.
+    assert not _summed_again(fake, lambda: _gene_page(max_gnomad_af=0.01))
+    assert not _summed_again(fake, lambda: _gene_page(max_gnomad_af=0.05))

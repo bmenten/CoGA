@@ -446,10 +446,11 @@ async def _attach(
         ],
     )
     await _write_contribution(assembly_name, family_uuid, generation, sign=1)
-    # The records of the generations the table no longer holds.
+    # The records of the generations the table no longer holds (asynchronous mutation:
+    # readers already select by max(generation), so blocking on mutations_sync is unnecessary).
     await execute_clickhouse(
         f"ALTER TABLE {generations_table(assembly_name)} DELETE "
-        "WHERE family_guid = %(family)s AND generation != %(generation)s SETTINGS mutations_sync = 1",
+        "WHERE family_guid = %(family)s AND generation != %(generation)s",
         {"family": family_uuid, "generation": generation.generation},
     )
     return generation
@@ -564,13 +565,19 @@ async def detach_family_variant_carriers(assembly_name: str, family_uuid: str) -
                 return
             version = await get_family_small_variant_written_version(assembly_name, family_uuid)
             await _detach(assembly_name, family_uuid, applied, version)
-    except Exception as exc:  # noqa: BLE001 - the write goes on; the summary is rebuilt
+    except CarrierSummaryInconsistent as exc:
         try:
             await _request_rebuild(assembly_name, f"family {family_uuid}: {describe_error(exc)}")
         except Exception as request_exc:  # noqa: BLE001 - logged; the write goes on
             logger.error(
                 "Could not ask for the variant carrier summary to be rebuilt: %s", describe_error(request_exc)
             )
+    except Exception as exc:  # noqa: BLE001 - transient errors retry per family, never truncate the cohort
+        logger.warning(
+            "Transient failure detaching carrier contribution for family %s (%s); reconciler will retry",
+            family_uuid,
+            describe_error(exc),
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -764,13 +771,51 @@ def _round_wait(failures: int) -> float:
     return min(VARIANT_CARRIER_ROUND_SECONDS * 2 ** min(failures, 30), VARIANT_CARRIER_MAX_WAIT_SECONDS)
 
 
+_WORKER_LEADER_LOCK = "coga:variant-carrier-worker"
+
+
+@asynccontextmanager
+async def _worker_leadership() -> AsyncIterator[bool]:
+    """Acquire a non-blocking Postgres session advisory lock for one reconciliation round so
+    multiple worker processes do not duplicate carrier summary work."""
+    from ..core.postgres import get_postgres_engine
+
+    connection = await get_postgres_engine().connect()
+    taken = False
+    try:
+        taken = bool(
+            (
+                await connection.execute(
+                    text("SELECT pg_try_advisory_lock(hashtext(:key))"),
+                    {"key": _WORKER_LEADER_LOCK},
+                )
+            ).scalar_one()
+        )
+        await connection.commit()
+        yield taken
+    finally:
+        if taken:
+            try:
+                await connection.execute(
+                    text("SELECT pg_advisory_unlock(hashtext(:key))"),
+                    {"key": _WORKER_LEADER_LOCK},
+                )
+                await connection.commit()
+            except Exception:  # noqa: BLE001 - connection discarded on unlock failure
+                await connection.invalidate()
+        try:
+            await connection.close()
+        except Exception:  # noqa: BLE001 - closing a lost connection
+            pass
+
+
 async def variant_carrier_worker(stop: asyncio.Event) -> None:
     """Reconcile the summary every few seconds until ``stop`` is set, waiting longer after
     each failed round in a row.
 
     Runs where the package-import workers run, as the ancestry worker does: in an import-worker
-    process (``app.import_worker``), or in the API when it runs import workers itself. Several
-    may run: a family is refreshed under its write lock, which one of them gets."""
+    process (``app.import_worker``), or in the API when it runs import workers itself. One
+    worker leads each round under a Postgres session advisory lock."""
     try:
         await drop_stale_carrier_stages()
     except Exception as exc:  # noqa: BLE001 - logged; the rounds go on
@@ -778,7 +823,9 @@ async def variant_carrier_worker(stop: asyncio.Event) -> None:
     failures = 0
     while not stop.is_set():
         try:
-            await reconcile_all_variant_carriers(time_budget_seconds=60.0)
+            async with _worker_leadership() as leads:
+                if leads:
+                    await reconcile_all_variant_carriers(time_budget_seconds=60.0)
             failures = 0
         except asyncio.CancelledError:
             raise
