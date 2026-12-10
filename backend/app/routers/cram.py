@@ -3,10 +3,11 @@ from dataclasses import dataclass
 from urllib.parse import urlencode
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 import pysam
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -431,9 +432,14 @@ async def head_bai(
     )
 
 
+class AlignmentHeaderOut(BaseModel):
+    HD: dict[str, Any] | None = None
+    SQ: list[dict[str, Any]] = Field(default_factory=list)
+
+
 def _read_alignment_header(
     family_id: str, sample_id: str, recorded: _RecordedAlignment | None = None
-) -> dict:
+) -> dict[str, Any]:
     """Open the sample's CRAM/BAM and return its header dict.
 
     Blocking work (pysam open + header read), so callers must run it via
@@ -441,25 +447,35 @@ def _read_alignment_header(
     """
     cram_path = _local_alignment_path(family_id, sample_id, "cram", "", recorded)
     if cram_path is not None:
-        with pysam.AlignmentFile(str(cram_path), "rc") as af:
-            return af.header.to_dict()
+        try:
+            with pysam.AlignmentFile(str(cram_path), "rc") as af:
+                return dict(af.header.to_dict())
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="Alignment header could not be read") from exc
     bam_path = _local_alignment_path(family_id, sample_id, "bam", "", recorded)
     if bam_path is not None:
-        with pysam.AlignmentFile(str(bam_path), "rb") as af:
-            return af.header.to_dict()
+        try:
+            with pysam.AlignmentFile(str(bam_path), "rb") as af:
+                return dict(af.header.to_dict())
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="Alignment header could not be read") from exc
     raise HTTPException(status_code=404, detail="No CRAM/BAM found for sample")
 
 
-@router.get("/{family_id}/{sample_id}.cram.header")
+@router.get("/{family_id}/{sample_id}.cram.header", response_model=AlignmentHeaderOut)
 async def get_cram_header(
     family_id: str,
     sample_id: str,
     analysis: str | None = _ANALYSIS,
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),
-):
-    """Return alignment header for quick M5/SN/LN inspection."""
+) -> AlignmentHeaderOut:
+    """Return alignment header (HD and SQ records) for quick M5/SN/LN inspection."""
     recorded = await _accessible_recorded_alignment(session, family_id, sample_id, user, analysis)
     # Offload the blocking pysam open + header parse so a slow read from a share or a
     # mounted bucket cannot stall the event loop (matches the manifest handler's pattern).
-    return await asyncio.to_thread(_read_alignment_header, family_id, sample_id, recorded)
+    header = await asyncio.to_thread(_read_alignment_header, family_id, sample_id, recorded)
+    return AlignmentHeaderOut(
+        HD=header.get("HD") if isinstance(header.get("HD"), dict) else None,
+        SQ=header.get("SQ") if isinstance(header.get("SQ"), list) else [],
+    )

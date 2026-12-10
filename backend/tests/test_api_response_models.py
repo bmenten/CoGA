@@ -68,7 +68,6 @@ NOT_JSON = {
         for method in ("get", "head")
         for suffix in (".cram", ".cram.crai", ".bam", ".bam.bai")
     ),
-    ("get", "/api/cram/{family_id}/{sample_id}.cram.header"),
     ("get", "/api/signal-tracks/{family_id}/{sample_id}/{source}/{kind}"),
     ("head", "/api/signal-tracks/{family_id}/{sample_id}/{source}/{kind}"),
 }

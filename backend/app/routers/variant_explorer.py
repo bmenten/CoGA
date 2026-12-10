@@ -6,7 +6,7 @@ A variant-centric, cross-project aggregation view over small variants. See
 
 from typing import Annotated, List
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -362,7 +362,7 @@ async def export_global_small_variants_csv(
 
 @router.get("/small-variants/{variant_key}/carriers", response_model=VariantCarriersOut)
 async def list_variant_carriers(
-    variant_key: int,
+    variant_key: int = Path(..., ge=0, le=(1 << 64) - 1),
     assembly_id: str | None = None,
     genotype: str | None = None,
     include_imputed: bool = False,

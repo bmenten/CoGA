@@ -109,6 +109,19 @@ def test_no_accepted_criteria_is_vus_not_a_confident_call() -> None:
     assert key == "cnv_class_3"
 
 
+def test_non_finite_points_are_rejected_by_schema_and_clamped_to_zero() -> None:
+    from pydantic import ValidationError
+
+    from app.schemas.reviews import CnvAcmgCriterion
+
+    assert p.clamp_points("loss", "2A", float("nan")) == 0.0
+    assert p.clamp_points("loss", "2A", float("inf")) == 0.0
+    with pytest.raises(ValidationError):
+        CnvAcmgCriterion(code="2A", points=float("nan"), accepted=True)
+    with pytest.raises(ValidationError):
+        CnvAcmgCriterion(code="2A", points=float("inf"), accepted=True)
+
+
 def test_criteria_missing_the_accepted_flag_are_ignored() -> None:
     # An incomplete criterion (no `accepted`) must not score → stays VUS.
     total, key, _ = p.compute_classification("loss", [{"code": "2A", "points": 1.0}])

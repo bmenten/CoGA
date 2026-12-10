@@ -238,14 +238,14 @@ class FamilyStatusCreate(BaseModel):
     label: str = Field(min_length=1)
     description: Optional[str] = None
     color: Optional[str] = None
-    sort_order: Optional[int] = None
+    sort_order: Optional[int] = Field(default=None, ge=-2_147_483_648, le=2_147_483_647)
 
 
 class FamilyStatusUpdate(BaseModel):
     label: Optional[str] = None
     description: Optional[str] = None
     color: Optional[str] = None
-    sort_order: Optional[int] = None
+    sort_order: Optional[int] = Field(default=None, ge=-2_147_483_648, le=2_147_483_647)
     is_active: Optional[bool] = None
 
 

@@ -69,7 +69,7 @@ router = APIRouter(prefix="/families", tags=["families"])
 
 @router.get("", response_model=FamilyCatalogPageOut)
 async def list_families(
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100_000),
     page_size: int = Query(50, ge=1, le=FAMILY_CATALOG_MAX_PAGE_SIZE),
     search: str = Query("", max_length=200, description="Part of a family ID, a sample ID or a project name."),
     project_id: Optional[str] = Query(None, description="Only the families of this project."),

@@ -525,7 +525,7 @@ class NiptArtifactCreate(BaseModel):
     assay_key: str = "nipt_cfdna"
     label: Optional[str] = None
     source: Literal["curated", "auto"] = "curated"
-    recurrence_count: int = 0
+    recurrence_count: int = Field(default=0, ge=0, le=2_147_483_647)
 
 
 class NiptArtifactAutoSeed(BaseModel):

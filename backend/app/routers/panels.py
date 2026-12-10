@@ -135,7 +135,7 @@ async def list_panel_version_history(
 @router.get("/{panel_id}/versions/{version}", response_model=GenePanelVersionDetail)
 async def get_panel_version_detail(
     panel_id: str,
-    version: int,
+    version: int = Path(..., ge=1, le=2_147_483_647),
     session: AsyncSession = Depends(get_postgres_session),
     current_user: CurrentUser = Depends(get_current_user),
 ) -> GenePanelVersionDetail:

@@ -837,14 +837,14 @@ async def get_family_nipt_coverage_summary(
     project_id: str | None = None,
     gene: str | None = None,
     panel_id: str | None = None,
-    min_depth: float = Query(DEFAULT_MIN_DEPTH, gt=0),
+    min_depth: float = Query(DEFAULT_MIN_DEPTH, gt=0, allow_inf_nan=False),
     # The coverage page lists every gene in scope, the ones whose targets all pass too;
     # the NIPT page only the weak ones.
     all_genes: bool = False,
     # The depth the QC gate's fetal reads need at the analysis's fetal fraction, as the summary
     # serves it (qc.target_coverage.fetal_read_depth): the targets below it are counted. This
     # endpoint runs no analysis, so it knows no fetal fraction of its own.
-    fetal_read_depth: float | None = Query(None, gt=0),
+    fetal_read_depth: float | None = Query(None, gt=0, allow_inf_nan=False),
     analysis: NiptAnalysisParam = None,
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),

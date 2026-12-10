@@ -646,8 +646,8 @@ def _green_only() -> List[Literal["1", "2", "3"]]:
 
 
 class PanelAppImportRequest(BaseModel):
-    panelapp_id: int = Field(ge=1)
-    version: Optional[str] = None
+    panelapp_id: int = Field(ge=1, le=2_147_483_647)
+    version: Optional[str] = Field(default=None, max_length=32, pattern=r"^[0-9]+(\.[0-9]+)*$")
     confidence_levels: List[Literal["1", "2", "3"]] = Field(default_factory=_green_only)
     include_regions: bool = True
     include_strs: bool = True

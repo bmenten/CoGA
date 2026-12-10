@@ -31,6 +31,11 @@ export interface AcmgCriterionSelection {
   auto_suggested?: boolean;
 }
 
+export interface AlignmentHeaderOut {
+  HD: Record<string, unknown> | null;
+  SQ: Record<string, unknown>[];
+}
+
 export interface AlignmentManifestEntryOut {
   sample_id: string;
   analysis_type: string | null;
