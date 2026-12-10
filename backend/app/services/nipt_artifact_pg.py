@@ -637,15 +637,26 @@ async def _auto_seed_candidates(
     carrier_samples = await assay_cfdna_carrier_samples(session, assay_key=assay_key)
     families = await sample_families(session, sample_ids=carrier_samples)
     project_ids = await sample_family_projects(session, family_ids=families)
-    recurrent = await fetch_recurrent_artifact_candidates(
-        assembly_name,
-        clinvar_coga=await clinvar_coga_read(session, assembly_name),
-        carrier_samples=carrier_samples,
-        families=families,
-        rules=rules,
-        min_unexplained_samples=min_unexplained_samples,
-        **({"project_ids": project_ids} if project_ids else {}),
-    )
+    clinvar_read = await clinvar_coga_read(session, assembly_name)
+    if project_ids:
+        recurrent = await fetch_recurrent_artifact_candidates(
+            assembly_name,
+            clinvar_coga=clinvar_read,
+            carrier_samples=carrier_samples,
+            families=families,
+            rules=rules,
+            min_unexplained_samples=min_unexplained_samples,
+            project_ids=project_ids,
+        )
+    else:
+        recurrent = await fetch_recurrent_artifact_candidates(
+            assembly_name,
+            clinvar_coga=clinvar_read,
+            carrier_samples=carrier_samples,
+            families=families,
+            rules=rules,
+            min_unexplained_samples=min_unexplained_samples,
+        )
     listed: dict[str, str] = {}
     if recurrent:
         result = await session.execute(

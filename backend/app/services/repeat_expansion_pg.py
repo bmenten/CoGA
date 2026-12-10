@@ -532,22 +532,22 @@ def _build_trgt_insert_params(
         repeat_count = None
         allele_motif_counts = motif_copy_counts[index] if index < len(motif_copy_counts) else []
         counted_values = [
-            allele_motif_counts[motif]
+            count
             for motif in counted_motifs
-            if motif < len(allele_motif_counts) and allele_motif_counts[motif] is not None
+            if motif < len(allele_motif_counts) and (count := allele_motif_counts[motif]) is not None
         ]
+        bp_length = allele_bp_lengths[index] if index < len(allele_bp_lengths) else None
         if counted_values:
             repeat_count = sum(counted_values)
         elif (
             not any(count is not None for count in allele_motif_counts)
-            and index < len(allele_bp_lengths)
-            and allele_bp_lengths[index] is not None
+            and bp_length is not None
             and locus_document.get("motif")
         ):
             motif = str(locus_document["motif"])
             if motif and set(motif) != {"N"}:
                 repeat_count = max(
-                    int(round(allele_bp_lengths[index] / max(len(motif), 1))),
+                    int(round(bp_length / max(len(motif), 1))),
                     0,
                 )
         status = classify_repeat_count(

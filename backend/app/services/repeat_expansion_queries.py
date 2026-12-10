@@ -187,7 +187,7 @@ async def get_family_repeat_expansion_table_response(
         },
     )
     rows = [dict(row) for row in result.mappings().all()]
-    member_meta = {
+    member_meta: dict[str, dict[str, Any]] = {
         row["sample_uuid"]: {
             "role": row.get("role"),
             "affected": is_affected(row.get("clinical_status")),

@@ -309,13 +309,16 @@ def upload_sample_context(samples: Mapping[str, str], sample: str) -> SampleMeta
 
 
 class _UploadResult:
-    def __init__(self, rows: list[dict[str, Any]] | None = None) -> None:
+    def __init__(self, rows: list[Any] | None = None) -> None:
         self._rows = rows or []
 
     def mappings(self) -> "_UploadResult":
         return self
 
-    def all(self) -> list[dict[str, Any]]:
+    def scalars(self) -> "_UploadResult":
+        return self
+
+    def all(self) -> list[Any]:
         return list(self._rows)
 
     def scalar_one_or_none(self) -> None:
@@ -331,7 +334,11 @@ class UploadSession:
         self.samples = list(samples)
 
     async def execute(self, statement: Any, params: Any = None) -> _UploadResult:
-        if "FROM samples WHERE family_id" in " ".join(str(statement).split()):
+        sql = " ".join(str(statement).split())
+        if "FROM families f LEFT JOIN samples s" in sql:
+            sample_uuids = list((params or {}).get("sample_uuids") or [])
+            return _UploadResult(sample_uuids or [None])
+        if "FROM samples WHERE family_id" in sql:
             return _UploadResult([{"sample_id": sample} for sample in self.samples])
         return _UploadResult()
 
