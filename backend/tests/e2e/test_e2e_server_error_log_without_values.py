@@ -152,7 +152,7 @@ def test_the_500_line_names_the_error_and_holds_no_value(failed) -> None:
     errors = [line for line in failed["middleware"] if line["severity"] == "ERROR"]
     assert len(errors) == 1, failed["middleware"]
     line = errors[0]
-    kind = "DBAPIError (InvalidTextRepresentationError, SQLSTATE 22P02)"
+    kind = "DataError (InvalidTextRepresentationError, SQLSTATE 22P02)"
     assert line["message"] == f"Unhandled server error: {kind}"
     assert line["httpRequest"]["status"] == 500
     assert line["detail"]["route"] == _ROUTE
@@ -167,6 +167,6 @@ def test_uvicorns_traceback_names_the_error_and_holds_no_value(failed) -> None:
     line = failed["uvicorn"][0]
     assert line.startswith("ERROR:    Exception in ASGI application\nTraceback (most recent call last):\n")
     assert ", in _store_note\n" in line
-    assert line.endswith("\nDBAPIError (InvalidTextRepresentationError, SQLSTATE 22P02)")
+    assert line.endswith("\nDataError (InvalidTextRepresentationError, SQLSTATE 22P02)")
     assert failed["value"] not in line
     assert "[parameters:" not in line

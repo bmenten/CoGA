@@ -121,8 +121,8 @@ async def test_an_insert_into_a_dotted_assemblys_table_reaches_the_driver_quoted
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The T2T assembly's dataset key keeps its dot (T2T_CHM13v2.0). clickhouse-connect
-    # takes a table name holding a dot for "database.table" and sends it unquoted, so the
-    # split name made every T2T insert a syntax error (DESCRIBE TABLE T2T_CHM13v2.0/...).
+    # takes an unquoted table name holding a dot for "database.table", splits on the dot
+    # and ignores the database argument (`T2T_CHM13v2`.`0/SNV_INDEL/entries`).
     from clickhouse_connect.driver.binding import _qualified_table
 
     client = _RecordingAsyncClient()
@@ -138,8 +138,11 @@ async def test_an_insert_into_a_dotted_assemblys_table_reaches_the_driver_quoted
     assert (table, database) == ("`coga`.`T2T_CHM13v2.0/SNV_INDEL/entries`", None)
     # What the driver itself makes of it: the name, intact.
     assert _qualified_table(table, database) == "`coga`.`T2T_CHM13v2.0/SNV_INDEL/entries`"
-    # A split name, table and database apart, comes out bare.
-    assert _qualified_table("T2T_CHM13v2.0/SNV_INDEL/entries", "coga") == "T2T_CHM13v2.0/SNV_INDEL/entries"
+    # A split name, table and database apart, splits on the dot and drops the database.
+    assert (
+        _qualified_table("T2T_CHM13v2.0/SNV_INDEL/entries", "coga")
+        == "`T2T_CHM13v2`.`0/SNV_INDEL/entries`"
+    )
 
 
 def test_an_identifier_is_quoted_with_its_backticks_escaped() -> None:
