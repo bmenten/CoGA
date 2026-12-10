@@ -101,7 +101,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         ("get_family_small_variant_data_version", "small"),
         ("get_family_structural_variant_data_version", "structural"),
         ("get_family_interval_data_version", "interval"),
-        ("get_assembly_small_variant_settled_version", "settled"),
+        ("get_assembly_small_variant_live_version", "settled"),
     ):
         monkeypatch.setattr(check, reader, reads(name))
     monkeypatch.setattr(
@@ -127,7 +127,16 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         world.folder_reads += 1
         return [SnapshotPackageSourceChange.model_validate(change) for change in world.folders]
 
-    async def build(session: Any, *, family_id: str, user: Any, project_id: str | None, analysis_type: str | None) -> Any:
+    async def build(
+        session: Any,
+        *,
+        family_id: str,
+        user: Any,
+        project_id: str | None,
+        analysis_type: str | None,
+        include_package_source_changes: bool = True,
+    ) -> Any:
+        assert include_package_source_changes is False
         world.builds += 1
         if world.lands_before_rows is not None:
             world.lands_before_rows()
@@ -168,6 +177,25 @@ def test_a_check_whose_inputs_are_unchanged_is_answered_from_the_kept_record(wor
     # Without a version that moved, a change is not seen: the versions are what the keeping rests on.
     _reports_a_variant(world)
     assert _check(signed)["matches"] is True and world.builds == 1
+
+
+def test_a_degraded_build_with_unavailable_section_is_never_cached(world: _World) -> None:
+    from backend.app.schemas.signed_record import Unavailable
+
+    signed = quiet_body()
+    world.body["variant_descriptions"] = Unavailable(
+        unavailable="Variant descriptions could not be captured."
+    ).model_dump()
+    first = _check(signed)
+    assert first["matches"] is False
+    assert "variant_descriptions" in first["changed_sections"]
+    assert world.builds == 1
+
+    # Once the transient error clears, the next check rebuilds instead of serving the cached gap.
+    world.body = quiet_body()
+    recovered = _check(signed)
+    assert recovered["matches"] is True
+    assert world.builds == 2
 
 
 @pytest.mark.parametrize("name", ["record", "reference", "small", "structural", "interval", "paraphase"])

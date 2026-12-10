@@ -157,6 +157,6 @@ def compute_classification(
         except (TypeError, ValueError):
             points = 0.0
         total += clamp_points(kind, code, points)
-    total = round(total, 2)
+    total = round(total, 2) + 0.0
     class_key = class_key_for_points(total)
     return total, class_key, CLASS_LABELS[class_key]

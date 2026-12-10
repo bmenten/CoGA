@@ -65,7 +65,15 @@ def check_against(
     async def own_session() -> AsyncIterator[None]:
         yield None
 
-    async def built_now(session: Any, *, family_id: str, user: Any, project_id: str | None, analysis_type: str | None) -> Any:
+    async def built_now(
+        session: Any,
+        *,
+        family_id: str,
+        user: Any,
+        project_id: str | None,
+        analysis_type: str | None,
+        include_package_source_changes: bool = True,
+    ) -> Any:
         return ReportSnapshotBody.model_validate(copy.deepcopy(current))
 
     async def whole_family(session: Any, family_uuid: str, analysis: str | None) -> None:

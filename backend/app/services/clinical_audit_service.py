@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import require_uuid
 from . import cnv_acmg_points
 from .family_metadata_context import build_family_metadata_context
-from .hash_chain import ChainVerification, chain_row_hash, verify_chain
+from .hash_chain import ChainVerification, canonical_timestamp, chain_row_hash, verify_chain
 from .access_control import CurrentUser, require_audit_trail_access
 
 
@@ -43,7 +43,7 @@ def _clinical_chain_payload(row: dict[str, Any]) -> dict[str, Any]:
     created_at = row["created_at"]
     return {
         "id": str(row["id"]),
-        "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at),
+        "created_at": canonical_timestamp(created_at),
         "family_identifier": row.get("family_identifier"),
         "variant_id": row.get("variant_id"),
         "actor": row.get("actor"),

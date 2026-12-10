@@ -36,6 +36,7 @@ import hashlib
 import json
 import math
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Callable, Sequence
 
 GENESIS = "GENESIS"
@@ -50,14 +51,28 @@ _INT_FLOAT_THRESHOLD = 2 ** 53
 
 
 def _normalize_numbers(value: Any) -> Any:
-    """Mirror Postgres JSONB's large-integral-float normalization (see note above)."""
+    """Mirror Postgres JSONB's numeric normalization (-0.0 -> 0.0, large floats -> int)."""
     if isinstance(value, dict):
         return {k: _normalize_numbers(v) for k, v in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_normalize_numbers(v) for v in value]
-    if isinstance(value, float) and math.isfinite(value) and abs(value) >= _INT_FLOAT_THRESHOLD:
-        return int(value)
+    if isinstance(value, float) and math.isfinite(value):
+        if value == 0.0:
+            return 0.0
+        if abs(value) >= _INT_FLOAT_THRESHOLD:
+            return int(value)
     return value
+
+
+def canonical_timestamp(value: Any) -> str:
+    """Deterministic UTC ISO-8601 timestamp string for hash-chain payloads."""
+    if isinstance(value, datetime):
+        return (
+            value.astimezone(timezone.utc).isoformat()
+            if value.tzinfo is not None
+            else value.isoformat()
+        )
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
 
 def jsonb_float(value: float | None) -> float | None:
@@ -72,7 +87,11 @@ def jsonb_float(value: float | None) -> float | None:
 def canonical_json(payload: Any) -> str:
     """Deterministic JSON encoding — the single source of truth for all hashing."""
     return json.dumps(
-        _normalize_numbers(payload), sort_keys=True, separators=(",", ":"), default=str
+        _normalize_numbers(payload),
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+        allow_nan=False,
     )
 
 
