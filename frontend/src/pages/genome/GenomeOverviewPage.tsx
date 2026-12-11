@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useMixedHomologEmbryos } from '../../lib/useMixedHomologEmbryos';
-import api from '../../lib/api';
+import api, { resolveApiUrl } from '../../lib/api';
 import type { CcnvTrackSummaryOut, ChromosomeSizeOut, FamilyTrackAvailabilityOut } from '../../lib/apiSchema.generated';
 import PageState from '../../components/PageState';
 import FamilyLoadFailure from '../../components/FamilyLoadFailure';
@@ -160,8 +160,8 @@ const GenomeOverviewPage: React.FC = () => {
     refetch: refetchChromSizes,
   } = useQuery<Record<string, number>>({
     queryKey: ['chromosome-sizes', assemblyName],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/chromosomes/${assemblyName}`);
+    queryFn: async ({ signal }) => {
+      const response = await api.get(apiPath`/chromosomes/${assemblyName}`, { signal });
       const lengths: Record<string, number> = {};
       (response.data as ChromosomeSizeOut[]).forEach((entry) => {
         lengths[normalizeChrom(entry.chr)] = entry.size;
@@ -201,7 +201,7 @@ const GenomeOverviewPage: React.FC = () => {
   const haplotypeUrls = useMemo(() => {
     const params = new URLSearchParams();
     chroms.forEach((chrom) => params.append('chr', chrom));
-    return [`${api.defaults.baseURL}/families/${encodeURIComponent(familyId ?? '')}/haplotypes/batch?${params.toString()}`];
+    return [resolveApiUrl(apiPath`/families/${familyId ?? ''}/haplotypes/batch?${raw(params.toString())}`)];
   }, [chroms, familyId]);
 
   const urlMaps = useMemo(() => {
@@ -224,7 +224,7 @@ const GenomeOverviewPage: React.FC = () => {
       const params = new URLSearchParams();
       chroms.forEach((chrom) => params.append('chrom', chrom));
       Object.entries(extra).forEach(([key, value]) => params.set(key, value));
-      return `${api.defaults.baseURL}/bed/${encodeURIComponent(sampleId)}/${encodeURIComponent(bedType)}/batch?${params.toString()}`;
+      return resolveApiUrl(apiPath`/bed/${sampleId}/${bedType}/batch?${raw(params.toString())}`);
     };
 
     const apcad: Record<string, string[]> = {};
@@ -256,8 +256,9 @@ const GenomeOverviewPage: React.FC = () => {
       svParams.append('sample', member.sample_id);
       const svSampleFilter = sampleFilterMap[member.sample_id];
       if (svSampleFilter) svParams.append('sample_filter', svSampleFilter);
-      sv[member.sample_id] =
-        `${api.defaults.baseURL}/families/${encodeURIComponent(familyId ?? '')}/structural-variants?${svParams.toString()}`;
+      sv[member.sample_id] = resolveApiUrl(
+        apiPath`/families/${familyId ?? ''}/structural-variants?${raw(svParams.toString())}`,
+      );
     });
 
     // A builder rather than a prebuilt map: which callers a sample has comes from
@@ -319,8 +320,10 @@ const GenomeOverviewPage: React.FC = () => {
     refetch: refetchAvailability,
   } = useQuery<FamilyTrackAvailabilityOut>({
     queryKey: ['family', familyId, 'track-availability', availabilitySearch],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}/track-availability?${raw(availabilitySearch)}`);
+    queryFn: async ({ signal }) => {
+      const response = await api.get(apiPath`/families/${familyId}/track-availability?${raw(availabilitySearch)}`, {
+        signal,
+      });
       return response.data as FamilyTrackAvailabilityOut;
     },
     enabled: !!familyId && !!data,

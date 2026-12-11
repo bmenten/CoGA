@@ -48,7 +48,7 @@ import ViewerTrackBlock, { TrackMeta, type ViewerRoiRange } from './ViewerTrackB
 import ViewerInteractionSurface from './ViewerInteractionSurface';
 import type { ChromosomeTrackVisibility } from './ChromosomeViewSidebar';
 import { formatChromosomeLabel, normalizeChrom } from '../../lib/chromosomes';
-import { CHROMS, formatBp, formatRoiCoordinates } from './viewerShared';
+import { buildBedTrackUrl, CHROMS, formatBp, formatRoiCoordinates } from './viewerShared';
 import { sourceBase } from '../../lib/pregnancySources';
 
 const TRACK_HEIGHT = 120;
@@ -308,9 +308,10 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
   const { data: geneSuggestions = [] } = useQuery<GeneSearchResultOut[]>({
     queryKey: ['chromosome-jump-suggestions', assemblyId, trimmedJumpQuery],
     enabled: trimmedJumpQuery.length >= 2 && !isLocationJump,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const response = await api.get('/genes/search', {
         params: { q: trimmedJumpQuery },
+        signal,
       });
       return response.data as GeneSearchResultOut[];
     },
@@ -591,16 +592,12 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                         >
                           <CoverageSegmentsChart
                             familyId={familyId}
-                            coverageUrls={[
-                              `${api.defaults.baseURL}/bed/${encodeURIComponent(member.sample_id)}/coverage?chrom=${encodeURIComponent(chrom)}&start=${regionStartParam}&end=${regionEndParam}&window=${detailWindow}&limit=${binLimit}&source=${encodeURIComponent(coverageSource)}`,
-                            ]}
+                            coverageUrls={[buildBedTrackUrl(member.sample_id, 'coverage', { chrom, start: regionStartParam, end: regionEndParam, window: detailWindow, limit: binLimit, source: coverageSource })]}
                             scale={scale}
                             // Segments are log2 ratios: drawn on the log2-ratio axis only.
                             segmentsUrls={
                               scale === 'log2_ratio'
-                                ? [
-                                    `${api.defaults.baseURL}/bed/${encodeURIComponent(member.sample_id)}/segments?chrom=${encodeURIComponent(chrom)}&start=${regionStartParam}&end=${regionEndParam}&limit=${segmentLimit}&source=${encodeURIComponent(coverageSource)}`,
-                                  ]
+                                ? [buildBedTrackUrl(member.sample_id, 'segments', { chrom, start: regionStartParam, end: regionEndParam, limit: segmentLimit, source: coverageSource })]
                                 : undefined
                             }
                             nipt={
@@ -632,14 +629,10 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                         familyId={familyId}
                         sampleId={member.sample_id}
                         maxValue={apcadAxisMax(availability[member.sample_id]?.apcadSources)}
-                        apcadUrls={[
-                          `${api.defaults.baseURL}/bed/${encodeURIComponent(member.sample_id)}/apcad?chrom=${encodeURIComponent(chrom)}&start=${regionStartParam}&end=${regionEndParam}&window=${detailWindow}&limit=${apcadPointLimit}`,
-                        ]}
+                        apcadUrls={[buildBedTrackUrl(member.sample_id, 'apcad', { chrom, start: regionStartParam, end: regionEndParam, window: detailWindow, limit: apcadPointLimit })]}
                         pcfUrls={
                           availability[member.sample_id]?.apcadPcf
-                            ? [
-                                `${api.defaults.baseURL}/bed/${encodeURIComponent(member.sample_id)}/apcad_pcf?chrom=${encodeURIComponent(chrom)}&start=${regionStartParam}&end=${regionEndParam}&limit=${segmentLimit}`,
-                              ]
+                            ? [buildBedTrackUrl(member.sample_id, 'apcad_pcf', { chrom, start: regionStartParam, end: regionEndParam, limit: segmentLimit })]
                             : undefined
                         }
                         width={trackWidth}
@@ -661,9 +654,7 @@ const ChromosomeViewWorkspace: React.FC<ChromosomeViewWorkspaceProps> = ({
                   >
                     <ParentalOriginChart
                       familyId={familyId}
-                      urls={[
-                        `${api.defaults.baseURL}/bed/${encodeURIComponent(member.sample_id)}/apcad_segregation?chrom=${encodeURIComponent(chrom)}&start=${regionStartParam}&end=${regionEndParam}&limit=200000`,
-                      ]}
+                      urls={[buildBedTrackUrl(member.sample_id, 'apcad_segregation', { chrom, start: regionStartParam, end: regionEndParam, limit: 200000 })]}
                       sampleId={member.sample_id}
                       chroms={[chrom]}
                       regionStart={region.start}

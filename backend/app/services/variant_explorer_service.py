@@ -462,11 +462,22 @@ async def list_explorer_assemblies(
     )
 
 
+def _escape_like_prefix(value: str) -> str:
+    """Escape LIKE metacharacters so user input matches literally as a prefix."""
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"{escaped.lower()}%"
+
+
 async def list_explorer_samples(
-    session: AsyncSession, user: CurrentUser, assembly_id: str | None = None
+    session: AsyncSession,
+    user: CurrentUser,
+    assembly_id: str | None = None,
+    *,
+    q: str | None = None,
+    limit: int = 50,
 ) -> list[str]:
     """The IDs of the samples the user's families show (optionally of one assembly's
-    projects): the samples the genotype filter can keep a variant for (``_shown_members``).
+    projects and matching a case-insensitive prefix ``q``), bounded by ``limit``.
 
     Powers the per-sample genotype filter picker. A member taken out of its family is not
     listed: the filter keeps nothing for it.
@@ -477,8 +488,36 @@ async def list_explorer_samples(
         project_ids = sorted({row["project_id"] for row in rows if row["assembly_id"] == assembly_id})
     else:
         project_ids = sorted({row["project_id"] for row in rows})
-    members = await _shown_members(session, project_ids)
-    return sorted({member.sample_id for member in members}, key=lambda sample_id: (sample_id.lower(), sample_id))
+    if not project_ids:
+        return []
+    query_text = (q or "").strip()
+    bounded_limit = max(1, min(int(limit), 500))
+    prefix_clause = "AND LOWER(s.sample_id) LIKE :prefix ESCAPE '\\'" if query_text else ""
+    params: dict[str, Any] = {
+        "project_ids": uuid_values(project_ids),
+        "limit": bounded_limit,
+    }
+    if query_text:
+        params["prefix"] = _escape_like_prefix(query_text)
+    result = await session.execute(
+        text(
+            f"""
+            SELECT DISTINCT s.sample_id, LOWER(s.sample_id) AS sort_key
+            FROM family_members fm
+            JOIN samples s ON s.id = fm.sample_id
+            WHERE fm.active
+              AND EXISTS (
+                  SELECT 1 FROM family_projects fp
+                  WHERE fp.family_id = fm.family_id AND fp.project_id IN :project_ids
+              )
+              {prefix_clause}
+            ORDER BY sort_key, s.sample_id
+            LIMIT :limit
+            """
+        ).bindparams(uuid_list_bindparam("project_ids")),
+        params,
+    )
+    return [str(row["sample_id"]) for row in result.mappings().all()]
 
 
 async def resolve_scope(

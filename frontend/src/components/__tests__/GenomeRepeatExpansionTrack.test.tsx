@@ -19,7 +19,7 @@ import GenomeRepeatExpansionTrack from '../visualizations/GenomeRepeatExpansionT
 type Props = ComponentProps<typeof GenomeRepeatExpansionTrack>;
 type QueryOptions = {
   queryKey: unknown[];
-  queryFn: () => Promise<unknown>;
+  queryFn: (context: { signal?: AbortSignal }) => Promise<unknown>;
   enabled?: boolean;
 };
 
@@ -134,10 +134,12 @@ describe('GenomeRepeatExpansionTrack', () => {
       'P1',
     ]);
     expect(options.enabled).toBe(true);
-    await expect(options.queryFn()).resolves.toEqual({ items: [] });
+    const controller = new AbortController();
+    await expect(options.queryFn({ signal: controller.signal })).resolves.toEqual({ items: [] });
     // Identifiers are single encoded segments; every chromosome is its own chr= param.
     expect(apiGetMock).toHaveBeenCalledWith(
-      '/families/FAM%201/repeat-expansions/sample/S%2F1?chr=1&chr=4&chr=X&project_id=P1'
+      '/families/FAM%201/repeat-expansions/sample/S%2F1?chr=1&chr=4&chr=X&project_id=P1',
+      { signal: controller.signal },
     );
   });
 
@@ -146,9 +148,11 @@ describe('GenomeRepeatExpansionTrack', () => {
     apiGetMock.mockResolvedValue({ data: { items: [] } });
     render(track());
 
-    await lastQueryOptions().queryFn();
+    const controller = new AbortController();
+    await lastQueryOptions().queryFn({ signal: controller.signal });
     expect(apiGetMock).toHaveBeenCalledWith(
-      '/families/FAM1/repeat-expansions/sample/S1?chr=1&chr=4&chr=X'
+      '/families/FAM1/repeat-expansions/sample/S1?chr=1&chr=4&chr=X',
+      { signal: controller.signal },
     );
   });
 

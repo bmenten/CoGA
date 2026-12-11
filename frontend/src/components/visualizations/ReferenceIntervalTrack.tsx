@@ -50,9 +50,10 @@ const ReferenceIntervalTrack: React.FC<ReferenceIntervalTrackProps & { kind: Ref
 }) => {
   const { data: rawData, isError, refetch } = useQuery<ReferenceInterval[]>({
     queryKey: [kind.queryKey, assembly, chrom, regionStart, regionEnd],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(kind.path(assembly, chrom), {
         params: { start: regionStart, end: regionEnd },
+        signal,
       });
       return res.data as ReferenceInterval[];
     },

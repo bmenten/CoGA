@@ -93,7 +93,7 @@ describe('GenePanelDetailPage', () => {
     expect(within(firstAfterSort).getByText('BRCA2')).toBeInTheDocument();
 
     await userEvent.type(screen.getByPlaceholderText('Filter gene'), 'BRCA2');
-    expect(within(regionsTable).queryByText('BRCA1')).not.toBeInTheDocument();
+    await waitFor(() => expect(within(regionsTable).queryByText('BRCA1')).not.toBeInTheDocument());
     expect(within(regionsTable).getByText('BRCA2')).toBeInTheDocument();
   });
 
@@ -118,8 +118,40 @@ describe('GenePanelDetailPage', () => {
     expect(within(regionsTable).getByText('T2T-CHM13v2.0')).toBeInTheDocument();
 
     await userEvent.type(screen.getByPlaceholderText('Filter assembly'), 'T2T');
-    expect(within(regionsTable).queryByText('GRCh38')).not.toBeInTheDocument();
+    await waitFor(() => expect(within(regionsTable).queryByText('GRCh38')).not.toBeInTheDocument());
     expect(within(regionsTable).getByText('44000000')).toBeInTheDocument();
+  });
+
+  it('paginates large panels at 100 rows per page', async () => {
+    const manyRegions = Array.from({ length: 135 }, (_, idx) => ({
+      gene: `GENE${String(idx + 1).padStart(3, '0')}`,
+      chr: '1',
+      start: idx * 100 + 1,
+      end: idx * 100 + 50,
+      assembly: 'GRCh38',
+    }));
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url.endsWith('/versions')
+        ? Promise.resolve({ data: versionsPayload })
+        : Promise.resolve({
+            data: {
+              ...panelData,
+              genes: manyRegions.map((r) => r.gene),
+              gene_count: manyRegions.length,
+              regions: manyRegions,
+            },
+          }),
+    );
+    renderPage();
+
+    expect(await screen.findByText('GENE001')).toBeInTheDocument();
+    expect(screen.queryByText('GENE101')).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 1–100 of 135 regions/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('GENE101')).toBeInTheDocument();
+    expect(screen.queryByText('GENE001')).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 101–135 of 135 regions/)).toBeInTheDocument();
   });
 
   it('shows the version chip and archived version history', async () => {
@@ -267,7 +299,7 @@ describe('GenePanelDetailPage', () => {
         expect(within(within(regionsTable).getAllByRole('row')[2]).getByText('BRCA1 (ENSG00000012048)')).toBeInTheDocument(),
       );
       await userEvent.type(screen.getByPlaceholderText('Filter gene'), 'brca1');
-      expect(within(regionsTable).queryByText('BRCA2')).not.toBeInTheDocument();
+      await waitFor(() => expect(within(regionsTable).queryByText('BRCA2')).not.toBeInTheDocument());
       expect(screen.getByRole('button', { name: 'Remove BRCA1 (ENSG00000012048) from the next version' })).toBeInTheDocument();
 
       // Its symbol names a gene the panel holds.

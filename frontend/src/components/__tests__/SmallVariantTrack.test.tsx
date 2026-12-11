@@ -120,11 +120,13 @@ test('requests small variants carried by the displayed sample before pagination'
     />
   );
 
-  await useQueryMock.mock.calls[0][0].queryFn();
+  const controller = new AbortController();
+  await useQueryMock.mock.calls[0][0].queryFn({ signal: controller.signal });
 
   expect(apiGetMock).toHaveBeenCalledWith(
     '/families/F1/small-variants',
     expect.objectContaining({
+      signal: controller.signal,
       params: expect.objectContaining({
         sample_filter: 'S1:het|hom',
         page_size: 9999,
@@ -158,7 +160,7 @@ test.each([
 
   const query = useQueryMock.mock.calls[0][0];
   expect(query.queryKey).toContain(salientOnly === true);
-  await query.queryFn();
+  await query.queryFn({ signal: new AbortController().signal });
   const { params } = apiGetMock.mock.calls[0][1];
   expect(params.salient_only).toBe(salientOnly);
   expect(params).toMatchObject({ max_gnomad_af: '0.01', sample_filter: 'S1:het|hom', track_mode: true });
@@ -204,7 +206,7 @@ test('preserves an explicit small-variant sample filter', async () => {
     />
   );
 
-  await useQueryMock.mock.calls[0][0].queryFn();
+  await useQueryMock.mock.calls[0][0].queryFn({ signal: new AbortController().signal });
 
   expect(apiGetMock).toHaveBeenCalledWith(
     '/families/F1/small-variants',

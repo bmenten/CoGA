@@ -170,15 +170,29 @@ const GlobalSmallVariantExplorerPage = () => {
     refetch: refetchPanels,
   } = usePanels();
 
+  const [sampleSearchQuery, setSampleSearchQuery] = useState('');
+
+  useEffect(() => {
+    const trimmed = newSample.trim();
+    if (!trimmed) {
+      setSampleSearchQuery('');
+      return;
+    }
+    const timer = setTimeout(() => setSampleSearchQuery(trimmed), 150);
+    return () => clearTimeout(timer);
+  }, [newSample]);
+
   const { data: sampleOptions } = useQuery<string[]>({
-    queryKey: ['variant-explorer', 'samples', assemblyId ?? null],
+    queryKey: ['variant-explorer', 'samples', assemblyId ?? null, sampleSearchQuery],
     enabled: Boolean(assemblyId),
-    queryFn: async () => {
-      const res = await api.get('/variant-explorer/samples', {
-        params: assemblyId ? { assembly_id: assemblyId } : undefined,
-      });
+    queryFn: async ({ signal }) => {
+      const params: Record<string, string | number> = { limit: 50 };
+      if (assemblyId) params.assembly_id = assemblyId;
+      if (sampleSearchQuery) params.q = sampleSearchQuery;
+      const res = await api.get('/variant-explorer/samples', { params, signal });
       return res.data as string[];
     },
+    placeholderData: keepPreviousData,
   });
 
   const {

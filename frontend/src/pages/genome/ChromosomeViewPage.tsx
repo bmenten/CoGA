@@ -184,8 +184,8 @@ const ChromosomeViewPage: React.FC = () => {
     refetch: refetchChromInfo,
   } = useQuery<ChromInfo>({
     queryKey: ['chrom-info', assemblyName, chrom],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/chromosomes/${assemblyName}/${chrom}`);
+    queryFn: async ({ signal }) => {
+      const response = await api.get(apiPath`/chromosomes/${assemblyName}/${chrom}`, { signal });
       return response.data as ChromosomeOut;
     },
     enabled: Boolean(assemblyName),
@@ -253,8 +253,10 @@ const ChromosomeViewPage: React.FC = () => {
     refetch: refetchAvailability,
   } = useQuery<FamilyTrackAvailabilityOut>({
     queryKey: ['family', familyId, 'track-availability', availabilitySearch],
-    queryFn: async () => {
-      const response = await api.get(apiPath`/families/${familyId}/track-availability?${raw(availabilitySearch)}`);
+    queryFn: async ({ signal }) => {
+      const response = await api.get(apiPath`/families/${familyId}/track-availability?${raw(availabilitySearch)}`, {
+        signal,
+      });
       return response.data as FamilyTrackAvailabilityOut;
     },
     enabled: !!familyId && !!data && region.end > region.start,

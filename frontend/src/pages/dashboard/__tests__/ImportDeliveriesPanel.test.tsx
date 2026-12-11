@@ -863,4 +863,31 @@ describe('ImportDeliveriesPanel', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('0 waiting')).toBeInTheDocument();
   });
+
+  it('paginates deliveries and loads older pages on demand', async () => {
+    const firstPage = Array.from({ length: 50 }, (_, idx) =>
+      delivery(`FAM${String(idx + 1).padStart(3, '0')}`),
+    );
+    const secondPage = [delivery('FAM051')];
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url === '/family-imports/deliveries') {
+        const offset = (config?.params as { offset?: number } | undefined)?.offset ?? 0;
+        return Promise.resolve({ data: offset === 0 ? firstPage : secondPage });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    renderPanel();
+
+    expect(await screen.findByText('FAM001')).toBeInTheDocument();
+    expect(screen.queryByText('FAM051')).not.toBeInTheDocument();
+    const loadOlder = await screen.findByRole('button', { name: 'Load older deliveries' });
+    fireEvent.click(loadOlder);
+
+    expect(await screen.findByText('FAM051')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith(
+      '/family-imports/deliveries',
+      expect.objectContaining({ params: { limit: 50, offset: 50 } }),
+    );
+  });
 });

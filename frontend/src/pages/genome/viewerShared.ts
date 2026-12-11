@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { resolveApiUrl } from '../../lib/api';
+import { apiPath, raw } from '../../lib/apiPath';
 import type { ApiFamilyRegionOfInterest } from '../../lib/apiTypes';
 import { NUCLEAR_CHROMOSOMES, formatChromosomeLabel } from '../../lib/chromosomes';
 import { trackFilterPairs, type TrackFilters } from '../../lib/trackQuery';
@@ -99,4 +101,14 @@ export const buildTrackFilterSummary = (
   ].filter(Boolean);
 
   return parts.length ? parts.join(', ') : null;
+};
+
+/** Resolve a single-chromosome BED track endpoint URL with encoded path and query params. */
+export const buildBedTrackUrl = (
+  sampleId: string,
+  trackType: string,
+  params: Record<string, string | number>,
+): string => {
+  const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
+  return resolveApiUrl(apiPath`/bed/${sampleId}/${trackType}?${raw(query.toString())}`);
 };

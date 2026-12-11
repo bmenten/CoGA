@@ -48,7 +48,10 @@ const apiMock = vi.hoisted(() => ({
   defaults: { baseURL: 'http://test-api' },
 }));
 
-vi.mock('../lib/api', () => ({ default: apiMock }));
+vi.mock('../lib/api', () => ({
+  default: apiMock,
+  resolveApiUrl: (value: string) => `http://test-api${value}`,
+}));
 
 // The IGV viewer loads igv.js from the network; what it draws is not what this checks.
 vi.mock('../components/IgvViewer', () => ({ default: () => <div data-testid="igv-viewer" /> }));

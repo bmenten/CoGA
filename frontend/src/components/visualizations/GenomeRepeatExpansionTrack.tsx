@@ -44,12 +44,13 @@ const GenomeRepeatExpansionTrack: React.FC<Props> = ({
 }) => {
   const { data, isLoading, isError, refetch } = useQuery<ApiRepeatExpansionTrackResponse>({
     queryKey: familyTrackKey(familyId, 'genome-repeat-expansions', sampleId, chroms.join(','), projectId),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams();
       chroms.forEach((chrom) => params.append('chr', chrom));
       if (projectId) params.set('project_id', projectId);
       const response = await api.get(
         apiPath`/families/${familyId}/repeat-expansions/sample/${sampleId}?${raw(params.toString())}`,
+        { signal },
       );
       return response.data as ApiRepeatExpansionTrackResponse;
     },

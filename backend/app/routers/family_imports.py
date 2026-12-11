@@ -87,14 +87,20 @@ async def list_available_family_packages(
 @router.get("/deliveries", response_model=list[ImportDeliveryOut])
 async def list_family_package_deliveries(
     state: list[ImportDeliveryState] | None = Query(default=None),
-    limit: int = 100,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_superuser),
 ) -> list[ImportDeliveryOut]:
     """The packages pipelines delivered into the watched import folders, the latest change first;
     ``state`` (repeatable) keeps those in one of the states named."""
     del user
-    return await list_import_deliveries(session, states=list(state) if state else None, limit=limit)
+    return await list_import_deliveries(
+        session,
+        states=list(state) if state else None,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post("/deliveries", response_model=ImportDeliveryOut)

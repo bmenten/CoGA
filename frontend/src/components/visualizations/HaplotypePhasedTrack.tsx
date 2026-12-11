@@ -213,9 +213,10 @@ const HaplotypePhasedTrack: React.FC<Props> = ({
     refetch: refetchHaplotypes,
   } = useQuery<HaplotypeResponse>({
     queryKey: familyTrackKey(familyId, 'haplotypes', chrom, regionStart, regionEnd),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(apiPath`/families/${familyId}/haplotypes`, {
         params: { chr: chrom, start: regionStart, end: regionEnd },
+        signal,
       });
       return res.data as HaplotypeResponse;
     },

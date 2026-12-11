@@ -50,9 +50,10 @@ const CnvTrack: React.FC<Props> = ({
   );
   const { data: rawData, isError, refetch } = useQuery<ClinicalCnvOut[]>({
     queryKey: ['cnvs', assembly, chrom, regionStart, regionEnd],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const res = await api.get(apiPath`/cnvs/${assembly}/${chrom}`, {
         params: { start: regionStart, end: regionEnd },
+        signal,
       });
       return res.data as ClinicalCnvOut[];
     },

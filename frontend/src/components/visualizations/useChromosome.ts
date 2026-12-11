@@ -11,8 +11,8 @@ import type { ApiChromosome } from '../../lib/apiTypes';
 export const useChromosome = (assembly: string, chrom: string) =>
   useQuery<ApiChromosome>({
     queryKey: ['chromosome', assembly, chrom],
-    queryFn: async () => {
-      const res = await api.get(apiPath`/chromosomes/${assembly}/${chrom}`);
+    queryFn: async ({ signal }) => {
+      const res = await api.get(apiPath`/chromosomes/${assembly}/${chrom}`, { signal });
       return res.data as ApiChromosome;
     },
     staleTime: Infinity,

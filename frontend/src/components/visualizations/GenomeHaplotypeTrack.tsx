@@ -100,13 +100,13 @@ const GenomeHaplotypeTrack: React.FC<Props> = ({
     refetch,
   } = useQuery<GenomeHaplotypes>({
     queryKey: familyTrackKey(familyId, 'genome-haplotypes', urls.join(','), chroms.join(',')),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!layout) return NO_HAPLOTYPES;
       // Every source must load: a disease-haplotype model and a risk state built from the
       // sources that did load would rest on partial data. Any failure fails the query, which
       // is never cached as data.
       const responses = await Promise.all(
-        urls.map((u) => fetchTrackJson<HaplotypeResponse>(u)),
+        urls.map((u) => fetchTrackJson<HaplotypeResponse>(u, { signal })),
       );
       const map: Record<string, Segment[]> = {};
       responses.forEach((j, idx) => {
