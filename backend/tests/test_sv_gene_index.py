@@ -997,3 +997,29 @@ def test_clearing_the_index_removes_its_genes_and_its_status() -> None:
         ("DELETE FROM family_sv_gene_index_status WHERE family_id = CAST(:fid AS uuid)", {"fid": "u1"}),
     ]
     assert session.commits == 1
+
+
+def test_sv_second_hit_phasing_works_across_multi_assay_proband_samples() -> None:
+    from backend.app.services.compound_het_phase import FamilyPedigree
+    from backend.app.services.family_people import FamilyPeople
+
+    people = FamilyPeople(
+        people=(("PROBAND_SR", "PROBAND_LR"), ("MOTHER",), ("FATHER",)),
+        affected=(("PROBAND_SR", "PROBAND_LR"),),
+        unaffected=(("MOTHER",), ("FATHER",)),
+    )
+    pedigree = FamilyPedigree(
+        parents_of={"PROBAND_SR": frozenset({"MOTHER", "FATHER"})},
+        parent_roles={"MOTHER": "mother", "FATHER": "father"},
+        people=people,
+    )
+    svs = [_sv_at("DEL", 10_000, 15_000, {"PROBAND_LR": "0/1", "MOTHER": "0/1", "FATHER": "0/0"})]
+    summary = summarize_second_hit(
+        svs,
+        ["PROBAND_SR", "PROBAND_LR"],
+        unaffected_samples=["MOTHER", "FATHER"],
+        snv_gt_by_sample={"PROBAND_SR": "0/1", "MOTHER": "0/0", "FATHER": "0/1"},
+        pedigree=pedigree,
+    )
+    assert summary["phase"] == "trans"
+    assert summary["deletion_unmasked"] is True

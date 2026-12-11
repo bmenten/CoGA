@@ -848,3 +848,55 @@ class TestPairsByGene:
             ["x1", "x2"],
         ]
         assert [len(gene.pairs) for gene in genes] == [6, 1]
+
+
+def test_same_individual_unaffected_cis_and_parent_dedup_prevent_false_trans() -> None:
+    from backend.app.services.family_people import FamilyPeople
+    from backend.app.services.small_variant_inheritance_pairs import _record_matches_de_novo
+
+    people = FamilyPeople(
+        people=(("P1", "P2"), ("M1", "M2"), ("F",)),
+        affected=(("P1", "P2"),),
+        unaffected=(("M1", "M2"), ("F",)),
+    )
+    # Two samples of the same mother (M1, M2) both listed in parents_of must not be read as
+    # two different parents (which previously caused a false trans call on a cis pair).
+    pedigree = FamilyPedigree(
+        parents_of={"P1": frozenset({"M1", "M2"})},
+        parent_roles={"M1": "mother", "M2": "mother"},
+        people=people,
+    )
+    first_gt = {"P1": "0/1", "M1": "0/1", "M2": "0/0"}
+    second_gt = {"P1": "0/1", "M1": "0/0", "M2": "0/1"}
+    phase = segregation_phase(
+        affected=("P1", "P2"),
+        unaffected=("M1", "M2"),
+        first=lambda s: small_variant_carriage(first_gt.get(s), 30),
+        second=lambda s: small_variant_carriage(second_gt.get(s), 30),
+        pedigree=pedigree,
+    )
+    assert phase == "cis"
+
+    # De novo checks aggregate across same_individual samples for both child and parents.
+    child_parents = {"P1": {"M1", "F"}}
+    parent_roles = {"M1": "mother", "F": "father"}
+    inherited_in_second_sample = _record(
+        "v_inh", 10_000, {"P2": "0/1", "M1": "0/0", "M2": "0/1", "F": "0/0"}, {}
+    )
+    assert not _record_matches_de_novo(
+        inherited_in_second_sample,
+        affected_samples=people.affected_samples,
+        child_parents=child_parents,
+        parent_roles=parent_roles,
+        people=people,
+    )
+    true_de_novo_in_second_sample = _record(
+        "v_dn", 10_050, {"P2": "0/1", "M2": "0/0", "F": "0/0"}, {}
+    )
+    assert _record_matches_de_novo(
+        true_de_novo_in_second_sample,
+        affected_samples=people.affected_samples,
+        child_parents=child_parents,
+        parent_roles=parent_roles,
+        people=people,
+    )

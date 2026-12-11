@@ -1004,6 +1004,53 @@ describe('evaluateAcmg — in-silico availability', () => {
       evidence: 'Proband does not carry the variant — not de novo.',
     });
   });
+
+  it('resolves de novo across same-individual samples for proband and parents', () => {
+    const personOf = { P1: 'P1', P2: 'P1', F1: 'F1', F2: 'F1', M: 'M' };
+    const parentLinks = [
+      { childId: 'P1', parentId: 'F1', role: 'father' as const },
+      { childId: 'P1', parentId: 'M', role: 'mother' as const },
+    ];
+    // Father carries ALT in F2 while F1 is 0/0 -> inherited, not de novo.
+    const inherited = evaluateAcmg(
+      { effect: 'missense_variant' },
+      undefined,
+      undefined,
+      {
+        members: [
+          { sampleId: 'P1', role: 'proband', affected: true, gt: '0/1', dp: 30 },
+          { sampleId: 'F1', role: 'father', affected: false, gt: '0/0', dp: 30 },
+          { sampleId: 'F2', role: 'relative', affected: false, gt: '0/1', dp: 30 },
+          { sampleId: 'M', role: 'mother', affected: false, gt: '0/0', dp: 30 },
+        ],
+        parentLinks,
+        personOf,
+      },
+    );
+    expect(find(inherited, 'PM6')).toMatchObject({
+      disposition: 'not_applicable',
+      evidence: 'Inherited from a parent — not de novo.',
+    });
+
+    // Proband carries ALT in P2 (P1 missing) and father is 0/0 in F2 (F1 missing) -> de novo!
+    const deNovoMultiSample = evaluateAcmg(
+      { effect: 'missense_variant' },
+      undefined,
+      { phenotypeScore: 0.72, probandHpoIds: ['HP:0001250'] },
+      {
+        members: [
+          { sampleId: 'P1', role: 'proband', affected: true, gt: './.' },
+          { sampleId: 'P2', role: 'relative', affected: false, gt: '0/1', dp: 30 },
+          { sampleId: 'F1', role: 'father', affected: false, gt: './.' },
+          { sampleId: 'F2', role: 'relative', affected: false, gt: '0/0', dp: 30 },
+          { sampleId: 'M', role: 'mother', affected: false, gt: '0/0', dp: 30 },
+        ],
+        parentLinks,
+        personOf,
+      },
+    );
+    expect(find(deNovoMultiSample, 'PM6')?.disposition).toBe('applies');
+  });
 });
 
 describe('buildInitialSelections', () => {

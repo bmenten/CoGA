@@ -458,3 +458,21 @@ def test_a_parent_role_the_persons_sex_agrees_with_is_accepted() -> None:
     _validate_relationship_graph(
         [_same("PARENT1", "PARENT2"), _parent_child("PARENT1", "PROBAND", "parent")], target_members=members
     )
+
+
+def test_pedigree_text_keeps_both_same_sex_generic_parents() -> None:
+    from backend.app.services.family_structure_service import _pedigree_text_from_target
+
+    members = {
+        "proband": {"sample_id": "PROBAND", "sex": "female", "clinical_status": "affected", "active": True},
+        "m1": {"sample_id": "M1", "sex": "female", "clinical_status": "unaffected", "active": True},
+        "m2": {"sample_id": "M2", "sex": "female", "clinical_status": "unaffected", "active": True},
+    }
+    relationships = [
+        {"relationship_type": "parent_child", "sample_id_a": "M1", "sample_id_b": "PROBAND", "role_a": "parent", "role_b": "child"},
+        {"relationship_type": "parent_child", "sample_id_a": "M2", "sample_id_b": "PROBAND", "role_a": "parent", "role_b": "child"},
+    ]
+    ped = _pedigree_text_from_target(family_id="FAM1", target_members=members, relationships=relationships)
+    proband_line = next(line for line in ped.splitlines() if " PROBAND " in line)
+    parts = proband_line.split()
+    assert {parts[2], parts[3]} == {"M1", "M2"}

@@ -619,6 +619,7 @@ def _segregation_modes_by_variant(
             sample_sex=sample_sex,
             parent_roles=parent_roles,
             assembly_name=context.assembly_name,
+            people=people,
         ):
             bucket.append(MODE_DE_NOVO)
         elif flags.de_novo_dominant:

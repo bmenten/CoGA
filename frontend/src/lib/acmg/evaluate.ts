@@ -673,7 +673,11 @@ function suggestDeNovo(
   notApplicable: (code: AcmgCriterionCode, evidence: string) => void,
 ): void {
   const { finding, parents } = observation;
-  const checks = parents.map((parent) => ({ ...parent, check: family?.parentage?.[parent.id] }));
+  const personOf = (sampleId: string): string => family?.personOf?.[sampleId] ?? sampleId;
+  const checks = parents.map((parent) => ({
+    ...parent,
+    check: family?.parentage?.[parent.id] ?? family?.parentage?.[personOf(parent.id)],
+  }));
   const refuted = checks.find((parent) => parent.check?.status === 'refuted');
   if (refuted) {
     const evidence = `${finding}, but the Sample QC finds the proband and the ${refuted.name} are not parent and child (${refuted.check?.message}) — resolve the Sample QC before assessing de novo.`;
@@ -692,12 +696,18 @@ function suggestDeNovo(
   );
 
   const members = family?.members ?? [];
-  const affectedParents = (['father', 'mother'] as const).filter((name) =>
-    members.some((member) => member.sampleId === parentIds[name] && member.affected),
-  );
+  const affectedParents = (['father', 'mother'] as const).filter((name) => {
+    const parentId = parentIds[name];
+    if (!parentId) return false;
+    const parentPerson = personOf(parentId);
+    return members.some((member) => personOf(member.sampleId) === parentPerson && member.affected);
+  });
+  const probandAffected = proband
+    ? members.some((member) => personOf(member.sampleId) === personOf(proband.sampleId) && member.affected)
+    : false;
   const caveats = [
     ...observation.caveats,
-    proband && !proband.affected ? 'the proband is not recorded as affected' : null,
+    proband && !probandAffected ? 'the proband is not recorded as affected' : null,
     ...affectedParents.map(
       (name) => `the ${name} is recorded as affected, and the de novo criteria assume no family history`,
     ),
@@ -739,21 +749,54 @@ function evaluateFamily(
   phenotype: AcmgPhenotypeContext | undefined,
 ): void {
   const members = family?.members ?? [];
+  const personOf = (sampleId: string): string => family?.personOf?.[sampleId] ?? sampleId;
   const byRole = (role: string) =>
     members.find((m) => (m.role ?? '').toLowerCase() === role);
   const proband = byRole('proband') ?? members.find((m) => m.affected);
-  const probandCarries = proband ? (altAlleleCount(proband.gt) ?? 0) > 0 : false;
+  const personSamples = (sampleId?: string): AcmgFamilyMemberCall[] => {
+    if (!sampleId) return [];
+    const targetPerson = personOf(sampleId);
+    return members.filter((member) => personOf(member.sampleId) === targetPerson);
+  };
+  const aggregateCall = (
+    sampleId?: string,
+  ): { call: AcmgFamilyMemberCall | undefined; altCount: number | null; allHomAlt: boolean } => {
+    const group = personSamples(sampleId);
+    const carriers = group.filter((member) => (altAlleleCount(member.gt) ?? 0) > 0);
+    if (carriers.length > 0) {
+      const het = carriers.find((member) => classifyGenotype(member.gt) !== 'hom_alt');
+      const representative = het ?? carriers[0];
+      return {
+        call: representative,
+        altCount: altAlleleCount(representative.gt),
+        allHomAlt: carriers.every((member) => classifyGenotype(member.gt) === 'hom_alt'),
+      };
+    }
+    const refs = group.filter((member) => altAlleleCount(member.gt) === 0);
+    if (refs.length > 0) {
+      // Pick the deepest reference call (or one without shallow depth) for the depth check.
+      const bestRef = [...refs].sort((a, b) => (b.dp ?? Number.POSITIVE_INFINITY) - (a.dp ?? Number.POSITIVE_INFINITY))[0];
+      return { call: bestRef, altCount: 0, allHomAlt: false };
+    }
+    return { call: group[0], altCount: null, allHomAlt: false };
+  };
+
+  const probandAgg = aggregateCall(proband?.sampleId);
+  const probandCarries = (probandAgg.altCount ?? 0) > 0;
+  const probandIsMale = proband
+    ? personSamples(proband.sampleId).some((member) => isMale(member.sex))
+    : false;
 
   // The proband's parents are the members the pedigree links to them as father and mother,
-  // as in the backend's de novo mode (_parent_child_links). Not the members with the role
-  // 'father' or 'mother': a grandparent has that role too (ped_service), and a lookup by role
-  // could compare the proband with them. A linked parent who is not sequenced has no call.
-  const parentIds = proband ? parentsOf(proband.sampleId, family?.parentLinks) : {};
-  const callOf = (sampleId?: string) => (sampleId ? members.find((m) => m.sampleId === sampleId) : undefined);
-  const father = callOf(parentIds.father);
-  const mother = callOf(parentIds.mother);
-  const fa = father ? altAlleleCount(father.gt) : null;
-  const ma = mother ? altAlleleCount(mother.gt) : null;
+  // resolved at person level via `personOf` so links on any sample of the proband or parent
+  // apply to the person.
+  const parentIds = proband ? parentsOf(proband.sampleId, family?.parentLinks, family?.personOf) : {};
+  const fatherAgg = aggregateCall(parentIds.father);
+  const motherAgg = aggregateCall(parentIds.mother);
+  const father = fatherAgg.call;
+  const mother = motherAgg.call;
+  const fa = fatherAgg.altCount;
+  const ma = motherAgg.altCount;
 
   // ---- De novo (PS2 / PM6) ----
   // A de novo observation needs the parents' calls to be reference with enough reads to trust
@@ -767,25 +810,26 @@ function evaluateFamily(
     notApplicable('PM6', missing);
   } else if (!probandCarries) {
     const absent =
-      altAlleleCount(proband.gt) === null
+      probandAgg.altCount === null
         ? "The proband's genotype is missing — de novo cannot be assessed."
         : 'Proband does not carry the variant — not de novo.';
     notApplicable('PS2', absent);
     notApplicable('PM6', absent);
-  } else if (hemizygousOn && isMale(proband.sex)) {
+  } else if (hemizygousOn && probandIsMale) {
     // A son is hemizygous here: his X comes from his mother and his Y from his father,
     // so that parent decides. The other parent need not be genotyped, but must not carry
     // the ALT: an ALT in both males points to an artifact. Mirrors the backend's de novo
     // segregation mode (_record_matches_de_novo).
     const fromMother = hemizygousOn === 'X';
     const transmittingId = fromMother ? parentIds.mother : parentIds.father;
-    const transmitting = fromMother ? mother : father;
-    const other = fromMother ? father : mother;
+    const transmittingAgg = fromMother ? motherAgg : fatherAgg;
+    const otherAgg = fromMother ? fatherAgg : motherAgg;
+    const transmitting = transmittingAgg.call;
     const transmittingName = fromMother ? 'mother' : 'father';
     const otherName = fromMother ? 'father' : 'mother';
     const passes = `who passes a son his ${hemizygousOn}`;
-    const ta = transmitting ? altAlleleCount(transmitting.gt) : null;
-    const oa = other ? altAlleleCount(other.gt) : null;
+    const ta = transmittingAgg.altCount;
+    const oa = otherAgg.altCount;
     if (!transmittingId) {
       const unlinked = `The pedigree does not name the proband's ${transmittingName}, ${passes} — de novo cannot be assessed.`;
       notApplicable('PS2', unlinked);
@@ -825,7 +869,7 @@ function evaluateFamily(
         { name: 'mother', call: mother },
       ].filter((parent) => isShallow(parent.call));
       const caveats = [
-        classifyGenotype(proband?.gt) === 'hom_alt' ? HOMOZYGOUS_PROBAND_NOTE : null,
+        probandAgg.allHomAlt ? HOMOZYGOUS_PROBAND_NOTE : null,
         shallow.length ? shallowCallsNote(shallow) : null,
       ].filter((caveat): caveat is string => Boolean(caveat));
       suggestDeNovo(
@@ -854,14 +898,17 @@ function evaluateFamily(
 
   // ---- Segregation (PP1 / BS4) ----
   // Counted by person: two samples of one person (a same-individual link) are one member. A
-  // person one of whose samples carries the variant is a carrier.
-  const personOf = (sampleId: string): string => family?.personOf?.[sampleId] ?? sampleId;
+  // person is affected if any of their samples is affected, and carries the variant if any of
+  // their samples carries it.
+  const affectedPeople = new Set(members.filter((m) => m.affected).map((m) => personOf(m.sampleId)));
   const affectedCarriers = new Set(
-    members.filter((m) => m.affected && (altAlleleCount(m.gt) ?? 0) > 0).map((m) => personOf(m.sampleId)),
+    members
+      .filter((m) => affectedPeople.has(personOf(m.sampleId)) && (altAlleleCount(m.gt) ?? 0) > 0)
+      .map((m) => personOf(m.sampleId)),
   );
   const affectedNonCarriers = new Set(
     members
-      .filter((m) => m.affected && altAlleleCount(m.gt) === 0)
+      .filter((m) => affectedPeople.has(personOf(m.sampleId)) && altAlleleCount(m.gt) === 0)
       .map((m) => personOf(m.sampleId))
       .filter((person) => !affectedCarriers.has(person)),
   );

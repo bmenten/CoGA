@@ -1349,3 +1349,24 @@ def test_half_siblings_are_expected_second_degree_not_full_siblings() -> None:
     assert half_sibs.expected_relationship == "second-degree"
     assert half_sibs.status == "pass"
     assert _relationship_status("second-degree", "unrelated", 2000, "m")[0] == "fail"
+
+
+def test_mendelian_check_resolves_child_and_parent_across_same_individual_links() -> None:
+    father, mother, child = _trio(88)
+    spec = PedigreeSpec(
+        recorded_sex={"F": "male", "M_A": "female", "M_B": "female", "C_A": "female", "C_B": "female"},
+        parents_of={"C_A": {"father": "F", "mother": "M_A"}},
+        same_individual=[("C_A", "C_B"), ("M_A", "M_B")],
+    )
+    # Genotypes live on C_B and M_B (the linked second samples) plus F.
+    report = evaluate_sample_integrity(
+        {"F": father, "M_B": mother, "C_B": child},
+        {},
+        spec,
+        profile=_WGS,
+    )
+    assert len(report.mendelian_checks) == 1
+    check = report.mendelian_checks[0]
+    assert check.child == "C_B"
+    assert set(check.parents) == {"F", "M_B"}
+    assert check.status == "pass"

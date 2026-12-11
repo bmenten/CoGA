@@ -328,25 +328,29 @@ export default function AcmgClassificationModal({
     return proband?.sample_id;
   }, [members]);
 
+  // Trio / segregation context: each member's genotype call for this variant, and who is
+  // whose parent (the member roles cannot say: a grandparent is a 'father' or 'mother' too).
+  const parentLinks = useMemo(() => parentLinksFromRelationships(relationships), [relationships]);
+  // Two samples of one person resolve to one person across de novo, parentage, cosegregation, and HPO.
+  const personOf = useMemo(() => personOfSamples(relationships), [relationships]);
+
   const probandHpo = useMemo(() => {
+    const probandPerson = probandSampleId ? (personOf[probandSampleId] ?? probandSampleId) : undefined;
     const present = (hpoData ?? EMPTY_HPO).filter(
-      (a) => a.status === 'present' && (!probandSampleId || a.sample_id === probandSampleId),
+      (a) =>
+        a.status === 'present' &&
+        (!probandPerson || (personOf[a.sample_id] ?? a.sample_id) === probandPerson),
     );
     return {
       ids: Array.from(new Set(present.map((a) => a.hpo_id))),
       labels: Array.from(new Set(present.map((a) => a.label).filter(Boolean))),
       unavailable: hpoFailed,
     };
-  }, [hpoData, probandSampleId, hpoFailed]);
+  }, [hpoData, probandSampleId, personOf, hpoFailed]);
 
-  // Trio / segregation context: each member's genotype call for this variant, and who is
-  // whose parent (the member roles cannot say: a grandparent is a 'father' or 'mother' too).
-  const parentLinks = useMemo(() => parentLinksFromRelationships(relationships), [relationships]);
-  // Two samples of one person count once in cosegregation.
-  const personOf = useMemo(() => personOfSamples(relationships), [relationships]);
   const parentage = useMemo(
-    () => (sampleQc && probandSampleId ? parentageFromSampleQc(probandSampleId, sampleQc) : undefined),
-    [sampleQc, probandSampleId],
+    () => (sampleQc && probandSampleId ? parentageFromSampleQc(probandSampleId, sampleQc, personOf) : undefined),
+    [sampleQc, probandSampleId, personOf],
   );
   const familyContext = useMemo<AcmgFamilyContext>(
     () => ({

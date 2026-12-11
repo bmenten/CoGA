@@ -1198,14 +1198,36 @@ def evaluate_sample_integrity(
 
     mendelian_checks: list[MendelianCheck] = []
     if profile.run_mendelian:
+        samples_by_person: dict[str, list[str]] = {}
+        for sample in samples:
+            samples_by_person.setdefault(person.get(sample, sample), []).append(sample)
+        parents_by_person: dict[str, dict[str, str]] = {}
         for child, parents in spec.parents_of.items():
-            if child not in autosomal or child in spec.mixtures:
+            child_person = person.get(child, child)
+            target = parents_by_person.setdefault(child_person, {})
+            for role, parent in parents.items():
+                if parent not in spec.mixtures:
+                    target.setdefault(role, parent)
+        for child in genomes:
+            child_parents = parents_by_person.get(person.get(child, child))
+            if not child_parents:
                 continue
-            mendelian = _mendelian_check(
-                child,
-                {role: parent for role, parent in parents.items() if parent not in spec.mixtures},
-                autosomal,
-            )
+            resolved_parents: dict[str, str] = {}
+            for role, parent in child_parents.items():
+                if parent in autosomal and parent not in spec.mixtures:
+                    resolved_parents[role] = parent
+                    continue
+                alt_sample = next(
+                    (
+                        candidate
+                        for candidate in samples_by_person.get(person.get(parent, parent), ())
+                        if candidate in autosomal and candidate not in spec.mixtures
+                    ),
+                    None,
+                )
+                if alt_sample is not None:
+                    resolved_parents[role] = alt_sample
+            mendelian = _mendelian_check(child, resolved_parents, autosomal)
             if mendelian is not None:
                 mendelian_checks.append(mendelian)
 
