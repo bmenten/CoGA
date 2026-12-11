@@ -275,6 +275,7 @@ def test_the_nipt_readers_read_the_releases_clinvar_alone(
 
 def test_the_diagnostic_candidates_read_a_strict_pathogenic_classification_in_the_release() -> None:
     from backend.app.services import nipt_service
+    from backend.app.services.clickhouse_family_cfdna import CfdnaRecurrence
 
     def strict(annotated: str, coga: ClinvarCogaOut | None) -> bool:
         item = nipt_service.NiptClassifiedVariant(
@@ -283,7 +284,7 @@ def test_the_diagnostic_candidates_read_a_strict_pathogenic_classification_in_th
             clinvar_coga=coga,
             recurrence=nipt_service.NiptRecurrence(
                 other_samples=0,
-                counts=nipt_service.CfdnaRecurrence(),
+                counts=CfdnaRecurrence(),
                 protection=None,
                 plasma_calls=True,
                 father_carries=False,

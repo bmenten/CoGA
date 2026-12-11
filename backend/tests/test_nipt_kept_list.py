@@ -34,7 +34,7 @@ from backend.app.services.clickhouse_variant_records import PanelFilterConstrain
 from backend.app.services.nipt_analysis import NiptQualityThresholds
 from backend.app.services.nipt_kept_list import MAX_KEPT_LIST_VARIANTS, fresh_nipt_reads, refuse_kept_list
 from backend.tests._clinvar_release_fakes import READ
-from backend.tests._nipt_service_fakes import wire_clinvar_release
+from backend.tests._nipt_service_fakes import patch_nipt_attr, wire_clinvar_release
 from backend.tests.test_nipt_pair_service import _gene_sites, _variants, _wire
 
 
@@ -47,7 +47,7 @@ def _count_computations(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         computations.append(1)
         return await compute(*args, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "_classified_list", counted)
+    patch_nipt_attr(monkeypatch, "_classified_list", counted)
     return computations
 
 
@@ -129,21 +129,21 @@ def _new_family_version(monkeypatch: pytest.MonkeyPatch) -> None:
     async def version(_context: Any) -> str:
         return "2:2"
 
-    monkeypatch.setattr(nipt_service, "_family_small_variant_data_version", version)
+    patch_nipt_attr(monkeypatch, "_family_small_variant_data_version", version)
 
 
 def _new_settled_version(monkeypatch: pytest.MonkeyPatch) -> None:
     async def settled(_assembly: str) -> str:
         return "9:9"
 
-    monkeypatch.setattr(nipt_service, "get_assembly_small_variant_settled_version", settled)
+    patch_nipt_attr(monkeypatch, "get_assembly_small_variant_settled_version", settled)
 
 
 def _new_artifact_list(monkeypatch: pytest.MonkeyPatch) -> None:
     async def listed(_session: Any, *, assembly_id: str, assay_key: str) -> dict[str, int]:
         return {"7-400-C-T": 10}
 
-    monkeypatch.setattr(nipt_service, "load_nipt_artifacts", listed)
+    patch_nipt_attr(monkeypatch, "load_nipt_artifacts", listed)
 
 
 def _new_clinvar_release(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -154,21 +154,21 @@ def _new_review_selection(monkeypatch: pytest.MonkeyPatch) -> None:
     async def selection(*_args: Any, **_kwargs: Any) -> ReviewSelection:
         return ReviewSelection(include=None, exclude={"7-100-A-G"})
 
-    monkeypatch.setattr(nipt_service, "resolve_review_selection", selection)
+    patch_nipt_attr(monkeypatch, "resolve_review_selection", selection)
 
 
 def _new_panel_content(monkeypatch: pytest.MonkeyPatch) -> None:
     async def constraints(_session: Any, _panel_id: str, *, assembly_id: Any) -> PanelFilterConstraints:
         return PanelFilterConstraints(genes=("GENEA",))
 
-    monkeypatch.setattr(nipt_service, "_fetch_panel_constraints", constraints)
+    patch_nipt_attr(monkeypatch, "_fetch_panel_constraints", constraints)
 
 
 def _new_excluded_gene_loci(monkeypatch: pytest.MonkeyPatch) -> None:
     async def regions(_session: Any, *, gene_query: str, assembly_id: Any) -> list[Region]:
         return [Region("7", 90, 110)]
 
-    monkeypatch.setattr(nipt_service, "_fetch_gene_regions", regions)
+    patch_nipt_attr(monkeypatch, "_fetch_gene_regions", regions)
 
 
 def _new_assay_families(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -178,8 +178,8 @@ def _new_assay_families(monkeypatch: pytest.MonkeyPatch) -> None:
     async def no_count(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
 
-    monkeypatch.setattr(nipt_service, "sample_families", owning)
-    monkeypatch.setattr(nipt_service, "count_cfdna_recurrence", no_count)
+    patch_nipt_attr(monkeypatch, "sample_families", owning)
+    patch_nipt_attr(monkeypatch, "count_cfdna_recurrence", no_count)
 
 
 def _wire_panel_and_gene_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -196,9 +196,9 @@ def _wire_panel_and_gene_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     async def panel_use(_session: Any, *, context: Any, panel_id: str, user: Any, search: str) -> None:
         audited.append(search)
 
-    monkeypatch.setattr(nipt_service, "_fetch_panel_constraints", constraints)
-    monkeypatch.setattr(nipt_service, "_fetch_gene_regions", regions)
-    monkeypatch.setattr(nipt_service, "record_family_panel_use", panel_use)
+    patch_nipt_attr(monkeypatch, "_fetch_panel_constraints", constraints)
+    patch_nipt_attr(monkeypatch, "_fetch_gene_regions", regions)
+    patch_nipt_attr(monkeypatch, "record_family_panel_use", panel_use)
     return audited
 
 
@@ -288,7 +288,7 @@ async def test_the_familys_own_running_import_is_never_served_from_a_kept_list(m
     async def being_written(_context: Any) -> str:
         return f"1:1:being-written:{next(reads)}"
 
-    monkeypatch.setattr(nipt_service, "_family_small_variant_data_version", being_written)
+    patch_nipt_attr(monkeypatch, "_family_small_variant_data_version", being_written)
     computations = _count_computations(monkeypatch)
     await _variants(page=1, page_size=2)
     await _variants(page=2, page_size=2)
@@ -314,8 +314,8 @@ async def test_another_familys_running_import_serves_the_kept_list_until_it_ends
 
     def wire(recurrence: dict[str, CfdnaRecurrence]) -> None:
         _wire(monkeypatch, filtered=_gene_sites(), recurrence=recurrence)
-        monkeypatch.setattr(nipt_service, "get_assembly_small_variant_settled_version", settled_version)
-        monkeypatch.setattr(nipt_service, "_family_small_variant_data_version", same_family_version)
+        patch_nipt_attr(monkeypatch, "get_assembly_small_variant_settled_version", settled_version)
+        patch_nipt_attr(monkeypatch, "_family_small_variant_data_version", same_family_version)
 
     wire({})
     computations = _count_computations(monkeypatch)

@@ -457,12 +457,12 @@ def test_a_projects_deletion_deactivates_its_tags_under_the_lock_then_deletes_it
 ) -> None:
     # A cascade that deleted a project's tags would leave the reviews, signed records and audit
     # events holding their keys. They are deactivated first, and the deletion detaches them.
-    from backend.app.services import metadata_service
+    from backend.app.services import metadata_service, project_metadata_service
 
     async def _found(session, project_id):
         return {"id": project_id}
 
-    monkeypatch.setattr(metadata_service, "_fetch_project_mapping", _found)
+    monkeypatch.setattr(project_metadata_service, "_fetch_project_mapping", _found)
     session = _Session()
     asyncio.run(metadata_service.delete_project_record(session, project_id=P1))
 

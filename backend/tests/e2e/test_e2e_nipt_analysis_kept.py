@@ -105,16 +105,17 @@ async def _write(context: Any, project_id: str, records: list) -> None:
 
 @contextmanager
 def _counted_family_loads(loads: list[str]) -> Iterator[None]:
-    from backend.app.services import nipt_service
+    from backend.app.services import nipt_loading
+    from backend.tests._nipt_service_fakes import patch_nipt_attr
 
-    load = nipt_service._load_family_records
+    load = nipt_loading._load_family_records
 
     async def counted(context: Any) -> list:
         loads.append(context.family_uuid)
         return await load(context)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(nipt_service, "_load_family_records", counted)
+        patch_nipt_attr(patch, "_load_family_records", counted)
         yield
 
 
@@ -156,7 +157,7 @@ async def _with_every_record(family_id: str, project_id: str, admin: Any) -> dic
     """The family's analysis computed with its every record at hand, read whole: its
     observations (by variant id), and their analysis with the artifact list's removals."""
     from backend.app.core.postgres import get_postgres_sessionmaker
-    from backend.app.services import nipt_service
+    from backend.app.services import nipt_loading, nipt_service
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
     from backend.app.services.nipt_analysis import NiptQualityThresholds, run_nipt_analysis
     from backend.app.services.nipt_target_coverage import TargetDepthLookup, sex_chromosome_coverage
@@ -166,7 +167,7 @@ async def _with_every_record(family_id: str, project_id: str, admin: Any) -> dic
         trio, context, assay_key = await nipt_service._resolve_trio_and_context(
             session, family_id=family_id, user=admin, project_id=project_id, analysis=None
         )
-        listed = await nipt_service.load_nipt_artifacts(session, assembly_id=context.assembly_id, assay_key=assay_key)
+        listed = await nipt_loading.load_nipt_artifacts(session, assembly_id=context.assembly_id, assay_key=assay_key)
     records = await nipt_service._fetch_small_variant_rows(
         context, SmallVariantQueryFilters(page=1, page_size=100), limit=None
     )

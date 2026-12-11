@@ -64,7 +64,7 @@ async def _collect(root: Path, family_id: str) -> dict:
     from httpx import ASGITransport, AsyncClient
 
     from backend.app.main import app
-    from backend.app.services import nipt_service
+    from backend.tests._nipt_service_fakes import patch_nipt_attr
     from backend.tests.e2e import _harness
 
     out: dict = {"import": await import_demo(root), "responses": {}}
@@ -74,7 +74,7 @@ async def _collect(root: Path, family_id: str) -> dict:
         ac.headers["Authorization"] = f"Bearer {await _harness.login_admin_token(ac)}"
         family = f"/api/families/{family_id}"
         mp = pytest.MonkeyPatch()
-        mp.setattr(nipt_service, "load_nipt_artifacts", _unreadable_artifact_list)
+        patch_nipt_attr(mp, "load_nipt_artifacts", _unreadable_artifact_list)
         try:
             r["qc"] = capture(await ac.get(f"{family}/qc/sample-integrity"))
             r["refused"] = capture(await ac.post(f"{family}/report/sign-out", json={}))

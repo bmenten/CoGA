@@ -87,11 +87,13 @@ def test_another_familys_import_serves_the_kept_list_until_it_ends_and_the_famil
     )
     from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
     from backend.app.services.family_variant_filters import SmallVariantQueryFilters
+    from backend.app.services import nipt_loading
     from backend.app.services.nipt import NiptTrio
     from backend.app.services.nipt_analysis import NiptQualityThresholds
     from backend.app.services.nipt_analysis_cache import NiptAnalysisInputs
     from backend.app.services.nipt_artifact_pg import recurrence_rules
     from backend.app.services.nipt_qc_gate import resolve_nipt_gate_bound
+    from backend.tests._nipt_service_fakes import patch_nipt_attr
 
     assembly = f"nipt-kept-{uuid4().hex[:8]}"
     family, other = str(uuid4()), str(uuid4())
@@ -104,7 +106,7 @@ def test_another_familys_import_serves_the_kept_list_until_it_ends_and_the_famil
         computations.append(1)
         return await compute(*args, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "_classified_list", counted)
+    patch_nipt_attr(monkeypatch, "_classified_list", counted)
 
     async def _run() -> dict[str, Any]:
         try:
@@ -122,7 +124,7 @@ def test_another_familys_import_serves_the_kept_list_until_it_ends_and_the_famil
                 father_targets=[],
                 clinvar_coga=NO_CLINVAR_COGA,
             )
-            analysis = await nipt_service._analyse_family(context, trio, qc, inputs)
+            analysis = await nipt_loading._analyse_family(context, trio, qc, inputs)
             search = nipt_service._ListSearch(
                 filters=SmallVariantQueryFilters(page=1, page_size=100),
                 include_regions=[],

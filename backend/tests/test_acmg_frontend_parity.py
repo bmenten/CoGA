@@ -53,6 +53,8 @@ from backend.app.services.variant_annotation_parser import GNOMAD_DATASETS
 FRONTEND_LIB = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib"
 ACMG_CRITERIA_TS = FRONTEND_LIB / "acmg" / "criteria.ts"
 ACMG_EVALUATE_TS = FRONTEND_LIB / "acmg" / "evaluate.ts"
+ACMG_IN_SILICO_TS = FRONTEND_LIB / "acmg" / "inSilico.ts"
+ACMG_POPULATION_TS = FRONTEND_LIB / "acmg" / "population.ts"
 CNV_CRITERIA_TS = FRONTEND_LIB / "cnvAcmg" / "criteria.ts"
 
 _QUOTED = r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\""
@@ -252,12 +254,12 @@ def test_the_missense_z_pp2_reads_comes_from_the_sources_the_server_freezes_in_i
     # (pp2MissenseZ); an ACMG save freezes the value with its source the same way
     # (small_variant_review_acmg.pp2_gene_missense_z). The source names are the server's, and
     # the gene profile's value is read first on both sides.
-    source = ACMG_EVALUATE_TS.read_text(encoding="utf-8")
+    source = ACMG_IN_SILICO_TS.read_text(encoding="utf-8")
     sources = re.search(r"export type MissenseZSource = ([^;]+);", source)
-    assert sources, "MissenseZSource not found in evaluate.ts"
+    assert sources, "MissenseZSource not found in inSilico.ts"
     assert re.findall(r"'(\w+)'", sources.group(1)) == [MISSENSE_Z_FROM_GENE_PROFILE, MISSENSE_Z_FROM_VCF]
     head = source.find("export function pp2MissenseZ(")
-    assert head >= 0, "pp2MissenseZ not found in evaluate.ts"
+    assert head >= 0, "pp2MissenseZ not found in inSilico.ts"
     body = source[head : source.index("\n}\n", head)]
     assert body.index("variant.gene_missense_z") < body.index("variant.annotation_extra?.gene_missense_z")
 
@@ -266,12 +268,12 @@ def test_the_gnomad_datasets_pm2_reads_are_the_ones_the_import_names() -> None:
     # The import names each annotation's gnomAD datasets (variant_annotation_parser.
     # GNOMAD_DATASETS); the dialog's PM2 (gnomadAbsence) reads a name it does not know as no
     # gnomAD dataset, so a name only the server writes would never read as absent from gnomAD.
-    source = ACMG_EVALUATE_TS.read_text(encoding="utf-8")
+    source = ACMG_POPULATION_TS.read_text(encoding="utf-8")
     labels = re.search(r"const GNOMAD_DATASET_LABELS: Record<string, string> = \{(.*?)\n\};", source, re.S)
-    assert labels, "GNOMAD_DATASET_LABELS not found in evaluate.ts"
+    assert labels, "GNOMAD_DATASET_LABELS not found in population.ts"
     assert tuple(re.findall(r"^\s+(\w+):", labels.group(1), re.M)) == GNOMAD_DATASETS
     genome_wide = re.search(r"const GNOMAD_GENOME_WIDE = new Set\(\[([^\]]*)\]\)", source)
-    assert genome_wide, "GNOMAD_GENOME_WIDE not found in evaluate.ts"
+    assert genome_wide, "GNOMAD_GENOME_WIDE not found in population.ts"
     assert set(re.findall(r"'(\w+)'", genome_wide.group(1))) == {"genomes", "joint"} <= set(GNOMAD_DATASETS)
 
 

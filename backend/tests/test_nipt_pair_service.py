@@ -16,6 +16,7 @@ from backend.app.services.clickhouse_variant_records import (
     SmallVariantCall,
     SmallVariantRecord,
 )
+from backend.app.services import nipt_loading
 from backend.app.services.nipt_service import (
     artifact_protection,
     build_nipt_observations,
@@ -35,7 +36,7 @@ from backend.app.services.nipt_analysis import NiptQualityThresholds
 from backend.app.services.nipt_artifact_pg import recurrence_rules
 from backend.app.services.nipt_target_coverage import TargetCoverageRow, TargetDepthLookup
 from backend.tests._clinvar_release_fakes import READ, RELEASE
-from backend.tests._nipt_service_fakes import nipt_family, wire_clinvar_release, wire_nipt_reads
+from backend.tests._nipt_service_fakes import patch_nipt_attr, nipt_family, wire_clinvar_release, wire_nipt_reads
 
 FATHER = "FATHER1"
 PLASMA = "CFDNA1"
@@ -420,7 +421,7 @@ def _wire(
             for row in rows
         ]
 
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", fake_tracks)
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", fake_tracks)
     return counts
 
 
@@ -493,7 +494,7 @@ async def test_the_variant_list_reads_and_serves_clinvar_in_cogas_release_the_an
         asked.append(filters.clinvar_coga_release)
         return await fetch(context, filters, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "_fetch_small_variant_rows", fetch_asked)
+    patch_nipt_attr(monkeypatch, "_fetch_small_variant_rows", fetch_asked)
     inherited = await _variants(inheritance="paternal_dominant")
 
     [item] = inherited.variants
@@ -1192,14 +1193,14 @@ async def test_the_coverage_page_reads_every_gene_and_a_gene_s_targets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _wire(monkeypatch, filtered=[])
-    fetch = nipt_service.fetch_interval_track_rows
+    fetch = nipt_loading.fetch_interval_track_rows
     asked: list[object] = []
 
     async def recording_fetch(*args, **kwargs):
         asked.append(kwargs.get("record_ids"))
         return await fetch(*args, **kwargs)
 
-    monkeypatch.setattr(nipt_service, "fetch_interval_track_rows", recording_fetch)
+    patch_nipt_attr(monkeypatch, "fetch_interval_track_rows", recording_fetch)
     coverage = await get_family_nipt_coverage(
         session=None,  # type: ignore[arg-type]
         family_id="NIPTFAM1",
@@ -1292,8 +1293,8 @@ async def test_the_coverage_of_a_panel_reads_the_targets_of_its_genes(monkeypatc
         asked.append(asked_id)
         return ("GENEB",)
 
-    monkeypatch.setattr(nipt_service, "record_family_panel_use", record_use)
-    monkeypatch.setattr(nipt_service, "panel_gene_symbols", panel_symbols)
+    patch_nipt_attr(monkeypatch, "record_family_panel_use", record_use)
+    patch_nipt_attr(monkeypatch, "panel_gene_symbols", panel_symbols)
     coverage = await get_family_nipt_coverage(
         session=None,  # type: ignore[arg-type]
         family_id="NIPTFAM1",
