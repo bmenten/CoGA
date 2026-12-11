@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .access_control import CurrentUser
-from .clickhouse_family_cfdna import CarrierCallRows
+from .clickhouse_family_cfdna import CarrierCallRows, CfdnaRecurrence
 from .clickhouse_family_panels import _fetch_gene_regions, _fetch_panel_constraints
 from .clickhouse_family_shared import _family_small_variant_data_version
 from .clickhouse_family_small_items import ReviewSelection, resolve_review_selection
@@ -145,6 +145,7 @@ __all__ = [
     "ARTIFACT_LIST_PROTECTED_FLAG",
     "ARTIFACT_PROTECTION_COMMON_AF",
     "CLINVAR_PATHOGENIC_FLAG",
+    "CfdnaRecurrence",
     "DE_NOVO",
     "MATERNAL_INHERITED",
     "NIPT_TRIO_UNRESOLVED",

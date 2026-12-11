@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -19,7 +19,7 @@ from .access_control import ANALYST, READER, CurrentUser, unique_strings
 
 logger = logging.getLogger(__name__)
 
-def organisation_sign_in_name() -> str:
+def organisation_sign_in_name() -> Literal["cas", "microsoft"]:
     """How an account bound to an object ID signs in: through the organisation's CAS
     server when that is the sign-in configured, else with Microsoft."""
     return "cas" if settings.cas_enabled else "microsoft"

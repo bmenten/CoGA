@@ -42,12 +42,14 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
     "backend/app/schemas/signed_record_nipt.py": 97.0,
+    "backend/app/services/access_control.py": 97.0,
     "backend/app/services/acmg_points.py": 97.0,  # (100.0)
     # (100.0 measured locally: which review of a variant a reading for one of a family's
     # analyses reads, and which review a save in it writes)
     "backend/app/services/analysis_reviews.py": 97.0,
     "backend/app/services/annotation_manifest_service.py": 94.0,  # (97.1, 2026-11-03)
     "backend/app/services/assembly_scope.py": 97.0,  # (100.0)
+    "backend/app/services/auth_rate_limit_pg.py": 89.0,
     # (89.4 measured locally: a conventional NIPT's ccnv output, read strictly)
     "backend/app/services/ccnv_output.py": 86.0,
     "backend/app/services/classification_drift_service.py": 97.0,  # (100.0, 2026-11-03)
@@ -91,8 +93,10 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/compound_het_phase.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/coverage_content.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/coverage_read_depth.py": 97.0,  # (100.0, measured locally)
+    "backend/app/services/event_pipeline.py": 95.0,
     "backend/app/services/family_analysis_types.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_identifiers.py": 97.0,  # (100.0)
+    "backend/app/services/family_metadata_context.py": 94.0,
     # (95.2 measured locally: a package's APCAD files stored as the samples' apcad tracks)
     "backend/app/services/family_package_apcad.py": 92.0,
     "backend/app/services/family_package_availability.py": 95.0,  # (98.4, measured locally)
@@ -117,6 +121,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: a family's variants following it between projects)
     "backend/app/services/family_project_variants.py": 97.0,
     "backend/app/services/family_structure_audit.py": 95.0,  # (98.6, 2026-11-03)
+    "backend/app/services/family_structure_package_merge.py": 91.0,
+    "backend/app/services/family_structure_service.py": 76.0,
+    "backend/app/services/family_structure_validation.py": 81.0,
     "backend/app/services/family_variant_filters.py": 96.0,  # (99.3)
     "backend/app/services/family_variant_write_lock.py": 97.0,  # (100.0)
     # (86.6 measured locally: gene-info refresh worker and reference catalog updates)
@@ -124,6 +131,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (98.5 measured locally: what the gene penetrance load reads of HPO and PanelApp)
     "backend/app/services/gene_penetrance_sources.py": 95.0,
     "backend/app/services/genotypes.py": 97.0,  # (100.0)
+    "backend/app/services/haplotype_block_builder.py": 93.0,
     # (83.3 measured locally: the haplotype blocks and phase corrections a load of imputed
     # genotypes deletes, writes and records)
     "backend/app/services/haplotype_block_storage.py": 80.0,
@@ -146,18 +154,23 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/kept_computations.py": 97.0,
     "backend/app/services/mitochondrial_analysis.py": 90.0,  # (93.0, 2026-11-03)
     "backend/app/services/monarch_semsim.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/nipt.py": 96.0,
     "backend/app/services/nipt_analysis.py": 94.0,  # (97.7)
     # (100.0 measured locally: what names a kept NIPT analysis and what it is computed from)
     "backend/app/services/nipt_analysis_cache.py": 97.0,
+    "backend/app/services/nipt_artifact_pg.py": 87.0,
+    "backend/app/services/nipt_coverage.py": 94.0,
     "backend/app/services/nipt_coverage_service.py": 89.0,
     # (the locked NIPT criteria's outer bound in SQL: every line runs in the unit tests)
     "backend/app/services/nipt_diagnostic_bound.py": 97.0,
+    "backend/app/services/nipt_diagnostic_filters.py": 97.0,
     # (what names a kept NIPT list, what it is computed from, and the sign-out's refusal of one)
     "backend/app/services/nipt_kept_list.py": 97.0,
     # (the NIPT list's records annotated where a step reads their annotation)
     "backend/app/services/nipt_list_annotation.py": 97.0,
     "backend/app/services/nipt_loading.py": 97.0,
     "backend/app/services/nipt_observations.py": 96.0,
+    "backend/app/services/nipt_qc_gate.py": 97.0,
     # (the NIPT list's search filters)
     "backend/app/services/nipt_query_filters.py": 97.0,
     # (100.0 measured locally: the NIPT quality checks' verdicts, which
@@ -176,6 +189,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the signed analysis record, the gene-panel
     # versions a family's searches applied)
     "backend/app/services/panel_use_audit.py": 97.0,
+    "backend/app/services/paraphase_pg.py": 91.0,
     # (85.8 measured locally: shared PED file parser and relationship validation)
     "backend/app/services/ped_parser.py": 82.0,
     # (100.0 measured locally: the PGT embryo calls the family page
@@ -185,12 +199,17 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the phasing-QC thresholds and verdict of an
     # embryo call, the owner's decision of 2026-10-20)
     "backend/app/services/pgt_embryo_qc.py": 97.0,
+    "backend/app/services/phased_marker_service.py": 95.0,
     "backend/app/services/qc_threshold_service.py": 96.0,  # (99.5, 2026-11-03)
     # (97.6 measured locally: the repeat count-unit warning and QA's record)
     "backend/app/services/reference_load_jobs.py": 95.0,  # (100.0 measured locally)
     # (84.5 measured locally: GENCODE, cytoband, MANE, and HGNC reference parsers)
     "backend/app/services/reference_parsers.py": 81.0,
     "backend/app/services/repeat_count_units.py": 96.0,  # (99.1, 2026-11-03)
+    "backend/app/services/repeat_expansion_classifier.py": 93.0,
+    "backend/app/services/repeat_expansion_pg.py": 92.0,
+    "backend/app/services/repeat_expansion_queries.py": 90.0,
+    "backend/app/services/repeat_expansion_seeding.py": 94.0,
     # (100.0 measured locally: the report code the EPD report quotes)
     "backend/app/services/report_code.py": 97.0,
     "backend/app/services/report_signout_service.py": 96.0,  # (99.9, 2026-11-03)
@@ -238,6 +257,7 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/small_variant_inheritance_conditions.py": 90.0,
     "backend/app/services/small_variant_inheritance_pairs.py": 90.0,
     "backend/app/services/small_variant_locus_filters.py": 90.0,
+    "backend/app/services/small_variant_review_pg.py": 93.0,
     "backend/app/services/small_variant_review_tags.py": 90.0,  # (93.8, 2026-11-03)
     # (100.0 measured locally: the family's small-variant rows a list reads, a page named
     # and then read by the table's sort key)
@@ -272,6 +292,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the column a family's small-variant or SV list is sorted by,
     # and the ORDER BY of each sort)
     "backend/app/services/variant_list_sort.py": 97.0,
+    "backend/app/services/variant_prioritization.py": 97.0,
     # (100.0 measured locally: the Explorer's gene and transcript views a worker keeps,
     # served only for the same projects and inputs at the same cohort version)
     "backend/app/services/variant_query_common.py": 90.0,
@@ -361,6 +382,8 @@ COMBINED_FLOORS: dict[str, float] = {
     "backend/app/services/import_watcher_folders.py": 91.0,
     "backend/app/services/import_watcher_store.py": 91.0,
     "backend/app/services/integrity_anchor_service.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/metadata_service.py": 65.0,
+    "backend/app/services/project_metadata_service.py": 55.0,
     "backend/app/services/report_signout_service.py": 97.0,  # (100.0, 2026-11-03)
     "backend/app/services/small_variant_review_tags.py": 94.0,  # (97.9, 2026-11-03)
     "backend/app/services/structural_variant_evidence.py": 97.0,  # (100.0, 2026-11-03)
@@ -373,6 +396,7 @@ COMBINED_FLOORS: dict[str, float] = {
     # whose SQL the smoke job runs on its real ClickHouse)
     "backend/app/services/sv_cohort_recurrence.py": 97.0,
     "backend/app/services/sv_gene_index_service.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/user_account_service.py": 36.0,
     "backend/app/services/variant_ranking_cache.py": 97.0,  # (100.0, 2026-11-03)
 }
 

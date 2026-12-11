@@ -40,6 +40,8 @@ jobs:
       - name: Type-check the clinical-critical modules (mypy)
         # The modules listed under [tool.mypy] in pyproject.toml (#526).
         run: mypy
+      - name: Enforce shrink-only untyped-module ratchet
+        run: python scripts/check-mypy-ratchet.py
       - name: Frontend API types match the backend's schema
         # frontend/src/lib/apiSchema.generated.ts is generated from the OpenAPI schema;
         # a backend model change must regenerate it (#528). The frontend job's tsc then
