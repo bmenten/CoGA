@@ -211,3 +211,61 @@ def test_a_progress_write_that_fails_is_logged_by_its_kind_and_the_load_goes_on(
         asyncio.run(scenario())
     assert "DGV load job-1 heartbeat failed (RuntimeError)" in caplog.text
     assert "the database is away" not in caplog.text
+
+
+def test_job_table_spawn_stop_and_requester_refusals_template() -> None:
+    jobs = _jobs()
+    refusals = rlj.RequesterRefusals.from_template(lambda lapse: f"Not run: account {lapse}.")
+    assert refusals.gone == "Not run: account no longer exists."
+    assert refusals.inactive == "Not run: account has been deactivated."
+    assert refusals.not_admin == "Not run: account is no longer an administrator."
+
+    async def scenario() -> None:
+        started = asyncio.Event()
+
+        async def sleeper() -> None:
+            started.set()
+            await asyncio.sleep(60)
+
+        task = jobs.spawn(sleeper())
+        await started.wait()
+        assert task in jobs.tasks
+        await jobs.stop_all()
+        assert not jobs.tasks
+        assert task.cancelled()
+
+    asyncio.run(scenario())
+
+
+def test_job_table_insert_queued_maps_integrity_error_to_409() -> None:
+    from fastapi import HTTPException
+    from sqlalchemy.exc import IntegrityError
+
+    class _ConflictSession(_Session):
+        def __init__(self) -> None:
+            super().__init__()
+            self.rolled_back = False
+
+        async def execute(self, statement: Any, params: Any = None) -> MappingRows:
+            sql = " ".join(str(statement).split())
+            if sql.startswith("INSERT"):
+                raise IntegrityError("INSERT", {}, Exception("duplicate key"))
+            return await super().execute(statement, params)
+
+        async def rollback(self) -> None:
+            self.rolled_back = True
+
+    session = _ConflictSession()
+    jobs = _jobs()
+    with pytest.raises(HTTPException) as exc_info:
+        asyncio.run(
+            jobs.insert_queued(
+                session,  # type: ignore[arg-type]
+                insert_sql="INSERT INTO dgv_load_jobs DEFAULT VALUES RETURNING id",
+                params={},
+                conflict_detail="Already running.",
+            )
+        )
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail == "Already running."
+    assert session.rolled_back

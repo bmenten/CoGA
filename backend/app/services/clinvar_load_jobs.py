@@ -39,18 +39,15 @@ import asyncio
 import gzip
 import json
 import logging
-import os
 import tempfile
 from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Literal, get_args
-from uuid import uuid4
 
 import httpx
 from fastapi import HTTPException
 from sqlalchemy import RowMapping, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error, error_text
@@ -89,7 +86,6 @@ from .clinvar_releases import (
 )
 from .clinvar_vcf import ClinvarFileReader, ClinvarFileRefused, ClinvarRow
 from .reference_metadata_service import record_reference_import
-from .worker_tasks import stop_running_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -127,22 +123,16 @@ def _requester_lost(lapse: str) -> str:
 
 # Why a load is not run, or not released, as the job's error says. None names the account:
 # the job does.
-REQUESTER_GONE_ERROR = _requester_lost("no longer exists")
-REQUESTER_INACTIVE_ERROR = _requester_lost("has been deactivated")
-REQUESTER_NOT_ADMIN_ERROR = _requester_lost("is no longer an administrator")
-_REQUESTER_REFUSALS = RequesterRefusals(
-    gone=REQUESTER_GONE_ERROR, inactive=REQUESTER_INACTIVE_ERROR, not_admin=REQUESTER_NOT_ADMIN_ERROR
-)
+_REQUESTER_REFUSALS = RequesterRefusals.from_template(_requester_lost)
+REQUESTER_GONE_ERROR = _REQUESTER_REFUSALS.gone
+REQUESTER_INACTIVE_ERROR = _REQUESTER_REFUSALS.inactive
+REQUESTER_NOT_ADMIN_ERROR = _REQUESTER_REFUSALS.not_admin
 
 
 class _RequesterRefused(Exception):
     """The account that asked for the load may no longer run or release it; the message says
     why (``REQUESTER_*_ERROR``)."""
 
-
-# Each queued load's task, kept until it ends: the event loop holds only a weak reference to a
-# task, and one nothing else refers to may be collected before it is done.
-_RUNNING: set[asyncio.Task[None]] = set()
 
 # The load's job table (``reference_load_jobs``): claimed, written and closed as the reference
 # loads' jobs are.
@@ -213,13 +203,7 @@ async def get_clinvar_load_status(session: AsyncSession) -> ClinvarLoadStatusOut
     """Whether the daily check loads a newer release, the active load, the ten latest, and the
     current and previous release of each assembly ClinVar publishes a VCF for, as the Reference
     page polls them. A job whose worker is gone is closed here first."""
-    await _JOBS.close_stale(session)
-    await session.commit()
-    rows = (
-        await session.execute(
-            text(f"SELECT {_JOB_COLUMNS} FROM clinvar_load_jobs ORDER BY requested_at DESC LIMIT 10")
-        )
-    ).mappings().all()
+    rows = await _JOBS.list_recent(session, columns=_JOB_COLUMNS)
     jobs = [_job_out(row) for row in rows]
     present = set((await session.execute(text("SELECT assembly_name FROM assemblies"))).scalars())
     assemblies: list[ClinvarAssemblyReleasesOut] = []
@@ -241,9 +225,7 @@ async def get_clinvar_load_status(session: AsyncSession) -> ClinvarLoadStatusOut
 
 
 def _start(job_id: str) -> None:
-    task = asyncio.create_task(_run_job(job_id))
-    _RUNNING.add(task)
-    task.add_done_callback(_RUNNING.discard)
+    _JOBS.spawn(_run_job(job_id))
 
 
 async def _queue(
@@ -273,34 +255,26 @@ async def _queue(
         requester, requester_id = str(requested_by.email), requested_by.id
     else:
         requester, requester_id = requested_by, None
-    try:
-        await _JOBS.close_stale(session)
-        row = (
-            await session.execute(
-                text(
-                    f"""
-                    INSERT INTO clinvar_load_jobs (
-                        assembly_id, assembly_name, status, requested_by, requested_by_id
-                    )
-                    VALUES (
-                        CAST(:assembly_id AS uuid), :assembly_name, 'queued', :requested_by,
-                        CAST(:requested_by_id AS uuid)
-                    )
-                    RETURNING {_JOB_COLUMNS}
-                    """
-                ),
-                {
-                    "assembly_id": assembly_id,
-                    "assembly_name": assembly,
-                    "requested_by": requester,
-                    "requested_by_id": requester_id,
-                },
+    row = await _JOBS.insert_queued(
+        session,
+        insert_sql=f"""
+            INSERT INTO clinvar_load_jobs (
+                assembly_id, assembly_name, status, requested_by, requested_by_id
             )
-        ).mappings().one()
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=409, detail="A ClinVar load is already queued or running.") from exc
+            VALUES (
+                CAST(:assembly_id AS uuid), :assembly_name, 'queued', :requested_by,
+                CAST(:requested_by_id AS uuid)
+            )
+            RETURNING {_JOB_COLUMNS}
+        """,
+        params={
+            "assembly_id": assembly_id,
+            "assembly_name": assembly,
+            "requested_by": requester,
+            "requested_by_id": requester_id,
+        },
+        conflict_detail="A ClinVar load is already queued or running.",
+    )
     return _job_out(row)
 
 
@@ -329,12 +303,7 @@ async def run_clinvar_load(assembly: str, *, requested_by: SystemRequester) -> C
             return None
     await _run_job(str(job.id))
     async with get_postgres_sessionmaker()() as session:
-        row = (
-            await session.execute(
-                text(f"SELECT {_JOB_COLUMNS} FROM clinvar_load_jobs WHERE id = CAST(:job AS uuid)"),
-                {"job": str(job.id)},
-            )
-        ).mappings().one()
+        row = await _JOBS.get_row(session, str(job.id), columns=_JOB_COLUMNS)
     return _job_out(row)
 
 
@@ -525,8 +494,7 @@ async def _keep_only(assembly_name: str, kept: set[date]) -> None:
 
 async def _advance(job_id: str, owner: str, assignments: str, params: dict[str, Any]) -> None:
     """Write the job's next step; ``JobClosed`` once it is no longer this worker's."""
-    if not await _JOBS.update(job_id, owner, f"heartbeat_at = now(), {assignments}", params):
-        raise JobClosed()
+    await _JOBS.advance(job_id, owner, assignments, params)
 
 
 async def _drop_quietly(assembly_name: str, release: date) -> None:
@@ -617,7 +585,7 @@ async def _load(job_id: str, owner: str, job: dict[str, Any]) -> None:
 async def _run_job(job_id: str) -> None:
     # Every step, the claim included, is inside the error handling: a job left queued or running
     # once this ends would refuse every later load until it is closed as stale.
-    worker_id = f"{os.getpid()}-{uuid4().hex}"
+    worker_id = JobTable.new_worker_id()
     owner: str | None = None  # this worker, once it has taken the job
     try:
         job = await _JOBS.claim(job_id, worker_id)
@@ -670,4 +638,4 @@ async def _run_job(job_id: str) -> None:
 
 async def stop_clinvar_load_jobs() -> None:
     """Cancel and await any in-flight ClinVar load tasks."""
-    await stop_running_tasks(_RUNNING)
+    await _JOBS.stop_all()

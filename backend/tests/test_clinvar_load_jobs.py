@@ -658,6 +658,9 @@ class _QueueResult:
     def all(self) -> list[Any]:
         return []
 
+    def first(self) -> dict[str, Any]:
+        return self.one()
+
     def one(self) -> dict[str, Any]:
         return {
             "id": "00000000-0000-0000-0000-00000000f001",

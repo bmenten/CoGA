@@ -19,18 +19,24 @@ columns written are literals of the load's module, never a value from outside th
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass, field
 from datetime import timedelta
 import logging
+import os
 from typing import Any, Literal
+from uuid import uuid4
 
-from sqlalchemy import text
+from fastapi import HTTPException
+from sqlalchemy import RowMapping, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.coga_logging import describe_error
 from ..core.postgres import get_postgres_sessionmaker
 from .access_control import is_admin_user
 from .metadata_service import get_current_user_by_id
+from .worker_tasks import stop_running_tasks
 
 # Who asked for a load a start queues: no account, so the worker runs it as it is.
 STARTUP_REQUESTER = "startup-bootstrap"
@@ -66,6 +72,82 @@ class JobTable:
     # The job's progress and heartbeat are written at most this often while it runs.
     heartbeat_seconds: float
     log: logging.Logger
+    # Each queued job's background task, kept until it ends: the event loop holds only a weak
+    # reference to a task, and one nothing else refers to may be collected before it is done.
+    tasks: set[asyncio.Task[None]] = field(default_factory=set, init=False, repr=False)
+
+    @staticmethod
+    def new_worker_id() -> str:
+        """Unique worker identifier combining process ID and random suffix."""
+        return f"{os.getpid()}-{uuid4().hex}"
+
+    def spawn(self, coro: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        """Schedule a background job coroutine and track its task until completion."""
+        task = asyncio.create_task(coro)
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+        return task
+
+    async def stop_all(self) -> None:
+        """Cancel and await all tracked background tasks for this job table."""
+        await stop_running_tasks(self.tasks)
+
+    async def list_recent(
+        self, session: AsyncSession, *, columns: str, limit: int = 10
+    ) -> list[RowMapping]:
+        """Close stale active jobs, commit, and return the most recent ``limit`` job rows."""
+        await self.close_stale(session)
+        await session.commit()
+        rows = (
+            await session.execute(
+                text(
+                    f"SELECT {columns} FROM {self.table} ORDER BY requested_at DESC LIMIT :limit"
+                ),
+                {"limit": limit},
+            )
+        ).mappings().all()
+        return list(rows)
+
+    async def get_row(self, session: AsyncSession, job_id: str, *, columns: str) -> RowMapping:
+        """Fetch one job row by ID."""
+        return (
+            await session.execute(
+                text(f"SELECT {columns} FROM {self.table} WHERE id = CAST(:job AS uuid)"),
+                {"job": job_id},
+            )
+        ).mappings().one()
+
+    async def insert_queued(
+        self,
+        session: AsyncSession,
+        *,
+        insert_sql: str,
+        params: dict[str, Any],
+        conflict_detail: str,
+    ) -> RowMapping:
+        """Close stale active jobs, insert a queued row, commit, and map active-slot conflicts to 409."""
+        try:
+            await self.close_stale(session)
+            row = (await session.execute(text(insert_sql), params)).mappings().first()
+            await session.commit()
+        except IntegrityError as exc:
+            await session.rollback()
+            raise HTTPException(status_code=409, detail=conflict_detail) from exc
+        if row is None:
+            raise RuntimeError(f"The {self.what} was not recorded")
+        return row
+
+    async def heartbeat(self, job_id: str, worker_id: str) -> None:
+        """Refresh the running job's heartbeat; raise :class:`JobClosed` if no longer owned."""
+        if not await self.update(job_id, worker_id, "heartbeat_at = now()", {}):
+            raise JobClosed()
+
+    async def advance(
+        self, job_id: str, worker_id: str, assignments: str, params: dict[str, Any]
+    ) -> None:
+        """Write progress fields alongside a heartbeat; raise :class:`JobClosed` if closed."""
+        if not await self.update(job_id, worker_id, f"heartbeat_at = now(), {assignments}", params):
+            raise JobClosed()
 
     async def close_stale(self, session: AsyncSession) -> None:
         """Close as failed an active job with no sign of its load for the stale window: a
@@ -193,6 +275,15 @@ class RequesterRefusals:
     gone: str
     inactive: str
     not_admin: str
+
+    @classmethod
+    def from_template(cls, render: Callable[[str], str]) -> RequesterRefusals:
+        """Build the three refusal messages from one lapse-phrase template."""
+        return cls(
+            gone=render("no longer exists"),
+            inactive=render("has been deactivated"),
+            not_admin=render("is no longer an administrator"),
+        )
 
 
 async def requester_refusal(
