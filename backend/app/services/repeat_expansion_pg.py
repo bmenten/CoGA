@@ -410,10 +410,10 @@ async def decode_repeat_upload_text(file: UploadFile) -> str:
     return await decode_upload_text(file, kind="TRGT")
 
 
-def parse_int_list(value: str | None) -> list[int]:
+def parse_int_list(value: str | None) -> list[int | None]:
     if value in (None, "", "."):
         return []
-    return [int(item) for item in value.split(",") if item and item != "."]
+    return [None if item in ("", ".") else int(item) for item in value.split(",")]
 
 
 def parse_float_list(value: str | None) -> list[float | None]:
@@ -433,15 +433,15 @@ def parse_float_list(value: str | None) -> list[float | None]:
     return items
 
 
-def parse_mc_field(value: str | None) -> list[list[int]]:
+def parse_mc_field(value: str | None) -> list[list[int | None]]:
     if value in (None, "", "."):
         return []
-    parsed: list[list[int]] = []
+    parsed: list[list[int | None]] = []
     for allele in value.split(","):
         if allele in ("", "."):
             parsed.append([])
             continue
-        parsed.append([int(item) for item in allele.split("_") if item and item != "."])
+        parsed.append([None if item in ("", ".") else int(item) for item in allele.split("_")])
     return parsed
 
 
@@ -477,9 +477,11 @@ def catalogue_motif_indices(catalog_motif: str | None, motifs: list[str]) -> lis
     ]
 
 
-def _motif_count_summary(motifs: list[str], counts: list[int]) -> list[dict[str, int | str]]:
+def _motif_count_summary(motifs: list[str], counts: list[int | None]) -> list[dict[str, int | str]]:
     summary: list[dict[str, int | str]] = []
     for index, count in enumerate(counts):
+        if count is None:
+            continue
         motif = motifs[index] if index < len(motifs) else f"motif_{index + 1}"
         summary.append({"motif": motif, "count": int(count)})
     return summary
@@ -1220,7 +1222,7 @@ def _build_trgt_insert_params(
     allele_confidence = (
         []
         if sample_values.get("ALLR") in (None, "", ".")
-        else sample_values.get("ALLR", "").split(",")
+        else [None if item in ("", ".") else item for item in sample_values.get("ALLR", "").split(",")]
     )
     allele_support = parse_int_list(sample_values.get("SD"))
     allele_purity = parse_float_list(sample_values.get("AP"))
@@ -1256,10 +1258,19 @@ def _build_trgt_insert_params(
     for index in range(allele_total):
         repeat_count = None
         allele_motif_counts = motif_copy_counts[index] if index < len(motif_copy_counts) else []
-        counted = [motif for motif in counted_motifs if motif < len(allele_motif_counts)]
-        if counted:
-            repeat_count = sum(allele_motif_counts[motif] for motif in counted)
-        elif index < len(allele_bp_lengths) and locus_document.get("motif"):
+        counted_values = [
+            allele_motif_counts[motif]
+            for motif in counted_motifs
+            if motif < len(allele_motif_counts) and allele_motif_counts[motif] is not None
+        ]
+        if counted_values:
+            repeat_count = sum(counted_values)
+        elif (
+            not any(count is not None for count in allele_motif_counts)
+            and index < len(allele_bp_lengths)
+            and allele_bp_lengths[index] is not None
+            and locus_document.get("motif")
+        ):
             motif = str(locus_document["motif"])
             if motif and set(motif) != {"N"}:
                 repeat_count = max(

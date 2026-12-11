@@ -16,10 +16,12 @@ from the import's rows to the page, and a result in neither layout is not read.
 All values are synthetic.
 """
 
+import hashlib
 import json
 
 import pytest
 
+from backend.app.core import config
 from backend.app.services import paraphase_pg
 from backend.tests import _paraphase_layouts
 
@@ -164,6 +166,30 @@ def test_paraphase_allele_dependent_region_reports_a_no_call() -> None:
     metrics = _x_linked_metrics(None, None)
     assert not _signal(f8, metrics, chromosome="X", sex="female")
     assert paraphase_pg._clinical_status(f8, metrics, copy_number_signal=False, fusion_count=None, payload={}) == "no_call"
+    # An omitted expected CN field (empty metrics or partial metrics) also fails closed as no_call.
+    assert paraphase_pg._clinical_status(f8, [], copy_number_signal=False, fusion_count=None, payload={}) == "no_call"
+    ikbkg = paraphase_pg._paraphase_region_for_gene("ikbkg")
+    only_total = [paraphase_pg._metric("total_cn", 4)]
+    assert (
+        paraphase_pg._clinical_status(ikbkg, only_total, copy_number_signal=False, fusion_count=None, payload={})
+        == "no_call"
+    )
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [True, False, float("nan"), float("inf"), float("-inf"), "NaN", "inf", "-inf", "two"],
+)
+def test_paraphase_numeric_value_rejects_booleans_and_non_finite_values(bad_value) -> None:
+    assert paraphase_pg._numeric_value(bad_value) is None
+    assert paraphase_pg._metric("gene_cn", bad_value).value is None
+    assert not paraphase_pg._condition_met(2.0, {"eq": bad_value})
+
+
+def test_paraphase_pinned_catalogue_sha256_matches_shipped_file() -> None:
+    shipped = paraphase_pg.REPO_PARAPHASE_MEDICAL_REGIONS_PATH
+    assert config.PARAPHASE_PINNED_REGIONS_SHA256 == hashlib.sha256(shipped.read_bytes()).hexdigest()
+    assert not [name for name in config.Settings.model_fields if "sha256" in name and "paraphase" in name]
 
 
 def test_paraphase_phase_region_gives_the_chromosome() -> None:
@@ -516,26 +542,27 @@ def _no_cached_catalogue():
 
 
 @pytest.mark.usefixtures("_no_cached_catalogue")
-def test_a_configured_catalogue_is_read_and_an_unreadable_one_is_passed_over(monkeypatch, tmp_path) -> None:
+def test_a_configured_catalogue_is_verified_and_unpinned_or_missing_ones_are_refused(monkeypatch, tmp_path) -> None:
     configured = tmp_path / "regions.json"
-    configured.write_text(
-        json.dumps(
-            {
-                "regions": [
-                    "not a region",
-                    {"region_id": "", "display_name": ""},
-                    {
-                        "region_id": "synthetic",
-                        "genes": ["syn1"],
-                        "expected_copy_number": {"gene_cn": 1},
-                        "disorders": [{"name": "Synthetic disorder"}, {"omim_url": "no name"}],
-                    },
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
+    first_payload = json.dumps(
+        {
+            "regions": [
+                "not a region",
+                {"region_id": "", "display_name": ""},
+                {
+                    "region_id": "synthetic",
+                    "genes": ["syn1"],
+                    "expected_copy_number": {"gene_cn": 1},
+                    "disorders": [{"name": "Synthetic disorder"}, {"omim_url": "no name"}],
+                },
+            ]
+        }
+    ).encode("utf-8")
+    configured.write_bytes(first_payload)
     monkeypatch.setattr(paraphase_pg.settings, "paraphase_medical_regions_path", str(configured))
+    monkeypatch.setattr(
+        paraphase_pg, "PARAPHASE_PINNED_REGIONS_SHA256", hashlib.sha256(first_payload).hexdigest()
+    )
 
     [region] = paraphase_pg.load_paraphase_medical_regions()
     assert (region["region_id"], region["display_name"], region["genes"]) == ("synthetic", "synthetic", ["SYN1"])
@@ -546,27 +573,28 @@ def test_a_configured_catalogue_is_read_and_an_unreadable_one_is_passed_over(mon
 
     # Field descriptions start from the catalogue's own, a region's entry winning; a guide
     # section without a heading or without content, and a term without a meaning, is dropped.
-    configured.write_text(
-        json.dumps(
-            {
-                "field_descriptions": {"total_cn": "Default total.", "gene_cn": "Default gene.", "empty": ""},
-                "regions": [
-                    {
-                        "region_id": "synthetic",
-                        "genes": ["SYN1"],
-                        "field_descriptions": {"total_cn": "Region total."},
-                        "guide": [
-                            "not a section",
-                            {"heading": "", "text": "No heading."},
-                            {"heading": "Empty"},
-                            {"heading": "Labels", "terms": [{"term": "WT", "text": "Normal."}, {"term": "X"}]},
-                            {"heading": "Text", "text": " Only text. ", "terms": "not a list"},
-                        ],
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
+    second_payload = json.dumps(
+        {
+            "field_descriptions": {"total_cn": "Default total.", "gene_cn": "Default gene.", "empty": ""},
+            "regions": [
+                {
+                    "region_id": "synthetic",
+                    "genes": ["SYN1"],
+                    "field_descriptions": {"total_cn": "Region total."},
+                    "guide": [
+                        "not a section",
+                        {"heading": "", "text": "No heading."},
+                        {"heading": "Empty"},
+                        {"heading": "Labels", "terms": [{"term": "WT", "text": "Normal."}, {"term": "X"}]},
+                        {"heading": "Text", "text": " Only text. ", "terms": "not a list"},
+                    ],
+                }
+            ],
+        }
+    ).encode("utf-8")
+    configured.write_bytes(second_payload)
+    monkeypatch.setattr(
+        paraphase_pg, "PARAPHASE_PINNED_REGIONS_SHA256", hashlib.sha256(second_payload).hexdigest()
     )
     paraphase_pg.load_paraphase_medical_regions.cache_clear()
     [region] = paraphase_pg.load_paraphase_medical_regions()
@@ -576,11 +604,19 @@ def test_a_configured_catalogue_is_read_and_an_unreadable_one_is_passed_over(mon
         {"heading": "Text", "text": "Only text.", "terms": []},
     ]
 
-    # A file that does not read as a catalogue is passed over for the shipped one.
+    # A tampered or malformed configured file is refused rather than silently skipped or cached empty.
     configured.write_text("{not json", encoding="utf-8")
     paraphase_pg.load_paraphase_medical_regions.cache_clear()
-    regions = paraphase_pg.load_paraphase_medical_regions()
-    assert {"smn1_smn2", "hba", "strc"} <= {region["region_id"] for region in regions}
+    with pytest.raises(paraphase_pg.ParaphaseCatalogueRefused):
+        paraphase_pg.load_paraphase_medical_regions()
+
+    # No catalogue anywhere also refuses rather than returning [].
+    missing = tmp_path / "missing.json"
+    monkeypatch.setattr(paraphase_pg.settings, "paraphase_medical_regions_path", str(missing))
+    monkeypatch.setattr(paraphase_pg, "REPO_PARAPHASE_MEDICAL_REGIONS_PATH", tmp_path / "missing-repo.json")
+    paraphase_pg.load_paraphase_medical_regions.cache_clear()
+    with pytest.raises(paraphase_pg.ParaphaseCatalogueRefused):
+        paraphase_pg.load_paraphase_medical_regions()
 
 
 # --- Paraphase 3's layout and Paraphase 4's ------------------------------------------------------
