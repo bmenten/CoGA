@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+import logging
 from typing import Any, Mapping, Sequence
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.coga_logging import describe_error
 from ..schemas import PhenotypeTermRefOut, SmallVariantSummaryOut, VariantPage, VariantPriorityOut
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters
@@ -45,6 +47,8 @@ from .clickhouse_family_small_items import (
     _SmallResultItem,
 )
 from .clickhouse_family_small_reads import _fetch_small_variant_rows
+
+logger = logging.getLogger(__name__)
 
 
 async def _serve_ranking_from_cache(
@@ -293,7 +297,8 @@ def _priorities_from_ranking(
             priorities[variant_id] = VariantPriorityOut.model_validate(
                 {**priority, "rank": len(priorities) + 1}
             )
-        except Exception:  # noqa: BLE001 - a bad cached blob falls back to a live compute
+        except Exception as exc:  # noqa: BLE001 - a bad cached blob falls back to a live compute
+            logger.warning("Cached variant priority entry invalid (%s); recomputing", describe_error(exc))
             return None
     return priorities
 

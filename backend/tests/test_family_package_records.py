@@ -801,7 +801,18 @@ def test_each_analysiss_qc_of_a_member_is_judged_by_its_own_cut_offs(monkeypatch
     )
     family = FamilyOut(id="u1", family_id="F1", created_at=datetime(2026, 1, 1, tzinfo=timezone.utc), members=[member])
 
-    asyncio.run(metadata_service._attach_sequencing_qc_verdicts(object(), family_uuid="u1", family=family))  # type: ignore[arg-type]
+    class _SavepointSession:
+        def begin_nested(self):
+            class _Savepoint:
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *_exc):
+                    return False
+
+            return _Savepoint()
+
+    asyncio.run(metadata_service._attach_sequencing_qc_verdicts(_SavepointSession(), family_uuid="u1", family=family))  # type: ignore[arg-type]
 
     # The same depth warns against the short-read cut-off and passes the long-read one.
     verdicts = {analysis: evaluation.verdict for analysis, evaluation in family.members[0].sequencing_qc.items()}

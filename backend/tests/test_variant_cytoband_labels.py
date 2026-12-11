@@ -220,3 +220,59 @@ async def test_a_catalogue_without_unlabelled_cnvs_does_not_read_the_track() -> 
 
     assert [cnv.cytoband for cnv in cnvs] == ["13p11.2"]
     assert session.track_reads == 0
+
+
+@pytest.mark.asyncio
+async def test_hydrate_small_variants_uses_savepoint_and_logs_on_optional_failures(monkeypatch, caplog) -> None:
+    import logging
+    from types import SimpleNamespace
+    from backend.app.schemas import VariantOut
+    from backend.app.services import clickhouse_family_annotations as cfa
+
+    savepoints = 0
+
+    class _SessionWithSavepoint:
+        def begin_nested(self):
+            nonlocal savepoints
+            savepoints += 1
+
+            class _Savepoint:
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *_exc):
+                    return False
+
+            return _Savepoint()
+
+    async def noop(*_args, **_kwargs):
+        return {}
+
+    async def fail_cohort(*_args, **_kwargs):
+        raise RuntimeError("cohort-secret-sql")
+
+    async def fail_cytoband(*_args, **_kwargs):
+        raise ValueError("cytoband-secret-sql")
+
+    monkeypatch.setattr(cfa, "_attach_sv_second_hits", noop)
+    monkeypatch.setattr(cfa, "get_small_variant_review_map", noop)
+    monkeypatch.setattr(cfa, "_fetch_internal_cohort_map", fail_cohort)
+    monkeypatch.setattr(cfa, "gene_penetrance_of", noop)
+    monkeypatch.setattr(cfa, "_fetch_gene_constraint_metric_map", noop)
+    monkeypatch.setattr(cfa, "fetch_cytoband_labels", fail_cytoband)
+
+    variant = VariantOut(id="v1", chr="chr13", start=32316461, end=32316461, type="SNV")
+    context = SimpleNamespace(family_uuid="f1", scope="short_read_wgs", assembly_id="a1")
+    caplog.set_level(logging.WARNING, logger=cfa.logger.name)
+
+    await cfa._hydrate_small_variant_outs(
+        _SessionWithSavepoint(),  # type: ignore[arg-type]
+        context=context,  # type: ignore[arg-type]
+        variants=[variant],
+    )
+
+    assert savepoints == 1
+    assert variant.internal_cohort is None
+    assert variant.cytoband is None
+    assert "RuntimeError" in caplog.text and "ValueError" in caplog.text
+    assert "cohort-secret-sql" not in caplog.text and "cytoband-secret-sql" not in caplog.text

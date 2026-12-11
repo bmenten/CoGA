@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping
 
 import httpx
 
+from ..core.coga_logging import describe_error
 from ..core.http_resilience import resilient_request
 from .gene_info_bulk_sources import (
     HumanGeneBulkContext,
@@ -14,6 +16,8 @@ from .gene_info_bulk_sources import (
     merge_gene_extra,
     source_error_message,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def as_list(value: Any) -> List[str]:
@@ -174,7 +178,8 @@ async def prefetch_ncbi_summaries(
     )
     try:
         return await fetch_ncbi_summaries(gene_ids)
-    except Exception:  # noqa: BLE001 - each gene's own request then reports its failure
+    except Exception as exc:  # noqa: BLE001 - each gene's own request then reports its failure
+        logger.warning("NCBI summary prefetch failed (%s)", describe_error(exc))
         return {}
 
 

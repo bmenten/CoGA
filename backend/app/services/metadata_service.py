@@ -1409,19 +1409,24 @@ async def _attach_sequencing_qc_verdicts(
     try:
         from .qc_threshold_service import evaluate_sequencing_qc, resolve_analysis_qc_thresholds
 
-        for analysis in analyses:
-            resolved = await resolve_analysis_qc_thresholds(session, family_uuid=family_uuid, analysis=analysis)
-            for member in family.members:
-                evaluation = evaluate_sequencing_qc(
-                    dict_or_empty(recorded[member.sample_id].get(analysis)), resolved["thresholds"]
-                )
-                if evaluation is None:
-                    continue
-                member.sequencing_qc[analysis] = SampleSequencingQcEvaluationOut(
-                    **evaluation, profiles=resolved["profiles"]
-                )
-    except Exception:  # a QC verdict must never break the workspace
-        logger.warning("Sequencing-QC threshold evaluation failed for family %s", family_uuid, exc_info=True)
+        async with session.begin_nested():
+            for analysis in analyses:
+                resolved = await resolve_analysis_qc_thresholds(session, family_uuid=family_uuid, analysis=analysis)
+                for member in family.members:
+                    evaluation = evaluate_sequencing_qc(
+                        dict_or_empty(recorded[member.sample_id].get(analysis)), resolved["thresholds"]
+                    )
+                    if evaluation is None:
+                        continue
+                    member.sequencing_qc[analysis] = SampleSequencingQcEvaluationOut(
+                        **evaluation, profiles=resolved["profiles"]
+                    )
+    except Exception as exc:  # noqa: BLE001 - a QC verdict must never break the workspace
+        logger.warning(
+            "Sequencing-QC threshold evaluation failed for family %s (%s)",
+            family_uuid,
+            describe_error(exc),
+        )
 
 
 async def _validate_project_ids(session: AsyncSession, project_ids: list[str]) -> list[str]:

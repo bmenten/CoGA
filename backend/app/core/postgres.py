@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 import inspect
 import re
 from pathlib import Path
@@ -13,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
+    AsyncSessionTransaction,
     async_sessionmaker,
     create_async_engine,
 )
@@ -26,6 +28,7 @@ _reading_sessionmaker: async_sessionmaker[AsyncSession] | None = None
 # Cloud SQL connector instance (created lazily inside the async creator, bound to the
 # running loop). None unless POSTGRES_USE_CLOUD_SQL_CONNECTOR is set.
 _connector = None
+_connector_lock: asyncio.Lock | None = None
 
 
 async def _cloud_sql_connect():
@@ -33,11 +36,15 @@ async def _cloud_sql_connect():
 
     The connector is created lazily on first use so it binds to the running event
     loop; it is reused across connections and closed in ``close_postgres_engine``."""
-    global _connector
+    global _connector, _connector_lock
     if _connector is None:
-        from google.cloud.sql.connector import create_async_connector
+        if _connector_lock is None:
+            _connector_lock = asyncio.Lock()
+        async with _connector_lock:
+            if _connector is None:
+                from google.cloud.sql.connector import create_async_connector
 
-        _connector = await create_async_connector()
+                _connector = await create_async_connector()
     return await _connector.connect_async(
         settings.postgres_instance_connection_name,
         "asyncpg",
@@ -74,6 +81,16 @@ _HOLDS_NOTHING_SQL = text(
 )
 
 
+class _SettlingTransaction(AsyncSessionTransaction):
+    """Transaction handle that settles any pending ReadingRequestSession release before starting."""
+
+    session: ReadingRequestSession
+
+    async def start(self, is_ctxmanager: bool = False) -> AsyncSessionTransaction:
+        await self.session._settle_release()
+        return await super().start(is_ctxmanager=is_ctxmanager)
+
+
 class ReadingRequestSession(AsyncSession):
     """The session of a request that only reads (``READING_METHODS``): whenever the request
     waits on something other than its next statement, such as a ClickHouse read, the session
@@ -96,12 +113,26 @@ class ReadingRequestSession(AsyncSession):
     session. The rows a statement returned are read in full before it returns, and the app
     loads no ORM objects, so nothing is read lazily after a commit.
 
-    Every entry point the app reads and writes through (``execute``, and ``scalars`` through
-    it, ``commit``, ``rollback``, ``close``) settles the pending release first, so the release
-    never meets another use of the session.
+    Every entry point the app reads and writes through (``execute``, ``scalars``, ``stream``,
+    ``connection``, ``begin``, ``begin_nested``, ``commit``, ``rollback``, ``close``) settles
+    the pending release first, so the release never meets another use of the session.
     """
 
     _release: asyncio.Task[None] | None = None
+
+    def begin(self) -> AsyncSessionTransaction:
+        return _SettlingTransaction(self)
+
+    def begin_nested(self) -> AsyncSessionTransaction:
+        return _SettlingTransaction(self, nested=True)
+
+    async def connection(self, *args: Any, **kwargs: Any) -> Any:
+        await self._settle_release()
+        return await super().connection(*args, **kwargs)
+
+    async def stream(self, *args: Any, **kwargs: Any) -> Any:
+        await self._settle_release()
+        return await super().stream(*args, **kwargs)
 
     async def execute(self, *args: Any, **kwargs: Any) -> Any:
         await self._settle_release()
@@ -119,17 +150,23 @@ class ReadingRequestSession(AsyncSession):
 
     async def close(self) -> None:
         try:
-            await self._settle_release()
+            await self._settle_release(shield=True)
         finally:
             await super().close()
 
-    async def _settle_release(self) -> None:
+    async def _settle_release(self, *, shield: bool = False) -> None:
         release, self._release = self._release, None
         if release is None:
             return
         coroutine = release.get_coro()
         if coroutine is not None and inspect.getcoroutinestate(coroutine) == inspect.CORO_CREATED:
             release.cancel()
+            with suppress(asyncio.CancelledError):
+                await release
+            return
+        if shield:
+            with suppress(Exception):
+                await asyncio.shield(release)
         else:
             await release
 
@@ -215,38 +252,62 @@ _DOLLAR_QUOTE_RE = re.compile(r"\$(?:[A-Za-z_]\w*)?\$")
 def _split_sql_script(contents: str) -> list[str]:
     """Split a schema file into statements on ``;``.
 
-    Honours ``--`` line comments and ``$$ ... $$`` / ``$tag$ ... $tag$``
-    dollar-quoted bodies, so a semicolon inside a PL/pgSQL function body (e.g. the
-    append-only audit trigger) does not truncate the statement. (The schema files
-    have no ``--`` inside string/dollar literals, so dropping line comments first
-    is safe.)
+    Honours ``--`` line comments, single-quoted string literals (including ``''``
+    escapes), and ``$$ ... $$`` / ``$tag$ ... $tag$`` dollar-quoted bodies, so
+    semicolons or comment markers inside literals or PL/pgSQL function bodies do
+    not split or truncate a statement.
     """
-    text = "\n".join(line.split("--", 1)[0] for line in contents.splitlines())
     statements: list[str] = []
     buf: list[str] = []
     dollar_tag: str | None = None
-    i, n = 0, len(text)
+    in_single_quote = False
+    i, n = 0, len(contents)
     while i < n:
-        if dollar_tag is None:
-            match = _DOLLAR_QUOTE_RE.match(text, i)
-            if match:  # entering a dollar-quoted body
-                dollar_tag = match.group(0)
+        if dollar_tag is not None:
+            if contents.startswith(dollar_tag, i):
                 buf.append(dollar_tag)
                 i += len(dollar_tag)
+                dollar_tag = None
                 continue
-            if text[i] == ";":
-                statement = "".join(buf).strip()
-                if statement:
-                    statements.append(statement)
-                buf = []
-                i += 1
-                continue
-        elif text.startswith(dollar_tag, i):  # closing the dollar-quoted body
+            buf.append(contents[i])
+            i += 1
+            continue
+        if in_single_quote:
+            ch = contents[i]
+            buf.append(ch)
+            if ch == "'":
+                if i + 1 < n and contents[i + 1] == "'":
+                    buf.append("'")
+                    i += 2
+                    continue
+                in_single_quote = False
+            i += 1
+            continue
+        if contents[i] == "-" and i + 1 < n and contents[i + 1] == "-":
+            newline = contents.find("\n", i + 2)
+            if newline == -1:
+                break
+            i = newline
+            continue
+        if contents[i] == "'":
+            in_single_quote = True
+            buf.append("'")
+            i += 1
+            continue
+        match = _DOLLAR_QUOTE_RE.match(contents, i)
+        if match:
+            dollar_tag = match.group(0)
             buf.append(dollar_tag)
             i += len(dollar_tag)
-            dollar_tag = None
             continue
-        buf.append(text[i])
+        if contents[i] == ";":
+            statement = "".join(buf).strip()
+            if statement:
+                statements.append(statement)
+            buf = []
+            i += 1
+            continue
+        buf.append(contents[i])
         i += 1
     tail = "".join(buf).strip()
     if tail:
@@ -287,7 +348,7 @@ async def verify_postgres_schema_revision() -> str:
 
 
 async def close_postgres_engine() -> None:
-    global _engine, _sessionmaker, _reading_sessionmaker, _connector
+    global _engine, _sessionmaker, _reading_sessionmaker, _connector, _connector_lock
     if _engine is not None:
         await _engine.dispose()
     if _connector is not None:
@@ -296,3 +357,4 @@ async def close_postgres_engine() -> None:
     _sessionmaker = None
     _reading_sessionmaker = None
     _connector = None
+    _connector_lock = None

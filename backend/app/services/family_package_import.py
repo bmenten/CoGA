@@ -1552,12 +1552,13 @@ async def run_family_import_job(
                             job_id,
                             stored_blocks,
                         )
-                except Exception:  # pragma: no cover - precompute is best-effort
+                except Exception:  # precompute is best-effort
                     logger.exception(
                         "Haplotype lineage precompute failed for the family of import job %s; "
                         "genome overview will use the fast grey-relatives fallback",
                         job_id,
                     )
+                    await session.rollback()
             await record_end(
                 "completed",
                 family_id=result.family_id,
