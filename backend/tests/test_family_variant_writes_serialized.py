@@ -43,6 +43,7 @@ from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
     admin_service,
     annotation_manifest_service,
+    clickhouse_family_cleanup,
     family_package_datasets_structural_variants,
     family_package_import,
     family_package_registration,
@@ -778,7 +779,6 @@ async def test_each_admin_delete_holds_its_familys_locks_from_its_first_read_unt
         "rewrite_staged_family_small_variants": None,
         "rewrite_family_structural_variants": None,
         "delete_family_small_variants": None,
-        "delete_family_structural_variants": None,
         "delete_interval_tracks": None,
         "delete_interval_track_sources": 0,
         # The kept copies of uploads, none here: read before the commit, unlinked after it.
@@ -786,6 +786,12 @@ async def test_each_admin_delete_holds_its_familys_locks_from_its_first_read_unt
         "family_managed_files": [],
     }.items():
         monkeypatch.setattr(admin_service, name, _recorder(postgres, name, result))
+    for name in (
+        "delete_family_small_variants",
+        "delete_family_structural_variants",
+        "delete_interval_tracks",
+    ):
+        monkeypatch.setattr(clickhouse_family_cleanup, name, _recorder(postgres, name, None))
 
     # A sample's delete reads the family's pedigree before it and records the change after
     # it, in the same transaction: not what this test reads.
@@ -891,13 +897,13 @@ async def test_a_ped_overwrite_locks_each_replaced_family_in_one_order_before_de
 
     monkeypatch.setattr(ped_service, "_existing_family_rows", existing_rows)
     monkeypatch.setattr(ped_service, "family_clickhouse_assemblies", assemblies)
-    # The structure clear's ClickHouse deletes, which the replacement runs.
+    # The shared ClickHouse cleanup deletes, which the replacement runs.
     for name, step in {
         "delete_family_small_variants": "delete small variants",
         "delete_family_structural_variants": "delete SVs",
         "delete_interval_tracks": "delete tracks",
     }.items():
-        monkeypatch.setattr(family_structure_service, name, _recorder(postgres, step))
+        monkeypatch.setattr(clickhouse_family_cleanup, name, _recorder(postgres, step))
     monkeypatch.setattr(ped_service, "record_family_deleted", no_event)
     monkeypatch.setattr(
         ped_service, "record_phenotypes_deleted_with_family", _recorder(postgres, "record the phenotypes")
@@ -948,9 +954,13 @@ async def test_clearing_a_familys_data_takes_both_locks_before_deleting(monkeypa
         "delete_family_small_variants",
         "delete_family_structural_variants",
         "delete_interval_tracks",
-        "delete_interval_track_sources",
     ):
-        monkeypatch.setattr(family_structure_service, name, _recorder(postgres, name))
+        monkeypatch.setattr(clickhouse_family_cleanup, name, _recorder(postgres, name))
+    monkeypatch.setattr(
+        family_structure_service,
+        "delete_interval_track_sources",
+        _recorder(postgres, "delete_interval_track_sources"),
+    )
 
     session = postgres.session("structure")
     _counts, assemblies = await family_structure_service._clear_family_genomic_data(

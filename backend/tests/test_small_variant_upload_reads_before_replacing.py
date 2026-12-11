@@ -30,7 +30,13 @@ from fastapi import HTTPException, UploadFile
 import pytest
 
 from app.routers import families_small_variants as snv_router
-from app.services import annotation_manifest_service, haplotype_block_storage, variant_upload_files, variant_upload_service
+from app.services import (
+    annotation_manifest_service,
+    haplotype_block_storage,
+    variant_upload_files,
+    variant_upload_service,
+    variant_upload_stream,
+)
 from app.services import family_package_marks
 from app.services.family_metadata_context import FamilyMetadataContext, family_sample_contexts
 from backend.tests._bgzf import bgzip_cut_after
@@ -147,7 +153,7 @@ def stores(monkeypatch):
     """The stores the upload writes, faked at their edge, and the file's reads recorded:
     ``("read",)`` as a read of the file begins, ``("read to its end",)`` as it ends."""
     clickhouse = _ClickHouse()
-    real_lines = variant_upload_service._iter_upload_text_lines
+    real_lines = variant_upload_stream._iter_upload_text_lines
 
     def recorded_lines(file, *, kind):
         clickhouse.events.append(("read",))
@@ -179,8 +185,8 @@ def stores(monkeypatch):
     async def family_context(*_args, **_kwargs) -> FamilyMetadataContext:
         return _FAMILY
 
+    monkeypatch.setattr(variant_upload_stream, "_iter_upload_text_lines", recorded_lines)
     patches = {
-        "_iter_upload_text_lines": recorded_lines,
         "lock_family_variant_writes": lock,
         "count_family_small_variants": clickhouse.count,
         "delete_family_small_variants": clickhouse.delete,
@@ -249,7 +255,7 @@ def _as_stored_before(clickhouse: _ClickHouse, database: _Postgres) -> None:
 
 def _a_records_annotation_fails(monkeypatch) -> None:
     """The third record's annotation cannot be read (an error, not a refusal)."""
-    real = variant_upload_service.extract_small_variant_annotations
+    real = variant_upload_stream.extract_small_variant_annotations
     seen = {"records": 0}
 
     def annotation(info, state, **kwargs):
@@ -258,7 +264,7 @@ def _a_records_annotation_fails(monkeypatch) -> None:
             raise ValueError("unreadable annotation")
         return real(info, state, **kwargs)
 
-    monkeypatch.setattr(variant_upload_service, "extract_small_variant_annotations", annotation)
+    monkeypatch.setattr(variant_upload_stream, "extract_small_variant_annotations", annotation)
 
 
 # Files the upload refuses, or cannot read, each with what it answers. The fault is in the

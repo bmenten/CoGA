@@ -25,6 +25,7 @@ from backend.app.services import (
     clinvar_concordance,
     family_package_dataset_job,
     variant_upload_service,
+    variant_upload_stream,
 )
 from backend.app.services.clickhouse_variant_records import SmallVariantCall
 from backend.app.services.clickhouse_variant_rows import _small_variant_entry_rows
@@ -257,13 +258,13 @@ async def test_a_record_the_filter_leaves_out_has_no_annotation_parsed(storage, 
     # A NIPT father's file drops over a million noise calls: their VEP annotation, most of a
     # record's parsing, was parsed and thrown away.
     parsed: list[str] = []
-    real = variant_upload_service.extract_small_variant_annotations
+    real = variant_upload_stream.extract_small_variant_annotations
 
     def counting(info, state, **kwargs):
         parsed.append(str(info.get("TLOD")))
         return real(info, state, **kwargs)
 
-    monkeypatch.setattr(variant_upload_service, "extract_small_variant_annotations", counting)
+    monkeypatch.setattr(variant_upload_stream, "extract_small_variant_annotations", counting)
     keep = paternal_record_filter({("7", 1000), ("7", 2000)})
     result = await _upload(_FATHER_VCF, "FATHER1.vcf", record_filter=keep)
     assert result["skipped_by_filter"] == 1

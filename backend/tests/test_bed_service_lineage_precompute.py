@@ -5,7 +5,7 @@ write locks the precompute tries for before it reads the stored blocks."""
 
 import pytest
 
-from app.services import bed_service
+from app.services import bed_service, haplotype_view_service
 from app.services.family_metadata_context import FamilyMetadataContext
 
 
@@ -118,7 +118,7 @@ async def test_fetch_precomputed_returns_none_when_absent(monkeypatch):
     async def no_hash(*args, **kwargs):
         return None
 
-    monkeypatch.setattr(bed_service, "get_interval_track_lineage_hash", no_hash)
+    monkeypatch.setattr(haplotype_view_service, "get_interval_track_lineage_hash", no_hash)
     assert await bed_service._fetch_precomputed_lineage(_ctx()) is None
 
 
@@ -136,9 +136,9 @@ async def test_fetch_precomputed_returns_none_when_stale(monkeypatch):
     async def blocks_digest(*args, **kwargs):
         return "2:7"
 
-    monkeypatch.setattr(bed_service, "get_interval_track_lineage_hash", wrong_hash)
-    monkeypatch.setattr(bed_service, "interval_track_rows_digest", blocks_digest)
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", must_not_fetch)
+    monkeypatch.setattr(haplotype_view_service, "get_interval_track_lineage_hash", wrong_hash)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", blocks_digest)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", must_not_fetch)
     assert await bed_service._fetch_precomputed_lineage(_ctx()) is None
 
 
@@ -154,7 +154,7 @@ async def test_fetch_precomputed_parses_origin_when_hash_matches(monkeypatch):
     async def blocks_digest(*args, **kwargs):
         return "2:7"
 
-    monkeypatch.setattr(bed_service, "interval_track_rows_digest", blocks_digest)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", blocks_digest)
 
     async def stored_rows(*args, **kwargs):
         return [
@@ -180,8 +180,8 @@ async def test_fetch_precomputed_parses_origin_when_hash_matches(monkeypatch):
             },
         ]
 
-    monkeypatch.setattr(bed_service, "get_interval_track_lineage_hash", good_hash)
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", stored_rows)
+    monkeypatch.setattr(haplotype_view_service, "get_interval_track_lineage_hash", good_hash)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", stored_rows)
 
     out = await bed_service._fetch_precomputed_lineage(ctx)
     assert out is not None
@@ -211,7 +211,7 @@ async def test_genomewide_read_serves_precompute_when_present(monkeypatch):
             ]
         }
 
-    monkeypatch.setattr(bed_service, "_fetch_precomputed_lineage", precomputed)
+    monkeypatch.setattr(haplotype_view_service, "_fetch_precomputed_lineage", precomputed)
     out = await bed_service._apply_haplotype_lineage_genomewide(
         ctx, segments_by_uuid={"u-dad": []}, chromosomes=["1"]
     )
@@ -226,7 +226,7 @@ async def test_genomewide_read_falls_back_to_grey_when_no_precompute(monkeypatch
     async def absent(_context):
         return None
 
-    monkeypatch.setattr(bed_service, "_fetch_precomputed_lineage", absent)
+    monkeypatch.setattr(haplotype_view_service, "_fetch_precomputed_lineage", absent)
     # A grandmother (relative, not in the nuclear core) with a stored block.
     ctx.sample_rows.append(
         {"sample_uuid": "u-gma", "sample_id": "GMA", "role": "grandmother", "clinical_status": "unaffected"}
@@ -281,12 +281,12 @@ def _patch_precompute(monkeypatch, events: list[str], *, granted: bool) -> None:
     async def insert(*args, **kwargs):
         events.append("insert lineage")
 
-    monkeypatch.setattr(bed_service, "try_lock_family_variant_writes", try_lock)
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", stored_blocks)
-    monkeypatch.setattr(bed_service, "interval_track_rows_digest", blocks_digest)
-    monkeypatch.setattr(bed_service, "_compute_genomewide_lineage", lineage)
-    monkeypatch.setattr(bed_service, "delete_interval_tracks", delete)
-    monkeypatch.setattr(bed_service, "insert_interval_track_rows", insert)
+    monkeypatch.setattr(haplotype_view_service, "try_lock_family_variant_writes", try_lock)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", stored_blocks)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", blocks_digest)
+    monkeypatch.setattr(haplotype_view_service, "_compute_genomewide_lineage", lineage)
+    monkeypatch.setattr(haplotype_view_service, "delete_interval_tracks", delete)
+    monkeypatch.setattr(haplotype_view_service, "insert_interval_track_rows", insert)
 
 
 @pytest.mark.asyncio

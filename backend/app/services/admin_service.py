@@ -22,6 +22,7 @@ from ..schemas import (
     SampleInventoryOut,
 )
 from ..schemas.admin import SmallVariantInventoryState
+from .clickhouse_family_cleanup import delete_family_clickhouse_data
 from .clickhouse_family_small_reads import kept_family_small_variant_total
 from .clickhouse_integrity_monitor import integrity_monitor_state
 from .clickhouse_interval_tracks import (
@@ -37,7 +38,6 @@ from .clickhouse_variant_storage import (
     count_family_structural_variants,
     count_family_structural_variants_by_sample,
     delete_family_small_variants,
-    delete_family_structural_variants,
     check_clickhouse_variant_integrity,
     ensure_clickhouse_variant_storage_ready,
     fetch_family_structural_variant_rows,
@@ -1081,18 +1081,11 @@ async def _delete_family_with_data(
         variant_counts={"small_variants": small_deleted, "structural_variants": structural_deleted},
         reason=stated_reason,
     )
-    for context in contexts:
-        if not context.assembly_name:
-            continue
-        deletion.reach(DataReach(SMALL_VARIANT_DATA))
-        await delete_family_small_variants(context.assembly_name, context.family_uuid)
-        deletion.reach(DataReach(STRUCTURAL_VARIANT_DATA))
-        await delete_family_structural_variants(context.assembly_name, context.family_uuid)
-        deletion.reach(DataReach(INTERVAL_TRACK_DATA))
-        await delete_interval_tracks(
-            context.assembly_name,
-            family_uuid=family_uuid,
-        )
+    await delete_family_clickhouse_data(
+        family_uuid,
+        (context.assembly_name for context in contexts if context.assembly_name),
+        deletion,
+    )
 
     bed_deleted = await delete_interval_track_sources(
         session,

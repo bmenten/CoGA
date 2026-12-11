@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from backend.app.services import bed_service
+from backend.app.services import bed_service, haplotype_view_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.haplotype_lineage_service import (
     MATERNAL,
@@ -438,8 +438,8 @@ def test_the_chromosome_view_reads_chrx_by_the_familys_assembly(monkeypatch: pyt
     async def no_sources(session, context):
         return []
 
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", stored_rows)
-    monkeypatch.setattr(bed_service, "haplotype_source_rows", no_sources)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", stored_rows)
+    monkeypatch.setattr(haplotype_view_service, "haplotype_source_rows", no_sources)
     patch_family_variant_name(monkeypatch, "fetch_imputed_phased_genotypes", genotypes)
 
     response = asyncio.run(

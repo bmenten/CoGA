@@ -39,7 +39,7 @@ async def test_fetch_bed_records_for_chroms_uses_one_query_and_groups_by_chrom(m
     ]
     calls = _patch_fetch(monkeypatch, rows)
 
-    records = await bed_service._fetch_bed_records_for_chroms(
+    records = await bed_service._fetch_bed_records(
         None,
         sample_context=_ctx(),
         bed_type="segments",
@@ -67,7 +67,7 @@ async def test_fetch_bed_records_for_chroms_applies_per_chromosome_limit(monkeyp
     ]
     _patch_fetch(monkeypatch, rows)
 
-    records = await bed_service._fetch_bed_records_for_chroms(
+    records = await bed_service._fetch_bed_records(
         None,
         sample_context=_ctx(),
         bed_type="segments",
@@ -109,11 +109,11 @@ async def test_fetch_bed_records_for_chrom_reads_by_the_family_too(monkeypatch) 
     the primary key."""
     calls = _patch_fetch(monkeypatch, [])
 
-    await bed_service._fetch_bed_records_for_chrom(
+    await bed_service._fetch_bed_records(
         None,
         sample_context=_ctx(),
         bed_type="segments",
-        chrom="1",
+        chroms=["1"],
         window=None,
         start=None,
         end=None,

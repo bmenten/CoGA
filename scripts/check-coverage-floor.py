@@ -51,6 +51,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (89.4 measured locally: a conventional NIPT's ccnv output, read strictly)
     "backend/app/services/ccnv_output.py": 86.0,
     "backend/app/services/classification_drift_service.py": 97.0,  # (100.0, 2026-11-03)
+    # (94.7 measured locally: shared ClickHouse whole-family cleanup helper)
+    "backend/app/services/clickhouse_family_cleanup.py": 91.0,
     # (93.8 and 91.7 measured locally: the family search's SQL builders, the one definition
     # of its small-variant filters, and the records it reads)
     "backend/app/services/clickhouse_variant_queries.py": 90.0,
@@ -126,6 +128,8 @@ MODULE_FLOORS: dict[str, float] = {
     # genotypes deletes, writes and records)
     "backend/app/services/haplotype_block_storage.py": 80.0,
     "backend/app/services/haplotype_lineage_service.py": 91.0,  # (94.6, 2026-11-03)
+    # (89.6 measured locally: haplotype block view assembly, phasing summary, and tracks)
+    "backend/app/services/haplotype_view_service.py": 86.0,
     "backend/app/services/hash_chain.py": 97.0,  # (100.0, 2026-11-03)
     # (90.1 measured locally: approving and refusing a delivery; the e2e tests
     # run the job sync)
@@ -166,6 +170,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the signed analysis record, the gene-panel
     # versions a family's searches applied)
     "backend/app/services/panel_use_audit.py": 97.0,
+    # (85.8 measured locally: shared PED file parser and relationship validation)
+    "backend/app/services/ped_parser.py": 82.0,
     # (100.0 measured locally: the PGT embryo calls the family page
     # shows and a sign-out freezes)
     "backend/app/services/pgt_analysis.py": 97.0,
@@ -271,6 +277,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (97.7 measured locally: the small-variant upload and what a failure in each of its
     # phases undoes)
     "backend/app/services/variant_upload_service.py": 94.0,
+    # (98.3 measured locally: streaming small-variant VCF record parser)
+    "backend/app/services/variant_upload_stream.py": 95.0,
     # (100.0 measured locally: the stop of the package-import, import-watcher,
     # gene-reference and ancestry workers, which they share)
     "backend/app/services/worker_tasks.py": 97.0,

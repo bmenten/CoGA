@@ -19,6 +19,7 @@ from backend.app.services import (
     structural_variant_upload,
     variant_upload_files,
     variant_upload_service,
+    variant_upload_stream,
 )
 from backend.tests._event_loop_probe import LoopProbe
 from backend.app.services import annotation_table_parser
@@ -1657,13 +1658,13 @@ async def test_the_upload_reads_no_record_beyond_the_batch_it_inserts(monkeypatc
     # earlier batches' and its own, so an upload holds one batch whatever the file's size.
     monkeypatch.setattr(variant_upload_service, "SMALL_VARIANT_UPLOAD_BATCH_SIZE", 3)
     parsed: list[str] = []
-    parse_format = variant_upload_service._parse_format
+    parse_format = variant_upload_stream.parse_format
 
     def counted(fmt: str, sample_field: str):
         parsed.append(sample_field)
         return parse_format(fmt, sample_field)
 
-    monkeypatch.setattr(variant_upload_service, "_parse_format", counted)
+    monkeypatch.setattr(variant_upload_stream, "parse_format", counted)
     inserts: list[tuple[int, int]] = []
 
     def on_write(table: str, rows: list) -> None:

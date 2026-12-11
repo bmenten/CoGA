@@ -20,16 +20,14 @@ from ..schemas import (
     FamilyStructureUpdate,
     FamilyStructureUpdateOut,
 )
+from .clickhouse_family_cleanup import delete_family_clickhouse_data as _delete_family_clickhouse_data
 from .clickhouse_interval_tracks import (
     INTERVAL_TRACK_TYPES,
     delete_interval_track_sources,
-    delete_interval_tracks,
 )
 from .clickhouse_variant_storage import (
     count_family_small_variants,
     count_family_structural_variants,
-    delete_family_small_variants,
-    delete_family_structural_variants,
 )
 from .family_package_flags import INTERVAL_TRACK_DATA, SMALL_VARIANT_DATA, STRUCTURAL_VARIANT_DATA
 from .family_package_deletions import DataReach, FamilyDeletion, end_failed_deletions
@@ -244,29 +242,6 @@ async def _clear_family_genomic_data(
             {"family_uuid": family_uuid},
         )
     return counts, list(assemblies)
-
-
-async def _delete_family_clickhouse_data(
-    family_uuid: str, assembly_names: list[str], deletion: FamilyDeletion | None = None
-) -> None:
-    """Delete the family's small variants, structural variants and interval tracks in
-    ClickHouse, for a structure change that clears its genomic data
-    (``_clear_family_genomic_data``), and for a PED upload or manual family that replaces it
-    (``ped_service._delete_replaced_family_data``): once everything else of the
-    change is written, just before its commit, so a write that fails before this leaves them,
-    with the family the rollback brings back. The variant-write locks the clear or the
-    replacement took are still held. Each delete is recorded on the change's ``deletion`` as
-    it begins."""
-    for assembly_name in assembly_names:
-        if deletion is not None:
-            deletion.reach(DataReach(SMALL_VARIANT_DATA))
-        await delete_family_small_variants(assembly_name, family_uuid)
-        if deletion is not None:
-            deletion.reach(DataReach(STRUCTURAL_VARIANT_DATA))
-        await delete_family_structural_variants(assembly_name, family_uuid)
-        if deletion is not None:
-            deletion.reach(DataReach(INTERVAL_TRACK_DATA))
-        await delete_interval_tracks(assembly_name, family_uuid=family_uuid)
 
 
 async def _sample_id_conflicts(

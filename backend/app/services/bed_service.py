@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import asyncio
 from contextlib import suppress
-import hashlib
 from datetime import datetime, timezone
 import json
 import logging
@@ -10,10 +8,8 @@ from typing import Any, Iterator
 
 from fastapi import HTTPException, UploadFile
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schemas import HaplotypeResponse, HaplotypeSample
 from .upload_safety import decode_upload_text
 from .clickhouse_column_bounds import UINT64, column_int
 from .coverage_content import COVERAGE_CONTENT_KEY, declared_coverage_content
@@ -23,11 +19,9 @@ from .clickhouse_interval_tracks import (
     delete_interval_tracks,
     fetch_apcad_downsampled,
     fetch_interval_track_rows,
-    get_interval_track_lineage_hash,
     get_interval_track_presence_by_sample,
     get_interval_track_sources_by_sample,
     insert_interval_track_rows,
-    interval_track_rows_digest,
     upsert_interval_track_source,
 )
 from .clickhouse_coverage_windows import fetch_coverage_windows, requested_chromosome_by_alias
@@ -39,28 +33,24 @@ from .family_package_marks import (
     mark_family_upload,
     record_family_upload,
 )
-from .family_variant_write_lock import VARIANT_TYPES, try_lock_family_variant_writes
-from .haplotype_block_builder import blocks_outdated
-from .haplotype_lineage_service import annotate_lineage, parent_or_child_links, relative_link_matches, relative_links
-from .haplotype_phase_correction import corrected_genotype_rows
-from .pgt_embryo_calls import normalize_sex
-from .sex_chromosomes import hemizygous_interval
+from .haplotype_view_service import (
+    LINEAGE_PHASED_FETCH_LIMIT as LINEAGE_PHASED_FETCH_LIMIT,
+    LINEAGE_PRECOMPUTE_FETCH_LIMIT as LINEAGE_PRECOMPUTE_FETCH_LIMIT,
+    LINEAGE_TRACK_TYPE as LINEAGE_TRACK_TYPE,
+    _apply_haplotype_lineage as _apply_haplotype_lineage,
+    _apply_haplotype_lineage_genomewide as _apply_haplotype_lineage_genomewide,
+    _compute_genomewide_lineage as _compute_genomewide_lineage,
+    _fetch_precomputed_lineage as _fetch_precomputed_lineage,
+    _lineage_hash as _lineage_hash,
+    _lineage_interval_rows as _lineage_interval_rows,
+    get_family_haplotypes_batch_response as get_family_haplotypes_batch_response,
+    get_family_haplotypes_response as get_family_haplotypes_response,
+    haplotype_source_rows as haplotype_source_rows,
+    precompute_family_haplotype_lineage as precompute_family_haplotype_lineage,
+    precompute_family_lineage_safe as precompute_family_lineage_safe,
+)
 
 logger = logging.getLogger(__name__)
-
-# Ceiling for the on-demand phased-genotype fetch that drives relative haplotype
-# colouring. Generous for a region-of-interest; whole-chromosome batch views fetch
-# per chromosome.
-LINEAGE_PHASED_FETCH_LIMIT = 500_000
-# Effectively-uncapped fetch for the one-time, background UPLOAD-TIME precompute of
-# the genome-wide lineage (no human chromosome has this many imputed sites), so the
-# stored overview lineage is coloured genome-wide with no truncated q-arm.
-LINEAGE_PRECOMPUTE_FETCH_LIMIT = 5_000_000
-# Interval track-type holding the precomputed genome-wide lineage. The two per-lane
-# lineage tags are packed into the `origin` column as "hap1l|hap2l";
-# `metadata_json.lineage_hash` records the
-# pedigree/status fingerprint the colours were computed for (staleness guard).
-LINEAGE_TRACK_TYPE = "haplotype_lineage"
 
 VALID_BED_TYPES = {"coverage", "apcad", "apcad_pcf", "segments"}
 
@@ -503,103 +493,7 @@ def _serialize_bed_record(track_type: str, row: dict[str, Any]) -> dict[str, Any
     return payload
 
 
-async def _fetch_raw_track_rows(
-    session: AsyncSession,
-    *,
-    assembly_name: str | None,
-    sample_uuid: str,
-    family_uuid: str | None = None,
-    track_type: str,
-    chrom: str,
-    origins: list[str] | None = None,
-    source: str | None = None,
-    start: int | None = None,
-    end: int | None = None,
-    limit: int | None = None,
-) -> list[dict[str, Any]]:
-    _ = session
-    if not assembly_name:
-        return []
-    return await fetch_interval_track_rows(
-        assembly_name,
-        sample_uuid=sample_uuid,
-        # The interval table is ordered by (family_guid, sample_guid, …); filtering
-        # on the family too lets ClickHouse use the primary key instead of scanning
-        # the whole track partition across every family.
-        family_uuid=family_uuid,
-        track_type=track_type,
-        chromosomes=[chrom],
-        origins=origins,
-        source=source,
-        start=start,
-        end=end,
-        limit=limit,
-        # A segment is served with its caller's values (``_segment_details``); a sample's
-        # segments are few, so their metadata costs little.
-        include_metadata=track_type == "segments",
-    )
-
-
-async def _fetch_bed_records_for_chrom(
-    session: AsyncSession,
-    *,
-    sample_context: SampleMetadataContext,
-    bed_type: str,
-    chrom: str,
-    window: int | None,
-    start: int | None,
-    end: int | None,
-    limit: int,
-    source: str | None = None,
-) -> list[dict[str, Any]]:
-    chrom_clean = normalize_chromosome(chrom)
-    await _require_one_coverage_source(
-        sample_context, bed_type=bed_type, source=source, chroms=[chrom_clean], start=start, end=end
-    )
-    if bed_type == "coverage" and window:
-        if not sample_context.assembly_name or not chrom_clean:
-            return []
-        return await fetch_coverage_windows(
-            sample_context.assembly_name,
-            sample_uuid=sample_context.sample_uuid,
-            family_uuid=sample_context.family_uuid,
-            chromosomes=[chrom_clean],
-            window=window,
-            source=source,
-            start=start,
-            end=end,
-            limit=limit,
-        )
-    if bed_type == "apcad" and window:
-        if not sample_context.assembly_name:
-            return []
-        return await fetch_apcad_downsampled(
-            sample_context.assembly_name,
-            sample_uuid=sample_context.sample_uuid,
-            family_uuid=sample_context.family_uuid,
-            chromosomes=[chrom_clean],
-            origins=["paternal", "maternal"],
-            budget=limit,
-            start=start,
-            end=end,
-        )
-    rows = await _fetch_raw_track_rows(
-        session,
-        assembly_name=sample_context.assembly_name,
-        sample_uuid=sample_context.sample_uuid,
-        family_uuid=sample_context.family_uuid,
-        track_type=bed_type,
-        chrom=chrom_clean,
-        origins=["paternal", "maternal"] if bed_type in {"apcad", "apcad_pcf"} else None,
-        source=source,
-        start=start,
-        end=end,
-        limit=limit,
-    )
-    return [_serialize_bed_record(bed_type, row) for row in rows]
-
-
-async def _fetch_bed_records_for_chroms(
+async def _fetch_bed_records(
     session: AsyncSession,
     *,
     sample_context: SampleMetadataContext,
@@ -611,16 +505,14 @@ async def _fetch_bed_records_for_chroms(
     limit: int,
     source: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetch and process BED records for many chromosomes with a single
-    ClickHouse query (``chrom IN (...)``) instead of one query per chromosome.
+    """Fetch BED records for one or more chromosomes using a single ClickHouse query.
 
-    Rows are regrouped back into per-chromosome buckets, so the per-chromosome limit
-    applies as one query per chromosome would give it. (Windowed APCAD and windowed
-    coverage never reach the regrouping: ClickHouse downsamples the one with
-    ``fetch_apcad_downsampled`` and bins the other with ``fetch_coverage_windows``.)
+    For a single chromosome, ``limit`` is applied directly in ClickHouse; for multiple
+    chromosomes, rows are grouped back into requested chromosome order and capped per
+    chromosome at ``limit``. Windowed coverage and APCAD delegate to their ClickHouse
+    binning/downsampling helpers directly.
     """
     _ = session
-    # Deduplicate while preserving request order.
     ordered: list[str] = []
     seen: set[str] = set()
     for chrom in chroms:
@@ -633,8 +525,6 @@ async def _fetch_bed_records_for_chroms(
     await _require_one_coverage_source(
         sample_context, bed_type=bed_type, source=source, chroms=ordered, start=start, end=end
     )
-
-    # A windowed coverage read is binned in ClickHouse; only its windows come back.
     if bed_type == "coverage" and window:
         return await fetch_coverage_windows(
             sample_context.assembly_name,
@@ -647,14 +537,6 @@ async def _fetch_bed_records_for_chroms(
             end=end,
             limit=limit,
         )
-
-    # Map every chromosome alias (e.g. "chr1"/"1", "M"/"MT") back to the
-    # requested chromosome, so rows can be regrouped by whichever form ClickHouse stores.
-    alias_to_chrom = requested_chromosome_by_alias(ordered)
-
-    # APCAD is selected and downsampled entirely in ClickHouse (informative +
-    # quality-gated + het-preserving) so Python never materializes the full
-    # SNV-resolution track. `limit` is the genome-wide point budget.
     if bed_type == "apcad" and window:
         return await fetch_apcad_downsampled(
             sample_context.assembly_name,
@@ -668,8 +550,7 @@ async def _fetch_bed_records_for_chroms(
         )
 
     origins = ["paternal", "maternal"] if bed_type in {"apcad", "apcad_pcf"} else None
-    # The per-chromosome `limit` is applied after grouping, so no DB-side limit is
-    # used here (the query already orders by chrom, start).
+    single_chrom = len(ordered) == 1
     rows = await fetch_interval_track_rows(
         sample_context.assembly_name,
         sample_uuid=sample_context.sample_uuid,
@@ -680,9 +561,13 @@ async def _fetch_bed_records_for_chroms(
         source=source,
         start=start,
         end=end,
+        limit=limit if single_chrom else None,
         include_metadata=bed_type == "segments",
     )
+    if single_chrom:
+        return [_serialize_bed_record(bed_type, row) for row in rows]
 
+    alias_to_chrom = requested_chromosome_by_alias(ordered)
     grouped: dict[str, list[dict[str, Any]]] = {chrom: [] for chrom in ordered}
     for row in rows:
         row_chrom = alias_to_chrom.get(normalize_chromosome(str(row.get("chr") or "")))
@@ -692,9 +577,8 @@ async def _fetch_bed_records_for_chroms(
     records: list[dict[str, Any]] = []
     for chrom in ordered:
         chrom_rows = grouped[chrom]
-        if not chrom_rows:
-            continue
-        records.extend(_serialize_bed_record(bed_type, row) for row in chrom_rows[:limit])
+        if chrom_rows:
+            records.extend(_serialize_bed_record(bed_type, row) for row in chrom_rows[:limit])
     return records
 
 
@@ -711,11 +595,11 @@ async def fetch_bed_json(
     source: str | None = None,
 ) -> JSONResponse:
     validate_bed_type(bed_type, reading=True)
-    records = await _fetch_bed_records_for_chrom(
+    records = await _fetch_bed_records(
         session,
         sample_context=sample_context,
         bed_type=bed_type,
-        chrom=chrom,
+        chroms=[chrom],
         window=window,
         start=start,
         end=end,
@@ -742,7 +626,7 @@ async def fetch_bed_batch_json(
     validate_bed_type(bed_type, reading=True)
     if not chroms:
         raise HTTPException(status_code=400, detail="At least one chromosome is required")
-    records = await _fetch_bed_records_for_chroms(
+    records = await _fetch_bed_records(
         session,
         sample_context=sample_context,
         bed_type=bed_type,
@@ -756,588 +640,6 @@ async def fetch_bed_batch_json(
     if not records:
         raise HTTPException(status_code=404, detail="No BED data found")
     return JSONResponse({"bed_type": bed_type, "items": records})
-
-
-async def _apply_haplotype_lineage(
-    context: FamilyMetadataContext,
-    *,
-    segments_by_uuid: dict[str, list[dict[str, Any]]],
-    chrom: str,
-    start: int | None,
-    end: int | None,
-) -> dict[str, list[dict[str, Any]]]:
-    """Re-colour relatives by pedigree-aware IBD matching and tag the nuclear core
-    by role. Falls back to the stored (uuid-keyed) segments untouched if anything
-    is missing, so the haplotype view degrades gracefully rather than failing."""
-    # Imported lazily to avoid a heavy import at module load and any import cycle.
-    from .clickhouse_family_genotypes import fetch_imputed_phased_genotypes
-
-    genotype_rows: list[tuple[int, list[str], list[str]]] = []
-    if start is not None and end is not None and end > start and context.assembly_name:
-        # The parents' phase as the blocks were built from: swapped where it switched.
-        genotype_rows = corrected_genotype_rows(
-            await fetch_imputed_phased_genotypes(
-                context,
-                chrom=chrom,
-                start=int(start),
-                end=int(end),
-                limit=LINEAGE_PHASED_FETCH_LIMIT,
-            ),
-            context.phase_corrections,
-            chrom=chrom,
-        )
-    segments_by_name = {
-        context.sample_uuid_to_name[sample_uuid]: segs
-        for sample_uuid, segs in segments_by_uuid.items()
-    }
-    # IBD matching over up to LINEAGE_PHASED_FETCH_LIMIT sites is pure CPU work: run it in a
-    # worker thread so other requests are served meanwhile.
-    annotated = await asyncio.to_thread(
-        annotate_lineage,
-        sample_rows=context.sample_rows,
-        relationship_rows=context.relationship_rows,
-        segments_by_name=segments_by_name,
-        genotype_rows=genotype_rows,
-        chrom=chrom,
-        region_start=start,
-        region_end=end,
-        # Even in a bounded region the fetch can cap; do not colour relatives past the
-        # last fetched site within the window.
-        genotype_truncated=len(genotype_rows) >= LINEAGE_PHASED_FETCH_LIMIT,
-        # chrX is read by the PARs of the family's assembly.
-        assembly_name=context.assembly_name,
-    )
-    links = relative_links(context.relationship_rows)
-    if links:
-        # A relative of unknown degree is coloured only when the genome-wide precompute
-        # found it to be the linked member's parent or child; its colours here are the
-        # precompute's (grey while there is no current one).
-        precomputed = await _fetch_precomputed_lineage(context)
-        for member in {member for member, _linked in links}:
-            uuid = context.sample_name_to_uuid.get(member)
-            if uuid is None or member not in annotated:
-                continue
-            stored = [
-                segment
-                for segment in (precomputed or {}).get(uuid, [])
-                if normalize_chromosome(str(segment.get("chr") or "")) == normalize_chromosome(chrom)
-            ]
-            if stored and start is not None and end is not None:
-                annotated[member] = _clip_segments(stored, int(start), int(end))
-    return _segments_by_uuid(context, annotated)
-
-
-def _clip_segments(segments: list[dict[str, Any]], start: int, end: int) -> list[dict[str, Any]]:
-    """The segments overlapping ``[start, end)``, cut to it."""
-    clipped: list[dict[str, Any]] = []
-    for segment in segments:
-        segment_start, segment_end = int(segment["start"]), int(segment["end"])
-        if segment_end <= start or segment_start >= end:
-            continue
-        clipped.append({**segment, "start": max(segment_start, start), "end": min(segment_end, end)})
-    return clipped
-
-
-def _mark_hemizygous_blocks(
-    segments_by_uuid: dict[str, list[dict[str, Any]]],
-    *,
-    assembly_name: str | None,
-    chrom: str | None = None,
-) -> dict[str, list[dict[str, Any]]]:
-    """Mark each block where a male carries one copy: chrX or chrY outside the PARs of the
-    family's assembly, from the PAR table the variant queries use. The PGT embryo call reads a
-    male as having one X only on such blocks; in a PAR, and where the assembly's PARs are not
-    known, it reads both of his lanes."""
-    for segments in segments_by_uuid.values():
-        for segment in segments:
-            segment["hemizygous_in_males"] = (
-                hemizygous_interval(
-                    assembly_name,
-                    segment.get("chr") or chrom,
-                    int(segment["start"]),
-                    int(segment["end"]),
-                )
-                is not None
-            )
-    return segments_by_uuid
-
-
-def _haplotype_segment(row: dict[str, Any]) -> dict[str, Any]:
-    """A stored haplotype (or haplotype-lineage) track row as a display segment."""
-    return {
-        "chr": row["chr"],
-        "start": int(row["start"]),
-        "end": int(row["end"]),
-        "hap1": str(row.get("hap1") or ""),
-        "hap2": str(row.get("hap2") or ""),
-        "ps": row.get("ps"),
-    }
-
-
-_HAPLOTYPE_SOURCES_SQL = text(
-    """
-    SELECT s.sample_id AS sample, src.source, src.filename, src.row_count, src.uploaded_at,
-           src.metadata ->> 'pedigree_basis' AS pedigree_basis
-    FROM sample_interval_track_sources src
-    JOIN samples s ON s.id = src.sample_id
-    WHERE src.family_id = CAST(:family_uuid AS uuid)
-      AND src.track_type = 'haplotype'
-    """
-)
-
-
-async def haplotype_source_rows(session: AsyncSession, context: FamilyMetadataContext) -> list[dict[str, Any]]:
-    """What Postgres records of each member's stored haplotype blocks: the file, the rows and
-    what the blocks were built for (``pedigree_basis``)."""
-    rows = (await session.execute(_HAPLOTYPE_SOURCES_SQL, {"family_uuid": context.family_uuid})).mappings().all()
-    members = set(context.sample_name_to_uuid)
-    return [dict(row) for row in rows if str(row["sample"]) in members]
-
-
-async def get_family_haplotypes_response(
-    session: AsyncSession,
-    *,
-    context: FamilyMetadataContext,
-    chr: str,
-    start: int | None = None,
-    end: int | None = None,
-) -> HaplotypeResponse:
-    sample_ids = list(context.sample_uuid_to_name)
-    if not sample_ids or not context.assembly_name:
-        return HaplotypeResponse(chr=chr, start=start, end=end, samples=[])
-    rows = await fetch_interval_track_rows(
-        context.assembly_name,
-        family_uuid=context.family_uuid,
-        sample_uuids=sample_ids,
-        track_type="haplotype",
-        chromosomes=[chr],
-        start=start,
-        end=end,
-    )
-    segments: dict[str, list[dict[str, Any]]] = {sample_uuid: [] for sample_uuid in sample_ids}
-    for row in rows:
-        segments[row["sample_uuid"]].append(_haplotype_segment(row))
-    segments = await _apply_haplotype_lineage(
-        context, segments_by_uuid=segments, chrom=chr, start=start, end=end
-    )
-    segments = _mark_hemizygous_blocks(segments, assembly_name=context.assembly_name, chrom=chr)
-    return HaplotypeResponse(
-        chr=chr,
-        start=start,
-        end=end,
-        # Built for another pedigree or other sexes: the tracks read no risk state.
-        blocks_outdated=blocks_outdated(context, await haplotype_source_rows(session, context)),
-        samples=[
-            HaplotypeSample.model_validate(
-                {
-                    "sample": context.sample_uuid_to_name[sample_uuid],
-                    "segments": segments.get(sample_uuid, []),
-                }
-            )
-            for sample_uuid in sample_ids
-        ],
-    )
-
-
-async def get_family_haplotypes_batch_response(
-    session: AsyncSession,
-    *,
-    context: FamilyMetadataContext,
-    chromosomes: list[str],
-) -> HaplotypeResponse:
-    sample_ids = list(context.sample_uuid_to_name)
-    if not sample_ids or not context.assembly_name:
-        return HaplotypeResponse(chr="genome", samples=[])
-    if not chromosomes:
-        raise HTTPException(status_code=400, detail="At least one chromosome is required")
-    rows = await fetch_interval_track_rows(
-        context.assembly_name,
-        family_uuid=context.family_uuid,
-        sample_uuids=sample_ids,
-        track_type="haplotype",
-        chromosomes=chromosomes,
-    )
-    segments: dict[str, list[dict[str, Any]]] = {sample_uuid: [] for sample_uuid in sample_ids}
-    for row in rows:
-        segments[row["sample_uuid"]].append(_haplotype_segment(row))
-    # Genome-wide view: tag the nuclear core by role and recolour relatives by
-    # per-chromosome IBD matching (with recombination segmentation).
-    segments = await _apply_haplotype_lineage_genomewide(
-        context, segments_by_uuid=segments, chromosomes=chromosomes
-    )
-    segments = _mark_hemizygous_blocks(segments, assembly_name=context.assembly_name)
-    return HaplotypeResponse(
-        chr="genome",
-        blocks_outdated=blocks_outdated(context, await haplotype_source_rows(session, context)),
-        samples=[
-            HaplotypeSample.model_validate(
-                {
-                    "sample": context.sample_uuid_to_name[sample_uuid],
-                    "segments": segments.get(sample_uuid, []),
-                }
-            )
-            for sample_uuid in sample_ids
-        ],
-    )
-
-
-def _lineage_hash(context: FamilyMetadataContext, *, blocks: str | None = None) -> str:
-    """Fingerprint of the inputs that determine the lineage colours: the pedigree
-    edges, each member's role and sex, the affected set, the parents' phase corrections,
-    for a family with a relative of unknown degree the ROI, and ``blocks``, the digest of the
-    stored haplotype blocks (``interval_track_rows_digest``). If this changes, a stored
-    precompute is stale and must not be served. The blocks are in it because a single-file
-    re-upload rewrites them without any other input changing."""
-    pedigree = sorted(
-        (
-            str(r.get("relationship_type") or ""),
-            str(r.get("sample_id_a") or ""),
-            str(r.get("sample_id_b") or ""),
-            str(r.get("role_a") or ""),
-            str(r.get("role_b") or ""),
-        )
-        for r in context.relationship_rows
-    )
-    roles = sorted(
-        (str(row.get("sample_id") or ""), str(row.get("role") or ""))
-        for row in context.sample_rows
-    )
-    fingerprint: dict[str, Any] = {
-        "pedigree": pedigree,
-        "roles": roles,
-        "affected": sorted(context.affected_sample_names),
-        # chrX between the PARs is read by each member's sex: a precompute made
-        # before a sex changed is stale.
-        "sexes": sorted(
-            (str(row.get("sample_id") or ""), normalize_sex(row.get("sex"))) for row in context.sample_rows
-        ),
-    }
-    if context.roi is not None and any(
-        str(row.get("relationship_type")) == "relative" for row in context.relationship_rows
-    ):
-        # A relative of unknown degree is read at the ROI, so moving it changes the colours.
-        fingerprint["roi"] = list(context.roi)
-    if blocks is not None:
-        fingerprint["blocks"] = blocks
-    if context.phase_corrections:
-        # The parents' phase switches the blocks undid.
-        fingerprint["phase_corrections"] = sorted(
-            (str(item.get("parent")), str(item.get("chr")), int(item.get("position") or 0))
-            for item in context.phase_corrections
-        )
-    payload = json.dumps(fingerprint, sort_keys=True)
-    return hashlib.sha256(payload.encode()).hexdigest()
-
-
-async def _compute_genomewide_lineage(
-    context: FamilyMetadataContext,
-    *,
-    segments_by_name: dict[str, list[dict[str, Any]]],
-) -> dict[str, list[dict[str, Any]]]:
-    """The heavy genome-wide IBD lineage, per chromosome with an (effectively)
-    uncapped genotype fetch. Mirrors the bounded `_apply_haplotype_lineage` but over
-    every stored chromosome — run ONCE at upload (background), never per request."""
-    from .clickhouse_family_genotypes import fetch_imputed_phased_genotypes
-
-    chroms = sorted(
-        {
-            normalize_chromosome(str(seg.get("chr") or ""))
-            for segs in segments_by_name.values()
-            for seg in segs
-        }
-        - {""}
-    )
-    async def genotypes(chrom: str) -> list[tuple[Any, ...]]:
-        return corrected_genotype_rows(
-            await fetch_imputed_phased_genotypes(
-                context, chrom=chrom, start=0, end=2_000_000_000, limit=LINEAGE_PRECOMPUTE_FETCH_LIMIT
-            ),
-            context.phase_corrections,
-            chrom=chrom,
-        )
-
-    # A relative of unknown degree: is it the linked member's parent or child? Only the
-    # whole genome says (see haplotype_lineage_service, "relatives of unknown degree").
-    links = relative_links(context.relationship_rows)
-    parent_or_child: set[tuple[str, str]] = set()
-    if links:
-        counts: dict[tuple[str, str], tuple[int, int]] = {}
-        for chrom in chroms:
-            matches = await asyncio.to_thread(relative_link_matches, await genotypes(chrom), links, chrom=chrom)
-            for link, shared in matches.items():
-                sharing, tested = counts.get(link, (0, 0))
-                counts[link] = (sharing + int(shared), tested + 1)
-        parent_or_child = parent_or_child_links(counts)
-        for link, (sharing, tested) in sorted(counts.items()):
-            logger.info(
-                "Family %s: a relative of unknown degree shares a haplotype with the member it is "
-                "linked to along %d of %d autosomes; %s",
-                context.family_uuid,
-                sharing,
-                tested,
-                "coloured as that member's parent or child" if link in parent_or_child else "left grey",
-            )
-
-    merged: dict[str, list[dict[str, Any]]] = {name: [] for name in segments_by_name}
-    for chrom in chroms:
-        chrom_segments = {
-            name: [seg for seg in segs if normalize_chromosome(str(seg.get("chr") or "")) == chrom]
-            for name, segs in segments_by_name.items()
-        }
-        if not any(chrom_segments.values()):
-            continue
-        genotype_rows = await genotypes(chrom)
-        # A more distant relative of unknown degree is read at the ROI only.
-        locus = (
-            (context.roi[1], context.roi[2])
-            if context.roi is not None and normalize_chromosome(context.roi[0]) == chrom
-            else None
-        )
-        annotated = await asyncio.to_thread(
-            annotate_lineage,
-            sample_rows=context.sample_rows,
-            relationship_rows=context.relationship_rows,
-            segments_by_name=chrom_segments,
-            genotype_rows=genotype_rows,
-            chrom=chrom,
-            genotype_truncated=len(genotype_rows) >= LINEAGE_PRECOMPUTE_FETCH_LIMIT,
-            parent_or_child=parent_or_child,
-            locus=locus,
-            assembly_name=context.assembly_name,
-        )
-        for name, segs in annotated.items():
-            merged[name].extend(segs)
-    return merged
-
-
-def _lineage_interval_rows(
-    context: FamilyMetadataContext,
-    segments_by_name: dict[str, list[dict[str, Any]]],
-    *,
-    lineage_hash: str,
-) -> list[dict[str, Any]]:
-    """Convert lineage-tagged blocks into interval rows for the haplotype_lineage
-    track: shade in hap1/hap2, the two lineage tags packed into ``origin`` as
-    ``"hap1l|hap2l"``, and the fingerprint stored in ``metadata_json``."""
-    metadata_json = json.dumps({"lineage_hash": lineage_hash, "filename": LINEAGE_TRACK_TYPE})
-    rows: list[dict[str, Any]] = []
-    for name, segs in segments_by_name.items():
-        sample_uuid = context.sample_name_to_uuid.get(name)
-        if not sample_uuid:
-            continue
-        for seg in segs:
-            rows.append(
-                {
-                    "sample_id": sample_uuid,
-                    "family_id": context.family_uuid,
-                    "track_type": LINEAGE_TRACK_TYPE,
-                    "source": "glimpse2_lineage",
-                    "filename": LINEAGE_TRACK_TYPE,
-                    "chr": seg.get("chr") or "",
-                    "start": int(seg["start"]),
-                    "end": int(seg["end"]),
-                    "hap1": seg.get("hap1"),
-                    "hap2": seg.get("hap2"),
-                    "ps": seg.get("ps"),
-                    "origin": f"{seg.get('hap1_lineage') or ''}|{seg.get('hap2_lineage') or ''}",
-                    "value": None,
-                    "record_id": None,
-                    "metadata_json": metadata_json,
-                }
-            )
-    return rows
-
-
-async def precompute_family_haplotype_lineage(
-    session: AsyncSession, context: FamilyMetadataContext
-) -> int | None:
-    """Compute the genome-wide lineage once and persist it as the haplotype_lineage
-    interval track (replacing any prior one), so the genome overview can serve
-    precise relative colours without recomputing IBD on every request. Returns the
-    number of stored blocks, or None when a writer holds the family's variants.
-
-    The track is rewritten under the family's write locks, taken in ``session``'s
-    transaction before the stored blocks are read and held until it ends: a package
-    import's restore and the interval-track uploads rewrite the family's tracks under the
-    same locks ("One write at a time per family"). They are tried, not waited for: an import
-    holds them for its whole run and runs this itself at its end, and the next edit runs it
-    again. Intended to run in the background (upload / pedigree edit); callers should
-    log-and-ignore failures so a precompute hiccup never fails the surrounding operation."""
-    if not context.assembly_name:
-        return 0
-    sample_uuids = list(context.sample_uuid_to_name)
-    if not sample_uuids:
-        return 0
-    if not await try_lock_family_variant_writes(session, context.family_uuid, VARIANT_TYPES):
-        return None
-    rows = await fetch_interval_track_rows(
-        context.assembly_name,
-        family_uuid=context.family_uuid,
-        sample_uuids=sample_uuids,
-        track_type="haplotype",
-        chromosomes=[],  # every stored chromosome
-    )
-    segments_by_name: dict[str, list[dict[str, Any]]] = {
-        context.sample_uuid_to_name[uuid]: [] for uuid in sample_uuids
-    }
-    for row in rows:
-        name = context.sample_uuid_to_name.get(row["sample_uuid"])
-        if name is None:
-            continue
-        segments_by_name[name].append(_haplotype_segment(row))
-    # The blocks as read, before the lineage is computed from them: blocks written again
-    # meanwhile make the stored fingerprint stale.
-    blocks = await interval_track_rows_digest(
-        context.assembly_name, family_uuid=context.family_uuid, track_type="haplotype"
-    )
-    annotated = await _compute_genomewide_lineage(context, segments_by_name=segments_by_name)
-    lineage_rows = _lineage_interval_rows(context, annotated, lineage_hash=_lineage_hash(context, blocks=blocks))
-    await delete_interval_tracks(
-        context.assembly_name, family_uuid=context.family_uuid, track_type=LINEAGE_TRACK_TYPE
-    )
-    if lineage_rows:
-        await insert_interval_track_rows(context.assembly_name, lineage_rows)
-    return len(lineage_rows)
-
-
-async def precompute_family_lineage_safe(family_identifier: str, user: Any) -> None:
-    """Best-effort background (re)precompute after a pedigree/affected-status edit.
-
-    Scheduled via FastAPI BackgroundTasks, so it opens its OWN session — the request
-    that triggered it is long gone by the time this runs. Logs and swallows every
-    error: if it fails, the genome overview simply falls back to the fast
-    grey-relatives path, and the hash guard guarantees the now-stale precompute is
-    never served in the meantime. Until this finishes, the edited family's overview
-    shows grey relatives (hash mismatch); afterwards, precise colours return."""
-    from ..core.postgres import get_postgres_engine, get_postgres_sessionmaker
-    from .family_metadata_context import build_family_metadata_context
-
-    # The log names the family by its UUID once it is known, never by the ID the request
-    # gave.
-    family_uuid: str | None = None
-    try:
-        get_postgres_engine()
-        async with get_postgres_sessionmaker()() as session:
-            context = await build_family_metadata_context(
-                session, family_identifier=family_identifier, user=user
-            )
-            family_uuid = context.family_uuid
-            stored = await precompute_family_haplotype_lineage(session, context)
-            if stored is None:
-                logger.info(
-                    "Haplotype lineage precompute of family %s skipped: a write of its variants "
-                    "is running; the next edit runs it again",
-                    family_uuid,
-                )
-            else:
-                logger.info(
-                    "Re-precomputed genome-wide haplotype lineage for family %s: %s blocks",
-                    family_uuid,
-                    stored,
-                )
-    except Exception:  # pragma: no cover - background best-effort
-        logger.exception(
-            "Background haplotype lineage precompute failed for family %s; genome "
-            "overview will use the fast grey-relatives fallback",
-            family_uuid or "(not found)",
-        )
-
-
-async def _fetch_precomputed_lineage(
-    context: FamilyMetadataContext,
-) -> dict[str, list[dict[str, Any]]] | None:
-    """Return the stored genome-wide lineage as ``{uuid: segments}`` when it exists
-    AND matches the current pedigree/status fingerprint; otherwise None (caller then
-    falls back to the fast grey-relatives path). The hash guard means a pedigree or
-    affected-status edit never serves stale colours, even before a re-precompute."""
-    if not context.assembly_name:
-        return None
-    stored_hash = await get_interval_track_lineage_hash(
-        context.assembly_name, family_uuid=context.family_uuid, track_type=LINEAGE_TRACK_TYPE
-    )
-    if not stored_hash:
-        return None
-    blocks = await interval_track_rows_digest(
-        context.assembly_name, family_uuid=context.family_uuid, track_type="haplotype"
-    )
-    if stored_hash != _lineage_hash(context, blocks=blocks):
-        return None
-    rows = await fetch_interval_track_rows(
-        context.assembly_name,
-        family_uuid=context.family_uuid,
-        sample_uuids=list(context.sample_uuid_to_name),
-        track_type=LINEAGE_TRACK_TYPE,
-        chromosomes=[],  # every stored chromosome
-    )
-    if not rows:
-        return None
-    by_uuid: dict[str, list[dict[str, Any]]] = {uuid: [] for uuid in context.sample_uuid_to_name}
-    for row in rows:
-        uuid = row["sample_uuid"]
-        if uuid not in by_uuid:
-            continue
-        hap1_lineage, _, hap2_lineage = str(row.get("origin") or "").partition("|")
-        by_uuid[uuid].append(
-            {
-                **_haplotype_segment(row),
-                "hap1_lineage": hap1_lineage or None,
-                "hap2_lineage": hap2_lineage or None,
-            }
-        )
-    return by_uuid
-
-
-async def _apply_haplotype_lineage_genomewide(
-    context: FamilyMetadataContext,
-    *,
-    segments_by_uuid: dict[str, list[dict[str, Any]]],
-    chromosomes: list[str],
-) -> dict[str, list[dict[str, Any]]]:
-    """Genome-OVERVIEW lineage: serve the upload-time precompute when present, else
-    tag the nuclear core by role and grey relatives.
-
-    Genome-wide IBD matching is far too expensive to run per request — it fetches
-    millions of phased-genotype rows and re-runs per-chromosome Python IBD (~58s for
-    a family with any relative). So it runs ONCE at upload (background) and the result
-    is stored as the haplotype_lineage track; ``_fetch_precomputed_lineage`` returns
-    it here (a couple of cheap interval reads), hash-guarded so a pedigree/affected
-    edit never serves stale colours.
-
-    When no (current) precompute exists — none made yet, or a family whose pedigree
-    just changed — we fall back to the cheap path: the nuclear core
-    (father/mother + their children/embryos) keeps its role-based colours and
-    relatives (plus single-parent donor lanes) are greyed, "not resolved at this
-    zoom". Their precise blue/green lineage is still available in the bounded
-    chromosome / region-of-interest view (`get_family_haplotypes_response`), which
-    fetches only the visible window. ``annotate_lineage`` with no genotypes +
-    ``chrom="genome"`` does exactly this role-tag-and-grey."""
-    precomputed = await _fetch_precomputed_lineage(context)
-    if precomputed is not None:
-        return precomputed
-    _ = chromosomes  # the overview spans every stored chromosome; no per-chrom work
-    segments_by_name = {
-        context.sample_uuid_to_name[sample_uuid]: segs
-        for sample_uuid, segs in segments_by_uuid.items()
-    }
-    annotated = annotate_lineage(
-        sample_rows=context.sample_rows,
-        relationship_rows=context.relationship_rows,
-        segments_by_name=segments_by_name,
-        genotype_rows=[],
-        chrom="genome",
-    )
-    return _segments_by_uuid(context, annotated)
-
-
-def _segments_by_uuid(
-    context: FamilyMetadataContext,
-    segments_by_name: dict[str, list[dict[str, Any]]],
-) -> dict[str, list[dict[str, Any]]]:
-    return {
-        context.sample_name_to_uuid[name]: segs
-        for name, segs in segments_by_name.items()
-        if name in context.sample_name_to_uuid
-    }
 
 
 async def get_track_sources_by_sample(

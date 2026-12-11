@@ -44,6 +44,7 @@ import pytest
 from backend.app.schemas import FamilyStructureUpdate, ManualPedFamilyCreate, ManualPedMemberCreate
 from backend.app.services import (
     admin_service,
+    clickhouse_family_cleanup,
     clickhouse_variant_storage,
     family_structure_service,
     ped_service,
@@ -423,7 +424,6 @@ def stores(monkeypatch):
             "count_family_small_variants": clickhouse.count_small,
             "count_family_structural_variants": clickhouse.count_sv,
             "delete_family_small_variants": clickhouse.delete_small,
-            "delete_family_structural_variants": clickhouse.delete_sv,
         }.items():
             monkeypatch.setattr(admin_service, name, value)
         # The SV rewrite and its restore run as written, down to ClickHouse's edge.
@@ -431,10 +431,10 @@ def stores(monkeypatch):
         monkeypatch.setattr(clickhouse_variant_storage, "insert_structural_variant_records", clickhouse.insert_sv)
         for module in (ped_service, family_structure_service):
             monkeypatch.setattr(module, "lock_family_variant_writes", lock)
-        # The structure clear's ClickHouse deletes, which a PED or manual replacement reuses.
-        monkeypatch.setattr(family_structure_service, "delete_family_small_variants", clickhouse.delete_small)
-        monkeypatch.setattr(family_structure_service, "delete_family_structural_variants", clickhouse.delete_sv)
-        monkeypatch.setattr(family_structure_service, "delete_interval_tracks", clickhouse.delete_tracks)
+        # Whole-family ClickHouse cleanup shared by admin delete, structure clear, and PED replacement.
+        monkeypatch.setattr(clickhouse_family_cleanup, "delete_family_small_variants", clickhouse.delete_small)
+        monkeypatch.setattr(clickhouse_family_cleanup, "delete_family_structural_variants", clickhouse.delete_sv)
+        monkeypatch.setattr(clickhouse_family_cleanup, "delete_interval_tracks", clickhouse.delete_tracks)
         monkeypatch.setattr(family_structure_service, "delete_interval_track_sources", none_counted)
         monkeypatch.setattr(family_package_marks, "get_postgres_sessionmaker", lambda: database.connection, raising=False)
         return clickhouse
@@ -808,7 +808,7 @@ async def test_a_family_deletion_that_fails_after_its_first_delete_leaves_the_fa
         database.events.append(("delete SVs",))
         raise RuntimeError("ClickHouse failed the delete")
 
-    monkeypatch.setattr(admin_service, "delete_family_structural_variants", fails)
+    monkeypatch.setattr(clickhouse_family_cleanup, "delete_family_structural_variants", fails)
 
     with pytest.raises(RuntimeError, match="ClickHouse failed the delete"):
         await _ends_request(database, admin_service.delete_family_with_data(database, "F1", True, reason="duplicate"))  # type: ignore[arg-type]

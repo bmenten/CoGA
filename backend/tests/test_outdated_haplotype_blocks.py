@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import HaplotypeResponse
-from backend.app.services import bed_service, haplotype_block_storage, pgt_analysis, variant_upload_service
+from backend.app.services import bed_service, haplotype_block_storage, haplotype_view_service, pgt_analysis, variant_upload_service
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.haplotype_block_builder import HaplotypeBlockBuilder, haplotype_block_basis
 from backend.tests._pgt_session_fakes import AnsweringSession
@@ -262,9 +262,9 @@ async def test_a_precompute_of_blocks_written_again_is_not_served(monkeypatch: p
     async def must_not_fetch(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("a stale precompute's rows are not read")
 
-    monkeypatch.setattr(bed_service, "get_interval_track_lineage_hash", stored_hash)
-    monkeypatch.setattr(bed_service, "interval_track_rows_digest", blocks_now)
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", must_not_fetch)
+    monkeypatch.setattr(haplotype_view_service, "get_interval_track_lineage_hash", stored_hash)
+    monkeypatch.setattr(haplotype_view_service, "interval_track_rows_digest", blocks_now)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", must_not_fetch)
 
     # The blocks' digest moved the fingerprint: the stored precompute is not served.
     assert await bed_service._fetch_precomputed_lineage(context) is None
@@ -280,9 +280,9 @@ def _no_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
     async def same(context: Any, *, segments_by_uuid: Any, **kwargs: Any) -> Any:
         return segments_by_uuid
 
-    monkeypatch.setattr(bed_service, "fetch_interval_track_rows", rows)
-    monkeypatch.setattr(bed_service, "_apply_haplotype_lineage", same)
-    monkeypatch.setattr(bed_service, "_apply_haplotype_lineage_genomewide", same)
+    monkeypatch.setattr(haplotype_view_service, "fetch_interval_track_rows", rows)
+    monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage", same)
+    monkeypatch.setattr(haplotype_view_service, "_apply_haplotype_lineage_genomewide", same)
 
 
 @pytest.mark.asyncio
