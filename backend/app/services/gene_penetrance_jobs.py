@@ -59,7 +59,7 @@ from .gene_penetrance_sources import (
 )
 from .hpo_release_download import HpoReleaseUnavailable, fetch_latest_hpo_release
 from .reference_load_jobs import JobClosed, JobTable
-from .worker_tasks import stop_worker
+from .worker_tasks import stop_running_tasks, stop_worker
 
 logger = logging.getLogger(__name__)
 
@@ -399,4 +399,9 @@ async def stop_gene_penetrance_weekly_load() -> None:
     global _worker_task
     task, _worker_task = _worker_task, None
     await stop_worker(task, None)
+
+
+async def stop_gene_penetrance_jobs() -> None:
+    """Cancel and await any in-flight gene penetrance load tasks."""
+    await stop_running_tasks(_RUNNING)
 

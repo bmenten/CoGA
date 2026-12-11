@@ -60,6 +60,7 @@ from .reference_metadata_service import (
     parse_dgv_row,
     record_reference_import,
 )
+from .worker_tasks import stop_running_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -582,3 +583,8 @@ async def _run_job(job_id: str) -> None:
     except Exception as exc:  # noqa: BLE001 - the job's error names it by type; nothing is committed
         logger.error("DGV load %s failed (%s)", job_id, describe_error(exc))
         await _JOBS.record_end(job_id, owner, "failed", f"The DGV load failed ({describe_error(exc)}). {_UNCHANGED}")
+
+
+async def stop_dgv_load_jobs() -> None:
+    """Cancel and await any in-flight DGV load tasks."""
+    await stop_running_tasks(_RUNNING)

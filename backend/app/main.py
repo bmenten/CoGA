@@ -68,9 +68,13 @@ from .services.clickhouse_integrity_monitor import (
     start_clickhouse_integrity_monitor,
     stop_clickhouse_integrity_monitor,
 )
+from .services.clinical_cnv_kb_jobs import stop_clinical_cnv_kb_jobs
+from .services.clinvar_load_jobs import stop_clinvar_load_jobs
 from .services.clinvar_weekly_load import start_clinvar_weekly_load, stop_clinvar_weekly_load
+from .services.dgv_load_jobs import stop_dgv_load_jobs
 from .services.gene_penetrance_jobs import (
     start_gene_penetrance_weekly_load,
+    stop_gene_penetrance_jobs,
     stop_gene_penetrance_weekly_load,
 )
 from .services.ui_event_pg import start_ui_event_worker, stop_ui_event_worker
@@ -89,88 +93,95 @@ async def lifespan(app: FastAPI):
         return
 
     worker_stop = asyncio.Event()
-    worker_task = None
+    worker_task: asyncio.Task[None] | None = None
     family_import_worker_stop = asyncio.Event()
-    family_import_worker_tasks: list[asyncio.Task] = []
-    await wait_for_postgres()
-    # Schema DDL + admin seed require the table OWNER. When migrations are run out-of-band
-    # (as the owner) the app boots as the restricted runtime role ``coga_app`` and must NOT
-    # attempt DDL — ``coga_app`` cannot run it and startup would crash-loop. See
-    # docs/db-runtime-role-runbook.md and backend/app/db_migrate.py.
-    if settings.postgres_run_schema_migrations_on_startup:
-        await init_postgres_schema()
-        await init_postgres_admin_user()
-    else:
-        # The migration ran before this rollout, or did not: refuse to serve on a database at
-        # another schema revision than this version's (docs/database.md, "Schema Migrations").
-        await verify_postgres_schema_revision()
-    await start_audit_log_worker()
-    await start_ui_event_worker()
-    session_factory = get_postgres_sessionmaker()
-    async with session_factory() as session:
-        await seed_builtin_repeat_catalog(session)
-        await ensure_human_grch38_reference_on_startup(session)
-        # Opt-in second assembly; never blocks startup if it fails.
-        await ensure_human_t2t_reference_on_startup(session)
-        # On an empty database: HPO's newest release, downloaded; the vendored one as the backup.
-        await ensure_hpo_ontology_on_startup(
-            session,
-            ontology_path=settings.hpo_ontology_path,
-            download_latest=settings.hpo_download_latest_on_startup,
-            enabled=settings.hpo_bootstrap_on_startup,
-        )
-        # On a database without Monarch data: Monarch's newest release; never blocks startup.
-        await ensure_monarch_on_startup(session)
-        await seed_builtin_reference_tracks(session)
-        await queue_startup_gene_reference_refresh_if_needed(session)
-
-    await wait_for_clickhouse()
-    await init_clickhouse_schema()
-    # An overwrite import's backup tables (a copy of the family's earlier variant rows)
-    # that no running import owns: left by an import whose process stopped. Best-effort.
-    await drop_orphaned_import_backups()
-    # The clinical CNV knowledgebase, the pinned DGV release and ClinVar's newest release for a
-    # GRCh37/GRCh38 assembly that has none yet, built and loaded in the background once
-    # ClickHouse, which the ClinVar release is stored in, is ready; never blocks startup.
-    async with session_factory() as session:
-        await queue_startup_reference_loads(session)
-    await start_clickhouse_integrity_monitor()
-    # The daily check for a newer ClinVar release, with CLINVAR_WEEKLY_LOAD on.
-    await start_clinvar_weekly_load()
-    # The weekly load of the genes known for incomplete penetrance, with
-    # GENE_PENETRANCE_WEEKLY_LOAD on.
-    await start_gene_penetrance_weekly_load()
-    worker_task = asyncio.create_task(gene_reference_refresh_worker(worker_stop))
-    family_import_worker_tasks = [
-        asyncio.create_task(family_package_import_worker(family_import_worker_stop))
-        for _ in range(settings.family_import_worker_count)
-    ]
-    if not family_import_worker_tasks:
-        # The jobs wait, queued, until an import-worker process takes them
-        # (backend/app/import_worker.py; docker-compose.yml runs one).
-        logger.info(
-            "No package-import workers in the API (FAMILY_IMPORT_WORKER_COUNT=0): import jobs "
-            "are run by import-worker processes"
-        )
-
-    # The exploratory ancestry PCA's jobs run where the package imports run: here only when
-    # this process runs import workers, otherwise in the import-worker processes.
+    family_import_worker_tasks: list[asyncio.Task[None]] = []
     ancestry_stop = asyncio.Event()
-    ancestry_task = (
-        asyncio.create_task(ancestry_worker(ancestry_stop)) if family_import_worker_tasks else None
-    )
-    # So does the variant-carrier worker, which keeps the Variant Explorer's carrier summary.
+    ancestry_task: asyncio.Task[None] | None = None
     carrier_stop = asyncio.Event()
-    carrier_task = (
-        asyncio.create_task(variant_carrier_worker(carrier_stop)) if family_import_worker_tasks else None
-    )
-    # So does the import watcher, one at a time: also with no folder watched, as a folder added
-    # by hand is a delivery too, whose import's end a round records.
+    carrier_task: asyncio.Task[None] | None = None
     watcher_stop = asyncio.Event()
-    watcher_task = asyncio.create_task(import_watcher(watcher_stop)) if family_import_worker_tasks else None
+    watcher_task: asyncio.Task[None] | None = None
     try:
+        await wait_for_postgres()
+        # Schema DDL + admin seed require the table OWNER. When migrations are run out-of-band
+        # (as the owner) the app boots as the restricted runtime role ``coga_app`` and must NOT
+        # attempt DDL — ``coga_app`` cannot run it and startup would crash-loop. See
+        # docs/db-runtime-role-runbook.md and backend/app/db_migrate.py.
+        if settings.postgres_run_schema_migrations_on_startup:
+            await init_postgres_schema()
+            await init_postgres_admin_user()
+        else:
+            # The migration ran before this rollout, or did not: refuse to serve on a database at
+            # another schema revision than this version's (docs/database.md, "Schema Migrations").
+            await verify_postgres_schema_revision()
+        await start_audit_log_worker()
+        await start_ui_event_worker()
+        session_factory = get_postgres_sessionmaker()
+        async with session_factory() as session:
+            await seed_builtin_repeat_catalog(session)
+            await ensure_human_grch38_reference_on_startup(session)
+            # Opt-in second assembly; never blocks startup if it fails.
+            await ensure_human_t2t_reference_on_startup(session)
+            # On an empty database: HPO's newest release, downloaded; the vendored one as the backup.
+            await ensure_hpo_ontology_on_startup(
+                session,
+                ontology_path=settings.hpo_ontology_path,
+                download_latest=settings.hpo_download_latest_on_startup,
+                enabled=settings.hpo_bootstrap_on_startup,
+            )
+            # On a database without Monarch data: Monarch's newest release; never blocks startup.
+            await ensure_monarch_on_startup(session)
+            await seed_builtin_reference_tracks(session)
+            await queue_startup_gene_reference_refresh_if_needed(session)
+
+        await wait_for_clickhouse()
+        await init_clickhouse_schema()
+        # An overwrite import's backup tables (a copy of the family's earlier variant rows)
+        # that no running import owns: left by an import whose process stopped. Best-effort.
+        await drop_orphaned_import_backups()
+        # The clinical CNV knowledgebase, the pinned DGV release and ClinVar's newest release for a
+        # GRCh37/GRCh38 assembly that has none yet, built and loaded in the background once
+        # ClickHouse, which the ClinVar release is stored in, is ready; never blocks startup.
+        async with session_factory() as session:
+            await queue_startup_reference_loads(session)
+        await start_clickhouse_integrity_monitor()
+        # The daily check for a newer ClinVar release, with CLINVAR_WEEKLY_LOAD on.
+        await start_clinvar_weekly_load()
+        # The weekly load of the genes known for incomplete penetrance, with
+        # GENE_PENETRANCE_WEEKLY_LOAD on.
+        await start_gene_penetrance_weekly_load()
+        worker_task = asyncio.create_task(gene_reference_refresh_worker(worker_stop))
+        family_import_worker_tasks = [
+            asyncio.create_task(family_package_import_worker(family_import_worker_stop))
+            for _ in range(settings.family_import_worker_count)
+        ]
+        if not family_import_worker_tasks:
+            # The jobs wait, queued, until an import-worker process takes them
+            # (backend/app/import_worker.py; docker-compose.yml runs one).
+            logger.info(
+                "No package-import workers in the API (FAMILY_IMPORT_WORKER_COUNT=0): import jobs "
+                "are run by import-worker processes"
+            )
+
+        # The exploratory ancestry PCA's jobs run where the package imports run: here only when
+        # this process runs import workers, otherwise in the import-worker processes.
+        ancestry_task = (
+            asyncio.create_task(ancestry_worker(ancestry_stop)) if family_import_worker_tasks else None
+        )
+        # So does the variant-carrier worker, which keeps the Variant Explorer's carrier summary.
+        carrier_task = (
+            asyncio.create_task(variant_carrier_worker(carrier_stop)) if family_import_worker_tasks else None
+        )
+        # So does the import watcher, one at a time: also with no folder watched, as a folder added
+        # by hand is a delivery too, whose import's end a round records.
+        watcher_task = asyncio.create_task(import_watcher(watcher_stop)) if family_import_worker_tasks else None
         yield
     finally:
+        # Flush durable audit and UI-event queues first so buffered request records commit
+        # before slow background stops or container SIGKILL deadlines (TF-13 S-5).
+        await stop_audit_log_worker()
+        await stop_ui_event_worker()
         if watcher_task is not None:
             await stop_import_watcher(watcher_task, watcher_stop)
         if ancestry_task is not None:
@@ -186,8 +197,10 @@ async def lifespan(app: FastAPI):
         await stop_clickhouse_integrity_monitor()
         await stop_clinvar_weekly_load()
         await stop_gene_penetrance_weekly_load()
-        await stop_audit_log_worker()
-        await stop_ui_event_worker()
+        await stop_clinical_cnv_kb_jobs()
+        await stop_dgv_load_jobs()
+        await stop_clinvar_load_jobs()
+        await stop_gene_penetrance_jobs()
         await close_clickhouse_client()
         await close_postgres_engine()
 

@@ -73,6 +73,7 @@ from .reference_load_jobs import (
     requester_refusal,
 )
 from .reference_metadata_service import apply_reference_dataset_text
+from .worker_tasks import stop_running_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -608,3 +609,8 @@ async def _run_job(job_id: str) -> None:
     finally:
         if tmp_dir is not None:
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+async def stop_clinical_cnv_kb_jobs() -> None:
+    """Cancel and await any in-flight clinical CNV knowledgebase rebuild tasks."""
+    await stop_running_tasks(_RUNNING)

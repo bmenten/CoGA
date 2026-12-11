@@ -109,15 +109,24 @@ async def run_import_workers(count: int, stop: asyncio.Event) -> int:
         # delivery's import, a folder added by hand's too; one process's watcher looks at a time.
         watcher = asyncio.create_task(import_watcher(stop))
         logger.info("Import worker process started with %d package-import worker(s)", count)
-        done, _ = await asyncio.wait({stopping, ancestry, carriers, *workers}, return_when=asyncio.FIRST_COMPLETED)
+        done, _ = await asyncio.wait(
+            {stopping, watcher, ancestry, carriers, *workers},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
         if stopping in done:
             logger.info("Import worker process stopping")
             return EXIT_STOPPED
+        if watcher in done:
+            problem = None if watcher.cancelled() else watcher.exception()
+            watcher = None
+            logger.error("The import watcher ended by itself; the import worker process stops", exc_info=problem)
         if ancestry in done:
             problem = None if ancestry.cancelled() else ancestry.exception()
+            ancestry = None
             logger.error("The ancestry worker ended by itself; the import worker process stops", exc_info=problem)
         if carriers in done:
             problem = None if carriers.cancelled() else carriers.exception()
+            carriers = None
             logger.error(
                 "The variant-carrier worker ended by itself; the import worker process stops", exc_info=problem
             )
