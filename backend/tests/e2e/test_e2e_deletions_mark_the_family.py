@@ -325,16 +325,19 @@ async def _refused_overwrite(base: Path, mp: pytest.MonkeyPatch) -> dict[str, An
     async with sm() as session:
         _admin, project_id, _assembly_id = await _harness.ensure_e2e_project(session)
 
-    # The family's backup cannot be taken: an overwrite then has nothing to put it back from.
+    # The restore finds no backup to put the family back from (untouched): proves the loader
+    # itself refused the bad VEP file before deleting the stored callset.
+    from backend.app.services.clickhouse_family_snapshot import FamilyRestoreRefused
+
     failing = {"backup": False}
-    real_snapshot = package_import.snapshot_family_postgres_state
+    real_restore = package_import.restore_family_clickhouse_state
 
-    async def snapshot(*args, **kwargs):
+    async def restore(*args, **kwargs):
         if failing["backup"]:
-            raise RuntimeError("e2e: the family's backup could not be taken")
-        return await real_snapshot(*args, **kwargs)
+            raise FamilyRestoreRefused("e2e: the family's backup was missing on restore")
+        return await real_restore(*args, **kwargs)
 
-    mp.setattr(package_import, "snapshot_family_postgres_state", snapshot)
+    mp.setattr(package_import, "restore_family_clickhouse_state", restore)
 
     family_id = f"FAM_REFUSED_{uuid4().hex[:8].upper()}"
     out: dict[str, Any] = {"family_id": family_id, "steps": {}}

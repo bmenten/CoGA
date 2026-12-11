@@ -7,6 +7,7 @@ from typing import Any, Collection, Iterable, NamedTuple, Sequence
 
 from .clickhouse_column_bounds import INT32, UINT16, UINT32, UINT64, column_float32, column_int
 from .data_scope import normalize_chromosome
+from .small_variant_gene_keys import _primary_gene_keys_of
 from .sv_annotation_info import sv_annotation_filter_values
 from .clickhouse_variant_ids import (
     build_small_variant_id,
@@ -612,6 +613,9 @@ def _add_entry_rows(
 ) -> None:
     record = variant.record
     gene_symbols = _string_list(record.gene_symbols or _annotation_gene_symbols(record.annotations))
+    primary_gene, primary_gene_id = _primary_gene_keys_of(record.annotations, gene_symbols)
+    primary_gene_value = primary_gene or ""
+    primary_gene_id_value = primary_gene_id or ""
     gnomad_over_5_percent = _annotation_gnomad_over_5_percent(record.annotations)
     transcripts = _entry_transcripts(variant.columns)
     filters = _string_list(record.filters)
@@ -647,6 +651,8 @@ def _add_entry_rows(
                 gnomad_over_5_percent,
                 bool(gene_symbols),
                 gene_symbols,
+                primary_gene_value,
+                primary_gene_id_value,
                 transcripts,
                 filters,
                 column_float32(record.qual),

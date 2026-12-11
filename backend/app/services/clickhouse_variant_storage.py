@@ -102,6 +102,8 @@ _SMALL_VARIANT_ENTRY_COLUMNS_DDL = f"""
             `is_gnomad_gt_5_percent` Bool DEFAULT false,
             `is_annotated_in_any_gene` Bool DEFAULT false,
             `gene_symbols` Array(String),
+            `primary_gene` LowCardinality(String) DEFAULT '',
+            `primary_gene_id` LowCardinality(String) DEFAULT '',
             `transcripts` {ENTRY_TRANSCRIPTS_TYPE} CODEC(ZSTD(1)),
             `filters` Array(LowCardinality(String)),
             `qual` Nullable(Float32),
@@ -294,7 +296,7 @@ async def ensure_clickhouse_variant_tables(assembly_name: str) -> None:
             )
         )
         ENGINE = CollapsingMergeTree(sign)
-        PARTITION BY project_guid
+        PARTITION BY (project_guid, {FAMILY_BUCKET_PARTITION})
         ORDER BY ({', '.join(_SMALL_VARIANT_ENTRY_SORT_KEY)})
         SETTINGS deduplicate_merge_projection_mode = 'rebuild'
         """,
@@ -984,6 +986,8 @@ SMALL_VARIANT_ENTRY_COLUMNS: tuple[str, ...] = (
     "is_gnomad_gt_5_percent",
     "is_annotated_in_any_gene",
     "gene_symbols",
+    "primary_gene",
+    "primary_gene_id",
     "transcripts",
     "filters",
     "qual",

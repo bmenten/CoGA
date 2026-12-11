@@ -780,12 +780,11 @@ async def _import_family_datasets(
     # rows, and the Postgres rows the dataset loop writes (repeats / paraphase / interval
     # sources / HPO / annotation manifest) — the importers commit those per-dataset, so a
     # later failure would otherwise leave them out of sync with the restored variants.
-    # Only overwrite is destructive — update mode is skip-if-exists, so nothing prior is
-    # lost and the flag path below suffices. Best-effort: if a snapshot can't be taken we
-    # degrade to the flag rather than failing the import.
-    # An update is snapshotted too when the package has a fingerprint: an import whose package
-    # changed while it was read is undone, an update as much as an overwrite. An update that
-    # fails otherwise is not restored: its imported datasets are kept, and the family flagged.
+    # Overwrite mode is destructive before the first dataset finishes, so a pre-overwrite
+    # snapshot is mandatory and fails closed if backup creation fails (leaving prior data
+    # untouched). Update mode is skip-if-exists and snapshots only so a mid-read package change
+    # can be rolled back; if that snapshot cannot be taken, update mode degrades to the
+    # incomplete flag.
     clickhouse_snapshot = None
     postgres_snapshot = None
     if not family_created and (conflict_mode == "overwrite" or bundle.package_fingerprint is not None):
@@ -805,15 +804,40 @@ async def _import_family_datasets(
             logs.append(
                 "Snapshotted the family's existing data for atomic restore on failure."
             )
-        except Exception:  # degrade to the incomplete flag on snapshot failure
-            logger.warning(
-                "Failed to snapshot family %s before overwrite; a failed import will fall "
-                "back to the import-incomplete flag",
-                family_context.family_uuid,
-                exc_info=True,
-            )
+        except Exception as exc:  # noqa: BLE001 - fail closed for overwrite, degrade for update
+            if clickhouse_snapshot is not None:
+                await discard_family_clickhouse_snapshot(clickhouse_snapshot)
             clickhouse_snapshot = None
             postgres_snapshot = None
+            if conflict_mode == "overwrite":
+                logger.error(
+                    "Pre-overwrite snapshot failed for family %s (%s); aborting before any destructive write",
+                    family_context.family_uuid,
+                    describe_error(exc),
+                )
+                snapshot_error = (
+                    "Could not snapshot the family's existing data before overwrite; "
+                    "aborted before modifying any stored records."
+                )
+                logs.append(snapshot_error)
+                if import_key is not None:
+                    await _end_family_import_unfinished(session, family_context, import_key=import_key)
+                if progress is not None:
+                    await progress(validation, datasets, logs, family_context.family_id)
+                return PackageExecutionResult(
+                    validation=validation,
+                    datasets=datasets,
+                    logs=logs,
+                    family_id=family_context.family_id,
+                    completed=False,
+                    error=snapshot_error,
+                )
+            logger.warning(
+                "Failed to snapshot family %s before update (%s); a failed import will fall "
+                "back to the import-incomplete flag",
+                family_context.family_uuid,
+                describe_error(exc),
+            )
 
     # What an earlier import of this analysis recorded under its key (its run parameters, each
     # sample's sequencing QC and alignment) goes before the first dataset, so what the family

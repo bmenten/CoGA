@@ -219,6 +219,7 @@ def wire_nipt_reads(
         families: Any,
         exclude_family_uuid: str,
         rules: Any,
+        project_ids: Any = None,
     ) -> dict[str, CfdnaRecurrence]:
         assert families == ["assay-family-uuid"]
         assert exclude_family_uuid == "family-uuid"

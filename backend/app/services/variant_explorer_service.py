@@ -119,7 +119,10 @@ from .analysis_reviews import review_in_effect_sql
 from .review_pg_utils import _as_utc, review_class_filter, review_class_label, review_class_label_sql
 from .same_individual import person_of
 from .variant_carrier_state import CARRIERS_SUFFIX, same_individual_links
-from .variant_carrier_summary import pending_variant_carrier_families
+from .variant_carrier_summary import (
+    VARIANT_CARRIER_COUNTS_SQL as _VARIANT_COUNTS,
+    pending_variant_carrier_families,
+)
 from .variant_ranking_cache import panel_members_digest
 
 
@@ -1134,58 +1137,6 @@ def _total_samples_having(filters: GlobalVariantFilters, params: dict[str, Any])
     return "".join(f" AND {part}" for part in parts)
 
 
-# The counts of a variant over the summary rows a page keeps (``GROUP BY e.xpos, e.key``).
-# An aggregate row (no family) adds its counts; a carrier row names one family and person (a
-# family whose rows of the variant fall in several classes, or a person two families show),
-# and a person counts once over the classes and families kept: a person sampled twice is named
-# by the first of their linked sample IDs (``variant_carrier_summary``). A contribution taken
-# out is the same rows negated, so the sums net out whether or not the parts have merged: a
-# (family, person) counts when its rows sum above zero. The carrier rows are few, so they are
-# gathered per variant and netted there.
-_CARRIER_ROW = "e.family_guid != ''"
-
-
-def _netted(field: int) -> str:
-    """The carrier rows' tokens (family and sample) with the sum of their field ``field``
-    (3 carriers, 4 heterozygous, 5 homozygous)."""
-    return (
-        "arrayReduce('sumMap', arrayMap(t -> [concat(t.1, '\\t', t.2)], carrier_list), "
-        f"arrayMap(t -> [toInt64(t.{field})], carrier_list))"
-    )
-
-
-def _named_parts(part: int, netted: str) -> str:
-    """The families (``part`` 1) or persons (2) the tokens of ``netted`` that sum above zero
-    name, as an array."""
-    return (
-        f"arrayMap(token -> splitByChar('\\t', token)[{part}], "
-        f"arrayFilter((token, n) -> n > 0, ({netted}).1, ({netted}).2))"
-    )
-
-
-def _distinct_part(part: int, netted: str) -> str:
-    """How many distinct families (``part`` 1) or persons (2) the tokens of ``netted`` that
-    sum above zero name."""
-    return f"length(arrayDistinct({_named_parts(part, netted)}))"
-
-
-# A person counts once in the heterozygous or the homozygous carriers: homozygous when a kept
-# carrier row of theirs is (another class, another family that shows them), heterozygous only
-# otherwise, so the two add up to the carriers.
-_HET_ONLY_PERSONS = (
-    f"length(arrayDistinct(arrayFilter(person -> NOT has({_named_parts(2, _netted(5))}, person), "
-    f"{_named_parts(2, _netted(4))})))"
-)
-
-_VARIANT_COUNTS = (
-    "groupArrayIf((e.family_guid, e.sample_id, e.samples, e.het, e.hom), "
-    f"{_CARRIER_ROW}) AS carrier_list, "
-    f"{_netted(3)} AS carrier_rows, "
-    f"sumIf(e.families, NOT {_CARRIER_ROW}) + {_distinct_part(1, 'carrier_rows')} AS families, "
-    f"sumIf(e.hom, NOT {_CARRIER_ROW}) + {_distinct_part(2, _netted(5))} AS hom_samples, "
-    f"sumIf(e.het, NOT {_CARRIER_ROW}) + {_HET_ONLY_PERSONS} AS het_samples, "
-    f"sumIf(e.samples, NOT {_CARRIER_ROW}) + {_distinct_part(2, 'carrier_rows')} AS total_samples"
-)
 # The summary is sorted by ``xpos, key``: grouped in that order, a query holds one variant's
 # sums at a time, however many variants it reads.
 _IN_ORDER = "optimize_aggregation_in_order = 1"

@@ -8,7 +8,7 @@ from typing import Any, Collection, Sequence
 
 from .nipt_diagnostic_filters import clinvar_strictly_pathogenic
 from .clinvar_coga import ClinvarCogaRead, clinvar_classification, clinvar_coga_by_variant_id
-from .clickhouse_variant_ids import _small_table_name, small_variant_loci
+from .clickhouse_variant_ids import _small_table_name, small_variant_loci, small_variant_xpos_keys
 from .genotypes import ALT_CLASSES, clickhouse_genotype_condition
 from .clickhouse_family_shared import _execute_clickhouse
 
@@ -231,6 +231,7 @@ async def count_cfdna_recurrence(
     families: Collection[str],
     exclude_family_uuid: str,
     rules: CfdnaRecurrenceRules,
+    project_ids: Collection[str] | None = None,
     chunk_size: int = 5_000,
 ) -> dict[str, CfdnaRecurrence]:
     """How each of ``variant_ids`` recurs in the ``carrier_samples`` outside the family
@@ -240,28 +241,40 @@ async def count_cfdna_recurrence(
     ``carrier_samples`` are sample IDs: the cfDNA samples of the family's assay;
     ``father_samples`` the fathers of the assay's families; ``families`` the UUIDs of the
     families that own those samples (``nipt_artifact_pg.sample_families``), the only families
-    whose rows hold their calls: only their rows are read. Each plasma call is read by
-    ``rules`` as ``_cfdna_sample_calls`` reads it: whether it carries the allele, its allele
-    fraction and whether that family's father explains it; each father's call as
-    ``_father_carries`` reads it. A family stored under more than one project counts once.
-    Variants nobody else carries are not listed.
+    whose rows hold their calls: only their rows are read. When ``project_ids`` is given, the
+    query also prunes ``SNV_INDEL/entries`` partitions on ``project_guid``; coordinate-form
+    ``variant_ids`` add ``(xpos, key)`` pruning to narrow granules and the recurrence projection.
+    A family stored under more than one project counts once. Variants nobody else carries are
+    not listed.
     """
     other_families = tuple(sorted(set(families) - {exclude_family_uuid}))
     if not assembly_name or not variant_ids or not carrier_samples or not other_families:
         return {}
     entries_table = _small_table_name(assembly_name, "entries")
     carrier_ids = tuple(sorted(carrier_samples))
+    project_tuple = tuple(sorted({str(pid) for pid in (project_ids or ()) if str(pid)}))
     counts: dict[str, CfdnaRecurrence] = {}
     unique_ids = list(dict.fromkeys(str(value) for value in variant_ids if value))
     for offset in range(0, len(unique_ids), chunk_size):
+        chunk = tuple(unique_ids[offset : offset + chunk_size])
         params: dict[str, Any] = {
-            "variant_ids": tuple(unique_ids[offset : offset + chunk_size]),
+            "variant_ids": chunk,
             "carrier_ids": carrier_ids,
             "families": other_families,
         }
+        row_conditions = ["family_guid IN %(families)s"]
+        if project_tuple:
+            params["project_ids"] = project_tuple
+            row_conditions.append("project_guid IN %(project_ids)s")
+        xpos_keys = small_variant_xpos_keys(assembly_name, chunk)
+        if xpos_keys:
+            params["xpos_keys"] = xpos_keys
+            row_conditions.append("(xpos, key) IN %(xpos_keys)s")
+        row_conditions.append("variantId IN %(variant_ids)s")
+        row_filter = " AND ".join(row_conditions)
         sample_calls = _cfdna_sample_calls(
             entries_table,
-            "family_guid IN %(families)s AND variantId IN %(variant_ids)s",
+            row_filter,
             rules,
             params,
         )
@@ -280,7 +293,11 @@ async def count_cfdna_recurrence(
             """,
             params,
         )
-        fathers = await _count_other_fathers(entries_table, father_samples, rules, params) if father_samples else {}
+        fathers = (
+            await _count_other_fathers(entries_table, father_samples, rules, params, row_filter=row_filter)
+            if father_samples
+            else {}
+        )
         for variant_id, carriers, maternal, paternal, unexplained, median_vaf in rows:
             median = float(median_vaf) if median_vaf is not None else None
             counts[str(variant_id)] = CfdnaRecurrence(
@@ -296,7 +313,12 @@ async def count_cfdna_recurrence(
 
 
 async def _count_other_fathers(
-    entries_table: str, father_samples: Collection[str], rules: CfdnaRecurrenceRules, params: dict[str, Any]
+    entries_table: str,
+    father_samples: Collection[str],
+    rules: CfdnaRecurrenceRules,
+    params: dict[str, Any],
+    *,
+    row_filter: str = "family_guid IN %(families)s AND variantId IN %(variant_ids)s",
 ) -> dict[str, int]:
     """By variant ID, how many of the families ``params["families"]`` hold a call of one of
     ``father_samples`` that carries it (``_father_carries``), among ``params["variant_ids"]``;
@@ -308,8 +330,7 @@ async def _count_other_fathers(
         SELECT variantId, uniqExact(family_guid)
         FROM {entries_table}
         WHERE sign = 1
-          AND family_guid IN %(families)s
-          AND variantId IN %(variant_ids)s
+          AND {row_filter}
           AND arrayExists((s, g, a, m, q, d) -> s IN %(father_ids)s AND {father_carries}, {_FATHER_CALLS})
         GROUP BY variantId
         """,
@@ -326,6 +347,7 @@ async def fetch_recurrent_artifact_candidates(
     families: Collection[str],
     rules: CfdnaRecurrenceRules,
     min_unexplained_samples: int,
+    project_ids: Collection[str] | None = None,
     limit: int = 100_000,
 ) -> list[tuple[str, int]]:
     """The alleles that are an unexplained low-VAF call in at least
@@ -353,16 +375,24 @@ async def fetch_recurrent_artifact_candidates(
     """
     if not assembly_name or min_unexplained_samples < 1 or not carrier_samples or not families:
         return []
+    project_tuple = tuple(sorted({str(pid) for pid in (project_ids or ()) if str(pid)}))
     params: dict[str, Any] = {
         "carrier_ids": tuple(sorted(carrier_samples)),
         "families": tuple(sorted(families)),
         "min_samples": int(min_unexplained_samples),
         "limit": int(limit),
     }
+    row_conditions = [
+        "family_guid IN %(families)s",
+        "NOT is_gnomad_gt_5_percent",
+        "arrayExists(s -> s IN %(carrier_ids)s, `calls.sampleId`)",
+    ]
+    if project_tuple:
+        params["project_ids"] = project_tuple
+        row_conditions.insert(1, "project_guid IN %(project_ids)s")
     sample_calls = _cfdna_sample_calls(
         _small_table_name(assembly_name, "entries"),
-        "family_guid IN %(families)s AND NOT is_gnomad_gt_5_percent "
-        "AND arrayExists(s -> s IN %(carrier_ids)s, `calls.sampleId`)",
+        " AND ".join(row_conditions),
         rules,
         params,
     )

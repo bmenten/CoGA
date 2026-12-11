@@ -93,17 +93,19 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict[str, Any]:
     async with sm() as session:
         _admin, project_id, _assembly_id = await _harness.ensure_e2e_project(session)
 
-    # The family's backup fails while a step says so: an overwrite then has nothing to put
-    # the family back from.
+    # Restore refuses for a missing backup while a step says so: an overwrite then does not
+    # put the family back, proving the loader checked every file before deleting any track.
+    from backend.app.services.clickhouse_family_snapshot import FamilyRestoreRefused
+
     failing = {"backup": False}
-    real_snapshot = package_import.snapshot_family_postgres_state
+    real_restore = package_import.restore_family_clickhouse_state
 
-    async def snapshot(*args: Any, **kwargs: Any) -> Any:
+    async def restore(*args: Any, **kwargs: Any) -> Any:
         if failing["backup"]:
-            raise RuntimeError("e2e: the family's backup could not be taken")
-        return await real_snapshot(*args, **kwargs)
+            raise FamilyRestoreRefused("e2e: the family's backup was missing on restore")
+        return await real_restore(*args, **kwargs)
 
-    mp.setattr(package_import, "snapshot_family_postgres_state", snapshot)
+    mp.setattr(package_import, "restore_family_clickhouse_state", restore)
 
     family_id = f"FAM_FIRST_{uuid4().hex[:8].upper()}"
     embryos = (f"{family_id}_E1", f"{family_id}_E2")  # sample ids are unique across families

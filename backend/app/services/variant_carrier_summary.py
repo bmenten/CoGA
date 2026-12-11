@@ -134,6 +134,46 @@ CARRIER_COLUMNS: tuple[str, ...] = (
     "applied",
 )
 
+# SQL aggregation expressions over ``SNV_INDEL/carriers`` (alias ``e``), grouped by ``(e.xpos, e.key)``.
+# Aggregate rows (empty ``family_guid``) sum directly; carrier rows are netted per (family, person)
+# so cancellations from detached contributions and multi-class/multi-family overlaps count each
+# person once.
+_CARRIER_ROW = "e.family_guid != ''"
+
+
+def _netted_carrier_field(field: int) -> str:
+    return (
+        "arrayReduce('sumMap', arrayMap(t -> [concat(t.1, '\\t', t.2)], carrier_list), "
+        f"arrayMap(t -> [toInt64(t.{field})], carrier_list))"
+    )
+
+
+def _named_carrier_parts(part: int, netted: str) -> str:
+    return (
+        f"arrayMap(token -> splitByChar('\\t', token)[{part}], "
+        f"arrayFilter((token, n) -> n > 0, ({netted}).1, ({netted}).2))"
+    )
+
+
+def _distinct_carrier_part(part: int, netted: str) -> str:
+    return f"length(arrayDistinct({_named_carrier_parts(part, netted)}))"
+
+
+_HET_ONLY_CARRIER_PERSONS = (
+    f"length(arrayDistinct(arrayFilter(person -> NOT has({_named_carrier_parts(2, _netted_carrier_field(5))}, person), "
+    f"{_named_carrier_parts(2, _netted_carrier_field(4))})))"
+)
+
+VARIANT_CARRIER_COUNTS_SQL = (
+    "groupArrayIf((e.family_guid, e.sample_id, e.samples, e.het, e.hom), "
+    f"{_CARRIER_ROW}) AS carrier_list, "
+    f"{_netted_carrier_field(3)} AS carrier_rows, "
+    f"sumIf(e.families, NOT {_CARRIER_ROW}) + {_distinct_carrier_part(1, 'carrier_rows')} AS families, "
+    f"sumIf(e.hom, NOT {_CARRIER_ROW}) + {_distinct_carrier_part(2, _netted_carrier_field(5))} AS hom_samples, "
+    f"sumIf(e.het, NOT {_CARRIER_ROW}) + {_HET_ONLY_CARRIER_PERSONS} AS het_samples, "
+    f"sumIf(e.samples, NOT {_CARRIER_ROW}) + {_distinct_carrier_part(2, 'carrier_rows')} AS total_samples"
+)
+
 
 def carriers_table_ddl(database: str, dataset: str) -> str:
     """The ``carriers`` table of one assembly (``ensure_clickhouse_variant_tables``).

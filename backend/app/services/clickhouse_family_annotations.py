@@ -24,13 +24,15 @@ from .clickhouse_variant_records import (
 from .small_variant_annotation_filters import _small_annotation_filter_condition
 from .variant_query_common import _stored_set_annotations
 from .variant_record_builders import _small_variant_out
-from .clickhouse_variant_ids import _small_table_name
-from .genotypes import ALT_CLASSES, HOM_ALT, clickhouse_genotype_condition
+from .clickhouse_variant_ids import _small_table_name, small_variant_xpos_keys
+from .variant_carrier_summary import CARRIERS_SUFFIX, VARIANT_CARRIER_COUNTS_SQL
 from .vcf_fields import field_int
 from .clickhouse_family_shared import _execute_clickhouse, _merge_params
 from .clickhouse_family_sv_annotations import _attach_sv_second_hits
 
 logger = logging.getLogger(__name__)
+
+_INTERNAL_COHORT_CHUNK_SIZE = 2_000
 
 
 async def _fetch_gene_constraint_metric_map(
@@ -55,48 +57,53 @@ async def _fetch_internal_cohort_map(
 ) -> dict[str, VariantInternalCohortOut]:
     """Per-variant occurrence across the family's accessible-project cohort.
 
-    Aggregated directly from ``entries`` (sign = 1) so each carrier sample is
-    counted once regardless of how the data was loaded.
+    Reads the pre-aggregated ``SNV_INDEL/carriers`` summary in bounded ``(xpos, key)``
+    chunks so a family page never scans ``SNV_INDEL/entries`` across all families.
     """
 
-    normalized_ids = tuple({str(value).strip() for value in variant_ids if str(value).strip()})
+    normalized_ids = tuple(dict.fromkeys(str(value).strip() for value in variant_ids if str(value).strip()))
     if not normalized_ids or not context.assembly_name or not context.project_ids:
         return {}
-    entries_table = _small_table_name(context.assembly_name, "entries")
-    params: dict[str, Any] = {
-        "variant_ids": normalized_ids,
-        "project_ids": tuple(context.project_ids),
-    }
-    # Carriers are the calls with an ALT allele: a haploid "0" is reference, not a
-    # carrier, and a haploid "1" or a "2/2" is homozygous alt.
-    is_hom = clickhouse_genotype_condition("gt", {HOM_ALT}, param="gt_hom", params=params)
-    is_carrier = clickhouse_genotype_condition("gt", ALT_CLASSES, param="gt_alt", params=params)
-    rows = await _execute_clickhouse(
-        f"""
-        SELECT
-            variantId,
-            uniqExactIf(sample_id, {is_hom}) AS hom,
-            uniqExactIf(sample_id, NOT {is_hom}) AS het,
-            uniqExact(sample_id) AS samples,
-            uniqExact(family_guid) AS families
-        FROM {entries_table}
-        ARRAY JOIN `calls.sampleId` AS sample_id, `calls.gt` AS gt
-        WHERE sign = 1
-          AND project_guid IN %(project_ids)s
-          AND variantId IN %(variant_ids)s
-          AND {is_carrier}
-        GROUP BY variantId
-        """,
-        params,
-    )
+    carriers_table = _small_table_name(context.assembly_name, CARRIERS_SUFFIX)
+    project_ids = tuple(context.project_ids)
     result: dict[str, VariantInternalCohortOut] = {}
-    for variant_id, hom, het, samples, families in rows:
-        result[str(variant_id)] = VariantInternalCohortOut(
-            samples=int(samples or 0),
-            het=int(het or 0),
-            hom=int(hom or 0),
-            families=int(families or 0),
+    for chunk in batched(normalized_ids, _INTERNAL_COHORT_CHUNK_SIZE):
+        chunk_ids = tuple(chunk)
+        params: dict[str, Any] = {
+            "variant_ids": chunk_ids,
+            "project_ids": project_ids,
+        }
+        xpos_keys = small_variant_xpos_keys(context.assembly_name, chunk_ids)
+        if xpos_keys:
+            params["xpos_keys"] = xpos_keys
+            key_filter = "(e.xpos, e.key) IN %(xpos_keys)s AND e.variantId IN %(variant_ids)s"
+        else:
+            key_filter = "e.variantId IN %(variant_ids)s"
+        rows = await _execute_clickhouse(
+            f"""
+            SELECT variantId, hom_samples, het_samples, total_samples, families
+            FROM (
+                SELECT
+                    any(e.variantId) AS variantId,
+                    {VARIANT_CARRIER_COUNTS_SQL}
+                FROM {carriers_table} AS e
+                WHERE e.key != 0
+                  AND hasAny(e.projects, %(project_ids)s)
+                  AND {key_filter}
+                GROUP BY e.xpos, e.key
+                HAVING total_samples > 0
+            )
+            SETTINGS optimize_aggregation_in_order = 1
+            """,
+            params,
         )
+        for variant_id, hom, het, samples, families in rows:
+            result[str(variant_id)] = VariantInternalCohortOut(
+                samples=int(samples or 0),
+                het=int(het or 0),
+                hom=int(hom or 0),
+                families=int(families or 0),
+            )
     return result
 
 

@@ -104,6 +104,7 @@ from .nipt_artifact_pg import (
     load_nipt_artifacts,
     recurrence_rules,
     sample_families,
+    sample_family_projects,
 )
 from .nipt_list_annotation import ListAnnotation
 from .nipt_query_filters import build_nipt_query_filters
@@ -1617,6 +1618,7 @@ class _RecurrenceScope:
     family_uuid: str
     rules: CfdnaRecurrenceRules
     qc: NiptQualityThresholds
+    project_ids: Sequence[str] = ()
     other_samples: int | None = None
 
 
@@ -1625,11 +1627,14 @@ async def _recurrence_scope(
 ) -> _RecurrenceScope:
     carrier_samples = await assay_cfdna_carrier_samples(session, assay_key=assay_key)
     father_samples = await assay_father_samples(session, cfdna_samples=carrier_samples)
+    families = await sample_families(session, sample_ids=[*carrier_samples, *father_samples])
+    project_ids = await sample_family_projects(session, family_ids=families)
     return _RecurrenceScope(
         assembly_name=context.assembly_name,
         carrier_samples=carrier_samples,
         father_samples=father_samples,
-        families=await sample_families(session, sample_ids=[*carrier_samples, *father_samples]),
+        families=families,
+        project_ids=project_ids,
         family_uuid=context.family_uuid,
         rules=recurrence_rules(qc),
         qc=qc,
@@ -1652,6 +1657,7 @@ async def _attach_recurrence(items: Sequence[NiptClassifiedVariant], scope: _Rec
             families=scope.families,
             exclude_family_uuid=scope.family_uuid,
             rules=scope.rules,
+            project_ids=scope.project_ids or None,
         )
         if scope.other_samples is None:
             scope.other_samples = await count_other_cfdna_samples(

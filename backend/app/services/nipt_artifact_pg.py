@@ -445,6 +445,21 @@ async def sample_families(session: AsyncSession, *, sample_ids: Sequence[str]) -
     return [str(family_id) for (family_id,) in result.all()]
 
 
+async def sample_family_projects(session: AsyncSession, *, family_ids: Sequence[str]) -> list[str]:
+    """Project UUIDs linked to ``family_ids``, used for ClickHouse ``project_guid`` partition pruning."""
+    uuids = [uid for fid in family_ids if (uid := canonical_uuid(fid)) is not None]
+    if not uuids:
+        return []
+    result = await session.execute(
+        text(
+            "SELECT DISTINCT project_id::text FROM family_projects "
+            "WHERE family_id = ANY(CAST(:family_ids AS uuid[])) ORDER BY 1"
+        ),
+        {"family_ids": uuids},
+    )
+    return [str(project_id) for (project_id,) in result.all()]
+
+
 async def list_nipt_artifact_scopes(session: AsyncSession, *, assembly_id: str) -> list[dict[str, Any]]:
     """The scopes an artifact list of the assembly can have, for the admin page to choose
     from: the default scope, each scope a cfDNA sample's ``assay_panel`` resolves to and
@@ -620,13 +635,16 @@ async def _auto_seed_candidates(
     samples it reads them in and the source of each one's entry already on the list: the
     one reading the seed writes from and its preview shows."""
     carrier_samples = await assay_cfdna_carrier_samples(session, assay_key=assay_key)
+    families = await sample_families(session, sample_ids=carrier_samples)
+    project_ids = await sample_family_projects(session, family_ids=families)
     recurrent = await fetch_recurrent_artifact_candidates(
         assembly_name,
         clinvar_coga=await clinvar_coga_read(session, assembly_name),
         carrier_samples=carrier_samples,
-        families=await sample_families(session, sample_ids=carrier_samples),
+        families=families,
         rules=rules,
         min_unexplained_samples=min_unexplained_samples,
+        **({"project_ids": project_ids} if project_ids else {}),
     )
     listed: dict[str, str] = {}
     if recurrent:

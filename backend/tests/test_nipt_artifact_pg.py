@@ -654,3 +654,49 @@ def test_only_the_artifact_module_writes_the_list() -> None:
         str(path.relative_to(app)) for path in app.rglob("*.py") if writes.search(path.read_text(encoding="utf-8"))
     )
     assert writers == ["services/nipt_artifact_pg.py"]
+
+
+@pytest.mark.asyncio
+async def test_cfdna_recurrence_and_auto_seed_prune_by_project_guid_and_xpos_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
+
+    seen: list[tuple[str, dict[str, object]]] = []
+
+    async def fake_execute(query: str, params: dict[str, object]):
+        seen.append((query, dict(params)))
+        return []
+
+    monkeypatch.setattr(clickhouse_family_cfdna, "_execute_clickhouse", fake_execute)
+
+    await clickhouse_family_cfdna.count_cfdna_recurrence(
+        "GRCh38",
+        ["1-1000-A-G", "2-2000-C-T"],
+        carrier_samples=["CF1", "CF2"],
+        father_samples=["DAD1"],
+        families=["fam-1", "fam-2"],
+        exclude_family_uuid="fam-1",
+        rules=_RULES,
+        project_ids=["proj-a"],
+    )
+    assert len(seen) == 2  # plasma query + father query
+    for query, params in seen:
+        assert "project_guid IN %(project_ids)s" in query
+        assert "(xpos, key) IN %(xpos_keys)s" in query
+        assert params["project_ids"] == ("proj-a",)
+        assert len(params["xpos_keys"]) == 2  # type: ignore[arg-type]
+
+    seen.clear()
+    await clickhouse_family_cfdna.fetch_recurrent_artifact_candidates(
+        "GRCh38",
+        clinvar_coga=NO_CLINVAR_COGA,
+        carrier_samples=["CF1", "CF2"],
+        families=["fam-2"],
+        rules=_RULES,
+        min_unexplained_samples=2,
+        project_ids=["proj-a", "proj-b"],
+    )
+    assert len(seen) == 1
+    assert "project_guid IN %(project_ids)s" in seen[0][0]
+    assert seen[0][1]["project_ids"] == ("proj-a", "proj-b")

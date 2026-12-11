@@ -1916,3 +1916,58 @@ def test_resolve_package_path_allows_absolute_inside_root(tmp_path: Path) -> Non
 
     # An absolute path that still points inside the package root stays allowed.
     assert family_package_common._resolve_package_path(root, str(target)) == target.resolve()
+
+
+@pytest.mark.asyncio
+async def test_overwrite_import_fails_closed_when_pre_overwrite_snapshot_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """When a pre-overwrite snapshot fails, overwrite aborts BEFORE clearing analysis records
+    or deleting/writing any dataset so prior clinical data is never destroyed."""
+    package_root = tmp_path / "FAM001"
+    _write_minimal_package(package_root)
+    steps: list[str] = []
+
+    async def fake_ensure_family_from_ped(_session, **_kwargs):
+        return _single_sample_context(), False
+
+    def fake_enabled_dataset_summaries(_validation):
+        return [FamilyImportDatasetSummary(dataset_type="snv", status="valid")]
+
+    async def failing_clickhouse_snapshot(*_args, **_kwargs):
+        steps.append("ch_snapshot_fail")
+        raise RuntimeError("ClickHouse snapshot timed out")
+
+    async def fake_postgres_snapshot(*_args, **_kwargs):
+        steps.append("pg_snapshot")
+        return object()
+
+    async def forbidden_clear(*_args, **_kwargs):
+        steps.append("clear")
+        raise AssertionError("clear_analysis_import_records must not run after snapshot failure")
+
+    async def forbidden_dataset(*_args, **_kwargs):
+        steps.append("dataset")
+        raise AssertionError("_import_dataset must not run after snapshot failure")
+
+    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
+    monkeypatch.setattr(package_import, "snapshot_family_postgres_state", fake_postgres_snapshot)
+    monkeypatch.setattr(package_import, "snapshot_family_clickhouse_state", failing_clickhouse_snapshot)
+    monkeypatch.setattr(package_import, "clear_analysis_import_records", forbidden_clear)
+    monkeypatch.setattr(package_import, "_import_dataset", forbidden_dataset)
+
+    result = await package_import.execute_family_package_import(
+        _CommitRollbackSession(),  # type: ignore[arg-type]
+        folder_path=package_root,
+        manifest_text=kept_manifest(package_root),
+        project_id="project-uuid",
+        dry_run=False,
+        user=admin_user(),
+        conflict_mode="overwrite",
+        job_id="job-99",
+    )
+
+    assert result.completed is False
+    assert result.error is not None and "snapshot" in result.error.lower()
+    assert steps == ["pg_snapshot", "ch_snapshot_fail"]

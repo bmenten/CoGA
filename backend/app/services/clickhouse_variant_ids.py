@@ -93,6 +93,31 @@ def small_variant_loci(variant_id: str) -> set[tuple[str, int]]:
     return loci
 
 
+def small_variant_xpos_keys(assembly_name: str, variant_ids: Iterable[str]) -> tuple[tuple[int, int], ...]:
+    """Candidate ``(xpos, key)`` sort-key pairs for ``variant_ids``.
+
+    When every id parses into at least one ``(chrom, pos)`` locus, the returned pairs enable
+    primary-key pruning on ClickHouse tables sorted by ``(xpos, key, ...)``. Returns an empty
+    tuple if any id has no coordinate locus so callers fall back to filtering on ``variantId``.
+    """
+    pairs: list[tuple[int, int]] = []
+    seen: set[tuple[int, int]] = set()
+    for raw_id in variant_ids:
+        variant_id = str(raw_id).strip()
+        if not variant_id:
+            continue
+        loci = small_variant_loci(variant_id)
+        if not loci:
+            return ()
+        key = small_variant_key(assembly_name, variant_id)
+        for chrom, pos in loci:
+            pair = (_xpos(chrom, pos), key)
+            if pair not in seen:
+                seen.add(pair)
+                pairs.append(pair)
+    return tuple(pairs)
+
+
 def build_structural_variant_id(
     chrom: str,
     start: int,

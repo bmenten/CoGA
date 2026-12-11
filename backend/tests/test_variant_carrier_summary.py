@@ -111,7 +111,7 @@ def test_the_explorer_counts_a_person_homozygous_in_any_kept_row_once() -> None:
     counts = " ".join(explorer._VARIANT_COUNTS.split())
     het = counts.split(" AS hom_samples, ")[1].split(" AS het_samples")[0]
     assert het.startswith("sumIf(e.het, NOT e.family_guid != '') + length(arrayDistinct(arrayFilter(person -> NOT has(")
-    assert explorer._netted(5) in het and explorer._netted(4) in het
+    assert summary._netted_carrier_field(5) in het and summary._netted_carrier_field(4) in het
 
 
 def test_a_family_without_rows_under_its_projects_contributes_its_marker_alone() -> None:

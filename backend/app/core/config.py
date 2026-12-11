@@ -372,6 +372,11 @@ class Settings(BaseSettings):
         ge=1,
         alias="CLICKHOUSE_MAX_EXECUTION_TIME",
     )
+    clickhouse_snapshot_timeout_seconds: int = Field(
+        default=600,
+        ge=30,
+        alias="CLICKHOUSE_SNAPSHOT_TIMEOUT_SECONDS",
+    )
     clickhouse_send_receive_timeout: int = Field(
         default=120,
         ge=1,

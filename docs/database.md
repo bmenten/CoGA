@@ -1449,7 +1449,7 @@ erDiagram
         UInt64 annotationSetHash PK
     }
     SNV_entries["SNV_INDEL/entries"] {
-        String project_guid PK "the partition"
+        String project_guid PK "partitioned with family bucket (32)"
         String family_guid PK
         UInt64 xpos PK
         UInt64 key PK
@@ -1457,6 +1457,8 @@ erDiagram
         String variantId
         String annotation_version
         UInt64 annotationSetHash
+        String primary_gene "card gene symbol"
+        String primary_gene_id "card Ensembl gene id"
         Array allele_keys "the key of each ALT in its minimal form"
         Array transcripts "the filtered values of its annotation's transcripts"
         Nested calls "calls.sampleId, calls.gt and the other call fields, one per sample"
@@ -1689,6 +1691,7 @@ Column-level detail lives with the DDL in `clickhouse_variant_storage.py`
 
 | Table | Column | Why it exists |
 | --- | --- | --- |
+| `…/SNV_INDEL/entries` | `primary_gene`, `primary_gene_id` | The primary annotation's gene symbol (falling back to the first gene symbol) and Ensembl gene ID computed at write time (`_primary_gene_keys_of`). Used directly by `gene_total` so a family page counts matching genes in SQL without reading `SNV_INDEL/variants/details`. |
 | `…/SNV_INDEL/entries` | `calls.dp`, `calls.ad` | The call's read depth and allele depths, `UInt32` (up to 4,294,967,295 reads). A mitochondrial or amplicon call reads far more than the 65,535 a `UInt16` holds. `calls.gq`, a phred score, is `UInt16`. |
 | `…/SNV_INDEL/entries` | `calls.ps` | Phase set, for read-based cis/trans against a phased SV |
 | `…/SNV_INDEL/entries` | `calls.af` | Per-allele fraction; on chrM this *is* the heteroplasmy level the mtDNA workspace reads |

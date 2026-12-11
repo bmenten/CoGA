@@ -106,23 +106,25 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
     async with sm() as session:
         _admin, project_id, _assembly_id = await _harness.ensure_e2e_project(session)
 
-    # What a step injects: the family's backup fails (an overwrite then has nothing to put
-    # the family back from), and ClickHouse fails the write of the small variants.
+    # What a step injects: restore refuses for a missing backup (an overwrite then leaves
+    # what the loader left and flags its scope), and ClickHouse fails the write.
+    from backend.app.services.clickhouse_family_snapshot import FamilyRestoreRefused
+
     failing = {"backup": False, "write": False}
-    real_snapshot = package_import.snapshot_family_postgres_state
+    real_restore = package_import.restore_family_clickhouse_state
     real_insert = variant_upload_service.insert_small_variant_records
 
-    async def snapshot(*args, **kwargs):
+    async def restore(*args, **kwargs):
         if failing["backup"]:
-            raise RuntimeError("e2e: the family's backup could not be taken")
-        return await real_snapshot(*args, **kwargs)
+            raise FamilyRestoreRefused("e2e: the family's backup was missing on restore")
+        return await real_restore(*args, **kwargs)
 
     async def insert(*args, **kwargs):
         if failing["write"]:
             raise RuntimeError("e2e: ClickHouse failed the write")
         return await real_insert(*args, **kwargs)
 
-    mp.setattr(package_import, "snapshot_family_postgres_state", snapshot)
+    mp.setattr(package_import, "restore_family_clickhouse_state", restore)
     mp.setattr(variant_upload_service, "insert_small_variant_records", insert)
 
     family_id = f"FAM_AUTO_{uuid4().hex[:8].upper()}"

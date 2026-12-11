@@ -479,6 +479,19 @@ async def test_an_overwrite_that_imports_what_the_stopped_import_had_not_finishe
     _datasets(monkeypatch, {"snv": "imported", "coverage": held})
     await _stopped_in(family, held)
 
+    async def snapshot(*_args: Any, **_kwargs: Any) -> str:
+        return "snapshot"
+
+    async def discard(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    for name, value in {
+        "snapshot_family_postgres_state": snapshot,
+        "snapshot_family_clickhouse_state": snapshot,
+        "discard_family_clickhouse_snapshot": discard,
+    }.items():
+        monkeypatch.setattr(package_import, name, value)
+
     # An overwrite without coverage leaves the half-written coverage as it is.
     _datasets(monkeypatch, {"snv": "imported"})
     await _import(family, conflict_mode="overwrite", job_id="job-2")

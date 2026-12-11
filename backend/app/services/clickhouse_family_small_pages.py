@@ -11,7 +11,6 @@ from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import SmallVariantQueryFilters
 from .variant_list_sort import in_list_order
 from .clickhouse_variant_queries import (
-    _append_limit_offset,
     _can_use_small_native_page,
     _page_offset,
     _small_pair_inheritance_candidate_limit,
@@ -21,9 +20,8 @@ from .clickhouse_variant_queries import (
 from .small_variant_gene_keys import _gene_count, _gene_match_keys, _sample_small_track_records
 from .variant_query_common import _SMALL_COUNT_LIMIT
 from .clickhouse_variant_ids import _small_table_name
-from .small_variant_gene_total import gene_key_rows, gene_key_rows_query, gene_total
+from .small_variant_gene_total import gene_key_rows_query, gene_total_from_pairs
 from .clickhouse_family_annotations import (
-    _fetch_small_variant_detail_map,
     _hydrate_small_variant_outs,
     _small_variant_outs,
 )
@@ -118,23 +116,16 @@ async def _small_variants_track_page(
 async def _fetch_small_variant_gene_total(
     context: FamilyMetadataContext, filters: SmallVariantQueryFilters, scope: _SmallVariantScope
 ) -> int:
-    """In how many genes the variants the bounded count counts are, read from the same rows
-    as far as it counts (``small_variant_gene_total``): the first ``_SMALL_COUNT_LIMIT`` the
-    list keeps, in its order."""
+    """In how many genes the variants the bounded count counts are, read directly from the
+    stored ``primary_gene`` / ``primary_gene_id`` columns of ``SNV_INDEL/entries``."""
     if not context.assembly_name:
         return 0
     where_clauses, params = _small_query_filter_parts(context, filters, **scope.row_filters(), exclude_imputed=True)
-    query = _append_limit_offset(
-        gene_key_rows_query(_small_table_name(context.assembly_name, "entries"), where_clauses),
-        params,
-        limit=_SMALL_COUNT_LIMIT,
-        offset=0,
-    )
-    rows = gene_key_rows(await _execute_clickhouse(query, params), context.sample_name_to_uuid)
-    details = await _fetch_small_variant_detail_map(
-        context.assembly_name, (row.annotation_set for row in rows if row.annotation_set is not None)
-    )
-    return gene_total(rows, details)
+    params["limit"] = int(_SMALL_COUNT_LIMIT)
+    params["offset"] = 0
+    query = gene_key_rows_query(_small_table_name(context.assembly_name, "entries"), where_clauses)
+    rows = await _execute_clickhouse(query, params)
+    return gene_total_from_pairs(rows)
 
 
 async def _small_variants_native_page(

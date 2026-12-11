@@ -127,20 +127,28 @@ def _context(assembly: str, family_uuid: str, project: str) -> Any:
 
 
 async def _fill_other_families(assembly: str) -> None:
-    """``_FILL_FAMILIES`` families of a project of their own, ``_FILL_ROWS`` rows each, written
-    in SQL; then every partition of ``entries`` merged to one part, its projection rebuilt."""
+    """``_FILL_FAMILIES`` families of a project of their own sharing one hash bucket,
+    ``_FILL_ROWS`` rows each, written in SQL; then every partition of ``entries`` merged to
+    one part, its projection rebuilt."""
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.services.clickhouse_variant_ids import _small_table_name
+    from backend.app.services.clickhouse_variant_storage import FAMILY_BUCKET_PARTITION
 
     entries = _small_table_name(assembly, "entries")
+    bucket_rows = await execute_clickhouse(
+        f"SELECT family_guid FROM (SELECT concat('FILL', toString(number)) AS family_guid "
+        f"FROM numbers(1000)) WHERE {FAMILY_BUCKET_PARTITION} = 0 LIMIT {_FILL_FAMILIES}"
+    )
+    fill_families = [str(row[0]) for row in bucket_rows]
+    assert len(fill_families) == _FILL_FAMILIES
     await execute_clickhouse(
         f"INSERT INTO {entries} (key, variantId, project_guid, family_guid, xpos, chrom, pos, ref, alt, "
         "source, `calls.sampleId`, `calls.gt`, sign) "
         "SELECT cityHash64(p), concat('1-', toString(p), '-A-G'), %(project)s, f, 1000000000 + p, '1', p, "
         "'A', 'G', 'clair3', ['FILLSAMPLE'], ['0/1'], 1 "
-        f"FROM (SELECT concat('FILL', toString(intDiv(number, {_FILL_ROWS}))) AS f, "
+        f"FROM (SELECT arrayElement(%(families)s, intDiv(number, {_FILL_ROWS}) + 1) AS f, "
         f"toUInt32(7 + 100 * modulo(number, {_FILL_ROWS})) AS p FROM numbers({_FILL_FAMILIES * _FILL_ROWS}))",
-        {"project": str(uuid4())},
+        {"project": str(uuid4()), "families": fill_families},
     )
     await execute_clickhouse(f"OPTIMIZE TABLE {entries} FINAL")
 

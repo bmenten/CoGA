@@ -36,10 +36,19 @@ class _ClickHouse:
         self.failing = failing or set()
         self.statements: list[tuple[str, Any]] = []
         self.sent_once: list[str] = []
+        self.query_settings: list[tuple[str, dict[str, Any] | None]] = []
 
-    async def execute(self, query: str, parameters: Any = None, *, retry: bool = True) -> Any:
+    async def execute(
+        self,
+        query: str,
+        parameters: Any = None,
+        *,
+        retry: bool = True,
+        query_settings: dict[str, Any] | None = None,
+    ) -> Any:
         sql = " ".join(query.split())
         self.statements.append((sql, parameters))
+        self.query_settings.append((sql, query_settings))
         if not retry:
             self.sent_once.append(sql)
         if sql.startswith("SELECT name, metadata_modification_time FROM system.tables"):
@@ -103,6 +112,8 @@ async def test_snapshot_filters_project_scoped_tables_by_project_guid(clickhouse
     assert fills[0][1]["project_ids"] == ("proj-1", "proj-2")
     assert "AND project_guid IN %(project_ids)s" in fills[1][0]
     assert "project_guid" not in fills[2][0]
+    fill_settings = [q_settings for sql, q_settings in clickhouse.query_settings if sql.startswith("INSERT INTO")]
+    assert fill_settings == [{"max_execution_time": settings.clickhouse_snapshot_timeout_seconds}] * len(fills)
 
 
 @pytest.mark.asyncio

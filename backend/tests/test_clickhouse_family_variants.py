@@ -357,6 +357,7 @@ def _small_entry_row(
     key: int = 2,
     variant_id: str = "v2",
     start: int = 101,
+    gene: str = "GENE2",
 ) -> tuple[object, ...]:
     return (
         key,
@@ -370,7 +371,7 @@ def _small_entry_row(
         "clair3",
         None,
         [],
-        ["GENE2"],
+        [gene],
         sample_ids or ["PROBAND"],
         ["0/1"],
         [99],
@@ -400,11 +401,11 @@ def _small_detail_row(
 
 
 def _entries_read(query: str, entry_rows: list[tuple[object, ...]]) -> list[tuple[object, ...]]:
-    """What a read of the entries table answers of entry rows: the gene total's narrow rows
-    (``gene_key_rows_query``: key, annotation version, set hash, gene symbols, calls' samples),
-    a page's rows named (``read_small_variant_rows``: position, key, callset), or the rows."""
-    if "SELECT key, untuple(picked)" in query:
-        return [(row[0], row[2], row[3], row[11], row[12]) for row in entry_rows]
+    """What a read of the entries table answers of entry rows: the gene total's distinct primary
+    gene pairs (``gene_key_rows_query``), a page's rows named (``read_small_variant_rows``:
+    position, key, callset), or the rows."""
+    if "SELECT DISTINCT primary_gene, primary_gene_id" in query:
+        return [(row[11][0], "") for row in entry_rows if row[11]]
     if "AS stored_source" in query:
         return [(row[5], row[0], row[8]) for row in entry_rows]
     return entry_rows
@@ -424,7 +425,7 @@ async def test_get_family_small_variants_page_uses_clickhouse_pagination(
             return [_small_detail_row(), _small_detail_row(key=3, gene="GENE3")]
         entries = [
             _small_entry_row(),
-            _small_entry_row(key=3, variant_id="v3", start=102),
+            _small_entry_row(key=3, variant_id="v3", start=102, gene="GENE3"),
         ]
         return _entries_read(query, entries)
 
@@ -467,8 +468,8 @@ async def test_get_family_small_variants_page_uses_clickhouse_pagination(
     # The variants the count counts, and the genes of the rows it counts: GENE2 and GENE3.
     assert page.variant_total == 3
     assert page.gene_total == 2
-    # The page (two reads) with its details, the count, and the counted rows' genes: narrow rows, sets' details.
-    assert len(queries) == 7
+    # The page (two reads) with its details, the count, the counted rows' genes (one query), and internal cohort.
+    assert len(queries) == 6
     gene_read = next(params for query, params in queries if params.get("limit") == 10001)
     assert gene_read.get("offset", 0) == 0
     assert "hasAny(e.calls.sampleId, %(visible_sample_ids)s)" in queries[0][0]
@@ -536,8 +537,8 @@ async def test_get_family_small_variants_page_filters_simple_sample_gt_in_clickh
     assert page.total == 1
     assert page.total_is_estimated is False
     assert [str(variant.id) for variant in page.variants] == ["v2"]
-    # The page (two reads) with its details, the count, and the counted rows' narrow rows with sets' details.
-    assert len(queries) == 7
+    # The page (two reads) with its details, the count, the counted rows' genes (one query), and internal cohort.
+    assert len(queries) == 6
     assert "arrayExists((sample_id, gt, gq, dp, ab, af, ad) -> sample_id IN %(sample_filter_0_samples)s" in queries[0][0]
     assert "arrayMax(af) >= toFloat32(%(sample_filter_0_min_af)s)" in queries[0][0]
     assert "ad[2] >= %(sample_filter_0_min_ad_alt)s" in queries[0][0]
@@ -570,7 +571,7 @@ async def test_get_family_small_variants_page_uses_bounded_total_without_countin
             return [_small_detail_row(), _small_detail_row(key=3, gene="GENE3")]
         entries = [
             _small_entry_row(),
-            _small_entry_row(key=3, variant_id="v3", start=102),
+            _small_entry_row(key=3, variant_id="v3", start=102, gene="GENE3"),
         ]
         return _entries_read(query, entries)
 
@@ -610,8 +611,8 @@ async def test_get_family_small_variants_page_uses_bounded_total_without_countin
     assert page.unfiltered_total == 1001
     assert page.unfiltered_total_is_estimated is False
     assert [str(variant.id) for variant in page.variants] == ["v2"]
-    # The page (two reads) with its details, the count, and the counted rows' narrow rows with sets' details.
-    assert len(queries) == 7
+    # The page (two reads) with its details, the count, the counted rows' genes (one query), and internal cohort.
+    assert len(queries) == 6
     assert "LIMIT %(count_limit)s" in "\n".join(queries)
     assert "LIMIT %(limit)s OFFSET %(offset)s" in queries[0]
 
@@ -827,9 +828,9 @@ async def test_get_family_small_variants_page_filters_vep_annotations_in_clickho
     assert page.total == 1
     assert [str(variant.id) for variant in page.variants] == ["v2"]
     # The page (two reads), its count, its details, which of its transcripts the annotation filters held
-    # on (the transcript it names, decided by the same SQL condition), and the counted rows read for
-    # their genes, with their details.
-    assert len(queries) == 8
+    # on (the transcript it names, decided by the same SQL condition), the counted rows' genes (one query),
+    # and internal cohort.
+    assert len(queries) == 7
     assert [q for q, _p in queries if "groupUniqArray(a.annotationHash)" in q and "variants/annotations" in q]
     query, params = queries[0]
     assert "INNER JOIN" not in query
@@ -3719,3 +3720,38 @@ async def test_a_search_a_write_lands_during_is_run_once_more(
     assert len(searched) == runs
     assert page.total == runs  # the answer of the last run
     assert next(read, None) is None  # read before and after the first run, not after the second
+
+
+@pytest.mark.asyncio
+async def test_internal_cohort_map_reads_carriers_summary_in_2000_key_xpos_chunks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.app.services import clickhouse_family_annotations as cfa
+
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    async def fake_execute(query: str, params: dict[str, object]):
+        calls.append((query, dict(params)))
+        first_id = params["variant_ids"][0]  # type: ignore[index]
+        return [(first_id, 1, 2, 3, 2)]
+
+    monkeypatch.setattr(cfa, "_execute_clickhouse", fake_execute)
+    variant_ids = [f"1-{100 + idx}-A-G" for idx in range(2_005)]
+
+    result = await cfa._fetch_internal_cohort_map(_family_context(), variant_ids)
+
+    assert len(calls) == 2
+    assert len(calls[0][1]["variant_ids"]) == 2_000  # type: ignore[arg-type]
+    assert len(calls[1][1]["variant_ids"]) == 5  # type: ignore[arg-type]
+    for query, params in calls:
+        assert "SNV_INDEL/carriers" in query
+        assert "SNV_INDEL/entries" not in query
+        assert "(e.xpos, e.key) IN %(xpos_keys)s" in query
+        assert "hasAny(e.projects, %(project_ids)s)" in query
+        assert "optimize_aggregation_in_order = 1" in query
+        assert len(params["xpos_keys"]) >= len(params["variant_ids"])  # type: ignore[arg-type]
+    assert result["1-100-A-G"].samples == 3
+    assert result["1-100-A-G"].hom == 1
+    assert result["1-100-A-G"].het == 2
+    assert result["1-100-A-G"].families == 2
+    assert result["1-2100-A-G"].samples == 3
