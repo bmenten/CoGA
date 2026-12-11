@@ -240,17 +240,24 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
     ]
       .filter(Boolean)
       .join(' ') || null;
-  // The repeat and Paraphase reviews whose calls had changed, were gone or could not be compared.
-  const findingDrift = (record?.findingReviews.reviews ?? []).filter((review) => review.drift.status !== 'unchanged');
+  // The repeat and Paraphase reviews whose calls had changed, were gone or could not be compared,
+  // read directly from the frozen finding_review_drift summary.
+  const reviewByKey = new Map(
+    (record?.findingReviews.reviews ?? []).map((review) => [`${review.kind}:${review.key}`, review]),
+  );
+  const findingDrift = record?.findingReviewDrift.drifted ?? [];
+  const otherFindingReviews = (record?.findingReviews.reviews ?? []).filter((review) => !review.reported);
   // The drift at sign-out of the small variants', the SV/CNV classifications and the repeat and
   // Paraphase reviews, counted as one.
   const driftedAtSignout =
-    (record?.drift.drifted_count ?? 0) + (record?.structuralDrift.drifted_count ?? 0) + findingDrift.length;
+    (record?.drift.drifted_count ?? 0) +
+    (record?.structuralDrift.drifted_count ?? 0) +
+    (record?.findingReviewDrift.drifted_count ?? 0);
   // The small variants' drift the sign-out counted, and apart the noted entries: a ClinVar review
   // status or stars that moved on the same classification, shown and not counted (B5).
   const { counted: driftAtSignout, noted: notedAtSignout } = splitNotedDrift(record?.drift.drifted ?? []);
   const checkedAtSignout = record
-    ? record.drift.checked + record.structuralDrift.checked + record.findingReviews.reviews.length
+    ? record.drift.checked + record.structuralDrift.checked + record.findingReviewDrift.checked
     : null;
 
   return (
@@ -369,6 +376,20 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
               : ''}
             override acknowledged:{' '}
             {detail.import_incomplete_acknowledgement_reason || 'no reason recorded'}
+          </p>
+        ) : null}
+        {record?.packageSourceAcknowledgement.acknowledged ? (
+          <p className="report-signout-qc">
+            <span className="report-footer-label">Package folder</span> override acknowledged:{' '}
+            {record.packageSourceAcknowledgement.reason || 'no reason recorded'}
+          </p>
+        ) : null}
+        {detail.unreviewed_findings_acknowledged || record?.unreviewedAcknowledgement.acknowledged ? (
+          <p className="report-signout-qc">
+            <span className="report-footer-label">Unreviewed findings</span> override acknowledged:{' '}
+            {detail.unreviewed_findings_acknowledgement_reason ||
+              record?.unreviewedAcknowledgement.reason ||
+              'no reason recorded'}
           </p>
         ) : null}
         {superseded ? (
@@ -501,16 +522,19 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
                       ) : null}
                     </li>
                   ))}
-                  {findingDrift.map((review) => (
-                    <li key={`${review.kind}:${review.key}`}>
-                      <strong>{review.gene ?? review.key}</strong> ({FINDING_NOUN[review.kind]} review) —{' '}
-                      {FINDING_DRIFT_WORDS[review.drift.status] ?? review.drift.status}
-                      {review.drift.changes.length ? `: ${review.drift.changes.join('; ')}` : ''}
-                      {review.reviewedBy ? (
-                        <span className="report-drift-meta"> (reviewed by {review.reviewedBy})</span>
-                      ) : null}
-                    </li>
-                  ))}
+                  {findingDrift.map((item) => {
+                    const review = reviewByKey.get(`${item.kind}:${item.key}`);
+                    return (
+                      <li key={`${item.kind}:${item.key}`}>
+                        <strong>{review?.gene ?? item.key}</strong> ({FINDING_NOUN[item.kind]} review) —{' '}
+                        {FINDING_DRIFT_WORDS[item.status] ?? item.status}
+                        {item.changes.length ? `: ${item.changes.join('; ')}` : ''}
+                        {review?.reviewedBy ? (
+                          <span className="report-drift-meta"> (reviewed by {review.reviewedBy})</span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
                 <p className="report-paragraph">
                   {acknowledgementLine(record.driftAcknowledgement) ?? 'No acknowledgement is recorded.'}
@@ -563,6 +587,41 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
           <ReportedFindings
             findings={record.findingReviews.reviews.map(signedReportedFinding).filter((finding) => finding !== null)}
           />
+
+          {otherFindingReviews.length ? (
+            <section
+              className="surface-card report-signed-checks"
+              aria-label="Other reviewed repeat and Paraphase findings"
+            >
+              <h2 className="report-audit-heading">Other reviewed repeat and Paraphase findings</h2>
+              <p className="report-paragraph">
+                Classified or reviewed repeat loci and Paraphase regions not tagged for reporting when version{' '}
+                {version} was signed:
+              </p>
+              <ul className="report-signed-list">
+                {otherFindingReviews.map((review) => (
+                  <li key={`other:${review.kind}:${review.key}`}>
+                    <strong>{review.gene ?? review.key}</strong> ({FINDING_NOUN[review.kind]})
+                    {review.classificationLabel || review.classification
+                      ? ` — ${review.classificationLabel ?? review.classification}`
+                      : ''}
+                    {review.tags.length ? ` · tags: ${review.tags.join(', ')}` : ''}
+                    {review.note ? ` · note: ${review.note}` : ''}
+                    {review.reviewedBy || review.reviewedAt
+                      ? ` (${[review.reviewedBy, review.reviewedAt ? formatUtcMinute(review.reviewedAt) : null]
+                          .filter(Boolean)
+                          .join(', ')})`
+                      : ''}
+                    {review.calls.length
+                      ? `: ${review.calls
+                          .map((call) => `${call.sample}${call.call ? `: ${call.call}` : ''}${call.status ? ` — ${call.status}` : ''}`)
+                          .join('; ')}`
+                      : ''}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <AnalysisSections record={record} version={version} />
 

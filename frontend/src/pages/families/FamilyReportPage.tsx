@@ -18,6 +18,7 @@ import {
   analysisQuery,
   analysisTypeOf,
   pregnancyAnalyses,
+  pregnancyAnalysisOf,
   reportPageAnalyses,
   separatelySignedAnalyses,
   soleAnalysis,
@@ -138,7 +139,13 @@ const LiveFamilyReport: React.FC = () => {
   // pregnancies), the one its variant pages read (the URL's, else the one imported last). A family
   // with several analyses with variants of their own is never read across them; one of a single
   // analysis, or none, is read whole (null).
-  const contentAnalysis = signOutAnalysis ?? variantAnalysisOf(family?.metadata, location.search);
+  // A family whose analyses are all monogenic NIPTs signs each out on the NIPT report, not here.
+  const niptOnlyMultiAnalysis = heldAnalyses.length > 1 && pageAnalyses.length === 0;
+  const contentAnalysis =
+    signOutAnalysis ??
+    (niptOnlyMultiAnalysis
+      ? pregnancyAnalysisOf(family?.metadata, 'monogenic_nipt', location.search)
+      : variantAnalysisOf(family?.metadata, location.search));
 
   const variantQueryReady = Boolean(
     familyId && family && (!family.projects?.length || projectId),
@@ -334,6 +341,10 @@ const LiveFamilyReport: React.FC = () => {
     familyId,
     family,
     signOutAnalysis,
+    recordAnalysisOverride: niptOnlyMultiAnalysis ? contentAnalysis : undefined,
+    extraSignOutRefusal: niptOnlyMultiAnalysis
+      ? 'Monogenic NIPT analyses are signed out on the NIPT report'
+      : null,
     signoutsEnabled: true,
     assemblyValidated,
     subject: 'report',
@@ -592,6 +603,14 @@ const LiveFamilyReport: React.FC = () => {
                     ? 'Amend sign-out'
                     : 'Sign out report'}
             </button>
+            {niptOnlyMultiAnalysis ? (
+              <Link
+                to={routePath`/families/${familyId}/nipt/report${raw(analysisQuery(contentAnalysis))}`}
+                className="button-secondary"
+              >
+                Open NIPT report
+              </Link>
+            ) : null}
           </div>
         }
       />

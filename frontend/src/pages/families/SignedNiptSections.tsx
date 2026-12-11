@@ -298,7 +298,9 @@ const describeCniptFinding = (finding: CniptFindingOut): string => {
     finding.implied_ff !== null
       ? `implied FF ${percent(finding.implied_ff)}${finding.implied_ff_ratio !== null ? ` (${finding.implied_ff_ratio} × FF)` : ''}`
       : null,
-    finding.discordant ? 'discordant by ccnv' : null,
+    finding.discordant
+      ? `discordant by ccnv${finding.discordance_reason ? ` (${finding.discordance_reason})` : ''}`
+      : null,
     finding.origin_call ? `origin ${finding.origin_call}` : null,
   ].filter((part): part is string => part !== null);
   return `${where} (${values.join(', ')}): ${cniptVerdictLabel(finding.verdict)}${
@@ -358,6 +360,14 @@ const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) 
           {sample.gestation ? `; pregnancy ${sample.gestation}` : ''}
         </li>
         <li>Resolution: {sample.limits_of_detection.statement}</li>
+        {Object.keys(sample.read_metrics).length ? (
+          <li>
+            Read metrics:{' '}
+            {Object.entries(sample.read_metrics)
+              .map(([key, value]) => `${key.replace(/_/g, ' ')} ${value.toLocaleString()}`)
+              .join(', ')}
+          </li>
+        ) : null}
         {sample.warnings.length ? <li>Warnings: {sample.warnings.join('; ')}</li> : null}
       </ul>
       <h4 className="report-subheading">Findings ({sample.findings.length})</h4>
@@ -371,6 +381,14 @@ const CniptSampleBody: React.FC<{ sample: SnapshotCniptSample }> = ({ sample }) 
         <p className="report-paragraph">No segment reached the grey zone, and ccnv called none.</p>
       )}
       <h4 className="report-subheading">Bounds of the rule</h4>
+      <p className="report-paragraph">
+        Rule: profile {sample.rule.threshold_profile}, whole-chromosome share{' '}
+        {percent(sample.rule.whole_chromosome_share)}
+        {sample.rule.maternal_or_mosaic_origins.length
+          ? `, maternal or mosaic origins: ${sample.rule.maternal_or_mosaic_origins.join(', ')}`
+          : ''}
+        .
+      </p>
       {provisional.length ? (
         <p className="report-paragraph" role="note">
           The result rests on provisional bounds, which QA had not set when this version was signed:{' '}

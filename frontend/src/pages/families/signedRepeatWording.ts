@@ -19,20 +19,44 @@ import { formatUtcMinute } from '../../lib/format';
 
 /** A locus's thresholds as the record froze them: "grey zone from 27, pathogenic from 36". */
 export const describeRepeatThresholds = (locus: SnapshotRepeatLocus): string => {
+  const { benign_min, benign_max, intermediate_min, premutation_min, pathogenic_min, pathogenic_max } =
+    locus.thresholds;
+  const benign =
+    benign_min !== null && benign_max !== null
+      ? `benign ${benign_min}–${benign_max}`
+      : benign_max !== null
+        ? `benign up to ${benign_max}`
+        : benign_min !== null
+          ? `benign from ${benign_min}`
+          : null;
+  const pathogenic =
+    pathogenic_min !== null && pathogenic_max !== null
+      ? `pathogenic ${pathogenic_min}–${pathogenic_max}`
+      : pathogenic_min !== null
+        ? `pathogenic from ${pathogenic_min}`
+        : pathogenic_max !== null
+          ? `pathogenic up to ${pathogenic_max}`
+          : null;
   const parts = [
-    locus.thresholds.intermediate_min !== null ? `grey zone from ${locus.thresholds.intermediate_min}` : null,
-    locus.thresholds.premutation_min !== null ? `premutation from ${locus.thresholds.premutation_min}` : null,
-    locus.thresholds.pathogenic_min !== null ? `pathogenic from ${locus.thresholds.pathogenic_min}` : null,
+    benign,
+    intermediate_min !== null ? `grey zone from ${intermediate_min}` : null,
+    premutation_min !== null ? `premutation from ${premutation_min}` : null,
+    pathogenic,
   ].filter((part): part is string => part !== null);
   return parts.length ? parts.join(', ') : 'no thresholds';
 };
 
-/** An allele's size as frozen: its count, with TRGT's own where QA's correction changed it. */
+/** An allele's size as frozen: its count, with TRGT's own where QA's correction changed it and any interruption label. */
 const describeRepeatAlleleSize = (allele: SnapshotRepeatCall['alleles'][number]): string => {
-  if (allele.repeat_count === null) return allele.bp_length !== null ? `${allele.bp_length} bp` : '?';
-  return allele.trgt_repeat_count !== null && allele.trgt_repeat_count !== allele.repeat_count
-    ? `${allele.repeat_count} (TRGT ${allele.trgt_repeat_count})`
-    : String(allele.repeat_count);
+  const base =
+    allele.repeat_count === null
+      ? allele.bp_length !== null
+        ? `${allele.bp_length} bp`
+        : '?'
+      : allele.trgt_repeat_count !== null && allele.trgt_repeat_count !== allele.repeat_count
+        ? `${allele.repeat_count} (TRGT ${allele.trgt_repeat_count})`
+        : String(allele.repeat_count);
+  return allele.interruption_label ? `${base} [${allele.interruption_label}]` : base;
 };
 
 /**

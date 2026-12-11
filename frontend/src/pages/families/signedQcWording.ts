@@ -25,11 +25,12 @@ export const describeBreachedMetric = (metric: SnapshotQcMetric): string => {
 };
 
 /**
- * A metric as the record froze it: a breached one with its verdict and limits
- * (`describeBreachedMetric`), any other as its value alone ("Allele drop-out (ADO) 17.5%"), so
- * the signed version shows the numbers it was judged on, a value without a cut-off included.
+ * A metric as the record froze it: judged metrics (pass, warn, or fail) include their verdict and
+ * frozen cut-offs; unjudged values without cut-offs appear as their value alone.
  */
 export const describeSignedQcMetric = (metric: SnapshotQcMetric): string =>
-  metric.verdict === 'warn' || metric.verdict === 'fail'
+  metric.verdict === 'warn' ||
+  metric.verdict === 'fail' ||
+  (metric.verdict === 'pass' && (metric.warn_value !== null || metric.error_value !== null))
     ? describeBreachedMetric(metric)
     : `${metric.label} ${formatQcMetricValue(metric)}`;

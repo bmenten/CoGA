@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { describeCountUnitWarning } from '../../../lib/repeatStatus';
 import { SIGNED_REPEAT_EXPANSIONS } from '../../../test/signedAnalysisFixture';
-import { describeCountUnitMargin, describeCountUnits, describeRepeatCall, describeRepeatLocusCalls } from '../signedRepeatWording';
+import {
+  describeCountUnitMargin,
+  describeCountUnits,
+  describeRepeatCall,
+  describeRepeatLocusCalls,
+  describeRepeatThresholds,
+} from '../signedRepeatWording';
 
 // Each repeat call's near-boundary warning and each locus's QA count correction, as the signed view
 // words them in the repeat page's words (signed_record_findings.repeat_expansion_calls,
@@ -37,5 +43,17 @@ describe('the repeat calls as worded', () => {
     expect(describeCountUnitMargin(3)).toBe(
       'A count within 3 repeats of a classification boundary was marked ⚠ Near a boundary: TRGT’s count need not be the clinical repeat number the cut-offs count, and a difference of that size could change its status. The status stands as classified.',
     );
+    expect(describeRepeatThresholds(fmr1)).toBe(
+      'benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000',
+    );
+    expect(
+      describeRepeatCall({
+        ...htt.calls[0],
+        alleles: [
+          { ...htt.calls[0].alleles[0], interruption_label: 'AGG interrupted' },
+          htt.calls[0].alleles[1],
+        ],
+      }),
+    ).toBe('PROBAND 0/1: 18 [AGG interrupted], 40 repeats — Pathogenic');
   });
 });

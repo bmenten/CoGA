@@ -2000,7 +2000,7 @@ describe('FamilyReportPage', () => {
         'Exonic · 2 exons; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
           'GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE',
       );
-      expect(sv).toHaveTextContent('PROBAND 0/1 (copy number 1, 18 supporting reads)');
+      expect(sv).toHaveTextContent('PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)');
       // The record now holds the description; it still lacks the rest of the live report.
       expect(screen.getAllByText('Not in the signed record: the segregation, gene and phenotype.')).toHaveLength(2);
       const absent = screen.getByRole('heading', { name: 'Not in the signed record' }).closest('section')!;
@@ -2087,7 +2087,7 @@ describe('FamilyReportPage', () => {
       const items = within(repeats).getAllByRole('listitem');
       expect(items.map((item) => item.textContent)).toEqual([
         'HTT (HD_HTT), Huntington disease: Pathogenic (grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18, 40 repeats — Pathogenic. Count correction: none — Report 7 (qa-lead, 2026-10-15 09:00 UTC).',
-        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (grey zone from 45, premutation from 55, pathogenic from 201; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
+        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
       ]);
       // It prints: nothing of it is kept off the printout, and nothing is called not captured.
       expect(repeats.closest('.no-print')).toBeNull();
@@ -2110,7 +2110,7 @@ describe('FamilyReportPage', () => {
       const items = within(repeats).getAllByRole('listitem');
       expect(items.map((item) => item.textContent)).toEqual([
         'HTT (HD_HTT), Huntington disease: Pathogenic (grey zone from 27, pathogenic from 36; motif CAG). PROBAND 0/1: 18 (TRGT 19), 40 (TRGT 41) repeats — Pathogenic. Count correction: TRGT’s count −1 — Report 7 (qa-lead, 2026-10-15 09:00 UTC).',
-        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (grey zone from 45, premutation from 55, pathogenic from 201; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
+        'FMR1 (FXS_FMR1), Fragile X syndrome: Grey zone (benign 5–44, grey zone from 45, premutation from 55, pathogenic 201–2000; motif CGG). MOTHER 1/2: 30, 53 repeats — Grey zone ⚠ Near a boundary: 53 is within 3 repeats of 55 (Premutation). Count correction: none (no QA record).',
       ]);
       expect(repeats).not.toHaveTextContent('Not captured');
     });
@@ -2989,7 +2989,20 @@ describe('FamilyReportPage', () => {
               drift: { status: 'unchanged', changes: [] },
             },
           ],
-          finding_review_drift: { checked: 1, drifted_count: 1, drifted: [] },
+          finding_review_drift: {
+            checked: 1,
+            drifted_count: 1,
+            drifted: [
+              {
+                kind: 'repeat',
+                key: 'HD_HTT',
+                classification: 'normal',
+                reported: true,
+                status: 'changed',
+                changes: ['PROBAND: 42 → 44'],
+              },
+            ],
+          },
           unreviewed_findings: [
             { kind: 'paraphase', key: 'smn1', gene: 'SMN1/SMN2', status: 'carrier', samples: [{ sample: 'PROBAND', status: 'carrier', near_boundary: false }] },
           ],
@@ -5580,6 +5593,206 @@ describe('FamilyReportPage', () => {
 
       // Late response from the previous analysis must not invoke onSigned for the new view.
       expect(onSigned).not.toHaveBeenCalled();
+    });
+
+    it('renders frozen SV evidence, non-reported finding reviews, Paraphase fusions, cNIPT rule/metrics, and all gate acks', async () => {
+      if ('unavailable' in SIGNED_ANALYSIS.paraphase) {
+        throw new Error('Expected recorded paraphase fixture');
+      }
+      const baseParaphase = SIGNED_ANALYSIS.paraphase;
+      mockSignedCase({
+        detail: (version) =>
+          Promise.resolve({
+            data: {
+              ...SIGNED_ENTRY,
+              version,
+              unreviewed_findings_acknowledged: true,
+              unreviewed_findings_acknowledgement_reason: 'Reviewed offline.',
+              snapshot: {
+                ...SIGNED_SNAPSHOT,
+                ...SIGNED_ANALYSIS,
+                version,
+                acknowledged_package_source_change: true,
+                package_source_change_acknowledgement_reason: 'Folder re-archived.',
+                acknowledged_unreviewed_findings: true,
+                unreviewed_findings_acknowledgement_reason: 'Reviewed offline.',
+                reported_structural_variants: [
+                  {
+                    ...SIGNED_SNAPSHOT.reported_structural_variants[0],
+                    evidence_snapshot: {
+                      captured_at: '2026-06-24T12:00:00Z',
+                      evidence_hash: 'h1',
+                      versions: { clingen: '2026-06' },
+                      evidence: {
+                        source: 'needlr',
+                        sv_type: 'DEL',
+                        chrom: '2',
+                        start: 1000,
+                        end: 50000,
+                        sv_len: 49000,
+                        remote_chrom: null,
+                        remote_start: null,
+                        gene_symbols: ['GENE_DEL'],
+                        gene_count: 1,
+                        pli: 0.99,
+                        inheritance: 'de_novo',
+                        annotation_hash: 'ah1',
+                      },
+                    },
+                  },
+                ],
+                paraphase: {
+                  ...baseParaphase,
+                  genes: [
+                    {
+                      ...baseParaphase.genes[0],
+                      samples: [
+                        {
+                          ...baseParaphase.genes[0].samples[0],
+                          fusion_count: 3,
+                        },
+                      ],
+                    },
+                  ],
+                },
+                paraphase_reviews: [
+                  {
+                    key: 'CYP21A2',
+                    classification: 'benign',
+                    classification_label: 'Benign',
+                    tags: ['reviewed'],
+                    reported: false,
+                    note: 'Not clinically significant.',
+                    reviewed_by: 'analyst1',
+                    reviewed_at: '2026-06-24T11:30:00Z',
+                    drift: { status: 'unchanged', changes: [] },
+                    evidence_snapshot: null,
+                  },
+                ],
+                cnipt: {
+                  analysis: 'conventional_nipt:ZW1',
+                  fetuses: [],
+                  multiple_pregnancy_note: null,
+                  samples: [
+                    {
+                      sample_id: 'CFDNA1',
+                      qc_file: 'CFDNA1_qc.json',
+                      status: 'result',
+                      no_result_reasons: [],
+                      fetal_fraction: { effective: 0.1, active: 0.08, active_se: 0.005, active_source: 'FUSED', ffy: 0, ffx: 0.09, ffa: null, ff_size: null },
+                      fetal_sex: 'F',
+                      sca: { call: 'XX', is_aneuploid: false, confidence: 0.998 },
+                      gestation: null,
+                      limits_of_detection: { lod_arm: 0.02, lod_3mb: 0.05, segmental_min_size_mb: 3, statement: '3 Mb limit.' },
+                      read_metrics: { mapped_reads: 15000000 },
+                      warnings: [],
+                      targets: [],
+                      findings: [
+                        {
+                          chrom: '21',
+                          start: 1,
+                          end: 46000000,
+                          size_mb: 46,
+                          direction: 'gain',
+                          ratio: 0.08,
+                          zscore: 5.2,
+                          bin_count: 100,
+                          ccnv_call: 'gain',
+                          expected_ratio: 0.07,
+                          implied_ff: 0.1,
+                          implied_ff_ratio: 1.0,
+                          discordant: true,
+                          discordance_reason: 'maternal mosaicism suspected',
+                          origin_call: 'maternal',
+                          kind: 'chromosome',
+                          verdict: 'inconclusive',
+                          reasons: [],
+                        },
+                      ],
+                      bounds: [],
+                      rule: {
+                        threshold_profile: 'nipt_default',
+                        whole_chromosome_share: 0.8,
+                        maternal_or_mosaic_origins: ['maternal', 'mosaic'],
+                      },
+                      inputs: { qc_digest: 'abcdef012345', segments: 12, segments_digest: '123456abcdef', segment_files: [] },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+      });
+      renderPage();
+
+      const sv = (await screen.findByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' })).closest('article')!;
+      expect(sv).toHaveTextContent('clingen 2026-06');
+      expect(sv).toHaveTextContent('DEL 2:1,000-50,000; 49,000 bp; caller needlr; 1 gene (GENE_DEL); pLI 0.99; inheritance de_novo');
+
+      const otherReviews = screen.getByRole('region', { name: 'Other reviewed repeat and Paraphase findings' });
+      expect(otherReviews).toHaveTextContent('CYP21A2 (Paraphase region) — Benign · tags: reviewed · note: Not clinically significant. (analyst1, 2026-06-24 11:30 UTC)');
+
+      const paraphase = screen.getByRole('heading', { name: 'Paraphase' }).closest('section')!;
+      expect(paraphase).toHaveTextContent('3 fusion reads');
+
+      const cnipt = screen.getByRole('heading', { name: 'Conventional NIPT results' }).closest('section')!;
+      expect(cnipt).toHaveTextContent('discordant by ccnv (maternal mosaicism suspected)');
+      expect(cnipt).toHaveTextContent('Read metrics: mapped reads 15,000,000');
+      expect(cnipt).toHaveTextContent('Rule: profile nipt_default, whole-chromosome share 80.0%, maternal or mosaic origins: maternal, mosaic.');
+
+      const summary = screen.getByRole('region', { name: 'Signed version 2' });
+      expect(summary).toHaveTextContent('Package folder override acknowledged: Folder re-archived.');
+      expect(summary).toHaveTextContent('Unreviewed findings override acknowledged: Reviewed offline.');
+    });
+
+    it('disables /report sign-out for multi-monogenic-NIPT families, links to NIPT report, and reads live-vs-signed state', async () => {
+      mockApi();
+      const baseImpl = apiMock.get.getMockImplementation();
+      apiMock.get.mockImplementation((url: string, config?: unknown) => {
+        if (url === '/families/F1') {
+          return Promise.resolve({
+            data: {
+              family_id: 'F1',
+              members: [],
+              projects: [],
+              can_sign_out: true,
+              metadata: {
+                analyses: ['monogenic_nipt:ZW1', 'monogenic_nipt:ZW2'],
+                package_imports: {
+                  'monogenic_nipt:ZW1': { registered_at: '2026-01-01T00:00:00Z', sources: { small_variants: ['zw1.vcf'] } },
+                  'monogenic_nipt:ZW2': { registered_at: '2026-02-01T00:00:00Z', sources: { small_variants: ['zw2.vcf'] } },
+                },
+              },
+            },
+          });
+        }
+        if (url === '/families/F1/report/sign-outs') {
+          return Promise.resolve({
+            data: {
+              family_id: 'F1',
+              latest: { ...SIGNED_ENTRY, version: 4, analysis_type: 'monogenic_nipt:ZW2' },
+              latest_per_analysis: [{ ...SIGNED_ENTRY, version: 4, analysis_type: 'monogenic_nipt:ZW2' }],
+              signouts: [{ ...SIGNED_ENTRY, version: 4, analysis_type: 'monogenic_nipt:ZW2' }],
+            },
+          });
+        }
+        if (url.startsWith('/families/F1/report/sign-out-check')) {
+          return Promise.resolve({
+            data: { version: 4, matches: true, changed_sections: [] },
+          });
+        }
+        return baseImpl ? baseImpl(url, config) : Promise.resolve({ data: {} });
+      });
+
+      renderPage(createTestQueryClient(), '/families/F1/report?view=live');
+
+      const signOutBtn = await screen.findByRole('button', { name: /Amend sign-out/i });
+      expect(signOutBtn).toBeDisabled();
+      expect(signOutBtn).toHaveAttribute('title', 'Monogenic NIPT analyses are signed out on the NIPT report');
+      const niptLink = screen.getByRole('link', { name: 'Open NIPT report' });
+      expect(niptLink).toHaveAttribute('href', '/families/F1/nipt/report?analysis=monogenic_nipt%3AZW2');
+      // Header reflects live-vs-signed status for ZW2 rather than wrongly claiming draft.
+      expect(screen.getByText('Clinical report — live, not the signed version')).toBeInTheDocument();
     });
   });
 });

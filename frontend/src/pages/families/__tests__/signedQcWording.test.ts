@@ -31,6 +31,14 @@ describe('the QC metrics as worded', () => {
         error_profile_key: 'pgt',
       }),
     ).toBe('Allele drop-out (ADO) 32.1% (Fail; warning 20%, fail 30%)');
+    // A passing metric with cut-offs shows its verdict and cut-offs; an unjudged value shows its value alone.
+    expect(
+      describeSignedQcMetric({
+        ...metric,
+        value: 35.0,
+        verdict: 'pass',
+      }),
+    ).toBe('Mean depth 35.0x (Pass; warning 20x, fail 10x)');
     // A value without a cut-off: shown as frozen, not judged.
     expect(
       describeSignedQcMetric({

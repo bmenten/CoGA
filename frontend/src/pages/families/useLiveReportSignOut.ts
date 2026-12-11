@@ -19,6 +19,10 @@ export interface LiveReportSignOutParams {
   family: ReturnType<typeof useFamilyRecord>['data'];
   /** The analysis the page signs out; null for a family signed out whole. */
   signOutAnalysis: string | null;
+  /** Optional analysis whose signed record is compared when this page does not sign out directly. */
+  recordAnalysisOverride?: string | null;
+  /** Optional page-specific refusal reason that blocks sign-out from this page. */
+  extraSignOutRefusal?: string | null;
   /** False until the page knows its family holds what it reports: the signed versions are not read. */
   signoutsEnabled: boolean;
   /** False off the validated assembly scope; null or undefined while it is not known. */
@@ -33,6 +37,8 @@ export const useLiveReportSignOut = ({
   familyId,
   family,
   signOutAnalysis,
+  recordAnalysisOverride,
+  extraSignOutRefusal = null,
   signoutsEnabled,
   assemblyValidated,
   subject,
@@ -50,16 +56,17 @@ export const useLiveReportSignOut = ({
     refetch: refetchSignouts,
   } = useReportSignouts(signoutsEnabled ? familyId : undefined);
 
-  // The analysis whose records the page reads: the one it signs out, else the family's only one
-  // (or none), as the check resolves it, so a family of one analysis never reads another
-  // analysis's record as its latest.
-  const recordAnalysis = signOutAnalysis ?? soleAnalysis(family?.metadata);
+  // The analysis whose records the page reads: the one it signs out, an explicit override
+  // (e.g. multi-NIPT families whose analyses sign out on the NIPT report), else the family's only
+  // analysis (or none).
+  const recordAnalysis = signOutAnalysis ?? recordAnalysisOverride ?? soleAnalysis(family?.metadata);
   // Read once the family is: until then the analysis is not known.
   const latestSignout = family ? latestSignoutOf(signouts, recordAnalysis) : null;
+  const checkAnalysis = signOutAnalysis ?? recordAnalysisOverride ?? null;
   const { data: signoutCheck, isError: signoutCheckFailed } = useReportSignoutCheck(
     familyId,
     latestSignout?.version ?? null,
-    signOutAnalysis,
+    checkAnalysis,
   );
   const signedState = liveReportSignedState({
     signoutsFailed,
@@ -76,10 +83,12 @@ export const useLiveReportSignOut = ({
     error: signOutError,
     dialogs: signOutDialogs,
   } = useReportSignOut(familyId, onSigned, { readOnly, canSignOut, analysisType: signOutAnalysis });
-  const signOutBlocked = signOutRefusal(
-    { readOnly, canSignOut, assemblyValidated, signoutsFailed, signoutsPending },
-    subject,
-  );
+  const signOutBlocked =
+    extraSignOutRefusal ??
+    signOutRefusal(
+      { readOnly, canSignOut, assemblyValidated, signoutsFailed, signoutsPending },
+      subject,
+    );
 
   return {
     readOnly,

@@ -34,7 +34,10 @@ describe('the reported variants as described', () => {
       'Exonic · 2 exons; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
         'GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE',
     );
-    expect(describeGenotype(sv.genotypes[0])).toBe('PROBAND 0/1 (copy number 1, 18 supporting reads)');
+    expect(describeGenotype(sv.genotypes[0])).toBe('PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)');
+    expect(describeGenotype({ ...sv.genotypes[0], filter: 'PASS' })).toBe(
+      'PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60, filter PASS)',
+    );
   });
 
   it('words an SV that spans a gene whole, lies between genes, or was read without transcripts', () => {
