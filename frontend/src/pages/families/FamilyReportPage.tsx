@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 
@@ -123,6 +123,10 @@ const LiveFamilyReport: React.FC = () => {
   const heldAnalyses = useMemo(() => separatelySignedAnalyses(family?.metadata), [family]);
   const pageAnalyses = useMemo(() => reportPageAnalyses(family?.metadata), [family]);
   const [chosenAnalysis, setChosenAnalysis] = useState<string | null>(null);
+
+  useEffect(() => {
+    setChosenAnalysis(null);
+  }, [familyId]);
   const signOutAnalysis = pageAnalyses.length
     ? chosenAnalysis !== null && pageAnalyses.includes(chosenAnalysis)
       ? chosenAnalysis
@@ -240,11 +244,14 @@ const LiveFamilyReport: React.FC = () => {
 
   const geneProfiles = useMemo(() => {
     const map = new Map<string, GeneProfileResponse>();
-    geneProfileQueries.forEach((query) => {
-      if (query.data) map.set(query.data.symbol, query.data);
+    geneProfileQueries.forEach((query, index) => {
+      if (!query.data) return;
+      const requested = geneSymbols[index];
+      if (requested) map.set(requested, query.data);
+      map.set(query.data.symbol, query.data);
     });
     return map;
-  }, [geneProfileQueries]);
+  }, [geneProfileQueries, geneSymbols]);
   // A gene whose profile could not be loaded has no description on record as far as this
   // page knows: said as such, not as "no curated description".
   const failedGeneProfiles = useMemo(
@@ -465,16 +472,21 @@ const LiveFamilyReport: React.FC = () => {
 
   // The project catalogue failed. The reported variants are read within the family's
   // project, so without it the report would render with none.
-  if (referenceFailed) {
+  if (referenceFailed || !variantQueryReady) {
     return (
       <PageState
         kicker="Report"
         title="Report could not be prepared"
         message="The family's project, and with it the reference assembly, could not be loaded, so the reported variants cannot be retrieved. This is not a report without variants."
         action={
-          <button type="button" className="button-secondary" onClick={retryReference}>
-            Retry
-          </button>
+          <div className="inline-actions">
+            <button type="button" className="button-secondary" onClick={retryReference}>
+              Retry
+            </button>
+            <Link to={routePath`/families/${familyId}`} className="button-secondary">
+              Back to family
+            </Link>
+          </div>
         }
       />
     );

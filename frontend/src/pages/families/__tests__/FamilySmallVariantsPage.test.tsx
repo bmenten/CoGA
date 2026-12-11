@@ -620,14 +620,23 @@ describe('FamilySmallVariantsPage', () => {
       expect(searches().length).toBe(before);
     });
 
-    it('fails a search whose URL carries one, with its reason', async () => {
+    it('fails a search whose URL carries one, keeping filters visible with retry and reset', async () => {
       serveFamily();
       renderPage('/families/F1/small-variants?page=1&intervals=chr1%3A200-100');
 
-      expect(await screen.findByText('Unable to load small variants')).toBeInTheDocument();
-      expect(screen.getByText("Interval 'chr1:200-100' ends before it starts.")).toBeInTheDocument();
+      const failure = await screen.findByText(/Could not load the small variants — this is not an empty result/);
+      expect(failure).toHaveTextContent("Interval 'chr1:200-100' ends before it starts.");
+      expect(within(failure).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(within(failure).getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
+      // The filter form remains mounted so the analyst can fix or reset the search.
+      expect(screen.getByRole('button', { name: /apply filters/i })).toBeInTheDocument();
       // The page may search once before it reads the URL, but never with the interval.
       expect(searches().filter(([url]) => String(url).includes('intervals='))).toHaveLength(0);
+
+      fireEvent.click(within(failure).getByRole('button', { name: 'Reset filters' }));
+      await waitFor(() =>
+        expect(screen.queryByText(/Could not load the small variants/)).not.toBeInTheDocument(),
+      );
     });
   });
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import api from './api';
 import { describeCsvExport, saveCsvBlob, truncatedExportMessage } from './csvExport';
 
@@ -33,6 +33,12 @@ export function useCsvExport({ request, errorMessage, extraWarnings }: CsvExport
   const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
+
+  // Clear stale export banners when the underlying filtered query changes.
+  useEffect(() => {
+    setError(null);
+    setWarning(null);
+  }, [request?.path]);
 
   const download = async () => {
     if (!request) return;

@@ -1,4 +1,6 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, it, vi, type Mock } from 'vitest';
 
 import FamilyDetailPage from '../FamilyDetailPage';
@@ -1852,5 +1854,43 @@ describe('FamilyDetailPage', () => {
         relationships: expect.objectContaining({ same_individual: [] }),
       }),
     ));
+  });
+
+  it('clears ROI status banner when switching to another family', async () => {
+    localStorage.setItem('role', 'admin');
+    vi.mocked(api.put).mockResolvedValueOnce({
+      data: {
+        id: 'fam1',
+        family_id: 'F1',
+        members: mockApiState.members,
+        projects: ['p1'],
+        metadata: {},
+        roi: { query: 'BRCA2', label: 'BRCA2', source: 'gene', assembly_id: 'asm1', chr: '13', start: 1, end: 2 },
+      },
+    });
+    const queryClient = createTestQueryClient();
+    const { rerender } = renderFamilyRoute(
+      '/families/:familyId',
+      '/families/F1',
+      <FamilyDetailPage familyId="F1" />,
+      queryClient,
+    );
+
+    const input = await screen.findByLabelText('Region of interest gene or locus');
+    fireEvent.change(input, { target: { value: 'BRCA2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Family ROI saved for BRCA2/)).toBeInTheDocument();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/families/F2']}>
+          <FamilyDetailPage familyId="F2" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText(/Family ROI saved for BRCA2/)).not.toBeInTheDocument(),
+    );
   });
 });

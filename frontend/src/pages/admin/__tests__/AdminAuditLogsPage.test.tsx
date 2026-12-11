@@ -382,6 +382,67 @@ describe('AdminAuditLogsPage flags', () => {
     );
   });
 
+  it('flags CAS sign-in account creation, archiving, unarchiving, and deletion', async () => {
+    serve([
+      requestRow('evt-cas', '/api/auth/cas/session', {
+        method: 'POST',
+        request_meta: {
+          account_change: {
+            user_id: 'u-cas',
+            email: 'cas.user@example.org',
+            created: 'cas_sign_in',
+            role: { from: null, to: 'viewer' },
+          },
+        },
+      }),
+      requestRow('evt-archive', '/api/auth/users/{user_id}/archive', {
+        method: 'PATCH',
+        request_meta: {
+          account_change: {
+            user_id: 'u-cas',
+            email: 'cas.user@example.org',
+            archived: { from: false, to: true },
+          },
+        },
+      }),
+      requestRow('evt-unarchive', '/api/auth/users/{user_id}/unarchive', {
+        method: 'PATCH',
+        request_meta: {
+          account_change: {
+            user_id: 'u-cas',
+            email: 'cas.user@example.org',
+            archived: { from: true, to: false },
+          },
+        },
+      }),
+      requestRow('evt-delete', '/api/auth/users/{user_id}', {
+        method: 'DELETE',
+        request_meta: {
+          account_change: {
+            user_id: 'u-cas',
+            email: 'cas.user@example.org',
+            deleted: true,
+          },
+        },
+      }),
+    ]);
+    renderPage();
+    await screen.findByText('/api/auth/cas/session');
+
+    expect(flagsOf('/api/auth/cas/session')).toHaveTextContent(
+      'Account cas.user@example.org: made at its first CAS sign-in',
+    );
+    expect(flagsOf('/api/auth/users/{user_id}/archive')).toHaveTextContent(
+      'Account cas.user@example.org: archived',
+    );
+    expect(flagsOf('/api/auth/users/{user_id}/unarchive')).toHaveTextContent(
+      'Account cas.user@example.org: unarchived',
+    );
+    expect(flagsOf('/api/auth/users/{user_id}')).toHaveTextContent(
+      'Account cas.user@example.org: deleted',
+    );
+  });
+
   it('flags a UI interaction stored with escaped values, and nothing a client could write itself', async () => {
     serve(
       [],

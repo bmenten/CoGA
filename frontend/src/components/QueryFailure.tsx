@@ -11,9 +11,11 @@ const QueryFailure: React.FC<{
   what: string;
   error?: unknown;
   onRetry?: () => void;
+  /** Optional secondary control rendered beside Retry (e.g. Reset filters). */
+  extraAction?: React.ReactNode;
   /** What the failure means here, e.g. "The default Mendeliome scope is not applied." */
   consequence?: string;
-}> = ({ what, error, onRetry, consequence }) => {
+}> = ({ what, error, onRetry, extraAction, consequence }) => {
   const reason = error ? getErrorMessage(error, '') : '';
   return (
     <div className="variant-workspace-feedback variant-workspace-feedback--error" role="alert">
@@ -25,6 +27,8 @@ const QueryFailure: React.FC<{
           Retry
         </button>
       ) : null}
+      {onRetry && extraAction ? ' · ' : null}
+      {extraAction}
     </div>
   );
 };

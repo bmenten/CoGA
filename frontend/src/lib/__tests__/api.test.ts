@@ -7,6 +7,7 @@ import api, {
   hasAuthorizationHeader,
   LOGOUT_WAITS_FOR_EVENTS_MS,
   normalizeApiTransportError,
+  resolveApiUrl,
   shouldAttachStoredToken,
 } from '../api';
 import { getAuthToken, persistSession } from '../auth';
@@ -21,6 +22,16 @@ describe('api auth header handling', () => {
   it('does not attach stored tokens to auth endpoints', () => {
     expect(shouldAttachStoredToken('/auth/login')).toBe(false);
     expect(shouldAttachStoredToken('/auth/signup')).toBe(false);
+    expect(shouldAttachStoredToken('/auth/config')).toBe(false);
+    expect(shouldAttachStoredToken('/auth/cas/session')).toBe(false);
+    expect(shouldAttachStoredToken('/auth/token')).toBe(false);
+  });
+
+  it('normalizes slashes when resolving relative API URLs', () => {
+    expect(resolveApiUrl('/families/F1', '/api/')).toBe('/api/families/F1');
+    expect(resolveApiUrl('families/F1', '/api')).toBe('/api/families/F1');
+    expect(resolveApiUrl('families/F1', '/api///')).toBe('/api/families/F1');
+    expect(resolveApiUrl('https://example.org/files/a.bam', '/api')).toBe('https://example.org/files/a.bam');
   });
 
   it('does not override an explicit authorization header', () => {
@@ -191,5 +202,14 @@ describe('the logout on the server', () => {
     await endServerSession(null);
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still completes when window is unavailable', async () => {
+    vi.stubGlobal('window', undefined);
+
+    await expect(endServerSession('session-token')).resolves.toBeUndefined();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/logout');
   });
 });

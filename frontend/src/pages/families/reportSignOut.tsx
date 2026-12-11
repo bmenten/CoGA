@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import api from '../../lib/api';
@@ -238,6 +238,7 @@ export const useReportSignOut = (
   }) | null>(null);
   const [unreviewedReason, setUnreviewedReason] = useState('');
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const closeGates = () => {
     setDriftGate(null);
@@ -247,8 +248,27 @@ export const useReportSignOut = (
     setUnreviewedGate(null);
   };
 
+  // Switching family or analysis invalidates any in-flight sign-out response and clears
+  // gate dialogs, acknowledgement reasons, and errors from the previous target.
+  useEffect(() => {
+    requestIdRef.current += 1;
+    closeGates();
+    setDriftReason('');
+    setQcReason('');
+    setImportReason('');
+    setPackageSourceReason('');
+    setUnreviewedReason('');
+    setSignOutError(null);
+  }, [familyId, analysisType]);
+
+  type SignOutRequestPayload = {
+    vars: SignOutVars;
+    targetFamilyId: string;
+    targetAnalysisType: string | null;
+  };
+
   const signOut = useMutation({
-    mutationFn: async (vars: SignOutVars) => {
+    mutationFn: async ({ vars, targetFamilyId, targetAnalysisType }: SignOutRequestPayload) => {
       // The API's own request model: a field it renames fails the type check here.
       const body: ReportSignoutRequest = {
         acknowledge_drift: vars.acknowledgeDrift,
@@ -266,21 +286,34 @@ export const useReportSignOut = (
         acknowledge_unreviewed_findings: vars.acknowledgeUnreviewed ?? false,
         unreviewed_findings_acknowledgement_reason: vars.unreviewedReason,
         unreviewed_findings_concerns_fingerprint: vars.unreviewedFingerprint,
-        analysis_type: analysisType ?? undefined,
+        analysis_type: targetAnalysisType ?? undefined,
       };
-      return (await api.post(apiPath`/families/${familyId}/report/sign-out`, body)).data;
+      return (await api.post(apiPath`/families/${targetFamilyId}/report/sign-out`, body)).data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['family', familyId, 'report-signouts'] });
-      queryClient.invalidateQueries({ queryKey: ['family', familyId, 'report-signout-check'] });
-      queryClient.invalidateQueries({ queryKey: ['family', familyId, 'clinical-audit'] });
+    onSuccess: (_data, { targetFamilyId }) => {
+      queryClient.invalidateQueries({ queryKey: ['family', targetFamilyId, 'report-signouts'] });
+      queryClient.invalidateQueries({ queryKey: ['family', targetFamilyId, 'report-signout-check'] });
+      queryClient.invalidateQueries({ queryKey: ['family', targetFamilyId, 'clinical-audit'] });
     },
   });
 
   const attemptSignOut = async (vars: SignOutVars) => {
+    if (!familyId) {
+      return;
+    }
+    const targetFamilyId = familyId;
+    const targetAnalysisType = analysisType;
+    const requestId = ++requestIdRef.current;
     setSignOutError(null);
     try {
-      const signed = (await signOut.mutateAsync(vars)) as { version?: unknown } | undefined;
+      const signed = (await signOut.mutateAsync({
+        vars,
+        targetFamilyId,
+        targetAnalysisType,
+      })) as { version?: unknown } | undefined;
+      if (requestIdRef.current !== requestId) {
+        return;
+      }
       closeGates();
       setDriftReason('');
       setQcReason('');
@@ -293,6 +326,9 @@ export const useReportSignOut = (
         onSigned(signed.version);
       }
     } catch (error) {
+      if (requestIdRef.current !== requestId) {
+        return;
+      }
       const response = (
         error as { response?: { status?: number; data?: { detail?: unknown } } }
       ).response;

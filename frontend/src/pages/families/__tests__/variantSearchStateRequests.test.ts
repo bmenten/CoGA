@@ -631,4 +631,27 @@ describe('structural-variant search state: requests and URLs', () => {
     step('page', (state) => state.goToPage(2));
     expect(trace).toMatchSnapshot();
   });
+
+  it('re-applies fresh-open defaults on Back navigation while keeping explicit Reset cleared', () => {
+    const { hook, step, current } = smallHarness('');
+    // Fresh open loads the default Mendeliome panel.
+    expect(current().filters.panel_id).toBe('mendeliome-1');
+    // Apply an explicit filter.
+    step('filter by gene', (state) => {
+      state.setDraftFilterValue('gene', 'BRCA1');
+    });
+    step('apply', (state) => state.handleApply(submit));
+    expect(current().filters.gene).toBe('BRCA1');
+
+    // Simulating browser Back to the fresh-open URL restores fresh-open defaults.
+    hook.rerender({ locationSearch: '' });
+    expect(current().filters.gene).toBe('');
+    expect(current().filters.panel_id).toBe('mendeliome-1');
+
+    // Simulating explicit Reset clears filters and stays cleared at the fresh-open URL.
+    step('reset', (state) => state.handleReset());
+    expect(current().filters.panel_id).toBe('');
+    hook.rerender({ locationSearch: '' });
+    expect(current().filters.panel_id).toBe('');
+  });
 });

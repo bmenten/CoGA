@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -177,6 +177,10 @@ const FamilySmallVariantsPage: React.FC = () => {
     tone: 'error' | 'success';
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    setWorkspaceFeedback(null);
+  }, [familyId]);
   // Collapse the whole filter panel to give the variant cards more room. The form stays
   // mounted while hidden, so what it holds (the loaded preset, open sections) survives.
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
@@ -213,7 +217,15 @@ const FamilySmallVariantsPage: React.FC = () => {
 
   const { data: tags = [] } = useFamilyReviewTags(familyId, projectId, variantQueryReady);
 
-  const { data, isLoading, isFetching, isPlaceholderData, isError, error } = useQuery<SmallVariantPage>({
+  const {
+    data,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isError,
+    error,
+    refetch: refetchVariants,
+  } = useQuery<SmallVariantPage>({
     queryKey: ['family', familyId, 'small-variants', requestQueryString],
     // The search waits for the filters of the URL, or of the default preset, to be in place,
     // so no unfiltered search of the whole family goes out.
@@ -364,16 +376,6 @@ const FamilySmallVariantsPage: React.FC = () => {
     );
   }
 
-  if (isError) {
-    return (
-      <PageState
-        kicker="Small variants"
-        title="Unable to load small variants"
-        message={getErrorMessage(error, 'The small-variant query failed before results could be loaded.')}
-      />
-    );
-  }
-
   return (
     <div className="page-shell analysis-shell">
       <FamilyCaseHeader
@@ -513,6 +515,18 @@ const FamilySmallVariantsPage: React.FC = () => {
           className={isFetching && isPlaceholderData ? 'variant-results-fetching' : undefined}
           aria-busy={isFetching}
         >
+        {isError ? (
+          <QueryFailure
+            what="the small variants"
+            error={error}
+            onRetry={() => void refetchVariants()}
+            extraAction={
+              <button type="button" className="button-link" onClick={handleReset}>
+                Reset filters
+              </button>
+            }
+          />
+        ) : (
       <SmallVariantResults
         // One list per analysis: the cards folded in one are not folded in another, whose
         // variants and reviews are its own.
@@ -546,6 +560,7 @@ const FamilySmallVariantsPage: React.FC = () => {
           await reviewMutation.mutateAsync({ variant, payload });
         }}
       />
+        )}
         </div>
       </div>
       {familyId ? <AnnotationProvenanceSummary familyId={familyId} modality="snv" /> : null}

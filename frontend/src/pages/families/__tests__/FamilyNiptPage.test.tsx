@@ -1414,5 +1414,77 @@ describe('FamilyNiptPage', () => {
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Back to the dashboard' })).toHaveAttribute('href', '/dashboard');
     });
+
+    it('omits non-numeric filter params instead of sending NaN and waits for searchReady before coverage', async () => {
+      apiMock.get.mockImplementation((url: string) => {
+        if (url === '/families/NIPT001') {
+          return Promise.resolve({
+            data: {
+              family_id: 'NIPT001',
+              members: [],
+              projects: ['p1', 'p2'],
+              metadata: { analyses: ['monogenic_nipt'] },
+            },
+          });
+        }
+        if (url === '/projects/summaries') {
+          return Promise.resolve({
+            data: [
+              { id: 'p1', name: 'P1', assembly_id: 'a1', assembly_name: 'GRCh38', species_name: 'Homo sapiens', assembly_validated: true },
+              { id: 'p2', name: 'P2', assembly_id: 'a1', assembly_name: 'GRCh38', species_name: 'Homo sapiens', assembly_validated: true },
+            ],
+          });
+        }
+        if (url === '/assemblies') {
+          return Promise.resolve({
+            data: [{ id: 'a1', name: 'GRCh38', species_id: 's1', clinical_validated: true }],
+          });
+        }
+        if (url === '/species') {
+          return Promise.resolve({ data: [{ id: 's1', name: 'Homo sapiens' }] });
+        }
+        if (url === '/families/NIPT001/nipt/summary') {
+          return Promise.resolve({
+            data: {
+              family_id: 'NIPT001',
+              fetal_fraction: FETAL_FRACTION,
+              category_counts: {},
+              filter_counts: { total_in: 0, failed_quality: 0, failed_artifact: 0, passed: 0 },
+            },
+          });
+        }
+        if (url === '/families/NIPT001/nipt/variants') {
+          return Promise.resolve({ data: { variants: [], total: 0 } });
+        }
+        if (url === '/families/NIPT001/nipt/coverage') {
+          return Promise.resolve({ data: { family_id: 'NIPT001', target_region_count: 0 } });
+        }
+        if (url === '/families/NIPT001/nipt/diagnostic-panel') {
+          return Promise.resolve({ data: { panel: null, history: [] } });
+        }
+        return Promise.resolve({ data: [] });
+      });
+
+      const queryClient = createTestQueryClient();
+      renderFamilyRoute(
+        '/families/:familyId/nipt',
+        '/families/NIPT001/nipt?project_id=p2&min_cadd=notanumber&max_gnomad_af=0.01',
+        <FamilyNiptPage />,
+        queryClient,
+      );
+
+      await waitFor(() =>
+        expect(
+          apiMock.get.mock.calls.some(([url]) => url === '/families/NIPT001/nipt/variants'),
+        ).toBe(true),
+      );
+      const variantCall = apiMock.get.mock.calls.find(([url]) => url === '/families/NIPT001/nipt/variants');
+      const params = (variantCall?.[1] as { params?: Record<string, unknown> } | undefined)?.params ?? {};
+      expect(params.min_cadd).toBeUndefined();
+      expect(params.max_gnomad_af).toBe(0.01);
+      // Preferred project_id from URL is carried into coverage/report links.
+      const reportLinks = screen.getAllByRole('link', { name: /NIPT report/i });
+      expect(reportLinks.some((link) => (link.getAttribute('href') ?? '').includes('project_id=p2'))).toBe(true);
+    });
   });
 });
