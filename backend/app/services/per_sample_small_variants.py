@@ -533,6 +533,7 @@ async def upload_family_per_sample_small_variant_files(
             modality="snv",
         )
         await session.commit()
+        mutation_started = False
         clinvar_concordance = await concordance.report(
             session,
             modules=annotation_provenance,

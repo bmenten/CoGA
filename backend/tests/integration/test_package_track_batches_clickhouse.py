@@ -3,7 +3,7 @@ or inline, against real ClickHouse.
 
 An APCAD VCF and an APCAD table (a header, a left-out line and a malformed one among the
 sites) are imported twice, each time for a sample of its own, with batches of four rows:
-once as the loaders run, once with ``asyncio.to_thread`` replaced by a call on the event
+once as the loaders run, once with ``_in_worker_thread`` replaced by a call on the event
 loop. The interval table then holds, for the two samples, the same rows apart from the
 sample and family IDs, and the loaders report the same counts.
 
@@ -13,7 +13,6 @@ Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``smoke`` job set
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -100,7 +99,7 @@ def test_the_rows_stored_are_the_same_built_in_a_thread_or_inline(
             return function(*args)
 
         for module in (family_package_apcad, family_package_tracks):
-            monkeypatch.setattr(module, "asyncio", SimpleNamespace(to_thread=on_the_loop))
+            monkeypatch.setattr(module, "_in_worker_thread", on_the_loop)
         inline_reports = await _import_both(tmp_path, inline)
 
         assert in_thread_reports[0][threaded.sample_id]["inserted"] > 4

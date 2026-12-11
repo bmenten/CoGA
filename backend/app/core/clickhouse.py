@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
 import logging
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -54,18 +55,17 @@ _INSERT_QUERY_PATTERN = re.compile(
 _QUALIFIED_TABLE_PATTERN = re.compile(
     r"^(?P<database>[A-Za-z_][A-Za-z0-9_]*)\.`(?P<table>[^`]+)`$",
 )
+# Pre-send body-write failures where the request body never reached ClickHouse. Post-send
+# disconnects (broken pipe, reset, EOF) may have already committed rows in ClickHouse and
+# must not be blindly retried into MergeTree/CollapsingMergeTree tables.
 _INSERT_RETRY_ERROR_MARKERS = (
     "can not write request body",
     "cannot write request body",
-    "broken pipe",
-    "connection aborted",
-    "connection reset",
-    "remote end closed",
-    "server disconnected",
 )
 # Transient errors where the shared HTTP client is in a bad state (a dropped
 # socket, or a session that another concurrent query left locked). A new client
-# and one retry clear these without surfacing a 500 to the user.
+# and one retry clear these for read queries without surfacing a 500 to the user.
+# Timeouts are excluded so slow queries never double-load an overloaded server.
 _QUERY_RETRY_ERROR_MARKERS = (
     "broken pipe",
     "connection aborted",
@@ -75,8 +75,6 @@ _QUERY_RETRY_ERROR_MARKERS = (
     "connection refused",
     "session is locked",
     "session_is_locked",
-    "timed out",
-    "read timeout",
 )
 
 
@@ -156,6 +154,8 @@ async def _create_clickhouse_client() -> Any:
         # (worse for slow/complex queries that hold the session longer). Disabling
         # the session lets concurrent requests run independently over HTTP.
         autogenerate_session_id=False,
+        connector_limit=100,
+        connector_limit_per_host=64,
         send_receive_timeout=settings.clickhouse_send_receive_timeout,
         settings=_clickhouse_query_settings(),
     )
@@ -397,7 +397,10 @@ async def insert_clickhouse(
                     settings=insert_settings,
                 )
             except Exception as exc:
-                if not (attempt == 0 and _is_retryable_error(exc, _INSERT_RETRY_ERROR_MARKERS)):
+                if not (
+                    attempt == 0
+                    and _is_retryable_error(exc, _INSERT_RETRY_ERROR_MARKERS, allow_stream_errors=False)
+                ):
                     raise
                 _retire_client(client)
         await asyncio.sleep(0.25)
@@ -409,10 +412,10 @@ async def execute_clickhouse_statement(
     params: dict[str, Any] | None = None,
     data: Sequence[tuple[Any, ...]] | None = None,
     *,
-    retry: bool = True,
+    retry: bool | None = None,
 ) -> Any:
-    """Run ``query`` with ``params``, or insert ``data`` (none: nothing is sent). ``retry``
-    False is for an ``INSERT … SELECT``, whose second run could store its rows twice."""
+    """Run ``query`` with ``params``, or insert ``data`` (none: nothing is sent). Non-row
+    commands default to ``retry=False`` so writes are never re-run after an ambiguous drop."""
     if data is not None:
         if not data:
             return None
@@ -420,23 +423,34 @@ async def execute_clickhouse_statement(
     return await execute_clickhouse(query, params or {}, retry=retry)
 
 
-def _is_retryable_error(exc: Exception, markers: tuple[str, ...]) -> bool:
-    """A transient failure worth one retry on a fresh client: a broken stream, or an error
-    whose text names one of ``markers`` (the insert or the query list above)."""
+def _is_retryable_error(
+    exc: Exception,
+    markers: tuple[str, ...],
+    *,
+    allow_stream_errors: bool = True,
+) -> bool:
+    """A transient failure worth one retry on a fresh client: a broken stream (reads only),
+    or an error whose text names one of ``markers``."""
     message = str(exc).lower()
-    if isinstance(exc, (StreamClosedError, StreamFailureError)):
+    if allow_stream_errors and isinstance(exc, (StreamClosedError, StreamFailureError)):
         return True
     return any(marker in message for marker in markers)
 
 
-async def execute_clickhouse(query: str, parameters: Any = None, *, retry: bool = True) -> Any:
-    """Run ``query``; a transient error is retried once on a fresh client. With ``retry``
-    False it is raised instead: for a statement whose second run could write its rows twice
-    (an ``INSERT … SELECT`` that may have taken effect before its answer was lost). A read
-    is stopped when the client of the GET request it serves goes away (:class:`RequestReads`)."""
+async def execute_clickhouse(
+    query: str,
+    parameters: Any = None,
+    *,
+    retry: bool | None = None,
+) -> Any:
+    """Run ``query``; a transient read error is retried once on a fresh client. Commands that
+    do not return rows default to ``retry=False`` so mutations and ``INSERT … SELECT`` never
+    run twice after a dropped answer. A read is stopped when the client of the GET request it
+    serves goes away (:class:`RequestReads`)."""
     if isinstance(parameters, list) and _INSERT_QUERY_PATTERN.match(query):
         return await insert_clickhouse(query, parameters)
     returns_rows = _query_returns_rows(query)
+    effective_retry = returns_rows if retry is None else retry
     reads = _request_reads.get()
     if not returns_rows:
         reads.settle()
@@ -452,7 +466,7 @@ async def execute_clickhouse(query: str, parameters: Any = None, *, retry: bool 
                 # this list frees the rows as it reads them.
                 return result.result_rows
             except Exception as exc:
-                if not (retry and attempt == 0 and _is_retryable_error(exc, _QUERY_RETRY_ERROR_MARKERS)):
+                if not (effective_retry and attempt == 0 and _is_retryable_error(exc, _QUERY_RETRY_ERROR_MARKERS)):
                     raise
                 # Named, not quoted: a transport error's text can hold the request URL,
                 # whose query string carries the query's bound parameters.
@@ -467,12 +481,16 @@ async def execute_clickhouse(query: str, parameters: Any = None, *, retry: bool 
 
 
 async def close_clickhouse_client() -> None:
-    """Close the shared client, and wait for the retired ones being closed."""
-    global _async_client
+    """Close the shared client, wait for retired clients, and remove any inline CA tempfile."""
+    global _async_client, _ca_cert_path
     client, _async_client = _async_client, None
     if client is not None:
         await client.close()
     await asyncio.gather(*_closing_clients)
+    ca_path, _ca_cert_path = _ca_cert_path, None
+    if ca_path is not None:
+        with suppress(OSError):
+            os.unlink(ca_path)
 
 
 async def wait_for_clickhouse(max_tries: int = 20, delay: float = 1.0) -> None:

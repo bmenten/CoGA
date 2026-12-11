@@ -425,7 +425,8 @@ async def test_a_genotype_word_in_a_later_record_is_refused_once_written(monkeyp
 
 
 # What a failure at each statement of a load over a stored callset leaves: before the delete,
-# nothing to undo; from the delete on, the callset is deleted again.
+# nothing to undo; from the delete through commit, the callset is deleted again; after commit,
+# the committed callset is kept.
 @pytest.mark.parametrize(
     ("fail", "expected"),
     [
@@ -439,7 +440,7 @@ async def test_a_genotype_word_in_a_later_record_is_refused_once_written(monkeyp
         ("refresh", [_LOCK, _COUNT, _CALL_SAMPLES, _DELETE, *_WRITE[:10], _DELETE]),
         ("provenance", [_LOCK, _COUNT, _CALL_SAMPLES, _DELETE, *_WRITE, _DELETE]),
         ("commit", [_LOCK, _COUNT, _CALL_SAMPLES, _DELETE, *_WRITE, "commit", _DELETE]),
-        ("concordance", [_LOCK, _COUNT, _CALL_SAMPLES, _DELETE, *_WRITE, *_AFTER_COMMIT, _DELETE]),
+        ("concordance", [_LOCK, _COUNT, _CALL_SAMPLES, _DELETE, *_WRITE, *_AFTER_COMMIT]),
     ],
 )
 async def test_a_load_over_a_stored_callset_failing_at(monkeypatch, tmp_path, fail, expected) -> None:

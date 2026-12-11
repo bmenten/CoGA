@@ -7,7 +7,6 @@ tracks, in ``family_package_apcad``."""
 
 from __future__ import annotations
 
-import asyncio
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -43,6 +42,7 @@ from .family_package_track_readers import (
     _segregation_rows,
     _wisecondorx_rows,
 )
+from .variant_upload_files import _in_worker_thread
 
 #: A reader's row for each line of its file, None for a line it leaves out.
 _Rows = Iterator[dict[str, Any] | None]
@@ -178,7 +178,7 @@ async def _store_track_rows(
     result = {"processed": left_out, "inserted": 0, "skipped": left_out}
     last_reported = 0
     batches = _track_batches(rows, left_out=left_out, value_transform=value_transform)
-    while (batch := await asyncio.to_thread(next, batches, None)) is not None:
+    while (batch := await _in_worker_thread(next, batches, None)) is not None:
         await _insert_interval_track_rows(session, batch.rows)
         result = {
             "processed": batch.processed,

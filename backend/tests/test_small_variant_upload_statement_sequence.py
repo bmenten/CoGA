@@ -301,7 +301,8 @@ _CLEAN = [_DELETE, _FAILURE]
         ("record_upload", [_LOCK, _COUNT, _MARK, _DELETE, *_WRITE[:6], *_CLEAN]),
         ("provenance", [_LOCK, _COUNT, _MARK, _DELETE, *_WRITE[:7], *_CLEAN]),
         ("commit", [_LOCK, _COUNT, _MARK, _DELETE, *_WRITE[:8], *_CLEAN]),
-        ("concordance", [_LOCK, _COUNT, _MARK, _DELETE, *_WRITE, *_CLEAN]),
+        # Post-commit failure (concordance) must never delete already-committed rows.
+        ("concordance", [_LOCK, _COUNT, _MARK, _DELETE, *_WRITE]),
     ],
 )
 async def test_a_whole_family_upload_over_stored_rows_failing_at(monkeypatch, fail, expected) -> None:
@@ -432,6 +433,7 @@ _S_RECORD = (
     "record_upload family-uuid snv {'source': 'nipt', 'samples': ['PROBAND']} overwrite=True upload-mark"
 )
 _S_DROP = "drop_staged GRCh38 family-uuid"
+_S_END_MARK = "end_mark family-uuid upload-mark"
 _S_WRITE = [
     _S_INSERT_2, _S_INSERT_1, _S_REWRITE, _HAPLOTYPES_NONE, _S_RECORD, _PROVENANCE, "commit",
     "concordance family-uuid nipt ['PROBAND']",
@@ -450,13 +452,15 @@ def _per_sample(**options: Any) -> dict[str, Any]:
         # Staging is undone from its first statement on.
         ("stage", [_LOCK, _S_STAGE, _S_DROP]),
         ("mark", [_LOCK, _S_STAGE, _S_MARK, _S_DROP]),
-        # Writing its staged rows: they go, the mark stays.
-        ("insert", [_LOCK, _S_STAGE, _S_MARK, _S_INSERT_2, _S_DROP]),
-        ("insert#2", [_LOCK, _S_STAGE, _S_MARK, _S_INSERT_2, _S_INSERT_1, _S_DROP]),
+        # Writing its staged rows: live rows were untouched, so staged rows and the mark go.
+        ("insert", [_LOCK, _S_STAGE, _S_MARK, _S_INSERT_2, _S_DROP, _S_END_MARK]),
+        ("insert#2", [_LOCK, _S_STAGE, _S_MARK, _S_INSERT_2, _S_INSERT_1, _S_DROP, _S_END_MARK]),
         # The rewrite owns the staged rows: nothing more is undone, and the mark stays.
         ("rewrite", [_LOCK, _S_STAGE, _S_MARK, _S_INSERT_2, _S_INSERT_1, _S_REWRITE]),
         ("record_upload", [_LOCK, _S_STAGE, _S_MARK, *_S_WRITE[:5]]),
         ("commit", [_LOCK, _S_STAGE, _S_MARK, *_S_WRITE[:7]]),
+        # Post-commit failure (concordance) must never undo committed rows.
+        ("concordance", [_LOCK, _S_STAGE, _S_MARK, *_S_WRITE]),
     ],
 )
 async def test_a_per_sample_upload(monkeypatch, fail, expected) -> None:
@@ -471,7 +475,7 @@ async def test_a_per_sample_upload_refused_by_the_conflict(monkeypatch) -> None:
     log = await _upload(monkeypatch, **_per_sample(stored_samples=stored, overwrite=False, record_upload=False))
     assert log == [_LOCK, _S_STAGE, _S_DROP, "raised HTTPException"]
     log = await _upload(monkeypatch, **_per_sample(stored_samples=stored, overwrite=False))
-    assert log == [_LOCK, _S_STAGE, _S_MARK, _S_DROP, "raised HTTPException"]
+    assert log == [_LOCK, _S_STAGE, _S_MARK, _S_DROP, _S_END_MARK, "raised HTTPException"]
 
 
 async def test_a_per_sample_upload_without_a_mark(monkeypatch) -> None:
