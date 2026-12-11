@@ -223,27 +223,54 @@ function evaluateMaternalSegregation(
   // her from the pedigree links). 'maternal_not_observed' and 'maternal_only' say she did not.
   const maternalShared = (mito.maternalTransmission ?? '').toLowerCase() === 'maternal_shared';
 
-  const affectedCarriers = calls.filter(
-    (c) => c.affected && c.zygosity && CARRIER_ZYGOSITY.has(c.zygosity),
-  );
-  const affectedNonCarriers = calls.filter((c) => c.affected && c.zygosity === 'reference');
+  const hasBackendLine = calls.some((c) => c.maternalLine !== undefined);
+  const maternalCalls = hasBackendLine
+    ? calls.filter((c) => c.maternalLine === true)
+    : calls.filter((c) => (c.role ?? '').toLowerCase() !== 'father');
 
-  if (affectedCarriers.length >= 2 && maternalShared) {
+  // Group maternal-line samples by person so multi-tissue sampling of one person (e.g. blood +
+  // muscle) counts as a single individual and a variant present in one tissue is never read as
+  // non-segregating because another tissue is reference.
+  const byPerson = new Map<string, typeof maternalCalls>();
+  for (const call of maternalCalls) {
+    const key = call.personId || call.sampleId;
+    const group = byPerson.get(key);
+    if (group) {
+      group.push(call);
+    } else {
+      byPerson.set(key, [call]);
+    }
+  }
+
+  let affectedCarriers = 0;
+  let affectedNonCarriers = 0;
+  for (const personCalls of byPerson.values()) {
+    const affected = personCalls.some((c) => Boolean(c.affected));
+    if (!affected) continue;
+    const carries = personCalls.some((c) => Boolean(c.zygosity && CARRIER_ZYGOSITY.has(c.zygosity)));
+    if (carries) {
+      affectedCarriers += 1;
+    } else if (personCalls.every((c) => c.zygosity === 'reference')) {
+      affectedNonCarriers += 1;
+    }
+  }
+
+  if (affectedCarriers >= 2 && maternalShared) {
     add(
       'PP1',
       'supporting',
-      `Maternally transmitted and carried by ${affectedCarriers.length} affected maternal-line relatives (heteroplasmy concordant).`,
+      `Maternally transmitted and carried by ${affectedCarriers} affected maternal-line relatives (heteroplasmy concordant).`,
       'consider',
     );
   } else {
     notApplicable('PP1', 'Maternal cosegregation cannot be shown (need ≥2 affected maternal-line carriers).');
   }
 
-  if (affectedNonCarriers.length >= 1) {
+  if (affectedCarriers >= 1 && affectedNonCarriers >= 1) {
     add(
       'BS4',
       'strong',
-      `${affectedNonCarriers.length} affected maternal relative(s) do not carry the variant — lack of segregation.`,
+      `${affectedNonCarriers} affected maternal relative(s) do not carry the variant — lack of segregation.`,
       'consider',
     );
   } else {
@@ -270,13 +297,20 @@ function evaluatePp4(
 
   // A clear proband heteroplasmy/homoplasmy level strengthens the gene-specific
   // phenotype interpretation (heteroplasmy correlates with mt disease burden).
-  const probandCall = (mito.calls ?? []).find(
+  const calls = mito.calls ?? [];
+  const primaryProband = calls.find(
     (c) => (c.role ?? '').toLowerCase() === 'proband' || c.affected,
   );
-  const zyg = probandCall?.zygosity;
-  const carries = zyg ? CARRIER_ZYGOSITY.has(zyg) : false;
-  const afNote = probandCall?.alleleFraction != null
-    ? ` (heteroplasmy ${(probandCall.alleleFraction * 100).toFixed(0)}%)`
+  const probandPersonId = primaryProband?.personId ?? primaryProband?.sampleId;
+  const probandCalls = probandPersonId
+    ? calls.filter((c) => (c.personId ?? c.sampleId) === probandPersonId)
+    : [];
+  const carrierCall = probandCalls
+    .filter((c) => Boolean(c.zygosity && CARRIER_ZYGOSITY.has(c.zygosity)))
+    .sort((a, b) => (b.alleleFraction ?? -1) - (a.alleleFraction ?? -1))[0];
+  const carries = Boolean(carrierCall);
+  const afNote = carrierCall?.alleleFraction != null
+    ? ` (heteroplasmy ${(carrierCall.alleleFraction * 100).toFixed(0)}%)`
     : '';
 
   add(

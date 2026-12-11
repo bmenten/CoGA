@@ -32,6 +32,8 @@ class MitoDNAQcOut(BaseModel):
 
 class MitoDNASampleOut(BaseModel):
     sample_id: str
+    person_id: Optional[str] = None
+    maternal_line: bool = False
     role: Optional[str] = None
     affected: Optional[bool] = None
     sex: Optional[str] = None
@@ -42,6 +44,8 @@ class MitoDNASampleOut(BaseModel):
 
 class MitoDNAVariantSampleCallOut(BaseModel):
     sample: str
+    person_id: Optional[str] = None
+    maternal_line: bool = False
     role: Optional[str] = None
     affected: Optional[bool] = None
     sex: Optional[str] = None

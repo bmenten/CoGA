@@ -203,6 +203,8 @@ export type AcmgMitoCategory =
 // One sample's mtDNA call: heteroplasmy level and classified zygosity.
 export interface AcmgMitoCall {
   sampleId: string;
+  personId?: string | null;
+  maternalLine?: boolean;
   role?: string;
   affected?: boolean;
   // 'homoplasmic' | 'heteroplasmic' | 'low_level' | 'reference' | 'no_call' | 'unknown'

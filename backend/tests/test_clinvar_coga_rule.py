@@ -156,7 +156,8 @@ def _mt_record(clinvar: str, mitomap: str) -> SmallVariantRecord:
 @pytest.mark.parametrize(
     ("coga", "status"),
     [
-        (_value("G", classification="Benign"), "benign"),
+        # ClinVar Benign against MITOMAP Reported fails closed to uncertain (cross-source conflict).
+        (_value("G", classification="Benign"), "uncertain"),
         (_value("G", classification="Likely_pathogenic"), "likely_pathogenic"),
         # Without CoGA's ClinVar, MITOMAP's status alone; the annotation's "Pathogenic" unread.
         (_value("G", status="not_in_release", classification=None), "reported"),

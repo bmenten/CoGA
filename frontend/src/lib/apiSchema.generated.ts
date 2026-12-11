@@ -2672,6 +2672,8 @@ export interface MitoDNAQcOut {
 
 export interface MitoDNASampleOut {
   sample_id: string;
+  person_id: string | null;
+  maternal_line: boolean;
   role: string | null;
   affected: boolean | null;
   sex: string | null;
@@ -2738,6 +2740,8 @@ export interface MitoDNAVariantOut {
 
 export interface MitoDNAVariantSampleCallOut {
   sample: string;
+  person_id: string | null;
+  maternal_line: boolean;
   role: string | null;
   affected: boolean | null;
   sex: string | null;

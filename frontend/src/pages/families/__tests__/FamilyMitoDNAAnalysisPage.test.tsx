@@ -82,6 +82,8 @@ describe('FamilyMitoDNAAnalysisPage', () => {
             samples: [
               {
                 sample_id: 'PROBAND',
+                person_id: 'PROBAND',
+                maternal_line: true,
                 role: 'proband',
                 affected: true,
                 sex: 'female',
@@ -91,6 +93,8 @@ describe('FamilyMitoDNAAnalysisPage', () => {
               },
               {
                 sample_id: 'MOM',
+                person_id: 'MOM',
+                maternal_line: true,
                 role: 'mother',
                 affected: false,
                 sex: 'female',
@@ -100,6 +104,8 @@ describe('FamilyMitoDNAAnalysisPage', () => {
               },
               {
                 sample_id: 'DAD',
+                person_id: 'DAD',
+                maternal_line: false,
                 role: 'father',
                 affected: false,
                 sex: 'male',
@@ -331,6 +337,8 @@ describe('FamilyMitoDNAAnalysisPage', () => {
   it('filters on gnomAD frequency and consequence, and opens the ACMG modal', async () => {
     const sample = (sample_id: string, role: string) => ({
       sample_id,
+      person_id: sample_id,
+      maternal_line: role !== 'father',
       role,
       affected: role === 'proband',
       sex: role === 'father' ? 'male' : 'female',
@@ -523,6 +531,8 @@ describe('FamilyMitoDNAAnalysisPage', () => {
             samples: [
               {
                 sample_id: 'PROBAND',
+                person_id: 'PROBAND',
+                maternal_line: true,
                 role: 'proband',
                 affected: true,
                 sex: 'female',
@@ -655,6 +665,8 @@ describe('FamilyMitoDNAAnalysisPage', () => {
             samples: [
               {
                 sample_id: 'PROBAND',
+                person_id: 'PROBAND',
+                maternal_line: true,
                 role: 'proband',
                 affected: true,
                 sex: 'male',
@@ -894,6 +906,8 @@ describe('mtDNA variant review', () => {
             samples: [
               {
                 sample_id: 'PROBAND',
+                person_id: 'PROBAND',
+                maternal_line: true,
                 role: 'proband',
                 affected: true,
                 sex: 'female',

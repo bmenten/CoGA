@@ -183,11 +183,57 @@ describe('evaluateMitoAcmg', () => {
       category: 'protein coding',
       maternalTransmission: 'maternal_shared',
       calls: [
-        { sampleId: 'P', role: 'proband', affected: true, zygosity: 'heteroplasmic' },
-        { sampleId: 'S', role: 'sibling', affected: true, zygosity: 'reference' },
+        { sampleId: 'P', personId: 'P', maternalLine: true, role: 'proband', affected: true, zygosity: 'heteroplasmic' },
+        { sampleId: 'S', personId: 'S', maternalLine: true, role: 'sibling', affected: true, zygosity: 'reference' },
       ],
     };
     expect(find(evaluateMitoAcmg(baseVariant, mito), 'BS4')?.disposition).toBe('consider');
+  });
+
+  it('aggregates multi-tissue samples per person so one proband never triggers PP1 or BS4', () => {
+    // Two affected tissues of the same proband (blood + muscle) are one person, not two.
+    const dualCarrier: AcmgMitoContext = {
+      category: 'protein coding',
+      maternalTransmission: 'maternal_shared',
+      calls: [
+        { sampleId: 'P_BLOOD', personId: 'P', maternalLine: true, role: 'proband', affected: true, zygosity: 'heteroplasmic', alleleFraction: 0.2 },
+        { sampleId: 'P_MUSCLE', personId: 'P', maternalLine: true, role: 'relative', affected: true, zygosity: 'heteroplasmic', alleleFraction: 0.8 },
+        { sampleId: 'MOM', personId: 'MOM', maternalLine: true, role: 'mother', affected: false, zygosity: 'heteroplasmic', alleleFraction: 0.1 },
+      ],
+    };
+    expect(find(evaluateMitoAcmg(baseVariant, dualCarrier), 'PP1')?.disposition).toBe('not_applicable');
+
+    // Proband reference in blood but heteroplasmic in muscle must not trigger BS4.
+    const tissueDiscordant: AcmgMitoContext = {
+      category: 'protein coding',
+      maternalTransmission: 'maternal_shared',
+      calls: [
+        { sampleId: 'P_BLOOD', personId: 'P', maternalLine: true, role: 'proband', affected: true, zygosity: 'reference', alleleFraction: 0 },
+        { sampleId: 'P_MUSCLE', personId: 'P', maternalLine: true, role: 'relative', affected: true, zygosity: 'heteroplasmic', alleleFraction: 0.75 },
+      ],
+    };
+    expect(find(evaluateMitoAcmg(baseVariant, tissueDiscordant), 'BS4')?.disposition).toBe('not_applicable');
+    const pp4 = find(
+      evaluateMitoAcmg(baseVariant, tissueDiscordant, { geneHpoIds: ['HP:0001250'] }, { probandHpoIds: ['HP:0001250'] }),
+      'PP4',
+    );
+    expect(pp4?.evidence).toContain('75%');
+  });
+
+  it('excludes fathers and paternal relatives from maternal-line PP1 and BS4', () => {
+    // Affected father lacking the variant and affected paternal grandmother carrying it are outside the maternal line.
+    const mito: AcmgMitoContext = {
+      category: 'protein coding',
+      maternalTransmission: 'maternal_shared',
+      calls: [
+        { sampleId: 'P', personId: 'P', maternalLine: true, role: 'proband', affected: true, zygosity: 'heteroplasmic', alleleFraction: 0.6 },
+        { sampleId: 'DAD', personId: 'DAD', maternalLine: false, role: 'father', affected: true, zygosity: 'reference', alleleFraction: 0 },
+        { sampleId: 'PGM', personId: 'PGM', maternalLine: false, role: 'mother', affected: true, zygosity: 'heteroplasmic', alleleFraction: 0.5 },
+      ],
+    };
+    const suggestions = evaluateMitoAcmg(baseVariant, mito);
+    expect(find(suggestions, 'PP1')?.disposition).toBe('not_applicable');
+    expect(find(suggestions, 'BS4')?.disposition).toBe('not_applicable');
   });
 
   it('applies PP4 on HPO overlap, noting proband heteroplasmy', () => {

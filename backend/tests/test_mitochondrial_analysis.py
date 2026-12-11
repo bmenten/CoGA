@@ -361,9 +361,20 @@ def _clinvar(classification: str | None, status: str = "in_release") -> ClinvarC
         ("Conflicting_interpretations_of_pathogenicity", {}, "uncertain"),
         ("Conflicting_classifications_of_pathogenicity", {"mitomap_status": "Cfrm"}, "uncertain"),
         ("Pathogenic", {}, "pathogenic"),
+        ("Pathogenic/Likely_pathogenic", {}, "pathogenic"),
+        ("Pathogenic/Likely pathogenic", {}, "pathogenic"),
         ("Likely_pathogenic", {}, "likely_pathogenic"),
         ("Benign", {}, "benign"),
+        ("Benign/Likely_benign", {}, "benign"),
         ("Uncertain_significance", {}, "uncertain"),
+        # Cross-source disagreements between ClinVar and MITOMAP fail closed to uncertain.
+        ("Pathogenic", {"mitomap_status": "Benign"}, "uncertain"),
+        ("Benign", {"mitomap_status": "Pathogenic"}, "uncertain"),
+        ("Pathogenic", {"mitomap_status": "Likely_benign"}, "uncertain"),
+        ("Pathogenic", {"mitomap_status": "Polymorphism"}, "uncertain"),
+        ("Benign", {"mitomap_status": "Cfrm"}, "uncertain"),
+        ("Pathogenic", {"mitomap_status": "Cfrm"}, "pathogenic"),
+        ("Likely_pathogenic", {"mitomap_status": "Cfrm"}, "likely_pathogenic"),
         (None, {"mitomap_status": "Cfrm"}, "reported"),
         (None, {}, "unknown"),
         # The other statuses the reader tells apart.
@@ -390,6 +401,13 @@ def test_clinical_significance_reads_no_clinvar_for_an_allele_the_release_does_n
     assert mitochondrial_analysis._clinical_significance({"mitomap_status": "Cfrm"}, not_held) == "reported"
     # Held only as part of a combination: no classification.
     assert mitochondrial_analysis._clinical_significance({}, _clinvar(None)) == "unknown"
+
+
+def test_read_depth_ignores_none_entries_in_ad() -> None:
+    partial = SmallVariantCall(sample="PROBAND", gt="0/1", gq=None, dp=None, af=[], ad=[120, None], ps=None)
+    missing = SmallVariantCall(sample="PROBAND", gt="./.", gq=None, dp=None, af=[], ad=[None, None], ps=None)
+    assert mitochondrial_analysis._read_depth(partial) == 120
+    assert mitochondrial_analysis._read_depth(missing) is None
 
 
 @pytest.mark.asyncio

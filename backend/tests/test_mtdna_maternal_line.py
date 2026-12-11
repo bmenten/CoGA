@@ -262,3 +262,30 @@ async def test_with_the_parents_linked_to_the_blood_each_tissue_is_the_probands(
     context = _tissues_context(with_parents=True)
 
     assert await _transmissions(monkeypatch, context, [_carried_by(context, carriers)]) == [expected]
+
+
+@pytest.mark.asyncio
+async def test_response_exposes_maternal_line_and_person_id_per_sample_and_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    three_gen = _three_generation_context()
+    response = await mtdna_response(monkeypatch, three_gen, [_carried_by(three_gen, {"PROBAND", "MOM"})])
+    by_sample = {sample.sample_id: sample for sample in response.samples}
+    assert {sid for sid, sample in by_sample.items() if sample.maternal_line} == {"PROBAND", "SIB", "MOM"}
+    assert by_sample["DAD"].maternal_line is False
+    assert by_sample["PGM"].maternal_line is False
+    assert by_sample["PGF"].maternal_line is False
+    calls = response.variants[0].calls
+    assert calls["MOM"].maternal_line is True
+    assert calls["PGM"].maternal_line is False
+    assert calls["DAD"].maternal_line is False
+
+    tissues = _tissues_context(with_parents=True)
+    tissue_resp = await mtdna_response(monkeypatch, tissues, [_carried_by(tissues, {"PROBAND_M", "MOM"})])
+    tissue_samples = {sample.sample_id: sample for sample in tissue_resp.samples}
+    assert tissue_samples["PROBAND"].person_id == "PROBAND"
+    assert tissue_samples["PROBAND_M"].person_id == "PROBAND"
+    assert tissue_samples["PROBAND_L"].person_id == "PROBAND"
+    assert tissue_samples["PROBAND_M"].maternal_line is True
+    assert tissue_samples["DAD"].maternal_line is False
+    assert tissue_resp.variants[0].calls["PROBAND_M"].person_id == "PROBAND"
