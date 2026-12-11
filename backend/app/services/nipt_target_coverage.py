@@ -318,8 +318,9 @@ def summarize_target_coverage(
             return None
         return sum(1 for row in targets if row.mean is None or row.mean < fetal_read_depth)
 
-    wanted = {gene.strip().upper() for gene in genes or [] if gene and gene.strip()}
-    selected = [row for row in rows if not wanted or row.gene.upper() in wanted]
+    restricted = genes is not None
+    wanted = {gene.strip().upper() for gene in (genes or ()) if gene and gene.strip()}
+    selected = [row for row in rows if not restricted or row.gene.upper() in wanted]
     means = sorted(row.mean for row in selected if row.mean is not None)
     by_gene: dict[str, list[TargetCoverageRow]] = {}
     for row in selected:
@@ -327,7 +328,7 @@ def summarize_target_coverage(
     gene_rows: list[TargetGeneCoverage] = []
     for gene, gene_targets in by_gene.items():
         weak = [row for row in gene_targets if row.is_weak(critical_mean_depth)]
-        if not wanted and not weak and not include_passing:
+        if not restricted and not weak and not include_passing:
             continue
         gene_means = [row.mean for row in gene_targets if row.mean is not None]
         gene_rows.append(

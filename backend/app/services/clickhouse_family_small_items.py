@@ -242,7 +242,7 @@ async def _small_item_outs(
     filters: SmallVariantQueryFilters,
     items: Sequence[_SmallResultItem],
     priorities: Mapping[str, VariantPriorityOut] | None = None,
-) -> tuple[list[VariantOut], list[SmallVariantResultGroupOut]]:
+) -> tuple[list[VariantOut], list[SmallVariantResultGroupOut], bool]:
     """A page's items as the response carries them: the single variants, each
     compound-het gene as a group of its variants with its pairs (each with its phase and
     pair review) and the parent each variant traces to, and each carrier screen's gene as a
@@ -317,10 +317,12 @@ async def _small_item_outs(
             groups.append(gene)
         else:
             singles.append(variant_out(value))
-    await _hydrate_small_variant_outs(
-        session,
-        context=context,
-        variants=[*group_variants, *singles],
+    sv_second_hit_unavailable = bool(
+        await _hydrate_small_variant_outs(
+            session,
+            context=context,
+            variants=[*group_variants, *singles],
+        )
     )
     # A pair's review is held by its variants, read once they are hydrated. A carrier gene has
     # no review of its own: each of its variants keeps its own.
@@ -329,7 +331,7 @@ async def _small_item_outs(
         for pair_out in compound_het_gene.pairs:
             left_id, right_id = pair_out.variant_ids
             pair_out.review = _group_review_for_pair(by_id[left_id], by_id[right_id])
-    return singles, groups
+    return singles, groups, sv_second_hit_unavailable
 
 
 @dataclass(frozen=True, slots=True)

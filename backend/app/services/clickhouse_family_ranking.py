@@ -129,7 +129,7 @@ async def _serve_ranking_from_cache(
         if item is None or {record.variant_id for record in _item_members(item)} != set(members[key]):
             return None
         page_items.append(item)
-    variants, groups = await _small_item_outs(
+    variants, groups, sv_second_hit_unavailable = await _small_item_outs(
         session, context=context, filters=filters, items=page_items, priorities=priorities
     )
 
@@ -154,6 +154,7 @@ async def _serve_ranking_from_cache(
         variants=variants,
         variant_groups=groups,
         small_variant_summary=small_variant_summary,
+        sv_second_hit_unavailable=sv_second_hit_unavailable,
     )
 
 
@@ -568,7 +569,7 @@ async def _prioritized_items_page(
     )
     skip = max(page - 1, 0) * page_size if page_size else 0
     page_items = ranked_items[skip : skip + page_size] if page_size else ranked_items[skip:]
-    variants, groups = await _small_item_outs(
+    variants, groups, sv_second_hit_unavailable = await _small_item_outs(
         session, context=context, filters=filters, items=page_items, priorities=priorities
     )
     unfiltered_total = small_variant_summary.total_variants if small_variant_summary else None
@@ -592,4 +593,5 @@ async def _prioritized_items_page(
         variants=variants,
         variant_groups=groups,
         small_variant_summary=small_variant_summary,
+        sv_second_hit_unavailable=sv_second_hit_unavailable,
     )

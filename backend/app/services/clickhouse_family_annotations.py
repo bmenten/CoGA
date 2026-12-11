@@ -105,10 +105,12 @@ async def _hydrate_small_variant_outs(
     *,
     context: FamilyMetadataContext,
     variants: Sequence[VariantOut],
-) -> None:
+) -> bool:
     if not variants:
-        return
-    await _attach_sv_second_hits(session, context=context, variants=variants)
+        return False
+    sv_second_hit_unavailable = bool(
+        await _attach_sv_second_hits(session, context=context, variants=variants)
+    )
 
     review_map = await get_small_variant_review_map(
         session,
@@ -158,6 +160,7 @@ async def _hydrate_small_variant_outs(
         cytoband_map = {}
     for variant in variants:
         variant.cytoband = cytoband_map.get(str(variant.id))
+    return sv_second_hit_unavailable
 
 
 # How many annotation sets one query of their stored rows (their details, their transcripts)

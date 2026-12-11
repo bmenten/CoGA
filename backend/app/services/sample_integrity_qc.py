@@ -645,6 +645,10 @@ def _relationship_status(
         if inferred in _FIRST_DEGREE:
             return "pass", f"Consistent with full siblings ({metrics})."
         return "fail", f"Recorded siblings but genotypes look {inferred} ({metrics})."
+    if expected == "second-degree":
+        if inferred == "second-degree":
+            return "pass", f"Consistent with half-siblings / second-degree relatives ({metrics})."
+        return "fail", f"Recorded half-siblings (second-degree) but genotypes look {inferred} ({metrics})."
     if expected == SAME_INDIVIDUAL_RELATION:
         if inferred == "duplicate":
             return "pass", f"Confirmed the same individual ({metrics})."
@@ -760,15 +764,30 @@ def _with_same_individual_pairs(
     }
 
 
-def _sibling_pairs(parents_of: dict[str, dict[str, str]]) -> set[tuple[str, str]]:
-    pairs: set[tuple[str, str]] = set()
+def _sibling_relations(parents_of: dict[str, dict[str, str]]) -> dict[tuple[str, str], str]:
+    """Classify pairs of children who share at least one parent.
+
+    Full siblings share both parents (or share one parent when no conflicting second parent is
+    recorded); children who share exactly one parent and carry distinct other parents are
+    half-siblings (``second-degree``).
+    """
+    relations: dict[tuple[str, str], str] = {}
     children = sorted(parents_of)
     for i, c1 in enumerate(children):
+        p1 = parents_of[c1]
+        s1 = set(p1.values())
         for c2 in children[i + 1:]:
-            shared = set(parents_of[c1].values()) & set(parents_of[c2].values())
-            if shared:
-                pairs.add((c1, c2))
-    return pairs
+            p2 = parents_of[c2]
+            s2 = set(p2.values())
+            shared = s1 & s2
+            if not shared:
+                continue
+            diff_other_parent = (len(shared) == 1) and (
+                (len(s1) >= 2 and len(s2) >= 2)
+                or any(p1.get(role) and p2.get(role) and p1[role] != p2[role] for role in ("father", "mother"))
+            )
+            relations[(c1, c2)] = "second-degree" if diff_other_parent else "sibling"
+    return relations
 
 
 def identity_pairs(spec: PedigreeSpec, samples: Iterable[str]) -> list[tuple[str, str]]:
@@ -1034,7 +1053,10 @@ def evaluate_nipt_category_qc(category_counts: dict[int, int]) -> NiptCategoryQc
     statuses: list[Status] = ["pass"]
     issues: list[str] = []
 
-    if total:
+    if not total:
+        statuses.append("warn")
+        issues.append("NIPT category QC could not be verified (no cfDNA category sites)")
+    else:
         denovo_rate = denovo / total
         if denovo_rate >= NIPT_DENOVO_FAIL_RATE:
             statuses.append("fail")
@@ -1043,15 +1065,21 @@ def evaluate_nipt_category_qc(category_counts: dict[int, int]) -> NiptCategoryQc
             statuses.append("warn")
             issues.append(f"elevated de-novo (cat 1) {denovo}/{total} ({denovo_rate:.0%})")
 
-    if maternal_informative >= MIN_MATERNAL_TRANSMISSION_SITES:
-        delta = abs(rate - 0.5)
-        metrics = f"{maternal_inherited}/{maternal_informative} maternal-het sites"
-        if delta >= MATERNAL_TRANSMISSION_FAIL_DELTA:
-            statuses.append("fail")
-            issues.append(f"maternal transmission {rate:.0%} far from 50% ({metrics}) — wrong mother or sample issue")
-        elif delta >= MATERNAL_TRANSMISSION_WARN_DELTA:
+        if maternal_informative >= MIN_MATERNAL_TRANSMISSION_SITES:
+            delta = abs(rate - 0.5)
+            metrics = f"{maternal_inherited}/{maternal_informative} maternal-het sites"
+            if delta >= MATERNAL_TRANSMISSION_FAIL_DELTA:
+                statuses.append("fail")
+                issues.append(f"maternal transmission {rate:.0%} far from 50% ({metrics}) — wrong mother or sample issue")
+            elif delta >= MATERNAL_TRANSMISSION_WARN_DELTA:
+                statuses.append("warn")
+                issues.append(f"maternal transmission {rate:.0%} off 50% ({metrics})")
+        else:
             statuses.append("warn")
-            issues.append(f"maternal transmission {rate:.0%} off 50% ({metrics})")
+            issues.append(
+                f"NIPT maternal lineage could not be verified ({maternal_informative}/{MIN_MATERNAL_TRANSMISSION_SITES} "
+                "maternal-informative sites) — possible wrong mother"
+            )
 
     status = _worst(statuses)
     if status == "pass":
@@ -1116,13 +1144,13 @@ def evaluate_sample_integrity(
             recorded[_pair_key(parent, child)] = "parent-child"
     # Siblings share a parent: a person, whichever of its samples each child records.
     person = person_of(spec.same_individual)
-    for a, b in _sibling_pairs(
+    for (a, b), relation in _sibling_relations(
         {
             child: {role: person.get(parent, parent) for role, parent in parents.items()}
             for child, parents in spec.parents_of.items()
         }
-    ):
-        recorded.setdefault(_pair_key(a, b), "sibling")
+    ).items():
+        recorded.setdefault(_pair_key(a, b), relation)
     expected = {
         pair: relation
         for pair, relation in _with_same_individuals(recorded, spec.same_individual).items()

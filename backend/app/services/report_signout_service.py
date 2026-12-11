@@ -141,7 +141,7 @@ _QC_BLOCKING_STATUSES = {"fail"}
 # Pedigree-declared relationships (first-degree, and two samples of one person) whose swap
 # check, when it cannot run, indicates missing data for an asserted edge (vs a
 # non-asserted/"unrelated" pair).
-_ASSERTED_RELATIONSHIPS = frozenset({"parent-child", "sibling", SAME_INDIVIDUAL_RELATION})
+_ASSERTED_RELATIONSHIPS = frozenset({"parent-child", "sibling", "second-degree", SAME_INDIVIDUAL_RELATION})
 
 # What a signed record is, frozen into it and said on the report page (owner decision of
 # 2026-10-14). The report code is not in the record: it is made from the record's content
@@ -389,13 +389,11 @@ def _unverifiable_swap_checks(qc: SnapshotSampleQc) -> list[str]:
                 or "NIPT paternity could not be verified (too few paternal-informative sites).",
             )
         )
-    # The NIPT category QC silently reports "pass" when the maternal-transmission block
-    # is skipped for too few maternal-informative sites — i.e. a wrong/absent mother is
-    # not caught. Treat that unverifiable maternal lineage as gating.
     category = qc.category_qc_check
     if category is not None and category.maternal_informative < MIN_MATERNAL_TRANSMISSION_SITES:
         reasons.append(
-            "NIPT maternal lineage could not be verified (too few maternal-informative "
+            (category.message if category.status != "pass" and category.message else None)
+            or "NIPT maternal lineage could not be verified (too few maternal-informative "
             "sites) — possible wrong mother."
         )
 

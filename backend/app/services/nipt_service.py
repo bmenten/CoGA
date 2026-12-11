@@ -726,20 +726,40 @@ def paternal_carrier_protection(
     father_sample_id: str,
     cfdna_sample_id: str,
     qc: NiptQualityThresholds,
+    counterparts: NiptCounterparts | None = None,
 ) -> bool:
     """Whether a listed allele is the family's father's own: his call of it is het or
-    hom-alt (``derive_father_state``), the plasma has no call of it or one at an allele
-    fraction of at most ``PATERNAL_CARRIER_PROTECTION_MAX_VAF``, and the list records it in
-    at most ``PATERNAL_CARRIER_PROTECTION_MAX_RECURRENCE`` cfDNA samples (``recurrence``)."""
+    hom-alt (``derive_father_state``, reading alternate representations and restored site
+    depths from ``counterparts`` when provided), the plasma has no call of it or one at an
+    allele fraction of at most ``PATERNAL_CARRIER_PROTECTION_MAX_VAF``, and the list records
+    it in at most ``PATERNAL_CARRIER_PROTECTION_MAX_RECURRENCE`` cfDNA samples (``recurrence``)."""
     if recurrence > PATERNAL_CARRIER_PROTECTION_MAX_RECURRENCE:
         return False
     calls = {call.sample: call for call in record.calls}
-    if derive_father_state(calls.get(father_sample_id), qc) not in ("het", "hom_alt"):
+    per_sample = is_nipt_callset(record.source)
+    father_call = calls.get(father_sample_id)
+    father_record_id = record.variant_id
+    if per_sample and father_call is None and counterparts is not None:
+        borrowed = counterparts.father_covers.get(record.variant_id)
+        if borrowed is not None and borrowed.complete:
+            father_call, father_record_id = borrowed.call, borrowed.variant_id
+    father_reads = counterparts.father_depths.get(father_record_id) if counterparts is not None else None
+    if derive_father_state(father_call, qc, depth=father_reads) not in ("het", "hom_alt"):
         return False
     plasma = calls.get(cfdna_sample_id)
+    cf_record_id = record.variant_id
+    if per_sample and plasma is None and counterparts is not None:
+        borrowed = counterparts.plasma_covers.get(record.variant_id)
+        if borrowed is not None and borrowed.complete:
+            plasma, cf_record_id = borrowed.call, borrowed.variant_id
     if plasma is None or not _alt_reads(plasma):
         return True
-    vaf = _call_vaf(plasma, _ad_depth(plasma))
+    depth = (
+        counterparts.plasma_depths.get(cf_record_id)
+        if counterparts is not None and cf_record_id in counterparts.plasma_depths
+        else _ad_depth(plasma)
+    )
+    vaf = _call_vaf(plasma, depth)
     return vaf is not None and vaf <= PATERNAL_CARRIER_PROTECTION_MAX_VAF
 
 
@@ -751,6 +771,7 @@ def family_artifact_ids(
     father_sample_id: str,
     cfdna_sample_id: str,
     qc: NiptQualityThresholds,
+    counterparts: NiptCounterparts | None = None,
 ) -> tuple[set[str], dict[str, str]]:
     """The listed artefacts of the family's records its analysis removes, and those that
     stay in (``variant_id -> reason``): the family's own annotation protects them
@@ -772,6 +793,7 @@ def family_artifact_ids(
             father_sample_id=father_sample_id,
             cfdna_sample_id=cfdna_sample_id,
             qc=qc,
+            counterparts=counterparts,
         )
         if reason is None:
             removed.add(record.variant_id)
@@ -788,13 +810,19 @@ def listed_artifact_protection(
     father_sample_id: str,
     cfdna_sample_id: str,
     qc: NiptQualityThresholds,
+    counterparts: NiptCounterparts | None = None,
 ) -> str | None:
     """Why a listed allele stays in the family's analysis: ``clinvar`` or ``common``
     (``artifact_protection``), or ``paternal_carrier`` (``paternal_carrier_protection``);
     None when the list removes it."""
     reason = artifact_protection(record, clinvar_coga)
     if reason is None and paternal_carrier_protection(
-        record, recurrence, father_sample_id=father_sample_id, cfdna_sample_id=cfdna_sample_id, qc=qc
+        record,
+        recurrence,
+        father_sample_id=father_sample_id,
+        cfdna_sample_id=cfdna_sample_id,
+        qc=qc,
+        counterparts=counterparts,
     ):
         reason = "paternal_carrier"
     return reason
@@ -1089,6 +1117,12 @@ async def _analyse_family(
     """The family's analysis of its every record, read without its annotation
     (``_load_family_records``); the listed records' protection reads theirs."""
     records = await _load_family_records(context)
+    counterparts = await asyncio.to_thread(
+        nipt_counterparts,
+        records,
+        father_sample_id=trio.father_sample_id,
+        cfdna_sample_id=trio.cfdna_sample_id,
+    )
     listed_records = await annotate_small_variant_records(
         context, [record for record in records if record.variant_id in inputs.listed]
     )
@@ -1099,11 +1133,18 @@ async def _analyse_family(
         father_sample_id=trio.father_sample_id,
         cfdna_sample_id=trio.cfdna_sample_id,
         qc=qc,
+        counterparts=counterparts,
     )
     # The whole family callset goes through the analysis: pure CPU work, so it runs in a
     # worker thread and other requests are served meanwhile.
     counterparts, analysis = await asyncio.to_thread(
-        _analyse_family_sites, records, trio, qc, inputs, removed.__contains__
+        _analyse_family_sites,
+        records,
+        trio,
+        qc,
+        inputs,
+        removed.__contains__,
+        counterparts=counterparts,
     )
     return _FamilyAnalysis(
         inputs=inputs,
@@ -1167,6 +1208,7 @@ class SharedNiptAnalysis:
 
     def __init__(self) -> None:
         self._outcomes: dict[NiptAnalysisKey, _FamilyAnalysis | Exception] = {}
+        self._locks: dict[NiptAnalysisKey, asyncio.Lock] = {}
 
     async def analysis(
         self,
@@ -1179,11 +1221,15 @@ class SharedNiptAnalysis:
         key = _analysis_key(context, trio, assay_key, qc)
         outcome = self._outcomes.get(key)
         if outcome is None:
-            try:
-                outcome = await _kept_family_analysis(session, context, trio, assay_key, qc)
-            except Exception as exc:  # noqa: BLE001 — kept and raised again, to each caller
-                outcome = exc
-            self._outcomes[key] = outcome
+            lock = self._locks.setdefault(key, asyncio.Lock())
+            async with lock:
+                outcome = self._outcomes.get(key)
+                if outcome is None:
+                    try:
+                        outcome = await _kept_family_analysis(session, context, trio, assay_key, qc)
+                    except Exception as exc:  # noqa: BLE001 — kept and raised again, to each caller
+                        outcome = exc
+                    self._outcomes[key] = outcome
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
@@ -1315,10 +1361,12 @@ def _analyse_family_sites(
     qc: NiptQualityThresholds,
     inputs: NiptAnalysisInputs,
     artifact_lookup: Callable[[str], bool],
+    *,
+    counterparts: NiptCounterparts | None = None,
 ) -> tuple[NiptCounterparts, NiptAnalysisResult]:
     """What the family's records give each other's observations, and the analysis of their
     observations, read one at a time."""
-    counterparts = nipt_counterparts(
+    counterparts = counterparts or nipt_counterparts(
         records, father_sample_id=trio.father_sample_id, cfdna_sample_id=trio.cfdna_sample_id
     )
     plasma_targets = inputs.plasma_targets
@@ -2699,10 +2747,14 @@ async def get_family_nipt_coverage(
             # gene id is never listed as a gene without a target beside its own symbol.
             symbols = await panel_gene_symbols(session, require_uuid(panel_id, "Invalid panel id"))
             genes.extend(symbols or ())
+        filtered = bool(panel_id or (gene and gene.strip()))
         return NiptCoverageResult(
             regions=NiptCoverageSummary(overall_median_on_target=None, target_region_count=0, min_depth=min_depth),
             targets=summarize_target_coverage(
-                target_rows, genes=genes or None, include_passing=all_genes, fetal_read_depth=thin_below
+                target_rows,
+                genes=genes if filtered else None,
+                include_passing=all_genes,
+                fetal_read_depth=thin_below,
             ),
         )
     target_regions = await _resolve_nipt_target_regions(

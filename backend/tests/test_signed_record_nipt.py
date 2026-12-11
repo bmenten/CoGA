@@ -1395,9 +1395,9 @@ async def test_a_sign_out_reads_one_nipt_analysis_for_its_sample_qc_and_its_reco
     analyses: list[str] = []
     analyse = nipt_service._analyse_family_sites
 
-    def counted(records, trio, qc, inputs, artifact_lookup):
+    def counted(records, trio, qc, inputs, artifact_lookup, **kwargs):
         analyses.append(trio.father_sample_id)
-        return analyse(records, trio, qc, inputs, artifact_lookup)
+        return analyse(records, trio, qc, inputs, artifact_lookup, **kwargs)
 
     monkeypatch.setattr(nipt_service, "load_nipt_artifacts", curated_meanwhile)
     monkeypatch.setattr(nipt_service, "_analyse_family_sites", counted)
