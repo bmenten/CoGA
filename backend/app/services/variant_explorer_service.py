@@ -492,11 +492,15 @@ async def resolve_scope(
         return None
 
     if assembly_id is None:
-        # Default to the assembly carrying the most accessible projects.
+        # Default to the assembly carrying the most accessible projects, breaking ties
+        # deterministically by assembly_name then assembly_id.
         counts: dict[str, int] = {}
+        name_by_id: dict[str, str] = {}
         for row in rows:
-            counts[row["assembly_id"]] = counts.get(row["assembly_id"], 0) + 1
-        assembly_id = max(counts, key=lambda key: (counts[key],))
+            aid = row["assembly_id"]
+            counts[aid] = counts.get(aid, 0) + 1
+            name_by_id.setdefault(aid, str(row.get("assembly_name") or ""))
+        assembly_id = min(counts, key=lambda key: (-counts[key], name_by_id[key], key))
 
     scoped = [row for row in rows if row["assembly_id"] == assembly_id]
     if not scoped:
@@ -1490,7 +1494,7 @@ async def search_global_small_variants(
     # Keyset (seek) page: the cursor carries the previous page's last (sort_value, xpos,
     # key); a stale cursor (sort/order/filters, or the panel's genes and regions, changed)
     # decodes to None and we start at top.
-    fingerprint = _filters_fingerprint(filters, assembly_id, panel_constraints)
+    fingerprint = _filters_fingerprint(filters, scope.assembly_id, panel_constraints)
     seek_having: str | None = None
     seek_params: dict[str, Any] | None = None
     decoded = _decode_cursor(cursor, sort, order, fingerprint) if cursor else None
@@ -1890,7 +1894,15 @@ async def _fetch_annotation_display(
     result: dict[int, dict[str, list[str]]] = {}
     for first in range(0, len(keys), _COLUMN_KEYS_AT_ONCE):
         chunk = keys[first : first + _COLUMN_KEYS_AT_ONCE]
-        result.update(await _annotation_display_of(assembly_name, chunk, sorted({loci[key] for key in chunk})))
+        expanded_loci = sorted(
+            {
+                (chrom_alias, pos)
+                for key in chunk
+                for chrom, pos in (loci[key],)
+                for chrom_alias in (_chromosome_options(chrom) or (chrom,))
+            }
+        )
+        result.update(await _annotation_display_of(assembly_name, chunk, expanded_loci))
     return result
 
 
@@ -1999,6 +2011,18 @@ async def get_variant_carriers(
     )
     xpos_values = tuple(sorted({_xpos(str(chrom), int(pos)) for chrom, pos in positions or []}))
     if not xpos_values:
+        # Unannotated variants have no annotation_index row; fall back to the carrier summary
+        # to locate their xpos within the user's projects.
+        carrier_positions = await execute_clickhouse(
+            f"""
+            SELECT DISTINCT xpos
+            FROM {_carriers_table(scope)}
+            WHERE key = %(key)s AND hasAny(projects, %(project_guids)s)
+            """,
+            {"key": variant_key, "project_guids": tuple(scope.project_ids)},
+        )
+        xpos_values = tuple(sorted({int(row[0]) for row in carrier_positions or []}))
+    if not xpos_values:
         return VariantCarriersOut(key=str(variant_key))
     entries_table = _small_table_name(scope.assembly_name, "entries")
     params: dict[str, Any] = {
@@ -2008,10 +2032,11 @@ async def get_variant_carriers(
         "shown_calls": _shown_calls(shown_members),
     }
     is_carrier = _gt_is_carrier("gt", params)
+    is_hom_sql = _gt_is_hom("gt", params)
     genotype_clause = ""
     normalized_genotype = (genotype or "").strip().lower()
     if normalized_genotype in {"hom", "homozygous"}:
-        genotype_clause = f" AND {_gt_is_hom('gt', params)}"
+        genotype_clause = f" AND {is_hom_sql}"
     elif normalized_genotype in {"het", "heterozygous"}:
         genotype_clause = f" AND {_gt_is_het('gt', params)}"
     source_clause = ""
@@ -2022,7 +2047,11 @@ async def get_variant_carriers(
     params["carrier_limit"] = _VARIANT_CARRIER_ROW_LIMIT + 1
     rows = await execute_clickhouse(
         f"""
-        SELECT family_guid, sample_id, gt, variantId
+        SELECT
+            family_guid,
+            sample_id,
+            argMax(gt, {is_hom_sql}) AS best_gt,
+            any(variantId) AS variantId
         FROM {entries_table}
         ARRAY JOIN `calls.sampleId` AS sample_id, `calls.gt` AS gt
         WHERE sign = 1
@@ -2031,6 +2060,7 @@ async def get_variant_carriers(
           AND key = %(key)s
           AND {is_carrier}{genotype_clause}{source_clause}
           AND {_shown_call('sample_id', family_column='family_guid')}
+        GROUP BY family_guid, sample_id
         ORDER BY family_guid, sample_id
         LIMIT %(carrier_limit)s
         """,

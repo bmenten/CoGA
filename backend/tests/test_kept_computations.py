@@ -108,3 +108,32 @@ async def test_a_computation_a_newer_one_replaced_counts_for_nothing() -> None:
 
 async def _version_after_write() -> str | None:
     return "2:9"
+
+
+@pytest.mark.asyncio
+async def test_a_superseded_computation_with_no_waiters_is_cancelled() -> None:
+    kept: _Kept = KeptComputations(10)
+    cancelled = asyncio.Event()
+    started = asyncio.Event()
+
+    async def slow() -> list[int]:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        return [1]
+
+    caller = asyncio.create_task(kept.result("a", _Inputs("1:7"), slow, _version))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    # Waiter disconnects while the computation is still active: entry stays running until superseded.
+    caller.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await caller
+    assert not cancelled.is_set()
+
+    # Newer inputs arrive and supersede the zero-waiter computation: it is cancelled immediately.
+    result = await kept.result("a", _Inputs("2:9"), _Rows().of("newer", 1), _version_after_write)
+    await asyncio.wait_for(cancelled.wait(), timeout=2)
+    assert result == [0]

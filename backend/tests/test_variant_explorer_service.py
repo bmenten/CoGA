@@ -1625,7 +1625,10 @@ async def test_annotation_display_is_read_by_position_and_key_in_chunks(monkeypa
     assert len(queries) == 4  # two chunks, the index and the transcripts of each
     for query, _params in queries:
         assert "(chrom, pos) IN %(loci)s AND key IN %(keys)s" in query
-    assert [(p["keys"], p["loci"]) for _q, p in queries[::2]] == [((1, 2), (("1", 100),)), ((3,), (("X", 7),))]
+    assert [(p["keys"], p["loci"]) for _q, p in queries[::2]] == [
+        ((1, 2), (("1", 100), ("chr1", 100))),
+        ((3,), (("X", 7), ("chrX", 7))),
+    ]
     assert await ves._fetch_annotation_display("GRCh38", {}) == {}
     assert len(queries) == 4
 
@@ -1886,3 +1889,66 @@ def test_an_exports_columns_are_read_a_few_thousand_variants_at_a_time(monkeypat
     assert asked == [(11, 12), (13, 14), (15,)]
     assert sorted(columns) == [11, 12, 13, 14, 15]
     assert asyncio.run(ves._variant_columns(_search(), [])) == {}
+
+
+@pytest.mark.asyncio
+async def test_resolve_scope_breaks_equal_project_count_ties_deterministically(monkeypatch) -> None:
+    rows = [
+        {"project_id": "p-z", "assembly_id": "a-z", "assembly_name": "T2T"},
+        {"project_id": "p-a", "assembly_id": "a-a", "assembly_name": "GRCh38"},
+    ]
+
+    async def fake_accessible(_session, _user):
+        return list(rows)
+
+    async def fake_clinvar(_session, assembly):
+        return ves.ClinvarCogaRead(assembly_name=assembly, release=None, available=False)
+
+    monkeypatch.setattr(ves, "_accessible_project_rows", fake_accessible)
+    monkeypatch.setattr(ves, "clinvar_coga_read", fake_clinvar)
+
+    first = await ves.resolve_scope(None, None, None)  # type: ignore[arg-type]
+    rows.reverse()
+    second = await ves.resolve_scope(None, None, None)  # type: ignore[arg-type]
+    assert first is not None and second is not None
+    assert first.assembly_name == second.assembly_name == "GRCh38"
+
+
+@pytest.mark.asyncio
+async def test_get_variant_carriers_falls_back_to_carriers_table_and_deduplicates_before_limit(monkeypatch) -> None:
+    queries: list[str] = []
+    scope = ves.ExplorerScope(assembly_id="a1", assembly_name="GRCh38", project_ids=["p1", "p2"])
+    shown = [ves._ShownMember(family_uuid="f1", sample_id="PROBAND", sample_uuid="s1", role="proband")]
+
+    async def fake_scope(*_args, **_kwargs):
+        return scope
+
+    async def fake_shown(*_args, **_kwargs):
+        return shown
+
+    async def fake_meta(*_args, **_kwargs):
+        return {"f1": {"family_name": "FAM1", "project_id": "p1", "project_name": "P1"}}
+
+    async def fake_links(*_args, **_kwargs):
+        return []
+
+    async def fake_execute(query: str, _params: dict):
+        queries.append(query)
+        if "annotation_index" in query:
+            return []  # unannotated variant
+        if "SELECT DISTINCT xpos" in query:
+            return [(1_000_000_100,)]
+        return [("f1", "PROBAND", "1/1", "1-100-A-G")]
+
+    monkeypatch.setattr(ves, "resolve_scope", fake_scope)
+    monkeypatch.setattr(ves, "_shown_members", fake_shown)
+    monkeypatch.setattr(ves, "_fetch_family_meta", fake_meta)
+    monkeypatch.setattr(ves, "same_individual_links", fake_links)
+    monkeypatch.setattr(ves, "execute_clickhouse", fake_execute)
+
+    out = await ves.get_variant_carriers(None, user=None, variant_key=42)  # type: ignore[arg-type]
+    assert out.total_samples == 1 and out.hom_samples == 1
+    assert any("SELECT DISTINCT xpos" in q for q in queries)
+    entries_query = queries[-1]
+    assert "GROUP BY family_guid, sample_id" in entries_query
+    assert entries_query.index("GROUP BY family_guid, sample_id") < entries_query.index("LIMIT %(carrier_limit)s")

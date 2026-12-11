@@ -210,19 +210,18 @@ _KeptTotals = dict[str, tuple[Any, ...]]
 
 @dataclass(frozen=True, slots=True)
 class _KeptViewKey:
-    """A kept view: which view, of which assembly, over exactly which projects."""
+    """A kept view: which view, of which assembly, over exactly which projects and filters."""
 
     project_ids: tuple[str, ...]
     assembly_id: str
     view: str
+    read_with: str
 
 
 @dataclass(frozen=True, slots=True)
 class _KeptViewInputs:
-    """What a kept view was summed from: a digest of what it reads beside the summary, and
-    the cohort's carrier fingerprint (``data_version``)."""
+    """What a kept view was summed from: the cohort's carrier fingerprint (``data_version``)."""
 
-    read_with: str
     data_version: str
 
 
@@ -259,8 +258,14 @@ async def _kept_totals(inputs: _ViewInputs, view: str, compute: Callable[[], Awa
         sort_keys=True,
         default=str,
     )
-    key = _KeptViewKey(project_ids=tuple(sorted(scope.project_ids)), assembly_id=scope.assembly_id, view=view)
-    kept_inputs = _KeptViewInputs(hashlib.sha256(read_with.encode()).hexdigest(), inputs.cohort_version)
+    read_digest = hashlib.sha256(read_with.encode()).hexdigest()
+    key = _KeptViewKey(
+        project_ids=tuple(sorted(scope.project_ids)),
+        assembly_id=scope.assembly_id,
+        view=view,
+        read_with=read_digest,
+    )
+    kept_inputs = _KeptViewInputs(inputs.cohort_version)
     return await _KEPT_VIEWS.result(key, kept_inputs, compute, lambda: _cohort_version(scope))
 
 

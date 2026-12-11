@@ -306,7 +306,7 @@ def test_rows_that_changed_while_the_contribution_was_in_have_the_summary_rebuil
     assert seen["rebuild"] == ["family f1: CarrierSummaryInconsistent"]
 
 
-def test_a_failure_to_take_a_contribution_out_has_the_summary_rebuilt(
+def test_a_transient_failure_to_take_a_contribution_out_does_not_truncate_the_summary(
     monkeypatch: pytest.MonkeyPatch, no_postgres: list[str]
 ) -> None:
     seen = _detach_fakes(monkeypatch, version="3:99", applied={"f1": _APPLIED})
@@ -316,7 +316,7 @@ def test_a_failure_to_take_a_contribution_out_has_the_summary_rebuilt(
 
     monkeypatch.setattr(summary, "_write_contribution", failing)
     asyncio.run(summary.detach_family_variant_carriers("GRCh38", "f1"))
-    assert len(seen["rebuild"]) == 1
+    assert seen["rebuild"] == []
 
 
 def _reconcile_fakes(
@@ -482,12 +482,39 @@ def test_the_worker_reconciles_every_round_until_stopped(monkeypatch: pytest.Mon
         stop.set()
 
     stop = asyncio.Event()
+    @asynccontextmanager
+    async def leads():
+        yield True
+
     monkeypatch.setattr(summary, "drop_stale_carrier_stages", no_stages)
+    monkeypatch.setattr(summary, "_worker_leadership", leads)
     monkeypatch.setattr(summary, "reconcile_all_variant_carriers", reconcile)
     monkeypatch.setattr(summary, "VARIANT_CARRIER_ROUND_SECONDS", 0.01)
     asyncio.run(asyncio.wait_for(summary.variant_carrier_worker(stop), timeout=5))
     # A failed round is logged, and the next one runs.
     assert rounds == [60.0, 60.0]
+
+
+def test_the_worker_skips_reconciliation_when_another_replica_leads(monkeypatch: pytest.MonkeyPatch) -> None:
+    rounds: list[float | None] = []
+    stop = asyncio.Event()
+
+    async def no_stages(now: float | None = None) -> int:
+        return 0
+
+    @asynccontextmanager
+    async def follower():
+        stop.set()
+        yield False
+
+    async def reconcile(*, time_budget_seconds: float | None = None) -> None:
+        rounds.append(time_budget_seconds)
+
+    monkeypatch.setattr(summary, "drop_stale_carrier_stages", no_stages)
+    monkeypatch.setattr(summary, "_worker_leadership", follower)
+    monkeypatch.setattr(summary, "reconcile_all_variant_carriers", reconcile)
+    asyncio.run(asyncio.wait_for(summary.variant_carrier_worker(stop), timeout=5))
+    assert rounds == []
 
 
 def test_the_worker_waits_longer_after_each_failed_round_in_a_row(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -507,8 +534,13 @@ def test_the_worker_waits_longer_after_each_failed_round_in_a_row(monkeypatch: p
         waits.append(failures)
         return 0.0
 
+    @asynccontextmanager
+    async def leads():
+        yield True
+
     stop = asyncio.Event()
     monkeypatch.setattr(summary, "drop_stale_carrier_stages", no_stages)
+    monkeypatch.setattr(summary, "_worker_leadership", leads)
     monkeypatch.setattr(summary, "reconcile_all_variant_carriers", reconcile)
     monkeypatch.setattr(summary, "_round_wait", wait)
     asyncio.run(asyncio.wait_for(summary.variant_carrier_worker(stop), timeout=5))
@@ -667,7 +699,7 @@ def test_an_attach_records_its_generation_writes_it_and_drops_older_records(
     # Its record goes in before its rows, and the older records go once it is in.
     assert clickhouse.statements[1].startswith("INSERT INTO") and "carrier_generations" in clickhouse.statements[1]
     assert "DELETE WHERE family_guid = %(family)s AND generation != %(generation)s" in clickhouse.statements[2]
-    assert "mutations_sync = 1" in clickhouse.statements[2]
+    assert "mutations_sync" not in clickhouse.statements[2]
 
 
 def test_a_family_without_projects_reads_no_rows_for_its_source(clickhouse: _ClickHouse) -> None:
@@ -790,3 +822,65 @@ def test_an_inconsistent_summary_leaves_every_family_in_scope_pending(monkeypatc
 
     monkeypatch.setattr(summary, "cohort_comparison", inconsistent)
     assert asyncio.run(summary.pending_variant_carrier_families(None, "a1", "GRCh38", ["p1"])) == ["a"]
+
+
+@pytest.mark.parametrize(
+    ("granted", "fail_unlock", "fail_close", "expect_unlock", "expect_invalidated"),
+    [
+        (True, False, False, True, False),
+        (False, False, False, False, False),
+        (True, True, True, True, True),
+    ],
+    ids=["acquired", "busy", "unlock-and-close-fail"],
+)
+def test_worker_leadership_acquires_releases_and_invalidates_on_unlock_error(
+    monkeypatch: pytest.MonkeyPatch,
+    granted: bool,
+    fail_unlock: bool,
+    fail_close: bool,
+    expect_unlock: bool,
+    expect_invalidated: bool,
+) -> None:
+    from backend.app.core import postgres as postgres_mod
+
+    class _Conn:
+        def __init__(self) -> None:
+            self.statements: list[str] = []
+            self.invalidated = False
+            self.closed = False
+
+        async def execute(self, statement: Any, _params: Any = None) -> Any:
+            sql = str(statement)
+            self.statements.append(sql)
+            if "pg_advisory_unlock" in sql and fail_unlock:
+                raise RuntimeError("lost connection")
+            return type("R", (), {"scalar_one": staticmethod(lambda: granted)})()
+
+        async def commit(self) -> None:
+            return None
+
+        async def invalidate(self) -> None:
+            self.invalidated = True
+
+        async def close(self) -> None:
+            self.closed = True
+            if fail_close:
+                raise RuntimeError("already closed")
+
+    conn = _Conn()
+
+    class _Engine:
+        async def connect(self) -> _Conn:
+            return conn
+
+    monkeypatch.setattr(postgres_mod, "get_postgres_engine", lambda: _Engine())
+
+    async def run() -> bool:
+        async with summary._worker_leadership() as leads:
+            return leads
+
+    assert asyncio.run(run()) is granted
+    assert any("pg_try_advisory_lock" in s for s in conn.statements)
+    assert any("pg_advisory_unlock" in s for s in conn.statements) is expect_unlock
+    assert conn.invalidated is expect_invalidated
+    assert conn.closed is True
