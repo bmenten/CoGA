@@ -405,6 +405,7 @@ def test_a_first_cas_sign_in_makes_an_account_that_waits_for_approval(
     assert signer.notified == ["a.colleague@example.org"]
     (row,) = _rows(audit_rows, "/api/auth/cas/session")
     assert row.request_meta["account_change"]["created"] == "cas_sign_in"
+    assert row.request_body == {"ticket": "***"}
 
 
 def test_an_account_active_once_is_told_it_is_not_active_rather_than_waiting(

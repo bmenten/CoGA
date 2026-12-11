@@ -4,8 +4,7 @@ import json
 import time
 from types import UnionType
 from typing import Any, Union, get_args, get_origin
-from urllib.parse import parse_qsl
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import Request, Response
 from pydantic import BaseModel
@@ -32,6 +31,7 @@ _SENSITIVE_QUERY_KEYS = (
     "pedigree",
     "project",
     "token",
+    "ticket",
     "auth",
 )
 _MAX_REQUEST_BODY_BYTES = 25_000
@@ -71,8 +71,7 @@ def _sanitize_query_param(key: str, value: str) -> str:
     return value
 
 
-def _query_string_for_logging(request: Request) -> str | None:
-    raw_query = request.url.query
+def _sanitize_query_string(raw_query: str) -> str | None:
     if not raw_query:
         return None
 
@@ -95,6 +94,20 @@ def _query_string_for_logging(request: Request) -> str | None:
     return urlencode(sanitized_items) or None
 
 
+def _query_string_for_logging(request: Request) -> str | None:
+    return _sanitize_query_string(request.url.query)
+
+
+def _sanitize_referer(raw_referer: str | None) -> str | None:
+    if not raw_referer:
+        return None
+    parts = urlsplit(raw_referer)
+    if not parts.query:
+        return raw_referer
+    sanitized_query = _sanitize_query_string(parts.query) or ""
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, sanitized_query, ""))
+
+
 def _request_url_for_logging(request: Request, query_string: str | None) -> str:
     # ``query_string`` is the already-sanitized one (``_query_string_for_logging``).
     if not query_string:
@@ -107,7 +120,8 @@ def _parse_request_body(request: Request, body_bytes: bytes) -> Any | None:
         return None
 
     content_type = request.headers.get("content-type", "")
-    if any(marker in content_type for marker in _UNCAPTURED_CONTENT_TYPES):
+    lowered_content_type = content_type.lower()
+    if any(marker in lowered_content_type for marker in _UNCAPTURED_CONTENT_TYPES):
         return {"_content_type": content_type, "_bytes": len(body_bytes)}
 
     counted_list = _COUNTED_BODY_LISTS.get(request.url.path)
@@ -127,7 +141,7 @@ def _parse_request_body(request: Request, body_bytes: bytes) -> Any | None:
     # parse as JSON. Without explicit handling they fall through to the raw decode below
     # and persist ``username=...&password=<PLAINTEXT>`` verbatim to the audit DB. Parse
     # them and run through the same sensitive-key mask applied to JSON bodies.
-    if "application/x-www-form-urlencoded" in content_type:
+    if "application/x-www-form-urlencoded" in lowered_content_type:
         try:
             form_items = parse_qsl(body_bytes.decode("utf-8"), keep_blank_values=True)
         except Exception:  # noqa: BLE001 - an unparseable form body is recorded as a placeholder
@@ -152,16 +166,29 @@ def _parse_request_body(request: Request, body_bytes: bytes) -> Any | None:
 def _should_capture_body(request: Request) -> bool:
     if request.method.upper() not in _MUTATING_METHODS:
         return False
-    content_type = request.headers.get("content-type", "")
+    content_type = request.headers.get("content-type", "").lower()
     if any(marker in content_type for marker in _UNCAPTURED_CONTENT_TYPES):
         return False
-    try:
-        content_length = int(request.headers.get("content-length", "0") or "0")
-    except ValueError:
-        content_length = 0
-    if content_length > _MAX_REQUEST_BODY_BYTES * 4:
+    if "transfer-encoding" in request.headers:
         return False
-    return True
+    raw_length = request.headers.get("content-length")
+    if raw_length is None:
+        return False
+    try:
+        content_length = int(raw_length)
+    except ValueError:
+        return False
+    return 0 <= content_length <= _MAX_REQUEST_BODY_BYTES * 4
+
+
+def _has_uncaptured_mutating_body(request: Request) -> bool:
+    if request.method.upper() not in _MUTATING_METHODS:
+        return False
+    return (
+        "transfer-encoding" in request.headers
+        or "content-type" in request.headers
+        or "content-length" in request.headers
+    )
 
 
 def _get_request_user(request: Request) -> dict[str, str | None] | None:
@@ -280,7 +307,7 @@ async def log_request_response(request: Request, call_next) -> Response:
         except Exception:  # noqa: BLE001 - a body that cannot be read is recorded as empty
             raw_body = b""
         request_body = _parse_request_body(request, raw_body)
-    elif request.method.upper() in _MUTATING_METHODS:
+    elif _has_uncaptured_mutating_body(request):
         request_body = {"_captured": False, "_reason": "stream_or_large_body"}
 
     response: Response | None = None
@@ -291,7 +318,14 @@ async def log_request_response(request: Request, call_next) -> Response:
     try:
         response = await call_next(request)
         status_code = response.status_code
-        response_size = int(response.headers.get("content-length", "0") or 0)
+        raw_response_length = response.headers.get("content-length")
+        if raw_response_length:
+            try:
+                response_size = int(raw_response_length)
+            except ValueError:
+                response_size = None
+        else:
+            response_size = 0
     except Exception as exc:
         failure = exc
         raise
@@ -305,6 +339,7 @@ async def log_request_response(request: Request, call_next) -> Response:
         # Labelled by the route template, never the path: no identifier reaches a metric.
         record_request(request.method, route_path, status_code, elapsed)
         query_string = _query_string_for_logging(request)
+        referer = _sanitize_referer(request.headers.get("referer"))
 
         http_request_json = {
             "requestMethod": request.method,
@@ -313,7 +348,7 @@ async def log_request_response(request: Request, call_next) -> Response:
             "responseSize": response_size,
             "userAgent": request.headers.get("user-agent"),
             "remoteIp": request.client.host if request.client else None,
-            "referer": request.headers.get("referer"),
+            "referer": referer,
             "protocol": request.scope.get("http_version"),
         }
 
@@ -379,7 +414,7 @@ async def log_request_response(request: Request, call_next) -> Response:
                 duration_ms=duration_ms,
                 remote_ip=request.client.host if request.client else None,
                 user_agent=request.headers.get("user-agent"),
-                referer=request.headers.get("referer"),
+                referer=referer,
                 protocol=request.scope.get("http_version"),
                 request_body=request_body,
                 request_meta=request_meta,

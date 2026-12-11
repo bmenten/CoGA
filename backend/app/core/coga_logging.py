@@ -233,7 +233,7 @@ class CoGALogger:
 # The keys whose values the request audit and the UI events mask, as a key starts with one,
 # in any case: a request body's and a query string's keys, a UI event's detail keys. One list
 # for both, which kept a copy each, so that neither can come to mask less.
-SENSITIVE_KEY_PREFIXES = ("password", "secret", "token", "authorization", "api_key", "access_key")
+SENSITIVE_KEY_PREFIXES = ("password", "secret", "token", "ticket", "authorization", "api_key", "access_key")
 
 
 def is_sensitive_key(key: object) -> bool:
@@ -245,7 +245,7 @@ def is_sensitive_key(key: object) -> bool:
 
 # A link token in a query string (the QC-report link). The access log records
 # the full request line; the token is a bearer credential for a few minutes.
-_QUERY_TOKEN_RE = re.compile(r"(?i)([?&](?:token|access_token)=)[^&\s\"]+")
+_QUERY_TOKEN_RE = re.compile(r"(?i)([?&](?:token|access_token|ticket)=)[^&\s\"]+")
 
 
 def redact_query_tokens(value: str) -> str:

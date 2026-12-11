@@ -15,6 +15,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = process.env.PORT || 3000;
 const BACKEND_URL = (process.env.BACKEND_URL || 'http://backend:8000').replace(/\/+$/, '');
+const BACKEND_ORIGIN = new URL(BACKEND_URL).origin;
 
 const distPath = path.join(__dirname, 'dist');
 
@@ -29,6 +30,33 @@ export const SHELL_CACHE_CONTROL = 'no-cache';
 // log lines, and passed as %s arguments, never as the format string itself. The
 // breaks are deleted, not replaced: that is the form CodeQL recognises as a sanitiser.
 const forLog = (value) => String(value).replace(/\n|\r/g, '');
+const QUERY_SECRET_RE = /([?&](?:token|access_token|ticket)=)[^&\s"]+/gi;
+const forLogUrl = (value) => forLog(value).replace(QUERY_SECRET_RE, '$1***');
+
+const DOT_SEGMENT_RE = /(?:^|\/)(?:\.\.|%2e%2e|%2e\.|\.%2e)(?:\/|$)/i;
+
+const resolveProxyPath = (originalUrl) => {
+  if (typeof originalUrl !== 'string' || !originalUrl.startsWith('/') || originalUrl.includes('\\')) {
+    return null;
+  }
+  const [rawPath] = originalUrl.split('?', 1);
+  if (DOT_SEGMENT_RE.test(rawPath)) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = new URL(originalUrl, BACKEND_URL);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== BACKEND_ORIGIN) {
+    return null;
+  }
+  if (parsed.pathname !== '/api' && !parsed.pathname.startsWith('/api/')) {
+    return null;
+  }
+  return `${parsed.pathname.slice('/api'.length)}${parsed.search}`;
+};
 const hopByHopHeaders = new Set([
   'connection',
   'content-length',
@@ -42,7 +70,12 @@ const hopByHopHeaders = new Set([
 ]);
 
 const apiProxy = async (req, res) => {
-  const targetUrl = `${BACKEND_URL}${req.originalUrl}`;
+  const apiSuffix = resolveProxyPath(req.originalUrl);
+  if (apiSuffix === null) {
+    applySecurityHeaders(res);
+    res.status(400).json({ detail: 'Invalid API request path.' });
+    return;
+  }
   const headers = new Headers();
 
   for (const [name, value] of Object.entries(req.headers)) {
@@ -86,7 +119,7 @@ const apiProxy = async (req, res) => {
       requestInit.duplex = 'half';
     }
 
-    const upstream = await fetch(targetUrl, requestInit);
+    const upstream = await fetch(`${BACKEND_URL}/api${apiSuffix}`, requestInit);
     // The time limit is on the backend starting to answer; a long download may stream.
     clearTimeout(timer);
     res.status(upstream.status);
@@ -117,7 +150,7 @@ const apiProxy = async (req, res) => {
     const body = Readable.fromWeb(upstream.body);
     pipeline(...(reencode ? [body, createGzip(), res] : [body, res]), (error) => {
       if (error && !controller.signal.aborted) {
-        console.error('API proxy stream failed for %s %s', forLog(req.method), forLog(req.originalUrl), error);
+        console.error('API proxy stream failed for %s %s', forLog(req.method), forLogUrl(req.originalUrl), error);
       }
     });
   } catch (error) {
@@ -130,7 +163,7 @@ const apiProxy = async (req, res) => {
       // The client went away; there is no one to answer.
       return;
     }
-    console.error('API proxy failed for %s %s', forLog(req.method), forLog(req.originalUrl), error);
+    console.error('API proxy failed for %s %s', forLog(req.method), forLogUrl(req.originalUrl), error);
     // This server's own answer, not the backend's: it carries this server's security headers,
     // as the app shell does. The middleware below sets them only after this route.
     applySecurityHeaders(res);

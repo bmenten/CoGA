@@ -53,6 +53,25 @@ _UUID_RE = re.compile(
 )
 _NUMERIC_ID_RE = re.compile(r"^\d{3,}$")
 _WHITESPACE_RE = re.compile(r"\s+")
+_ID_PARENT_SEGMENTS = frozenset({"families", "samples", "projects", "reports", "deliveries", "panels", "users"})
+_STATIC_CHILD_SEGMENTS = frozenset(
+    {
+        "new",
+        "create",
+        "import",
+        "deliveries",
+        "packages",
+        "profiles",
+        "panelapp",
+        "by-gene",
+        "admin",
+        "search",
+        "summary",
+        "export",
+        "reanalysis",
+        "clinvar-reanalysis",
+    }
+)
 
 
 def _clean_short(value: str | None, max_len: int = _MAX_SHORT_LEN) -> str | None:
@@ -81,10 +100,20 @@ def _mask_path(value: str | None) -> str | None:
 
     path_part, _, query_part = raw.partition("?")
     segments = path_part.split("/")
-    masked_segments = [
-        ":id" if (_UUID_RE.match(seg) or _NUMERIC_ID_RE.match(seg)) else seg
-        for seg in segments
-    ]
+    masked_segments: list[str] = []
+    previous_lower = ""
+    for seg in segments:
+        is_positional_id = (
+            bool(seg)
+            and previous_lower in _ID_PARENT_SEGMENTS
+            and seg.lower() not in _STATIC_CHILD_SEGMENTS
+        )
+        if _UUID_RE.match(seg) or _NUMERIC_ID_RE.match(seg) or is_positional_id:
+            masked_segments.append(":id")
+            previous_lower = ""
+        else:
+            masked_segments.append(seg)
+            previous_lower = seg.lower()
     masked = "/".join(masked_segments)
 
     if query_part:
