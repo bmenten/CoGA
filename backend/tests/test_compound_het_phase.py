@@ -878,25 +878,16 @@ def test_same_individual_unaffected_cis_and_parent_dedup_prevent_false_trans() -
     assert phase == "cis"
 
     # De novo checks aggregate across same_individual samples for both child and parents.
-    child_parents = {"P1": {"M1", "F"}}
-    parent_roles = {"M1": "mother", "F": "father"}
+    parent_links = {"P1": {"M1": "mother", "F": "father"}}
     inherited_in_second_sample = _record(
         "v_inh", 10_000, {"P2": "0/1", "M1": "0/0", "M2": "0/1", "F": "0/0"}, {}
     )
     assert not _record_matches_de_novo(
-        inherited_in_second_sample,
-        affected_samples=people.affected_samples,
-        child_parents=child_parents,
-        parent_roles=parent_roles,
-        people=people,
+        inherited_in_second_sample, people=people, parent_links=parent_links, sample_sex={}, assembly_name=None
     )
     true_de_novo_in_second_sample = _record(
         "v_dn", 10_050, {"P2": "0/1", "M2": "0/0", "F": "0/0"}, {}
     )
     assert _record_matches_de_novo(
-        true_de_novo_in_second_sample,
-        affected_samples=people.affected_samples,
-        child_parents=child_parents,
-        parent_roles=parent_roles,
-        people=people,
+        true_de_novo_in_second_sample, people=people, parent_links=parent_links, sample_sex={}, assembly_name=None
     )

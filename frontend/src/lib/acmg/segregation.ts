@@ -4,7 +4,7 @@ import { classifyGenotype } from '../genotypes';
 import { STRENGTH_LABELS } from './criteria';
 import type { AcmgVariantInput } from './evaluate';
 import { PP4_MODERATE_SCORE, PP4_SUPPORTING_SCORE } from './inSilico';
-import { parentsOf } from './pedigree';
+import { biologicalParentsOf, parentsOf } from './pedigree';
 import type { AddSuggestionFn } from './population';
 import type {
   AcmgCriterionCode,
@@ -316,19 +316,28 @@ export function evaluateFamily(
     notApplicable('PM6', absent);
   } else if (hemizygousOn && probandIsMale) {
     // A son is hemizygous here: his X comes from his mother and his Y from his father,
-    // so that parent decides. The other parent need not be genotyped, but must not carry
-    // the ALT: an ALT in both males points to an artifact. Mirrors the backend's de novo
+    // so that parent decides. Every other biological parent (the one named in the other role,
+    // or one linked as a generic parent) need not be genotyped, but must not carry the ALT in
+    // any sample: an ALT there points to an artifact. Mirrors the backend's de novo
     // segregation mode (_record_matches_de_novo).
     const fromMother = hemizygousOn === 'X';
     const transmittingId = fromMother ? parentIds.mother : parentIds.father;
     const transmittingAgg = fromMother ? motherAgg : fatherAgg;
-    const otherAgg = fromMother ? fatherAgg : motherAgg;
     const transmitting = transmittingAgg.call;
     const transmittingName = fromMother ? 'mother' : 'father';
     const otherName = fromMother ? 'father' : 'mother';
+    const otherId = fromMother ? parentIds.father : parentIds.mother;
     const passes = `who passes a son his ${hemizygousOn}`;
     const ta = transmittingAgg.altCount;
-    const oa = otherAgg.altCount;
+    const otherCarrier = biologicalParentsOf(proband.sampleId, family?.parentLinks, family?.personOf).find(
+      (parentId) =>
+        (!transmittingId || personOf(parentId) !== personOf(transmittingId)) &&
+        (aggregateCall(parentId).altCount ?? 0) > 0,
+    );
+    const otherCarrierName =
+      otherCarrier && otherId && personOf(otherCarrier) === personOf(otherId)
+        ? `the ${otherName}`
+        : 'a parent the pedigree links without a father or mother role';
     if (!transmittingId) {
       const unlinked = `The pedigree does not name the proband's ${transmittingName}, ${passes} — de novo cannot be assessed.`;
       notApplicable('PS2', unlinked);
@@ -341,8 +350,8 @@ export function evaluateFamily(
       const inherited = `Inherited from the ${transmittingName}, ${passes} — not de novo.`;
       notApplicable('PS2', inherited);
       notApplicable('PM6', inherited);
-    } else if (oa != null && oa > 0) {
-      const artifact = `Also called in the ${otherName}, who does not pass a son his ${hemizygousOn}: likely an artifact, not called de novo.`;
+    } else if (otherCarrier) {
+      const artifact = `Also called in ${otherCarrierName}, who does not pass a son his ${hemizygousOn}: likely an artifact, not called de novo.`;
       notApplicable('PS2', artifact);
       notApplicable('PM6', artifact);
     } else {

@@ -26,7 +26,7 @@ from backend.app.services.clickhouse_variant_queries import (
 )
 from backend.app.services.small_variant_gene_keys import _call_is_confident_hom_ref
 from backend.app.services.small_variant_inheritance_conditions import _small_native_inheritance_clauses
-from backend.app.services.small_variant_inheritance_pairs import _child_parent_map, _record_matches_de_novo
+from backend.app.services.small_variant_inheritance_pairs import _de_novo_parent_links, _record_matches_de_novo
 from backend.app.services.clickhouse_variant_records import SmallVariantCall, SmallVariantRecord
 from backend.app.services.family_metadata_context import FamilyMetadataContext
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
@@ -41,8 +41,7 @@ X_NON_PAR = 31_500_000
 X_PAR1 = 1_000_000
 Y_NON_PAR = 2_787_000
 
-TRIO = {"SON": {"MOTHER", "FATHER"}}
-ROLES = {"MOTHER": "mother", "FATHER": "father"}
+TRIO = {"SON": {"MOTHER": "mother", "FATHER": "father"}}
 SEXES = {"SON": "male", "DAUGHTER": "female", "MOTHER": "female", "FATHER": "male"}
 
 
@@ -82,45 +81,46 @@ _TRIO_CONTEXT = types.SimpleNamespace(
 )
 
 
-def test_child_parent_map_extracts_both_parents() -> None:
-    assert _child_parent_map(_TRIO_CONTEXT) == {"CH": {"FA", "MO"}}
+def _trio_de_novo(record: SmallVariantRecord, parents: dict[str, str] | None = None) -> bool:
+    links = {"CH": {"FA": "father", "MO": "mother"} if parents is None else parents}
+    return _record_matches_de_novo(
+        record,
+        people=one_sample_people(["CH"], links["CH"]),
+        parent_links=links,
+        sample_sex={},
+        assembly_name=None,
+    )
+
+
+def test_de_novo_parent_links_extract_both_parents_with_their_roles() -> None:
+    assert _de_novo_parent_links(_TRIO_CONTEXT) == {"CH": {"FA": "father", "MO": "mother"}}
 
 
 def test_de_novo_when_child_het_and_both_parents_hom_ref() -> None:
     record = _record("1", 100, _call("CH", "0/1"), _call("FA", "0/0"), _call("MO", "0/0"))
-    assert _record_matches_de_novo(
-        record, affected_samples=["CH"], child_parents={"CH": {"FA", "MO"}}
-    )
+    assert _trio_de_novo(record)
 
 
 def test_not_de_novo_when_a_parent_carries_the_alt() -> None:
     record = _record("1", 100, _call("CH", "0/1"), _call("FA", "0/1"), _call("MO", "0/0"))
-    assert not _record_matches_de_novo(
-        record, affected_samples=["CH"], child_parents={"CH": {"FA", "MO"}}
-    )
+    assert not _trio_de_novo(record)
 
 
 def test_not_de_novo_when_a_parent_is_missing_genotype() -> None:
     # Cannot exclude inheritance from an uncalled parent.
     record = _record("1", 100, _call("CH", "0/1"), _call("FA", "./."), _call("MO", "0/0"))
-    assert not _record_matches_de_novo(
-        record, affected_samples=["CH"], child_parents={"CH": {"FA", "MO"}}
-    )
+    assert not _trio_de_novo(record)
 
 
 def test_not_de_novo_without_full_trio() -> None:
     record = _record("1", 100, _call("CH", "0/1"), _call("MO", "0/0"))
-    assert not _record_matches_de_novo(
-        record, affected_samples=["CH"], child_parents={"CH": {"MO"}}
-    )
+    assert not _trio_de_novo(record, {"MO": "mother"})
 
 
 def test_hom_alt_child_with_ref_parents_is_not_de_novo() -> None:
     # Biologically implausible -> treated as a (likely-artifact) recessive call, not de novo.
     record = _record("1", 100, _call("CH", "1/1"), _call("FA", "0/0"), _call("MO", "0/0"))
-    assert not _record_matches_de_novo(
-        record, affected_samples=["CH"], child_parents={"CH": {"FA", "MO"}}
-    )
+    assert not _trio_de_novo(record)
 
 
 def test_low_coverage_reference_parent_is_not_confident() -> None:
@@ -134,13 +134,18 @@ def test_low_coverage_reference_parent_is_not_confident() -> None:
 # ---- A son's hemizygous call on chrX or chrY ----------------------------------------------------
 
 
-def _is_de_novo(record: SmallVariantRecord, *, child: str = "SON", parents=TRIO, roles=ROLES, assembly="GRCh38") -> bool:
+def _is_de_novo(
+    record: SmallVariantRecord,
+    *,
+    child: str = "SON",
+    parents: dict[str, dict[str, str]] = TRIO,
+    assembly: str = "GRCh38",
+) -> bool:
     return _record_matches_de_novo(
         record,
-        affected_samples=[child],
-        child_parents=parents,
+        people=one_sample_people([child], [parent for links in parents.values() for parent in links]),
+        parent_links=parents,
         sample_sex=SEXES,
-        parent_roles=roles,
         assembly_name=assembly,
     )
 
@@ -160,7 +165,7 @@ def test_the_father_need_not_be_genotyped_for_a_sons_x() -> None:
     assert _is_de_novo(low_depth)
     assert _is_de_novo(absent)
     # A mother-son duo is enough for the X.
-    assert _is_de_novo(absent, parents={"SON": {"MOTHER"}})
+    assert _is_de_novo(absent, parents={"SON": {"MOTHER": "mother"}})
 
 
 def test_a_father_carrying_the_alt_rules_out_a_sons_x_de_novo() -> None:
@@ -193,7 +198,7 @@ def test_the_diploid_rules_hold_in_a_par_in_a_daughter_and_off_scope() -> None:
     par = _record("chrX", X_PAR1, _call("SON", "1/1"), _call("MOTHER", "0/0"), _call("FATHER", "0/0"))
     assert not _is_de_novo(par)
     # A daughter has two X chromosomes: heterozygous, both parents reference.
-    daughter_trio = {"DAUGHTER": {"MOTHER", "FATHER"}}
+    daughter_trio = {"DAUGHTER": {"MOTHER": "mother", "FATHER": "father"}}
     daughter_hom = _record("chrX", X_NON_PAR, _call("DAUGHTER", "1/1"), _call("MOTHER", "0/0"), _call("FATHER", "0"))
     daughter_het = _record("chrX", X_NON_PAR, _call("DAUGHTER", "0/1"), _call("MOTHER", "0/0"), _call("FATHER", "0"))
     assert not _is_de_novo(daughter_hom, child="DAUGHTER", parents=daughter_trio)
@@ -214,11 +219,12 @@ def test_t2t_reads_a_son_s_x_by_its_own_pars() -> None:
     assert not _is_de_novo(in_par1, assembly="T2T-CHM13v2.0")
 
 
-def test_without_parent_roles_both_parents_must_be_reference() -> None:
+def test_without_the_transmitting_parent_named_a_sons_x_is_not_assessed() -> None:
+    # Two parents linked without a father or mother role: who passes him his X is not known,
+    # so de novo is not assessed, even with both parents reference.
     both_ref = _record("chrX", X_NON_PAR, _call("SON", "1"), _call("MOTHER", "0/0"), _call("FATHER", "0"))
-    father_no_call = _record("chrX", X_NON_PAR, _call("SON", "1"), _call("MOTHER", "0/0"), _call("FATHER", "."))
-    assert _is_de_novo(both_ref, roles={})
-    assert not _is_de_novo(father_no_call, roles={})
+    generic = {"SON": {"MOTHER": "parent", "FATHER": "parent"}}
+    assert not _is_de_novo(both_ref, parents=generic)
 
 
 def test_the_single_modes_keep_what_the_sqls_flags_say() -> None:

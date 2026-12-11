@@ -45,11 +45,10 @@ from .variant_query_common import (
 )
 from .small_variant_gene_keys import _small_record_sort_key
 from .small_variant_inheritance_pairs import (
-    _child_parent_map,
     _compound_het_genes,
     _compound_het_pairs,
+    _de_novo_parent_links,
     _family_pedigree,
-    _parent_roles,
     _record_matches_de_novo,
     _sample_sex_map,
 )
@@ -593,8 +592,7 @@ def _segregation_modes_by_variant(
 ) -> dict[str, list[str]]:
     people = context.people
     sample_sex = _sample_sex_map(context.sample_rows)
-    child_parents = _child_parent_map(context)
-    parent_roles = _parent_roles(context)
+    de_novo_parents = _de_novo_parent_links(context)
     modes: dict[str, list[str]] = {record.variant_id: [] for record in records}
     if not people.affected:
         return modes
@@ -614,12 +612,10 @@ def _segregation_modes_by_variant(
         # is ranking evidence, read here alone: no search keeps or drops a variant by it.
         if _record_matches_de_novo(
             record,
-            affected_samples=people.affected_samples,
-            child_parents=child_parents,
-            sample_sex=sample_sex,
-            parent_roles=parent_roles,
-            assembly_name=context.assembly_name,
             people=people,
+            parent_links=de_novo_parents,
+            sample_sex=sample_sex,
+            assembly_name=context.assembly_name,
         ):
             bucket.append(MODE_DE_NOVO)
         elif flags.de_novo_dominant:
