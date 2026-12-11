@@ -1,6 +1,6 @@
 // The proband's parents for the de novo criteria (PS2 / PM6), read from the pedigree's
 // parent-child links as the backend's de novo mode reads them
-// (small_variant_inheritance_pairs._parent_child_links), and not from the member roles: a PED
+// (small_variant_inheritance_pairs._de_novo_parent_links), and not from the member roles: a PED
 // import stores everyone who has a child as 'father' or 'mother' (ped_service), so a lookup
 // by role can find a grandparent and compare the proband with them.
 
@@ -16,12 +16,14 @@ export interface PedigreeRelationshipLike {
   role_b?: string | null;
 }
 
-const isParentRole = (role: string): role is AcmgParentLink['role'] => role === 'father' || role === 'mother';
+const isParentRole = (role: string): role is AcmgParentLink['role'] =>
+  role === 'father' || role === 'mother' || role === 'parent';
 
 /**
- * The parent → child links among a family's relationships, the parent on either side. A link
- * whose parent is not named father or mother (a generic 'parent') is skipped, as in the
- * backend: the de novo rule for a son's X or Y needs to know which parent passes it on.
+ * The parent → child links among a family's relationships, the parent on either side, with the
+ * role the link gives: father, mother or the generic 'parent'. A generic parent never names the
+ * proband's father or mother (parentsOf), but is a biological parent whose ALT call rules de novo
+ * out (biologicalParentsOf), as in the backend.
  */
 export function parentLinksFromRelationships(
   relationships?: readonly PedigreeRelationshipLike[] | null,
@@ -70,28 +72,53 @@ export function personOfSamples(
   return personOf;
 }
 
+// One sample id per distinct parent person linked to the child in one of `roles`, the links
+// read at person level (a link attached to any sample of the child or parent resolves to that
+// person).
+function linkedParentPersons(
+  childId: string,
+  links: readonly AcmgParentLink[],
+  personOf: Readonly<Record<string, string>>,
+  roles: readonly AcmgParentLink['role'][],
+): string[] {
+  const canonical = (id: string): string => personOf[id] ?? id;
+  const childPerson = canonical(childId);
+  const byPerson = new Map<string, string>();
+  for (const link of links) {
+    if (!roles.includes(link.role) || canonical(link.childId) !== childPerson) continue;
+    const parentPerson = canonical(link.parentId);
+    if (!byPerson.has(parentPerson)) byPerson.set(parentPerson, link.parentId);
+  }
+  return [...byPerson.values()];
+}
+
 /**
  * The sample ids of a child's father and mother, resolved at person level when `personOf` is
- * supplied (so a link attached to any sample of the child or parent resolves to that person).
- * A role that two different parent persons hold for the child names no one.
+ * supplied. A role that two different parent persons hold for the child names no one, and a
+ * generic 'parent' link names neither.
  */
 export function parentsOf(
   childId: string,
   links: readonly AcmgParentLink[] = [],
   personOf: Readonly<Record<string, string>> = {},
 ): { father?: string; mother?: string } {
-  const canonical = (id: string): string => personOf[id] ?? id;
-  const childPerson = canonical(childId);
-  const named = (role: AcmgParentLink['role']): string | undefined => {
-    const byPerson = new Map<string, string>();
-    for (const link of links) {
-      if (link.role !== role || canonical(link.childId) !== childPerson) continue;
-      const parentPerson = canonical(link.parentId);
-      if (!byPerson.has(parentPerson)) byPerson.set(parentPerson, link.parentId);
-    }
-    return byPerson.size === 1 ? [...byPerson.values()][0] : undefined;
+  const named = (role: 'father' | 'mother'): string | undefined => {
+    const held = linkedParentPersons(childId, links, personOf, [role]);
+    return held.length === 1 ? held[0] : undefined;
   };
   return { father: named('father'), mother: named('mother') };
+}
+
+/**
+ * One sample id for each distinct parent person the pedigree links to the child, in any role
+ * (father, mother or the generic 'parent'), resolved at person level as parentsOf resolves them.
+ */
+export function biologicalParentsOf(
+  childId: string,
+  links: readonly AcmgParentLink[] = [],
+  personOf: Readonly<Record<string, string>> = {},
+): string[] {
+  return linkedParentPersons(childId, links, personOf, ['father', 'mother', 'parent']);
 }
 
 // The slices of the Sample QC report read here (ApiSampleIntegrityQc's relatedness and
