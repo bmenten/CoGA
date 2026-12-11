@@ -61,6 +61,7 @@ from .pgt_embryo_calls import (
 )
 from .pgt_embryo_qc import QC_THRESHOLDS, embryo_qc_verdict, marker_discordance, mixed_homolog_sides
 from .phased_marker_service import get_family_phased_markers_response
+from .same_individual import person_of, same_individual_pairs
 from .stored_values import text_or_none
 
 RULES = PgtRulesOut(
@@ -187,23 +188,29 @@ def _not_assessed(row: Mapping[str, Any]) -> PgtEmbryoOut:
 
 
 def _embryo(
-    row: Mapping[str, Any], call: EmbryoCall, qc: PgtEmbryoQcOut | None
+    row: Mapping[str, Any],
+    call: EmbryoCall,
+    qc: PgtEmbryoQcOut | None,
+    *,
+    truncated: bool = False,
 ) -> PgtEmbryoOut:
     assessment = call.assessment
-    # Markers that mix both of a parent's homologs at the ROI: whatever the blocks say, the
-    # embryo may carry both, so it is not called (``pgt_embryo_qc``, the one gate).
+    # Markers that mix both of a parent's homologs at the ROI, or missing/truncated ROI marker
+    # QC where mixed homologs cannot be ruled out: fail closed so no embryo call is emitted
+    # without verified marker QC.
     mixed = mixed_homolog_sides(qc, call.sides, RULES.qc_thresholds)
+    abstain = bool(mixed) or qc is None or truncated
     return PgtEmbryoOut(
         sample=call.sample,
         sex=text_or_none(row.get("sex")),
-        call="uninformative" if mixed else assessment.state,
+        call="uninformative" if abstain else assessment.state,
         roi_not_covered=assessment.roi_not_covered,
         sex_dependent=(
             PgtSexDependentCallOut(
                 if_male=assessment.sex_dependent.if_male,
                 if_female=assessment.sex_dependent.if_female,
             )
-            if assessment.sex_dependent is not None and not mixed
+            if assessment.sex_dependent is not None and not abstain
             else None
         ),
         inherited=sorted(
@@ -308,7 +315,12 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         ]
         return analysis
     region = Region(roi.chrom, roi.start, roi.end)
-    model, calls = call_embryos(members=rows, samples=samples, inheritance_model=recorded, region=region)
+    person_by_sample = person_of(same_individual_pairs(context.relationship_rows))
+    members_with_person = [
+        {**row, "person_id": person_by_sample.get(str(row.get("sample_id")), str(row.get("sample_id")))}
+        for row in rows
+    ]
+    model, calls = call_embryos(members=members_with_person, samples=samples, inheritance_model=recorded, region=region)
     qc_by_sample, truncated = await _embryo_qc(context, roi, window)
     call_by_sample = {call.sample: call for call in calls}
     analysis.disease_haplotype_resolved = model.informative
@@ -321,7 +333,12 @@ async def family_pgt_analysis(session: AsyncSession, context: FamilyMetadataCont
         key=lambda correction: (correction.chr, correction.position, correction.parent),
     )
     analysis.embryos = [
-        _embryo(row, call_by_sample[str(row.get("sample_id"))], qc_by_sample.get(str(row.get("sample_id"))))
+        _embryo(
+            row,
+            call_by_sample[str(row.get("sample_id"))],
+            qc_by_sample.get(str(row.get("sample_id"))),
+            truncated=truncated,
+        )
         for row in embryo_rows
     ]
     analysis.inputs.markers_truncated = truncated

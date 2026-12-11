@@ -346,11 +346,23 @@ async def get_family_phased_markers_response(
     # marker dots — their lineage block is the meaningful view.
     present_parents = [p for p in (father, mother) if p]
     pedigree = build_pedigree(context.sample_rows, context.relationship_rows)
+
+    def _person_children(parent: str) -> set[str]:
+        person = pedigree.person.get(parent, parent)
+        aliases = {name for name, mapped in pedigree.person.items() if mapped == person} | {parent}
+        raw_children = {child for alias in aliases for child in pedigree.children_of.get(alias, set())}
+        # Include any same_individual sample aliases of those children so a dual-sampled
+        # embryo receives its ROI marker QC regardless of which sample carries the PED edge.
+        child_persons = {pedigree.person.get(child, child) for child in raw_children}
+        return raw_children | {
+            name for name, mapped in pedigree.person.items() if mapped in child_persons
+        }
+
     if father and mother:
-        children = sorted(pedigree.children_of.get(father, set()) & pedigree.children_of.get(mother, set()))
+        children = sorted(_person_children(father) & _person_children(mother))
     else:
         known_parent = father or mother
-        children = sorted(pedigree.children_of.get(known_parent, set())) if known_parent is not None else []
+        children = sorted(_person_children(known_parent)) if known_parent is not None else []
     relatives = [
         name
         for name in context.sample_name_to_uuid

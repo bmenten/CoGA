@@ -383,8 +383,21 @@ def test_an_roi_with_more_sites_than_the_marker_review_reads_counts_no_qc(monkey
 
     assert out.inputs.markers_truncated is True
     assert all(embryo.qc is None for embryo in out.embryos)
-    # The calls stand: they are read from the blocks.
-    assert [embryo.call for embryo in out.embryos] == ["unaffected_non_carrier", "affected_or_at_risk"]
+    # Fail-closed: without verified ROI marker QC, mixed homologs cannot be ruled out.
+    assert [embryo.call for embryo in out.embryos] == ["uninformative", "uninformative"]
+    assert all(embryo.sex_dependent is None for embryo in out.embryos)
+
+
+def test_missing_qc_for_one_embryo_fails_closed_for_that_embryo_only(monkeypatch) -> None:
+    markers = _markers()
+    markers.samples = [sample for sample in markers.samples if sample.sample != "E_CLEAR"]
+    _patch_reads(monkeypatch, markers=markers)
+    out = asyncio.run(pgt_analysis.family_pgt_analysis(_session(), _context()))
+
+    by_sample = {embryo.sample: embryo for embryo in out.embryos}
+    assert by_sample["E_CLEAR"].qc is None
+    assert by_sample["E_CLEAR"].call == "uninformative"
+    assert by_sample["E_RISK"].call == "affected_or_at_risk"
 
 
 @pytest.mark.parametrize(

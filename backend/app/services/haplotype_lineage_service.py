@@ -599,18 +599,30 @@ def _smooth_runs(
     run, exactly the no-recombination case."""
     if not pins:
         return [(start_pos, fallback)]
-    initial = pins[0][1]
+    # Seed from the majority of a short head window (up to 5 pins) so one stray noisy
+    # pin at the chromosome start does not flip the leading tract, while preserving
+    # genuine short leading tracts (<50 pins) before an early crossover.
+    head = [idx for _, idx in pins[:5]]
+    initial = max(dict.fromkeys(head), key=head.count)
     runs: list[tuple[int, int]] = [(start_pos, initial)]
     current = initial
     pending_idx: int | None = None
     pending_start = 0
     pending_last = 0
     pending_count = 0
+    # Tolerate isolated single-pin noise inside a sustained crossover run; reset only
+    # after 2 consecutive pins reverting to ``current``.
+    interrupts = 0
     for pos, idx in pins:
         if idx == current:
-            pending_idx = None
-            pending_count = 0
+            if pending_idx is not None:
+                interrupts += 1
+                if interrupts >= 2:
+                    pending_idx = None
+                    pending_count = 0
+                    interrupts = 0
             continue
+        interrupts = 0
         if pending_idx == idx:
             pending_count += 1
             pending_last = pos
@@ -624,6 +636,7 @@ def _smooth_runs(
             current = idx
             pending_idx = None
             pending_count = 0
+            interrupts = 0
     return runs
 
 
@@ -1428,68 +1441,77 @@ def _colour_stretch(
             )
             visited.add(neighbor)
             frontier.append(neighbor)
-        # Relatives of unknown degree, coloured as parents or children of the members
-        # they are linked to where ``parent_or_child`` says they are; nothing is coloured
-        # through them.
-        for neighbor in sorted(pedigree.relatives(anchor_name)):
-            if neighbor in visited or neighbor in coloured:
-                continue
-            rel_alleles = alleles.get(neighbor, {})
-            if not rel_alleles:
-                continue
-            linked = [
-                name
-                for name in sorted(pedigree.relatives(neighbor))
-                if name in coloured and coloured[name].alleles
-            ]
-            if not linked:
-                continue
-            visited.add(neighbor)
-            claims: list[list[dict[str, Any]]] = []
-            for name in linked:
-                anchor_member = coloured[name]
-                if (neighbor, name) in parent_or_child or (name, neighbor) in parent_or_child:
-                    read = _colour_relative(
-                        chrom=chrom,
-                        relative=neighbor,
-                        rel_alleles=rel_alleles,
-                        anchor=anchor_member,
-                        one_copy=one_copy,
-                        region_start=region_start,
-                        region_end=region_end,
-                    )
-                    if read is not None:
-                        claims.append(read[0])
-                    continue
-                if locus is None:
-                    continue
-                shared = relative_share_at_locus(
-                    rel_alleles, anchor_member.alleles, start=locus[0], end=locus[1]
+
+    # Relatives of unknown degree run AFTER the parent-child BFS finishes so every
+    # parent-child member is already coloured and ``linked`` sees all coloured anchors
+    # deterministically; nothing is coloured through an unknown-degree relative.
+    unknown_degree_candidates = sorted(
+        {
+            neighbor
+            for anchor_name in coloured
+            if coloured[anchor_name].alleles
+            for neighbor in pedigree.relatives(anchor_name)
+        }
+    )
+    for neighbor in unknown_degree_candidates:
+        if neighbor in visited or neighbor in coloured:
+            continue
+        rel_alleles = alleles.get(neighbor, {})
+        if not rel_alleles:
+            continue
+        linked = [
+            name
+            for name in sorted(pedigree.relatives(neighbor))
+            if name in coloured and coloured[name].alleles
+        ]
+        if not linked:
+            continue
+        visited.add(neighbor)
+        claims: list[list[dict[str, Any]]] = []
+        for name in linked:
+            anchor_member = coloured[name]
+            if (neighbor, name) in parent_or_child or (name, neighbor) in parent_or_child:
+                read = _colour_relative(
+                    chrom=chrom,
+                    relative=neighbor,
+                    rel_alleles=rel_alleles,
+                    anchor=anchor_member,
+                    one_copy=one_copy,
+                    region_start=region_start,
+                    region_end=region_end,
                 )
-                if shared is None:
-                    continue
-                window = (locus[0] - RELATIVE_LOCUS_FLANK, locus[1] + RELATIVE_LOCUS_FLANK)
-                colour = _colour_across(anchor_member.homolog_resolver(), shared, *window)
-                if colour is None or not colour.is_founder:
-                    continue
-                claims.append(
-                    _locus_share_blocks(
-                        chrom=chrom,
-                        rel_alleles=rel_alleles,
-                        anc_alleles=anchor_member.alleles,
-                        anchor_homolog=shared,
-                        colour=colour,
-                        window=window,
-                        region_start=region_start,
-                        region_end=region_end,
-                        one_copy=neighbor in one_copy,
-                    )
-                )
-            if not claims:
+                if read is not None:
+                    claims.append(read[0])
                 continue
-            out[neighbor] = (
-                claims[0] if len(claims) == 1 else _merge_lane_claims(chrom, claims, region_start, region_end)
+            if locus is None:
+                continue
+            shared = relative_share_at_locus(
+                rel_alleles, anchor_member.alleles, start=locus[0], end=locus[1]
             )
+            if shared is None:
+                continue
+            window = (locus[0] - RELATIVE_LOCUS_FLANK, locus[1] + RELATIVE_LOCUS_FLANK)
+            colour = _colour_across(anchor_member.homolog_resolver(), shared, *window)
+            if colour is None or not colour.is_founder:
+                continue
+            claims.append(
+                _locus_share_blocks(
+                    chrom=chrom,
+                    rel_alleles=rel_alleles,
+                    anc_alleles=anchor_member.alleles,
+                    anchor_homolog=shared,
+                    colour=colour,
+                    window=window,
+                    region_start=region_start,
+                    region_end=region_end,
+                    one_copy=neighbor in one_copy,
+                )
+            )
+        if not claims:
+            continue
+        out[neighbor] = (
+            claims[0] if len(claims) == 1 else _merge_lane_claims(chrom, claims, region_start, region_end)
+        )
     return out
 
 
