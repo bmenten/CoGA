@@ -14,7 +14,7 @@ from ..schemas import (
     SmallVariantTagDefinitionOut,
     SmallVariantTagDefinitionUpdate,
 )
-from .access_control import CurrentUser, has_superuser_rights
+from .access_control import CurrentUser, RecordNotVisible, has_superuser_rights
 
 
 DEFAULT_SMALL_VARIANT_TAGS: list[dict[str, str]] = [
@@ -313,7 +313,7 @@ async def _ensure_projects_visible(
         visible = set(_string_list(getattr(user, "metadata_project_ids", [])))
         unauthorized = [project_id for project_id in normalized if project_id not in visible]
         if unauthorized:
-            raise HTTPException(status_code=403, detail="Not authorized for one or more selected projects")
+            raise RecordNotVisible("project", "Project not found")
 
     result = await session.execute(
         text(

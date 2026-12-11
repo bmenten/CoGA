@@ -29,9 +29,8 @@ from typing import NamedTuple
 from urllib.parse import urlencode
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import LOCAL_TOKEN_ALGORITHM, settings
@@ -40,12 +39,13 @@ from ..core.postgres import get_postgres_session
 from ..core.url_path import url_path
 from ..dependencies import get_current_user
 from ..schemas import FamilyQcReportLinkOut
+from ..services.access_control import CurrentUser
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_package_records import analysis_folder
 from ..services.family_package_source import local_family_package_folder
 from ..services.member_file_access import accessible_member_files
+from ..services.metadata_service import get_current_user_by_id
 from ..services.stored_values import dict_or_empty
-from ..services.access_control import CurrentUser
 
 
 router = APIRouter(prefix="/families", tags=["families"])
@@ -57,38 +57,64 @@ QC_REPORT_LINK_TTL = timedelta(minutes=5)
 _QC_REPORT_TOKEN_PURPOSE = "qc_report"
 
 
-def _qc_report_token(family_id: str, sample_id: str, analysis: str) -> str:
-    """Sign a token that authorises exactly one report fetch: the sample's report of
-    ``analysis``.
+def _qc_report_token(family_id: str, sample_id: str, analysis: str, *, user_id: str) -> str:
+    """Sign a token that authorises exactly one report fetch for ``user_id``: the sample's
+    report of ``analysis``.
 
     ``purpose`` pins it to this endpoint so a token minted here can never be replayed
-    against the ordinary bearer-authenticated API.
+    against the ordinary bearer-authenticated API, and ``sub``/``iat`` bind the fetch to
+    an active, non-logged-out account for audit attribution.
     """
+    now = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "purpose": _QC_REPORT_TOKEN_PURPOSE,
+            "sub": user_id,
+            "iat": now.timestamp(),
             "family_id": family_id,
             "sample_id": sample_id,
             "analysis": analysis,
-            "exp": datetime.now(timezone.utc) + QC_REPORT_LINK_TTL,
+            "exp": now + QC_REPORT_LINK_TTL,
         },
         settings.secret_key,
         algorithm=LOCAL_TOKEN_ALGORITHM,
     )
 
 
-def _verify_qc_report_token(token: str, family_id: str, sample_id: str, analysis: str) -> None:
+def _verify_qc_report_token(token: str, family_id: str, sample_id: str, analysis: str) -> tuple[str, float]:
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[LOCAL_TOKEN_ALGORITHM])
+        payload = jwt.decode(
+            token,
+            settings.secret_key,
+            algorithms=[LOCAL_TOKEN_ALGORITHM],
+            options={"verify_iat": False},
+        )
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=403, detail="QC report link is invalid or expired") from exc
+    user_id = payload.get("sub")
+    issued_at = payload.get("iat")
     if (
         payload.get("purpose") != _QC_REPORT_TOKEN_PURPOSE
         or payload.get("family_id") != family_id
         or payload.get("sample_id") != sample_id
         or payload.get("analysis") != analysis
+        or not isinstance(user_id, str)
+        or not user_id
+        or not isinstance(issued_at, (int, float))
+        or isinstance(issued_at, bool)
     ):
         raise HTTPException(status_code=403, detail="QC report link is invalid or expired")
+    return user_id, float(issued_at)
+
+
+async def _load_qc_report_user(session: AsyncSession, user_id: str, issued_at: float) -> CurrentUser:
+    user = await get_current_user_by_id(session, user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=403, detail="QC report link is invalid or expired")
+    ended = user.sessions_ended_at
+    if ended is not None and issued_at < ended.timestamp():
+        raise HTTPException(status_code=403, detail="QC report link is invalid or expired")
+    return user
 
 
 class _RecordedReport(NamedTuple):
@@ -107,30 +133,6 @@ def _report_in(analysis_qc: object, package_folder: object) -> _RecordedReport:
     if not isinstance(report, str) or not report.strip():
         raise HTTPException(status_code=404, detail="No QC report is recorded for this sample")
     return _RecordedReport(report, package_folder if isinstance(package_folder, str) else None)
-
-
-async def _recorded_report(
-    session: AsyncSession, *, family_id: str, sample_id: str, analysis: str
-) -> _RecordedReport:
-    """The report path the import of ``analysis`` recorded in the sample's sequencing QC
-    (``samples.metadata.sequencing_qc``, per analysis), as stored (unstripped), with that
-    analysis's package folder; 404 when no path is recorded. No access check: the callers
-    make their own."""
-    result = await session.execute(
-        text(
-            """
-            SELECT s.metadata -> 'sequencing_qc' -> CAST(:analysis AS text),
-                   f.metadata -> 'package_imports' -> CAST(:analysis AS text) ->> 'folder_path' AS package_folder
-            FROM samples s
-            JOIN family_members fm ON fm.sample_id = s.id
-            JOIN families f ON f.id = fm.family_id
-            WHERE f.family_id = :family_id AND s.sample_id = :sample_id
-            """
-        ),
-        {"family_id": family_id, "sample_id": sample_id, "analysis": analysis},
-    )
-    analysis_qc, package_folder = result.one_or_none() or (None, None)
-    return _report_in(analysis_qc, package_folder)
 
 
 async def _recorded_report_path(
@@ -202,7 +204,7 @@ async def get_family_qc_report_link(
     # Confirm the file is there before handing out a link that would 404 on click; the file
     # system is read in a worker thread.
     await asyncio.to_thread(_resolve_report_file, relative_path, report.package_folder)
-    token = _qc_report_token(family_id, sample_id, analysis)
+    token = _qc_report_token(family_id, sample_id, analysis, user_id=str(user.id))
     # Each ID one encoded segment: an ID may hold `?`, `#`, `%` or `..`.
     path = url_path("families", family_id, "qc-report", sample_id)
     return FamilyQcReportLinkOut(
@@ -214,21 +216,27 @@ async def get_family_qc_report_link(
 
 @router.get("/{family_id}/qc-report/{sample_id}")
 async def get_family_qc_report(
+    request: Request,
     family_id: str,
     sample_id: str,
     token: str = Query(...),
     analysis: str = _ANALYSIS,
     session: AsyncSession = Depends(get_postgres_session),
 ):
-    """Serve the QC report to a browser navigation carrying a link token.
+    """Serve the QC report to a browser navigation carrying a user-bound link token.
 
-    No bearer dependency: a top-level navigation cannot attach one. The link token is
-    the authorisation, and it was only issued after the RBAC check in
-    ``get_family_qc_report_link``.
+    No bearer dependency: a top-level navigation cannot attach one. The link token identifies
+    the signed-in account, whose active status, logout cutoff, project visibility, and active
+    sample membership are re-verified before serving; ``request.state.current_user`` attributes
+    the download in ``audit_log_events``.
     """
-    _verify_qc_report_token(token, family_id, sample_id, analysis)
-    report = await _recorded_report(session, family_id=family_id, sample_id=sample_id, analysis=analysis)
-    relative_path = report.path.strip()
+    user_id, issued_at = _verify_qc_report_token(token, family_id, sample_id, analysis)
+    user = await _load_qc_report_user(session, user_id, issued_at)
+    request.state.current_user = user
+    report = await _recorded_report_path(
+        session, family_id=family_id, sample_id=sample_id, analysis=analysis, user=user
+    )
+    relative_path = report.path
     path = await asyncio.to_thread(_resolve_report_file, relative_path, report.package_folder)
     return FileResponse(
         path,

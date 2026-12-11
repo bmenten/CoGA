@@ -122,7 +122,12 @@ def _track_paths(files: MemberFiles) -> dict[str, dict[str, dict[str, str]]]:
     return recorded
 
 
-def _resolve_track_path(relative_path: str, package_folder: str | None) -> Path | None:
+def _resolve_track_path(
+    relative_path: str,
+    package_folder: str | None,
+    *,
+    extensions: tuple[str, ...] | None = None,
+) -> Path | None:
     """The file a recorded path names in the package folder of the analysis whose import
     recorded it, ``package_folder``, and only there; ``None`` when the record names no such
     folder, or the file is gone or lies outside it.
@@ -144,6 +149,10 @@ def _resolve_track_path(relative_path: str, package_folder: str | None) -> Path 
 
     if not relative_path:
         return None
+    if extensions is not None and not relative_path.lower().endswith(
+        tuple(ext.lower() for ext in extensions)
+    ):
+        return None
     imported = local_family_package_folder(package_folder)
     if imported is None:
         return None
@@ -162,7 +171,9 @@ def _track_url(
     """Where the browser fetches a track, or ``None`` when there is nothing to serve: the
     backend route to the file in the package folder, each value percent-encoded as one
     segment (an ID may hold `?`, `#`, `%` or `..`). Blocking (file checks)."""
-    if not relative_path or _resolve_track_path(relative_path, package_folder) is None:
+    if not relative_path or _resolve_track_path(
+        relative_path, package_folder, extensions=_TRACK_KINDS[kind]["extensions"]
+    ) is None:
         return None
     return url_path("signal-tracks", family_id, sample_id, source, kind)
 
@@ -260,7 +271,9 @@ async def _resolve_requested_track(
     relative_path, spec, package_folder = await _requested_track(
         session, family_id, sample_id, source, kind, user
     )
-    path = await asyncio.to_thread(_resolve_track_path, relative_path, package_folder)
+    path = await asyncio.to_thread(
+        _resolve_track_path, relative_path, package_folder, extensions=spec["extensions"]
+    )
     if path is None:
         raise HTTPException(status_code=404, detail="Signal track file is missing")
     return path, spec

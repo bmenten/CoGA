@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote
 
-from fastapi import HTTPException
 import httpx
 import pytest
 
@@ -92,7 +91,7 @@ def test_the_alignment_manifest_names_the_family_and_sample_it_was_issued_for(
 def test_the_signal_track_manifest_names_the_family_sample_and_source_it_was_issued_for(
     monkeypatch: pytest.MonkeyPatch, family_id: str, sample_id: str, source: str
 ) -> None:
-    monkeypatch.setattr(signal_tracks, "_resolve_track_path", lambda relative, folder: Path("depth.bw"))
+    monkeypatch.setattr(signal_tracks, "_resolve_track_path", lambda relative, folder, **_kw: Path("depth.bw"))
 
     url = signal_tracks._track_url(family_id, sample_id, source, "depth_bigwig", "cnv/depth.bw", None)
 
@@ -113,8 +112,10 @@ async def test_the_qc_report_link_names_the_family_and_sample_it_was_issued_for(
     monkeypatch.setattr(family_qc_reports, "_recorded_report_path", recorded_report_path)
     monkeypatch.setattr(family_qc_reports, "_resolve_report_file", lambda relative, folder: Path("report.html"))
 
+    from types import SimpleNamespace
+
     link = await family_qc_reports.get_family_qc_report_link(
-        family_id, sample_id, analysis="long_read_wgs", session=None, user=None
+        family_id, sample_id, analysis="long_read_wgs", session=None, user=SimpleNamespace(id="user-1")  # type: ignore[arg-type]
     )
 
     segments, query = _requested(link.url)
@@ -182,12 +183,6 @@ def families(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Families:
         # The family's package folder, as its analysis's import recorded it.
         return {"long_read_wgs": {"folder_path": str(tmp_path / "families" / family_id)}}
 
-    async def recorded_report(session: Any, *, family_id: str, sample_id: str, analysis: str) -> Any:
-        if (family_id, sample_id) not in store.reports:
-            raise HTTPException(status_code=404, detail="No QC report is recorded for this sample")
-        # Read in the family's package folder, as its analysis's import recorded it.
-        return family_qc_reports._RecordedReport(store.reports[(family_id, sample_id)], str(tmp_path / "families" / family_id))
-
     sign_in_a_viewer_who_reads(
         monkeypatch,
         store.members,
@@ -197,7 +192,6 @@ def families(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Families:
         recorded=sample_metadata,
         package_records=package_records,
     )
-    monkeypatch.setattr(family_qc_reports, "_recorded_report", recorded_report)
     return store
 
 
