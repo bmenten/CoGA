@@ -690,9 +690,13 @@ def clickhouse(monkeypatch: pytest.MonkeyPatch) -> _ClickHouse:
     async def intervals_bumped(assembly: str, families: Any) -> None:
         fake.after_restore.extend(("interval data version", family) for family in families)  # type: ignore[attr-defined]
 
+    async def begun(_assembly: str, _family: str) -> None:
+        return None
+
     monkeypatch.setattr(snapshots, "execute_clickhouse", fake.execute)
     monkeypatch.setattr(snapshots, "ensure_clickhouse_variant_tables", ensured)
     monkeypatch.setattr(snapshots, "ensure_clickhouse_interval_table", ensured)
+    monkeypatch.setattr(snapshots, "begin_family_small_variant_write", begun)
     monkeypatch.setattr(snapshots, "refresh_family_small_variant_summaries", refreshed)
     monkeypatch.setattr(snapshots, "bump_family_structural_variant_data_version", bumped)
     monkeypatch.setattr(snapshots, "bump_family_interval_data_version", intervals_bumped)

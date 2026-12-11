@@ -84,7 +84,25 @@ async def test_a_backup_is_named_after_the_import_that_owns_it(clickhouse) -> No
     created = [sql for sql, _ in clickhouse.statements if sql.startswith("CREATE TABLE")]
     assert len(created) == len(snapshots._FAMILY_TABLE_RELS)
     db = settings.clickhouse_database
-    assert created[0] == f"CREATE TABLE {db}.`GRCh38/SNAPSHOT/{JOB}/SNV_INDEL/entries` AS {db}.`GRCh38/SNV_INDEL/entries`"
+    assert created[0].startswith(f"CREATE TABLE {db}.`GRCh38/SNAPSHOT/{JOB}/SNV_INDEL/entries` (")
+    assert "ENGINE = MergeTree ORDER BY tuple()" in created[0]
+    assert "INDEX " not in created[0] and "PROJECTION " not in created[0]
+    assert created[1] == f"CREATE TABLE {db}.`GRCh38/SNAPSHOT/{JOB}/SV/entries` AS {db}.`GRCh38/SV/entries`"
+
+
+@pytest.mark.asyncio
+async def test_snapshot_filters_project_scoped_tables_by_project_guid(clickhouse) -> None:
+    await snapshots.snapshot_family_clickhouse_state(
+        "GRCh38", "family-uuid", owner=JOB, project_ids=["proj-1", "proj-2"]
+    )
+
+    fills = [(sql, params) for sql, params in clickhouse.statements if sql.startswith("INSERT INTO")]
+    assert len(fills) == len(snapshots._FAMILY_TABLE_RELS)
+    # SNV_INDEL/entries and SV/entries filter by project_guid; non-project tables filter by family_guid only.
+    assert "AND project_guid IN %(project_ids)s" in fills[0][0]
+    assert fills[0][1]["project_ids"] == ("proj-1", "proj-2")
+    assert "AND project_guid IN %(project_ids)s" in fills[1][0]
+    assert "project_guid" not in fills[2][0]
 
 
 @pytest.mark.asyncio

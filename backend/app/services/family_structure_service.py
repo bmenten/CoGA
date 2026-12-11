@@ -1208,7 +1208,7 @@ async def _update_family_structure(
     # the imported data takes the family's variant-write locks first, in the order every
     # writer that holds both takes them.
     if update.clear_existing_genomic_data:
-        await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES)
+        await lock_family_variant_writes(session, family_uuid, VARIANT_TYPES, samples=())
     await lock_family_pedigree(session, str(family_row["family_id"]))
     current_version = await _fetch_current_structure_version(session, family_uuid=family_uuid)
     if update.expected_structure_version is not None and update.expected_structure_version != current_version:

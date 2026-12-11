@@ -777,13 +777,13 @@ def _synchronous_delete(query: str) -> bool:
 async def test_delete_family_small_variants_scopes_entries_to_source(clickhouse: _ClickHouse) -> None:
     await cvs.delete_family_small_variants("GRCh38", "family-1", source="glimpse2")
 
-    # Source-scoped: one DELETE of entries, filtered by source, so re-importing glimpse2
-    # cannot touch the clair3 rows. The summaries are then rebuilt from the surviving
-    # entries (a cleanup after a failed import leaves no count of the rows it removed), and
-    # the refresh ends with the data-version stamp, the family's one.
-    *executed, bump = clickhouse.sent
+    # Source-scoped: unsettled version mark first, then one DELETE of entries filtered by
+    # source, then rebuilt summaries and settled version stamp.
+    begin_bump, *executed, bump = clickhouse.sent
+    assert begin_bump.query.startswith("INSERT INTO") and "SNV_INDEL/family_data_version" in begin_bump.query
+    assert begin_bump.data[0][2] == 0
     assert bump.query.startswith("INSERT INTO") and "SNV_INDEL/family_data_version" in bump.query
-    assert bump.data[0][0] == "family-1"
+    assert bump.data[0][0] == "family-1" and bump.data[0][2] == 1
     query, params, _data = executed[0]
     assert _synchronous_delete(query)
     assert "entries" in query
@@ -800,11 +800,13 @@ async def test_delete_family_small_variants_scopes_entries_to_source(clickhouse:
 async def test_delete_family_small_variants_without_source_clears_all_tables(clickhouse: _ClickHouse) -> None:
     await cvs.delete_family_small_variants("GRCh38", "family-1")
 
-    # Unscoped: clears entries and both summary tables, with no source filter, and whatever a
-    # rewrite left staged, then stamps the data version, the family's one.
-    *executed, staged, bump = clickhouse.sent
+    # Unscoped: marks unsettled first, clears entries and both summary tables, drops any
+    # staged rows, then stamps the settled data version.
+    begin_bump, *executed, staged, bump = clickhouse.sent
+    assert begin_bump.query.startswith("INSERT INTO") and "SNV_INDEL/family_data_version" in begin_bump.query
+    assert begin_bump.data[0][2] == 0
     assert bump.query.startswith("INSERT INTO") and "SNV_INDEL/family_data_version" in bump.query
-    assert bump.data[0][0] == "family-1"
+    assert bump.data[0][0] == "family-1" and bump.data[0][2] == 1
     assert len(executed) == 3
     assert "entries" in executed[0].query
     assert "family_variant_summary" in executed[1].query
@@ -857,7 +859,8 @@ async def test_only_the_bump_that_ends_a_write_step_is_settled(
     await cvs.refresh_family_small_variant_summaries("GRCh38", "fam-1")
     await cvs.delete_family_small_variants("GRCh38", "fam-1")
 
-    assert [payload[0][2] for payload in _version_bumps(clickhouse, _SMALL_VERSION)] == [0, 1, 1]
+    # Each write/delete begins unsettled (0) and ends settled (1).
+    assert [payload[0][2] for payload in _version_bumps(clickhouse, _SMALL_VERSION)] == [0, 1, 0, 1]
 
 
 @pytest.mark.asyncio
@@ -1064,7 +1067,11 @@ async def test_restoring_a_family_snapshot_moves_the_sv_and_interval_data_versio
     async def fake_interval_bump(assembly_name, family_uuids):
         bumped.extend((f"{assembly_name} intervals", family) for family in family_uuids)
 
+    async def fake_begin(assembly_name, family_uuid):
+        bumped.append((f"{assembly_name} begin", family_uuid))
+
     monkeypatch.setattr(snapshot_module, "execute_clickhouse", fake_execute)
+    monkeypatch.setattr(snapshot_module, "begin_family_small_variant_write", fake_begin)
     monkeypatch.setattr(snapshot_module, "refresh_family_small_variant_summaries", fake_refresh)
     monkeypatch.setattr(snapshot_module, "bump_family_structural_variant_data_version", fake_bump, raising=False)
     monkeypatch.setattr(snapshot_module, "bump_family_interval_data_version", fake_interval_bump)
@@ -1075,9 +1082,10 @@ async def test_restoring_a_family_snapshot_moves_the_sv_and_interval_data_versio
         specs=snapshot_module._snapshot_specs("GRCh38", "t"),
     )
     await snapshot_module.restore_family_clickhouse_state(snapshot)
-    assert bumped == [("GRCh38", "fam-1"), ("GRCh38 intervals", "fam-1")]
+    assert bumped == [("GRCh38 begin", "fam-1"), ("GRCh38", "fam-1"), ("GRCh38 intervals", "fam-1")]
     # A re-insert whose answer was lost may have taken effect, and a second run would store
     # the family's rows twice: the re-inserts alone are sent without a retry.
     reinserts = [sql for sql in executed if sql.startswith("INSERT INTO")]
     assert len(reinserts) == len(snapshot_module._FAMILY_TABLE_RELS)
     assert sent_once == reinserts
+    assert "SETTINGS optimize_on_insert = 0" in reinserts[0]

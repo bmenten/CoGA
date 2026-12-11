@@ -159,6 +159,13 @@ class _Result:
     def fetchall(self) -> list[Any]:
         return []
 
+    def scalars(self) -> Any:
+        class _S:
+            def all(self) -> list[str]:
+                return ["uuid-sib"]
+
+        return _S()
+
 
 class _Session:
     async def execute(self, *_args, **_kwargs) -> _Result:
