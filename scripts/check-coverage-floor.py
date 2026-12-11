@@ -208,6 +208,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the sign-out check, kept per worker under the versions of its
     # inputs)
     "backend/app/services/signout_check.py": 97.0,
+    # (100.0 measured locally: declarative sign-out blocking gates shared by sign-out and its check)
+    "backend/app/services/signout_gates.py": 97.0,
     # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate)
     "backend/app/services/signout_reviews.py": 97.0,
     # (100.0 measured locally: each small-variant callset named by its caller)
