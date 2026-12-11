@@ -28,7 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.sql import require_uuid
 from . import cnv_acmg_points
 from .family_metadata_context import build_family_metadata_context
-from .hash_chain import ChainVerification, canonical_timestamp, chain_row_hash, verify_chain
+from .hash_chain import (
+    ChainVerification,
+    canonical_timestamp,
+    chain_row_hash,
+    verify_table_chain_in_batches,
+)
 from .access_control import CurrentUser, require_audit_trail_access
 
 
@@ -568,27 +573,19 @@ async def record_clinical_event(
 async def verify_clinical_audit_chain(
     session: AsyncSession, family_identifier: str | None
 ) -> ChainVerification:
-    """Re-walk a family's clinical-audit hash chain and report whether it is intact.
-
-    Partitioned on the immutable ``family_identifier`` (not the mutable ``family_id``,
-    which an ``ON DELETE SET NULL`` cascade nulls), so a family's chain stays walkable
-    and intact after the family row itself is deleted. Every event of the family ID is on
-    it: one without a ``row_hash`` does not verify.
-    """
+    """Re-walk a family's clinical-audit hash chain in 1,000-row keyset batches off-loop."""
     chain_filter, chain_params = _chain_rows(family_identifier)
-    rows = (
-        await session.execute(
-            text(
-                "SELECT id::text AS id, created_at, family_identifier, variant_id, "
-                "actor, action, summary, before, after, metadata, row_hash, prev_hash "
-                "FROM clinical_audit_events "
-                f"WHERE {chain_filter} "
-                "ORDER BY created_at ASC, id ASC"
-            ),
-            chain_params,
-        )
-    ).mappings().all()
-    return verify_chain([dict(row) for row in rows], _clinical_chain_payload)
+    return await verify_table_chain_in_batches(
+        session,
+        table="clinical_audit_events",
+        columns=(
+            "id::text AS id, created_at, family_identifier, variant_id, "
+            "actor, action, summary, before, after, metadata, row_hash, prev_hash"
+        ),
+        chain_filter=chain_filter,
+        chain_params=chain_params,
+        payload_of=_clinical_chain_payload,
+    )
 
 
 # The key of a review event's metadata that names the family's analysis whose review it is

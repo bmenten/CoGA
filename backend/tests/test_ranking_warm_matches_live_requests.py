@@ -156,3 +156,28 @@ async def test_the_warm_reads_cogas_clinvar_release_again(warm) -> None:
     ranked = await warm(stored)
 
     assert ranked["filters"].clinvar_coga_release == date(2026, 11, 22)
+
+
+@pytest.mark.asyncio
+async def test_one_ranking_warm_at_a_time_bounds_per_family_without_postgres_sessions() -> None:
+    import asyncio
+    from backend.app.services.variant_ranking_cache import one_ranking_warm_at_a_time
+
+    ran = 0
+    active = 0
+    max_active = 0
+
+    async def do_warm() -> None:
+        nonlocal ran, active, max_active
+        active += 1
+        max_active = max(max_active, active)
+        try:
+            await asyncio.sleep(0.02)
+            ran += 1
+        finally:
+            active -= 1
+
+    results = await asyncio.gather(*(one_ranking_warm_at_a_time("fam-1", do_warm) for _ in range(8)))
+    assert 1 <= ran <= 2
+    assert results.count(True) == ran
+    assert max_active == 1

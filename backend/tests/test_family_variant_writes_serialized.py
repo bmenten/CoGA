@@ -1202,8 +1202,6 @@ async def test_the_package_import_holds_the_familys_locks_from_its_snapshot_unti
         "discard snapshot",
         "rollback",
         "close",
-        "rollback",
-        "close",
         f"lock {_key(STRUCTURAL_VARIANTS)}",
         "read SVs",
         "rewrite SVs",
@@ -1676,3 +1674,40 @@ async def test_a_sign_out_refused_on_one_lock_keeps_the_other_until_its_transact
         "rollback",
         f"lock {_key(SMALL_VARIANTS)}",
     ]
+
+
+@pytest.mark.asyncio
+async def test_nested_import_and_variant_holds_share_one_session_and_nowait_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    postgres = _Postgres()
+    opened: list[str] = []
+
+    def make_session():
+        name = f"hold-{len(opened) + 1}"
+        opened.append(name)
+        return postgres.session(name)
+
+    monkeypatch.setattr(family_variant_write_lock, "get_postgres_sessionmaker", lambda: make_session)
+
+    import contextvars
+
+    async with hold_family_import("FAM1"):
+        async with hold_family_variant_writes(_FAMILY):
+            # Both holds consolidated onto a single Postgres session.
+            assert opened == ["hold-1"]
+            # An independent interactive writer with nowait=True gets 409 immediately instead of blocking.
+            interactive = postgres.session("interactive")
+            other_ctx = contextvars.Context()
+
+            async def _interactive_write() -> None:
+                await lock_family_variant_writes(
+                    interactive,  # type: ignore[arg-type]
+                    _FAMILY,
+                    [SMALL_VARIANTS],
+                    nowait=True,
+                )
+
+            with pytest.raises(HTTPException) as refused:
+                await asyncio.create_task(_interactive_write(), context=other_ctx)
+            assert refused.value.status_code == 409

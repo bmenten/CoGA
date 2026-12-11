@@ -111,6 +111,13 @@ _holds: ContextVar[tuple[_Hold, ...]] = ContextVar("family_variant_write_holds",
 # started inside it.
 _watched: ContextVar[list[_Hold] | None] = ContextVar("family_variant_write_watched", default=None)
 
+# The active hold's Postgres session and access mutex when an outer hold (``hold_family_import``)
+# already holds an open lock transaction, so nested ``hold_family_variant_writes`` reuses the same
+# session instead of pinning a second pool connection for the duration of the import.
+_active_hold_session: ContextVar[tuple[AsyncSession, asyncio.Lock] | None] = ContextVar(
+    "family_variant_write_hold_session", default=None
+)
+
 
 def family_variant_lock_key(family_uuid: str, variant_type: str) -> str:
     return f"family-variant-writes:{variant_type}:{family_uuid}"
@@ -138,21 +145,35 @@ async def lock_family_variant_writes(
     variant_types: Iterable[str],
     *,
     samples: Collection[str] | None = None,
+    nowait: bool = False,
 ) -> None:
     """Hold the family's write lock for each of ``variant_types`` until ``session``'s
     transaction ends.
 
     Take it before the first read of the rows the write replaces, and every lock the write
-    needs in one call: they are taken in one order. With ``samples`` (sample uuids), the
-    family and those samples must still be stored once the locks are held, or the write is
-    refused (404) before anything is written. Inside a :func:`hold_family_variant_writes`
-    block of the same family the task holds the locks already, and nothing is taken.
+    needs in one call: they are taken in one order. When ``nowait=True``, uses
+    ``pg_try_advisory_xact_lock`` and raises 409 immediately if another writer or import holds
+    the lock rather than tying up an interactive request connection. With ``samples`` (sample
+    uuids), the family and those samples must still be stored once the locks are held, or the
+    write is refused (404) before anything is written. Inside a
+    :func:`hold_family_variant_writes` block of the same family the task holds the locks
+    already, and nothing is taken.
     """
     keys = _keys_to_take(family_uuid, variant_types)
     if not keys:
         return
     for key in keys:
-        await session.execute(_LOCK, {"k": key})
+        if nowait:
+            if not (await session.execute(_TRY_LOCK, {"k": key})).scalar_one():
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Another import or variant write is currently running for this family; "
+                        "try again once it finishes."
+                    ),
+                )
+        else:
+            await session.execute(_LOCK, {"k": key})
     if samples is not None:
         await _require_stored(session, family_uuid, samples)
 
@@ -246,7 +267,7 @@ async def _held(
     gone), and the transaction ends with the block. ``what`` and ``owner`` name the locks and
     their family in the line logged when that end fails."""
     hold = _Hold(keys)
-    # One use of the lock's session at a time: a check from another task, or the end.
+    # One use of the lock's session at a time: a check from another task, nested lock, or end.
     in_use = asyncio.Lock()
 
     async def probe() -> None:
@@ -263,6 +284,7 @@ async def _held(
     if watched is not None:
         watched.append(hold)
     token = _holds.set((*_holds.get(), hold))
+    session_token = _active_hold_session.set((lock_session, in_use))
     try:
         yield
     finally:
@@ -270,6 +292,7 @@ async def _held(
         hold.active = False
         if watched is not None:
             watched.remove(hold)
+        _active_hold_session.reset(session_token)
         _holds.reset(token)
         async with in_use:
             try:
@@ -284,8 +307,9 @@ async def _held(
 async def hold_family_variant_writes(
     family_uuid: str, *, samples: Collection[str] | None = None
 ) -> AsyncIterator[None]:
-    """Hold both of the family's write locks for the whole block, on a Postgres connection
-    of their own.
+    """Hold both of the family's write locks for the whole block, reusing an outer
+    :func:`hold_family_import` session when present so one import holds a single Postgres
+    connection instead of two.
 
     For a write that spans many transactions: the package import snapshots the family's
     rows, commits as it goes, and restores the snapshot when a dataset fails, which would
@@ -298,6 +322,19 @@ async def hold_family_variant_writes(
     keys = frozenset(family_variant_lock_key(family_uuid, variant_type) for variant_type in VARIANT_TYPES)
     if keys <= _held_keys():
         yield
+        return
+    outer = _active_hold_session.get()
+    if outer is not None:
+        outer_session, in_use = outer
+        async with in_use:
+            await lock_family_variant_writes(outer_session, family_uuid, VARIANT_TYPES, samples=samples)
+        nested_hold = _Hold(keys)
+        token = _holds.set((*_holds.get(), nested_hold))
+        try:
+            yield
+        finally:
+            nested_hold.active = False
+            _holds.reset(token)
         return
     async with get_postgres_sessionmaker()() as lock_session:
         await lock_family_variant_writes(lock_session, family_uuid, VARIANT_TYPES, samples=samples)

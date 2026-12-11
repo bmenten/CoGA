@@ -44,7 +44,6 @@ from .family_analysis_types import family_analyses
 from ..schemas.signed_record import (
     SnapshotClassificationDrift,
     SnapshotReportedVariant,
-    SnapshotSmallVariantEvidence,
 )
 from .report_code import report_code
 from .review_pg_utils import review_class_label
@@ -177,9 +176,18 @@ async def _classified(session: AsyncSession, signed: Sequence[_Signed]) -> list[
             text(
                 """
                 SELECT r.family_id::text AS family_uuid, r.analysis, r.variant_id, r.classification,
-                       r.tags, r.acmg_evidence_snapshot, r.updated_at
+                       r.tags,
+                       r.acmg_evidence_snapshot->>'captured_at' AS snapshot_captured_at,
+                       r.acmg_evidence_snapshot->'clinvar_coga' AS snapshot_clinvar_coga,
+                       r.updated_at
                 FROM small_variant_reviews r
                 WHERE r.family_id = ANY(CAST(:families AS uuid[]))
+                  AND (r.family_id, r.variant_id) IN (
+                      SELECT s.family_id, s.variant_id
+                      FROM small_variant_reviews s
+                      WHERE s.family_id = ANY(CAST(:families AS uuid[]))
+                        AND s.acmg_evidence_snapshot IS NOT NULL
+                  )
                 """
             ),
             {"families": families},
@@ -204,19 +212,20 @@ async def _classified(session: AsyncSession, signed: Sequence[_Signed]) -> list[
         reported = {entry.variant_id for entry in item.reported_variants}
         scope = AnalysisScope(analysis=item.analysis, held=family_analyses(metadata[item.family_uuid]))
         for variant_id, review in sorted(effective_reviews(reviews, scope).items()):
-            if variant_id in reported or review["acmg_evidence_snapshot"] is None:
+            captured_at = review.get("snapshot_captured_at")
+            if variant_id in reported or not captured_at:
                 continue
-            # The evidence as the review froze it (small_variant_review_acmg).
-            evidence = SnapshotSmallVariantEvidence.model_validate(review["acmg_evidence_snapshot"])
-            if datetime.fromisoformat(evidence.captured_at) > item.signed_out_at:
+            if datetime.fromisoformat(str(captured_at)) > item.signed_out_at:
                 continue
+            raw_clinvar = review.get("snapshot_clinvar_coga") or []
+            clinvar_coga = [ClinvarCogaOut.model_validate(entry) for entry in raw_clinvar]
             frozen.append(
                 _Frozen(
                     signed=item,
                     variant_id=variant_id,
                     reported=False,
                     classification=review_class_label(review["classification"], review["tags"]),
-                    clinvar_coga=item.seen(variant_id, evidence.clinvar_coga),
+                    clinvar_coga=item.seen(variant_id, clinvar_coga),
                 )
             )
     return frozen

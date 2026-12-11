@@ -19,9 +19,11 @@ from backend.app.services.hash_chain import (
     GENESIS,
     canonical_hash,
     canonical_json,
+    canonical_timestamp,
     chain_row_hash,
     jsonb_float,
     verify_chain,
+    verify_table_chain_in_batches,
 )
 
 
@@ -169,3 +171,78 @@ def test_canonical_json_rejects_nan_and_normalizes_tuples_and_negative_zero() ->
 def test_canonical_json_is_the_sorted_compact_encoding_up_to_the_float_rule() -> None:
     payload = {"z": [3, {"b": "x", "a": 1}], "y": "é", "x": None}
     assert canonical_json(payload) == json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def test_canonical_timestamp_normalizes_utc_and_non_datetime_values() -> None:
+    cet = datetime.timezone(datetime.timedelta(hours=1))
+    assert canonical_timestamp(datetime.datetime(2026, 12, 8, 13, 0, tzinfo=cet)) == "2026-12-08T12:00:00+00:00"
+    assert canonical_timestamp(datetime.datetime(2026, 12, 8, 12, 0)) == "2026-12-08T12:00:00"
+    assert canonical_timestamp(datetime.date(2026, 12, 8)) == "2026-12-08"
+    assert canonical_timestamp("2026-12-08T12:00:00+00:00") == "2026-12-08T12:00:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_verify_table_chain_in_batches_streams_keyset_pages_and_stops_on_empty_tail() -> None:
+    base = datetime.datetime(2026, 12, 8, 12, 0, tzinfo=datetime.timezone.utc)
+    rows = [
+        {**row, "created_at": base + datetime.timedelta(seconds=idx)}
+        for idx, row in enumerate(_build_chain([{"x": 1}, {"x": 2}, {"x": 3}, {"x": 4}]))
+    ]
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    class _Mappings:
+        def __init__(self, batch: list[dict[str, object]]) -> None:
+            self._batch = batch
+
+        def all(self) -> list[dict[str, object]]:
+            return self._batch
+
+    class _Result:
+        def __init__(self, batch: list[dict[str, object]]) -> None:
+            self._batch = batch
+
+        def mappings(self) -> _Mappings:
+            return _Mappings(self._batch)
+
+    class _Session:
+        async def execute(self, statement: object, params: dict[str, object]) -> _Result:
+            calls.append((str(statement), dict(params)))
+            limit = int(params["batch_limit"])  # type: ignore[arg-type]
+            cursor_ts = params.get("cursor_created_at")
+            cursor_id = params.get("cursor_id")
+            if cursor_ts is None:
+                return _Result(rows[:limit])
+            remaining = [r for r in rows if (r["created_at"], r["id"]) > (cursor_ts, cursor_id)]
+            return _Result(remaining[:limit])
+
+    def payload_without_ts(row: dict[str, object]) -> dict[str, object]:
+        return {k: v for k, v in row.items() if k not in ("id", "row_hash", "prev_hash", "created_at")}
+
+    # batch_size=2 over 4 rows: 2 full pages + 1 empty trailing page (exercises cursor + empty break).
+    result = await verify_table_chain_in_batches(
+        _Session(),  # type: ignore[arg-type]
+        table="clinical_audit_log",
+        columns="id, prev_hash, row_hash, x, created_at",
+        chain_filter="project_id = :pid",
+        chain_params={"pid": "p1"},
+        payload_of=payload_without_ts,
+        batch_size=2,
+    )
+    assert result.verified and result.rows_checked == 4 and result.first_bad_row is None
+    assert len(calls) == 3
+    assert "(created_at, id) >" not in calls[0][0]
+    assert "(created_at, id) >" in calls[1][0]
+    assert calls[1][1]["cursor_id"] == "1"
+
+    # Tampering in the second page halts verification on the offending row.
+    rows[2]["x"] = 999
+    tampered = await verify_table_chain_in_batches(
+        _Session(),  # type: ignore[arg-type]
+        table="clinical_audit_log",
+        columns="id, prev_hash, row_hash, x, created_at",
+        chain_filter="project_id = :pid",
+        chain_params={"pid": "p1"},
+        payload_of=payload_without_ts,
+        batch_size=2,
+    )
+    assert not tampered.verified and tampered.first_bad_row == "2" and tampered.rows_checked == 2

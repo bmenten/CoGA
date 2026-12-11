@@ -62,6 +62,7 @@ CREATE TABLE families (
 CREATE INDEX idx_families_status_id ON families USING btree (status_id);
 CREATE INDEX idx_families_assigned_to_id ON families USING btree (assigned_to_id);
 CREATE INDEX idx_families_reviewed_by_id ON families USING btree (reviewed_by_id);
+CREATE INDEX idx_families_roi_assembly_id ON families USING btree (roi_assembly_id) WHERE (roi_assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- samples
@@ -223,6 +224,8 @@ CREATE TABLE family_import_jobs (
 
 CREATE INDEX idx_family_import_jobs_requested ON family_import_jobs USING btree (requested_at);
 CREATE INDEX idx_family_import_jobs_status ON family_import_jobs USING btree (status, requested_at);
+CREATE INDEX idx_family_import_jobs_project_id ON family_import_jobs USING btree (project_id) WHERE (project_id IS NOT NULL);
+CREATE INDEX idx_family_import_jobs_requested_by_id ON family_import_jobs USING btree (requested_by_id) WHERE (requested_by_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- package_file_reads
@@ -245,6 +248,8 @@ CREATE TABLE package_file_reads (
     CONSTRAINT package_file_reads_pkey PRIMARY KEY (path, reader),
     CONSTRAINT package_file_reads_reader_check CHECK ((reader = ANY (ARRAY['loader'::text, 'text'::text, 'track'::text])))
 );
+
+CREATE INDEX idx_package_file_reads_path_prefix ON package_file_reads USING btree (path text_pattern_ops);
 
 -- ---------------------------------------------------------------------------
 -- import_deliveries
@@ -314,6 +319,8 @@ CREATE TABLE import_deliveries (
 CREATE UNIQUE INDEX import_deliveries_folder_fingerprint_key ON import_deliveries USING btree (folder_path, package_fingerprint) WHERE (origin = 'watched'::text);
 CREATE INDEX idx_import_deliveries_folder ON import_deliveries USING btree (folder_path, first_seen_at);
 CREATE INDEX idx_import_deliveries_state ON import_deliveries USING btree (state, state_changed_at);
+CREATE INDEX idx_import_deliveries_project_id ON import_deliveries USING btree (project_id) WHERE (project_id IS NOT NULL);
+CREATE INDEX idx_import_deliveries_job_id ON import_deliveries USING btree (job_id) WHERE (job_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- family_package_deliveries
@@ -395,6 +402,9 @@ CREATE TABLE individual_hpo (
     CONSTRAINT individual_hpo_hpo_id_fkey FOREIGN KEY (hpo_id) REFERENCES hpo_term(hpo_id) ON DELETE RESTRICT
 );
 
+CREATE INDEX idx_individual_hpo_sample_id ON individual_hpo USING btree (sample_id);
+CREATE INDEX idx_individual_hpo_hpo_id ON individual_hpo USING btree (hpo_id);
+
 
 -- ---------------------------------------------------------------------------
 -- repeat_expansions
@@ -434,6 +444,7 @@ CREATE TABLE repeat_expansions (
 CREATE INDEX idx_repeat_expansions_family_region ON repeat_expansions USING btree (family_id, chr, start);
 CREATE INDEX idx_repeat_expansions_locus ON repeat_expansions USING btree (locus_id, gene);
 CREATE INDEX idx_repeat_expansions_sample ON repeat_expansions USING btree (sample_id, source);
+CREATE INDEX idx_repeat_expansions_assembly_id ON repeat_expansions USING btree (assembly_id) WHERE (assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- sample_paraphase_results
@@ -462,6 +473,7 @@ CREATE TABLE sample_paraphase_results (
 );
 
 CREATE INDEX idx_sample_paraphase_results_family_gene ON sample_paraphase_results USING btree (family_id, gene_symbol);
+CREATE INDEX idx_sample_paraphase_results_assembly_id ON sample_paraphase_results USING btree (assembly_id) WHERE (assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- nipt_artifact_variants
@@ -508,6 +520,7 @@ CREATE TABLE sample_interval_track_sources (
 );
 
 CREATE INDEX idx_sample_interval_track_sources_family_type ON sample_interval_track_sources USING btree (family_id, track_type);
+CREATE INDEX idx_sample_interval_track_sources_assembly_id ON sample_interval_track_sources USING btree (assembly_id) WHERE (assembly_id IS NOT NULL);
 
 -- ---------------------------------------------------------------------------
 -- small_variant_reviews
@@ -745,6 +758,8 @@ CREATE TABLE structural_variant_filter_presets (
 );
 
 CREATE UNIQUE INDEX idx_structural_variant_filter_presets_unique ON structural_variant_filter_presets USING btree (COALESCE(family_id, '00000000-0000-0000-0000-000000000000'::uuid), scope, owner_id, name);
+CREATE INDEX idx_structural_variant_filter_presets_family_id ON structural_variant_filter_presets USING btree (family_id) WHERE (family_id IS NOT NULL);
+CREATE INDEX idx_structural_variant_filter_presets_owner_id ON structural_variant_filter_presets USING btree (owner_id);
 
 -- ---------------------------------------------------------------------------
 -- family_sv_gene_index

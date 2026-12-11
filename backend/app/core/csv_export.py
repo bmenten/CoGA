@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable, Iterator, Sequence
 from typing import TypeVar
 
 from .content_disposition import content_disposition
@@ -51,12 +51,60 @@ def csv_document(
     then one row per item of ``rows`` with ``cell(row, field)`` for each column, every data
     cell passed through ``csv_safe_cell``."""
 
+    return "".join(csv_stream(columns, rows, cell))
+
+
+def _format_csv_chunk(
+    columns: Sequence[tuple[str, str]],
+    rows: Iterable[_Row],
+    cell: Callable[[_Row, str], str],
+    *,
+    include_header: bool = False,
+) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow([label for _, label in columns])
+    if include_header:
+        writer.writerow([label for _, label in columns])
     for row in rows:
         writer.writerow([csv_safe_cell(cell(row, field)) for field, _ in columns])
     return buffer.getvalue()
+
+
+def csv_stream(
+    columns: Sequence[tuple[str, str]],
+    rows: Iterable[_Row],
+    cell: Callable[[_Row, str], str],
+    *,
+    chunk_rows: int = 500,
+) -> Iterator[str]:
+    """Stream CSV output in bounded row chunks so 50,000-row exports never materialize a single
+    multi-megabyte string in memory before sending bytes."""
+    batch: list[_Row] = []
+    emitted_header = False
+    for row in rows:
+        batch.append(row)
+        if len(batch) >= chunk_rows:
+            yield _format_csv_chunk(columns, batch, cell, include_header=not emitted_header)
+            emitted_header = True
+            batch.clear()
+    if batch or not emitted_header:
+        yield _format_csv_chunk(columns, batch, cell, include_header=not emitted_header)
+
+
+async def csv_async_stream(
+    columns: Sequence[tuple[str, str]],
+    pages: AsyncIterable[Sequence[_Row]],
+    cell: Callable[[_Row, str], str],
+) -> AsyncIterator[str]:
+    """Stream CSV output page-by-page from an async iterable of row batches."""
+    emitted_header = False
+    async for page in pages:
+        if not page:
+            continue
+        yield _format_csv_chunk(columns, page, cell, include_header=not emitted_header)
+        emitted_header = True
+    if not emitted_header:
+        yield _format_csv_chunk(columns, (), cell, include_header=True)
 
 
 # Response headers an export sets so the UI can say when a file was cut at the export cap.
