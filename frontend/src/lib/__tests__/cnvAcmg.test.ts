@@ -98,9 +98,13 @@ describe('cnvAcmg evaluate', () => {
     expect(suggestions.find((s) => s.code.startsWith('3'))?.code).toBe('3B');
   });
 
-  it('suggests 1B for an intergenic event', () => {
-    const suggestions = evaluateCnv({ type: 'DEL', gene: null });
-    expect(suggestions.some((s) => s.code === '1B')).toBe(true);
+  it('suggests 1B only when geneCount is explicitly 0 and abstains when geneCount is null', () => {
+    const confirmedIntergenic = evaluateCnv({ type: 'DEL', gene: null, geneCount: 0 });
+    expect(confirmedIntergenic.some((s) => s.code === '1B')).toBe(true);
+
+    const unknownGeneCount = evaluateCnv({ type: 'DEL', gene: null, geneCount: null });
+    expect(unknownGeneCount.some((s) => s.code === '1B')).toBe(false);
+    expect(unknownGeneCount.some((s) => s.code === '1A')).toBe(false);
   });
 
   it('counts all genes for deletions but only disrupted genes for inv/bnd/ins', () => {

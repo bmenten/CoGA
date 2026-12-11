@@ -116,7 +116,7 @@
 | REQ-CLASS-003 | Count only **accepted** criteria toward the score; every criterion is analyst-overridable. | C | H3 |
 | REQ-CLASS-004 | Assign VUS sub-tiers (cold/warm/hot) within the VUS band. | B | — |
 | REQ-CLASS-005 | Recompute class and points **server-side** on save; a stored classification never depends on the browser. | C | H3 |
-| REQ-CLASS-006 | Compute CNV ACMG classification (ClinGen 2019) with distinct gain/loss rules. | C | H3 |
+| REQ-CLASS-006 | Compute CNV ACMG classification (ClinGen 2019) with distinct gain/loss rules; suggest criterion `1B` (-0.60) only when overlapped protein-coding gene count is explicitly `0` (abstain when unknown). | C | H3 |
 
 ### 3.6 Clinical traceability & integrity (REQ-TRACE)
 

@@ -83,6 +83,11 @@ _AM_PATHOGENIC = ("likely_pathogenic", "pathogenic")
 _AM_BENIGN = ("likely_benign", "benign")
 _AM_PATHOGENIC_SCORE = 0.85  # treat a likely-pathogenic AlphaMissense call like a strong predictor
 _AM_BENIGN_CAP = 0.25  # AlphaMissense-benign missense is de-prioritized when nothing else flags it
+# Thresholds where an independent predictor overrides the AlphaMissense-benign cap:
+# SpliceAI (splicing is orthogonal to protein-folding predictions), deleterious REVEL, and extreme CADD.
+_AM_BENIGN_SPLICEAI_OVERRIDE = 0.2
+_AM_BENIGN_REVEL_OVERRIDE = 0.644
+_AM_BENIGN_CADD_OVERRIDE = 35.0
 
 # Gene-level constraint priors (gnomAD pLI for LoF intolerance, missense-Z for missense).
 PLI_CONSTRAINED = 0.9
@@ -174,8 +179,13 @@ def pathogenicity_score(
     score = min(MAX_PREDICTOR_PATHOGENICITY, max(predictors))
 
     # AlphaMissense-benign missense, with nothing else strongly flagging it, is
-    # de-prioritized — this is the main missense-sharpening signal.
-    if am_class in _AM_BENIGN and not is_lof:
+    # de-prioritized — never cap when SpliceAI, REVEL, or extreme CADD flags the variant.
+    flagged_by_other_predictor = (
+        (spliceai_max is not None and spliceai_max >= _AM_BENIGN_SPLICEAI_OVERRIDE)
+        or (revel is not None and revel >= _AM_BENIGN_REVEL_OVERRIDE)
+        or (cadd_phred is not None and cadd_phred >= _AM_BENIGN_CADD_OVERRIDE)
+    )
+    if am_class in _AM_BENIGN and not is_lof and not flagged_by_other_predictor:
         score = min(score, _AM_BENIGN_CAP)
     return score
 

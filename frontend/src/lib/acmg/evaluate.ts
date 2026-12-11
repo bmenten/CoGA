@@ -434,9 +434,14 @@ export function evaluateAcmg(
   evaluateFamily(family, add, notApplicable, hemizygousChromosome(variant), phenotype);
 
   // ---- Exclude criteria the molecular consequence rules out ----
+  // For compound VEP effects (e.g. missense_variant&splice_acceptor_variant or
+  // inframe_deletion&missense_variant), never emit a contradictory not_applicable for a
+  // criterion already emitted above.
   const klass = molecularClass(effect);
   const { codes, reason } = NOT_APPLICABLE[klass];
+  const emittedCodes = new Set(out.map((suggestion) => suggestion.code));
   for (const code of codes) {
+    if (emittedCodes.has(code)) continue;
     add(code, ACMG_CRITERIA_BY_CODE[code]?.defaultStrength ?? 'supporting', reason, 'not_applicable');
   }
 
@@ -756,7 +761,18 @@ function evaluateFamily(
   // call to be heterozygous, as in the backend's de novo mode (_record_matches_de_novo);
   // otherwise it is offered for review, with the reason. A son's hemizygous call is an ALT of
   // either ploidy. suggestDeNovo then decides PS2 or PM6 and the strength.
-  if (probandCarries && hemizygousOn && isMale(proband?.sex)) {
+  if (!proband) {
+    const missing = 'No proband genotype available — de novo cannot be assessed.';
+    notApplicable('PS2', missing);
+    notApplicable('PM6', missing);
+  } else if (!probandCarries) {
+    const absent =
+      altAlleleCount(proband.gt) === null
+        ? "The proband's genotype is missing — de novo cannot be assessed."
+        : 'Proband does not carry the variant — not de novo.';
+    notApplicable('PS2', absent);
+    notApplicable('PM6', absent);
+  } else if (hemizygousOn && isMale(proband.sex)) {
     // A son is hemizygous here: his X comes from his mother and his Y from his father,
     // so that parent decides. The other parent need not be genotyped, but must not carry
     // the ALT: an ALT in both males points to an artifact. Mirrors the backend's de novo
@@ -1036,21 +1052,25 @@ function inSilicoSuggestions(variant: AcmgVariantInput): AcmgSuggestion[] {
 
   // The served field, not annotation_extra: that holds the annotation's own key
   // (alpha_missense_class), so reading `alphamissense_class` there never found a class.
+  // AlphaMissense is only consulted when REVEL is absent (an indeterminate REVEL score is
+  // never overridden by AlphaMissense), and BP4 requires SpliceAI < SPLICEAI_NO_IMPACT.
   const amClass = String(variant.alpha_missense_class ?? '').toLowerCase();
-  if (amClass.includes('pathogenic')) {
-    return [{ code: 'PP3', strength: 'supporting', evidence: 'AlphaMissense class: likely pathogenic.', disposition: 'applies' }];
-  }
-  if (amClass.includes('benign')) {
-    return [
-      spliceScored
-        ? { code: 'BP4', strength: 'supporting', evidence: 'AlphaMissense class: likely benign.', disposition: 'applies' }
-        : {
-            code: 'BP4',
-            strength: 'supporting',
-            evidence: `AlphaMissense class: likely benign, but ${noSpliceScore}.`,
-            disposition: 'consider',
-          },
-    ];
+  if (revel == null) {
+    if (amClass.includes('pathogenic')) {
+      return [{ code: 'PP3', strength: 'supporting', evidence: 'AlphaMissense class: likely pathogenic.', disposition: 'applies' }];
+    }
+    if (amClass.includes('benign') && splice < SPLICEAI_NO_IMPACT) {
+      return [
+        spliceScored
+          ? { code: 'BP4', strength: 'supporting', evidence: 'AlphaMissense class: likely benign.', disposition: 'applies' }
+          : {
+              code: 'BP4',
+              strength: 'supporting',
+              evidence: `AlphaMissense class: likely benign, but ${noSpliceScore}.`,
+              disposition: 'consider',
+            },
+      ];
+    }
   }
 
   // No in-silico prediction at all → the computational criteria are ruled out. Any

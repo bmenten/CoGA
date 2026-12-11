@@ -71,7 +71,8 @@ export const evaluateCnv = (
   const out: CnvSuggestion[] = [];
   const hasGene = Boolean(input.gene && input.gene.trim());
 
-  const geneCount = typeof input.geneCount === 'number' ? input.geneCount : null;
+  const geneCount =
+    typeof input.geneCount === 'number' && Number.isFinite(input.geneCount) ? input.geneCount : null;
   if (hasGene || (geneCount ?? 0) > 0) {
     out.push({ code: '1A', points: 0, evidence: `Overlaps ${input.gene || 'a protein-coding gene'}.` });
     if (geneCount !== null) {
@@ -94,7 +95,7 @@ export const evaluateCnv = (
         });
       }
     }
-  } else {
+  } else if (geneCount === 0) {
     out.push({ code: '1B', points: -0.6, evidence: 'No protein-coding gene overlap detected.' });
   }
 

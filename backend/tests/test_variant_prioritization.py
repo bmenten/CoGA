@@ -90,6 +90,19 @@ def test_alpha_missense_benign_class_caps_missense_score() -> None:
         impact="HIGH", clinvar=None, cadd_phred=None, revel=None,
         spliceai_max=None, lof="HC", alpha_missense_class="likely_benign",
     ) == 0.85
+    # Independent splicing, deleterious REVEL, or extreme CADD signals are never capped down to 0.25.
+    assert pathogenicity_score(
+        impact="MODERATE", clinvar=None, cadd_phred=None, revel=None,
+        spliceai_max=0.99, lof=None, alpha_missense_class="likely_benign",
+    ) == pytest.approx(0.9)
+    assert pathogenicity_score(
+        impact="MODERATE", clinvar=None, cadd_phred=None, revel=0.85,
+        spliceai_max=None, lof=None, alpha_missense_class="likely_benign",
+    ) == pytest.approx(0.85)
+    assert pathogenicity_score(
+        impact="MODERATE", clinvar=None, cadd_phred=36.0, revel=None,
+        spliceai_max=None, lof=None, alpha_missense_class="likely_benign",
+    ) == pytest.approx(0.9)
 
 
 def test_alpha_missense_does_not_override_clinvar_pathogenic() -> None:
