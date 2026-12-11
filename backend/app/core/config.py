@@ -1035,16 +1035,17 @@ class Settings(BaseSettings):
         # database owner; it must be the base64 of a 32-byte Ed25519 seed.
         if not _is_ed25519_seed(self.integrity_anchor_signing_key):
             insecure_fields.append("INTEGRITY_ANCHOR_SIGNING_KEY")
-        if self.postgres_password.strip() in _INSECURE_PASSWORD_VALUES:
+        if self.postgres_password.strip() in {"", *_INSECURE_PASSWORD_VALUES}:
             insecure_fields.append("POSTGRES_PASSWORD")
         if self.postgres_app_password and self.postgres_app_password.strip() in {
             "",
             *_INSECURE_PASSWORD_VALUES,
         }:
             insecure_fields.append("POSTGRES_APP_PASSWORD")
-        if self.admin_password.strip() in _INSECURE_PASSWORD_VALUES:
+        admin_password = self.admin_password.strip()
+        if admin_password in {"", *_INSECURE_PASSWORD_VALUES} or len(admin_password) < 15:
             insecure_fields.append("ADMIN_PASSWORD")
-        if self.admin_username.strip().lower() == "admin" and self.admin_password.strip() in _INSECURE_PASSWORD_VALUES:
+        if self.admin_username.strip().lower() == "admin" and admin_password in {"", *_INSECURE_PASSWORD_VALUES}:
             insecure_fields.append("ADMIN_USERNAME")
         # Optional; when it is given it guards the metrics endpoint, so not a short one.
         metrics_token = self.metrics_token.strip()
@@ -1098,6 +1099,11 @@ class Settings(BaseSettings):
                 + ". A deployment serves the UI from its own origin and needs none: set "
                 "CORS_ORIGINS to that origin (or []) and CORS_ORIGIN_REGEX to an empty value. "
                 "Set APP_ENV=development for local-only work."
+            )
+        if not any(entry.strip() for entry in self.family_import_roots):
+            raise ValueError(
+                "Refusing to start outside development/test with empty FAMILY_IMPORT_ROOTS: "
+                "configure at least one local import root folder. Set APP_ENV=development for local-only work."
             )
         # Every report this instance signs names the commit it ran (TF-18 §2). An
         # unstamped build ("unknown") cannot be traced to its source.

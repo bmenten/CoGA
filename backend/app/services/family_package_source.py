@@ -199,15 +199,14 @@ def _ensure_authorized_package_path(path: Path) -> Path:
 
 
 def _authorized_package_folder(path: Path) -> Path:
-    """``path`` resolved, when it lies under FAMILY_IMPORT_ROOTS; 403 otherwise. Callers go
+    """``path`` resolved, when it lies strictly below FAMILY_IMPORT_ROOTS; 403 otherwise. Callers go
     through ``_ensure_authorized_package_path``."""
     resolved = path.expanduser().resolve()
     allowed_roots = _authorized_local_roots()
-    if any(resolved == root or root in resolved.parents for root in allowed_roots):
+    if any(root in resolved.parents for root in allowed_roots):
         return resolved
-    # Open only when no root is configured at all: the explicit "unrestricted" development
-    # default (family_import_roots=[]).
-    if not allowed_roots:
+    # Open only in development when no root is configured at all.
+    if not allowed_roots and settings.is_development:
         return resolved
     roots = ", ".join(str(root) for root in allowed_roots)
     raise HTTPException(

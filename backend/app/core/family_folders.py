@@ -29,7 +29,9 @@ PACKAGES_FOLDER = "families"
 
 def within(path: str, folder: str) -> bool:
     """Whether the normalised ``path`` lies inside ``folder``, told from the strings."""
-    return path.startswith(folder + os.sep)
+    normalized_folder = os.path.normpath(folder)
+    prefix = normalized_folder if normalized_folder == os.sep else normalized_folder + os.sep
+    return os.path.normpath(path).startswith(prefix)
 
 
 def family_folders(data_dir: str | os.PathLike[str], family_id: str) -> dict[str, str]:
