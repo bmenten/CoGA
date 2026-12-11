@@ -43,6 +43,7 @@ from .clickhouse_family_variants import (
 from .clickhouse_family_shared import MAX_VARIANT_PAGE_SIZE
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
+from .hash_chain import jsonb_float
 from .stored_values import text_or_none as _text
 
 # The review tag that puts a variant on the report.
@@ -77,7 +78,15 @@ def _small_description(variant: VariantOut) -> SnapshotSmallVariantDescription:
                     dp=genotype.dp,
                     gq=genotype.gq,
                     ad=list(genotype.ad) if genotype.ad is not None else None,
-                    af=list(genotype.af) if genotype.af is not None else None,
+                    af=(
+                        [
+                            val
+                            for item in genotype.af
+                            if (val := jsonb_float(item)) is not None
+                        ]
+                        if genotype.af is not None
+                        else None
+                    ),
                 )
                 for genotype in variant.genotypes
             ),
@@ -132,7 +141,7 @@ def _structural_description(variant: VariantOut) -> SnapshotStructuralVariantDes
                     gt=genotype.gt,
                     cn=genotype.cn,
                     read_support=genotype.read_support,
-                    qual=genotype.qual,
+                    qual=jsonb_float(genotype.qual),
                     filter=genotype.filter,
                 )
                 for genotype in variant.genotypes

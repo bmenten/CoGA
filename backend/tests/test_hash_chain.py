@@ -141,8 +141,8 @@ _CANONICAL_CASES = [
     ),
     (
         {"signed": datetime.date(2026, 12, 8), "n": -0.0},
-        '{"n":-0.0,"signed":"2026-12-08"}',
-        "d435a8e9b730a76a61b6b04ba1e984196fa1232d9c3f9d8babca348353da0818",
+        '{"n":0.0,"signed":"2026-12-08"}',
+        "f42df049d6b51834cad96598b4e89c0a33c6fb0f37b9e42f73bed7f823dc6a5f",
     ),
     (
         {"v": float(2**60), "w": float(2**52)},
@@ -158,6 +158,12 @@ def test_canonical_json_and_hash_keep_their_bytes(payload: object, text: str, di
     assert canonical_json(payload) == text
     assert canonical_hash(payload) == digest
     assert hashlib.sha256(text.encode("utf-8")).hexdigest() == digest
+
+
+def test_canonical_json_rejects_nan_and_normalizes_tuples_and_negative_zero() -> None:
+    assert canonical_json({"t": (-0.0, 1.0)}) == '{"t":[0.0,1.0]}'
+    with pytest.raises(ValueError):
+        canonical_json({"x": float("nan")})
 
 
 def test_canonical_json_is_the_sorted_compact_encoding_up_to_the_float_rule() -> None:

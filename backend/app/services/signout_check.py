@@ -38,7 +38,7 @@ from ..schemas.signed_record import ReportSnapshot, ReportSnapshotBody
 from .access_control import CurrentUser
 from .clickhouse_interval_tracks import get_family_interval_data_version
 from .clickhouse_variant_storage import (
-    get_assembly_small_variant_settled_version,
+    get_assembly_small_variant_live_version,
     get_family_small_variant_data_version,
     get_family_structural_variant_data_version,
 )
@@ -214,21 +214,33 @@ async def _versions_now(context: FamilyMetadataContext, nipt: bool) -> str:
             get_family_interval_data_version(assembly, family_uuid),
         )
         if nipt:
-            versions["settled"] = await get_assembly_small_variant_settled_version(assembly)
+            versions["settled"] = await get_assembly_small_variant_live_version(assembly)
     versions["paraphase"] = paraphase_catalogue_identity().digest
     return canonical_json(versions)
 
 
 async def _record_fingerprints(
-    family_id: str, user: CurrentUser, project_id: str | None, analysis: str | None
+    family_id: str,
+    user: CurrentUser,
+    project_id: str | None,
+    analysis: str | None,
+    *,
+    had_gaps: list[bool],
 ) -> Mapping[str, str | None]:
     """The fingerprint of each section of the record a sign-out of ``analysis`` would freeze now
     (``section_fingerprint``) but the package folders', on a session of its own: the requests that
     ask for it meanwhile share the build, which goes on when the request that began it ends."""
     async with get_postgres_sessionmaker()() as session:
         record = await build_report_snapshot(
-            session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis
+            session,
+            family_id=family_id,
+            user=user,
+            project_id=project_id,
+            analysis_type=analysis,
+            include_package_source_changes=False,
         )
+    if snapshot_gaps(record):
+        had_gaps.append(True)
     return MappingProxyType(
         {section: section_fingerprint(section, _section_json(record, section)) for section in _KEPT_SECTIONS}
     )
@@ -250,11 +262,20 @@ async def _kept_record_fingerprints(
     key = _CheckKey(
         family_uuid=context.family_uuid, project_ids=tuple(sorted(context.project_ids)), analysis=analysis
     )
+    had_gaps: list[bool] = []
+
+    async def _after_version() -> str:
+        # Never cache a degraded build whose guarded sections hit a transient failure:
+        # returning a fresh nonce makes KeptComputations serve this response without keeping it.
+        if had_gaps:
+            return f"gapped:{secrets.token_hex(8)}"
+        return await _input_versions(context, nipt)
+
     return await _KEPT_CHECKS.result(
         key,
         inputs,
-        lambda: _record_fingerprints(family_id, user, project_id, analysis),
-        lambda: _input_versions(context, nipt),
+        lambda: _record_fingerprints(family_id, user, project_id, analysis, had_gaps=had_gaps),
+        _after_version,
     )
 
 

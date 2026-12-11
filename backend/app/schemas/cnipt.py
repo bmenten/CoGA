@@ -5,12 +5,16 @@ from __future__ import annotations
 
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 CniptVerdict = Literal["high_risk", "inconclusive", "low_risk", "no_result", "not_assessed"]
 
 
-class CniptFetalFractionOut(BaseModel):
+class _StrictCniptModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CniptFetalFractionOut(_StrictCniptModel):
     """ccnv's fetal fractions of the plasma, from 0 to 1: the effective one the result and the
     expected lines use, the fused active one with its standard error and source, and each
     estimator's own."""
@@ -25,7 +29,7 @@ class CniptFetalFractionOut(BaseModel):
     ff_size: Optional[float] = None
 
 
-class CniptScaOut(BaseModel):
+class CniptScaOut(_StrictCniptModel):
     """ccnv's sex-chromosome call: its karyotype (XX, XY, XO, XXX, XXY, XYY, DISCORDANT_MIXED),
     whether it is an aneuploidy, and its confidence."""
 
@@ -34,7 +38,7 @@ class CniptScaOut(BaseModel):
     confidence: Optional[float] = None
 
 
-class CniptLimitsOut(BaseModel):
+class CniptLimitsOut(_StrictCniptModel):
     """ccnv's limits of detection (as fetal fractions) of arm-level and 3 Mb events, the size
     segmental CNVs are assessed from at this fetal fraction (none when they are not), and a
     sentence that says so."""
@@ -45,7 +49,7 @@ class CniptLimitsOut(BaseModel):
     statement: str
 
 
-class CniptTargetOut(BaseModel):
+class CniptTargetOut(_StrictCniptModel):
     """One target's result: an autosome (``1``…``22``), ``sex_chromosomes`` or ``segmental``,
     with the reasons for it, and whether the intended purpose claims it (``claimed``: the
     trisomies 21, 18 and 13 and the sex chromosomes; the rest is shown outside the claim)."""
@@ -56,7 +60,7 @@ class CniptTargetOut(BaseModel):
     claimed: bool
 
 
-class CniptFindingOut(BaseModel):
+class CniptFindingOut(_StrictCniptModel):
     """A segment the rule looked at: one ccnv called, or one whose |z-score| reaches the grey
     zone. ``kind`` says whether it is read as an aneuploidy of its chromosome (``chromosome``)
     or as a segmental CNV; ``implied_ff_ratio`` is its implied fetal fraction over the
@@ -82,7 +86,7 @@ class CniptFindingOut(BaseModel):
     reasons: List[str]
 
 
-class CniptBoundOut(BaseModel):
+class CniptBoundOut(_StrictCniptModel):
     """One bound of the rule as the result applied it: QA's, from the profile
     ``nipt_conventional``, or the provisional value QA has not replaced (``provisional``)."""
 
@@ -94,7 +98,7 @@ class CniptBoundOut(BaseModel):
     provisional: bool
 
 
-class CniptRuleOut(BaseModel):
+class CniptRuleOut(_StrictCniptModel):
     """What of the rule is fixed in code: the profile its bounds are read from, the share of a
     chromosome a segment must span to be read as its aneuploidy, and ccnv's origins that make a
     finding inconclusive."""

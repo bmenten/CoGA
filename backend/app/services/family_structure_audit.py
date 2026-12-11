@@ -40,7 +40,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .clinical_audit_service import audit_actor, record_clinical_event
-from .hash_chain import ChainVerification, chain_row_hash, verify_chain
+from .hash_chain import ChainVerification, canonical_timestamp, chain_row_hash, verify_chain
 from .stored_values import text_or_none
 
 PEDIGREE_ACTION = "pedigree"
@@ -148,7 +148,7 @@ def structure_chain_payload(row: Mapping[str, Any]) -> dict[str, Any]:
     created_at = row["created_at"]
     return {
         "id": str(row["id"]),
-        "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at),
+        "created_at": canonical_timestamp(created_at),
         "family_identifier": row.get("family_identifier"),
         "version": row.get("version"),
         "structure_hash": row.get("structure_hash"),

@@ -605,6 +605,29 @@ async def get_assembly_small_variant_settled_version(assembly_name: str) -> str:
     return family_data_version(*rows[0]) if rows else "0:0"
 
 
+async def get_assembly_small_variant_live_version(assembly_name: str) -> str:
+    """A fingerprint over all small-variant writes on ``assembly_name`` (settled and unsettled).
+
+    Readers that scan live ``SNV_INDEL/entries`` across other families (such as NIPT cfDNA
+    recurrence) see rows written by an in-progress or interrupted import before it settles.
+    While any family has an unsettled latest bump, each read returns a unique token so no
+    result computed over partial rows is cached.
+    """
+    await ensure_clickhouse_variant_tables(assembly_name)
+    table = _small_table_name(assembly_name, "family_data_version")
+    rows = await _execute(
+        "SELECT sum(c), sum(s), sum(unsettled) FROM ("
+        "SELECT count() AS c, sum(token) AS s, "
+        "if(argMax(settled, (bumped_at, settled)) = 0, 1, 0) AS unsettled "
+        f"FROM {table} GROUP BY family_guid)"
+    )
+    count, total, unsettled = rows[0] if rows else (0, 0, 0)
+    version = family_data_version(count, total)
+    if count and unsettled:
+        return f"{version}{_BEING_WRITTEN}{secrets.token_hex(8)}"
+    return version
+
+
 async def family_small_variant_written_versions(
     assembly_name: str, family_uuids: Sequence[str] | None = None
 ) -> dict[str, str]:

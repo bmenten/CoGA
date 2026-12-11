@@ -95,7 +95,7 @@ from .family_package_flags import (
 )
 from .family_package_marks import unfinished_entry_writer
 from .family_variant_write_lock import try_share_family_variant_writes
-from .hash_chain import ChainVerification, canonical_hash, canonical_json, chain_row_hash, verify_chain
+from .hash_chain import ChainVerification, canonical_hash, canonical_json, canonical_timestamp, chain_row_hash, verify_chain
 from .access_control import CurrentUser, RecordNotVisible, require_sign_out_authority
 from .nipt import CONVENTIONAL_NIPT_ANALYSIS_TYPE
 from .nipt_kept_list import fresh_nipt_reads
@@ -186,11 +186,7 @@ def _signout_chain_payload(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "version": row["version"],
         "content_hash": row["content_hash"],
-        "signed_out_at": (
-            signed_out_at.isoformat()
-            if hasattr(signed_out_at, "isoformat")
-            else str(signed_out_at)
-        ),
+        "signed_out_at": canonical_timestamp(signed_out_at),
         "signed_out_by": row["signed_out_by"],
         "family_identifier": row.get("family_identifier"),
     }
@@ -1156,6 +1152,7 @@ async def build_report_snapshot(
     user: CurrentUser,
     project_id: str | None = None,
     analysis_type: str | None = None,
+    include_package_source_changes: bool = True,
 ) -> ReportSnapshotBody:
     """Assemble (but do not persist) the frozen report snapshot of one of the family's
     analyses (``analysis_type``, ``resolve_signout_analysis``; none for a family that holds
@@ -1163,7 +1160,12 @@ async def build_report_snapshot(
     drift check both read it within ``fresh_nipt_reads``: never from a kept NIPT list."""
     with fresh_nipt_reads():
         return await _report_snapshot(
-            session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
+            session,
+            family_id=family_id,
+            user=user,
+            project_id=project_id,
+            analysis_type=analysis_type,
+            include_package_source_changes=include_package_source_changes,
         )
 
 
@@ -1174,6 +1176,7 @@ async def _report_snapshot(
     user: CurrentUser,
     project_id: str | None,
     analysis_type: str | None,
+    include_package_source_changes: bool = True,
 ) -> ReportSnapshotBody:
     # One ClinVar release for the whole record: its manifest, drift check, NIPT analysis and
     # reference data each read the current release, and a load makes a newer one current only
@@ -1221,7 +1224,11 @@ async def _report_snapshot(
     sequencing_qc = await _canonical_sequencing_qc(session, context, scope)
     import_incomplete = await _import_incomplete_state(session, context.family_uuid, scope)
     import_unfinished = await _import_unfinished_state(session, context.family_uuid, scope)
-    package_source_changes = await package_source_changes_of(session, context.family_uuid, scope)
+    package_source_changes = (
+        await package_source_changes_of(session, context.family_uuid, scope)
+        if include_package_source_changes
+        else []
+    )
     # A reported classification with no frozen evidence snapshot cannot be drift-verified
     # (evaluate_classification_drift only checks reviews that HAVE a snapshot), so it would
     # otherwise clear the sign-out drift gate unchallenged. Surface each as a "no_snapshot"
@@ -1941,6 +1948,10 @@ async def sign_out_report(
         # GET list/detail contract (which extracts it from the JSONB snapshot).
         "software_version": body.software.version,
         "git_sha": body.software.git_sha,
+        "analysis_type": body.analysis_type,
+        "qc_status": qc_status,
+        "qc_acknowledged": snapshot["acknowledged_qc"],
+        "qc_acknowledgement_reason": snapshot["qc_acknowledgement_reason"],
         "drift_acknowledged": snapshot["acknowledged_drift"],
         "drift_acknowledgement_reason": snapshot["drift_acknowledgement_reason"],
         "import_incomplete_failed_datasets": (
@@ -1956,6 +1967,7 @@ async def sign_out_report(
             "unreviewed_findings_acknowledgement_reason"
         ],
         "snapshot": snapshot,
+        "verified": True,
         # As a detail read returns it: what the new record could not capture.
         "not_captured": gaps,
     }
