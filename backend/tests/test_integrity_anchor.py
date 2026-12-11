@@ -524,3 +524,26 @@ def test_the_anchor_chain_is_walked_in_pages_with_the_same_verdicts(monkeypatch)
     assert (_whole_chain(database).status, _whole_chain(database).anchor_seq) == ("signature_invalid", 1)
     del database.anchors[3]
     assert (_whole_chain(database).status, _whole_chain(database).anchor_seq) == ("chain_broken", 5)
+
+
+@pytest.mark.parametrize("bad_algo", ["none", "sha256", ""])
+def test_unknown_anchor_algorithm_fails_closed(monkeypatch, bad_algo: str) -> None:
+    database = _anchored(monkeypatch, _gen_key_b64())
+    anchor = database.anchors[0]
+    anchor["algo"] = bad_algo
+    anchor["signature"] = None
+    _rehash(anchor)
+
+    latest = _latest(database)
+    whole = _whole_chain(database)
+
+    assert (latest.status, latest.anchor_seq, latest.reason) == (
+        "signature_invalid",
+        1,
+        "unrecognised anchor signature algorithm",
+    )
+    assert (whole.status, whole.anchor_seq, whole.reason) == (
+        "signature_invalid",
+        1,
+        "unrecognised anchor signature algorithm",
+    )

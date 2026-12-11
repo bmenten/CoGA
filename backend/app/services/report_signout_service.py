@@ -1541,8 +1541,26 @@ async def sign_out_report(
     # Nothing of the family is being written, and no write of its variants starts before
     # this transaction ends (TF-06 H16). Not acknowledgeable: the data is not yet what it
     # will be. Before the snapshot, so a refused sign-out costs nothing, and before the
-    # sign-out chain's lock below, as every variant-write lock comes first.
+    # sign-out chain and pedigree locks below, as every variant-write lock comes first.
     await _refuse_while_family_is_written(session, context)
+    # Lock the sign-out chain and hold the pedigree chain shared BEFORE building the
+    # snapshot, so neither a concurrent sign-out nor a concurrent pedigree edit can change
+    # the family between snapshot assembly and the signed insert. Global lock order:
+    # family-variant-writes -> rs:<family_id> -> fsv:<family_id> -> clinvar-current-release
+    # -> report-code -> cae:<family_id>.
+    # Partition the chain on the IMMUTABLE family_identifier (not the mutable family_id,
+    # which an ON DELETE SET NULL cascade nulls), so a deleted family's signed history
+    # stays verifiable. One family ID can name several family rows over time (a family
+    # deleted and made again under its ID): the lock, the chain and the version numbers
+    # (_next_version) are the family ID's, so the version order is the chain's order.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"rs:{context.family_id}"},
+    )
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock_shared(hashtext(:k))"),
+        {"k": f"fsv:{context.family_id}"},
+    )
     body = await build_report_snapshot(
         session, family_id=family_id, user=user, project_id=project_id, analysis_type=analysis_type
     )
@@ -1730,18 +1748,6 @@ async def sign_out_report(
             unreviewed_concerns,
         )
 
-    # Per-family advisory lock: makes version selection + chain-head read + insert
-    # atomic for this family (also closes a latent version race). Transaction-scoped;
-    # released on the commit/rollback below.
-    # Partition the chain on the IMMUTABLE family_identifier (not the mutable family_id,
-    # which an ON DELETE SET NULL cascade nulls), so a deleted family's signed history
-    # stays verifiable. One family ID can name several family rows over time (a family
-    # deleted and made again under its ID): the lock, the chain and the version numbers
-    # (_next_version) are the family ID's, so the version order is the chain's order.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-        {"k": f"rs:{context.family_id}"},
-    )
     prev_hash = (
         await session.execute(_SIGNOUT_CHAIN_HEAD, {"fident": context.family_id})
     ).scalar_one_or_none()

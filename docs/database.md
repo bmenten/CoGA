@@ -2424,7 +2424,7 @@ data it loads is listed in [data-import.md](data-import.md), section 1.
 
 ### Exploratory ancestry PCA
 
-Six tables in `04_traceability.sql` hold the exploratory ancestry PCA, which is outside the
+Four tables in `04_traceability.sql` hold the exploratory ancestry PCA, which is outside the
 intended purpose and never enters a sign-out or the signed record ([ancestry-pca.md](ancestry-pca.md)).
 A projection reads the family's stored small variants in ClickHouse at the reference markers.
 The tables name the family, the project and the accounts by value, without foreign keys:
