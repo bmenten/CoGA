@@ -1195,7 +1195,28 @@ def test_the_alerting_warns_when_it_would_be_toothless() -> None:
     assert "length(var.alert_notification_emails) > 0" in monitoring
     assert 'check "uptime_checkers_pass_the_allowlist"' in monitoring
     assert "!(var.uptime_check_enabled && length(var.allowed_ingress_cidrs) > 0)" in monitoring
-    assert monitoring.count("notification_channels = local.alert_channels") == 2
+    assert monitoring.count("notification_channels = local.alert_channels") == 4
+
+
+def test_terraform_production_scale_defaults_and_probes() -> None:
+    variables = _terraform("variables.tf")
+    database = _terraform("database.tf")
+    cloudrun = _terraform("cloudrun.tf")
+    lb = _terraform("loadbalancer.tf")
+    monitoring = _terraform("monitoring.tf")
+
+    assert 'default     = "REGIONAL"' in variables
+    assert 'default     = "e2-standard-16"' in variables
+    assert "default     = 1000" in variables
+    assert "default     = 250" in variables
+    assert "default     = 16" in variables
+    assert "default     = 300" in variables
+    assert 'name  = "max_connections"' in database
+    assert "max_instance_request_concurrency = var.backend_max_instance_request_concurrency" in cloudrun
+    assert "liveness_probe {" in cloudrun
+    assert "timeout_sec           = var.backend_request_timeout_seconds" in lb
+    assert 'resource "google_monitoring_alert_policy" "cloudsql_connections"' in monitoring
+    assert 'resource "google_monitoring_alert_policy" "clickhouse_vm_resources"' in monitoring
 
 
 def test_the_repository_carries_one_version() -> None:

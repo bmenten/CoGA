@@ -91,7 +91,9 @@ resource "google_cloud_run_v2_service" "backend" {
     service_account = local.backend_sa_email
 
     # GCS volume mounts require the 2nd-gen execution environment.
-    execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+    execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
+    max_instance_request_concurrency = var.backend_max_instance_request_concurrency
+    timeout                          = "${var.backend_request_timeout_seconds}s"
 
     scaling {
       # min 1 keeps the in-process workers (gene-refresh, family-import, audit,
@@ -149,6 +151,17 @@ resource "google_cloud_run_v2_service" "backend" {
         # Boot runs schema init + seeds (+ optional reference bootstrap): allow
         # generous headroom (~5 min) before the revision is marked failed.
         failure_threshold = 30
+      }
+
+      liveness_probe {
+        http_get {
+          path = "/api/health"
+          port = local.backend_port
+        }
+        initial_delay_seconds = 30
+        timeout_seconds       = 5
+        period_seconds        = 30
+        failure_threshold     = 3
       }
 
       # APP_ENV, CORS_ORIGINS and CORS_ORIGIN_REGEX, as the db-migrate job gets them.

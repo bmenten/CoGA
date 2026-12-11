@@ -192,5 +192,5 @@ def test_a_sweep_that_raises_is_logged_and_the_worker_sweeps_again(monkeypatch, 
     assert sweeps["n"] >= 2
     assert mon._worker_task is None
     assert [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR] == [
-        "ClickHouse integrity sweep failed"
+        "ClickHouse integrity sweep failed (RuntimeError)"
     ]

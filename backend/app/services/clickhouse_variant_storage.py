@@ -2018,11 +2018,18 @@ def _read_check_parts(rows: Any) -> list[tuple[str, bool, str]] | None:
     return parts
 
 
+def _maintenance_query_settings() -> dict[str, int]:
+    """Extended execution timeout for non-interactive ClickHouse maintenance queries."""
+    return {"max_execution_time": int(settings.clickhouse_snapshot_timeout_seconds)}
+
+
 async def _check_table_parts(qualified_table: str) -> list[tuple[str, bool, str]] | None:
     """Every active part of a table with its CHECK TABLE result (see _read_check_parts)."""
     return _read_check_parts(
         await _execute(
-            f"CHECK TABLE {qualified_table} SETTINGS check_query_single_value_result = 0"
+            f"CHECK TABLE {qualified_table} SETTINGS check_query_single_value_result = 0",
+            retry=False,
+            query_settings=_maintenance_query_settings(),
         )
     )
 
@@ -2037,7 +2044,9 @@ async def _check_table(qualified_table: str) -> dict[str, Any]:
     """
     verdict = _read_check_verdict(
         await _execute(
-            f"CHECK TABLE {qualified_table} SETTINGS check_query_single_value_result = 1"
+            f"CHECK TABLE {qualified_table} SETTINGS check_query_single_value_result = 1",
+            retry=False,
+            query_settings=_maintenance_query_settings(),
         )
     )
     if verdict is True:
@@ -2093,7 +2102,9 @@ async def rebuild_small_variant_gene_index(assembly_name: str) -> dict[str, Any]
                     arrayMap(term -> lowerUTF8(term), arrayConcat(gene_symbols, gene_ids))
                 )
             ) AS gene_term
-            """
+            """,
+            retry=False,
+            query_settings=_maintenance_query_settings(),
         )
         # Never swap a bad index over good data: the shadow must pass its part
         # checks, every part of it, and cover exactly the gene-bearing keys of
@@ -2260,5 +2271,5 @@ async def optimize_clickhouse_variant_tables(
         query = f"OPTIMIZE TABLE {settings.clickhouse_database}.`{table_name}`"
         if final:
             query += " FINAL"
-        await _execute(query)
+        await _execute(query, retry=False, query_settings=_maintenance_query_settings())
     return await get_clickhouse_variant_storage_status(dataset)

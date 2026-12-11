@@ -90,13 +90,24 @@ variable "db_tier" {
 }
 
 variable "db_availability_type" {
-  description = "Cloud SQL availability: ZONAL (single zone, cheaper) or REGIONAL (HA failover). Use REGIONAL for production."
+  description = "Cloud SQL availability: ZONAL (single zone, cheaper) or REGIONAL (HA failover). Defaults to REGIONAL for production reliability."
   type        = string
-  default     = "ZONAL"
+  default     = "REGIONAL"
 
   validation {
     condition     = contains(["ZONAL", "REGIONAL"], var.db_availability_type)
     error_message = "db_availability_type must be ZONAL or REGIONAL."
+  }
+}
+
+variable "db_max_connections" {
+  description = "PostgreSQL max_connections flag for Cloud SQL (>= 250 recommended for multi-replica Cloud Run + import workers)."
+  type        = number
+  default     = 250
+
+  validation {
+    condition     = var.db_max_connections >= 100 && floor(var.db_max_connections) == var.db_max_connections
+    error_message = "db_max_connections must be a whole number >= 100."
   }
 }
 
@@ -111,15 +122,15 @@ variable "db_backup_retained_count" {
 # ---------------------------------------------------------------------------
 
 variable "clickhouse_machine_type" {
-  description = "Compute Engine machine type for the self-hosted ClickHouse VM. e2-standard-4 (4 vCPU / 16GB) is a sane analytical starting point."
+  description = "Compute Engine machine type for the self-hosted ClickHouse VM. e2-standard-16 (16 vCPU / 64GB) is sized for 1,000+ whole genomes."
   type        = string
-  default     = "e2-standard-4"
+  default     = "e2-standard-16"
 }
 
 variable "clickhouse_data_disk_gb" {
-  description = "Size (GB) of the dedicated, snapshot-backed ClickHouse data disk."
+  description = "Size (GB) of the dedicated, snapshot-backed ClickHouse data disk (1000 GB sized for 1,000+ whole genomes)."
   type        = number
-  default     = 200
+  default     = 1000
 }
 
 variable "clickhouse_image" {
@@ -162,6 +173,28 @@ variable "backend_max_instances" {
   default     = 4
 }
 
+variable "backend_max_instance_request_concurrency" {
+  description = "Max concurrent HTTP requests per backend Cloud Run instance (bounds per-replica memory and event-loop contention)."
+  type        = number
+  default     = 16
+
+  validation {
+    condition     = var.backend_max_instance_request_concurrency >= 1 && var.backend_max_instance_request_concurrency <= 80
+    error_message = "backend_max_instance_request_concurrency must be between 1 and 80."
+  }
+}
+
+variable "backend_request_timeout_seconds" {
+  description = "Request timeout (seconds) for the backend Cloud Run service and HTTPS load balancer."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.backend_request_timeout_seconds >= 60 && var.backend_request_timeout_seconds <= 3600
+    error_message = "backend_request_timeout_seconds must be between 60 and 3600."
+  }
+}
+
 variable "import_worker_instances" {
   description = "Instances of the import-worker pool, each one process on its own CPUs importing FAMILY_IMPORT_WORKER_COUNT families at a time. The pool does not scale on load (manual scaling): raise it for a backfill of many families, and lower it to 0 to hold every import (the jobs wait, queued). Jobs are claimed with FOR UPDATE SKIP LOCKED, so any number is safe."
   type        = number
@@ -191,7 +224,7 @@ variable "import_worker_cpu" {
 }
 
 variable "import_worker_memory" {
-  description = "Memory limit of an import-worker instance. The import parses the VEP table into a SQLite database in /tmp, which Cloud Run holds in memory, and reads each SV and TRGT file: size it for every import that runs at once (docs/deployment-gcp.md, section 11)."
+  description = "Memory limit of an import-worker instance (handles streaming VEP joins, SV/TRGT parsing, and ClickHouse batches; see docs/deployment-gcp.md, section 11)."
   type        = string
   default     = "8Gi"
 }
