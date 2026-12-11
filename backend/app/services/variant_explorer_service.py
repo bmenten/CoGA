@@ -217,9 +217,17 @@ def _decode_cursor(
     if (version, c_sort, c_order, c_fingerprint) != (_CURSOR_VERSION, sort, order, fingerprint):
         return None
     try:
-        return int(sort_value), int(xpos), int(key)
+        parsed_sort, parsed_xpos, parsed_key = int(sort_value), int(xpos), int(key)
     except ValueError:
         return None
+    uint64_max = (1 << 64) - 1
+    if not (
+        -(1 << 63) <= parsed_sort <= uint64_max
+        and 0 <= parsed_xpos <= uint64_max
+        and 0 <= parsed_key <= uint64_max
+    ):
+        return None
+    return parsed_sort, parsed_xpos, parsed_key
 
 
 def _seek_having(sort_expr: str, direction: str) -> str:

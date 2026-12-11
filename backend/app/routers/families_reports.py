@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.postgres import get_postgres_session
@@ -223,7 +223,7 @@ async def check_family_report_against_signout_endpoint(
 @router.get("/{family_id}/report/sign-outs/{version}", response_model=ReportSignoutDetail)
 async def get_family_report_signout_endpoint(
     family_id: str,
-    version: int,
+    version: int = Path(..., ge=1, le=2_147_483_647),
     project_id: str | None = None,
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_user),

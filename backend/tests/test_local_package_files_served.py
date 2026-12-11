@@ -403,7 +403,7 @@ async def test_the_header_is_read_from_the_recorded_reads(data: Path, monkeypatc
 
     header = await cram.get_cram_header("F1", "S1", session=session, user=object(), analysis=ANALYSIS)  # type: ignore[arg-type]
 
-    assert header == {"SQ": [{"SN": "chr1", "LN": 1000}]}
+    assert header == cram.AlignmentHeaderOut(SQ=[{"SN": "chr1", "LN": 1000}])
     assert opened == [(str(data / "share" / "PKG1" / "bams" / "S1.markdup.cram"), "rc")]
 
 

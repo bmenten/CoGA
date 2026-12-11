@@ -15,6 +15,7 @@ Kept in parity with the frontend engine in ``frontend/src/lib/cnvAcmg``:
 
 from __future__ import annotations
 
+import math
 from typing import Iterable, Mapping
 
 # Total-score → class thresholds (shared by loss and gain).
@@ -116,7 +117,10 @@ def clamp_points(kind: str, code: str, points: float) -> float:
     spec = _catalog(kind).get(code)
     if spec is None:
         return 0.0
-    return max(spec["min"], min(spec["max"], float(points)))
+    numeric = float(points)
+    if not math.isfinite(numeric):
+        return 0.0
+    return max(spec["min"], min(spec["max"], numeric))
 
 
 def class_key_for_points(points: float) -> str:

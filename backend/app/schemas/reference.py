@@ -14,7 +14,7 @@ from .common import (
 class SpeciesCreate(BaseModel):
     name: str = Field(min_length=1)
     common_name: str = Field(min_length=1)
-    tax_id: int = Field(gt=0)
+    tax_id: int = Field(gt=0, le=2_147_483_647)
 
 
 class SpeciesOut(ApiDocumentModel):
@@ -94,7 +94,7 @@ class ReferenceImportSourceAssemblyOut(BaseModel):
 
 
 class ReferenceAutoImportRequest(BaseModel):
-    tax_id: int = Field(gt=0)
+    tax_id: int = Field(gt=0, le=2_147_483_647)
     ucsc_genome: str = Field(min_length=1)
     overwrite: bool = False
 

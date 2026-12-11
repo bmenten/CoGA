@@ -77,7 +77,7 @@ async def test_get_cram_header_offloads_blocking_read(monkeypatch):
         analysis=None,
     )
 
-    assert header == {"SQ": [{"SN": "chr1", "LN": 1000}]}
+    assert header == cram.AlignmentHeaderOut(SQ=[{"SN": "chr1", "LN": 1000}])
     assert read_args["args"] == ("F1", "S1")
     # The blocking pysam read is offloaded off the event loop via asyncio.to_thread,
     # not awaited inline (the offloaded callable is the patched _read_alignment_header).

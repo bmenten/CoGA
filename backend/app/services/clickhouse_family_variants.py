@@ -450,7 +450,8 @@ async def get_family_structural_variants_page(
     replaces the one ``filters`` holds (the SV list and its export read their filters from
     one query dependency, which gives them none of their own)."""
 
-    # Defensive clamp for non-HTTP/internal callers; the routers also bound page_size.
+    # Defensive clamp for non-HTTP/internal callers; the routers also bound page and page_size.
+    page = max(1, min(page, 100_000))
     page_size = max(0, min(page_size, max_page_size))
     filters = (
         StructuralVariantQueryFilters(page=page, page_size=page_size)

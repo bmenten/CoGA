@@ -148,7 +148,7 @@ async def _family_structural_variant_filters(
 @router.get("/{family_id}/structural-variants", response_model=VariantPage)
 async def get_family_structural_variants(
     family_id: str,
-    page: int = 1,
+    page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=100, ge=0, le=MAX_VARIANT_PAGE_SIZE),
     project_id: str | None = None,
     overlap: bool = False,

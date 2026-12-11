@@ -2,7 +2,7 @@ import logging
 from typing import Any, Dict, List
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -412,12 +412,15 @@ async def list_clickhouse_variants(
     return await list_clickhouse_variant_status(session)
 
 
+_ASSEMBLY_NAME_PATH = Path(..., min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
 @router.post(
     "/clickhouse/variants/{assembly_name}/ensure",
     response_model=ClickHouseVariantAssemblyStatusOut,
 )
 async def ensure_clickhouse_variants(
-    assembly_name: str,
+    assembly_name: str = _ASSEMBLY_NAME_PATH,
     user: CurrentUser = Depends(get_current_admin_user),
 ) -> ClickHouseVariantAssemblyStatusOut:
     return await ensure_clickhouse_variant_status(assembly_name)
@@ -428,7 +431,7 @@ async def ensure_clickhouse_variants(
     response_model=ClickHouseVariantAssemblyStatusOut,
 )
 async def optimize_clickhouse_variants(
-    assembly_name: str,
+    assembly_name: str = _ASSEMBLY_NAME_PATH,
     final: bool = Query(False),
     user: CurrentUser = Depends(get_current_admin_user),
 ) -> ClickHouseVariantAssemblyStatusOut:
@@ -440,7 +443,7 @@ async def optimize_clickhouse_variants(
     response_model=ClickHouseVariantAssemblyStatusOut,
 )
 async def rebuild_clickhouse_small_variant_gene_index(
-    assembly_name: str,
+    assembly_name: str = _ASSEMBLY_NAME_PATH,
     user: CurrentUser = Depends(get_current_admin_user),
 ) -> ClickHouseVariantAssemblyStatusOut:
     return await rebuild_clickhouse_small_variant_gene_index_status(assembly_name)
@@ -467,7 +470,7 @@ async def get_clickhouse_integrity_monitor_endpoint(
     response_model=ClickHouseVariantIntegrityOut,
 )
 async def check_clickhouse_variant_integrity_endpoint(
-    assembly_name: str,
+    assembly_name: str = _ASSEMBLY_NAME_PATH,
     user: CurrentUser = Depends(get_current_admin_user),
 ) -> ClickHouseVariantIntegrityOut:
     return await check_clickhouse_variant_integrity_status(assembly_name)

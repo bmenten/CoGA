@@ -56,7 +56,7 @@ class AcmgClassificationPayload(BaseModel):
 
 class CnvAcmgCriterion(BaseModel):
     code: str
-    points: float = 0.0
+    points: float = Field(default=0.0, allow_inf_nan=False)
     accepted: bool = False
     evidence: Optional[str] = None
     auto_suggested: bool = False
@@ -68,7 +68,7 @@ class CnvAcmgClassificationPayload(BaseModel):
     kind: Literal["loss", "gain"] = "loss"
     criteria: List[CnvAcmgCriterion] = Field(default_factory=list)
     # Derived fields; recomputed server-side on write so they cannot drift.
-    point_total: Optional[float] = None
+    point_total: Optional[float] = Field(default=None, allow_inf_nan=False)
     classification: Optional[str] = None
 
 
