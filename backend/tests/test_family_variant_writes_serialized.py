@@ -38,6 +38,8 @@ from typing import Any
 from fastapi import HTTPException, UploadFile
 import pytest
 
+from backend.tests._package_dataset_fakes import patch_import_modules
+
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportDatasetSummary
 from backend.app.services import (
@@ -1180,7 +1182,7 @@ async def test_the_package_import_holds_the_familys_locks_from_its_snapshot_unti
         "restore_family_postgres_state": step("restore Postgres"),
         "discard_family_clickhouse_snapshot": step("discard snapshot"),
     }.items():
-        monkeypatch.setattr(family_package_import, name, fn)
+        patch_import_modules(monkeypatch, name, fn)
     _write_package(tmp_path / "FAM")
 
     result = await family_package_import.execute_family_package_import(

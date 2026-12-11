@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from backend.app.services import gene_info_bulk_sources, gene_info_external
+from backend.app.services import gene_info_bulk_sources, gene_info_dbnsfp_parser, gene_info_external
 from backend.app.services.gene_info_bulk_sources import (
     GeneBulkSourceDataset,
     HumanGeneBulkContext,
@@ -217,7 +217,7 @@ def test_parse_dbnsfp_gene_rows_extracts_constraint_metrics_and_omim(tmp_path: P
 def test_leading_float_preserves_scientific_notation() -> None:
     # dbNSFP stores constraint metrics in scientific notation; dropping the exponent
     # silently corrupts them (gnomAD_pLI 9.2157e-29 would become 9.2157).
-    leading_float = gene_info_bulk_sources._leading_float
+    leading_float = gene_info_dbnsfp_parser._leading_float
     assert leading_float("9.2157e-29") == 9.2157e-29
     assert leading_float("8.8500e-01") == 0.885
     assert leading_float("-1.80471748387839") == -1.80471748387839

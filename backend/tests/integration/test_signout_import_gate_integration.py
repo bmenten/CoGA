@@ -96,7 +96,9 @@ def test_sign_out_refuses_an_incomplete_import_unless_acknowledged(monkeypatch) 
     async def _sequencing_qc(session, context, scope=None):
         return sequencing_qc()
 
-    for builder in (rss, signout_check):
+    from backend.app.services import signout_queries
+
+    for builder in (rss, signout_check, signout_queries):
         monkeypatch.setattr(builder, "build_family_metadata_context", _ctx)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
     monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)

@@ -26,7 +26,7 @@ from backend.app.core.postgres import get_postgres_session
 from backend.app.dependencies import get_current_user
 from backend.app.main import app
 from backend.app.middleware import request_logging
-from backend.app.routers import admin as admin_router
+from backend.app.routers import admin_clinical as admin_router
 from backend.app.services.access_control import CurrentUser
 from backend.app.services.qc_threshold_service import QC_METRICS
 

@@ -35,9 +35,12 @@ GLOBAL_FLOOR = 74.0  # (77.6)
 # the type-check gate lists ([tool.mypy] files in pyproject.toml) needs a floor here or in
 # COMBINED_FLOORS; main() fails when one has neither.
 MODULE_FLOORS: dict[str, float] = {
+    "backend/app/core/config_defaults.py": 95.0,
     # (97.3 measured locally: the import-worker process, which runs the
     # package imports without the API)
     "backend/app/import_worker.py": 94.0,
+    "backend/app/routers/admin_clinical.py": 84.0,
+    "backend/app/routers/admin_references.py": 80.0,
     # The signed record's contract: models only, every line a field.
     "backend/app/schemas/signed_record.py": 97.0,
     "backend/app/schemas/signed_record_findings.py": 97.0,
@@ -55,6 +58,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/classification_drift_service.py": 97.0,  # (100.0, 2026-11-03)
     # (94.7 measured locally: shared ClickHouse whole-family cleanup helper)
     "backend/app/services/clickhouse_family_cleanup.py": 91.0,
+    "backend/app/services/clickhouse_variant_ddl.py": 88.0,
+    "backend/app/services/clickhouse_variant_maintenance.py": 95.0,
+    "backend/app/services/clickhouse_variant_project_copy.py": 96.0,
     # (93.8 and 91.7 measured locally: the family search's SQL builders, the one definition
     # of its small-variant filters, and the records it reads)
     "backend/app/services/clickhouse_variant_queries.py": 90.0,
@@ -108,6 +114,8 @@ MODULE_FLOORS: dict[str, float] = {
     # (100.0 measured locally: the package fingerprint an import is queued
     # and checked with)
     "backend/app/services/family_package_fingerprint.py": 97.0,
+    "backend/app/services/family_package_import_datasets.py": 90.0,
+    "backend/app/services/family_package_import_messages.py": 90.0,
     "backend/app/services/family_package_jobs.py": 94.0,  # (97.3, 2026-11-03; also floored combined)
     "backend/app/services/family_package_patterns.py": 91.0,  # (94.2, measured locally)
     "backend/app/services/family_package_records.py": 97.0,  # (100.0, measured locally)
@@ -126,6 +134,9 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/family_structure_validation.py": 81.0,
     "backend/app/services/family_variant_filters.py": 96.0,  # (99.3)
     "backend/app/services/family_variant_write_lock.py": 97.0,  # (100.0)
+    "backend/app/services/gene_external_links.py": 90.0,
+    "backend/app/services/gene_info_acmg_sf.py": 91.0,
+    "backend/app/services/gene_info_dbnsfp_parser.py": 79.0,
     # (86.6 measured locally: gene-info refresh worker and reference catalog updates)
     "backend/app/services/gene_info_refresh.py": 83.0,
     # (98.5 measured locally: what the gene penetrance load reads of HPO and PanelApp)
@@ -141,6 +152,9 @@ MODULE_FLOORS: dict[str, float] = {
     # (89.6 measured locally: haplotype block view assembly, phasing summary, and tracks)
     "backend/app/services/haplotype_view_service.py": 86.0,
     "backend/app/services/hash_chain.py": 97.0,  # (100.0, 2026-11-03)
+    "backend/app/services/hpo_admin_service.py": 71.0,
+    "backend/app/services/hpo_ontology_parser.py": 83.0,
+    "backend/app/services/hpo_phenotype_audit.py": 89.0,
     # (90.1 measured locally: approving and refusing a delivery; the e2e tests
     # run the job sync)
     "backend/app/services/import_delivery_review.py": 87.0,
@@ -186,6 +200,7 @@ MODULE_FLOORS: dict[str, float] = {
     # (99.5 measured locally: a package folder that changes, or goes, after its
     # import; the e2e tests run its rounds against a database)
     "backend/app/services/package_changed_after_import.py": 96.0,
+    "backend/app/services/panel_panelapp_mendeliome.py": 87.0,
     # (100.0 measured locally: the signed analysis record, the gene-panel
     # versions a family's searches applied)
     "backend/app/services/panel_use_audit.py": 97.0,
@@ -244,7 +259,9 @@ MODULE_FLOORS: dict[str, float] = {
     # inputs)
     "backend/app/services/signout_check.py": 97.0,
     # (100.0 measured locally: declarative sign-out blocking gates shared by sign-out and its check)
+    "backend/app/services/signout_gate_messages.py": 96.0,
     "backend/app/services/signout_gates.py": 97.0,
+    "backend/app/services/signout_queries.py": 97.0,
     # (100.0 measured locally: the reviews a sign-out freezes, read once before its drift gate)
     "backend/app/services/signout_reviews.py": 97.0,
     # (100.0 measured locally: each small-variant callset named by its caller)
@@ -289,6 +306,8 @@ MODULE_FLOORS: dict[str, float] = {
     # compared on real stores in the smoke job)
     "backend/app/services/variant_carrier_state.py": 88.0,
     "backend/app/services/variant_carrier_summary.py": 88.0,
+    "backend/app/services/variant_explorer_carriers.py": 80.0,
+    "backend/app/services/variant_explorer_filters.py": 94.0,
     # (100.0 measured locally: the column a family's small-variant or SV list is sorted by,
     # and the ORDER BY of each sort)
     "backend/app/services/variant_list_sort.py": 97.0,

@@ -64,11 +64,13 @@ def test_the_region_join_keeps_exactly_what_the_family_page_keeps() -> None:
     )
     from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.small_variant_locus_filters import _small_region_filter_condition
+    from backend.app.services.variant_explorer_filters import (
+        _family_search_filters,
+        _region_key_condition,
+    )
     from backend.app.services.variant_explorer_service import (
         ExplorerScope,
         GlobalVariantFilters,
-        _family_search_filters,
-        _region_key_condition,
     )
 
     regions = window_edge_regions()

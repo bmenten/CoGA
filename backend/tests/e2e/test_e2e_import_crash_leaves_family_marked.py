@@ -105,8 +105,10 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
         flushes.append(len(args[3]) if len(args) > 3 else 0)
         return result
 
+    from backend.app.services import family_package_import_datasets
+
     mp.setattr(variant_upload_service, "insert_small_variant_records", insert)
-    real_import_dataset = package_import._import_dataset
+    real_import_dataset = family_package_import_datasets._import_dataset
 
     async def import_dataset(*args, **kwargs):
         if stop_at["where"] == "coverage" and kwargs["summary"].dataset_type == "coverage":
@@ -114,7 +116,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
             await asyncio.Event().wait()
         return await real_import_dataset(*args, **kwargs)
 
-    mp.setattr(package_import, "_import_dataset", import_dataset)
+    mp.setattr(family_package_import_datasets, "_import_dataset", import_dataset)
 
     async def job(job_id: str) -> dict[str, Any]:
         return await job_row(job_id, "status", "family_id", "worker_id", "error", "logs", "dataset_summaries", "completed_at IS NOT NULL AS ended")

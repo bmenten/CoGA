@@ -55,6 +55,7 @@ async def _exercise(root: Path) -> dict:
     from backend.app.core.config import settings
     from backend.app.main import app
     from backend.app.services import clickhouse_variant_storage as cvs
+    from backend.app.services import clickhouse_variant_ddl, clickhouse_variant_maintenance
     from backend.app.services.clickhouse_integrity_monitor import run_integrity_sweep
     from backend.tests.e2e import _harness
 
@@ -63,7 +64,7 @@ async def _exercise(root: Path) -> dict:
     database = settings.clickhouse_database
     try:
         tables = [
-            name for _type, kind, name in cvs._expected_clickhouse_variant_tables(_ASSEMBLY) if kind == "table"
+            name for _type, kind, name in clickhouse_variant_maintenance._expected_clickhouse_variant_tables(_ASSEMBLY) if kind == "table"
         ]
         active = dict(
             await execute_clickhouse(
@@ -74,7 +75,7 @@ async def _exercise(root: Path) -> dict:
         )
         # The check's own reading of the real CHECK TABLE output, table by table.
         read = {
-            name: await cvs._check_table_parts(f"{database}.`{name}`") for name in tables
+            name: await clickhouse_variant_maintenance._check_table_parts(f"{database}.`{name}`") for name in tables
         }
 
         # raise_app_exceptions=False: a crash in the check must show as the 500 an admin
@@ -105,7 +106,7 @@ async def _exercise(root: Path) -> dict:
             {"db": database, "prefix": f"{_NO_DATA_ASSEMBLY}/%"},
         ):
             await execute_clickhouse(f"DROP TABLE IF EXISTS {database}.`{name}` SYNC")
-        cvs._ensured_variant_table_assemblies.discard(_NO_DATA_ASSEMBLY)
+        clickhouse_variant_ddl._ensured_variant_table_assemblies.discard(_NO_DATA_ASSEMBLY)
 
     return {
         "facts": facts,

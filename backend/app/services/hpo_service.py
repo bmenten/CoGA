@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-from dataclasses import asdict, dataclass, field
 from datetime import date
-import json
+import hashlib
 import logging
 import os
 from pathlib import Path
-import re
 import tempfile
 from typing import Any, Iterable, Mapping
-from urllib.parse import urlparse
 from urllib.error import URLError
+from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from fastapi import HTTPException
@@ -28,28 +25,155 @@ from ..core.config import (
     settings,
 )
 from ..core.sql import canonical_uuid, require_uuid, rows_matched
-from .access_control import CurrentUser, unique_strings
 from . import hpo_release_download
+from .access_control import CurrentUser
 from .bounded_download import DownloadTooLargeError
-from .clinical_audit_service import audit_actor, record_clinical_event
-from .family_identifiers import visible as visible_text
-from .stored_values import list_or_empty
+from .hpo_admin_service import (
+    get_hpo_admin_summary,
+    get_loaded_hpo_release,
+    hpo_release_check,
+    import_hpo_ontology,
+    list_hpo_admin_terms,
+    preview_hpo_ontology_sync,
+    search_hpo_terms,
+    sync_hpo_ontology,
+)
+from .hpo_ontology_parser import (
+    ABSENT_STATUS_VALUES,
+    ANNOTATION_STATUSES,
+    HPO_ID_PATTERN,
+    HPO_ID_SEARCH_PATTERN,
+    HPO_RELEASE_DATE_PATTERN,
+    HPO_URI_PATTERN,
+    PRESENT_STATUS_VALUES,
+    UNKNOWN_STATUS_VALUES,
+    HpoAnnotationImportIssue,
+    HpoAnnotationImportRow,
+    HpoFileRelease,
+    HpoOntologyReleaseMetadata,
+    ParsedHpoEdge,
+    ParsedHpoOntology,
+    ParsedHpoTerm,
+    _SHA256_HEX_PATTERN,
+    _hpo_source_format,
+    _issue_dict,
+    checked_hpo_file_release,
+    compute_hpo_closure,
+    normalize_annotation_status,
+    normalize_hpo_id,
+    parse_hpo_json_text,
+    parse_hpo_obo_text,
+    parse_hpo_ontology_path,
+    parse_hpo_ontology_release_metadata_path,
+    parse_hpo_ontology_release_metadata_text,
+    parse_hpo_ontology_text,
+    parse_manifest_inline_hpo,
+)
+from .hpo_phenotype_audit import (
+    ADMIN_DELETION,
+    FAMILY_BUILDER,
+    PACKAGE_IMPORT,
+    PED_UPLOAD,
+    PHENOTYPES_DELETED_WITH_FAMILY,
+    PHENOTYPES_DELETED_WITH_SAMPLE,
+    PHENOTYPES_IMPORTED,
+    PHENOTYPES_PUT_BACK,
+    PHENOTYPES_REPLACED,
+    PHENOTYPES_ROLLED_BACK,
+    PhenotypeImport,
+    PhenotypeKey,
+    _lock_family_phenotypes,
+    _record_phenotype_change,
+    family_phenotype_states,
+    imported_phenotype_changes,
+    imported_phenotypes_side,
+    imported_phenotypes_summary,
+    list_family_hpo_annotations,
+    lock_family_phenotype_states,
+    phenotype_audit_state,
+    phenotype_change_summary,
+    record_imported_phenotype_changes,
+    record_phenotypes_deleted_with_family,
+    record_phenotypes_deleted_with_sample,
+)
 
-HPO_ID_PATTERN = re.compile(r"^HP:[0-9]{7}$", re.IGNORECASE)
-HPO_ID_SEARCH_PATTERN = re.compile(r"(?:HP[:_])([0-9]{7})", re.IGNORECASE)
-HPO_URI_PATTERN = re.compile(r"(?:^|[/_])HP[_:]([0-9]{7})$", re.IGNORECASE)
-HPO_RELEASE_DATE_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})")
-
-PRESENT_STATUS_VALUES = {"present", "positive", "observed", "yes", "true", "1"}
-ABSENT_STATUS_VALUES = {"absent", "excluded", "negative", "no", "false", "0"}
-UNKNOWN_STATUS_VALUES = {"unknown", "uncertain", "na", "n/a", "not_applicable"}
-ANNOTATION_STATUSES = {"present", "absent", "unknown"}
 # hp.obo is ~10 MB; the ceiling only stops a runaway response exhausting the disk.
 MAX_HPO_ONTOLOGY_BYTES = 256 * 1024 * 1024
 _HPO_DOWNLOAD_CHUNK = 1 << 20
-_SHA256_HEX_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    "ABSENT_STATUS_VALUES",
+    "ADMIN_DELETION",
+    "ANNOTATION_STATUSES",
+    "FAMILY_BUILDER",
+    "HPO_ID_PATTERN",
+    "HPO_ID_SEARCH_PATTERN",
+    "HPO_RELEASE_DATE_PATTERN",
+    "HPO_URI_PATTERN",
+    "HpoAnnotationImportIssue",
+    "HpoAnnotationImportRow",
+    "HpoFileRelease",
+    "HpoOntologyChecksumMismatch",
+    "HpoOntologyReleaseMetadata",
+    "MAX_HPO_ONTOLOGY_BYTES",
+    "PACKAGE_IMPORT",
+    "PED_UPLOAD",
+    "PHENOTYPES_DELETED_WITH_FAMILY",
+    "PHENOTYPES_DELETED_WITH_SAMPLE",
+    "PHENOTYPES_IMPORTED",
+    "PHENOTYPES_PUT_BACK",
+    "PHENOTYPES_REPLACED",
+    "PHENOTYPES_ROLLED_BACK",
+    "PRESENT_STATUS_VALUES",
+    "ParsedHpoEdge",
+    "ParsedHpoOntology",
+    "ParsedHpoTerm",
+    "PhenotypeImport",
+    "PhenotypeKey",
+    "UNKNOWN_STATUS_VALUES",
+    "checked_hpo_file_release",
+    "compute_hpo_closure",
+    "create_individual_hpo_annotation",
+    "delete_individual_hpo_annotation",
+    "ensure_authorized_hpo_ontology_path",
+    "ensure_hpo_ontology_on_startup",
+    "family_phenotype_states",
+    "get_hpo_admin_summary",
+    "get_loaded_hpo_release",
+    "hpo_ontology_candidate_paths",
+    "hpo_release_check",
+    "import_family_hpo_annotations",
+    "import_hpo_ontology",
+    "imported_phenotype_changes",
+    "imported_phenotypes_side",
+    "imported_phenotypes_summary",
+    "list_family_hpo_annotations",
+    "list_hpo_admin_terms",
+    "lock_family_phenotype_states",
+    "normalize_annotation_status",
+    "normalize_hpo_id",
+    "parse_hpo_json_text",
+    "parse_hpo_obo_text",
+    "parse_hpo_ontology_path",
+    "parse_hpo_ontology_release_metadata_path",
+    "parse_hpo_ontology_release_metadata_text",
+    "parse_hpo_ontology_text",
+    "parse_manifest_inline_hpo",
+    "phenotype_audit_state",
+    "phenotype_change_summary",
+    "preview_hpo_ontology_sync",
+    "read_pinned_hpo_ontology",
+    "record_imported_phenotype_changes",
+    "record_phenotypes_deleted_with_family",
+    "record_phenotypes_deleted_with_sample",
+    "resolve_hpo_ontology_path",
+    "search_hpo_terms",
+    "sync_hpo_ontology",
+    "update_individual_hpo_annotation",
+    "urlopen",
+]
 
 
 class _HttpsOnlyRedirects(HTTPRedirectHandler):
@@ -65,397 +189,6 @@ class _HttpsOnlyRedirects(HTTPRedirectHandler):
 
 # The HPO download's opener: urllib's, with HTTPS-only redirects.
 urlopen = build_opener(_HttpsOnlyRedirects).open
-
-
-@dataclass(slots=True)
-class ParsedHpoTerm:
-    hpo_id: str
-    label: str
-    definition: str | None = None
-    is_obsolete: bool = False
-    replaced_by: str | None = None
-    synonyms: list[str] = field(default_factory=list)
-    metadata: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class ParsedHpoEdge:
-    child_id: str
-    parent_id: str
-    relation: str = "is_a"
-
-
-@dataclass(slots=True)
-class ParsedHpoOntology:
-    terms: dict[str, ParsedHpoTerm]
-    edges: list[ParsedHpoEdge]
-
-
-@dataclass(frozen=True, slots=True)
-class HpoOntologyReleaseMetadata:
-    release_version: str | None = None
-    release_date: date | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class HpoAnnotationImportIssue:
-    line_no: int | None
-    code: str
-    message: str
-    sample_id: str | None = None
-    hpo_id: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class HpoAnnotationImportRow:
-    family_id: str
-    individual_id: str
-    hpo_id: str
-    label: str | None = None
-    status: str = "present"
-    onset: str | None = None
-    evidence: str | None = None
-    source: str | None = None
-    note: str | None = None
-    line_no: int | None = None
-
-
-def normalize_hpo_id(value: str | None) -> str | None:
-    if value is None:
-        return None
-    cleaned = str(value).strip()
-    if not cleaned:
-        return None
-    direct_match = HPO_ID_PATTERN.match(cleaned)
-    if direct_match:
-        return cleaned.upper()
-    uri_match = HPO_URI_PATTERN.search(cleaned)
-    if uri_match:
-        return f"HP:{uri_match.group(1)}"
-    search_match = HPO_ID_SEARCH_PATTERN.search(cleaned)
-    if search_match:
-        return f"HP:{search_match.group(1)}"
-    return None
-
-
-def _configured_hpo_ontology_path() -> str | None:
-    """The ontology file the backend is configured to load (``HPO_ONTOLOGY_PATH``).
-
-    The admin page offers it as the file to synchronise, so the page holds no copy of a
-    default that can drift from the backend's.
-    """
-    return settings.hpo_ontology_path or None
-
-
-def _text_list(value: Any) -> list[str]:
-    return [str(item) for item in list_or_empty(value) if item is not None]
-
-
-def _relation_list(value: Any) -> list[dict[str, str]]:
-    relations: list[dict[str, str]] = []
-    for item in list_or_empty(value):
-        if not isinstance(item, Mapping):
-            continue
-        hpo_id = item.get("hpo_id")
-        label = item.get("label")
-        if hpo_id is None or label is None:
-            continue
-        relations.append(
-            {
-                "hpo_id": str(hpo_id),
-                "label": str(label),
-                "relation": str(item.get("relation") or "is_a"),
-            }
-        )
-    return relations
-
-
-def normalize_annotation_status(value: str | None) -> str | None:
-    if value is None:
-        return None
-    normalized = str(value).strip().lower().replace("-", "_").replace(" ", "_")
-    if normalized in ANNOTATION_STATUSES:
-        return normalized
-    if normalized in PRESENT_STATUS_VALUES:
-        return "present"
-    if normalized in ABSENT_STATUS_VALUES:
-        return "absent"
-    if normalized in UNKNOWN_STATUS_VALUES:
-        return "unknown"
-    return None
-
-
-def _quoted_value(line: str) -> str | None:
-    match = re.search(r'"((?:\\"|[^"])*)"', line)
-    if not match:
-        return None
-    return match.group(1).replace('\\"', '"')
-
-
-def parse_hpo_obo_text(text_value: str) -> ParsedHpoOntology:
-    terms: dict[str, ParsedHpoTerm] = {}
-    edges: list[ParsedHpoEdge] = []
-    current: dict[str, Any] | None = None
-
-    def flush_current() -> None:
-        nonlocal current
-        if not current:
-            return
-        hpo_id = normalize_hpo_id(current.get("id"))
-        label = str(current.get("name") or "").strip()
-        if not hpo_id or not label:
-            current = None
-            return
-        synonyms = unique_strings(
-            [*current.get("synonyms", []), *current.get("alt_ids", [])], strip=True
-        )
-        term = ParsedHpoTerm(
-            hpo_id=hpo_id,
-            label=label,
-            definition=current.get("definition"),
-            is_obsolete=bool(current.get("is_obsolete")),
-            replaced_by=normalize_hpo_id(current.get("replaced_by")),
-            synonyms=synonyms,
-            metadata={"alt_ids": current.get("alt_ids", [])},
-        )
-        terms[hpo_id] = term
-        for relation, parent_value in current.get("parents", []):
-            parent_id = normalize_hpo_id(parent_value)
-            if parent_id:
-                edges.append(ParsedHpoEdge(child_id=hpo_id, parent_id=parent_id, relation=relation))
-        current = None
-
-    for raw_line in text_value.splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("!"):
-            continue
-        if line == "[Term]":
-            flush_current()
-            current = {"synonyms": [], "parents": [], "alt_ids": []}
-            continue
-        if line.startswith("["):
-            flush_current()
-            current = None
-            continue
-        if current is None:
-            continue
-        if line.startswith("id:"):
-            current["id"] = line.removeprefix("id:").strip()
-        elif line.startswith("name:"):
-            current["name"] = line.removeprefix("name:").strip()
-        elif line.startswith("def:"):
-            current["definition"] = _quoted_value(line)
-        elif line.startswith("synonym:"):
-            synonym = _quoted_value(line)
-            if synonym:
-                current["synonyms"].append(synonym)
-        elif line.startswith("alt_id:"):
-            alt_id = normalize_hpo_id(line.removeprefix("alt_id:").strip())
-            if alt_id:
-                current["alt_ids"].append(alt_id)
-        elif line.startswith("is_a:"):
-            parent_id = line.removeprefix("is_a:").strip().split()[0]
-            current["parents"].append(("is_a", parent_id))
-        elif line.startswith("relationship:"):
-            parts = line.removeprefix("relationship:").strip().split()
-            if len(parts) >= 2 and normalize_hpo_id(parts[1]):
-                current["parents"].append((parts[0], parts[1]))
-        elif line.startswith("is_obsolete:"):
-            current["is_obsolete"] = line.removeprefix("is_obsolete:").strip().lower() == "true"
-        elif line.startswith("replaced_by:"):
-            current["replaced_by"] = line.removeprefix("replaced_by:").strip()
-    flush_current()
-
-    return ParsedHpoOntology(terms=terms, edges=edges)
-
-
-def _json_graphs(payload: Any) -> list[dict[str, Any]]:
-    if not isinstance(payload, dict):
-        return []
-    graphs = payload.get("graphs")
-    if isinstance(graphs, list):
-        return [graph for graph in graphs if isinstance(graph, dict)]
-    graph = payload.get("graph")
-    if isinstance(graph, dict):
-        return [graph]
-    if isinstance(payload.get("nodes"), list) or isinstance(payload.get("edges"), list):
-        return [payload]
-    return []
-
-
-def _json_definition(meta: Mapping[str, Any]) -> str | None:
-    definition = meta.get("definition")
-    if isinstance(definition, dict):
-        value = definition.get("val") or definition.get("value")
-        return str(value).strip() if value else None
-    if isinstance(definition, str):
-        return definition.strip() or None
-    return None
-
-
-def _json_synonyms(meta: Mapping[str, Any]) -> list[str]:
-    raw_synonyms = meta.get("synonyms")
-    if not isinstance(raw_synonyms, list):
-        return []
-    values: list[str] = []
-    for synonym in raw_synonyms:
-        if isinstance(synonym, dict):
-            value = synonym.get("val") or synonym.get("value")
-            if value:
-                values.append(str(value))
-        elif isinstance(synonym, str):
-            values.append(synonym)
-    return unique_strings(values, strip=True)
-
-
-def _json_replaced_by(meta: Mapping[str, Any]) -> str | None:
-    basic_values = meta.get("basicPropertyValues")
-    if not isinstance(basic_values, list):
-        return None
-    for item in basic_values:
-        if not isinstance(item, dict):
-            continue
-        pred = str(item.get("pred") or "").lower()
-        if "replaced_by" not in pred and "term_replaced_by" not in pred:
-            continue
-        replacement = normalize_hpo_id(str(item.get("val") or item.get("value") or ""))
-        if replacement:
-            return replacement
-    return None
-
-
-def parse_hpo_json_text(text_value: str) -> ParsedHpoOntology:
-    payload = json.loads(text_value)
-    terms: dict[str, ParsedHpoTerm] = {}
-    edges: list[ParsedHpoEdge] = []
-    for graph in _json_graphs(payload):
-        for node in graph.get("nodes") or []:
-            if not isinstance(node, dict):
-                continue
-            hpo_id = normalize_hpo_id(str(node.get("id") or ""))
-            if not hpo_id:
-                continue
-            label = str(node.get("lbl") or node.get("label") or node.get("name") or "").strip()
-            if not label:
-                continue
-            raw_meta = node.get("meta")
-            meta = raw_meta if isinstance(raw_meta, dict) else {}
-            terms[hpo_id] = ParsedHpoTerm(
-                hpo_id=hpo_id,
-                label=label,
-                definition=_json_definition(meta),
-                is_obsolete=bool(meta.get("deprecated") or node.get("deprecated")),
-                replaced_by=_json_replaced_by(meta),
-                synonyms=_json_synonyms(meta),
-                metadata={},
-            )
-        for edge in graph.get("edges") or []:
-            if not isinstance(edge, dict):
-                continue
-            child_id = normalize_hpo_id(str(edge.get("sub") or edge.get("subject") or ""))
-            parent_id = normalize_hpo_id(str(edge.get("obj") or edge.get("object") or ""))
-            if not child_id or not parent_id:
-                continue
-            relation = str(edge.get("pred") or edge.get("predicate") or "is_a").split("/")[-1]
-            edges.append(ParsedHpoEdge(child_id=child_id, parent_id=parent_id, relation=relation))
-    return ParsedHpoOntology(terms=terms, edges=edges)
-
-
-def _parse_release_date(value: str | None) -> date | None:
-    if not value:
-        return None
-    match = HPO_RELEASE_DATE_PATTERN.search(value)
-    if not match:
-        return None
-    try:
-        return date.fromisoformat(match.group(1))
-    except ValueError:
-        return None
-
-
-def _parse_hpo_obo_release_metadata(text_value: str) -> HpoOntologyReleaseMetadata:
-    data_version: str | None = None
-    version_info: str | None = None
-    for raw_line in text_value.splitlines():
-        line = raw_line.strip()
-        if line in {"[Term]", "[Typedef]"}:
-            break
-        if line.startswith("data-version:"):
-            data_version = line.split(":", 1)[1].strip() or None
-            continue
-        if line.startswith("property_value: owl:versionInfo"):
-            quoted = _quoted_value(line)
-            version_info = quoted or line.rsplit(" ", 1)[-1].strip() or None
-    release_version = data_version or version_info
-    release_date = _parse_release_date(data_version) or _parse_release_date(version_info)
-    return HpoOntologyReleaseMetadata(
-        release_version=release_version,
-        release_date=release_date,
-    )
-
-
-def _json_metadata_candidates(payload: Any) -> list[str]:
-    candidates: list[str] = []
-    if isinstance(payload, dict):
-        meta = payload.get("meta")
-        if isinstance(meta, dict):
-            candidates.extend(str(meta[key]) for key in ("version", "dataVersion") if meta.get(key))
-        for key in ("version", "dataVersion"):
-            if payload.get(key):
-                candidates.append(str(payload[key]))
-        for graph in _json_graphs(payload):
-            graph_meta = graph.get("meta") if isinstance(graph, dict) else None
-            if isinstance(graph_meta, dict):
-                candidates.extend(
-                    str(graph_meta[key])
-                    for key in ("version", "dataVersion")
-                    if graph_meta.get(key)
-                )
-    return candidates
-
-
-def parse_hpo_ontology_release_metadata_text(
-    text_value: str,
-    *,
-    source_format: str = "obo",
-) -> HpoOntologyReleaseMetadata:
-    if source_format.lower() == "json":
-        try:
-            candidates = _json_metadata_candidates(json.loads(text_value))
-        except json.JSONDecodeError:
-            candidates = []
-        release_version = candidates[0] if candidates else None
-        release_date = next(
-            (parsed for parsed in (_parse_release_date(candidate) for candidate in candidates) if parsed),
-            None,
-        )
-        return HpoOntologyReleaseMetadata(
-            release_version=release_version,
-            release_date=release_date,
-        )
-    return _parse_hpo_obo_release_metadata(text_value)
-
-
-def _hpo_source_format(path: str | Path) -> str:
-    return "json" if Path(path).suffix.lower() == ".json" else "obo"
-
-
-def parse_hpo_ontology_release_metadata_path(path: str | Path) -> HpoOntologyReleaseMetadata:
-    resolved = Path(path)
-    text_value = resolved.read_text(encoding="utf-8")
-    return parse_hpo_ontology_release_metadata_text(text_value, source_format=_hpo_source_format(resolved))
-
-
-def parse_hpo_ontology_text(text_value: str, *, source_format: str = "obo") -> ParsedHpoOntology:
-    if source_format.lower() == "json":
-        return parse_hpo_json_text(text_value)
-    return parse_hpo_obo_text(text_value)
-
-
-def parse_hpo_ontology_path(path: str | Path) -> ParsedHpoOntology:
-    resolved = Path(path)
-    text_value = resolved.read_text(encoding="utf-8")
-    return parse_hpo_ontology_text(text_value, source_format=_hpo_source_format(resolved))
 
 
 def hpo_ontology_candidate_paths(ontology_path: str | Path | None = None) -> list[Path]:
@@ -831,208 +564,6 @@ async def _import_startup_ontology(
     }
 
 
-def compute_hpo_closure(
-    terms: Iterable[str],
-    edges: Iterable[ParsedHpoEdge],
-) -> list[tuple[str, str, int]]:
-    term_ids = {term_id for term_id in terms if normalize_hpo_id(term_id)}
-    parents_by_child: dict[str, set[str]] = {}
-    for edge in edges:
-        child_id = normalize_hpo_id(edge.child_id)
-        parent_id = normalize_hpo_id(edge.parent_id)
-        if not child_id or not parent_id:
-            continue
-        term_ids.add(child_id)
-        term_ids.add(parent_id)
-        parents_by_child.setdefault(child_id, set()).add(parent_id)
-
-    closure: list[tuple[str, str, int]] = []
-    for hpo_id in sorted(term_ids):
-        visited = {hpo_id: 0}
-        queue: list[tuple[str, int]] = [(parent, 1) for parent in sorted(parents_by_child.get(hpo_id, set()))]
-        while queue:
-            ancestor_id, distance = queue.pop(0)
-            previous_distance = visited.get(ancestor_id)
-            if previous_distance is not None and previous_distance <= distance:
-                continue
-            visited[ancestor_id] = distance
-            queue.extend((parent, distance + 1) for parent in sorted(parents_by_child.get(ancestor_id, set())))
-        closure.extend((hpo_id, ancestor_id, distance) for ancestor_id, distance in visited.items())
-    return sorted(closure, key=lambda item: (item[0], item[2], item[1]))
-
-
-async def import_hpo_ontology(
-    session: AsyncSession,
-    *,
-    path: str | Path | None = None,
-    ontology_text: str | None = None,
-    source_format: str | None = None,
-    release_version: str | None = None,
-    release_date: date | None = None,
-    release_sha256: str,
-) -> dict[str, int]:
-    """Import the ontology at ``path``, or ``ontology_text`` when given: the file's text as the
-    caller read (and checked) it, so the file is not read again. ``release_sha256``,
-    the SHA-256 of those bytes, is kept on each term with its release (``metadata``,
-    ``release_sha256``), so the loaded release names the exact file. ``source_format``
-    is the text's format when there is no ``path`` to tell it (a downloaded release: OBO)."""
-    if path is None and ontology_text is None:
-        raise hpo_release_download.HpoFileRefused("No HPO ontology to import")
-    source_format = source_format or _hpo_source_format(path or "hp.obo")
-    if ontology_text is None:
-        assert path is not None
-        ontology = await asyncio.to_thread(parse_hpo_ontology_path, path)
-        release_metadata = await asyncio.to_thread(parse_hpo_ontology_release_metadata_path, path)
-    else:
-        ontology = await asyncio.to_thread(parse_hpo_ontology_text, ontology_text, source_format=source_format)
-        release_metadata = parse_hpo_ontology_release_metadata_text(ontology_text, source_format=source_format)
-    if not ontology.terms:
-        raise hpo_release_download.HpoFileRefused("HPO ontology import found no terms")
-    effective_release_version = (release_version or release_metadata.release_version or "").strip()
-    if not effective_release_version:
-        # Each term records its release, which every signed record names.
-        raise hpo_release_download.HpoFileRefused(
-            "The HPO ontology states no release (no data-version header): nothing was imported"
-        )
-    effective_release_date = release_date or release_metadata.release_date
-
-    term_rows = [
-        {
-            "hpo_id": term.hpo_id,
-            "label": term.label,
-            "definition": term.definition,
-            "is_obsolete": term.is_obsolete,
-            "replaced_by": term.replaced_by,
-            "release_version": effective_release_version,
-            "release_date": effective_release_date,
-            "metadata": json.dumps({**term.metadata, "release_sha256": release_sha256}),
-        }
-        for term in ontology.terms.values()
-    ]
-    await session.execute(
-        text(
-            """
-            INSERT INTO hpo_term (
-                hpo_id, label, definition, is_obsolete, replaced_by,
-                release_version, release_date, metadata, updated_at
-            )
-            VALUES (
-                :hpo_id, :label, :definition, :is_obsolete, :replaced_by,
-                :release_version, :release_date, CAST(:metadata AS jsonb), timezone('utc', now())
-            )
-            ON CONFLICT (hpo_id) DO UPDATE SET
-                label = EXCLUDED.label,
-                definition = EXCLUDED.definition,
-                is_obsolete = EXCLUDED.is_obsolete,
-                replaced_by = EXCLUDED.replaced_by,
-                release_version = EXCLUDED.release_version,
-                release_date = EXCLUDED.release_date,
-                metadata = EXCLUDED.metadata,
-                updated_at = timezone('utc', now())
-            """
-        ),
-        term_rows,
-    )
-
-    await session.execute(text("DELETE FROM hpo_synonym"))
-    synonym_rows = [
-        {"hpo_id": term.hpo_id, "synonym": synonym}
-        for term in ontology.terms.values()
-        for synonym in term.synonyms
-    ]
-    if synonym_rows:
-        await session.execute(
-            text(
-                """
-                INSERT INTO hpo_synonym (hpo_id, synonym)
-                VALUES (:hpo_id, :synonym)
-                ON CONFLICT DO NOTHING
-                """
-            ),
-            synonym_rows,
-        )
-
-    await session.execute(text("DELETE FROM hpo_edge"))
-    ontology_term_ids = set(ontology.terms)
-    edge_rows = [
-        {
-            "child_id": edge.child_id,
-            "parent_id": edge.parent_id,
-            "relation": edge.relation or "is_a",
-        }
-        for edge in ontology.edges
-        if edge.child_id in ontology_term_ids and edge.parent_id in ontology_term_ids
-    ]
-    if edge_rows:
-        await session.execute(
-            text(
-                """
-                INSERT INTO hpo_edge (child_id, parent_id, relation)
-                VALUES (:child_id, :parent_id, :relation)
-                ON CONFLICT DO NOTHING
-                """
-            ),
-            edge_rows,
-        )
-
-    await session.execute(text("DELETE FROM hpo_closure"))
-    closure_rows = [
-        {"hpo_id": hpo_id, "ancestor_id": ancestor_id, "distance": distance}
-        for hpo_id, ancestor_id, distance in compute_hpo_closure(ontology.terms, ontology.edges)
-        if hpo_id in ontology_term_ids and ancestor_id in ontology_term_ids
-    ]
-    if closure_rows:
-        await session.execute(
-            text(
-                """
-                INSERT INTO hpo_closure (hpo_id, ancestor_id, distance)
-                VALUES (:hpo_id, :ancestor_id, :distance)
-                ON CONFLICT (hpo_id, ancestor_id) DO UPDATE SET distance = EXCLUDED.distance
-                """
-            ),
-            closure_rows,
-        )
-
-    await session.commit()
-    return {
-        "terms": len(term_rows),
-        "synonyms": len(synonym_rows),
-        "edges": len(edge_rows),
-        "closure_rows": len(closure_rows),
-    }
-
-
-def _row_value(row: Mapping[str, Any], key: str) -> str:
-    value = row.get(key)
-    return str(value).strip() if value is not None else ""
-
-
-def parse_manifest_inline_hpo(
-    individuals: Mapping[str, Any] | None,
-    *,
-    family_id: str,
-) -> list[HpoAnnotationImportRow]:
-    """The HPO terms of the kept manifest's ``individuals`` section, as ``package_manifest``
-    writes it: per member ``{"hpo": {"present": [...], "absent": [...]}}``, each term an HPO ID
-    the package file's schema checked."""
-    return [
-        HpoAnnotationImportRow(
-            family_id=family_id,
-            individual_id=individual_id,
-            hpo_id=hpo_id,
-            status=status,
-            source="manifest_inline",
-        )
-        for individual_id, payload in (individuals or {}).items()
-        for status in ("present", "absent")
-        for hpo_id in payload["hpo"][status]
-    ]
-
-
-def _issue_dict(issue: HpoAnnotationImportIssue) -> dict[str, Any]:
-    return {key: value for key, value in asdict(issue).items() if value is not None}
-
-
 def _payload_has_field(payload: Any, field_name: str) -> bool:
     fields_set = getattr(payload, "model_fields_set", None)
     if isinstance(fields_set, set):
@@ -1125,885 +656,6 @@ async def _annotation_by_id(
     )
     row = result.mappings().first()
     return dict(row) if row is not None else None
-
-
-async def list_family_hpo_annotations(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    sample_id: str | None = None,
-) -> list[dict[str, Any]]:
-    params: dict[str, Any] = {"family_uuid": family_uuid}
-    sample_clause = ""
-    if sample_id:
-        sample_clause = "AND s.sample_id = :sample_id"
-        params["sample_id"] = sample_id
-    query = f"""
-        SELECT
-            ih.id::text AS id,
-            s.sample_id AS sample_id,
-            ih.hpo_id AS hpo_id,
-            COALESCE(t.label, ih.hpo_id) AS label,
-            t.definition AS definition,
-            ih.status AS status,
-            ih.onset AS onset,
-            ih.evidence AS evidence,
-            ih.source AS source,
-            ih.note AS note,
-            ih.created_at AS created_at,
-            ih.updated_at AS updated_at
-        FROM individual_hpo ih
-        JOIN samples s ON s.id = ih.sample_id
-        LEFT JOIN hpo_term t ON t.hpo_id = ih.hpo_id
-        WHERE ih.family_id = CAST(:family_uuid AS uuid)
-          {sample_clause}
-        ORDER BY s.sample_id, ih.status DESC, COALESCE(t.label, ih.hpo_id)
-        """
-    result = await session.execute(text(query), params)
-    return [dict(row) for row in result.mappings().all()]
-
-
-async def search_hpo_terms(
-    session: AsyncSession,
-    *,
-    query: str,
-    limit: int = 20,
-) -> list[dict[str, Any]]:
-    cleaned = query.strip()
-    bounded_limit = max(1, min(limit, 50))
-    if not cleaned:
-        result = await session.execute(
-            text(
-                """
-                SELECT
-                    t.hpo_id AS hpo_id,
-                    t.label AS label,
-                    t.definition AS definition,
-                    t.is_obsolete AS is_obsolete
-                FROM hpo_term t
-                ORDER BY t.is_obsolete, t.label
-                LIMIT :limit
-                """
-            ),
-            {"limit": bounded_limit},
-        )
-        return [dict(row) for row in result.mappings().all()]
-
-    like_query = f"%{cleaned.lower()}%"
-    prefix_query = f"{cleaned.lower()}%"
-    result = await session.execute(
-        text(
-            """
-            SELECT
-                t.hpo_id AS hpo_id,
-                t.label AS label,
-                t.definition AS definition,
-                t.is_obsolete AS is_obsolete,
-                CASE
-                    WHEN lower(t.hpo_id) = lower(:query) THEN 0
-                    WHEN lower(t.hpo_id) LIKE :prefix_query THEN 1
-                    WHEN lower(t.label) LIKE :prefix_query THEN 2
-                    WHEN EXISTS (
-                        SELECT 1 FROM hpo_synonym s
-                        WHERE s.hpo_id = t.hpo_id
-                          AND lower(s.synonym) LIKE :prefix_query
-                    ) THEN 3
-                    ELSE 4
-                END AS match_rank
-            FROM hpo_term t
-            WHERE t.is_obsolete = FALSE
-              AND (
-                lower(t.hpo_id) LIKE :like_query
-                OR lower(t.label) LIKE :like_query
-                OR EXISTS (
-                    SELECT 1 FROM hpo_synonym s
-                    WHERE s.hpo_id = t.hpo_id
-                      AND lower(s.synonym) LIKE :like_query
-                )
-              )
-            ORDER BY match_rank, t.label
-            LIMIT :limit
-            """
-        ),
-        {
-            "query": cleaned,
-            "like_query": like_query,
-            "prefix_query": prefix_query,
-            "limit": bounded_limit,
-        },
-    )
-    return [dict(row) for row in result.mappings().all()]
-
-
-async def get_loaded_hpo_release(session: AsyncSession) -> dict[str, Any] | None:
-    """The HPO ontology that is loaded: its release, release date, the SHA-256 of the file its
-    terms were imported from (``release_sha256``) and its import time.
-
-    No table holds the release: an import writes it onto every term in the file, and a
-    term the new release no longer lists keeps the release it came with. So the loaded
-    release is the one on the most recently written term. It is not the highest release
-    string: an older release re-imported is what is loaded. The signed record (annotation manifest), the admin summary and the ranking-cache key all
-    read it here, so they cannot name different releases.
-
-    ``None`` when no ontology is loaded. A failed query raises: each caller decides what
-    a failure means for it.
-    """
-    row = (
-        await session.execute(
-            text(
-                "SELECT release_version, release_date, metadata ->> 'release_sha256' AS release_sha256, "
-                "updated_at AS imported_at FROM hpo_term ORDER BY updated_at DESC LIMIT 1"
-            )
-        )
-    ).mappings().first()
-    return dict(row) if row else None
-
-
-async def hpo_release_check(session: AsyncSession) -> dict[str, Any]:
-    """The newest HPO release beside the loaded one and the vendored one (the startup's backup),
-    for the admin page: whether a newer release than the loaded one has been published. When HPO cannot be
-    reached, ``error`` says so and the rest names what is known here."""
-    loaded = await get_loaded_hpo_release(session) or {}
-    pinned = hpo_release_download.pinned_release_date()
-    result: dict[str, Any] = {
-        "loaded_release": loaded.get("release_version"),
-        "loaded_release_date": loaded.get("release_date"),
-        "pinned_release": hpo_release_download.hpo_release_version(pinned),
-        "pinned_release_date": pinned,
-        "latest_release": None,
-        "latest_release_date": None,
-        "published_at": None,
-        "download_url": None,
-        "newer_available": False,
-        "error": None,
-    }
-    try:
-        latest = await hpo_release_download.fetch_latest_hpo_release()
-    except hpo_release_download.HpoReleaseUnavailable as exc:
-        result["error"] = error_text(exc)
-        return result
-    loaded_date = loaded.get("release_date")
-    result.update(
-        latest_release=latest.release_version,
-        latest_release_date=latest.release_date,
-        published_at=latest.published_at,
-        download_url=latest.download_url,
-        newer_available=loaded_date is None or latest.release_date > loaded_date,
-    )
-    return result
-
-
-async def get_hpo_admin_summary(session: AsyncSession) -> dict[str, Any]:
-    result = await session.execute(
-        text(
-            """
-            SELECT
-                COUNT(*)::int AS total_terms,
-                COUNT(*) FILTER (WHERE is_obsolete = FALSE)::int AS active_terms,
-                COUNT(*) FILTER (WHERE is_obsolete = TRUE)::int AS obsolete_terms
-            FROM hpo_term
-            """
-        )
-    )
-    summary = dict(result.mappings().one())
-    loaded = await get_loaded_hpo_release(session) or {}
-    # All three describe the latest import, as the signed record reads it.
-    summary["release_version"] = loaded.get("release_version")
-    summary["release_date"] = loaded.get("release_date")
-    summary["release_sha256"] = loaded.get("release_sha256")
-    summary["last_sync_date"] = loaded.get("imported_at")
-    summary["ontology_loaded"] = int(summary.get("total_terms") or 0) > 0
-    summary["ontology_path"] = _configured_hpo_ontology_path()
-    return summary
-
-
-async def list_hpo_admin_terms(
-    session: AsyncSession,
-    *,
-    query: str | None = None,
-    limit: int = 100,
-) -> list[dict[str, Any]]:
-    cleaned = (query or "").strip()
-    bounded_limit = max(1, min(limit, 200))
-    if cleaned:
-        like_query = f"%{cleaned.lower()}%"
-        prefix_query = f"{cleaned.lower()}%"
-        result = await session.execute(
-            text(
-                """
-                SELECT
-                    t.hpo_id AS hpo_id,
-                    t.label AS label,
-                    t.definition AS definition,
-                    t.is_obsolete AS is_obsolete,
-                    t.replaced_by AS replaced_by,
-                    t.release_version AS release_version,
-                    t.release_date AS release_date,
-                    COALESCE(s.synonyms, '[]'::jsonb) AS synonyms,
-                    COALESCE(p.parents, '[]'::jsonb) AS parents,
-                    COALESCE(c.children, '[]'::jsonb) AS children,
-                    COALESCE(p.parent_count, 0)::int AS parent_count,
-                    COALESCE(c.child_count, 0)::int AS child_count,
-                    CASE
-                        WHEN lower(t.hpo_id) = lower(:query) THEN 0
-                        WHEN lower(t.hpo_id) LIKE :prefix_query THEN 1
-                        WHEN lower(t.label) LIKE :prefix_query THEN 2
-                        ELSE 3
-                    END AS match_rank
-                FROM hpo_term t
-                LEFT JOIN LATERAL (
-                    SELECT jsonb_agg(to_jsonb(synonym) ORDER BY synonym) AS synonyms
-                    FROM hpo_synonym
-                    WHERE hpo_id = t.hpo_id
-                ) s ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT
-                        COUNT(*) AS parent_count,
-                        jsonb_agg(
-                            jsonb_build_object(
-                                'hpo_id', e.parent_id,
-                                'label', parent.label,
-                                'relation', e.relation
-                            )
-                            ORDER BY parent.label
-                        ) AS parents
-                    FROM hpo_edge e
-                    JOIN hpo_term parent ON parent.hpo_id = e.parent_id
-                    WHERE e.child_id = t.hpo_id
-                ) p ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT
-                        COUNT(*) AS child_count,
-                        jsonb_agg(
-                            jsonb_build_object(
-                                'hpo_id', e.child_id,
-                                'label', child.label,
-                                'relation', e.relation
-                            )
-                            ORDER BY child.label
-                        ) AS children
-                    FROM hpo_edge e
-                    JOIN hpo_term child ON child.hpo_id = e.child_id
-                    WHERE e.parent_id = t.hpo_id
-                ) c ON TRUE
-                WHERE lower(t.hpo_id) LIKE :like_query
-                   OR lower(t.label) LIKE :like_query
-                   OR EXISTS (
-                       SELECT 1 FROM hpo_synonym s
-                       WHERE s.hpo_id = t.hpo_id
-                         AND lower(s.synonym) LIKE :like_query
-                   )
-                ORDER BY match_rank, t.is_obsolete, t.label
-                LIMIT :limit
-                """
-            ),
-            {
-                "query": cleaned,
-                "prefix_query": prefix_query,
-                "like_query": like_query,
-                "limit": bounded_limit,
-            },
-        )
-    else:
-        result = await session.execute(
-            text(
-                """
-                SELECT
-                    t.hpo_id AS hpo_id,
-                    t.label AS label,
-                    t.definition AS definition,
-                    t.is_obsolete AS is_obsolete,
-                    t.replaced_by AS replaced_by,
-                    t.release_version AS release_version,
-                    t.release_date AS release_date,
-                    COALESCE(s.synonyms, '[]'::jsonb) AS synonyms,
-                    COALESCE(p.parents, '[]'::jsonb) AS parents,
-                    COALESCE(c.children, '[]'::jsonb) AS children,
-                    COALESCE(p.parent_count, 0)::int AS parent_count,
-                    COALESCE(c.child_count, 0)::int AS child_count
-                FROM hpo_term t
-                LEFT JOIN LATERAL (
-                    SELECT jsonb_agg(to_jsonb(synonym) ORDER BY synonym) AS synonyms
-                    FROM hpo_synonym
-                    WHERE hpo_id = t.hpo_id
-                ) s ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT
-                        COUNT(*) AS parent_count,
-                        jsonb_agg(
-                            jsonb_build_object(
-                                'hpo_id', e.parent_id,
-                                'label', parent.label,
-                                'relation', e.relation
-                            )
-                            ORDER BY parent.label
-                        ) AS parents
-                    FROM hpo_edge e
-                    JOIN hpo_term parent ON parent.hpo_id = e.parent_id
-                    WHERE e.child_id = t.hpo_id
-                ) p ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT
-                        COUNT(*) AS child_count,
-                        jsonb_agg(
-                            jsonb_build_object(
-                                'hpo_id', e.child_id,
-                                'label', child.label,
-                                'relation', e.relation
-                            )
-                            ORDER BY child.label
-                        ) AS children
-                    FROM hpo_edge e
-                    JOIN hpo_term child ON child.hpo_id = e.child_id
-                    WHERE e.parent_id = t.hpo_id
-                ) c ON TRUE
-                ORDER BY t.is_obsolete, t.label
-                LIMIT :limit
-                """
-            ),
-            {"limit": bounded_limit},
-        )
-    terms: list[dict[str, Any]] = []
-    for row in result.mappings().all():
-        item = dict(row)
-        item["synonyms"] = _text_list(item.get("synonyms"))
-        item["parents"] = _relation_list(item.get("parents"))
-        item["children"] = _relation_list(item.get("children"))
-        item.pop("match_rank", None)
-        terms.append(item)
-    return terms
-
-
-async def preview_hpo_ontology_sync(
-    session: AsyncSession,
-    *,
-    path: str | Path | None = None,
-    ontology_text: str | None = None,
-    source_format: str = "obo",
-) -> dict[str, int]:
-    """What importing the ontology would change: the file at ``path``, or ``ontology_text``, the
-    text the caller read and checked, when given."""
-    if ontology_text is not None:
-        ontology = await asyncio.to_thread(parse_hpo_ontology_text, ontology_text, source_format=source_format)
-    elif path is not None:
-        ontology = await asyncio.to_thread(parse_hpo_ontology_path, path)
-    else:
-        raise hpo_release_download.HpoFileRefused("No HPO ontology to preview")
-    if not ontology.terms:
-        raise hpo_release_download.HpoFileRefused("HPO ontology import found no terms")
-    existing_result = await session.execute(
-        text(
-            """
-            SELECT hpo_id, label, definition, is_obsolete, replaced_by
-            FROM hpo_term
-            """
-        )
-    )
-    existing = {str(row["hpo_id"]): dict(row) for row in existing_result.mappings().all()}
-    new_terms = 0
-    changed_terms = 0
-    unchanged_terms = 0
-    for term in ontology.terms.values():
-        current = existing.get(term.hpo_id)
-        if current is None:
-            new_terms += 1
-            continue
-        if (
-            current.get("label") != term.label
-            or current.get("definition") != term.definition
-            or bool(current.get("is_obsolete")) != term.is_obsolete
-            or current.get("replaced_by") != term.replaced_by
-        ):
-            changed_terms += 1
-        else:
-            unchanged_terms += 1
-    removed_terms = len(set(existing) - set(ontology.terms))
-    synonym_count = sum(len(term.synonyms) for term in ontology.terms.values())
-    edge_count = len(
-        [
-            edge
-            for edge in ontology.edges
-            if edge.child_id in ontology.terms and edge.parent_id in ontology.terms
-        ]
-    )
-    return {
-        "terms": len(ontology.terms),
-        "active_terms": sum(1 for term in ontology.terms.values() if not term.is_obsolete),
-        "obsolete_terms": sum(1 for term in ontology.terms.values() if term.is_obsolete),
-        "replaced_terms": sum(1 for term in ontology.terms.values() if term.replaced_by),
-        "synonyms": synonym_count,
-        "edges": edge_count,
-        "closure_rows": len(compute_hpo_closure(ontology.terms, ontology.edges)),
-        "new_terms": new_terms,
-        "changed_terms": changed_terms,
-        "unchanged_terms": unchanged_terms,
-        "removed_from_release": removed_terms,
-    }
-
-
-@dataclass(frozen=True)
-class HpoFileRelease:
-    """An ontology file as the admin sync imports it: its text, the release it states about
-    itself and the SHA-256 of its bytes."""
-
-    text: str
-    release_version: str
-    release_date: date | None
-    sha256: str
-
-
-def _states_release(stated: str, expected: str) -> bool:
-    """Whether ``expected`` names the release a file states: the whole of it
-    (``hp/releases/2026-02-16``) or its last part (``2026-02-16``)."""
-    return expected == stated or stated.endswith("/" + expected)
-
-
-def checked_hpo_file_release(
-    payload: bytes,
-    *,
-    source_format: str,
-    expected_version: str | None = None,
-    expected_date: date | None = None,
-) -> HpoFileRelease:
-    """The release an ontology file states about itself (its ``data-version``), which the
-    admin sync records, and the SHA-256 of its bytes.
-
-    The sync records the release the file states, never one typed over it, and the file's
-    checksum, so the terms and every signed record after it name the release the file is.
-    HpoFileRefused (a ValueError), answered 400, when the file states no release, or when
-    ``expected_version`` or ``expected_date`` is not what it states: nothing is imported."""
-    text_value = payload.decode("utf-8")
-    metadata = parse_hpo_ontology_release_metadata_text(text_value, source_format=source_format)
-    stated = (metadata.release_version or "").strip()
-    if not stated:
-        raise hpo_release_download.HpoFileRefused(
-            "The ontology file states no release (no data-version header): the HPO release is "
-            "recorded only as the file states it. Nothing was imported."
-        )
-    expected = (expected_version or "").strip()
-    if expected and not _states_release(stated, expected):
-        raise hpo_release_download.HpoFileRefused(
-            f"The ontology file is release {stated}, not the expected {expected}. Nothing was imported."
-        )
-    if expected_date is not None and expected_date != metadata.release_date:
-        stated_date = metadata.release_date.isoformat() if metadata.release_date else "no release date"
-        raise hpo_release_download.HpoFileRefused(
-            f"The ontology file states {stated_date}, not the expected release date "
-            f"{expected_date.isoformat()}. Nothing was imported."
-        )
-    return HpoFileRelease(
-        text=text_value,
-        release_version=stated,
-        release_date=metadata.release_date,
-        sha256=hashlib.sha256(payload).hexdigest(),
-    )
-
-
-async def sync_hpo_ontology(
-    session: AsyncSession,
-    *,
-    path: str | Path | None = None,
-    ontology_bytes: bytes | None = None,
-    release_version: str | None = None,
-    release_date: date | None = None,
-    expected_sha256: str | None = None,
-    preview_only: bool = True,
-) -> dict[str, Any]:
-    """Preview, or apply, the ontology file at ``path``, or ``ontology_bytes``: an OBO file as
-    HPO served it for a release (``hpo_release_download``). Its release is the one the file
-    states (``checked_hpo_file_release``): ``release_version`` and ``release_date`` are what the
-    admin expects, and the sync is refused when the file is another release. ``expected_sha256``
-    is the SHA-256 the preview showed: an apply with it imports only those bytes, and refuses a
-    file that changed (or a release HPO served anew) since. The terms keep the SHA-256 of the
-    bytes imported."""
-    if ontology_bytes is not None:
-        payload, source_format = ontology_bytes, "obo"
-    elif path is not None:
-        payload = await asyncio.to_thread(Path(path).read_bytes)
-        source_format = _hpo_source_format(path)
-    else:
-        raise hpo_release_download.HpoFileRefused("Name an ontology file, or an HPO release to download.")
-    checked = checked_hpo_file_release(
-        payload,
-        source_format=source_format,
-        expected_version=release_version,
-        expected_date=release_date,
-    )
-    expected = (expected_sha256 or "").strip().lower()
-    if expected and checked.sha256 != expected:
-        raise hpo_release_download.HpoFileRefused(
-            f"The ontology file is not the one previewed: its SHA-256 is {checked.sha256}, the "
-            f"preview's {expected}. Nothing was imported; preview it again."
-        )
-    preview = await preview_hpo_ontology_sync(
-        session, ontology_text=checked.text, source_format=source_format
-    )
-    if preview_only:
-        current = await get_hpo_admin_summary(session)
-        return {
-            "preview_only": True,
-            "release_version": checked.release_version,
-            "release_date": checked.release_date,
-            "release_sha256": checked.sha256,
-            "current": current,
-            "preview": preview,
-            "imported": None,
-        }
-    imported = await import_hpo_ontology(
-        session,
-        path=path,
-        source_format=source_format,
-        ontology_text=checked.text,
-        release_version=checked.release_version,
-        release_date=checked.release_date,
-        release_sha256=checked.sha256,
-    )
-    current = await get_hpo_admin_summary(session)
-    return {
-        "preview_only": False,
-        "release_version": checked.release_version,
-        "release_date": checked.release_date,
-        "release_sha256": checked.sha256,
-        "current": current,
-        "preview": preview,
-        "imported": imported,
-    }
-
-
-# What a phenotype's clinical audit event records of the annotation: the member, the term and
-# every field an edit can change. The label is the term's name in the loaded HPO release.
-_PHENOTYPE_AUDIT_FIELDS = ("sample_id", "hpo_id", "label", "status", "onset", "evidence", "source", "note")
-# The free-text fields, which a summary names without quoting them.
-_PHENOTYPE_TEXT_FIELDS = ("onset", "evidence", "source", "note")
-
-
-async def _lock_family_phenotypes(session: AsyncSession, family_uuid: str) -> None:
-    """One phenotype change of a family at a time until this transaction ends, so the state an
-    audit event records as before is the one the change replaced."""
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-        {"k": f"hpo:{family_uuid}"},
-    )
-
-
-def phenotype_audit_state(annotation: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """The audited content of a phenotype annotation, each field as text or None; None is no
-    annotation."""
-    if annotation is None:
-        return None
-    state: dict[str, Any] = {}
-    for name in _PHENOTYPE_AUDIT_FIELDS:
-        value = annotation.get(name)
-        text_value = str(value).strip() if value is not None else ""
-        state[name] = text_value or None
-    return state
-
-
-def _phenotype_term(state: Mapping[str, Any]) -> str:
-    label = state.get("label")
-    return f"{state['hpo_id']} {label}" if label and label != state["hpo_id"] else str(state["hpo_id"])
-
-
-def phenotype_change_summary(before: Mapping[str, Any] | None, after: Mapping[str, Any] | None) -> str:
-    """The one-line summary of a phenotype change on the audit trail."""
-    if before is None and after is not None:
-        return f"Phenotype added for {after['sample_id']}: {_phenotype_term(after)} ({after['status']})"
-    if after is None and before is not None:
-        return f"Phenotype removed for {before['sample_id']}: {_phenotype_term(before)} ({before['status']})"
-    assert before is not None and after is not None
-    changes: list[str] = []
-    if before["hpo_id"] != after["hpo_id"]:
-        changes.append(f"term {_phenotype_term(before)} → {_phenotype_term(after)}")
-    if before["status"] != after["status"]:
-        changes.append(f"status {before['status']} → {after['status']}")
-    for name in _PHENOTYPE_TEXT_FIELDS:
-        was, now = before.get(name), after.get(name)
-        if was != now:
-            changes.append(f"{name} {'added' if not was else 'removed' if not now else 'edited'}")
-    return f"Phenotype changed for {after['sample_id']}: {_phenotype_term(after)}: {'; '.join(changes)}"
-
-
-async def _record_phenotype_change(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    family_identifier: str,
-    annotation_id: str,
-    before: Mapping[str, Any] | None,
-    after: Mapping[str, Any] | None,
-    user: CurrentUser,
-) -> None:
-    """Record a phenotype change on the family's hash-chained clinical audit trail, in the
-    transaction of the change: what it was and what it is, and a summary that names
-    the fields that changed. A save that changes nothing records nothing."""
-    before_state, after_state = phenotype_audit_state(before), phenotype_audit_state(after)
-    if before_state == after_state:
-        return
-    changed = after_state or before_state
-    assert changed is not None
-    await record_clinical_event(
-        session,
-        family_uuid=family_uuid,
-        family_identifier=family_identifier,
-        variant_id=None,
-        actor=audit_actor(user),
-        actor_id=getattr(user, "id", None),
-        action="phenotype",
-        summary=phenotype_change_summary(before_state, after_state),
-        before=before_state,
-        after=after_state,
-        metadata={"sample_id": changed["sample_id"], "annotation_id": annotation_id},
-    )
-
-
-# --- Phenotypes an import changes ------------------------------------------------------------
-#
-# A package import brings a family's phenotypes in (and a failed one puts them back as they
-# were, or removes the family it had created), and a PED upload or the Family Builder that
-# replaces a family deletes them with it, as does an administrator's deletion of the family or
-# of a sample with its data. Each such change is on the family's clinical audit
-# trail like an edit on screen: ``phenotype`` events, in the transaction of the change, under
-# the family's phenotype lock. One event per member whose phenotypes changed, so the trail
-# reads as the edits do (each of their events concerns one member), while an import of many
-# terms does not bury it in one event per term: before is each of the member's phenotypes the
-# change altered or removed, as it was, and after each it added or altered, as it is.
-
-# How an import came to change a family's phenotypes (``source`` in the events' metadata).
-PACKAGE_IMPORT = "package_import"
-PED_UPLOAD = "ped_upload"
-FAMILY_BUILDER = "family_builder"
-# Not an import: an administrator's deletion of a family or a sample with its data (Admin → Data).
-ADMIN_DELETION = "admin_deletion"
-
-# What it did to them (``change`` in the metadata).
-PHENOTYPES_IMPORTED = "imported"  # a package's phenotypes added or changed
-PHENOTYPES_PUT_BACK = "put_back"  # a failed import's restore put them back as they were
-PHENOTYPES_ROLLED_BACK = "rolled_back"  # deleted with the family a failed import had created
-PHENOTYPES_REPLACED = "replaced"  # deleted with the family a PED upload or the Family Builder replaced
-PHENOTYPES_DELETED_WITH_FAMILY = "deleted_with_family"  # an administrator deleted the family
-PHENOTYPES_DELETED_WITH_SAMPLE = "deleted_with_sample"  # an administrator deleted the sample
-
-# A summary names at most this many changes; the event's before and after hold them all.
-_MAX_SUMMARY_PHENOTYPES = 5
-
-# A family's phenotype by member, term and status: what an import writes it by.
-PhenotypeKey = tuple[str, str, str]
-
-
-@dataclass(frozen=True, slots=True)
-class PhenotypeImport:
-    """An import that changes a family's phenotypes, as their clinical audit events name it:
-    who ran it, how (``via``: ``PACKAGE_IMPORT``, ``PED_UPLOAD``, ``FAMILY_BUILDER`` or, for a
-    deletion, ``ADMIN_DELETION``), what
-    it read (``source``: the package's folder, or the uploaded PED file's name;
-    ``files``: the package's phenotype files) and the import job that ran it, if any."""
-
-    # None for an administrator's deletion made without a signed-in user (a script).
-    user: CurrentUser | None
-    via: str
-    source: str | None = None
-    files: tuple[str, ...] = ()
-    job_id: str | None = None
-
-
-async def family_phenotype_states(session: AsyncSession, family_uuid: str) -> dict[PhenotypeKey, dict[str, Any]]:
-    """The family's phenotypes as their audit events record them (``phenotype_audit_state``),
-    by member, term and status."""
-    states: dict[PhenotypeKey, dict[str, Any]] = {}
-    for annotation in await list_family_hpo_annotations(session, family_uuid=family_uuid):
-        state = phenotype_audit_state(annotation)
-        assert state is not None
-        states[(str(state["sample_id"]), str(state["hpo_id"]), str(state["status"]))] = state
-    return states
-
-
-async def lock_family_phenotype_states(
-    session: AsyncSession, family_uuid: str
-) -> dict[PhenotypeKey, dict[str, Any]]:
-    """Take the family's phenotype lock, the one each edit takes, until this transaction ends,
-    and read the family's phenotypes: what a change made in the transaction replaces."""
-    await _lock_family_phenotypes(session, family_uuid)
-    return await family_phenotype_states(session, family_uuid)
-
-
-def _without_label(state: Mapping[str, Any]) -> dict[str, Any]:
-    # The label is the term's name in the loaded HPO release, not part of the annotation.
-    return {name: value for name, value in state.items() if name != "label"}
-
-
-def imported_phenotype_changes(
-    before: Mapping[PhenotypeKey, Mapping[str, Any]],
-    after: Mapping[PhenotypeKey, Mapping[str, Any]],
-) -> dict[str, dict[str, list[Any]]]:
-    """What changed between two readings of a family's phenotypes, per member whose
-    phenotypes changed, in a fixed order: ``before``, each annotation that changed or went, as
-    it was; ``after``, each that changed or came, as it is; ``phrases``, one per change."""
-    changes: dict[str, dict[str, list[Any]]] = {}
-    for key in sorted(before.keys() | after.keys()):
-        was, now = before.get(key), after.get(key)
-        if was is not None and now is not None and _without_label(was) == _without_label(now):
-            continue
-        member = changes.setdefault(key[0], {"before": [], "after": [], "phrases": []})
-        if was is not None:
-            member["before"].append(dict(was))
-        if now is not None:
-            member["after"].append(dict(now))
-        if was is None:
-            assert now is not None
-            member["phrases"].append(f"added {_phenotype_term(now)} ({now['status']})")
-        elif now is None:
-            member["phrases"].append(f"removed {_phenotype_term(was)} ({was['status']})")
-        else:
-            fields = [
-                f"{name} {'added' if not was.get(name) else 'removed' if not now.get(name) else 'edited'}"
-                for name in _PHENOTYPE_TEXT_FIELDS
-                if was.get(name) != now.get(name)
-            ]
-            member["phrases"].append(f"changed {_phenotype_term(now)} ({now['status']}): {', '.join(fields)}")
-    return changes
-
-
-def _bounded_phrases(phrases: list[str]) -> str:
-    if len(phrases) > _MAX_SUMMARY_PHENOTYPES:
-        hidden = len(phrases) - _MAX_SUMMARY_PHENOTYPES
-        phrases = [*phrases[:_MAX_SUMMARY_PHENOTYPES], f"and {hidden} more"]
-    return "; ".join(phrases)
-
-
-def _package_name(source: str | None) -> str:
-    """The package as a summary names it: its folder's name (the whole path is in the event's
-    metadata)."""
-    text_value = visible_text(source or "").rstrip("/")
-    return text_value.rsplit("/", 1)[-1] or "unknown package"
-
-
-def imported_phenotypes_summary(sample_id: str, phrases: list[str], origin: PhenotypeImport, change: str) -> str:
-    """The one-line summary of what an import changed of a member's phenotypes."""
-    changes = _bounded_phrases(phrases)
-    package = f"a package import of {_package_name(origin.source)}"
-    if change == PHENOTYPES_IMPORTED:
-        files = f" ({', '.join(visible_text(name) for name in origin.files)})" if origin.files else ""
-        return f"Phenotypes imported for {sample_id} by {package}{files}: {changes}"
-    if change == PHENOTYPES_PUT_BACK:
-        return f"Phenotypes put back for {sample_id} after a failed {package.removeprefix('a ')}: {changes}"
-    if change == PHENOTYPES_ROLLED_BACK:
-        return (
-            f"Phenotypes removed for {sample_id} with the family a failed "
-            f"{package.removeprefix('a ')} had created: {changes}"
-        )
-    if change == PHENOTYPES_DELETED_WITH_FAMILY:
-        return f"Phenotypes removed for {sample_id}: an administrator deleted the family with its data: {changes}"
-    if change == PHENOTYPES_DELETED_WITH_SAMPLE:
-        return f"Phenotypes removed for {sample_id}: an administrator deleted the sample with its data: {changes}"
-    if origin.via == PED_UPLOAD:
-        upload = f"a PED upload ({visible_text(origin.source)})" if origin.source else "a PED upload"
-        return f"Phenotypes removed for {sample_id}: the family was replaced by {upload}: {changes}"
-    return f"Phenotypes removed for {sample_id}: the family was replaced in the Family Builder: {changes}"
-
-
-def _imported_phenotypes_metadata(sample_id: str, origin: PhenotypeImport, change: str) -> dict[str, Any]:
-    metadata: dict[str, Any] = {"sample_id": sample_id, "source": origin.via, "change": change}
-    if origin.source:
-        metadata["package" if origin.via == PACKAGE_IMPORT else "file"] = visible_text(origin.source)
-    if origin.files:
-        metadata["files"] = [visible_text(name) for name in origin.files]
-    if origin.job_id:
-        metadata["job_id"] = origin.job_id
-    return metadata
-
-
-def imported_phenotypes_side(sample_id: str, annotations: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """One side of an import's ``phenotype`` event, as the trail serves every event's before
-    and after (``ClinicalAuditEventOut``: an object, or none): the member and its annotations
-    the change touched (``phenotype_audit_state`` each). None when it touched none, as an
-    edit's event has no before for a term added and no after for one removed."""
-    if not annotations:
-        return None
-    return {"sample_id": sample_id, "phenotypes": annotations}
-
-
-async def record_imported_phenotype_changes(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    family_identifier: str,
-    before: Mapping[PhenotypeKey, Mapping[str, Any]],
-    after: Mapping[PhenotypeKey, Mapping[str, Any]],
-    origin: PhenotypeImport,
-    change: str,
-) -> int:
-    """Record what an import changed of a family's phenotypes, ``before`` to ``after``, on the
-    family's hash-chained clinical audit trail, in the import's transaction (no commit): one
-    ``phenotype`` event per member whose phenotypes it changed, as the user who ran it, its
-    before and after each the member with the annotations it altered or removed, as they were,
-    and those it added or altered, as they are (``imported_phenotypes_side``). Returns how many
-    events it wrote: an import that changed no phenotype writes none."""
-    changes = imported_phenotype_changes(before, after)
-    for sample_id, member in changes.items():
-        await record_clinical_event(
-            session,
-            family_uuid=family_uuid,
-            family_identifier=family_identifier,
-            variant_id=None,
-            actor=audit_actor(origin.user),
-            actor_id=getattr(origin.user, "id", None),
-            action="phenotype",
-            summary=imported_phenotypes_summary(sample_id, member["phrases"], origin, change),
-            before=imported_phenotypes_side(sample_id, member["before"]),
-            after=imported_phenotypes_side(sample_id, member["after"]),
-            metadata=_imported_phenotypes_metadata(sample_id, origin, change),
-        )
-    return len(changes)
-
-
-async def record_phenotypes_deleted_with_family(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    family_identifier: str,
-    origin: PhenotypeImport,
-    change: str,
-) -> int:
-    """Before a family is deleted (``change``: ``PHENOTYPES_ROLLED_BACK`` or
-    ``PHENOTYPES_REPLACED``), record the phenotypes it goes with as removed, under the family's
-    phenotype lock, in the transaction of the deletion (no commit). The deletion unlinks the
-    events from the family as it does every event of its trail; the chain, on the family's ID,
-    keeps them."""
-    before = await lock_family_phenotype_states(session, family_uuid)
-    return await record_imported_phenotype_changes(
-        session,
-        family_uuid=family_uuid,
-        family_identifier=family_identifier,
-        before=before,
-        after={},
-        origin=origin,
-        change=change,
-    )
-
-
-async def record_phenotypes_deleted_with_sample(
-    session: AsyncSession,
-    *,
-    family_uuid: str,
-    family_identifier: str,
-    sample_id: str,
-    origin: PhenotypeImport,
-    change: str,
-) -> int:
-    """Before a sample is deleted, record the phenotypes it goes with as removed, as
-    ``record_phenotypes_deleted_with_family`` does for a family's: under the family's
-    phenotype lock, in the transaction of the deletion (no commit). ``sample_id`` is the
-    sample's ID, as the events name members."""
-    before = await lock_family_phenotype_states(session, family_uuid)
-    return await record_imported_phenotype_changes(
-        session,
-        family_uuid=family_uuid,
-        family_identifier=family_identifier,
-        before={key: state for key, state in before.items() if key[0] == sample_id},
-        after={},
-        origin=origin,
-        change=change,
-    )
 
 
 async def create_individual_hpo_annotation(

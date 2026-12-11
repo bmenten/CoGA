@@ -12,7 +12,7 @@ from backend.app.core.clickhouse import clickhouse_dataset_key
 from backend.app.services import clickhouse_interval_tracks as interval
 from backend.app.services import clickhouse_small_variants as small
 from backend.app.services import clickhouse_variant_storage as storage
-from backend.app.services import variant_explorer_service as explorer
+from backend.app.services import variant_explorer_filters as explorer
 from backend.app.services import clickhouse_variant_ids
 
 

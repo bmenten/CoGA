@@ -136,9 +136,21 @@ class _TypedClickHouse:
 
 @pytest.fixture()
 def clickhouse(monkeypatch: pytest.MonkeyPatch) -> _TypedClickHouse:
+    from backend.app.services import (
+        clickhouse_variant_ddl,
+        clickhouse_variant_maintenance,
+        clickhouse_variant_project_copy,
+    )
+
     fake = _TypedClickHouse()
-    monkeypatch.setattr(clickhouse_variant_storage, "_execute", fake.execute)
-    monkeypatch.setattr(clickhouse_variant_storage, "_ensured_variant_table_assemblies", set())
+    for mod in (
+        clickhouse_variant_storage,
+        clickhouse_variant_ddl,
+        clickhouse_variant_project_copy,
+        clickhouse_variant_maintenance,
+    ):
+        monkeypatch.setattr(mod, "_execute", fake.execute)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_ensured_variant_table_assemblies", set())
     monkeypatch.setattr(clickhouse_interval_tracks, "_execute", fake.execute)
     monkeypatch.setattr(clickhouse_interval_tracks, "_ensured_interval_table_assemblies", set())
 

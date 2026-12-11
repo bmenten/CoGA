@@ -228,7 +228,7 @@ def test_the_variant_explorer_applies_the_same_condition() -> None:
     # The explorer builds its per-transcript condition with the family search's function
     #, so it reads SIFT and PolyPhen by the same rule.
     from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
-    from backend.app.services.variant_explorer_service import (
+    from backend.app.services.variant_explorer_filters import (
         ExplorerScope,
         GlobalVariantFilters,
         _carriers_where,

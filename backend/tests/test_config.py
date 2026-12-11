@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from app.core import config
+from app.core import config, config_defaults
 from app.core.config import Settings
 
 
@@ -40,7 +40,7 @@ def test_unstamped_build_reports_the_version_file_as_a_development_build(
     # /api/version, the footers or a signed report. The commit stays "unknown".
     version_file = tmp_path / "VERSION"
     version_file.write_text(f"{version}\n", encoding="utf-8")
-    monkeypatch.setattr(config, "_VERSION_FILE", version_file)
+    monkeypatch.setattr(config_defaults, "_VERSION_FILE", version_file)
     monkeypatch.delenv("APP_VERSION", raising=False)
     monkeypatch.delenv("GIT_SHA", raising=False)
     assert Settings(_env_file=None).app_version == reported
@@ -56,7 +56,7 @@ def test_a_stamped_version_is_reported_as_stamped(monkeypatch, tmp_path) -> None
     # main stamps the development version, which it reports as it is (scripts/build-version.sh).
     version_file = tmp_path / "VERSION"
     version_file.write_text("1.4.0-rc.2\n", encoding="utf-8")
-    monkeypatch.setattr(config, "_VERSION_FILE", version_file)
+    monkeypatch.setattr(config_defaults, "_VERSION_FILE", version_file)
     for stamped in ("1.4.0-rc.2", "1.4.0-rc.2.dev"):
         monkeypatch.setenv("APP_VERSION", stamped)
         assert Settings(_env_file=None).app_version == stamped
@@ -67,15 +67,15 @@ def test_unstamped_build_without_a_version_file_records_the_sentinel(monkeypatch
     # "unknown" rather than failing or naming a release.
     monkeypatch.delenv("APP_VERSION", raising=False)
     monkeypatch.delenv("GIT_SHA", raising=False)
-    monkeypatch.setattr(config, "_VERSION_FILE", tmp_path / "missing")
+    monkeypatch.setattr(config_defaults, "_VERSION_FILE", tmp_path / "missing")
     settings = Settings(_env_file=None)
     assert settings.app_version == "0.0.0+unknown"
     assert settings.git_sha == "unknown"
     (tmp_path / "blank").write_text("\n", encoding="utf-8")
-    monkeypatch.setattr(config, "_VERSION_FILE", tmp_path / "blank")
+    monkeypatch.setattr(config_defaults, "_VERSION_FILE", tmp_path / "blank")
     assert Settings(_env_file=None).app_version == "0.0.0+unknown"
     (tmp_path / "binary").write_bytes(b"\xff\xfe\x00")
-    monkeypatch.setattr(config, "_VERSION_FILE", tmp_path / "binary")
+    monkeypatch.setattr(config_defaults, "_VERSION_FILE", tmp_path / "binary")
     assert Settings(_env_file=None).app_version == "0.0.0+unknown"
 
 
@@ -83,7 +83,7 @@ def test_the_version_file_is_the_repository_version() -> None:
     # In a checkout the file is the repository's VERSION (and in the image /VERSION, see
     # test_deployment_config).
     repository_version = Path(__file__).resolve().parents[2] / "VERSION"
-    assert config._VERSION_FILE == repository_version
+    assert config_defaults._VERSION_FILE == repository_version
     assert config._read_version_file() == repository_version.read_text(encoding="utf-8").strip()
 
 

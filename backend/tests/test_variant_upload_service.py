@@ -1536,10 +1536,14 @@ async def _upload_trio_through_the_insert(
     async def no_op(*_args, **_kwargs):
         return None
 
+    from backend.app.services import clickhouse_variant_ddl
+
     monkeypatch.setattr(variant_upload_service, "count_family_small_variants", no_rows)
     monkeypatch.setattr(variant_upload_service, "refresh_family_small_variant_summaries", no_op)
     monkeypatch.setattr(clickhouse_variant_storage, "ensure_clickhouse_variant_tables", no_op)
+    monkeypatch.setattr(clickhouse_variant_ddl, "ensure_clickhouse_variant_tables", no_op)
     monkeypatch.setattr(clickhouse_variant_storage, "_execute", write)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", write)
 
     class FakeSession:
         async def commit(self) -> None:

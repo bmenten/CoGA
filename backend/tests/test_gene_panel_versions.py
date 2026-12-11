@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from backend.tests._query_results import SingleRow
 from backend.app.services.analysis_scope import WHOLE_FAMILY_SCOPE
 from backend.app.schemas import GeneLocation, GenePanelCreate, GenePanelUpdate, PanelAppImportRequest
-from backend.app.services import panel_metadata_service as pms
+from backend.app.services import panel_metadata_service as pms, panel_panelapp_mendeliome as ppm
 from backend.app.services import variant_ranking_cache as vrc
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.app.services.panelapp_service import PanelAppImportContent
@@ -25,7 +25,7 @@ def _admin():
 
 def test_mendeliome_predicates_are_causal_plus_associated() -> None:
     # The clinical choice: disease-causing + disease-associated, excluding risk modifiers.
-    assert pms._MENDELIOME_PREDICATES == ("causes", "gene_associated_with_condition")
+    assert ppm._MENDELIOME_PREDICATES == ("causes", "gene_associated_with_condition")
 
 
 class _Session:
@@ -50,7 +50,7 @@ def test_regenerate_mendeliome_409_without_monarch(monkeypatch) -> None:
     async def _empty(session):
         return [], None
 
-    monkeypatch.setattr(pms, "_select_mendeliome_genes", _empty)
+    monkeypatch.setattr(ppm, "_select_mendeliome_genes", _empty)
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(pms.regenerate_mendeliome(_Session(None), _admin()))
     assert excinfo.value.status_code == 409
@@ -683,8 +683,8 @@ class _PanelApp:
                 },
             )
 
-        monkeypatch.setattr(pms, "fetch_panelapp_panel", _fetch)
-        monkeypatch.setattr(pms, "extract_panelapp_import_content", _extract)
+        monkeypatch.setattr(ppm, "fetch_panelapp_panel", _fetch)
+        monkeypatch.setattr(ppm, "extract_panelapp_import_content", _extract)
 
 
 def _import_panelapp(db: _PanelDb, admin: Any, **options: Any):

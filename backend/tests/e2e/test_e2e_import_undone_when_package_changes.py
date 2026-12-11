@@ -64,8 +64,10 @@ async def _exercise(base: Path, data_dir: Path, run: str, patch: pytest.MonkeyPa
         _admin, project_id, _assembly_id = await _harness.ensure_e2e_project(session)
 
     # The pipeline writes into the folder once the dataset named here has imported.
+    from backend.app.services import family_package_import_datasets
+
     change: dict[str, Any] = {"after": None, "folder": None, "family_uuid": None}
-    real_import_dataset = package_import._import_dataset
+    real_import_dataset = family_package_import_datasets._import_dataset
 
     async def import_dataset(*args: Any, **kwargs: Any) -> Any:
         imported = await real_import_dataset(*args, **kwargs)
@@ -74,7 +76,7 @@ async def _exercise(base: Path, data_dir: Path, run: str, patch: pytest.MonkeyPa
             (change["folder"] / "late-output.txt").write_text("written while imported\n", encoding="utf-8")
         return imported
 
-    patch.setattr(package_import, "_import_dataset", import_dataset)
+    patch.setattr(family_package_import_datasets, "_import_dataset", import_dataset)
 
     async def record_of(family_id: str) -> dict[str, Any] | None:
         async with sessionmaker() as session:
@@ -169,7 +171,7 @@ def ran(tmp_path_factory, request) -> dict[str, Any]:
 
 
 def test_a_new_family_whose_package_changed_while_it_was_imported_is_removed(ran) -> None:
-    from backend.app.services.family_package_import import PACKAGE_CHANGED_DURING_IMPORT
+    from backend.app.services.family_package_import_messages import PACKAGE_CHANGED_DURING_IMPORT
 
     job = ran["new_job"]
     assert job["status"] == "failed", job
@@ -188,7 +190,7 @@ def test_a_new_family_whose_package_changed_while_it_was_imported_is_removed(ran
 
 
 def test_every_dataset_of_the_undone_import_is_failed_and_the_log_says_why(ran) -> None:
-    from backend.app.services.family_package_import import _UNDONE_DATASET_MESSAGE
+    from backend.app.services.family_package_import_messages import _UNDONE_DATASET_MESSAGE
 
     record = ran["update_job_record"]
     assert record["status"] == 200, record
@@ -205,7 +207,7 @@ def test_every_dataset_of_the_undone_import_is_failed_and_the_log_says_why(ran) 
 
 
 def test_an_existing_family_is_put_back_as_it_was_before_the_update(ran) -> None:
-    from backend.app.services.family_package_import import PACKAGE_CHANGED_DURING_IMPORT
+    from backend.app.services.family_package_import_messages import PACKAGE_CHANGED_DURING_IMPORT
 
     assert ran["first_job"]["status"] == "completed", ran["first_job"]
     job = ran["update_job"]

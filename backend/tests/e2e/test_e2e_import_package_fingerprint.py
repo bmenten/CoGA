@@ -165,7 +165,7 @@ def test_validation_and_the_dry_run_report_the_folders_fingerprint(ran) -> None:
 
 
 def test_a_job_whose_folder_changed_after_it_was_queued_writes_nothing(ran) -> None:
-    from backend.app.services.family_package_import import PACKAGE_CHANGED_SINCE_QUEUED
+    from backend.app.services.family_package_import_messages import PACKAGE_CHANGED_SINCE_QUEUED
 
     assert ran["fingerprint_queued"] != ran["fingerprint_before"]
     changed = ran["changed"]["json"]

@@ -48,6 +48,7 @@ _VARIANTS = {
 
 def test_annotation_display_by_locus_equals_the_read_by_key(monkeypatch) -> None:
     import backend.app.services.variant_explorer_service as svc
+    from backend.app.services.clickhouse_variant_ids import _small_table_name
     from backend.app.services.clickhouse_variant_storage import insert_small_variant_records
 
     async def _scenario() -> None:
@@ -56,7 +57,7 @@ def test_annotation_display_by_locus_equals_the_read_by_key(monkeypatch) -> None
             for variant_id, entries in _VARIANTS.items()
         ]
         await insert_small_variant_records(_ASSEMBLY, "55555555-5555-4555-8555-555555555555", [], records)
-        index = svc._small_table_name(_ASSEMBLY, "variants/annotation_index")
+        index = _small_table_name(_ASSEMBLY, "variants/annotation_index")
         stored = await svc.execute_clickhouse(
             f"SELECT DISTINCT key, chrom, pos FROM {index} WHERE variantId IN %(ids)s",
             {"ids": tuple(_VARIANTS)},

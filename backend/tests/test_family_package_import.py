@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from backend.tests._package_dataset_fakes import patch_import_modules
 from fastapi import HTTPException
 import yaml
 
@@ -56,9 +58,9 @@ def _no_family_write_hold(monkeypatch: pytest.MonkeyPatch) -> None:
     async def hold(_family_uuid, **_kwargs):
         yield
 
-    monkeypatch.setattr(package_import, "hold_family_variant_writes", hold)
-    monkeypatch.setattr(package_import, "hold_family_import", no_family_import_hold)
-    monkeypatch.setattr(package_import, "copy_variants_to_linked_projects", no_variant_copy)
+    patch_import_modules(monkeypatch, "hold_family_variant_writes", hold)
+    patch_import_modules(monkeypatch, "hold_family_import", no_family_import_hold)
+    patch_import_modules(monkeypatch, "copy_variants_to_linked_projects", no_variant_copy)
 
 
 def _write_minimal_package(root: Path, *, family_id: str | None = None) -> None:
@@ -962,7 +964,7 @@ def _no_family_import_state(monkeypatch: pytest.MonkeyPatch) -> None:
         "_record_family_import_finished",
         "_end_family_import_unfinished",
     ):
-        monkeypatch.setattr(package_import, name, nothing)
+        patch_import_modules(monkeypatch, name, nothing)
 
 @pytest.mark.asyncio
 async def test_dry_run_validates_without_database_session(tmp_path: Path) -> None:
@@ -995,7 +997,7 @@ def _registration_stops_the_import(monkeypatch: pytest.MonkeyPatch) -> list[str]
         registered.append(validation.family_id)
         raise _Registered
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", register)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", register)
     return registered
 
 
@@ -1048,7 +1050,7 @@ def _the_family_and_a_sample_exist(monkeypatch: pytest.MonkeyPatch) -> list[tupl
             family_package_common._issue("existing_samples", "Sample ID(s) already exist in the system: S1."),
         ]
 
-    monkeypatch.setattr(package_import, "_existing_package_entity_warnings", existing_warnings)
+    patch_import_modules(monkeypatch, "_existing_package_entity_warnings", existing_warnings)
     return looked_up
 
 
@@ -1159,7 +1161,7 @@ async def test_successful_minimal_import_registers_family(monkeypatch: pytest.Mo
             True,
         )
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
 
     result = await package_import.execute_family_package_import(
         object(),  # type: ignore[arg-type]
@@ -1228,9 +1230,9 @@ async def test_package_import_continues_after_dataset_failure(
         async def rollback(self) -> None:
             self.rollbacks += 1
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
-    monkeypatch.setattr(package_import, "_import_dataset", fake_import_dataset)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
+    patch_import_modules(monkeypatch, "_import_dataset", fake_import_dataset)
 
     result = await package_import.execute_family_package_import(
         FakeSession(),  # type: ignore[arg-type]
@@ -1290,16 +1292,16 @@ async def test_a_dataset_failure_shows_cogas_own_refusal_and_names_any_other_err
         async def rollback(self) -> None:
             return None
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(
-        package_import,
-        "_enabled_dataset_summaries",
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries",
         lambda _validation: [
             FamilyImportDatasetSummary(dataset_type=name, status="valid") for name in [*failures, "paraphase"]
         ],
     )
-    monkeypatch.setattr(package_import, "_import_dataset", fake_import_dataset)
-    caplog.set_level(logging.ERROR, logger=package_import.logger.name)
+    patch_import_modules(monkeypatch, "_import_dataset", fake_import_dataset)
+    from backend.app.services import family_package_import_datasets
+
+    caplog.set_level(logging.ERROR, logger=family_package_import_datasets.logger.name)
 
     result = await package_import.execute_family_package_import(
         FakeSession(),  # type: ignore[arg-type]
@@ -1327,7 +1329,7 @@ async def test_a_dataset_failure_shows_cogas_own_refusal_and_names_any_other_err
     assert not [line for line in result.logs if "PROBAND-VALUE" in line or "INSERT" in line]
     # The server log names the dataset, the job and the error's kind, its frames with them:
     # only the errors that are not CoGA's own.
-    lines = [record for record in caplog.records if record.name == package_import.logger.name]
+    lines = [record for record in caplog.records if record.name == family_package_import_datasets.logger.name]
     assert [record.getMessage() for record in lines] == [
         "Dataset snv of import job job-1 failed on an unexpected error (OperationalError (ConnectionResetError))",
         "Dataset coverage of import job job-1 failed on an unexpected error (KeyError)",
@@ -1389,14 +1391,12 @@ async def test_the_packages_reference_is_recorded_with_the_first_dataset_it_impo
         async def rollback(self) -> None:
             return None
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(
-        package_import,
-        "_enabled_dataset_summaries",
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries",
         lambda _validation: [FamilyImportDatasetSummary(dataset_type=name, status="valid") for name in outcomes],
     )
-    monkeypatch.setattr(package_import, "_import_dataset", fake_import_dataset)
-    monkeypatch.setattr(package_import, "_record_package_reference", record_package_reference)
+    patch_import_modules(monkeypatch, "_import_dataset", fake_import_dataset)
+    patch_import_modules(monkeypatch, "_record_package_reference", record_package_reference)
 
     await package_import.execute_family_package_import(
         FakeSession(),  # type: ignore[arg-type]
@@ -1459,10 +1459,10 @@ async def test_each_dataset_is_timed_and_a_running_one_tells_its_time_left(
     async def job_progress(_validation, datasets, _logs, _family_id) -> None:
         snapshots.append({dataset.dataset_type: dataset for dataset in datasets})
 
-    monkeypatch.setattr(package_import, "DatasetTimer", timer)
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
-    monkeypatch.setattr(package_import, "_import_dataset", fake_import_dataset)
+    patch_import_modules(monkeypatch, "DatasetTimer", timer)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
+    patch_import_modules(monkeypatch, "_import_dataset", fake_import_dataset)
 
     result = await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]
@@ -1526,13 +1526,13 @@ def _wire_total_failure(monkeypatch: pytest.MonkeyPatch, *, created: bool, delet
     async def fake_delete_family_shell(session, family_context, *_args, **_kwargs):
         deleted.append(family_context.family_uuid)
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
-    monkeypatch.setattr(package_import, "_import_dataset", fake_import_dataset)
-    monkeypatch.setattr(package_import, "_delete_family_shell", fake_delete_family_shell)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
+    patch_import_modules(monkeypatch, "_import_dataset", fake_import_dataset)
+    patch_import_modules(monkeypatch, "_delete_family_shell", fake_delete_family_shell)
     # The analysis's earlier records are cleared through SQL this session does not model
     # (integration/test_analysis_import_records_cleared.py).
-    monkeypatch.setattr(package_import, "clear_analysis_import_records", _no_clearing)
+    patch_import_modules(monkeypatch, "clear_analysis_import_records", _no_clearing)
 
 
 @pytest.mark.asyncio
@@ -1588,9 +1588,9 @@ async def test_a_new_family_keeps_a_dataset_imported_with_warnings_when_the_rest
     async def fake_flag(session, family_context, **kwargs):
         flagged.append(kwargs)
 
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", two_datasets)
-    monkeypatch.setattr(package_import, "_import_dataset", import_dataset)
-    monkeypatch.setattr(package_import, "_flag_family_import_incomplete", fake_flag)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", two_datasets)
+    patch_import_modules(monkeypatch, "_import_dataset", import_dataset)
+    patch_import_modules(monkeypatch, "_flag_family_import_incomplete", fake_flag)
 
     result = await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]
@@ -1646,7 +1646,7 @@ async def test_a_failed_import_flags_the_family_with_its_import_job(
     async def fake_flag(session, family_context, **kwargs):
         flagged.append(kwargs)
 
-    monkeypatch.setattr(package_import, "_flag_family_import_incomplete", fake_flag)
+    patch_import_modules(monkeypatch, "_flag_family_import_incomplete", fake_flag)
 
     await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]
@@ -1708,17 +1708,17 @@ async def test_the_import_names_who_runs_it_its_package_and_its_job_to_the_pheno
     async def nothing(*_args, **_kwargs) -> None:
         return None
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
-    monkeypatch.setattr(package_import, "_import_dataset", fake_import_dataset)
-    monkeypatch.setattr(package_import, "snapshot_family_postgres_state", snapshot)
-    monkeypatch.setattr(package_import, "snapshot_family_clickhouse_state", snapshot)
-    monkeypatch.setattr(package_import, "restore_family_clickhouse_state", nothing)
-    monkeypatch.setattr(package_import, "restore_family_postgres_state", restore_postgres)
-    monkeypatch.setattr(package_import, "discard_family_clickhouse_snapshot", nothing)
-    monkeypatch.setattr(package_import, "_mark_family_import_restoring", nothing)
-    monkeypatch.setattr(package_import, "_delete_family_shell", delete_shell)
-    monkeypatch.setattr(package_import, "clear_analysis_import_records", _no_clearing)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
+    patch_import_modules(monkeypatch, "_import_dataset", fake_import_dataset)
+    patch_import_modules(monkeypatch, "snapshot_family_postgres_state", snapshot)
+    patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", snapshot)
+    patch_import_modules(monkeypatch, "restore_family_clickhouse_state", nothing)
+    patch_import_modules(monkeypatch, "restore_family_postgres_state", restore_postgres)
+    patch_import_modules(monkeypatch, "discard_family_clickhouse_snapshot", nothing)
+    patch_import_modules(monkeypatch, "_mark_family_import_restoring", nothing)
+    patch_import_modules(monkeypatch, "_delete_family_shell", delete_shell)
+    patch_import_modules(monkeypatch, "clear_analysis_import_records", _no_clearing)
 
     result = await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]
@@ -1783,17 +1783,17 @@ async def test_an_import_clears_its_analysis_records_after_the_snapshot_before_i
     async def restore(*_args, **_kwargs) -> None:
         steps.append(("restore",))
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
-    monkeypatch.setattr(package_import, "_import_dataset", fake_import_dataset)
-    monkeypatch.setattr(package_import, "snapshot_family_postgres_state", snapshot)
-    monkeypatch.setattr(package_import, "snapshot_family_clickhouse_state", snapshot)
-    monkeypatch.setattr(package_import, "restore_family_clickhouse_state", restore)
-    monkeypatch.setattr(package_import, "restore_family_postgres_state", restore)
-    monkeypatch.setattr(package_import, "discard_family_clickhouse_snapshot", _no_clearing)
-    monkeypatch.setattr(package_import, "_mark_family_import_restoring", _no_clearing)
-    monkeypatch.setattr(package_import, "_delete_family_shell", _no_clearing)
-    monkeypatch.setattr(package_import, "clear_analysis_import_records", clear)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
+    patch_import_modules(monkeypatch, "_import_dataset", fake_import_dataset)
+    patch_import_modules(monkeypatch, "snapshot_family_postgres_state", snapshot)
+    patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", snapshot)
+    patch_import_modules(monkeypatch, "restore_family_clickhouse_state", restore)
+    patch_import_modules(monkeypatch, "restore_family_postgres_state", restore)
+    patch_import_modules(monkeypatch, "discard_family_clickhouse_snapshot", _no_clearing)
+    patch_import_modules(monkeypatch, "_mark_family_import_restoring", _no_clearing)
+    patch_import_modules(monkeypatch, "_delete_family_shell", _no_clearing)
+    patch_import_modules(monkeypatch, "clear_analysis_import_records", clear)
 
     await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]
@@ -1868,10 +1868,10 @@ async def test_the_import_job_runs_the_import_under_its_own_id(
     async def fake_update_job_progress(session, **kwargs):
         captured.setdefault("final_status", kwargs.get("status"))
 
-    monkeypatch.setattr(package_import, "get_postgres_sessionmaker", lambda: _Session)
-    monkeypatch.setattr(package_import, "get_current_user_by_id", fake_user)
-    monkeypatch.setattr(package_import, "execute_family_package_import", fake_execute)
-    monkeypatch.setattr(package_import, "_update_job_progress", fake_update_job_progress)
+    patch_import_modules(monkeypatch, "get_postgres_sessionmaker", lambda: _Session)
+    patch_import_modules(monkeypatch, "get_current_user_by_id", fake_user)
+    patch_import_modules(monkeypatch, "execute_family_package_import", fake_execute)
+    patch_import_modules(monkeypatch, "_update_job_progress", fake_update_job_progress)
 
     await package_import.run_family_import_job(job_id="job-uuid", worker_id="worker-1")
 
@@ -1950,12 +1950,12 @@ async def test_overwrite_import_fails_closed_when_pre_overwrite_snapshot_fails(
         steps.append("dataset")
         raise AssertionError("_import_dataset must not run after snapshot failure")
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", fake_ensure_family_from_ped)
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
-    monkeypatch.setattr(package_import, "snapshot_family_postgres_state", fake_postgres_snapshot)
-    monkeypatch.setattr(package_import, "snapshot_family_clickhouse_state", failing_clickhouse_snapshot)
-    monkeypatch.setattr(package_import, "clear_analysis_import_records", forbidden_clear)
-    monkeypatch.setattr(package_import, "_import_dataset", forbidden_dataset)
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
+    patch_import_modules(monkeypatch, "snapshot_family_postgres_state", fake_postgres_snapshot)
+    patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", failing_clickhouse_snapshot)
+    patch_import_modules(monkeypatch, "clear_analysis_import_records", forbidden_clear)
+    patch_import_modules(monkeypatch, "_import_dataset", forbidden_dataset)
 
     result = await package_import.execute_family_package_import(
         _CommitRollbackSession(),  # type: ignore[arg-type]

@@ -41,7 +41,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.core.config import settings
-from backend.app.services import clickhouse_variant_storage as storage
+from backend.app.services import clickhouse_variant_project_copy as storage
 from backend.app.services import family_package_import as package_import
 from backend.app.services import family_package_registration as registration
 from backend.app.services import family_package_members

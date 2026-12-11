@@ -57,7 +57,9 @@ def test_integrity_check_runs_against_real_clickhouse() -> None:
             reports["degraded"] = await cvs.check_clickhouse_variant_integrity(dataset)
             return reports
         finally:
-            cvs._ensured_variant_table_assemblies.discard(dataset)
+            from backend.app.services import clickhouse_variant_ddl
+
+            clickhouse_variant_ddl._ensured_variant_table_assemblies.discard(dataset)
             tables = await execute_clickhouse(
                 "SELECT name FROM system.tables WHERE database = %(database)s AND startsWith(name, %(prefix)s)",
                 {"database": database, "prefix": f"{dataset}/"},

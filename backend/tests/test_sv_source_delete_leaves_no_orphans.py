@@ -195,8 +195,12 @@ def tables(monkeypatch: pytest.MonkeyPatch) -> _SvTables:
     async def tables_ready(_assembly_name: str) -> None:
         return None
 
+    from backend.app.services import clickhouse_variant_ddl
+
     monkeypatch.setattr(cvs, "ensure_clickhouse_variant_tables", tables_ready)
+    monkeypatch.setattr(clickhouse_variant_ddl, "ensure_clickhouse_variant_tables", tables_ready)
     monkeypatch.setattr(cvs, "_execute", fake.execute)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", fake.execute)
     return fake
 
 

@@ -870,7 +870,9 @@ def test_a_single_whose_two_samples_share_too_few_sites_gates_the_sign_out() -> 
 
     same = _pair(report, "PROBAND", "PROBAND2")
     assert (same.expected_relationship, same.status, same.informative_sites) == ("same-individual", "warn", 0)
-    assert report_signout_service._unverifiable_swap_checks(report_signout_service._canonical_sample_qc(report)) == [
+    from backend.app.services import signout_gate_messages
+
+    assert signout_gate_messages._unverifiable_swap_checks(signout_gate_messages._canonical_sample_qc(report)) == [
         "Samples PROBAND and PROBAND2: too few shared sites to assess relatedness "
         "(kinship 0.000, IBS0 0.00%, 0 sites)."
     ]
@@ -916,7 +918,9 @@ def test_a_same_individual_pair_with_too_few_sites_gates_the_sign_out() -> None:
         ),
     )
 
-    assert report_signout_service._unverifiable_swap_checks(qc) == [
+    from backend.app.services import signout_gate_messages
+
+    assert signout_gate_messages._unverifiable_swap_checks(qc) == [
         "Samples MOTHER and MOTHER2: too few shared sites to assess relatedness."
     ]
 

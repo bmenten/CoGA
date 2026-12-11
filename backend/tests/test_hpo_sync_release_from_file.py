@@ -107,9 +107,11 @@ def sync_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         imported.append(kwargs)
         return {"terms": 2, "synonyms": 0, "edges": 1, "closure_rows": 3}
 
-    monkeypatch.setattr(hpo_service, "preview_hpo_ontology_sync", preview)
-    monkeypatch.setattr(hpo_service, "get_hpo_admin_summary", summary)
-    monkeypatch.setattr(hpo_service, "import_hpo_ontology", record_import)
+    from app.services import hpo_admin_service
+
+    monkeypatch.setattr(hpo_admin_service, "preview_hpo_ontology_sync", preview)
+    monkeypatch.setattr(hpo_admin_service, "get_hpo_admin_summary", summary)
+    monkeypatch.setattr(hpo_admin_service, "import_hpo_ontology", record_import)
     return imported
 
 

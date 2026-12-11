@@ -14,7 +14,7 @@ import asyncio
 
 import pytest
 
-from backend.app.services import clickhouse_variant_storage as cvs
+from backend.app.services import clickhouse_variant_ids, clickhouse_variant_maintenance as cvs
 
 DATASET = "GRCh38"
 
@@ -35,7 +35,7 @@ def _as_client_returns(parts, *, single_value: bool):
     fields = body[:-1].split("\t")
     return [fields] if len(fields) > 1 else [[fields[0]]]
 DATA_TABLES = [
-    name for _vt, kind, name in cvs._expected_clickhouse_variant_tables(DATASET) if kind == "table"
+    name for _vt, kind, name in clickhouse_variant_ids._expected_clickhouse_variant_tables(DATASET) if kind == "table"
 ]
 GENE_INDEX = f"{DATASET}/SNV_INDEL/variants/gene_index"
 # Imported data leaves several active parts in a table.

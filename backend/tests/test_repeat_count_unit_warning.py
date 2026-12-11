@@ -599,7 +599,7 @@ def _client_as(role: str):
 
 
 def test_a_viewer_can_neither_list_nor_set_the_record(monkeypatch) -> None:
-    from backend.app.routers import admin as admin_router
+    from backend.app.routers import admin_clinical as admin_router
 
     calls: list[dict] = []
 
@@ -618,7 +618,7 @@ def test_a_viewer_can_neither_list_nor_set_the_record(monkeypatch) -> None:
 
 
 def test_an_admin_sets_the_record_through_the_route(monkeypatch) -> None:
-    from backend.app.routers import admin as admin_router
+    from backend.app.routers import admin_clinical as admin_router
 
     calls: list[dict] = []
 

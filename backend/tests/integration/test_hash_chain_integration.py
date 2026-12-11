@@ -650,7 +650,10 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
             epoch_ns=1.75e18,
         ))
 
+    from backend.app.services import signout_queries
+
     monkeypatch.setattr(rss, "build_family_metadata_context", _stub_ctx)
+    monkeypatch.setattr(signout_queries, "build_family_metadata_context", _stub_ctx)
     # No repeat or Paraphase call, and no review of one (finding_review_pg).
     monkeypatch.setattr(rss, "finding_reviews_for_record", no_finding_reviews)
     monkeypatch.setattr(rss, "build_report_snapshot", _stub_snapshot)
@@ -702,9 +705,11 @@ def test_report_signout_real_writer_chain_and_read_verification(monkeypatch) -> 
                     "WHERE family_identifier = :fl AND version = 1",
                     {"fl": label},
                 )
+                from backend.app.services import signout_queries
+
                 with pytest.raises(HTTPException) as refused:
                     await rss.get_report_signout(s, family_id=label, version=1, user=user)
-                assert refused.value.status_code == 500 and refused.value.detail == rss._UNREADABLE_RECORD
+                assert refused.value.status_code == 500 and refused.value.detail == signout_queries._UNREADABLE_RECORD
                 chain = await rss.verify_report_signout_chain(s, label)
                 assert chain.verified is False, chain
         finally:

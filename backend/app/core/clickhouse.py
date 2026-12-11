@@ -498,8 +498,9 @@ async def execute_clickhouse(
 
 async def close_clickhouse_client() -> None:
     """Close the shared client, wait for retired clients, and remove any inline CA tempfile."""
-    global _async_client, _ca_cert_path
+    global _async_client, _ca_cert_path, _client_lock
     client, _async_client = _async_client, None
+    _client_lock = None
     if client is not None:
         await client.close()
     await asyncio.gather(*_closing_clients)

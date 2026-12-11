@@ -101,7 +101,9 @@ async def _exercise(base: Path) -> dict[str, Any]:
     replaced_id, rolled_back_id = f"PHENO_IMPORT_{run}", f"PHENO_ROLLBACK_{run}"
 
     async def run_import(root: Path, conflict_mode: str, *, fail_after_phenotypes: bool = False) -> Any:
-        real = package_import._import_dataset
+        from backend.app.services import family_package_import_datasets
+
+        real = family_package_import_datasets._import_dataset
 
         async def import_then_fail(*args: Any, **kwargs: Any) -> Any:
             summary = await real(*args, **kwargs)
@@ -110,7 +112,7 @@ async def _exercise(base: Path) -> dict[str, Any]:
             return summary
 
         if fail_after_phenotypes:
-            package_import._import_dataset = import_then_fail
+            family_package_import_datasets._import_dataset = import_then_fail
         try:
             async with sessionmaker() as session:
                 return await package_import.execute_family_package_import(
@@ -123,7 +125,7 @@ async def _exercise(base: Path) -> dict[str, Any]:
                     conflict_mode=conflict_mode,
                 )
         finally:
-            package_import._import_dataset = real
+            family_package_import_datasets._import_dataset = real
 
     async def phenotype_events(family_id: str) -> list[dict[str, Any]]:
         async with sessionmaker() as session:

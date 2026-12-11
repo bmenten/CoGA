@@ -20,7 +20,12 @@ from typing import Any
 import pytest
 
 from backend.app.schemas import FamilyImportDatasetSummary
-from backend.app.services import family_package_import, family_package_provenance, family_package_raw_files, imported_package_folders
+from backend.app.services import (
+    family_package_import_messages as family_package_import,
+    family_package_provenance,
+    family_package_raw_files,
+    imported_package_folders,
+)
 
 
 def _dataset(dataset_type: str, status: str, message: str | None = None) -> FamilyImportDatasetSummary:

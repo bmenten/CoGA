@@ -24,6 +24,8 @@ from typing import Any
 
 import pytest
 
+from backend.tests._package_dataset_fakes import patch_import_modules
+
 from backend.app.core.config import settings
 from backend.app.schemas import FamilyImportValidationIssue
 from backend.app.services import family_package_import as package_import
@@ -330,16 +332,16 @@ def package(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     async def hold(_family_uuid: str, **_kwargs: Any):
         yield
 
-    monkeypatch.setattr(package_import, "_existing_package_entity_warnings", no_warnings)
-    monkeypatch.setattr(package_import, "hold_family_variant_writes", hold)
-    monkeypatch.setattr(package_import, "hold_family_import", no_family_import_hold)
+    patch_import_modules(monkeypatch, "_existing_package_entity_warnings", no_warnings)
+    patch_import_modules(monkeypatch, "hold_family_variant_writes", hold)
+    patch_import_modules(monkeypatch, "hold_family_import", no_family_import_hold)
     for name in (
         "_mark_family_import_unfinished",
         "_end_import_failed_before_datasets",
         "_record_family_import_finished",
         "_end_family_import_unfinished",
     ):
-        monkeypatch.setattr(package_import, name, nothing)
+        patch_import_modules(monkeypatch, name, nothing)
     return root
 
 
@@ -388,8 +390,8 @@ async def test_the_import_puts_the_roi_warning_in_its_result(monkeypatch: pytest
     async def progress(validation: Any, *_args: Any) -> None:
         seen.append(list(validation.warnings) if validation is not None else [])
 
-    monkeypatch.setattr(package_import, "_ensure_family_from_ped", register)
-    monkeypatch.setattr(package_import, "_enabled_dataset_summaries", lambda _validation: [])
+    patch_import_modules(monkeypatch, "_ensure_family_from_ped", register)
+    patch_import_modules(monkeypatch, "_enabled_dataset_summaries", lambda _validation: [])
 
     result = await package_import.execute_family_package_import(
         _Session(),  # type: ignore[arg-type]

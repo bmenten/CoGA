@@ -27,6 +27,8 @@ import re
 from typing import Any, Callable
 
 import pytest
+
+from backend.tests._package_dataset_fakes import patch_import_modules
 from sqlalchemy.exc import OperationalError
 
 from backend.app.core.config import settings
@@ -277,7 +279,7 @@ def jobs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _JobTable:
         "build_family_metadata_context": context,
         "precompute_family_haplotype_lineage": nothing,
     }.items():
-        monkeypatch.setattr(package_import, name, value)
+        patch_import_modules(monkeypatch, name, value)
     monkeypatch.setattr(variant_ranking_cache, "clear_family_ranking_cache", nothing)
     monkeypatch.setattr(sv_gene_index_service, "clear_family_sv_gene_index", nothing)
     return table
@@ -344,7 +346,7 @@ async def test_an_import_whose_job_another_worker_claimed_writes_nothing(jobs, m
         )
         return await real_load(*args, **kwargs)
 
-    monkeypatch.setattr(package_import, "validated_package", load_while_another_worker_claims_the_job)
+    patch_import_modules(monkeypatch, "validated_package", load_while_another_worker_claims_the_job)
 
     await _run(jobs)
 

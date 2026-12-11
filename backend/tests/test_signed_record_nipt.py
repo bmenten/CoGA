@@ -1531,7 +1531,9 @@ async def test_a_database_error_in_the_sample_qc_nipt_step_leaves_the_sign_out_r
     assert qc["notes"] == ["NIPT cfDNA analysis could not run."]
     assert (qc["paternity_check"], qc["fetal_sex_check"], qc["category_qc_check"]) == (None, None, None)
     assert "permission denied" not in json.dumps(snapshot)
-    assert rss._unverifiable_swap_checks(built(SnapshotSampleQc, qc)) == [
+    from backend.app.services import signout_gate_messages
+
+    assert signout_gate_messages._unverifiable_swap_checks(built(SnapshotSampleQc, qc)) == [
         "NIPT sample integrity could not be assessed — the trio could not be resolved or the cfDNA "
         "analysis did not run (no paternity or maternal-lineage check)."
     ]

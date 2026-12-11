@@ -158,8 +158,10 @@ def _import(monkeypatch, session, *, assembly="GRCh38"):
     async def _fetch(panelapp_id, version=None):
         return {"id": 245, "name": "Hereditary cancer", "version": "3.1"}
 
-    monkeypatch.setattr(pms, "fetch_panelapp_panel", _fetch)
-    monkeypatch.setattr(pms, "extract_panelapp_import_content", lambda payload, **kwargs: content)
+    from backend.app.services import panel_panelapp_mendeliome as ppm
+
+    monkeypatch.setattr(ppm, "fetch_panelapp_panel", _fetch)
+    monkeypatch.setattr(ppm, "extract_panelapp_import_content", lambda payload, **kwargs: content)
     request = PanelAppImportRequest(panelapp_id=245, assembly=assembly)
     user = types.SimpleNamespace(id="44444444-4444-4444-4444-444444444444", email="a@x.org", role="admin")
     return asyncio.run(pms.import_panelapp_panel_data(session, request, user))

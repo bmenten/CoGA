@@ -226,9 +226,12 @@ def _create_statements(statements: list[tuple[str, Any]]) -> dict[str, str]:
 
 
 def test_the_variant_tables_are_created_without_the_unused_columns(monkeypatch) -> None:
+    from backend.app.services import clickhouse_variant_ddl
+
     statements, fake_execute = _recording()
     monkeypatch.setattr(cvs, "_execute", fake_execute)
-    monkeypatch.setattr(cvs, "_ensured_variant_table_assemblies", set())
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", fake_execute)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_ensured_variant_table_assemblies", set())
 
     asyncio.run(cvs.ensure_clickhouse_variant_tables("GRCh38"))
 
@@ -281,13 +284,17 @@ def _sv_record() -> StructuralVariantRecord:
 
 
 def test_no_writer_names_a_dropped_column_and_each_row_fills_the_columns_it_names(monkeypatch) -> None:
+    from backend.app.services import clickhouse_variant_ddl
+
     statements, fake_execute = _recording()
     monkeypatch.setattr(cvs, "_execute", fake_execute)
+    monkeypatch.setattr(clickhouse_variant_ddl, "_execute", fake_execute)
 
     async def ensured(_assembly: str) -> None:
         return None
 
     monkeypatch.setattr(cvs, "ensure_clickhouse_variant_tables", ensured)
+    monkeypatch.setattr(clickhouse_variant_ddl, "ensure_clickhouse_variant_tables", ensured)
 
     async def write() -> None:
         await cvs.insert_small_variant_records("GRCh38", "fam-1", ["project-1"], [_small_record()])

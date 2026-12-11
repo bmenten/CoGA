@@ -108,10 +108,11 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
 
     # What a step injects: restore refuses for a missing backup (an overwrite then leaves
     # what the loader left and flags its scope), and ClickHouse fails the write.
+    from backend.app.services import family_package_import_datasets
     from backend.app.services.clickhouse_family_snapshot import FamilyRestoreRefused
 
     failing = {"backup": False, "write": False}
-    real_restore = package_import.restore_family_clickhouse_state
+    real_restore = family_package_import_datasets.restore_family_clickhouse_state
     real_insert = variant_upload_service.insert_small_variant_records
 
     async def restore(*args, **kwargs):
@@ -124,7 +125,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
             raise RuntimeError("e2e: ClickHouse failed the write")
         return await real_insert(*args, **kwargs)
 
-    mp.setattr(package_import, "restore_family_clickhouse_state", restore)
+    mp.setattr(family_package_import_datasets, "restore_family_clickhouse_state", restore)
     mp.setattr(variant_upload_service, "insert_small_variant_records", insert)
 
     family_id = f"FAM_AUTO_{uuid4().hex[:8].upper()}"

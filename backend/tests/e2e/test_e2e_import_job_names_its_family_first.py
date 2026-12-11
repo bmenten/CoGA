@@ -138,9 +138,11 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
     jobs: list[str] = []
 
     # The import's first write of the family, and its datasets.
+    from backend.app.services import family_package_import_datasets
+
     current: dict[str, Any] = {}
     real_register = family_package_import._ensure_family_from_ped
-    real_import_dataset = family_package_import._import_dataset
+    real_import_dataset = family_package_import_datasets._import_dataset
 
     async def _register(*args, **kwargs):
         run = current["run"]
@@ -155,7 +157,7 @@ async def _collect(base: Path, mp: pytest.MonkeyPatch) -> dict:
         return await real_import_dataset(*args, **kwargs)
 
     mp.setattr(family_package_import, "_ensure_family_from_ped", _register)
-    mp.setattr(family_package_import, "_import_dataset", _import_dataset)
+    mp.setattr(family_package_import_datasets, "_import_dataset", _import_dataset)
 
     transport = ASGITransport(app=app)
     try:

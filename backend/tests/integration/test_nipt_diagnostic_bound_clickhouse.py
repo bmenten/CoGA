@@ -167,7 +167,7 @@ def _listed(candidates: Any) -> dict[str, Any]:
 async def _drop(assembly: str) -> None:
     from backend.app.core.clickhouse import execute_clickhouse
     from backend.app.core.config import settings
-    from backend.app.services import clickhouse_variant_storage as storage
+    from backend.app.services import clickhouse_variant_ddl
 
     tables = await execute_clickhouse(
         "SELECT name FROM system.tables WHERE database = %(database)s AND startsWith(name, %(prefix)s)",
@@ -175,7 +175,7 @@ async def _drop(assembly: str) -> None:
     )
     for (name,) in tables or []:
         await execute_clickhouse(f"DROP TABLE IF EXISTS {settings.clickhouse_database}.`{name}` SYNC")
-    storage._ensured_variant_table_assemblies.discard(assembly)
+    clickhouse_variant_ddl._ensured_variant_table_assemblies.discard(assembly)
 
 
 async def _scoped(monkeypatch: pytest.MonkeyPatch, context: Any, family_uuid: str, *, bounded: bool) -> Any:

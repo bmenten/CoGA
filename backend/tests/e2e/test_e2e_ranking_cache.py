@@ -455,7 +455,6 @@ async def _exercise_sub_panel(root: Path, panelapp_id: int) -> dict:
 
 @pytest.fixture(scope="module")
 def sub_panel(tmp_path_factory, request) -> dict:
-    from backend.app.services import panel_metadata_service
     from backend.tests.e2e import _harness
 
     root, mp = _harness.stage_golden_trio(tmp_path_factory, request, "golden_sub_panel")
@@ -466,7 +465,9 @@ def sub_panel(tmp_path_factory, request) -> dict:
         return _panelapp_payload(panelapp_id)
 
     # PanelApp itself is not called: the import reads the test's panel.
-    mp.setattr(panel_metadata_service, "fetch_panelapp_panel", panelapp)
+    from backend.app.services import panel_panelapp_mendeliome
+
+    mp.setattr(panel_panelapp_mendeliome, "fetch_panelapp_panel", panelapp)
 
     snapshot = _harness.run_async(lambda: _exercise_sub_panel(root, panelapp_id))
     assert snapshot["facts"]["completed"] is True, snapshot["facts"]

@@ -187,7 +187,9 @@ async def _exercise() -> dict[str, dict[str, Any]]:
             {"db": database, "prefix": f"{_ASSEMBLY}/%"},
         ):
             await execute_clickhouse(f"DROP TABLE IF EXISTS {database}.`{name}` SYNC")
-        cvs._ensured_variant_table_assemblies.discard(_ASSEMBLY)
+        from backend.app.services import clickhouse_variant_ddl
+
+        clickhouse_variant_ddl._ensured_variant_table_assemblies.discard(_ASSEMBLY)
 
 
 @pytest.fixture(scope="module")

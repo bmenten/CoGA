@@ -374,7 +374,7 @@ def test_service_nipt_database_error_is_rolled_back_to_its_savepoint(monkeypatch
     from sqlalchemy import text
 
     from backend.app.services import nipt_artifact_pg
-    from backend.app.services.report_signout_service import _unverifiable_swap_checks
+    from backend.app.services.signout_gate_messages import _unverifiable_swap_checks
 
     _patch_nipt_family(monkeypatch)
 
@@ -474,7 +474,7 @@ def test_service_nipt_parent_sex_that_could_not_be_read_warns_and_gates_sign_out
 ) -> None:
     # The callset lookup or the chrX load fails. Each parent's sex reads indeterminate, with a
     # log line and a note, as for a parent without chrX calls, which the sign-out gate holds.
-    from backend.app.services.report_signout_service import _unverifiable_swap_checks
+    from backend.app.services.signout_gate_messages import _unverifiable_swap_checks
 
     caplog.set_level(logging.WARNING, logger=sample_integrity_service.logger.name)
     _patch_passing_nipt(monkeypatch)
@@ -560,7 +560,7 @@ def test_service_a_nipt_family_whose_trio_is_not_resolved_runs_no_cfdna_check(mo
     # Without a father and a plasma sample to read, there is no NIPT analysis to run: no
     # cfDNA check, no parent sex check and no note. Nothing ran ("skip"), which the sign-out
     # gate holds as a NIPT family none of whose checks could be assessed.
-    from backend.app.services.report_signout_service import _unverifiable_swap_checks
+    from backend.app.services.signout_gate_messages import _unverifiable_swap_checks
 
     _patch(monkeypatch, swap_child=False, metadata={"analyses": ["monogenic_nipt"]})
     monkeypatch.setattr(sample_integrity_service, "resolve_nipt_trio", lambda family, analysis: None)
@@ -598,7 +598,7 @@ def test_service_nipt_parents_without_chrx_calls_warn_and_are_named(monkeypatch)
     # for the parents: both sex checks could not run. The family reads warn, not "All
     # sample-integrity checks passed", and a note names the parents. The sign-out gate holds
     # both (no relatedness check anchors a NIPT parent).
-    from backend.app.services.report_signout_service import _unverifiable_swap_checks
+    from backend.app.services.signout_gate_messages import _unverifiable_swap_checks
 
     _patch_passing_nipt(monkeypatch)
     _without_chrx_calls(monkeypatch)
@@ -636,7 +636,7 @@ def test_service_trio_without_chrx_calls_warns_and_the_signed_snapshot_records_i
     # The overall is a warning, in the report and in the Sample QC that
     # sign-out freezes, with a note naming the samples. Every sample is anchored by a
     # parent-child check, so the sign-out gate stays open: a warning does not block.
-    from backend.app.services.report_signout_service import _unverifiable_swap_checks
+    from backend.app.services.signout_gate_messages import _unverifiable_swap_checks
 
     _patch(monkeypatch, swap_child=False)
     _without_chrx_calls(monkeypatch)
@@ -819,7 +819,7 @@ def test_service_sexes_a_pgt_family_without_chrx_genotypes_from_the_ngsbits_call
     # PGT family warned. The sex the pipeline's ngs-bits read off each sample's reads, which
     # the qc dataset stored on the sample, is compared with the record instead. Every sample
     # passes, the note naming unchecked samples is gone, and the family passes.
-    from backend.app.services.report_signout_service import _failed_qc_checks, _unverifiable_swap_checks
+    from backend.app.services.signout_gate_messages import _failed_qc_checks, _unverifiable_swap_checks
 
     report = _copgtm_qc(monkeypatch, _copgtm_context(_NGSBITS))
 
@@ -863,7 +863,7 @@ def test_service_sexes_a_pgt_family_without_chrx_genotypes_from_the_ngsbits_call
 def test_service_fails_a_recorded_sex_the_ngsbits_call_contradicts(monkeypatch) -> None:
     # The mother's tube reads male: the sex check fails, as a genotype mismatch does, and
     # the sign-out gate lists it.
-    from backend.app.services.report_signout_service import _failed_qc_checks
+    from backend.app.services.signout_gate_messages import _failed_qc_checks
 
     metadata = {**_NGSBITS, "MOTHER1": _ngsbits_metadata("male", 10500, 100000, "0.1050")}
     report = _copgtm_qc(monkeypatch, _copgtm_context(metadata))
