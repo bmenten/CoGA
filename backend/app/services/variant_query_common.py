@@ -12,6 +12,7 @@ from .clickhouse_variant_ids import _small_table_name
 from .data_scope import chromosome_aliases, normalize_chromosome
 from .variant_annotation_parser import MANE_REFSEQ_KEY
 from .access_control import unique_strings
+from .stored_values import unique_strings as _stored_unique_strings
 from .family_metadata_context import FamilyMetadataContext
 from .compound_het_phase import CONFIDENT_REFERENCE_MIN_DP, PHASE_CIS, PHASE_TRANS, PHASE_UNKNOWN
 from .clickhouse_variant_records import (
@@ -233,22 +234,7 @@ def _clickhouse_chromosome_match_expr(expr: str) -> str:
     return f"if({stripped} IN ('M', 'MT'), 'MT', {stripped})"
 
 
-def _string_list(values: Any) -> list[str]:
-    if not values:
-        return []
-    if isinstance(values, (list, tuple)):
-        source = values
-    else:
-        source = [values]
-    result: list[str] = []
-    seen: set[str] = set()
-    for value in source:
-        text_value = str(value or "").strip()
-        if not text_value or text_value in seen:
-            continue
-        seen.add(text_value)
-        result.append(text_value)
-    return result
+_string_list = _stored_unique_strings
 
 
 def _listify(value: Any) -> list[Any]:

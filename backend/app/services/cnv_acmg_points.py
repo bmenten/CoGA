@@ -152,9 +152,13 @@ def compute_classification(
         if not item.get("accepted"):
             continue
         code = str(item.get("code", ""))
-        try:
-            points = float(item.get("points", 0.0))  # type: ignore[arg-type]
-        except (TypeError, ValueError):
+        raw_points = item.get("points", 0.0)
+        if isinstance(raw_points, (int, float, str)) and not isinstance(raw_points, bool):
+            try:
+                points = float(raw_points)
+            except ValueError:
+                points = 0.0
+        else:
             points = 0.0
         total += clamp_points(kind, code, points)
     total = round(total, 2) + 0.0

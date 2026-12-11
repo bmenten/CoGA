@@ -145,7 +145,7 @@ export interface SignedFindingCall {
 
 /**
  * A review of a repeat locus or Paraphase region the record holds: one with a classification
- * or the Report tag (B13), with the calls it rests on and whether they still were the family's
+ * or the Report tag, with the calls it rests on and whether they still were the family's
  * when the version was signed (REQ-TRACE-015, REQ-TRACE-017).
  */
 export interface SignedFindingReview {

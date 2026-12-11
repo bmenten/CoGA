@@ -3,7 +3,7 @@
 Given a set of observed HPO terms, ask Monarch's semantic-similarity service for the
 best-matching human genes (or diseases) ranked by phenotypic similarity. This is a
 pure live-API feature — no bulk ingest — and complements the gene profile's
-gene->disease (Phase 1) and disease->phenotype overlap (Phase 2) by going the other
+gene->disease and disease->phenotype overlap by going the other
 direction: phenotypes -> candidate genes. See docs/monarch-integration.md.
 """
 

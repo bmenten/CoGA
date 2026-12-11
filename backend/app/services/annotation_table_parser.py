@@ -544,8 +544,9 @@ class StreamingVepAnnotationLookup(VepAnnotationLookup):
     def _close_iter(self) -> None:
         iterator = self._iter
         self._iter = None
-        if iterator is not None and hasattr(iterator, "close"):
-            iterator.close()  # type: ignore[attr-defined]
+        close = getattr(iterator, "close", None)
+        if callable(close):
+            close()
 
     def _next_parsed_row(self) -> _ParsedVepRow | None:
         if self._exhausted or self._iter is None:

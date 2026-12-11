@@ -1,9 +1,9 @@
 """Case sign-out — frozen, versioned, hashed report snapshot (clinical traceability,
-Phase 3; see docs/clinical-traceability.md).
+see docs/clinical-traceability.md).
 
 A sign-out is the analyst's analytical sign-off: it closes and freezes the analysis. The
 medical sign-off of the patient report happens in the hospital's EPD, which refers to the
-frozen record by its report code (``report_code``; owner decision of 2026-10-14).
+frozen record by its report code (``report_code``).
 
 Signing out a case freezes the reported result to exactly what produced it: the
 annotation/reference versions (the manifest), the reported variant list, each
@@ -85,7 +85,11 @@ from .classification_drift_service import NOTED, classification_drift
 from .clinical_audit_service import audit_actor, record_clinical_event
 from .clinvar_releases import hold_current_clinvar_release
 from .family_analysis_types import analysis_type_of, family_analyses
-from .family_metadata_context import FamilyMetadataContext, build_family_metadata_context
+from .family_metadata_context import (
+    FamilyMetadataContext,
+    build_family_metadata_context,
+    fetch_family_metadata as _family_metadata,
+)
 from .finding_review_pg import finding_reviews_for_record, unreviewed_finding_names
 from .family_package_flags import (
     MARK_ANALYSIS_KEY,
@@ -846,7 +850,7 @@ _REVIEW_SAVED = {"classified_by", "classified_at"}
 def _drift_concerns(body: ReportSnapshotBody) -> dict[str, Any]:
     """The classifications the drift gate lists, the small variants' and the SVs'/CNVs' apart,
     each as the snapshot freezes it but for who saved its review last and when; a ``noted``
-    small-variant entry is frozen and not listed (B5). The repeat and Paraphase reviews whose
+    small-variant entry is frozen and not listed. The repeat and Paraphase reviews whose
     frozen calls are no longer the family's (REQ-TRACE-015) hold no time of their review."""
     return {
         "drifted": [
@@ -1035,18 +1039,10 @@ def snapshot_gaps(snapshot: ReportSnapshotBody) -> list[dict[str, str]]:
     return gaps
 
 
-_FAMILY_METADATA = text("SELECT metadata FROM families WHERE id = CAST(:family_uuid AS uuid)")
-
-
-async def _family_metadata(session: AsyncSession, family_uuid: str) -> Mapping[str, Any] | None:
-    metadata = (await session.execute(_FAMILY_METADATA, {"family_uuid": family_uuid})).scalar_one_or_none()
-    return metadata if isinstance(metadata, Mapping) else None
-
-
 async def family_signout_analyses(session: AsyncSession, family_uuid: str) -> list[str]:
     """The analyses a family holds, by their keys (``family_analyses``), sorted: each signed out
-    on its own (the owner's decisions of 2026-11-19 and 2026-11-21), such as the monogenic and the
-    conventional NIPT of each pregnancy, or short-read and then long-read WGS of the same DNA."""
+    on its own, such as the monogenic and the conventional NIPT of each pregnancy, or short-read
+    and then long-read WGS of the same DNA."""
     return sorted(family_analyses(await _family_metadata(session, family_uuid)))
 
 
@@ -1260,7 +1256,7 @@ async def _report_snapshot(
         software=SnapshotSoftware(version=settings.app_version, git_sha=settings.git_sha),
         drift=SnapshotDrift(
             checked=drift["checked"] + len(unsnapshotted),
-            # A ``noted`` entry is frozen with the others and not counted (B5).
+            # A ``noted`` entry is frozen with the others and not counted.
             drifted_count=sum(1 for entry in drifted if entry.status != NOTED),
             drifted=drifted,
         ),

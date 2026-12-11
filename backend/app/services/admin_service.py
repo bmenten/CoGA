@@ -49,6 +49,7 @@ from .clickhouse_variant_storage import (
 )
 from .clickhouse_variant_records import StoredStructuralVariantRow
 from .clinical_status import is_affected
+from .stored_values import unique_strings as _string_list
 from .small_variant_entry_rewrite import (
     rewrite_staged_family_small_variants,
     stage_family_small_variant_entries,
@@ -106,18 +107,6 @@ FAMILY_TRACK_TYPES = ("small_variants", "structural_variants", "repeat_expansion
 
 def _empty_track_counts(track_types: tuple[str, ...]) -> dict[str, int]:
     return {track_type: 0 for track_type in track_types}
-
-
-def _string_list(values: list[Any] | tuple[Any, ...] | None) -> list[str]:
-    result: list[str] = []
-    seen: set[str] = set()
-    for value in values or []:
-        item = str(value or "").strip()
-        if not item or item in seen:
-            continue
-        seen.add(item)
-        result.append(item)
-    return result
 
 
 async def _sample_rows_by_family(

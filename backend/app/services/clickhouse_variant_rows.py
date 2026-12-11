@@ -8,6 +8,7 @@ from typing import Any, Collection, Iterable, NamedTuple, Sequence
 from .clickhouse_column_bounds import INT32, UINT16, UINT32, UINT64, column_float32, column_int
 from .data_scope import normalize_chromosome
 from .small_variant_gene_keys import _primary_gene_keys_of
+from .stored_values import unique_strings as _string_list
 from .sv_annotation_info import sv_annotation_filter_values
 from .clickhouse_variant_ids import (
     build_small_variant_id,
@@ -49,18 +50,6 @@ logger = logging.getLogger(__name__)
 
 def _json_payload(annotations: Any) -> str:
     return json.dumps({"annotations": annotations if annotations is not None else []})
-
-
-def _string_list(values: Iterable[Any]) -> list[str]:
-    result: list[str] = []
-    seen: set[str] = set()
-    for value in values:
-        item = str(value or "").strip()
-        if not item or item in seen:
-            continue
-        seen.add(item)
-        result.append(item)
-    return result
 
 
 def _small_annotation_version(value: Any = None) -> str:

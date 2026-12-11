@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Browser as IgvBrowser, CreateOpt as IgvCreateOpt } from 'igv';
 import api, { isAbsoluteUrl, resolveApiUrl, sessionAccessToken } from '../lib/api';
 import { apiPath, raw } from '../lib/apiPath';
@@ -23,6 +23,21 @@ interface IgvViewerProps {
   severalAnalyses?: boolean;
 }
 
+const logCleanupError = (action: string, error: unknown) => {
+  if (process.env.NODE_ENV !== 'production') {
+    console.warn(`[IgvViewer] ${action}`, error);
+  }
+};
+
+const isAbortLikeError = (error: unknown) => {
+  const candidate = error as { name?: string; code?: string } | null;
+  return (
+    candidate?.name === 'AbortError' ||
+    candidate?.name === 'CanceledError' ||
+    candidate?.code === 'ERR_CANCELED'
+  );
+};
+
 const IgvViewer: React.FC<IgvViewerProps> = ({ familyId, sampleIds, genome, locus, severalAnalyses = false }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const browserRef = useRef<DestroyableIgvBrowser | null>(null);
@@ -34,73 +49,60 @@ const IgvViewer: React.FC<IgvViewerProps> = ({ familyId, sampleIds, genome, locu
   const [signalTracksFailed, setSignalTracksFailed] = useState(false);
   const [retrySeq, setRetrySeq] = useState(0);
 
-  const logCleanupError = (action: string, error: unknown) => {
-    if (process.env.NODE_ENV !== 'production') {
-       
-      console.warn(`[IgvViewer] ${action}`, error);
-    }
-  };
-
-  const abortActiveControllers = () => {
-    if (!controllersRef.current.length) return;
-    controllersRef.current.forEach((controller) => {
-      try {
-        controller.abort();
-      } catch (error) {
-        logCleanupError('Failed to abort request controller', error);
-      }
-    });
-    controllersRef.current = [];
-  };
-
-  const destroyCurrentBrowser = () => {
-    if (!browserRef.current) return;
-    try {
-      browserRef.current.destroy?.();
-    } catch (error) {
-      logCleanupError('Failed to destroy IGV browser instance', error);
-    }
-    browserRef.current = null;
-  };
-
-  const removeMountNode = (mount?: Element | null) => {
-    if (!mount) return;
-    const parent = containerRef.current;
-    if (!parent) return;
-    if (!parent.contains(mount)) return;
-    try {
-      parent.removeChild(mount);
-    } catch (error) {
-      logCleanupError('Failed to remove IGV mount node', error);
-    }
-  };
-
-  const removeStaleMountNodes = (activeSeq: number | null = null) => {
-    const parent = containerRef.current;
-    if (!parent) return;
-    try {
-      const nodes = parent.querySelectorAll('[data-igv-seq]');
-      nodes.forEach((node) => {
-        const seqAttr = (node as HTMLElement).getAttribute('data-igv-seq');
-        if (activeSeq === null || seqAttr !== String(activeSeq)) {
-          removeMountNode(node);
-        }
-      });
-    } catch (error) {
-      logCleanupError('Failed to prune IGV mount nodes', error);
-    }
-  };
-
-  const isAbortLikeError = (error: unknown) => {
-    const candidate = error as { name?: string; code?: string } | null;
-    return (
-      candidate?.name === 'AbortError' ||
-      candidate?.name === 'CanceledError' ||
-      candidate?.code === 'ERR_CANCELED'
-    );
-  };
+  const sampleIdsKey = JSON.stringify(sampleIds);
+  const stableSampleIds = useMemo<string[]>(() => JSON.parse(sampleIdsKey), [sampleIdsKey]);
 
   useEffect(() => {
+    const abortActiveControllers = () => {
+      if (!controllersRef.current.length) return;
+      controllersRef.current.forEach((controller) => {
+        try {
+          controller.abort();
+        } catch (error) {
+          logCleanupError('Failed to abort request controller', error);
+        }
+      });
+      controllersRef.current = [];
+    };
+
+    const destroyCurrentBrowser = () => {
+      if (!browserRef.current) return;
+      try {
+        browserRef.current.destroy?.();
+      } catch (error) {
+        logCleanupError('Failed to destroy IGV browser instance', error);
+      }
+      browserRef.current = null;
+    };
+
+    const removeMountNode = (mount?: Element | null) => {
+      if (!mount) return;
+      const parent = containerRef.current;
+      if (!parent) return;
+      if (!parent.contains(mount)) return;
+      try {
+        parent.removeChild(mount);
+      } catch (error) {
+        logCleanupError('Failed to remove IGV mount node', error);
+      }
+    };
+
+    const removeStaleMountNodes = (activeSeq: number | null = null) => {
+      const parent = containerRef.current;
+      if (!parent) return;
+      try {
+        const nodes = parent.querySelectorAll('[data-igv-seq]');
+        nodes.forEach((node) => {
+          const seqAttr = (node as HTMLElement).getAttribute('data-igv-seq');
+          if (activeSeq === null || seqAttr !== String(activeSeq)) {
+            removeMountNode(node);
+          }
+        });
+      } catch (error) {
+        logCleanupError('Failed to prune IGV mount nodes', error);
+      }
+    };
+
     const seq = ++createSeqRef.current;
     let disposed = false;
     setErrorMessage(null);
@@ -127,7 +129,7 @@ const IgvViewer: React.FC<IgvViewerProps> = ({ familyId, sampleIds, genome, locu
       controllersRef.current.push(controller);
       try {
         const manifestParams = new URLSearchParams();
-        sampleIds.forEach((sampleId) => manifestParams.append('sample', sampleId));
+        stableSampleIds.forEach((sampleId) => manifestParams.append('sample', sampleId));
         const manifestQuery = raw(manifestParams.toString() ? `?${manifestParams.toString()}` : '');
         // The family ID is one encoded segment: it may hold `/`, `?`, `#`, `%` or `..`.
         const manifestUrl = apiPath`/cram/${familyId}/manifest${manifestQuery}`;
@@ -261,11 +263,8 @@ const IgvViewer: React.FC<IgvViewerProps> = ({ familyId, sampleIds, genome, locu
       // Remove all mount nodes to ensure no lingering DOM
       removeStaleMountNodes();
     };
-    // Rebuild the browser only when what it shows changes: the sample ids by content, as
-    // a caller may pass a new array holding the same ids. The helpers it calls act on
-    // refs, so their identity does not matter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [familyId, genome, locus, retrySeq, severalAnalyses, JSON.stringify(sampleIds)]);
+    // Rebuild the browser only when what it shows changes: sampleIds compared by content.
+  }, [familyId, genome, locus, retrySeq, severalAnalyses, stableSampleIds]);
 
   return (
     <>

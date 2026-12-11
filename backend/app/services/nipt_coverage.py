@@ -1,4 +1,4 @@
-"""On-target coverage summary for monogenic NIPT (Phase 4, pure core).
+"""On-target coverage summary for monogenic NIPT (pure core).
 
 The lab uploads a coverage BED (the existing interval-track coverage path); the
 "target" is the existing gene panel / family ROI. This module intersects the

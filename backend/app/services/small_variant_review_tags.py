@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any, Iterable, Literal
 
 from fastapi import HTTPException
 from sqlalchemy import bindparam, text
@@ -15,6 +15,7 @@ from ..schemas import (
     SmallVariantTagDefinitionUpdate,
 )
 from .access_control import CurrentUser, RecordNotVisible, has_superuser_rights
+from .stored_values import unique_strings as _string_list
 
 
 DEFAULT_SMALL_VARIANT_TAGS: list[dict[str, str]] = [
@@ -239,13 +240,21 @@ def _normalize_hex_color(color: str | None) -> str:
     return value
 
 
+def _tag_group(value: str | None) -> Literal["collaboration", "classification", "custom"]:
+    if value == "collaboration":
+        return "collaboration"
+    if value == "classification":
+        return "classification"
+    return "custom"
+
+
 def _preset_tag_definitions() -> list[SmallVariantTagDefinitionOut]:
     return [
         SmallVariantTagDefinitionOut(
             key=entry["key"],
             label=entry["label"],
             description=entry.get("description"),
-            group=entry.get("group", "custom"),  # type: ignore[arg-type]
+            group=_tag_group(entry.get("group")),
             color=entry.get("color", "#5b6b79"),
             sort_order=int(entry.get("sort_order", "500")),
             scope="system",
@@ -274,17 +283,6 @@ def _serialize_custom_tag_definition_row(row: dict[str, Any]) -> SmallVariantTag
         is_custom=True,
         is_active=bool(row.get("is_active", True)),
     )
-
-
-def _string_list(values: Iterable[Any] | None) -> list[str]:
-    result: list[str] = []
-    for value in values or []:
-        if value is None:
-            continue
-        text_value = str(value).strip()
-        if text_value and text_value not in result:
-            result.append(text_value)
-    return result
 
 
 def _normalize_project_scope_ids(project_ids: Iterable[str] | None) -> list[str]:

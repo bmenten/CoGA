@@ -254,7 +254,7 @@ const SignedFamilyReport: React.FC<{ familyId: string; version: number; projectI
     (record?.structuralDrift.drifted_count ?? 0) +
     (record?.findingReviewDrift.drifted_count ?? 0);
   // The small variants' drift the sign-out counted, and apart the noted entries: a ClinVar review
-  // status or stars that moved on the same classification, shown and not counted (B5).
+  // status or stars that moved on the same classification, shown and not counted.
   const { counted: driftAtSignout, noted: notedAtSignout } = splitNotedDrift(record?.drift.drifted ?? []);
   const checkedAtSignout = record
     ? record.drift.checked + record.structuralDrift.checked + record.findingReviewDrift.checked

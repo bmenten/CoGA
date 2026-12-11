@@ -75,11 +75,14 @@ class CheckVerdict:
     message: str
 
 
+FetalSexCall = Literal["female", "male", "indeterminate", "discordant"]
+
+
 @dataclass(slots=True)
 class FetalSexVerdict:
     """The fetal sex from the two signals, and the verdict on it."""
 
-    call: str  # female | male | indeterminate | discordant
+    call: FetalSexCall
     status: Verdict
     message: str
     paternal_x: FetalSexResult

@@ -339,12 +339,9 @@ class ManifestNotAMapping(ValueError):
     """The manifest's text parses, but not to a mapping."""
 
 
-def parse_manifest_text(raw_text: str, *, json_format: bool = False) -> tuple[dict[str, Any], PackageManifest]:
-    """A manifest's text parsed: its raw payload and its validated model. JSON with
-    ``json_format``, else YAML (which a manifest CoGA keeps for an import job is). Raises what
-    ``manifest_parse_problem`` reads: a YAML or JSON error, ``ManifestNotAMapping``, or the
-    model's ``ValidationError``."""
-    payload = json.loads(raw_text) if json_format else yaml.safe_load(raw_text)
+def parse_manifest_text(raw_text: str) -> tuple[dict[str, Any], PackageManifest]:
+    """Parse a YAML manifest into its raw mapping payload and validated model."""
+    payload = yaml.safe_load(raw_text)
     if not isinstance(payload, dict):
         raise ManifestNotAMapping("Manifest must contain a mapping/object at the top level")
     return payload, PackageManifest.model_validate(payload)

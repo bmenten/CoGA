@@ -446,18 +446,21 @@ def install_event_loop_exception_handler(loop: asyncio.AbstractEventLoop | None 
     )
 
 
+class _CogaJsonStreamHandler(logging.StreamHandler):
+    """StreamHandler installed by :func:`configure_json_logging`."""
+
+
 def configure_json_logging(level: int = logging.INFO) -> None:
     """Install JSON logging on the root logger if not configured yet."""
 
     root = logging.getLogger()
-    if any(getattr(handler, "_coga_json_handler", False) for handler in root.handlers):
+    if any(isinstance(handler, _CogaJsonStreamHandler) for handler in root.handlers):
         return
 
     for handler in list(root.handlers):
         root.removeHandler(handler)
 
-    handler = logging.StreamHandler()
+    handler = _CogaJsonStreamHandler()
     handler.setFormatter(JsonLogFormatter())
-    handler._coga_json_handler = True  # type: ignore[attr-defined]
     root.addHandler(handler)
     root.setLevel(level)

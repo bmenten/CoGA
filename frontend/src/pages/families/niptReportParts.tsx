@@ -1,7 +1,7 @@
 import React from 'react';
 
 import type { GenePanel } from '../../lib/apiTypes';
-import type { NiptDiagnosticPanelStateOut } from '../../lib/apiSchema.generated';
+import type { NiptDiagnosticPanelStateOut, NiptVariantOut } from '../../lib/apiSchema.generated';
 import { formatCount, joinWithAnd } from '../../lib/format';
 import NiptClassificationBlock from './NiptClassificationBlock';
 import { describeDiagnosticPanel } from './NiptDiagnosticPanel';
@@ -157,7 +157,7 @@ export const variantGeneSort = (a: SmallVariant, b: SmallVariant): number =>
   (a.gene || '').localeCompare(b.gene || '') ||
   (a.nipt?.category ?? 99) - (b.nipt?.category ?? 99);
 
-export const ReportVariant: React.FC<{ variant: SmallVariant }> = ({ variant }) => {
+export const ReportVariant: React.FC<{ variant: SmallVariant | NiptVariantOut }> = ({ variant }) => {
   if (!variant.nipt) return null;
   return (
     <article className="surface-card report-variant">

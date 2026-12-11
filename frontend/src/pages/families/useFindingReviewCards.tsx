@@ -32,7 +32,7 @@ export type FindingReviewCardParts = {
  * footer; under the heading the analyst's classification beside CoGA's status (marked when it
  * agrees with none of the calls, H18), whether the calls changed since the review, the tags
  * and the note, with who wrote them and when (ReviewAnnotations); an excluded finding folded to
- * its heading (B3).
+ * its heading.
  */
 export function useFindingReviewCards<T>({
   kind,

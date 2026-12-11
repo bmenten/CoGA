@@ -35,21 +35,11 @@ export type ApiSampleSequencingQcMetric = Schema.SampleSequencingQcMetricOut;
 export type ApiSampleSequencingQcEvaluation =
   Schema.SampleSequencingQcEvaluationOut;
 
-export type ApiQcThreshold = Schema.QcThresholdOut;
-
-export type ApiQcThresholdProfile = Schema.QcThresholdProfileOut;
-
-export type ApiQcThresholdChange = Schema.QcThresholdChangeOut;
-
 export type ApiQcThresholdCatalogue = Schema.QcThresholdCatalogueOut;
-
-export type ApiFamilyMemberImpact = Schema.FamilyMemberImpactOut;
 
 export type ApiFamilyMemberDetail = Schema.FamilyMemberDetailOut;
 
 export type ApiFamilyRelationship = Schema.FamilyRelationshipOut;
-
-export type ApiFamilyStructureVersion = Schema.FamilyStructureVersionOut;
 
 export type ApiFamilyRegionOfInterest = Schema.FamilyRegionOfInterestOut;
 
@@ -175,9 +165,6 @@ export interface ApiStructuralEvidence {
 export type ApiStructuralClassificationDriftItem =
   Schema.StructuralClassificationDriftItem;
 
-export type ApiStructuralClassificationDrift =
-  Schema.StructuralClassificationDriftOut;
-
 export type ApiClassificationDrift = Schema.ClassificationDriftOut;
 
 export type ApiClinicalAuditEvent = Schema.ClinicalAuditEventOut;
@@ -227,8 +214,6 @@ export type ApiRepeatReviewReason = NonNullable<
   RepeatExpansionRowOut['review_reason']
 >;
 
-export type ApiRepeatExpansionMotifCount = Schema.RepeatExpansionMotifCountOut;
-
 export type ApiRepeatExpansionAllele = Schema.RepeatExpansionAlleleOut;
 
 export type ApiRepeatExpansionSampleCall = Schema.RepeatExpansionSampleCallOut;
@@ -238,37 +223,15 @@ export type ApiRepeatExpansionRow = Schema.RepeatExpansionRowOut;
 export type ApiFamilyRepeatExpansionTable =
   Schema.FamilyRepeatExpansionTableOut;
 
-export type ApiParaphaseMetric = Schema.ParaphaseMetricOut;
-
-export type ApiParaphaseHaplotypeGroup = Schema.ParaphaseHaplotypeGroupOut;
-
-export type ApiParaphaseDisorder = Schema.ParaphaseDisorderOut;
-
-export type ApiParaphaseClinical = Schema.ParaphaseClinicalOut;
-
-export type ApiParaphaseGuideTerm = Schema.ParaphaseGuideTermOut;
-
-export type ApiParaphaseGuideSection = Schema.ParaphaseGuideSectionOut;
-
-export type ApiParaphaseRegionInfo = Schema.ParaphaseRegionInfoOut;
-
-export type ApiParaphaseExtraField = Schema.ParaphaseExtraFieldOut;
-
 export type ApiParaphaseSampleResult = Schema.ParaphaseSampleResultOut;
 
 export type ApiParaphaseGeneResult = Schema.ParaphaseGeneResultOut;
 
 export type ApiFamilyParaphaseTable = Schema.FamilyParaphaseTableOut;
 
-export type ApiMitoDNACoverage = Schema.MitoDNACoverageOut;
-
-export type ApiMitoDNAQc = Schema.MitoDNAQcOut;
-
 export type ApiMitoDNASample = Schema.MitoDNASampleOut;
 
 export type ApiMitoDNAVariantSampleCall = Schema.MitoDNAVariantSampleCallOut;
-
-export type ApiMitoDNAVariantAnnotation = Schema.MitoDNAVariantAnnotationOut;
 
 // An mtDNA variant reuses the small-variant review store (shared ACMG, tags and notes), its ACMG
 // blocks read as a review's are (SmallVariantReview). The type-only import is erased at compile time.
@@ -276,11 +239,6 @@ export type ApiMitoDNAVariant = Omit<Schema.MitoDNAVariantOut, 'review'> & {
   review:
     import('../pages/families/smallVariantTypes').SmallVariantReview | null;
 };
-
-export type ApiMitoDNAStructuralVariantCall =
-  Schema.MitoDNAStructuralVariantCallOut;
-
-export type ApiMitoDNAStructuralVariant = Schema.MitoDNAStructuralVariantOut;
 
 export type ApiFamilyMitoDNAAnalysis = Omit<
   Schema.FamilyMitoDNAAnalysisOut,
@@ -293,8 +251,6 @@ export type ApiRepeatExpansionTrackItem = Schema.RepeatExpansionTrackItemOut;
 
 export type ApiRepeatExpansionTrackResponse =
   Schema.RepeatExpansionTrackResponse;
-
-export type ApiGithubRelease = Schema.GithubReleaseOut;
 
 export type ApiGithubReleaseCatalog = Schema.GithubReleaseCatalogOut;
 

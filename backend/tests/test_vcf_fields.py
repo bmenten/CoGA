@@ -14,6 +14,7 @@ from backend.app.services import (
     repeat_expansion_pg,
     structural_variant_ingest,
     variant_upload_service,
+    variant_upload_stream,
 )
 from backend.app.services.family_package_variants import _iter_cnv_structural_records
 from backend.app.services.vcf_fields import field_float, parse_format, parse_info
@@ -67,8 +68,8 @@ def test_every_reader_reads_through_the_shared_parsers() -> None:
     # Under the names each reader's code and tests use; a copy of its own would differ again.
     assert repeat_expansion_pg.parse_info is structural_variant_ingest.parse_info is parse_info
     assert repeat_expansion_pg.parse_format is structural_variant_ingest.parse_format is parse_format
-    assert variant_upload_service._parse_info is per_sample_small_variants._parse_info is parse_info
-    assert variant_upload_service._parse_format is per_sample_small_variants._parse_format is parse_format
+    assert variant_upload_service._parse_info is variant_upload_stream.parse_info is per_sample_small_variants._parse_info is parse_info
+    assert variant_upload_stream.parse_format is per_sample_small_variants._parse_format is parse_format
     assert family_package_variants.parse_info is family_package_apcad.parse_info is parse_info
     assert family_package_variants.parse_format is family_package_apcad.parse_format is parse_format
 

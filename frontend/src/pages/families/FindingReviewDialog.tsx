@@ -16,7 +16,7 @@ import { reviewScale, type FindingKind, type FindingReview, type FindingReviewPa
 /**
  * The review of a repeat locus or Paraphase region: a classification on the type's own scale
  * (docs/repeat-paraphase-review-design.md, B4), tags and a note. The ACMG class tags and VUS
- * tiers are not offered (B14): they are the small variants' ACMG classes and would read as a
+ * tiers are not offered: they are the small variants' ACMG classes and would read as a
  * second classification beside this one. One the review already holds is listed, marked, so it
  * can be unticked.
  */

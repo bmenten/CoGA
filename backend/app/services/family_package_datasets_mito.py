@@ -262,7 +262,7 @@ async def _import_mito_calls(
                     sample_contexts=sample_contexts,
                     file=upload,
                     overwrite=True,
-                    format_hint=MITO_SOURCE,  # type: ignore[arg-type]
+                    format_hint=MITO_SOURCE,
                     sample_aliases=aliases,
                     sample_column=sample_column,
                     vep_annotations=mutserve_annotations,

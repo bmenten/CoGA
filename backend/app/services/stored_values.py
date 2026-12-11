@@ -9,6 +9,7 @@ record's sections).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -65,3 +66,28 @@ def strict_int_or_none(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def unique_strings(values: Any) -> list[str]:
+    """Deduplicated non-blank stripped strings in first-seen order.
+
+    Accepts ``None``, any iterable (excluding ``str``/``bytes``, which are treated as a
+    single item), or a single scalar value.
+    """
+    if values is None:
+        return []
+    if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
+        source: Iterable[Any] = [values]
+    else:
+        source = values
+    result: list[str] = []
+    seen: set[str] = set()
+    for value in source:
+        if value is None:
+            continue
+        item = str(value).strip()
+        if not item or item in seen:
+            continue
+        seen.add(item)
+        result.append(item)
+    return result

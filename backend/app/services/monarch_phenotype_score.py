@@ -1,8 +1,8 @@
 """Local Phenomizer-style gene -> phenotype similarity scoring.
 
 Scores how well a gene's Monarch phenotype profile matches a patient's observed
-HPO terms, computed entirely from data already in CoGA (the Phase 1 gene->disease
-and Phase 2 disease->phenotype tables plus `hpo_closure`). Unlike the live Monarch
+HPO terms, computed entirely from data already in CoGA (the gene->disease
+and disease->phenotype tables plus `hpo_closure`). Unlike the live Monarch
 semsim API (which only returns the top ~50 genes), this covers *every* gene with a
 candidate variant, which is what Exomiser-style variant ranking needs.
 

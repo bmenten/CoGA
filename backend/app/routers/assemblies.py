@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, TypeGuard, get_args
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,7 @@ from ..schemas import (
 from ..services.metadata_service import create_assembly_record, list_assembly_records
 from ..services.access_control import CurrentUser
 from ..services.reference_metadata_service import (
+    ReferenceDatasetType,
     list_recent_reference_imports,
     list_reference_statuses,
     upload_reference_dataset,
@@ -132,6 +133,13 @@ async def create_assembly(
     )
 
 
+_VALID_REFERENCE_DATASET_TYPES = frozenset(get_args(ReferenceDatasetType))
+
+
+def _is_reference_dataset_type(value: str) -> TypeGuard[ReferenceDatasetType]:
+    return value in _VALID_REFERENCE_DATASET_TYPES
+
+
 @router.post(
     "/{assembly_id}/reference-upload/{dataset_type}",
     response_model=ReferenceUploadResult,
@@ -144,20 +152,13 @@ async def upload_reference_data(
     session: AsyncSession = Depends(get_postgres_session),
     user: CurrentUser = Depends(get_current_admin_user),
 ) -> ReferenceUploadResult:
-    if dataset_type not in {
-        "cytobands",
-        "genes",
-        "blacklist",
-        "clinical_cnvs",
-        "segmental_duplications",
-        "dgv",
-    }:
+    if not _is_reference_dataset_type(dataset_type):
         raise HTTPException(status_code=400, detail="Invalid reference dataset type")
 
     return await upload_reference_dataset(
         session,
         assembly_id=assembly_id,
-        dataset_type=dataset_type,  # type: ignore[arg-type]
+        dataset_type=dataset_type,
         file=file,
         overwrite=overwrite,
         performed_by=user.email,

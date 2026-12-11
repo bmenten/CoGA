@@ -17,13 +17,25 @@ from .family_package_dataset_job import (
     DatasetImportJob,
 )
 # Importing the dataset modules registers their importers.
-from . import family_package_datasets_small_variants  # noqa: F401
-from . import family_package_datasets_structural_variants  # noqa: F401
-from . import family_package_datasets_copy_number  # noqa: F401
-from . import family_package_datasets_pgt_nipt  # noqa: F401
-from . import family_package_datasets_repeats  # noqa: F401
-from . import family_package_datasets_mito  # noqa: F401
-from . import family_package_datasets_qc  # noqa: F401
+from . import (
+    family_package_datasets_copy_number,
+    family_package_datasets_mito,
+    family_package_datasets_pgt_nipt,
+    family_package_datasets_qc,
+    family_package_datasets_repeats,
+    family_package_datasets_small_variants,
+    family_package_datasets_structural_variants,
+)
+
+_REGISTERED_DATASET_MODULES = (
+    family_package_datasets_small_variants,
+    family_package_datasets_structural_variants,
+    family_package_datasets_copy_number,
+    family_package_datasets_pgt_nipt,
+    family_package_datasets_repeats,
+    family_package_datasets_mito,
+    family_package_datasets_qc,
+)
 
 
 async def _import_phenotypes_dataset(

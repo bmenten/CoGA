@@ -17,7 +17,7 @@ variants are:
 A variant is listed when an ALT's classification differs, read as the drift check reads it
 (``clinvar_coga_move``: by its terms; one where there was none, or none where there was one,
 included). Another review status or other stars of the same classification is not a
-reclassification (B5). CoGA changes nothing of the analysis: a signed version never changes,
+reclassification. CoGA changes nothing of the analysis: a signed version never changes,
 and a re-analysis is a new one. Who follows the list up, and how, is the laboratory's procedure;
 no mail goes out.
 """
