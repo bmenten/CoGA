@@ -8,18 +8,22 @@ queries record by record. The upload plumbing that feeds these parsers their lin
 
 from __future__ import annotations
 
+from collections import deque
+from dataclasses import dataclass, field
 import json
+import logging
 import os
+from pathlib import Path
 import re
 import sqlite3
 import tempfile
-from dataclasses import dataclass, field
-from typing import Any, Callable
+import time
+from typing import Any, Callable, Iterator
 
 from fastapi import HTTPException
 
 from .clickhouse_variant_ids import build_small_variant_id
-from .data_scope import normalize_chromosome
+from .data_scope import chromosome_sort_key, normalize_chromosome
 from .family_package_common import _normalize_header_key
 from .variant_annotation_parser import (
     ALT_ALLELE_KEY,
@@ -32,6 +36,15 @@ from .variant_annotation_parser import (
 )
 from .vcf_fields import field_int
 from .vcf_header_provenance import extract_vep_tab_provenance
+
+logger = logging.getLogger(__name__)
+
+_VEP_TEMPFILE_PREFIX = "coga-vep-"
+_VEP_TEMPFILE_SUFFIX = ".sqlite3"
+# Sliding window around the current VCF position for coordinate-sorted streaming VEP joins.
+# Covers VEP indel left-alignment/trimming shifts without buffering whole chromosomes.
+_STREAMING_LOOKBACK_BASES = 2_000
+_STREAMING_LOOKAHEAD_BASES = 2_000
 
 # A multi-allelic record's table rows are stored by the name VEP gives the record (its
 # alleles after VEP's trimming, ``_vep_record_name``) with each row's own allele, which the
@@ -100,16 +113,14 @@ class VepAnnotationLookup:
         self, chrom: str, start: int, ref: str, alts: list[str]
     ) -> list[dict[str, Any]] | None:
         """A multi-allelic record's rows, each naming the ALT it is of (``alt_allele``)."""
-        rows = self._annotations_for_key("record_name", _vep_record_name(chrom, start, ref, alts))
-        annotations: list[dict[str, Any]] = []
-        for row in rows:
-            annotation = json.loads(row)
-            entry = {"Allele": annotation.pop(_ROW_ALLELE, None), "ALLELE_NUM": annotation.pop(_ROW_ALLELE_NUM, None)}
-            allele = entry_alt_allele(entry, ref, alts)
-            if allele is not None:
-                annotation[ALT_ALLELE_KEY] = allele
-            annotations.append(annotation)
-        return annotations or None
+        rows = [json.loads(row) for row in self._annotations_for_key("record_name", _vep_record_name(chrom, start, ref, alts))]
+        return _attach_multi_allelic_alts(rows, ref, alts)
+
+    def reset(self) -> None:
+        return None
+
+    def finish(self) -> None:
+        return None
 
     def close(self) -> None:
         if self.conn is not None:
@@ -121,6 +132,54 @@ class VepAnnotationLookup:
             except FileNotFoundError:
                 pass
             self.temp_path = None
+
+
+def _attach_multi_allelic_alts(
+    annotations_in: list[dict[str, Any]], ref: str, alts: list[str]
+) -> list[dict[str, Any]] | None:
+    annotations: list[dict[str, Any]] = []
+    for raw in annotations_in:
+        annotation = dict(raw)
+        entry = {
+            "Allele": annotation.pop(_ROW_ALLELE, None),
+            "ALLELE_NUM": annotation.pop(_ROW_ALLELE_NUM, None),
+        }
+        allele = entry_alt_allele(entry, ref, alts)
+        if allele is not None:
+            annotation[ALT_ALLELE_KEY] = allele
+        annotations.append(annotation)
+    return annotations or None
+
+
+def cleanup_stale_vep_tempfiles(
+    tmp_dir: Path | None = None,
+    *,
+    max_age_seconds: float = 0.0,
+) -> int:
+    """Remove leftover ``coga-vep-*.sqlite3`` files from crashed processes.
+
+    Called at API and import-worker startup (with ``max_age_seconds=0`` when no upload is
+    running yet) so orphaned SQLite fallback files never accumulate on Cloud Run's tmpfs.
+    """
+    directory = Path(tmp_dir) if tmp_dir is not None else Path(tempfile.gettempdir())
+    if not directory.is_dir():
+        return 0
+    now = time.time()
+    removed = 0
+    for entry in directory.iterdir():
+        name = entry.name
+        if not (name.startswith(_VEP_TEMPFILE_PREFIX) and name.endswith(_VEP_TEMPFILE_SUFFIX)):
+            continue
+        try:
+            if max_age_seconds > 0 and (now - entry.stat().st_mtime) < max_age_seconds:
+                continue
+            entry.unlink()
+            removed += 1
+        except OSError:
+            continue
+    if removed:
+        logger.info("Removed %d stale VEP annotation temporary file(s)", removed)
+    return removed
 
 
 def _parse_vep_uploaded_variation(value: str) -> tuple[str, int, str | None, str | None] | None:
@@ -185,7 +244,9 @@ def _vep_location_allele_key(chrom: str, pos: int, ref: str, alt: str) -> str | 
 
 
 def _sqlite_annotation_lookup() -> VepAnnotationLookup:
-    temp_file = tempfile.NamedTemporaryFile(prefix="coga-vep-", suffix=".sqlite3", delete=False)
+    temp_file = tempfile.NamedTemporaryFile(
+        prefix=_VEP_TEMPFILE_PREFIX, suffix=_VEP_TEMPFILE_SUFFIX, delete=False
+    )
     temp_file.close()
     conn = sqlite3.connect(temp_file.name, check_same_thread=False)
     # A throwaway file, removed with the lookup: no journal, no sync.
@@ -276,114 +337,369 @@ def _parse_vep_tsv_annotation_lines(lines: Any) -> VepAnnotationLookup:
 _VEP_TAB_FIELD_DESCRIPTION = re.compile(r"^##\s*(\S+)\s*:\s*(.*)$")
 
 
-def _index_vep_tsv_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
+@dataclass(slots=True)
+class _VepHeaderState:
     header: list[str] | None = None
-    row_count = 0
-    # VEP states its tool/database versions in the leading ``## … version …`` block
-    # (before "## Column descriptions:"); buffer it for provenance capture.
-    provenance_header: list[str] = []
-    # Whether the table holds a ClinVar file's classification (a column, or a described Extra
-    # key, which a row without a value leaves out), and the file VEP describes it from: then a
-    # row's ClinVar classification is that file's, never the cache's CLIN_SIG.
-    clinvar_file_annotated = False
+    provenance_header: list[str] = field(default_factory=list)
+    clinvar_file_annotated: bool = False
     clinvar_file_name: str | None = None
-    # The columns and Extra keys the table describes, each with the file its description names
-    # (VEP --custom), and the gnomAD datasets whose allele frequency the table declares
-    # (``declared_gnomad_datasets``), as a column or a described Extra key.
-    described_files: dict[str, str] = {}
-    described_fields: set[str] = set()
+    described_files: dict[str, str] = field(default_factory=dict)
+    described_fields: set[str] = field(default_factory=set)
     gnomad_annotated: tuple[str, ...] = ()
 
-    for raw_line in lines:
-        line = raw_line.rstrip("\n\r")
-        if not line:
-            continue
+    def observe_header_line(self, line: str) -> bool:
+        """Consume a ``##`` or ``#`` header line; returns True if consumed."""
         if line.startswith("##"):
-            if len(provenance_header) < 80:
-                provenance_header.append(line)
+            if len(self.provenance_header) < 80:
+                self.provenance_header.append(line)
             described = _VEP_TAB_FIELD_DESCRIPTION.match(line)
             if described:
-                described_fields.add(described.group(1))
+                self.described_fields.add(described.group(1))
                 described_file = file_in_description(described.group(2))
                 if described_file:
-                    described_files.setdefault(described.group(1), described_file)
+                    self.described_files.setdefault(described.group(1), described_file)
             if described and described.group(1) in CLINVAR_FILE_ALIASES:
-                clinvar_file_annotated = True
-                clinvar_file_name = clinvar_file_name or described_files.get(described.group(1))
-            continue
+                self.clinvar_file_annotated = True
+                self.clinvar_file_name = self.clinvar_file_name or self.described_files.get(described.group(1))
+            return True
         if line.startswith("#"):
-            header = line.lstrip("#").split("\t")
-            clinvar_file_annotated = clinvar_file_annotated or not set(header).isdisjoint(
+            self.header = line.lstrip("#").split("\t")
+            self.clinvar_file_annotated = self.clinvar_file_annotated or not set(self.header).isdisjoint(
                 CLINVAR_FILE_ALIASES
             )
-            gnomad_annotated = declared_gnomad_datasets(described_fields.union(header), described_files)
-            continue
-        if header is None:
-            continue
-        values = line.split("\t")
-        row = {key: value for key, value in zip(header, values)}
-        # VEP's default output (not ``--tab``) writes SYMBOL, IMPACT, CANONICAL, MANE, HGVS,
-        # SIFT, PolyPhen, CLIN_SIG and the frequencies in its Extra column: read as the
-        # columns ``--tab`` writes, a column of the row's own winning.
-        for key, value in _vep_extra_fields(row.pop("Extra", "")).items():
-            row.setdefault(key, value)
-        annotation = normalize_small_variant_annotation_entry(
-            row, clinvar_file_annotated=clinvar_file_annotated, gnomad_annotated=gnomad_annotated
+            self.gnomad_annotated = declared_gnomad_datasets(
+                self.described_fields.union(self.header), self.described_files
+            )
+            return True
+        return False
+
+    def provenance_modules(self) -> dict[str, Any] | None:
+        return (
+            extract_vep_tab_provenance(
+                self.provenance_header,
+                clinvar_file_annotated=self.clinvar_file_annotated,
+                clinvar_file_name=self.clinvar_file_name,
+            )
+            or None
         )
-        if not annotation:
-            continue
-        row_count += 1
 
-        uploaded = _parse_vep_uploaded_variation(row.get("Uploaded_variation", ""))
-        allele = row.get("Allele") or None
-        location = _parse_vep_location(row.get("Location", ""))
 
-        keys: list[tuple[str, str]] = []
-        if uploaded is not None:
-            chrom, start, ref, alt = uploaded
-            if ref and alt and "/" in alt:
-                # A multi-allelic record (``A/G/T``): stored by VEP's name for it, with the
-                # row's allele (``VepAnnotationLookup._multi_allelic``).
-                _store_vep_annotation(
-                    lookup,
-                    keys=[("record_name", f"{chrom}:{start}:{ref}/{alt}")],
-                    annotation={
+@dataclass(slots=True)
+class _ParsedVepRow:
+    chrom: str
+    pos: int
+    entries: list[tuple[list[tuple[str, str]], dict[str, Any]]]
+
+
+def _parse_vep_data_line(line: str, state: _VepHeaderState) -> _ParsedVepRow | None:
+    if state.header is None:
+        return None
+    values = line.split("\t")
+    row = {key: value for key, value in zip(state.header, values)}
+    # VEP's default output (not ``--tab``) writes SYMBOL, IMPACT, CANONICAL, MANE, HGVS,
+    # SIFT, PolyPhen, CLIN_SIG and the frequencies in its Extra column: read as the
+    # columns ``--tab`` writes, a column of the row's own winning.
+    for key, value in _vep_extra_fields(row.pop("Extra", "")).items():
+        row.setdefault(key, value)
+    annotation = normalize_small_variant_annotation_entry(
+        row,
+        clinvar_file_annotated=state.clinvar_file_annotated,
+        gnomad_annotated=state.gnomad_annotated,
+    )
+    if not annotation:
+        return None
+
+    uploaded = _parse_vep_uploaded_variation(row.get("Uploaded_variation", ""))
+    allele = row.get("Allele") or None
+    location = _parse_vep_location(row.get("Location", ""))
+
+    entries: list[tuple[list[tuple[str, str]], dict[str, Any]]] = []
+    keys: list[tuple[str, str]] = []
+    row_chrom = ""
+    row_pos = 0
+    if uploaded is not None:
+        chrom, start, ref, alt = uploaded
+        row_chrom, row_pos = chrom, start
+        if ref and alt and "/" in alt:
+            # A multi-allelic record (``A/G/T``): stored by VEP's name for it, with the
+            # row's allele (``VepAnnotationLookup._multi_allelic``).
+            entries.append(
+                (
+                    [("record_name", f"{chrom}:{start}:{ref}/{alt}")],
+                    {
                         **annotation,
                         _ROW_ALLELE: row.get("Allele"),
                         _ROW_ALLELE_NUM: row.get("ALLELE_NUM"),
                     },
                 )
-            elif ref and alt:
-                keys.append(("variant_id", build_small_variant_id(chrom, start, ref, alt)))
+            )
+        elif ref and alt:
+            keys.append(("variant_id", build_small_variant_id(chrom, start, ref, alt)))
 
-        # Index by VEP's normalized Location + Allele. VEP shifts/trims indels, so
-        # the Uploaded_variation position differs from the VCF POS; keying on the
-        # Location column (not the Uploaded_variation position) is what lets the
-        # join recover indels — see _vep_location_allele_key for the lookup side.
-        if location is not None and allele:
-            loc_chrom, loc_start = location
-            keys.append(("locus_allele", f"{loc_chrom}:{loc_start}:{allele}"))
-        elif uploaded is not None:
-            # No usable Location column: fall back to the Uploaded_variation
-            # position (correct for SNVs, the best available for indels).
-            chrom, start, ref, alt = uploaded
-            fallback_allele = allele or alt
-            if fallback_allele:
-                keys.append(("locus_allele", f"{chrom}:{start}:{fallback_allele}"))
-        _store_vep_annotation(lookup, keys=keys, annotation=annotation)
+    # Index by VEP's normalized Location + Allele. VEP shifts/trims indels, so
+    # the Uploaded_variation position differs from the VCF POS; keying on the
+    # Location column (not the Uploaded_variation position) is what lets the
+    # join recover indels — see _vep_location_allele_key for the lookup side.
+    if location is not None and allele:
+        loc_chrom, loc_start = location
+        if not row_chrom:
+            row_chrom, row_pos = loc_chrom, loc_start
+        else:
+            row_pos = min(row_pos, loc_start)
+        keys.append(("locus_allele", f"{loc_chrom}:{loc_start}:{allele}"))
+    elif uploaded is not None:
+        # No usable Location column: fall back to the Uploaded_variation
+        # position (correct for SNVs, the best available for indels).
+        chrom, start, ref, alt = uploaded
+        fallback_allele = allele or alt
+        if fallback_allele:
+            keys.append(("locus_allele", f"{chrom}:{start}:{fallback_allele}"))
+    if keys:
+        entries.append((keys, annotation))
+    return _ParsedVepRow(chrom=row_chrom, pos=row_pos, entries=entries)
 
-    if header is None:
+
+def _index_vep_tsv_lines(lookup: VepAnnotationLookup, lines: Any) -> None:
+    state = _VepHeaderState()
+    row_count = 0
+
+    for raw_line in lines:
+        line = raw_line.rstrip("\n\r")
+        if not line:
+            continue
+        if state.observe_header_line(line):
+            continue
+        parsed = _parse_vep_data_line(line, state)
+        if parsed is None:
+            continue
+        row_count += 1
+        for keys, annotation in parsed.entries:
+            _store_vep_annotation(lookup, keys=keys, annotation=annotation)
+
+    if state.header is None:
         raise HTTPException(status_code=400, detail="VEP TSV annotation file is missing a header row")
     lookup.row_count = row_count
-    lookup.provenance_modules = (
-        extract_vep_tab_provenance(
-            provenance_header,
-            clinvar_file_annotated=clinvar_file_annotated,
-            clinvar_file_name=clinvar_file_name,
-        )
-        or None
-    )
+    lookup.provenance_modules = state.provenance_modules()
     _finish_vep_load(lookup)
+
+
+class StreamingVepAnnotationLookup(VepAnnotationLookup):
+    """Coordinate-sorted streaming join for VEP TSV annotations (O(1) RAM, zero tmpfs disk).
+
+    Streams the VEP table in lockstep with a coordinate-sorted VCF using a narrow sliding
+    window around the current genomic position (covering VEP indel shifts). If either the
+    VCF or VEP stream violates coordinate order, transparently falls back to the SQLite index
+    so unsorted small uploads remain exact.
+    """
+
+    def __init__(self, open_lines: Callable[[], Iterator[str]]) -> None:
+        super().__init__(row_count=0)
+        self._open_lines = open_lines
+        self._state = _VepHeaderState()
+        self._iter: Iterator[str] | None = None
+        self._peek: _ParsedVepRow | None = None
+        self._exhausted = False
+        self._current_chrom: str | None = None
+        self._last_vep_pos: int = -1
+        self._evicted_before: int = -1
+        self._finished_contigs: set[str] = set()
+        self._window_rows: deque[tuple[int, list[tuple[str, str]], dict[str, Any]]] = deque()
+        self._window_index: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._fallback: VepAnnotationLookup | None = None
+        self._open_and_read_header()
+
+    def _open_and_read_header(self) -> None:
+        self._close_iter()
+        self._state = _VepHeaderState()
+        self._peek = None
+        self._exhausted = False
+        self._current_chrom = None
+        self._last_vep_pos = -1
+        self._evicted_before = -1
+        self._finished_contigs.clear()
+        self._window_rows.clear()
+        self._window_index.clear()
+        self.row_count = 0
+
+        iterator = iter(self._open_lines())
+        self._iter = iterator
+        try:
+            for raw_line in iterator:
+                line = raw_line.rstrip("\n\r")
+                if not line:
+                    continue
+                if self._state.observe_header_line(line):
+                    if self._state.header is not None:
+                        break
+                    continue
+                break
+            if self._state.header is None:
+                raise HTTPException(status_code=400, detail="VEP TSV annotation file is missing a header row")
+            self.provenance_modules = self._state.provenance_modules()
+            self._peek = self._next_parsed_row()
+        except BaseException:
+            self._close_iter()
+            raise
+
+    def _close_iter(self) -> None:
+        iterator = self._iter
+        self._iter = None
+        if iterator is not None and hasattr(iterator, "close"):
+            iterator.close()  # type: ignore[attr-defined]
+
+    def _next_parsed_row(self) -> _ParsedVepRow | None:
+        if self._exhausted or self._iter is None:
+            return None
+        for raw_line in self._iter:
+            line = raw_line.rstrip("\n\r")
+            if not line:
+                continue
+            if line.startswith("#"):
+                continue
+            parsed = _parse_vep_data_line(line, self._state)
+            if parsed is not None:
+                return parsed
+        self._exhausted = True
+        self._close_iter()
+        return None
+
+    def _clear_window(self) -> None:
+        self._window_rows.clear()
+        self._window_index.clear()
+        self._evicted_before = -1
+        self._last_vep_pos = -1
+
+    def _insert_row_into_window(self, row: _ParsedVepRow) -> None:
+        self.row_count += 1
+        for keys, annotation in row.entries:
+            self._window_rows.append((row.pos, keys, annotation))
+            for key in keys:
+                self._window_index.setdefault(key, []).append(annotation)
+
+    def _evict_before(self, cutoff: int) -> None:
+        while self._window_rows and self._window_rows[0][0] < cutoff:
+            pos, keys, annotation = self._window_rows.popleft()
+            self._evicted_before = max(self._evicted_before, pos + 1)
+            for key in keys:
+                bucket = self._window_index.get(key)
+                if not bucket:
+                    continue
+                if bucket[0] is annotation:
+                    bucket.pop(0)
+                else:
+                    try:
+                        bucket.remove(annotation)
+                    except ValueError:
+                        pass
+                if not bucket:
+                    self._window_index.pop(key, None)
+
+    def _switch_to_fallback(self) -> VepAnnotationLookup:
+        self._close_iter()
+        self._clear_window()
+        fallback = _parse_vep_tsv_annotation_lines(self._open_lines())
+        self._fallback = fallback
+        self.row_count = fallback.row_count
+        self.provenance_modules = fallback.provenance_modules
+        return fallback
+
+    def _advance_to_contig(self, q_chrom: str) -> bool:
+        """Align the stream to ``q_chrom``. Returns False when the query is out of order."""
+        if q_chrom == self._current_chrom:
+            return True
+        if q_chrom in self._finished_contigs:
+            return False
+        if self._current_chrom is not None:
+            # Drain any trailing rows of the previous contig before moving on.
+            while self._peek is not None and self._peek.chrom == self._current_chrom:
+                self.row_count += 1
+                self._peek = self._next_parsed_row()
+            self._finished_contigs.add(self._current_chrom)
+            self._clear_window()
+            self._current_chrom = None
+
+        q_sort = chromosome_sort_key(q_chrom)
+        while self._peek is not None and self._peek.chrom != q_chrom:
+            p_chrom = self._peek.chrom
+            if p_chrom in self._finished_contigs:
+                return False
+            if chromosome_sort_key(p_chrom) > q_sort:
+                # VEP is already past q_chrom: no rows for q_chrom without consuming _peek.
+                return True
+            # VEP has an earlier contig not queried by the VCF: skip it.
+            while self._peek is not None and self._peek.chrom == p_chrom:
+                self.row_count += 1
+                self._peek = self._next_parsed_row()
+            self._finished_contigs.add(p_chrom)
+
+        if self._peek is not None and self._peek.chrom == q_chrom:
+            self._current_chrom = q_chrom
+        return True
+
+    def get(
+        self, variant_id: str, chrom: str, start: int, ref: str, alt: str
+    ) -> list[dict[str, Any]] | None:
+        if self._fallback is not None:
+            return self._fallback.get(variant_id, chrom, start, ref, alt)
+        q_chrom = normalize_chromosome(chrom)
+        if not self._advance_to_contig(q_chrom):
+            return self._switch_to_fallback().get(variant_id, chrom, start, ref, alt)
+        if self._current_chrom != q_chrom:
+            return None
+        if start < self._evicted_before:
+            return self._switch_to_fallback().get(variant_id, chrom, start, ref, alt)
+
+        while (
+            self._peek is not None
+            and self._peek.chrom == q_chrom
+            and self._peek.pos <= start + _STREAMING_LOOKAHEAD_BASES
+        ):
+            if self._last_vep_pos >= 0 and self._peek.pos < self._last_vep_pos - _STREAMING_LOOKBACK_BASES:
+                return self._switch_to_fallback().get(variant_id, chrom, start, ref, alt)
+            self._last_vep_pos = max(self._last_vep_pos, self._peek.pos)
+            self._insert_row_into_window(self._peek)
+            self._peek = self._next_parsed_row()
+
+        self._evict_before(start - _STREAMING_LOOKBACK_BASES)
+
+        if "," in alt:
+            matched = self._window_index.get(("record_name", _vep_record_name(q_chrom, start, ref, alt.split(","))))
+            return _attach_multi_allelic_alts(matched, ref, alt.split(",")) if matched else None
+        matched = self._window_index.get(("variant_id", variant_id))
+        if matched:
+            return [dict(item) for item in matched]
+        locus_key = _vep_location_allele_key(q_chrom, start, ref, alt)
+        if locus_key is None:
+            return None
+        matched = self._window_index.get(("locus_allele", locus_key))
+        return [dict(item) for item in matched] if matched else None
+
+    def reset(self) -> None:
+        if self._fallback is not None:
+            return
+        self._open_and_read_header()
+
+    def finish(self) -> None:
+        """Consume any remaining trailing lines so corruption/row_count are still observed."""
+        if self._fallback is not None:
+            return
+        while self._peek is not None:
+            self.row_count += 1
+            self._peek = self._next_parsed_row()
+        self._close_iter()
+
+    def close(self) -> None:
+        self._close_iter()
+        self._clear_window()
+        if self._fallback is not None:
+            self._fallback.close()
+            self._fallback = None
+        super().close()
+
+
+def open_streaming_vep_tsv_lookup(open_lines: Callable[[], Iterator[str]]) -> StreamingVepAnnotationLookup:
+    """Open a streaming coordinate-sorted VEP TSV lookup with automatic SQLite fallback."""
+    return StreamingVepAnnotationLookup(open_lines)
 
 
 # mutserve's mtDNA annotation columns, mapped onto the annotation keys the mtDNA

@@ -455,6 +455,7 @@ async def follow_imported_deliveries(
         ).mappings().all()
     readable: dict[str, bool] = {}
     seen = seen_fingerprints or {}
+    to_follow: list[dict[str, Any]] = []
     for row in rows:
         root = str(row["watch_root"])
         if root in skipped_roots:
@@ -467,21 +468,30 @@ async def follow_imported_deliveries(
         folder = str(row["folder_path"])
         if row["state"] == "imported" and seen.get(folder) == row["package_fingerprint"]:
             continue
+        to_follow.append(dict(row))
+
+    follow_limit = asyncio.Semaphore(4)
+
+    async def _check_row(row_dict: dict[str, Any]) -> Step | None:
+        folder = str(row_dict["folder_path"])
         try:
-            now = await asyncio.to_thread(folder_now, folder)
+            async with follow_limit:
+                now = await asyncio.to_thread(folder_now, folder)
             # As it was imported and nothing counted against it: ``decide`` would keep it as it is.
             if (
-                row["state"] == "imported"
-                and now.fingerprint == row["package_fingerprint"]
-                and not row["missing_rounds"]
+                row_dict["state"] == "imported"
+                and now.fingerprint == row_dict["package_fingerprint"]
+                and not row_dict["missing_rounds"]
             ):
-                continue
-            done = await _follow_one(session_factory, dict(row), now)
+                return None
+            return await _follow_one(session_factory, row_dict, now)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - one folder's failure never stops the round
             logger.warning("Import watcher could not follow an imported delivery: %s", describe_error(exc))
-            continue
+            return None
+
+    for done in await asyncio.gather(*(_check_row(row_dict) for row_dict in to_follow)):
         if done is None:
             continue
         if done.action == "raise" and done.change is not None:

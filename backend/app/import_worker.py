@@ -49,6 +49,7 @@ from .core.coga_logging import configure_json_logging, install_event_loop_except
 from .core.config import settings
 from .core.postgres import close_postgres_engine, verify_postgres_schema_revision, wait_for_postgres
 from .services.ancestry_service import ancestry_worker, stop_ancestry_worker
+from .services.annotation_table_parser import cleanup_stale_vep_tempfiles
 from .services.variant_carrier_summary import stop_variant_carrier_worker, variant_carrier_worker
 from .services.family_package_import import (
     drop_orphaned_import_backups,
@@ -74,6 +75,7 @@ async def start_import_worker_process() -> None:
     await verify_postgres_schema_revision()
     await wait_for_clickhouse()
     await init_clickhouse_schema()
+    await asyncio.to_thread(cleanup_stale_vep_tempfiles)
     await drop_orphaned_import_backups()
 
 

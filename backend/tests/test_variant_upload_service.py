@@ -1210,6 +1210,73 @@ def test_a_vep_tsv_parse_that_fails_leaves_no_temporary_database(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_streaming_vep_lookup_joins_sorted_records_without_creating_tempfiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(annotation_table_parser.tempfile, "tempdir", str(tmp_path))
+    vep_text = (
+        "#Uploaded_variation\tLocation\tAllele\tGene\tSYMBOL\tConsequence\tIMPACT\n"
+        "chr1_100_A/G\t1:100\tG\tENSG1\tGENE1\tmissense_variant\tMODERATE\n"
+        "chr1_500_AT/A\t1:501\t-\tENSG2\tGENE2\tframeshift_variant\tHIGH\n"
+        "chr1_600_C/T/G\t1:600\tT\tENSG3\tGENE3\tmissense_variant\tMODERATE\n"
+        "chr1_600_C/T/G\t1:600\tG\tENSG3\tGENE3\tstop_gained\tHIGH\n"
+        "chr2_10000_G/A\t2:10000\tA\tENSG4\tGENE4\tsynonymous_variant\tLOW\n"
+    )
+    upload = _vep_upload(vep_text)
+    lookup = variant_upload_files._open_streaming_vep_tsv_upload(upload)
+    try:
+        # First pass: sorted queries across SNV, left-aligned indel, multi-allelic, and next contig.
+        snv = lookup.get("1-100-A-G", "1", 100, "A", "G")
+        assert snv is not None and snv[0]["gene"] == "GENE1"
+        indel = lookup.get("1-500-AT-A", "1", 500, "AT", "A")
+        assert indel is not None and indel[0]["gene"] == "GENE2"
+        multi = lookup.get("1-600-C-T,G", "1", 600, "C", "T,G")
+        assert multi is not None and len(multi) == 2
+        # Unmatched chromosome (chr10 ahead of chr2 -> chr2 still reachable, chrX after chr2 -> None).
+        chr2 = lookup.get("2-10000-G-A", "2", 10000, "G", "A")
+        assert chr2 is not None and chr2[0]["gene"] == "GENE4"
+        assert lookup.get("X-100-A-T", "X", 100, "A", "T") is None
+        lookup.finish()
+        assert lookup.row_count == 5
+        # Zero temporary SQLite files created during coordinate-sorted streaming!
+        assert list(tmp_path.iterdir()) == []
+
+        # Second pass after reset() (matches check_before_replacing=True + write=True).
+        lookup.reset()
+        again = lookup.get("1-100-A-G", "1", 100, "A", "G")
+        assert again is not None and again[0]["gene"] == "GENE1"
+        assert list(tmp_path.iterdir()) == []
+    finally:
+        lookup.close()
+
+
+def test_streaming_vep_lookup_falls_back_on_out_of_order_queries_and_cleans_stale_tempfiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(annotation_table_parser.tempfile, "tempdir", str(tmp_path))
+    stale = tmp_path / "coga-vep-stale123.sqlite3"
+    stale.write_bytes(b"leftover")
+    keep = tmp_path / "other-file.txt"
+    keep.write_bytes(b"keep")
+    assert annotation_table_parser.cleanup_stale_vep_tempfiles(tmp_path) == 1
+    assert not stale.exists() and keep.exists()
+
+    vep_text = (
+        "#Uploaded_variation\tLocation\tAllele\tGene\tSYMBOL\tConsequence\tIMPACT\n"
+        "chr1_100_A/G\t1:100\tG\tENSG1\tGENE1\tmissense_variant\tMODERATE\n"
+        "chr2_5000_C/T\t2:5000\tT\tENSG2\tGENE2\tmissense_variant\tMODERATE\n"
+    )
+    lookup = variant_upload_files._open_streaming_vep_tsv_upload(_vep_upload(vep_text))
+    try:
+        # Query chr2 first, then jump backwards to chr1 -> triggers SQLite fallback seamlessly.
+        assert lookup.get("2-5000-C-T", "2", 5000, "C", "T") is not None
+        back = lookup.get("1-100-A-G", "1", 100, "A", "G")
+        assert back is not None and back[0]["gene"] == "GENE1"
+    finally:
+        lookup.close()
+    assert [p.name for p in tmp_path.iterdir()] == ["other-file.txt"]
+
+
 # --------------------------------------------------------------------------- #
 # A multi-sample VCF: each sample's call and the site's QUAL (REQ-DATA-001)
 # --------------------------------------------------------------------------- #

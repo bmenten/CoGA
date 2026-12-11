@@ -361,7 +361,7 @@ async def test_a_folder_found_as_it_was_imported_with_no_round_counted_opens_no_
     done = await followed.follow_imported_deliveries(lambda: _Rows(rows))  # type: ignore[arg-type,return-value]
 
     # The one with a round counted is followed to reset its count, the changed one to be raised.
-    assert [folder for folder, _now in follow_calls] == [str(counted), str(changed)]
+    assert sorted(folder for folder, _now in follow_calls) == sorted([str(counted), str(changed)])
     assert done.followed == 3
 
 

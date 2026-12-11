@@ -34,6 +34,8 @@ every file the same way).
 
 from __future__ import annotations
 
+import asyncio
+
 from dataclasses import dataclass, field
 import gzip
 import io
@@ -411,24 +413,24 @@ async def upload_family_per_sample_small_variant_files(
     readers: list[_PerSampleVcfReader] = []
     mutation_started = False
     try:
-        # Every file's header is read before anything is written: a file that cannot be
-        # read side by side with the others fails the import with the family as it was.
-        order = _ContigOrder()
-        for index, file in enumerate(files):
-            reader = _PerSampleVcfReader(index, file, excluded_filters=excluded_filters)
-            readers.append(reader)
-            reader.read_header()
-            if not 0 <= file.column < len(reader.columns):
-                raise PerSampleMergeError(f"{reader.label} has no sample column {file.column}")
-            order.add_header(reader.contigs, label=reader.label)
-        # And each file's first record, before anything is deleted: a file without one (a
-        # header alone, or records none of which can be read) is refused with the stored
-        # callset as it was, rather than imported beside the others with its sample left
-        # with no call in the callset.
-        for reader in readers:
-            reader.start(order)
-            if reader.next_key is None:
-                raise PerSampleMergeError(f"{reader.label} holds no record")
+        # Every file's header and first record are read off the event loop before anything is
+        # written: a file that cannot be read side by side with the others fails with the family
+        # as it was, and gzip decompression never blocks the asyncio loop.
+        def _open_and_prime_readers() -> None:
+            order = _ContigOrder()
+            for index, file in enumerate(files):
+                reader = _PerSampleVcfReader(index, file, excluded_filters=excluded_filters)
+                readers.append(reader)
+                reader.read_header()
+                if not 0 <= file.column < len(reader.columns):
+                    raise PerSampleMergeError(f"{reader.label} has no sample column {file.column}")
+                order.add_header(reader.contigs, label=reader.label)
+            for reader in readers:
+                reader.start(order)
+                if reader.next_key is None:
+                    raise PerSampleMergeError(f"{reader.label} holds no record")
+
+        await asyncio.to_thread(_open_and_prime_readers)
         # One write of the family's small variants at a time, from the read below until the
         # commit at the end.
         await lock_family_variant_writes(
@@ -494,18 +496,30 @@ async def upload_family_per_sample_small_variant_files(
             )
             batch.clear()
 
-        for group in iter_merged_sites(readers):
-            if all(record.excluded for record in group):
-                counts.skipped_filtered += len(group)
-            else:
+        site_iter = iter_merged_sites(readers)
+
+        def _next_merged_batch() -> list[SmallVariantRecord]:
+            chunk: list[SmallVariantRecord] = []
+            for group in site_iter:
+                if all(record.excluded for record in group):
+                    counts.skipped_filtered += len(group)
+                    continue
                 counts.excluded_calls_kept += sum(1 for record in group if record.excluded)
                 record = merged_site_record(group, readers, source=source)
                 for call in record.calls:
                     counts.per_sample_calls[call.sample] = counts.per_sample_calls.get(call.sample, 0) + 1
-                batch.append(record)
+                chunk.append(record)
                 counts.inserted += 1
-                if len(batch) >= SMALL_VARIANT_UPLOAD_BATCH_SIZE:
-                    await flush()
+                if len(chunk) >= SMALL_VARIANT_UPLOAD_BATCH_SIZE:
+                    break
+            return chunk
+
+        while True:
+            chunk = await asyncio.to_thread(_next_merged_batch)
+            if not chunk:
+                break
+            batch.extend(chunk)
+            await flush()
             if progress is not None and records_read() - last_reported >= SMALL_VARIANT_PROGRESS_INTERVAL:
                 await report()
 

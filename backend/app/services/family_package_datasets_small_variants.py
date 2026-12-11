@@ -269,7 +269,7 @@ async def _import_snv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
     # family holds direct calls, replace the stored imputed genotypes in an update when it
     # holds none, and make the clean-up of a failed import of imputed genotypes delete the
     # direct calls. A declared source_format is used verbatim.
-    snv_source = _snv_dataset_source(job, vcf_path, source_format)
+    snv_source = await asyncio.to_thread(_snv_dataset_source, job, vcf_path, source_format)
     exclude_filters = _exclude_filters(dataset)
     if conflict_mode == "update":
         existing_count = await count_family_small_variants(
@@ -328,8 +328,9 @@ async def _import_snv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
     # sample; resolve those to family sample ids up front so the loader does not reject
     # the file outright.
     try:
+        vcf_columns = await asyncio.to_thread(read_vcf_sample_columns, vcf_path, label="The SNV family VCF")
         sample_aliases, unresolved_samples = vcf_sample_alias_map(
-            read_vcf_sample_columns(vcf_path, label="The SNV family VCF"),
+            vcf_columns,
             set(sample_contexts),
             declared=extra.get("vcf_sample") or extra.get("sample_name"),
         )
@@ -356,7 +357,9 @@ async def _import_snv_dataset(job: DatasetImportJob) -> FamilyImportDatasetSumma
             # Stored as the callset the import recorded for it before its first write, and
             # nothing else: the one the update check counted and the clean-up
             # removes. One read from the file above (none was recorded) must still be it.
-            callset = _snv_callset_to_store(upload, source_format, job.scope, job.own_source)
+            callset = await asyncio.to_thread(
+                _snv_callset_to_store, upload, source_format, job.scope, job.own_source
+            )
             if callset != snv_source:
                 raise SnvCallsetChanged(
                     f"The SNV family VCF now reads as the {callset} callset, not the {snv_source} "
@@ -651,13 +654,19 @@ async def _import_nipt_per_sample_snv(job: DatasetImportJob) -> FamilyImportData
     # does not end with BGZF's end-of-file block, which the loader refuses too.
     sample_columns: dict[str, list[str]] = {}
     for sample_id, vcf_path in sample_files:
-        require_bgzf_path_end(vcf_path, label=f"The NIPT SNV file of {sample_id} ({vcf_path.name})")
-        vcf_columns = read_vcf_sample_columns(vcf_path, label=f"The NIPT SNV file of {sample_id}")
+        await asyncio.to_thread(
+            require_bgzf_path_end, vcf_path, label=f"The NIPT SNV file of {sample_id} ({vcf_path.name})"
+        )
+        vcf_columns = await asyncio.to_thread(
+            read_vcf_sample_columns, vcf_path, label=f"The NIPT SNV file of {sample_id}"
+        )
         if len(vcf_columns) != 1:
             raise ImportRefused(
                 f"The NIPT SNV file of {sample_id} must hold one sample; it has {len(vcf_columns)}"
             )
-        if not vcf_holds_a_data_line(vcf_path, label=f"The NIPT SNV file of {sample_id}"):
+        if not await asyncio.to_thread(
+            vcf_holds_a_data_line, vcf_path, label=f"The NIPT SNV file of {sample_id}"
+        ):
             raise ImportRefused(
                 f"The NIPT SNV file of {sample_id} ({vcf_path.name}) holds no record; "
                 "no NIPT call was replaced"
@@ -760,7 +769,7 @@ async def _import_per_sample_snv(job: DatasetImportJob) -> FamilyImportDatasetSu
         vcf_path = _resolve_package_path(bundle.root, raw_entry.get("vcf") or raw_entry.get("file"))
         if vcf_path is None:
             continue
-        header = read_vcf_sample_columns(vcf_path, label=f"The SNV file of {sample_id}")
+        header = await asyncio.to_thread(read_vcf_sample_columns, vcf_path, label=f"The SNV file of {sample_id}")
         if len(header) != 1:
             raise ImportRefused(f"The SNV file of {sample_id} must hold one sample; it has {len(header)}")
         column = per_sample_vcf_column(

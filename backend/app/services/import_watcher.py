@@ -355,7 +355,12 @@ async def _watch_round(
     skipped: set[str] = set()
     seen_fingerprints: dict[str, str] = {}
     for root in roots:
-        listing = await asyncio.to_thread(marked_folders, root)
+        settled = set() if imported_folders else await _settled_folders(session_factory, root)
+        listing = (
+            await asyncio.to_thread(marked_folders, root, skip_folders=settled)
+            if settled
+            else await asyncio.to_thread(marked_folders, root)
+        )
         # Nothing is decided on a folder that cannot be read, or that lists nothing while it had
         # open deliveries: a share that is not mounted. A folder that lists anything else is
         # mounted, so a delivery whose folder or package file is not in it is missing.
@@ -365,7 +370,6 @@ async def _watch_round(
             continue
         folders = listing.folders
         result.roots_watched += 1
-        settled = set() if imported_folders else await _settled_folders(session_factory, root)
         walked = await walk_folders([folder for folder in folders if str(folder) not in settled])
         seen = await see_folders(session_factory, walked)
         # Every new delivery of the watched folder is handed over before any is checked.

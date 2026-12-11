@@ -52,6 +52,8 @@ from .services.family_package_import import (
     stop_family_package_import_worker,
 )
 from .services.ancestry_service import ancestry_worker, stop_ancestry_worker
+from .services.annotation_table_parser import cleanup_stale_vep_tempfiles
+from .services.raw_import_files_pg import cancel_background_verifications
 from .services.variant_carrier_summary import stop_variant_carrier_worker, variant_carrier_worker
 from .services.import_watcher import import_watcher, stop_import_watcher
 from .services.paraphase_pg import load_paraphase_medical_regions
@@ -139,6 +141,7 @@ async def lifespan(app: FastAPI):
 
         await wait_for_clickhouse()
         await init_clickhouse_schema()
+        await asyncio.to_thread(cleanup_stale_vep_tempfiles)
         # An overwrite import's backup tables (a copy of the family's earlier variant rows)
         # that no running import owns: left by an import whose process stopped. Best-effort.
         await drop_orphaned_import_backups()
@@ -184,6 +187,7 @@ async def lifespan(app: FastAPI):
         # before slow background stops or container SIGKILL deadlines (TF-13 S-5).
         await stop_audit_log_worker()
         await stop_ui_event_worker()
+        await cancel_background_verifications()
         if watcher_task is not None:
             await stop_import_watcher(watcher_task, watcher_stop)
         if ancestry_task is not None:

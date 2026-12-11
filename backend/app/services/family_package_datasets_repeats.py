@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -159,7 +160,7 @@ async def _import_paraphase_dataset(job: DatasetImportJob) -> FamilyImportDatase
         json_path = _resolve_package_path(bundle.root, raw_entry.get("json"))
         if json_path is None:
             continue
-        payload = json.loads(json_path.read_text(encoding="utf-8"))
+        payload = json.loads(await asyncio.to_thread(json_path.read_text, encoding="utf-8"))
         if not isinstance(payload, dict):
             raise ImportRefused(f"Paraphase JSON for {sample_id} must contain an object")
         try:

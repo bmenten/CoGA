@@ -26,6 +26,7 @@ def _files_in_the_familys_package(monkeypatch, tmp_path) -> None:
     folder the family's import read, or the upload folder. Each record names that folder, as
     the admin page reads it with the row."""
     monkeypatch.setattr(settings, "family_import_roots", [str(tmp_path.parent)])
+    asyncio.run(rif.cancel_background_verifications())
 
 
 def _sha256_of(path: Path) -> str:
@@ -97,37 +98,62 @@ def test_verify_reports_unverifiable_without_a_recorded_checksum(tmp_path):
 
 @pytest.mark.parametrize(
     ("cap", "status", "hashed"),
-    [(4, "too_large", False), (1024, "verified", True)],
+    [(4, "queued", False), (1024, "verified", True)],
     ids=["over-the-cap", "under-the-cap"],
 )
-def test_verify_hashes_a_local_file_only_under_the_size_cap(monkeypatch, tmp_path, cap, status, hashed):
+def test_verify_queues_large_files_in_background_and_verifies_on_follow_up(
+    monkeypatch, tmp_path, cap, status, hashed
+):
     monkeypatch.setattr(rif, "_VERIFY_MAX_BYTES", cap)
     f = tmp_path / "file.bin"
     f.write_bytes(b"0123456789")  # 10 bytes
     expected = _sha256_of(f)
+    record = {"id": "rec-5", "package_folders": [str(tmp_path)], "storage_path": str(f), "sha256": expected}
 
-    result = asyncio.run(rif.verify_raw_import_file({"id": "rec-5", "package_folders": [str(tmp_path)], "storage_path": str(f), "sha256": expected}))
+    async def run() -> tuple[dict, dict | None]:
+        first = await rif.verify_raw_import_file(record)
+        follow_up = None
+        if first["status"] == "queued":
+            await asyncio.gather(*list(rif._background_verify_tasks.values()))
+            follow_up = await rif.verify_raw_import_file(record)
+        await rif.cancel_background_verifications()
+        return first, follow_up
+
+    result, follow_up = asyncio.run(run())
 
     assert result["status"] == status
-    # Over the cap the file was never hashed.
     assert result["computed_sha256"] == (expected if hashed else None)
+    if not hashed:
+        assert follow_up is not None
+        assert follow_up["status"] == "verified"
+        assert follow_up["computed_sha256"] == expected
 
 
-def test_a_hash_that_runs_out_of_time_is_not_a_verdict(monkeypatch, tmp_path):
+def test_a_hash_that_runs_out_of_time_queues_background_verification(monkeypatch, tmp_path):
     f = tmp_path / "slow.vcf.gz"
     f.write_bytes(b"payload on slow storage")
+    expected = _sha256_of(f)
 
     def slow(path):
-        time.sleep(0.2)
+        time.sleep(0.05)
         return _sha256_of(path), 23
 
     monkeypatch.setattr(rif, "_hash_and_size", slow)
-    monkeypatch.setattr(rif, "_VERIFY_TIMEOUT_SECONDS", 0.02)
+    monkeypatch.setattr(rif, "_VERIFY_TIMEOUT_SECONDS", 0.01)
+    record = {"id": "rec-6", "package_folders": [str(tmp_path)], "storage_path": str(f), "sha256": expected}
 
-    result = asyncio.run(rif.verify_raw_import_file({"id": "rec-6", "package_folders": [str(tmp_path)], "storage_path": str(f), "sha256": _sha256_of(f)}))
+    async def run() -> tuple[dict, dict]:
+        first = await rif.verify_raw_import_file(record)
+        await asyncio.gather(*list(rif._background_verify_tasks.values()))
+        second = await rif.verify_raw_import_file(record)
+        await rif.cancel_background_verifications()
+        return first, second
 
-    assert (result["status"], result["computed_sha256"]) == ("too_large", None)
-    assert "timed out" in result["message"]
+    first, second = asyncio.run(run())
+
+    assert (first["status"], first["computed_sha256"]) == ("queued", None)
+    assert "timed out" in first["message"]
+    assert (second["status"], second["computed_sha256"]) == ("verified", expected)
 
 
 def test_a_file_whose_size_cannot_be_read_is_still_hashed(monkeypatch, tmp_path):
