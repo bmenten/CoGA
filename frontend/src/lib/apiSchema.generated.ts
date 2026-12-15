@@ -651,6 +651,7 @@ export interface ClinvarCogaOut {
   review_status: string | null;
   stars: number | null;
   conditions: string[];
+  conflicting: string[];
   variation_id: number | null;
   included_only: boolean;
 }
@@ -3469,6 +3470,7 @@ export interface NiptVariantOut {
   clinvar_review_status: string | null;
   clinvar_stars: number | null;
   clinvar_conditions: string[];
+  clinvar_conflicting: string[];
   clinvar_variation_id: string | null;
   clinvar_coga: ClinvarCogaOut[];
   rsid: string | null;
@@ -6688,6 +6690,7 @@ export interface VariantOut {
   clinvar_review_status: string | null;
   clinvar_stars: number | null;
   clinvar_conditions: string[];
+  clinvar_conflicting: string[];
   clinvar_variation_id: string | null;
   clinvar_coga: ClinvarCogaOut[];
   rsid: string | null;

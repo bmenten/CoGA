@@ -46,6 +46,7 @@ const ABSENT_VARIANT_FIELDS: Omit<
   clinvar_review_status: null,
   clinvar_stars: null,
   clinvar_conditions: [],
+  clinvar_conflicting: [],
   clinvar_variation_id: null,
   clinvar_coga: [],
   rsid: null,

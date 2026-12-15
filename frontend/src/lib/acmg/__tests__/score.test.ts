@@ -58,21 +58,21 @@ describe('computeClassification', () => {
   });
 });
 
-describe('VUS hot/warm/cold sub-tier', () => {
-  it('0–1 points → cold', () => {
-    expect(computeClassification([]).vusTier).toBe('cold');
+describe('VUS temperature sub-tier', () => {
+  it('0 points → ice cold, 1 point → cold', () => {
+    expect(computeClassification([]).vusTier).toBe('ice_cold');
     expect(computeClassification([sel('PM2', 'supporting')]).vusTier).toBe('cold');
   });
 
-  it('2–3 points → warm', () => {
-    expect(computeClassification([sel('PM2', 'moderate')]).vusTier).toBe('warm');
+  it('2 points → cool, 3 points → tepid', () => {
+    expect(computeClassification([sel('PM2', 'moderate')]).vusTier).toBe('cool');
     expect(
       computeClassification([sel('PM2', 'moderate'), sel('PP3', 'supporting')]).vusTier,
-    ).toBe('warm');
+    ).toBe('tepid');
   });
 
-  it('4–5 points → hot (one supporting from likely pathogenic)', () => {
-    expect(computeClassification([sel('PS1', 'strong')]).vusTier).toBe('hot');
+  it('4 points → warm, 5 points → hot (one supporting from likely pathogenic)', () => {
+    expect(computeClassification([sel('PS1', 'strong')]).vusTier).toBe('warm');
     expect(
       computeClassification([sel('PS1', 'strong'), sel('PP3', 'supporting')]).vusTier,
     ).toBe('hot');

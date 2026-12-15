@@ -54,7 +54,7 @@ Wie een compound-heterozygoot paar opslaat, schrijft ook de review van de partne
 
 ### Welke tags bestaan
 
-- **Systeemtags** zijn ingebouwd en niet te wijzigen: samenwerkingstags (bv. `review`, `send_for_validation`, `validated`, `report`, `excluded`) en de klassetags (`acmg_class_1` tot `acmg_class_5`, de VUS-niveaus `acmg_vus_hot`, `acmg_vus_warm` en `acmg_vus_cold`, en `secondary_finding`).
+- **Systeemtags** zijn ingebouwd en niet te wijzigen: samenwerkingstags (bv. `review`, `send_for_validation`, `validated`, `report`, `excluded`) en de klassetags (`acmg_class_1` tot `acmg_class_5`, de VUS-niveaus `acmg_vus_hot`, `acmg_vus_warm`, `acmg_vus_tepid`, `acmg_vus_cool`, `acmg_vus_cold` en `acmg_vus_ice_cold`, en `secondary_finding`).
 - **Eigen tags** maakt een superuser of een beheerder aan. Ze gelden overal (`global`) of voor één project (`project`); een projecttag kan met extra projecten gedeeld worden.
 
 Bij het opslaan controleert de backend of elke tag die de review *toevoegt* bestaat en in deze familie gebruikt mag worden; een onbekende tag geeft `400`. Een tag die de review al draagt, blijft staan, ook als hij intussen verwijderd is. De snelknoppen en de reviewdialoog sturen de opgeslagen tags immers mee terug; anders zou elke volgende opslag van die variant mislukken, ook die welke de tag weghaalt.
@@ -185,7 +185,7 @@ CoGA gebruikt het Bayesiaanse puntensysteem van Tavtigian en ClinGen. Elk aanvaa
 | Strong | +4 | −4 |
 | Very strong | +8 | — |
 
-Het totaal geeft de klasse: **≥ 10** pathogeen (klasse 5), **6 tot 9** waarschijnlijk pathogeen (4), **0 tot 5** VUS (3), **−1 tot −6** waarschijnlijk benigne (2), **≤ −7** benigne (1). Een aanvaarde **BA1** maakt de variant benigne, ongeacht de rest. Een VUS krijgt nog een niveau naar de afstand tot de grens van klasse 4: **4–5 hot**, **2–3 warm**, **0–1 cold**.
+Het totaal geeft de klasse: **≥ 10** pathogeen (klasse 5), **6 tot 9** waarschijnlijk pathogeen (4), **0 tot 5** VUS (3), **−1 tot −6** waarschijnlijk benigne (2), **≤ −7** benigne (1). Een aanvaarde **BA1** maakt de variant benigne, ongeacht de rest. Een VUS krijgt nog een niveau naar de afstand tot de grens van klasse 4, één per punt, op de VUS-temperatuurschaal van GeNotes: **5 hot**, **4 warm**, **3 tepid**, **2 cool**, **1 cold**, **0 ice cold** (`vus_tier_for_points`).
 
 De dialoog toont het totaal op een balk volgens de Bayesiaanse lezing van de schaal (voorafkans 10%, odds op pathogeniciteit 350^(punten/8)). Elk VUS-punt heeft een eigen vak, de streepjes dragen de posterieure kans (0,1%, 10%, 18,8%, 32,5%, 50%, 67,5%, 81,2%, 90% en 99%), en de klassegrenzen zijn sterker aangeduid. De balk is alleen een weergave; de klasse volgt uit de drempels hierboven (`frontend/src/pages/families/AcmgScaleBar.tsx`).
 

@@ -1,7 +1,7 @@
 import React, { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import ClinvarQualifierChips from './ClinvarQualifierChips';
-import { clinvarValueText, formatClinvarStars } from '../../lib/clinvar';
+import { clinvarValueText, formatClinvarConflicting, formatClinvarStars } from '../../lib/clinvar';
 import { genotypeZygosity } from '../../lib/genotypes';
 import type {
   FamilyMember,
@@ -64,6 +64,12 @@ import PredictorMark, {
 } from './PredictorMark';
 
 const GENOTYPE_COLUMNS: GenotypeColumn[] = [
+  {
+    key: 'gq',
+    label: 'GQ',
+    hint: "Genotype quality: the caller's confidence in this member's genotype (Phred-scaled)",
+    numeric: true,
+  },
   { key: 'dp', label: 'DP', hint: 'Depth: the reads covering the position', numeric: true },
   {
     key: 'ad',
@@ -78,6 +84,10 @@ const GENOTYPE_COLUMNS: GenotypeColumn[] = [
     numeric: true,
   },
 ];
+
+// A predictor's reading on the card, with the page that scores the variant itself where there is one
+// (SpliceAI Lookup).
+type SilicoRow = PredictorReading & { link?: { href: string; title: string } };
 
 const ZYGOSITY_TONE: Record<ReturnType<typeof genotypeZygosity>, GenotypeTone> = {
   hom: 'alert',
@@ -117,6 +127,7 @@ const ownGenotypeRow = (variant: SmallVariant, member: FamilyMember): GenotypeRo
     tone: ZYGOSITY_TONE[genotypeZygosity(gt === '—' ? '' : gt)],
     call: gt,
     values: {
+      gq: genotype?.gq ?? '—',
       dp: typeof depth === 'number' ? depth : '—',
       ad: adText,
       af: afText,
@@ -367,13 +378,19 @@ function SmallVariantCardView({
     ? buildVariantDetailData(variant)
     : null;
   const { scoreItems = [], additionalAnnotations = [] } = detailData ?? {};
-  // ClinVar's classification (CoGA's release's) with its review stars; the status and conditions
-  // on hover.
+  // ClinVar's classification (CoGA's release's) with its review stars; on hover the status, a
+  // conflict's classifications with their submitters, and the conditions.
   const clinvarStars = formatClinvarStars(variant.clinvar_stars);
   const clinvarSummary = `${formatTokenLabel(variant.clinvar)}${clinvarStars ? ` ${clinvarStars}` : ''}`;
+  const clinvarConflicting = formatClinvarConflicting(variant.clinvar_conflicting);
   const clinvarTitle =
-    [variant.clinvar_review_status, (variant.clinvar_conditions ?? []).join('; ')].filter(Boolean).join(' — ') ||
-    undefined;
+    [
+      variant.clinvar_review_status,
+      clinvarConflicting ? `submitted as ${clinvarConflicting}` : null,
+      (variant.clinvar_conditions ?? []).join('; '),
+    ]
+      .filter(Boolean)
+      .join(' — ') || undefined;
   const sortedReviewTags = sortReviewTagKeys(variant.review?.tags || [], list.tagMap);
   const isExcluded = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.excluded);
   // The review's class once, by the one rule: in the heading, and among the tags
@@ -426,6 +443,7 @@ function SmallVariantCardView({
   const clinvarLink = externalLinks.find((link) => link.label === 'ClinVar');
   const omimLink = externalLinks.find((link) => link.label === 'OMIM');
   const decipherLink = externalLinks.find((link) => link.label === 'DECIPHER');
+  const spliceAiLink = externalLinks.find((link) => link.label === 'SpliceAI');
   const freqRows = [
     { label: 'gnomAD', value: formatFrequency(variant.gnomad_af), href: gnomadLink?.href },
     ...failedGnomadFilterRow(variant, GNOMAD_FILTER_ROWS.gnomad),
@@ -446,7 +464,7 @@ function SmallVariantCardView({
   ].filter((row) => row.label === 'gnomAD' || row.value !== '—');
   // Each predictor with a mark for how its value reads; pLI and Missense Z are the gene's
   // constraint, not a prediction for the variant, and have none.
-  const silicoCandidates: Array<PredictorReading | null> = [
+  const silicoCandidates: Array<SilicoRow | null> = [
     typeof variant.cadd_phred === 'number'
       ? { label: 'CADD', value: formatScore(variant.cadd_phred), tone: caddTone(variant.cadd_phred), basis: SEQR_THRESHOLDS }
       : null,
@@ -470,6 +488,7 @@ function SmallVariantCardView({
           value: formatSpliceAi(variant) ?? '—',
           tone: spliceAiTone(variant.spliceai_max),
           basis: SPLICEAI_THRESHOLDS,
+          link: spliceAiLink ? { href: spliceAiLink.href, title: 'Open this variant in SpliceAI Lookup' } : undefined,
         }
       : null,
     variant.sift
@@ -490,7 +509,7 @@ function SmallVariantCardView({
       ? { label: 'Missense Z', value: formatScore(variant.gene_missense_z), tone: null }
       : null,
   ];
-  const silicoRows = silicoCandidates.filter((item): item is PredictorReading => Boolean(item));
+  const silicoRows = silicoCandidates.filter((item): item is SilicoRow => Boolean(item));
   const ic = variant.internal_cohort;
 
   // ClinVar's classification sets the card's left rail and, on a small variant's card
@@ -688,6 +707,15 @@ function SmallVariantCardView({
                     {variant.ref || '—'} → {variant.alt || '—'}
                   </dd>
                 </div>
+                {typeof variant.qual === 'number' ? (
+                  // The site's QUAL; each member's genotype quality is the GQ in the genotypes.
+                  <div>
+                    <dt>QUAL</dt>
+                    <dd title="The call's QUAL in the callset: of a callset merged from per-sample files, the highest of its samples' records">
+                      {formatScore(variant.qual, 1)}
+                    </dd>
+                  </div>
+                ) : null}
                 {variantIds.length ? (
                   <div>
                     <dt>dbSNP</dt>
@@ -804,7 +832,19 @@ function SmallVariantCardView({
                   <dt>{item.label}</dt>
                   <dd>
                     <PredictorMark reading={item} />
-                    {item.value}
+                    {item.link ? (
+                      <a
+                        href={item.link.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="variant-card-resource variant-card-resource--clinical"
+                        title={item.link.title}
+                      >
+                        {item.value}
+                      </a>
+                    ) : (
+                      item.value
+                    )}
                   </dd>
                 </div>
               ))}

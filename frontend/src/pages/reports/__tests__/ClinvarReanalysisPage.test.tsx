@@ -25,6 +25,7 @@ const value = (classification: string, release: string, stars = 1) => ({
   stars,
   included_only: false,
   conditions: [],
+  conflicting: [],
   variation_id: null,
 });
 const LIST = {

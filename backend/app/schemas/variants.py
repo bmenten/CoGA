@@ -37,6 +37,9 @@ class ClinvarCogaOut(BaseModel):
     review_status: Optional[str] = None
     stars: Optional[int] = None
     conditions: List[str] = Field(default_factory=list)
+    # A conflicting record's classifications with their submitters, as ClinVar writes them
+    # (CLNSIGCONF: "Pathogenic(3)", "Uncertain_significance(2)"); empty for any other record.
+    conflicting: List[str] = Field(default_factory=list)
     variation_id: Optional[int] = None
     included_only: bool = False
 
@@ -305,7 +308,8 @@ class VariantOut(ApiDocumentModel):
     impact: Optional[str] = None
     effect: Optional[str] = None
     # A small variant's ClinVar: the classification, review status (as words), stars (0–4),
-    # conditions and VariationID of its shown ALT in the ClinVar release CoGA loaded
+    # conditions, conflicting classifications (``ClinvarCogaOut.conflicting``) and VariationID
+    # of its shown ALT in the ClinVar release CoGA loaded
     # (``clinvar_coga.attach_clinvar_coga``); None (empty) where the release does not hold that
     # allele. The ClinVar in the callset's annotation is neither shown nor used. A structural
     # variant's are its annotation's.
@@ -313,6 +317,7 @@ class VariantOut(ApiDocumentModel):
     clinvar_review_status: Optional[str] = None
     clinvar_stars: Optional[int] = None
     clinvar_conditions: List[str] = Field(default_factory=list)
+    clinvar_conflicting: List[str] = Field(default_factory=list)
     clinvar_variation_id: Optional[str] = None
     # Small variants: each ALT's ClinVar in CoGA's release, served by
     # ``clinvar_coga.attach_clinvar_coga`` with the fields above, on the family page, its track

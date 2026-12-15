@@ -338,6 +338,12 @@
   font-weight: 700;
 }
 
+/* A tag count that opens the variants with that tag: outlined, not underlined, on hover. */
+a.family-review-summary-chip:hover {
+  text-decoration: none;
+  box-shadow: 0 0 0 1px currentColor;
+}
+
 .family-roi-admin {
   display: grid;
   gap: 0.3125rem;

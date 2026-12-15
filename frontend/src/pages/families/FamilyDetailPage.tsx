@@ -14,6 +14,7 @@ import type {
   ApiSmallVariantReviewSummary,
 } from '../../lib/apiTypes';
 import type { FindingReviewSummaryOut } from '../../lib/apiSchema.generated';
+import type { SmallVariantTagDefinition } from './smallVariantTypes';
 import FamilyCaseHeader from './FamilyCaseHeader';
 import { useFamilyDataPresence } from './familyDataPresence';
 import PageState from '../../components/PageState';
@@ -25,7 +26,7 @@ import { getTagDefinitionMap } from './smallVariantTags';
 import { getReviewTagStyle } from './smallVariantResultUtils';
 import { useFamilyReviewTags } from './smallVariantReview';
 import { isMonogenicNipt as holdsMonogenicNipt } from './niptClassification';
-import { formatRegion, getReviewSummaryTags } from './familyDetailHelpers';
+import { formatRegion, getReviewSummaryTags, taggedVariantsPath } from './familyDetailHelpers';
 import { PipelineRunsPanels } from './PipelineSettingsPanel';
 import { apiPath, raw } from '../../lib/apiPath';
 import { routePath } from '../../lib/routePath';
@@ -40,6 +41,35 @@ interface FamilyDetailPageProps {
   /** Drop the standalone page-shell chrome so the workspace nests inside a card. */
   embedded?: boolean;
 }
+
+/**
+ * One tag's count on a curation line. With `to` it opens the list of the variants that carry
+ * the tag; a line whose page has no tag search shows the count alone.
+ */
+const CurationTagChip: React.FC<{
+  tag: { key: string; label: string; count: number };
+  noun: string;
+  reviewTagMap: Record<string, SmallVariantTagDefinition>;
+  to?: string;
+}> = ({ tag, noun, reviewTagMap, to }) => {
+  const props = {
+    className: 'table-chip table-chip--tag family-review-summary-chip',
+    style: getReviewTagStyle(tag.key, reviewTagMap),
+    title: `${tag.count} ${noun} tagged ${tag.label}`,
+  };
+  const content = (
+    <>
+      {tag.label} <strong>{tag.count}</strong>
+    </>
+  );
+  return to ? (
+    <Link to={to} {...props}>
+      {content}
+    </Link>
+  ) : (
+    <span {...props}>{content}</span>
+  );
+};
 
 const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
   familyId: familyIdProp,
@@ -351,14 +381,18 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
                     Notes <strong>{reviewSummaryFailed ? '—' : (reviewSummary?.note_count ?? 0)}</strong>
                   </span>
                   {reviewSummaryTags.map((tag) => (
-                    <span
+                    <CurationTagChip
                       key={tag.key}
-                      className="table-chip table-chip--tag family-review-summary-chip"
-                      style={getReviewTagStyle(tag.key, reviewTagMap)}
-                      title={`${tag.count} small variants tagged ${tag.label}`}
-                    >
-                      {tag.label} <strong>{tag.count}</strong>
-                    </span>
+                      tag={tag}
+                      noun="small variants"
+                      reviewTagMap={reviewTagMap}
+                      // A monogenic NIPT family reviews its calls on the NIPT page, which has no tag search.
+                      to={
+                        isMonogenicNipt
+                          ? undefined
+                          : taggedVariantsPath(data.family_id, 'small-variants', tag.key, variantAnalysis, projectId)
+                      }
+                    />
                   ))}
                 </div>
               )}
@@ -375,14 +409,13 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
                     Notes <strong>{structuralReviewSummaryFailed ? '—' : (structuralReviewSummary?.note_count ?? 0)}</strong>
                   </span>
                   {structuralReviewSummaryTags.map((tag) => (
-                    <span
+                    <CurationTagChip
                       key={tag.key}
-                      className="table-chip table-chip--tag family-review-summary-chip"
-                      style={getReviewTagStyle(tag.key, reviewTagMap)}
-                      title={`${tag.count} structural variants tagged ${tag.label}`}
-                    >
-                      {tag.label} <strong>{tag.count}</strong>
-                    </span>
+                      tag={tag}
+                      noun="structural variants"
+                      reviewTagMap={reviewTagMap}
+                      to={taggedVariantsPath(data.family_id, 'structural-variants', tag.key, structuralAnalysis, projectId)}
+                    />
                   ))}
                 </div>
               )}
@@ -407,14 +440,7 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
                       Notes <strong>{shown(counts?.note_count)}</strong>
                     </span>
                     {getReviewSummaryTags(counts?.tag_counts, reviewTags).map((tag) => (
-                      <span
-                        key={tag.key}
-                        className="table-chip table-chip--tag family-review-summary-chip"
-                        style={getReviewTagStyle(tag.key, reviewTagMap)}
-                        title={`${tag.count} ${line.noun} tagged ${tag.label}`}
-                      >
-                        {tag.label} <strong>{tag.count}</strong>
-                      </span>
+                      <CurationTagChip key={tag.key} tag={tag} noun={line.noun} reviewTagMap={reviewTagMap} />
                     ))}
                   </div>
                 );

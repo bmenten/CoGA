@@ -98,7 +98,10 @@ function legendStyle(item: (typeof LEGEND)[number]) {
 const VUS_TIER_LABELS: Record<NonNullable<AcmgClassification['vusTier']>, string> = {
   hot: 'Hot',
   warm: 'Warm',
+  tepid: 'Tepid',
+  cool: 'Cool',
   cold: 'Cold',
+  ice_cold: 'Ice cold',
 };
 
 export default function AcmgScaleBar({ classification }: AcmgScaleBarProps) {
@@ -106,7 +109,7 @@ export default function AcmgScaleBar({ classification }: AcmgScaleBarProps) {
   const arrowPct = scalePositionPct(standAloneBenign ? -Infinity : points);
   const pointsLabel = standAloneBenign ? 'BA1' : points > 0 ? `+${points}` : `${points}`;
   const ariaLabel = `ACMG classification: ${label}${
-    vusTier ? ` (${vusTier} VUS)` : ''
+    vusTier ? ` (${VUS_TIER_LABELS[vusTier].toLowerCase()} VUS)` : ''
   }, ${pointsLabel} points`;
 
   return (

@@ -4,7 +4,8 @@ import type { ClinvarCogaOut } from './apiSchema.generated';
  * A small variant's ClinVar is that of the ClinVar release CoGA loads itself, and only that: the
  * ClinVar of a callset's annotation (a ClinVar file, or VEP's cache) is neither shown nor used.
  * The API serves the shown ALT's values in that release as the variant's `clinvar`,
- * `clinvar_review_status`, `clinvar_stars`, `clinvar_conditions` and `clinvar_variation_id`
+ * `clinvar_review_status`, `clinvar_stars`, `clinvar_conditions`, `clinvar_conflicting` and
+ * `clinvar_variation_id`
  * (none where the release does not hold the allele), and each ALT's value, or why it has none,
  * as `clinvar_coga`.
  *
@@ -73,6 +74,14 @@ export const clinvarRiskAllele = (clinvar?: string | null): boolean =>
  */
 export const clinvarReleaseLabel = (release?: string | null): string =>
   release ? `ClinVar ${release}` : 'ClinVar';
+
+/**
+ * A conflicting record's classifications with their submitters, as words: ClinVar's
+ * `Pathogenic(3)`, `Uncertain_significance(2)` read "Pathogenic (3), Uncertain significance (2)";
+ * null for a record that lists none.
+ */
+export const formatClinvarConflicting = (terms?: readonly string[] | null): string | null =>
+  terms?.length ? terms.map((term) => term.replace(/_/g, ' ').replace(/\s*\((\d+)\)$/, ' ($1)')).join(', ') : null;
 
 /** ClinVar's review stars, as ClinVar draws them: "★★☆☆" for 2 of 4. */
 export const formatClinvarStars = (stars?: number | null): string | null =>

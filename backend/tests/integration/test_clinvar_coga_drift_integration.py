@@ -209,6 +209,7 @@ def test_a_changed_classification_is_drift_and_a_changed_review_status_is_noted(
                 "review_status": "criteria provided, multiple submitters, no conflicts",
                 "stars": 2,
                 "conditions": ["Synthetic disorder 1"],
+                "conflicting": [],
                 "variation_id": 900001,
                 "included_only": False,
             }

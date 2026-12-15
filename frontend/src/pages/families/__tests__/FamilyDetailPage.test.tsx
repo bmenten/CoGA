@@ -424,6 +424,15 @@ describe('FamilyDetailPage', () => {
         ),
       ).toBeInTheDocument();
     });
+    // A tag's count opens its page searched on that one tag, in the project read.
+    expect(
+      within(screen.getByLabelText(/small variant curation/i)).getByRole('link', { name: 'Send for validation 1' }),
+    ).toHaveAttribute('href', '/families/F1/small-variants?review_tag=send_for_validation&project_id=p1');
+    expect(
+      within(screen.getByLabelText(/structural variant curation/i)).getByRole('link', {
+        name: 'Needs segmentation review 1',
+      }),
+    ).toHaveAttribute('href', '/families/F1/structural-variants?review_tag=needs_segmentation_review&project_id=p1');
   });
 
   it('does not expose ROI edit controls to non-admin viewers', async () => {
@@ -537,10 +546,13 @@ describe('FamilyDetailPage', () => {
     }
     expect(within(analyses).getByRole('link', { name: 'Variant summary' })).toHaveClass('family-module-link--end');
 
-    // The curation is its own block after the row, not interleaved with its links.
+    // The curation is its own block after the row, not interleaved with its links: its only
+    // links are its tag counts.
     const curation = container.querySelector('.family-curation-summary') as HTMLElement;
     expect(curation).not.toBeNull();
-    expect(within(curation).queryAllByRole('link')).toHaveLength(0);
+    for (const link of within(curation).queryAllByRole('link')) {
+      expect(link).toHaveClass('family-review-summary-chip');
+    }
     expect(analyses.compareDocumentPosition(curation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // Sample QC and the report are family-level: in the header, beside the workflow fields.
@@ -637,6 +649,13 @@ describe('FamilyDetailPage', () => {
     expect(within(analyses).getByRole('link', { name: 'Variant summary' })).toHaveAttribute(
       'href',
       '/families/F1/variant-summary?project_id=p1&analysis=monogenic_nipt%3AZW1',
+    );
+    // A tag count opens the tagged variants in the analysis its line counts; the monogenic NIPT's
+    // calls have no list page with a tag search, so their counts open nothing.
+    expect(within(small).queryAllByRole('link')).toHaveLength(0);
+    expect(within(structural).getByRole('link', { name: 'Review 1' })).toHaveAttribute(
+      'href',
+      '/families/F1/structural-variants?review_tag=review&project_id=p1&analysis=conventional_nipt%3AZW2',
     );
   });
 

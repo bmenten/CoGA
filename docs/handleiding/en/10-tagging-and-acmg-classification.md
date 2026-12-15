@@ -54,7 +54,7 @@ Whoever saves a compound heterozygous pair also writes the review of the partner
 
 ### Which tags exist
 
-- **System tags** are built in and cannot be changed: collaboration tags (e.g. `review`, `send_for_validation`, `validated`, `report`, `excluded`) and the class tags (`acmg_class_1` to `acmg_class_5`, the VUS levels `acmg_vus_hot`, `acmg_vus_warm` and `acmg_vus_cold`, and `secondary_finding`).
+- **System tags** are built in and cannot be changed: collaboration tags (e.g. `review`, `send_for_validation`, `validated`, `report`, `excluded`) and the class tags (`acmg_class_1` to `acmg_class_5`, the VUS levels `acmg_vus_hot`, `acmg_vus_warm`, `acmg_vus_tepid`, `acmg_vus_cool`, `acmg_vus_cold` and `acmg_vus_ice_cold`, and `secondary_finding`).
 - **Custom tags** are created by a superuser or an administrator. They apply everywhere (`global`) or to one project (`project`); a project tag can be shared with additional projects.
 
 On save, the backend checks that every tag the review *adds* exists and may be used in this family; an unknown tag gives `400`. A tag the review already carries stays, even if it has been deleted in the meantime. After all, the quick buttons and the review dialog send the stored tags back; otherwise every following save of that variant would fail, including the one that removes the tag.
@@ -185,7 +185,7 @@ CoGA uses the Bayesian points system of Tavtigian and ClinGen. Each accepted cri
 | Strong | +4 | −4 |
 | Very strong | +8 | — |
 
-The total gives the class: **≥ 10** pathogenic (class 5), **6 to 9** likely pathogenic (4), **0 to 5** VUS (3), **−1 to −6** likely benign (2), **≤ −7** benign (1). An accepted **BA1** makes the variant benign, regardless of the rest. A VUS also gets a level according to its distance from the class 4 boundary: **4–5 hot**, **2–3 warm**, **0–1 cold**.
+The total gives the class: **≥ 10** pathogenic (class 5), **6 to 9** likely pathogenic (4), **0 to 5** VUS (3), **−1 to −6** likely benign (2), **≤ −7** benign (1). An accepted **BA1** makes the variant benign, regardless of the rest. A VUS also gets a level according to its distance from the class 4 boundary, one per point, on GeNotes' VUS temperature scale: **5 hot**, **4 warm**, **3 tepid**, **2 cool**, **1 cold**, **0 ice cold** (`vus_tier_for_points`).
 
 The dialog shows the total on a bar following the Bayesian reading of the scale (prior probability 10%, odds of pathogenicity 350^(points/8)). Each VUS point has its own box, the ticks carry the posterior probability (0.1%, 10%, 18.8%, 32.5%, 50%, 67.5%, 81.2%, 90% and 99%), and the class boundaries are marked more strongly. The bar is only a display; the class follows from the thresholds above (`frontend/src/pages/families/AcmgScaleBar.tsx`).
 

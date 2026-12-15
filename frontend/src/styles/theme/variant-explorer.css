@@ -293,16 +293,32 @@
   color: var(--color-white);
 }
 
+/* The VUS temperature, as the tier tags colour it (small_variant_review_tags.py). */
 .acmg-vus-tier-chip--hot {
   background: #e11d48;
 }
 
 .acmg-vus-tier-chip--warm {
-  background: #f59e0b;
+  background: #f97316;
+}
+
+.acmg-vus-tier-chip--tepid {
+  background: #eab308;
+  color: #3f2d04;
+}
+
+.acmg-vus-tier-chip--cool {
+  background: #2dd4bf;
+  color: #0b3a35;
 }
 
 .acmg-vus-tier-chip--cold {
   background: #38bdf8;
+  color: #0b3a4a;
+}
+
+.acmg-vus-tier-chip--ice_cold {
+  background: #bae6fd;
   color: #0b3a4a;
 }
 

@@ -246,8 +246,8 @@ export const AnnotationsFilterSection = ({ form }: { form: FilterSectionForm }) 
       <div className="variant-filter-dropdown-content">
         <p className="variant-filter-section-note">
           A variant is kept when one of its transcripts has any of the ticked consequences or VEP
-          impacts, or reaches the SpliceAI minimum. The transcript filters and the identifiers below
-          must hold on that same transcript.
+          impacts, or reaches the SpliceAI minimum set under In silico. The transcript filters and
+          the identifiers below must hold on that same transcript.
         </p>
         <div className="variant-annotation-layout">
           {CONSEQUENCE_GROUP_ROWS.map((row) => (
@@ -264,21 +264,6 @@ export const AnnotationsFilterSection = ({ form }: { form: FilterSectionForm }) 
             </div>
           ))}
           <div className="variant-annotation-row">
-            <div className="variant-annotation-group">
-              <label className="variant-annotation-field">
-                <ColumnTitle
-                  label="SpliceAI ≥"
-                  hint="Keeps a variant whose SpliceAI delta score (0 to 1) reaches this minimum, whatever its consequence. In silico reads it as one of its predictors too."
-                />
-                <input
-                  name="min_spliceai"
-                  inputMode="decimal"
-                  placeholder="e.g. 0.2"
-                  value={draftFilters.min_spliceai}
-                  onChange={handleDraftFieldChange}
-                />
-              </label>
-            </div>
             {REGULATORY_CONSEQUENCE_GROUPS.map((group) => (
               <AnnotationGroupColumn
                 key={group.id}
@@ -393,6 +378,15 @@ export const InSilicoFilterSection = ({ form }: { form: FilterSectionForm }) => 
             value={draftFilters.min_revel}
             onChange={handleDraftFieldChange}
           />
+          <input
+            name="min_spliceai"
+            inputMode="decimal"
+            placeholder="SpliceAI ≥"
+            aria-label="SpliceAI ≥"
+            title="SpliceAI delta score, 0 to 1 (e.g. 0.2)"
+            value={draftFilters.min_spliceai}
+            onChange={handleDraftFieldChange}
+          />
         </div>
         <div className="variant-inline-controls">
           <div>
@@ -428,8 +422,9 @@ export const InSilicoFilterSection = ({ form }: { form: FilterSectionForm }) => 
         </div>
         <p className="table-subtle">
           Variants matching any selected predictor are returned. Numeric thresholds are
-          interpreted as greater-than-or-equal filters. The SpliceAI minimum, set under
-          Annotations, counts as one of these predictors too.
+          interpreted as greater-than-or-equal filters. A variant at the SpliceAI minimum also
+          passes the consequence and impact filters under Annotations, whatever its consequence,
+          so a splice-altering intronic or synonymous variant is not lost there.
         </p>
       </div>
     </FilterSection>

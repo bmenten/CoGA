@@ -96,16 +96,20 @@ is saved. Saving also freezes the evidence the criteria read, as the dialog show
 
 When one of them changes later, the report names it before sign-out.
 
-### VUS tiers: hot, warm, cold
+### VUS tiers: hot to ice cold
 
-The VUS band is split by how close the points are to likely pathogenic (6), following the MAGI-ACMG
-approach.
+The VUS band is split one tier per point by how close the points are to likely pathogenic (6), on the
+VUS temperature scale of GeNotes (the Genomics Education Programme). Each tier is a band of the
+probability of pathogenicity that the points give.
 
-| Points | Tier (review tag) | Reading |
-| --- | --- | --- |
-| 4 or 5 | VUS — hot | 1–2 points short of likely pathogenic. Worth chasing more evidence. |
-| 2 or 3 | VUS — warm | Mixed or partial evidence. |
-| 0 or 1 | VUS — cold | Little pathogenic support. |
+| Points | Tier (review tag) | Probability of pathogenicity | Reading |
+| --- | --- | --- | --- |
+| 5 | VUS — hot | 81.2–90% | 1 point short of likely pathogenic. Worth chasing more evidence. |
+| 4 | VUS — warm | 67.5–81.2% | 2 points short of likely pathogenic. |
+| 3 | VUS — tepid | 50–67.5% | Mixed or partial evidence. |
+| 2 | VUS — cool | 32.5–50% | Some pathogenic support. |
+| 1 | VUS — cold | 18.8–32.5% | Little pathogenic support. |
+| 0 | VUS — ice cold | 10–18.8% | No net pathogenic support. |
 
 The tier shows on the score bar and is saved as a review tag next to *VUS - class 3*, so you can
 filter on it. A variant that leaves the VUS band loses its tier tag.

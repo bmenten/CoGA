@@ -39,7 +39,9 @@ there. The page you are on is marked.
 - **Curation** gives one line each for the small variants, the structural variants, the repeat loci
   and the Paraphase regions: how many are reviewed, how many carry notes, and the count per review
   tag. For the repeat loci and the Paraphase regions it also counts how many carry your
-  classification.
+  classification. A tag's count on the small-variant or structural-variant line opens that list
+  searched on that one tag: *Report 1* opens the one variant tagged Report. A monogenic NIPT
+  family's small-variant counts open nothing, as its calls are reviewed on the Monogenic NIPT page.
 - **Visualization** — **Genome view**, **Chromosome view**, **Circos plot** and **IGV viewer**.
 
 ### Region of interest (ROI)
@@ -69,6 +71,9 @@ it for the metrics.
 In a PGT family each embryo also shows its derived call (see
 [Haplotype segregation](#haplotype-segregation)). In a NIPT family the pregnancy's fetus has the role
 **fetus** and no data of its own; the pedigree draws a **P** in its symbol.
+
+In the pedigree an arrow with a **P** at the lower left of a symbol marks the proband. A red dot at a
+symbol's upper right means the member has HPO terms.
 
 **Related to** names the member through whom a person is related by an unknown degree: for example a
 PGT index known to be on the mother's side, or both parents. The pedigree draws the link as a dotted

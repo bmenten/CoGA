@@ -102,10 +102,10 @@ export type AcmgClassKey =
   | 'acmg_class_4'
   | 'acmg_class_5';
 
-// MAGI-ACMG VUS sub-tier by proximity to the Likely-Pathogenic threshold,
-// drawn over the Tavtigian point band for VUS (0–5): 4–5 hot · 2–3 warm · 0–1 cold.
-// Only set when classKey === 'acmg_class_3'; null otherwise.
-export type AcmgVusTier = 'hot' | 'warm' | 'cold';
+// The VUS temperature, one per point of the Tavtigian VUS band (0–5): 5 hot · 4 warm · 3 tepid ·
+// 2 cool · 1 cold · 0 ice cold (score.vusTierForPoints). Only set when classKey === 'acmg_class_3';
+// null otherwise.
+export type AcmgVusTier = 'hot' | 'warm' | 'tepid' | 'cool' | 'cold' | 'ice_cold';
 
 export interface AcmgClassification {
   // Signed point total over accepted selections.
@@ -115,7 +115,7 @@ export interface AcmgClassification {
   label: string;
   // True when an accepted BA1 forced the Benign call (stand-alone override).
   standAloneBenign: boolean;
-  // VUS sub-tier (hot/warm/cold) when the class is VUS, else null.
+  // The VUS temperature when the class is VUS, else null.
   vusTier: AcmgVusTier | null;
 }
 

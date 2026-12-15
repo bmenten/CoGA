@@ -4,6 +4,7 @@ from functools import lru_cache
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
+from urllib.parse import unquote
 
 from .clinvar_review_status import clinvar_review_status_words
 
@@ -733,6 +734,24 @@ def _apply_numeric_and_population_aliases(
         annotation["spliceai_max"] = max(present)
 
 
+# The transcript's flags, read as booleans: canonical from its YES, MANE from its presence.
+_TRANSCRIPT_FLAG_KEYS = frozenset({"canonical", "mane_select", "mane_plus_clinical"})
+# VEP URI-escapes the "=" of an HGVS string in every output format unless run with --no_escape
+# (a synonymous change p.Ala261= arrives as p.Ala261%3D); it is stored as HGVS writes it.
+_HGVS_KEYS = frozenset({"hgvsc", "hgvsp", "hgvsg"})
+
+
+def _ann_field_value(key: str, value: Any) -> Any:
+    """A transcript field's value as stored, from its value as written (None for none)."""
+    if key == "canonical":
+        return _parse_bool(value)
+    if key in _TRANSCRIPT_FLAG_KEYS:
+        return _parse_presence_bool(value)
+    if key in _HGVS_KEYS and isinstance(value, str):
+        return unquote(value)
+    return value
+
+
 def _base_info_annotation(info: Dict[str, str]) -> Dict[str, Any]:
     annotation: Dict[str, Any] = {}
     if info.keys().isdisjoint(_ANNOTATION_KEYS):
@@ -740,16 +759,8 @@ def _base_info_annotation(info: Dict[str, str]) -> Dict[str, Any]:
         return annotation
 
     for key, aliases in _ALL_ALIASES.ann:
-        value = _first_value(info, aliases)
-        if key == "canonical":
-            parsed = _parse_bool(value)
-            if parsed is not None:
-                annotation[key] = parsed
-        elif key in {"mane_select", "mane_plus_clinical"}:
-            parsed = _parse_presence_bool(value)
-            if parsed is not None:
-                annotation[key] = parsed
-        elif value is not None:
+        value = _ann_field_value(key, _first_value(info, aliases))
+        if value is not None:
             annotation[key] = value
     mane_refseq_id = _mane_refseq_id(info)
     if mane_refseq_id is not None:
@@ -797,21 +808,12 @@ def _normalize_annotation_entry(
     annotation = dict(base_annotation)
 
     for key, aliases in tables.ann:
-        value = _first_value(raw_entry, aliases)
-        if key == "canonical":
-            parsed = _parse_bool(value)
-            if parsed is not None:
-                annotation[key] = parsed
-            else:
-                annotation.pop(key, None)
-        elif key in {"mane_select", "mane_plus_clinical"}:
-            parsed = _parse_presence_bool(value)
-            if parsed is not None:
-                annotation[key] = parsed
-            else:
-                annotation.pop(key, None)
-        elif value is not None:
+        value = _ann_field_value(key, _first_value(raw_entry, aliases))
+        if value is not None:
             annotation[key] = value
+        elif key in _TRANSCRIPT_FLAG_KEYS:
+            # A transcript flag is the entry's own: one it does not set is not the record's.
+            annotation.pop(key, None)
     mane_refseq_id = _mane_refseq_id(raw_entry)
     if mane_refseq_id is not None:
         annotation[MANE_REFSEQ_KEY] = mane_refseq_id

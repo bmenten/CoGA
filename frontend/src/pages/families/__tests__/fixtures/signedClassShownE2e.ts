@@ -518,6 +518,7 @@ const SIGNED_SNAPSHOT = {
             review_status: null,
             stars: null,
             conditions: [],
+            conflicting: [],
             variation_id: null,
             included_only: false
           }
@@ -1528,6 +1529,7 @@ const SIGNED_AFTER_CHANGE_SNAPSHOT = {
             review_status: null,
             stars: null,
             conditions: [],
+            conflicting: [],
             variation_id: null,
             included_only: false
           }
@@ -2211,6 +2213,7 @@ const CLASS_SHOWN_E2E = {
             review_status: null,
             stars: null,
             conditions: [],
+            conflicting: [],
             variation_id: null,
             included_only: false
           }
@@ -2388,6 +2391,7 @@ const CLASS_SHOWN_E2E = {
             review_status: null,
             stars: null,
             conditions: [],
+            conflicting: [],
             variation_id: null,
             included_only: false
           }
@@ -2565,6 +2569,7 @@ const CLASS_SHOWN_E2E = {
             review_status: null,
             stars: null,
             conditions: [],
+            conflicting: [],
             variation_id: null,
             included_only: false
           }
@@ -2737,6 +2742,7 @@ const CLASS_SHOWN_E2E = {
             review_status: null,
             stars: null,
             conditions: [],
+            conflicting: [],
             variation_id: null,
             included_only: false
           }

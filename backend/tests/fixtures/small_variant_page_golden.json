@@ -143,21 +143,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "SIB"
         }
@@ -182,21 +186,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "SIB"
         }
@@ -469,21 +477,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "SIB"
         }
@@ -508,21 +520,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "SIB"
         }
@@ -552,21 +568,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -677,21 +697,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "SIB"
         }
@@ -716,21 +740,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "SIB"
         }
@@ -781,21 +809,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "1/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "SIB"
         }
@@ -846,21 +878,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "SIB"
         }
@@ -1068,21 +1104,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -1107,21 +1147,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -1146,21 +1190,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -1185,21 +1233,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -1224,21 +1276,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -1378,21 +1434,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -1417,21 +1477,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -1456,21 +1520,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -1495,21 +1563,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -1534,21 +1606,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -1887,21 +1963,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -1926,21 +2006,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -2123,21 +2207,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -2162,21 +2250,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -2201,21 +2293,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -2240,21 +2336,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -2279,21 +2379,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -2444,21 +2548,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -2483,21 +2591,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -2522,21 +2634,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -2637,21 +2753,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "SIB"
         }
@@ -2676,21 +2796,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "SIB"
         }
@@ -2720,21 +2844,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -2836,21 +2964,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "SIB"
         }
@@ -2875,21 +3007,25 @@
        "genotypes": [
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "PROBAND"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "MOM"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/1",
          "sample": "DAD"
         },
         {
          "dp": 30,
+         "gq": 40,
          "gt": "0/0",
          "sample": "SIB"
         }
@@ -2919,21 +3055,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3155,21 +3295,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3194,21 +3338,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -3233,21 +3381,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3272,21 +3424,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -3311,21 +3467,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3488,21 +3648,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3527,21 +3691,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -3707,21 +3875,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3746,21 +3918,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "SIB"
       }
@@ -3785,21 +3961,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3903,21 +4083,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/0",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3942,21 +4126,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "1/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }
@@ -3981,21 +4169,25 @@
      "genotypes": [
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "PROBAND"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "MOM"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "DAD"
       },
       {
        "dp": 30,
+       "gq": 40,
        "gt": "0/1",
        "sample": "SIB"
       }

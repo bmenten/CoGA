@@ -853,11 +853,11 @@ describe('clinvarSearchTerm', () => {
 // The PubMed searches (the card's and the ACMG dialog's) name the change without the accession
 // VEP writes it on: PubMed knows no Ensembl accession.
 describe('the change a literature search names', () => {
-  it('drops the accession and reads back VEP\'s escaped =', () => {
+  it('drops the accession', () => {
     expect(
       variantChangeForSearch({ hgvsp: 'ENSP00000350283.3:p.Glu23ValfsTer17', hgvsc: 'ENST00000357654.9:c.68_69del' }),
     ).toBe('p.Glu23ValfsTer17');
-    expect(variantChangeForSearch({ hgvsp: 'ENSP00000350283.3:p.Ser10%3D', hgvsc: null })).toBe('p.Ser10=');
+    expect(variantChangeForSearch({ hgvsp: 'ENSP00000350283.3:p.Ser10=', hgvsc: null })).toBe('p.Ser10=');
     expect(variantChangeForSearch({ hgvsp: null, hgvsc: 'ENST00000357654.9:c.81-5T>C' })).toBe('c.81-5T>C');
     expect(variantChangeForSearch({ hgvsp: null, hgvsc: null })).toBeNull();
   });

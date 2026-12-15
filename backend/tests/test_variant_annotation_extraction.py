@@ -221,6 +221,27 @@ def test_normalize_small_variant_annotation_entry_from_vep_tsv() -> None:
     assert annotation["utr5_consequence"] == "uORF_gained"
 
 
+
+def test_vep_escaped_hgvs_is_stored_as_hgvs_writes_it() -> None:
+    # VEP URI-escapes the "=" of an HGVS string unless run with --no_escape: a synonymous change
+    # arrives as p.Ala261%3D, in a VCF's CSQ and in a VEP table alike.
+    state = AnnotationHeaderState()
+    update_annotation_header_state(
+        state,
+        '##INFO=<ID=CSQ,Number=.,Type=String,Description="Format: Allele|Consequence|SYMBOL|Feature|HGVSc|HGVSp|HGVSg">',
+    )
+    [annotation] = extract_small_variant_annotations(
+        {"CSQ": "T|synonymous_variant|GENE1|ENST1|ENST1:c.783C>T|ENSP1:p.Ala261%3D|1:g.1000C>T"}, state
+    )
+    assert annotation["hgvsp"] == "ENSP1:p.Ala261="
+    assert annotation["hgvsc"] == "ENST1:c.783C>T"
+    assert annotation["hgvsg"] == "1:g.1000C>T"
+
+    row = normalize_small_variant_annotation_entry(
+        {"SYMBOL": "GENE1", "Feature": "ENST1", "HGVSc": "ENST1:c.81-5T>C", "HGVSp": "ENSP1:p.Ala261%3D"}
+    )
+    assert (row["hgvsc"], row["hgvsp"]) == ("ENST1:c.81-5T>C", "ENSP1:p.Ala261=")
+
 # --- The number helpers -----------------------------------------------------------------------
 
 

@@ -93,11 +93,14 @@ class ClinvarStoredAllele:
     variation_id: int
     included_only: bool
     conditions: tuple[str, ...]
+    # A conflicting record's classifications with their submitters (CLNSIGCONF), as ClinVar
+    # writes them: ("Pathogenic(3)", "Uncertain_significance(2)"); none for any other record.
+    conflicting: tuple[str, ...]
 
 
 _ALLELE_COLUMNS = (
     "allele_key, variantId, classification, classification_terms, review_status, variation_id, "
-    "included_only, conditions"
+    "included_only, conditions, conflicting"
 )
 
 
@@ -111,8 +114,20 @@ def _alleles(rows: Iterable[Sequence[Any]] | None) -> dict[int, ClinvarStoredAll
             variation_id=int(variation_id),
             included_only=bool(included_only),
             conditions=tuple(conditions),
+            # CLNSIGCONF lists them with "|", as stored (``clinvar_vcf``).
+            conflicting=tuple(term for term in str(conflicting).split("|") if term),
         )
-        for key, variant_id, classification, terms, review_status, variation_id, included_only, conditions in rows
+        for (
+            key,
+            variant_id,
+            classification,
+            terms,
+            review_status,
+            variation_id,
+            included_only,
+            conditions,
+            conflicting,
+        ) in rows
         or []
     }
 

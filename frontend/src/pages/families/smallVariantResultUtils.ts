@@ -704,15 +704,12 @@ const rsidsOf = (value?: string | null): string[] =>
 
 /**
  * A variant's change as a literature search names it: the protein change, else the cDNA change,
- * without the accession VEP writes it on (PubMed knows no `ENSP00000350283.3`), and with VEP's
- * escaped `=` read back (`p.Ser10%3D` is `p.Ser10=`). None where the annotation has neither.
+ * without the accession VEP writes it on (PubMed knows no `ENSP00000350283.3`). None where the
+ * annotation has neither.
  */
 export const variantChangeForSearch = (
   variant: Pick<SmallVariant, 'hgvsp' | 'hgvsc'>,
-): string | null => {
-  const change = hgvsWithoutAccession(variant.hgvsp) || hgvsWithoutAccession(variant.hgvsc);
-  return change ? change.replace(/%3D/gi, '=') : null;
-};
+): string | null => hgvsWithoutAccession(variant.hgvsp) || hgvsWithoutAccession(variant.hgvsc);
 
 // ClinVar's search field for a position on each assembly it places variants on.
 const CLINVAR_POSITION_FIELDS: Partial<Record<string, string>> = {
@@ -768,6 +765,12 @@ export const clinvarSearchTerm = ({
   return gene ? `${gene}[gene]` : formatLocus(variant);
 };
 
+// SpliceAI Lookup (the Broad's) scores the variant itself, on GRCh37 or GRCh38, one ALT at a time.
+const SPLICEAI_LOOKUP_BUILDS: Partial<Record<string, string>> = {
+  GRCh38: '38',
+  GRCh37: '37',
+};
+
 export const buildSmallVariantExternalLinks = ({
   variant,
   speciesName,
@@ -797,6 +800,12 @@ export const buildSmallVariantExternalLinks = ({
         gnomadDataset ? `?dataset=${gnomadDataset}` : ''
       }`
     : null;
+  const human = humanAssemblyOf(assemblyName, assemblyVersion);
+  const spliceAiBuild = human ? SPLICEAI_LOOKUP_BUILDS[human] : undefined;
+  const spliceAiHref =
+    spliceAiBuild && variantId && !variantId.includes(',')
+      ? `https://spliceailookup.broadinstitute.org/#variant=${encodeURIComponent(variantId)}&hg=${spliceAiBuild}`
+      : null;
   const clinvarTerm = clinvarSearchTerm({ variant, assemblyName, assemblyVersion });
   const pubmedTerm = querySeed || locusLabel;
   const ucscDb = getUcscDb(speciesName, assemblyName, assemblyVersion);
@@ -809,6 +818,7 @@ export const buildSmallVariantExternalLinks = ({
 
   return [
     gnomadHref ? { label: 'gnomAD', href: gnomadHref } : null,
+    spliceAiHref ? { label: 'SpliceAI', href: spliceAiHref } : null,
     {
       label: 'ClinVar',
       // The record the annotation matched, by its VariationID where VEP --custom gave it;
