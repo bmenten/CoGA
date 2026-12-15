@@ -71,6 +71,7 @@ def _stored(allele: str, classification: str, status: str = "criteria provided, 
         variation_id=vid,
         included_only=False,
         conditions=(),
+        conflicting=(),
     )
 
 

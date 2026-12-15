@@ -109,6 +109,7 @@ describe('SmallVariantCards', () => {
                 review_status: 'reviewed by expert panel',
                 stars: 3,
                 conditions: ['Synthetic disorder 1'],
+                conflicting: [],
                 variation_id: 900001,
                 included_only: false,
               },
@@ -162,6 +163,7 @@ describe('SmallVariantCards', () => {
                 review_status: null,
                 stars: null,
                 conditions: [],
+                conflicting: [],
                 variation_id: null,
                 included_only: false,
               },
@@ -363,7 +365,7 @@ describe('SmallVariantCards', () => {
   });
 
   // The genotype table's numbers are right-aligned under right-aligned headings.
-  it('right-aligns the depth, allele depth and allele fraction headings', () => {
+  it('right-aligns the genotype quality, depth, allele depth and allele fraction headings', () => {
     const { container } = renderCards(
       <SmallVariantCards
         variants={[
@@ -376,7 +378,7 @@ describe('SmallVariantCards', () => {
             ref: 'G',
             alt: 'A',
             gene: 'BRCA2',
-            genotypes: [genotype({ sample: 'P1', gt: '0/1', dp: 30, ad: [15, 15] })],
+            genotypes: [genotype({ sample: 'P1', gt: '0/1', gq: 87, dp: 30, ad: [15, 15] })],
           }),
         ]}
         members={[familyMember({ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' })]}
@@ -392,19 +394,20 @@ describe('SmallVariantCards', () => {
     const head = container.querySelector('.variant-card-gthead') as HTMLElement;
     expect(
       Array.from(head.querySelectorAll('.variant-card-gthead-num')).map((cell) => cell.textContent),
-    ).toEqual(['DP', 'AD', 'AF']);
+    ).toEqual(['GQ', 'DP', 'AD', 'AF']);
     // Each abbreviated heading shows what it stands for on hover.
-    const hints = ['DP', 'AD', 'AF'].map((label) => {
+    const hints = ['GQ', 'DP', 'AD', 'AF'].map((label) => {
       const heading = within(head).getByText(label);
       fireEvent.mouseEnter(heading);
       const hint = screen.getByRole('tooltip').textContent?.split(':')[0];
       fireEvent.mouseLeave(heading);
       return hint;
     });
-    expect(hints).toEqual(['Depth', 'Allelic depth', 'Allele fraction']);
+    expect(hints).toEqual(['Genotype quality', 'Depth', 'Allelic depth', 'Allele fraction']);
     const line = container.querySelector('.variant-card-gtline') as HTMLElement;
     expect(line).toHaveTextContent('P1');
     expect(within(line).getByText('0/1')).toBeInTheDocument();
+    expect(within(line).getByText('87')).toBeInTheDocument();
     expect(within(line).getByText('15,15')).toBeInTheDocument();
     expect(within(line).getByText('0.50')).toBeInTheDocument();
   });
@@ -1052,6 +1055,104 @@ describe('SmallVariantCards', () => {
     );
   });
 
+  it("shows the site's QUAL and opens SpliceAI's value in SpliceAI Lookup", () => {
+    renderCards(
+      <SmallVariantCards
+        variants={[
+          smallVariant({
+            id: '1-100-G-A',
+            chr: '1',
+            start: 100,
+            end: 100,
+            type: 'SNV',
+            gene: 'GENE1',
+            ref: 'G',
+            alt: 'A',
+            qual: 523.61,
+            spliceai_max: 0.62,
+            genotypes: [],
+          }),
+        ]}
+        members={[]}
+        familyId="F1"
+        projectId="P1"
+        locationSearch=""
+        assemblyName="GRCh38"
+        tags={[]}
+        onEditReview={vi.fn()}
+        onAcmgClassify={vi.fn()}
+        onToggleReviewTag={vi.fn(async () => undefined)}
+      />,
+    );
+
+    expect(screen.getByText('QUAL').nextElementSibling).toHaveTextContent('523.6');
+    const spliceAi = screen.getByRole('link', { name: '0.62' });
+    expect(spliceAi).toHaveAttribute('href', 'https://spliceailookup.broadinstitute.org/#variant=1-100-G-A&hg=38');
+    expect(spliceAi).toHaveAttribute('target', '_blank');
+    expect(spliceAi).toHaveAttribute('title', 'Open this variant in SpliceAI Lookup');
+  });
+
+  it('names no QUAL a callset did not give, and no SpliceAI Lookup off GRCh37 and GRCh38', () => {
+    renderCards(
+      <SmallVariantCards
+        variants={[
+          smallVariant({
+            id: '1-100-G-A',
+            chr: '1',
+            start: 100,
+            end: 100,
+            type: 'SNV',
+            gene: 'GENE1',
+            ref: 'G',
+            alt: 'A',
+            spliceai_max: 0.62,
+            genotypes: [],
+          }),
+        ]}
+        members={[]}
+        familyId="F1"
+        projectId="P1"
+        locationSearch=""
+        assemblyName="T2T-CHM13"
+        tags={[]}
+        onEditReview={vi.fn()}
+        onAcmgClassify={vi.fn()}
+        onToggleReviewTag={vi.fn(async () => undefined)}
+      />,
+    );
+
+    expect(screen.queryByText('QUAL')).not.toBeInTheDocument();
+    expect(screen.getByText('0.62')).not.toHaveAttribute('href');
+    expect(screen.queryByRole('link', { name: '0.62' })).not.toBeInTheDocument();
+  });
+
+  it("names a ClinVar conflict's classifications with their submitters on hover", () => {
+    renderOne(
+      smallVariant({
+        id: '1-200-C-T',
+        chr: '1',
+        start: 200,
+        end: 200,
+        type: 'SNV',
+        gene: 'GENE1',
+        ref: 'C',
+        alt: 'T',
+        clinvar: 'Conflicting_classifications_of_pathogenicity',
+        clinvar_review_status: 'criteria provided, conflicting classifications',
+        clinvar_stars: 1,
+        clinvar_conditions: ['Synthetic disorder 1'],
+        clinvar_conflicting: ['Pathogenic(3)', 'Uncertain_significance(2)'],
+        genotypes: [],
+      }),
+    );
+
+    expect(screen.getByRole('link', { name: /^ClinVar\s*Conflicting classifications of pathogenicity/ })).toHaveAttribute(
+      'title',
+      'criteria provided, conflicting classifications — submitted as Pathogenic (3), Uncertain significance (2) — ' +
+        'Synthetic disorder 1',
+    );
+  });
+
   it('lists the other annotations across the disclosure’s width, a list of values on one line', async () => {
     const { container } = renderOne(
       smallVariant({
@@ -1072,6 +1173,7 @@ describe('SmallVariantCards', () => {
             review_status: null,
             stars: null,
             conditions: ['Condition one', 'Condition two'],
+            conflicting: [],
             variation_id: null,
             included_only: false,
           },

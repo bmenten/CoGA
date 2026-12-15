@@ -103,10 +103,10 @@ and **Collapse all** open or close every row.
 - **Annotations** groups the VEP consequences as seqr does: nonsense, essential splice site,
   frameshift, missense, in frame, synonymous, extended splice site, other, motif feature and regulatory
   feature. A group's own box ticks or clears all its terms. Beside them are the VEP impacts (HIGH,
-  MODERATE, LOW, MODIFIER), the SpliceAI minimum, and *Canonical only*, *MANE only* and *LoF only*. A
+  MODERATE, LOW, MODIFIER), and *Canonical only*, *MANE only* and *LoF only*. A
   saved search's term that no box offers is listed under *Other selected terms*, ticked.
-  - Its *Quick* choice sets the consequences and the impacts together, and leaves the SpliceAI
-    minimum and the three switches as they are. *All* clears both. *High impact* ticks HIGH, and
+  - Its *Quick* choice sets the consequences and the impacts together, and leaves the three
+    switches as they are. *All* clears both. *High impact* ticks HIGH, and
     *Moderate to high impact* HIGH and MODERATE, with no consequence. *All coding* ticks the coding
     consequences (missense, frameshift, stop gained, stop lost, start lost, splice acceptor, donor
     and region, in-frame insertion and deletion, protein altering, synonymous and coding sequence
@@ -151,9 +151,9 @@ transcript, HGVS, *Canonical only*, *MANE only* and *LoF only*, the in-silico sc
 frequencies. So with *MANE only* and HIGH impact, a variant whose HIGH-impact transcript is not
 its MANE transcript is left out.
 
-- Under **In silico**, one of the predictors you set is enough. The SpliceAI minimum, set under
-  **Annotations**, counts as one of them. A SpliceAI score at that minimum also passes the impact and
-  consequence filter.
+- Under **In silico**, one of the predictors you set is enough; the SpliceAI minimum is one of them.
+  A SpliceAI score at that minimum also passes the impact and consequence filter under
+  **Annotations**.
 - A SIFT or PolyPhen choice keeps a transcript whose prediction is exactly that one, whatever score VEP
   wrote after it. *deleterious* keeps `deleterious(0.01)` but not `deleterious_low_confidence(0.03)`,
   which is a choice of its own; *tolerated* leaves out `tolerated_low_confidence`.
@@ -215,8 +215,8 @@ the rows shown.
 At the top of the page, *Showing* counts the results, and *Variants* and *Genes* count what the
 filters keep: the variants, and the genes they are in. Each variant counts toward the gene its card
 names; a variant without a gene counts toward none. A count with a + is a lower bound. Above the
-list, *Results* gives the number of results, or, when the variants outnumber the results, the number
-of genes and of variants (for example *9 genes · 30 variants*).
+list, *Results* gives the number of variants and of the genes they are in (for example *151 variants
+in 124 genes*).
 
 A gene is a frame headed by the gene, as a single card is, with its diseases and inheritance once, and
 holds each of its variants as the list of single variants shows it: as its full card, headed by its
@@ -244,8 +244,10 @@ does in a gene known for incomplete penetrance.
 
 A card shows one ClinVar value, labelled **ClinVar**: the classification of the ALT the card
 describes, with its stars, in the release CoGA loaded (see *ClinVar*, above). It links to its
-ClinVar record (the VariationID) and gives the review status and the conditions on hover. A variant
-the release does not hold has no ClinVar chip. **More annotations & detail** lists each ALT's ClinVar
+ClinVar record (the VariationID) and gives the review status and the conditions on hover. For a
+record with conflicting classifications the hover also gives each classification with its number of
+submitters (*submitted as Pathogenic (3), Uncertain significance (2)*). A variant the release does not
+hold has no ClinVar chip. **More annotations & detail** lists each ALT's ClinVar
 with its review status and conditions, or why it has none: *not in this release*, *no release
 loaded*, *not available for this assembly*, or *only as part of a combination*.
 
@@ -273,13 +275,17 @@ The card's columns:
 - **Variant** opens with the gene's ID and the transcript the card describes, then gives HGVS.g, HGVS.c
   and HGVS.p. HGVS.c and HGVS.p are on that transcript, without its accession. HGVS.g is VEP's (its
   HGVSg) where the annotation has it; otherwise it is written from the VCF record and is not
-  HGVS-normalised. Hover the label to see which.
+  HGVS-normalised. Hover the label to see which. Under the alleles, **QUAL** is the call's quality in
+  the callset; for a callset merged from per-sample files it is the highest of the samples' records.
+  Each member's own call quality is the **GQ** (genotype quality) in the genotypes, beside DP, AD and
+  AF.
 - **Frequencies**: a *filter* row under a gnomAD frequency means the site fails gnomAD's own QC (AC0,
   RF …): gnomAD itself does not trust that frequency.
 - **In silico**: a dot before each prediction shows how it reads, in seqr's colours: green and olive
   benign, grey indeterminate, yellow, red and dark red pathogenic (supporting, moderate, strong). The
   thresholds are seqr's, from ClinGen's calibration of the predictors; SpliceAI uses the cut-offs of
-  CoGA's ACMG evaluation. pLI and Missense Z describe the gene and have no dot.
+  CoGA's ACMG evaluation. pLI and Missense Z describe the gene and have no dot. On GRCh38 and GRCh37
+  the SpliceAI score opens the variant in SpliceAI Lookup, which scores each transcript.
 
 *Expanded carrier screening* is for couples only. The couple is the two partners the family links as a
 couple, else its mother and father, else its two people. Two samples linked as the same individual are

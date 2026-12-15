@@ -25,6 +25,7 @@ _CLINVAR = {
     "review_status": "criteria provided, multiple submitters, no conflicts",
     "stars": 2,
     "conditions": ["Cystic fibrosis"],
+    "conflicting": [],
     "variation_id": 7105,
     "included_only": False,
 }

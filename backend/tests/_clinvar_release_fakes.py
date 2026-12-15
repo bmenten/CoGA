@@ -27,6 +27,7 @@ def stored_allele(
     review_status: str = "criteria_provided,_single_submitter",
     variation_id: int = 900001,
     conditions: tuple[str, ...] = ("Synthetic disorder",),
+    conflicting: tuple[str, ...] = (),
 ) -> ClinvarStoredAllele:
     """An allele as the release stores it: its classification with the terms the filters read
     (``_status_terms``, as ``clinvar_vcf`` stores them)."""
@@ -38,6 +39,7 @@ def stored_allele(
         variation_id=variation_id,
         included_only=False,
         conditions=conditions,
+        conflicting=conflicting,
     )
 
 

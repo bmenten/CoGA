@@ -4,9 +4,9 @@ and the ClinVar filters and the P/LP override on it, in SQL.
 A request reads the assembly's current release once and serves it with its page; each ALT of a
 variant gets its value from that release, by its allele key, or the reason it has none (no
 ClinVar VCF for the assembly, no release loaded, not in the release), and the variant's own
-ClinVar fields (classification, review status, stars, conditions, VariationID) are its shown
-ALT's, none where the release does not hold that allele: the annotation's ClinVar is neither
-shown nor used. The *ClinVar status* filter keeps a row one of whose alleles the release
+ClinVar fields (classification, review status, stars, conditions, conflicting classifications,
+VariationID) are its shown ALT's, none where the release does not hold that allele: the
+annotation's ClinVar is neither shown nor used. The *ClinVar status* filter keeps a row one of whose alleles the release
 classifies with a status asked for; the excluded statuses leave a row out only when every allele
 has one, so a pathogenic allele is never hidden for a benign sibling ALT. Without a release no
 allele has ClinVar: the status filter keeps nothing and the exclusion leaves nothing out. With
@@ -29,6 +29,7 @@ import pytest
 
 from backend.app.schemas import VariantOut, VariantPage
 from backend.app.services import clinvar_coga as coga
+from backend.app.services import clinvar_release_store
 from backend.app.services.clickhouse_variant_queries import (
     _clinvar_override,
     _small_annotation_filter_clauses,
@@ -36,7 +37,7 @@ from backend.app.services.clickhouse_variant_queries import (
 from backend.app.services.small_variant_annotation_filters import _small_annotation_filter_condition
 from backend.app.services.family_variant_filters import SmallVariantQueryFilters
 from backend.tests._family_contexts import proband_context
-from backend.tests._clinvar_release_fakes import READ, RELEASE, stored_allele, wire_clinvar_alleles
+from backend.tests._clinvar_release_fakes import READ, RELEASE, allele_key, stored_allele, wire_clinvar_alleles
 
 
 @pytest.fixture()
@@ -194,6 +195,39 @@ def test_an_allele_held_only_in_a_combination_has_no_classification(monkeypatch:
     assert (value.status, value.classification) == ("in_release", None)
     assert variant.clinvar is None
 
+
+
+def test_a_conflicting_record_serves_each_classification_with_its_submitters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ClinVar's CLNSIGCONF as the release stores it (clinvar_vcf), read back as its terms: what a
+    # card's tooltip says behind "Conflicting classifications of pathogenicity".
+    [stored] = clinvar_release_store._alleles(
+        [
+            (
+                allele_key("1-100-G-A"),
+                "1-100-G-A",
+                "Conflicting_classifications_of_pathogenicity",
+                ["conflicting"],
+                "criteria provided, conflicting classifications",
+                900003,
+                False,
+                ["Synthetic disorder"],
+                "Pathogenic(3)|Uncertain_significance(2)",
+            )
+        ]
+    ).values()
+    assert stored.conflicting == ("Pathogenic(3)", "Uncertain_significance(2)")
+    wire_clinvar_alleles(monkeypatch, {"1-100-G-A": stored, "1-200-C-T": "Pathogenic"})
+    conflicting = VariantOut(id="1-100-G-A", chr="1", start=100, end=100, type="SNV", ref="G", alt="A")
+    agreed = VariantOut(id="1-200-C-T", chr="1", start=200, end=200, type="SNV", ref="C", alt="T")
+
+    asyncio.run(coga.attach_clinvar_coga(READ, [conflicting, agreed]))
+
+    assert conflicting.clinvar_conflicting == ["Pathogenic(3)", "Uncertain_significance(2)"]
+    assert conflicting.clinvar_coga[0].conflicting == ["Pathogenic(3)", "Uncertain_significance(2)"]
+    # A record whose submitters agree lists none.
+    assert (agreed.clinvar_conflicting, agreed.clinvar_coga[0].conflicting) == ([], [])
 
 def test_without_a_release_no_variant_has_clinvar(release: list[set[int]]) -> None:
     variant = _deletion("AT", clinvar="Pathogenic", clinvar_stars=2)

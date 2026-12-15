@@ -968,6 +968,7 @@ describe('the signed report’s wording', () => {
       review_status: 'criteria provided, single submitter',
       stars: 1,
       conditions: ['Synthetic disorder 1'],
+      conflicting: [],
       variation_id: 900001,
       included_only: false,
       ...overrides,

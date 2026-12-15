@@ -352,7 +352,10 @@ def test_the_class_labels_and_the_classification_tags_are_in_sentence_case_as_th
     assert vus_tier_tags == {
         "acmg_vus_hot": "VUS — hot",
         "acmg_vus_warm": "VUS — warm",
+        "acmg_vus_tepid": "VUS — tepid",
+        "acmg_vus_cool": "VUS — cool",
         "acmg_vus_cold": "VUS — cold",
+        "acmg_vus_ice_cold": "VUS — ice cold",
     }
     assert {key: built_in[key] for key in vus_tier_tags} == vus_tier_tags
     labels = [*built_in.values(), *acmg_points.CLASS_LABELS.values(), *cnv_acmg_points.CLASS_LABELS.values()]

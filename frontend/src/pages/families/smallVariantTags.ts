@@ -1,6 +1,7 @@
 // The review tags and ACMG classes of small variants (and SVs, which share them): their groups,
 // labels and order, the tags a review or a filter may add, and the class a review shows.
 
+import type { AcmgVusTier } from '../../lib/acmg';
 import { reviewTagLabel } from '../../lib/reviewTags';
 import type { SmallVariantTagDefinition } from './smallVariantTypes';
 
@@ -34,18 +35,24 @@ export const REVIEW_CLASSIFICATION_OPTIONS = ACMG_CLASSIFICATION_TAGS.map((entry
 export const PATHOGENIC_TO_VUS_CLASSIFICATIONS: readonly string[] = ['acmg_class_5', 'acmg_class_4', 'acmg_class_3'].map(
   (key) => ACMG_CLASSIFICATION_LABELS[key],
 );
-// MAGI-ACMG VUS sub-tier tags. Auto-managed alongside the acmg_class_* tags so a
-// "hot VUS" is filterable/reportable through the existing review-tag pipeline.
+// The VUS temperature tags, one per tier (lib/acmg vusTierForPoints). Auto-managed alongside the
+// acmg_class_* tags so a "hot VUS" is filterable/reportable through the existing review-tag pipeline.
 export const ACMG_VUS_TIER_TAGS = [
   { key: 'acmg_vus_hot', label: 'VUS — hot' },
   { key: 'acmg_vus_warm', label: 'VUS — warm' },
+  { key: 'acmg_vus_tepid', label: 'VUS — tepid' },
+  { key: 'acmg_vus_cool', label: 'VUS — cool' },
   { key: 'acmg_vus_cold', label: 'VUS — cold' },
+  { key: 'acmg_vus_ice_cold', label: 'VUS — ice cold' },
 ] as const;
 export const ACMG_VUS_TIER_TAG_KEYS = ACMG_VUS_TIER_TAGS.map((entry) => entry.key);
-export const ACMG_VUS_TIER_TAG_BY_TIER: Record<'hot' | 'warm' | 'cold', string> = {
+export const ACMG_VUS_TIER_TAG_BY_TIER: Record<AcmgVusTier, string> = {
   hot: 'acmg_vus_hot',
   warm: 'acmg_vus_warm',
+  tepid: 'acmg_vus_tepid',
+  cool: 'acmg_vus_cool',
   cold: 'acmg_vus_cold',
+  ice_cold: 'acmg_vus_ice_cold',
 };
 // All ACMG-derived tags the modal owns automatically (class + VUS tier); these
 // are excluded from the manually-editable tag set and re-derived on each save.

@@ -40,16 +40,15 @@ const formatRelativeTime = (iso: string): string => {
   return `${Math.round(hours / 24)} d ago`;
 };
 
-// The count beside the Results heading. A compound-het or carrier gene is one result, so where the
-// variants are not the results it counts the genes and the variants, as the top of the page does.
+// The count beside the Results heading: the variants the filters keep and the genes they are in
+// ("151 variants in 124 genes"), else the results. A compound-het or carrier gene is one result,
+// so the results are counted at the top of the page besides.
 const describeResultsCount = (data: SmallVariantPage): string => {
   const format = (count: number) => formatVariantTotal(count, data.total_is_estimated, data.count_limit);
-  const results = format(data.total);
-  if (typeof data.variant_total !== 'number' || typeof data.gene_total !== 'number') return results;
+  if (typeof data.variant_total !== 'number' || typeof data.gene_total !== 'number') return format(data.total);
   const variants = format(data.variant_total);
-  if (variants === results) return results;
   const genes = format(data.gene_total);
-  return `${genes} gene${genes === '1' ? '' : 's'} · ${variants} variant${variants === '1' ? '' : 's'}`;
+  return `${variants} variant${variants === '1' ? '' : 's'} in ${genes} gene${genes === '1' ? '' : 's'}`;
 };
 
 type SmallVariantResultsProps = {

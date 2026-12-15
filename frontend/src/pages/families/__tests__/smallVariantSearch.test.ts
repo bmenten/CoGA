@@ -831,7 +831,14 @@ describe('class labels in sentence case', () => {
       'Likely benign - class 2',
       'Benign - class 1',
     ]);
-    expect(ACMG_VUS_TIER_TAGS.map((tag) => tag.label)).toEqual(['VUS — hot', 'VUS — warm', 'VUS — cold']);
+    expect(ACMG_VUS_TIER_TAGS.map((tag) => tag.label)).toEqual([
+      'VUS — hot',
+      'VUS — warm',
+      'VUS — tepid',
+      'VUS — cool',
+      'VUS — cold',
+      'VUS — ice cold',
+    ]);
     expect(ACMG_CLASS_LABELS).toEqual(Object.fromEntries(ACMG_CLASSIFICATION_TAGS.map((tag) => [tag.key, tag.label])));
     expect(Object.values(CNV_CLASS_LABELS)).toEqual(ACMG_CLASSIFICATION_TAGS.map((tag) => tag.label));
   });

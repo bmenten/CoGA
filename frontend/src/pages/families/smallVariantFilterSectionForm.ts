@@ -115,13 +115,10 @@ export const SECTION_FILTER_COUNTS: Record<
     ),
   pathogenicity: ({ draftFilters }) =>
     parseCommaSeparatedValues(draftFilters.clinvar).length,
-  // SpliceAI is set under Annotations, as in seqr; the search also reads it as an in-silico
-  // predictor (the In silico note says so).
   annotations: ({ draftFilters }) =>
     parseCommaSeparatedValues(draftFilters.impact).length +
     parseCommaSeparatedValues(draftFilters.effect).length +
     countNonEmpty(
-      draftFilters.min_spliceai,
       draftFilters.transcript,
       draftFilters.rsid,
       draftFilters.hgvsc,
@@ -130,10 +127,13 @@ export const SECTION_FILTER_COUNTS: Record<
       draftFilters.mane_only,
       draftFilters.lof_only,
     ),
+  // SpliceAI is set under In silico; the search also lets a variant at its minimum pass the
+  // consequence and impact filters (the Annotations note says so).
   inSilico: ({ draftFilters }) =>
     countNonEmpty(
       draftFilters.min_cadd,
       draftFilters.min_revel,
+      draftFilters.min_spliceai,
       draftFilters.sift,
       draftFilters.polyphen,
     ),

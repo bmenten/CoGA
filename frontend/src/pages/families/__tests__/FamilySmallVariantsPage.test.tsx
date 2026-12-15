@@ -760,20 +760,26 @@ describe('FamilySmallVariantsPage', () => {
       expect(await screen.findByText(factText('Showing 3'))).toBeInTheDocument();
       expect(screen.getByText(factText('Variants 4'))).toBeInTheDocument();
       expect(screen.getByText(factText('Genes 2'))).toBeInTheDocument();
-      // The heading above the list counts the genes and the variants.
-      expect(resultsCount()).toHaveTextContent(/^2 genes · 4 variants$/);
+      // The heading above the list counts the variants and the genes they are in.
+      expect(resultsCount()).toHaveTextContent(/^4 variants in 2 genes$/);
     });
 
     it('names a single gene in the singular above the list', async () => {
       renderWithPage({ total: 1, total_is_estimated: false, variant_total: 2, gene_total: 1 });
       expect(await screen.findByText(factText('Showing 1'))).toBeInTheDocument();
-      expect(resultsCount()).toHaveTextContent(/^1 gene · 2 variants$/);
+      expect(resultsCount()).toHaveTextContent(/^2 variants in 1 gene$/);
     });
 
-    it('counts only the results above a list whose results are its variants', async () => {
-      renderWithPage({ total: 3, total_is_estimated: false, variant_total: 3, gene_total: 2 });
-      expect(await screen.findByText(factText('Showing 3'))).toBeInTheDocument();
-      expect(resultsCount()).toHaveTextContent(/^3$/);
+    it('counts the variants and their genes above a list whose results are its variants', async () => {
+      renderWithPage({ total: 151, total_is_estimated: false, variant_total: 151, gene_total: 124 });
+      expect(await screen.findByText(factText('Showing 151'))).toBeInTheDocument();
+      expect(resultsCount()).toHaveTextContent(/^151 variants in 124 genes$/);
+    });
+
+    it('names a single variant in the singular above the list', async () => {
+      renderWithPage({ total: 1, total_is_estimated: false, variant_total: 1, gene_total: 1 });
+      expect(await screen.findByText(factText('Showing 1'))).toBeInTheDocument();
+      expect(resultsCount()).toHaveTextContent(/^1 variant in 1 gene$/);
     });
 
     it('marks the variant and gene counts of a capped read as lower bounds', async () => {
@@ -788,7 +794,7 @@ describe('FamilySmallVariantsPage', () => {
       });
       expect(await screen.findByText(factText('Variants 120+'))).toBeInTheDocument();
       expect(screen.getByText(factText('Genes 35+'))).toBeInTheDocument();
-      expect(resultsCount()).toHaveTextContent(/^35\+ genes · 120\+ variants$/);
+      expect(resultsCount()).toHaveTextContent(/^120\+ variants in 35\+ genes$/);
     });
   });
 

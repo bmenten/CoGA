@@ -59,7 +59,8 @@ the family genotypes, and scores them on the ClinGen points scale.
 - A variant without a gnomAD frequency is **PM2** (absent from gnomAD) only on chromosomes 1–22, X
   and Y of a callset annotated with gnomAD's genomes or its joint set. Elsewhere PM2 is offered as
   ● (consider): check gnomAD before you apply it.
-- The bar at the top shows the points, the class and, for a VUS, the tier (*hot*, *warm* or *cold*).
+- The bar at the top shows the points, the class and, for a VUS, the tier (*hot*, *warm*, *tepid*,
+  *cool*, *cold* or *ice cold*).
 - Under it, the **Evidence** cards show the data the criteria are weighed on: the consequence and
   transcript, the population frequencies (gnomAD AF and FAF95, homozygotes, the in-house cohort), the
   in silico scores (REVEL, CADD, AlphaMissense, SpliceAI, with the variant card's coloured dots), the

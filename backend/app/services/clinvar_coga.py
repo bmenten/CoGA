@@ -11,7 +11,8 @@ its answer, so one page never reads two releases, even while a newer one is rele
 monogenic NIPT page reads and serves the release its analysis read
 (``NiptAnalysisInputs.clinvar_coga``). The variants a page shows are looked up by the allele key
 of each of their ALTs (``record_allele_keys``), as the import keys its rows: each ALT gets its
-classification, review status, stars, conditions and VariationID, or the reason it has none
+classification, review status, stars, conditions, conflicting classifications and VariationID,
+or the reason it has none
 (``ClinvarCogaOut.status``), and the variant's own ClinVar fields hold its shown ALT's
 (``attach_clinvar_coga``).
 """
@@ -85,6 +86,7 @@ def _value(read: ClinvarCogaRead, alt: str, stored: ClinvarStoredAllele | None) 
         review_status=stored.review_status or None,
         stars=clinvar_stars(stored.review_status),
         conditions=list(stored.conditions),
+        conflicting=list(stored.conflicting),
         variation_id=stored.variation_id,
         included_only=stored.included_only,
     )
@@ -154,7 +156,8 @@ async def clinvar_coga_by_id(
 async def attach_clinvar_coga(read: ClinvarCogaRead, variants: Sequence[VariantOut]) -> None:
     """Each served small variant's ClinVar from the release ``read`` names, one lookup for them
     all: one value per ALT (``clinvar_coga``), and the variant's own ClinVar fields (its
-    classification, review status, stars, conditions and VariationID) its shown ALT's
+    classification, review status, stars, conditions, conflicting classifications and
+    VariationID) its shown ALT's
     (``clinvar_coga_of``); none where the release does not hold that allele."""
     values = await clinvar_coga_values(read, [(v.chr, v.start, v.ref, v.alt) for v in variants])
     for variant, value in zip(variants, values):
@@ -165,6 +168,7 @@ async def attach_clinvar_coga(read: ClinvarCogaRead, variants: Sequence[VariantO
         variant.clinvar_review_status = held.review_status if held is not None else None
         variant.clinvar_stars = held.stars if held is not None else None
         variant.clinvar_conditions = list(held.conditions) if held is not None else []
+        variant.clinvar_conflicting = list(held.conflicting) if held is not None else []
         variant.clinvar_variation_id = (
             str(held.variation_id) if held is not None and held.variation_id is not None else None
         )

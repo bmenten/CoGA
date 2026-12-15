@@ -136,6 +136,9 @@ def _small_variant_out(
         hemizygous_in_males=hemizygous_chromosome(assembly_name, record.chr, record.start) is not None,
         type=_small_type(record.ref, record.alt),
         source=record.source,
+        # The site's QUAL as the callset gave it (of a callset merged from per-sample files, the
+        # highest of its samples' records).
+        qual=record.qual,
         ref=record.ref,
         alt=record.alt,
         ps=next((call.ps for call in record.calls if call.ps is not None), None),
@@ -199,6 +202,7 @@ def _small_variant_out(
             GenotypeOut(
                 sample=call.sample,
                 gt=call.gt,
+                gq=int(call.gq) if call.gq is not None else None,
                 dp=call.dp,
                 ad=call.ad or None,
                 af=call.af or None,

@@ -2916,6 +2916,9 @@ What the workflow should hold to:
   HGVS on the RefSeq accession (`NC_000013.11:g.…`). Without it the card writes the change from
   the VCF record, not HGVS-normalised, and says so on the label; the CSV's *HGVSg* column and the
   signed record's HGVS g. stay empty.
+- **Escaped HGVS.** Without `--no_escape` VEP URI-escapes an `=` in HGVS as `%3D`
+  (`p.Ala261%3D`). The import decodes `HGVSc`, `HGVSp` and `HGVSg`, so CoGA stores and shows
+  `p.Ala261=` either way.
 - **dbNSFP scores per transcript.** Pass `transcript_match=1`, or the `Ensembl_transcriptid`
   column: a field listing several different values is read as none.
 - **Multi-allelic records.** Split them before VEP (`bcftools norm -m -any`) to filter and

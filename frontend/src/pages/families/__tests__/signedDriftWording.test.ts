@@ -28,10 +28,10 @@ describe('the drift as worded', () => {
         item({
           status: 'drifted',
           clinvar_coga_from: [
-            { alt: 'G', status: 'in_release', release: '2026-11-15', classification: 'Uncertain_significance', review_status: null, stars: null, conditions: [], variation_id: null, included_only: false },
+            { alt: 'G', status: 'in_release', release: '2026-11-15', classification: 'Uncertain_significance', review_status: null, stars: null, conditions: [], conflicting: [], variation_id: null, included_only: false },
           ],
           clinvar_coga_to: [
-            { alt: 'G', status: 'in_release', release: '2026-11-22', classification: 'Pathogenic', review_status: null, stars: null, conditions: [], variation_id: null, included_only: false },
+            { alt: 'G', status: 'in_release', release: '2026-11-22', classification: 'Pathogenic', review_status: null, stars: null, conditions: [], conflicting: [], variation_id: null, included_only: false },
           ],
           changed: ['clinvar_coga', 'gnomad_af', 'revel', 'annotations'],
           evidence_from: { gnomad_af: 3.1e-5, revel: 0.412 },

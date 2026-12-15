@@ -35,6 +35,7 @@ const clinvarIn = (classification: string, release: string): ClinvarCogaOut => (
   review_status: null,
   stars: null,
   conditions: [],
+  conflicting: [],
   variation_id: null,
   included_only: false,
 });
@@ -645,6 +646,7 @@ describe('FamilyReportPage', () => {
       review_status: reviewStatus,
       stars,
       conditions: [],
+      conflicting: [],
       variation_id: 900001,
       included_only: false,
     });
@@ -1708,6 +1710,7 @@ describe('FamilyReportPage', () => {
               review_status: 'reviewed by expert panel',
               stars: 3,
               conditions: ['Synthetic disorder 1'],
+              conflicting: [],
               variation_id: 900001,
               included_only: false,
             },
@@ -3311,6 +3314,7 @@ describe('FamilyReportPage', () => {
         review_status: reviewStatus,
         stars,
         conditions: [],
+        conflicting: [],
         variation_id: 900001,
         included_only: false,
       });

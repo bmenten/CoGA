@@ -92,4 +92,5 @@
 - **Trans / cis** — two variants on opposite homologs (trans) or on the same homolog (cis).
 - **TRGT** — tandem-repeat genotyping, used for repeat-expansion calls.
 - **VAF** — variant allele fraction: the share of reads that carry the alternate allele.
-- **VUS tier (hot / warm / cold)** — a split of the VUS band by ACMG points: hot 4–5, warm 2–3, cold 0–1.
+- **VUS tier (hot to ice cold)** — a split of the VUS band by ACMG points, one tier per point: hot 5,
+  warm 4, tepid 3, cool 2, cold 1, ice cold 0.

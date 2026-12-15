@@ -21,6 +21,9 @@ import type {
   StructureMemberDraft,
 } from './familyDetailTypes';
 import { ROLE_OPTIONS } from './familyDetailConstants';
+import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
+import { raw } from '../../lib/apiPath';
+import { routePath } from '../../lib/routePath';
 
 export const sampleKey = (sampleId: string): string => sampleId.trim().toLowerCase();
 
@@ -275,6 +278,24 @@ export const formatSequencingQcDetail = (qc: SampleSequencingQc | undefined): st
 export const formatRegion = (roi: ApiFamilyRegionOfInterest): string => {
   const chrom = roi.chr.startsWith('chr') ? roi.chr : `chr${roi.chr}`;
   return `${chrom}:${roi.start.toLocaleString()}-${roi.end.toLocaleString()}`;
+};
+
+/**
+ * The family's list of the variants that carry the tag `tagKey`: `page` searched on that one tag
+ * alone, in the analysis and project its curation line counts, as a tag count on the family page
+ * opens it.
+ */
+export const taggedVariantsPath = (
+  familyId: string,
+  page: 'small-variants' | 'structural-variants',
+  tagKey: string,
+  analysis: string | null,
+  projectId: string | undefined,
+): string => {
+  const params = new URLSearchParams({ review_tag: tagKey });
+  if (projectId) params.set('project_id', projectId);
+  if (analysis) params.set(ANALYSIS_PARAM, analysis);
+  return routePath`/families/${familyId}/${page}${raw(`?${params.toString()}`)}`;
 };
 
 export const getReviewSummaryTags = (

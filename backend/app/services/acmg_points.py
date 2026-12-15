@@ -189,19 +189,25 @@ def class_key_for_points(points: int) -> str:
 
 
 def vus_tier_for_points(points: int, class_key: str) -> str | None:
-    """MAGI-ACMG VUS sub-tier over the Tavtigian VUS band (points 0–5).
-
-    Kept in parity with the frontend (score.vusTierForPoints): 4–5 hot · 2–3 warm
-    · 0–1 cold. Returns None unless the variant is a VUS (acmg_class_3).
-    """
+    """The VUS temperature of a point total, one per point of the VUS band (0–5), as the VUS
+    temperature scale of the NHS Genomics Education Programme (GeNotes) draws it, its edges the
+    posteriors of the Tavtigian point scale (10, 18.8, 32.5, 50, 67.5, 81.2 and 90%): 5 hot,
+    4 warm, 3 tepid, 2 cool, 1 cold, 0 ice cold. Kept in parity with the frontend
+    (score.vusTierForPoints). None unless the variant is a VUS (acmg_class_3)."""
 
     if class_key != "acmg_class_3":
         return None
-    if points >= 4:
+    if points >= 5:
         return "hot"
-    if points >= 2:
+    if points >= 4:
         return "warm"
-    return "cold"
+    if points >= 3:
+        return "tepid"
+    if points >= 2:
+        return "cool"
+    if points >= 1:
+        return "cold"
+    return "ice_cold"
 
 
 def compute_classification(

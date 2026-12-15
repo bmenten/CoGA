@@ -37,7 +37,7 @@ export interface AcmgReviewPayload {
   criteria: AcmgReviewCriterion[];
   point_total?: number | null;
   classification?: string | null;
-  // MAGI-ACMG VUS sub-tier ('hot' | 'warm' | 'cold'); only set when class is VUS.
+  // The VUS temperature (lib/acmg AcmgVusTier); only set when class is VUS.
   vus_tier?: string | null;
 }
 export interface CnvAcmgReviewCriterion {

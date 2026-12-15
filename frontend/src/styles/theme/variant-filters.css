@@ -682,15 +682,6 @@ span.nipt-coverage-gene {
   padding: 0.0625rem 0;
 }
 
-.variant-annotation-field {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.variant-annotation-field > input {
-  max-width: 8rem;
-}
-
 @media (max-width: 1100px) {
   .variant-annotation-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));

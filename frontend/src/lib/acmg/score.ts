@@ -29,14 +29,17 @@ function classKeyForPoints(points: number): AcmgClassKey {
   return 'acmg_class_1';
 }
 
-// MAGI-ACMG VUS sub-tier over the Tavtigian VUS band (points 0–5), by proximity
-// to the Likely-Pathogenic threshold (6). Keep these cut-offs in parity with the
-// backend (acmg_points.vus_tier_for): 4–5 hot · 2–3 warm · 0–1 cold.
+// The VUS temperature, one per point of the VUS band (0–5), as the VUS temperature scale of the
+// NHS Genomics Education Programme (GeNotes) draws it: 5 hot · 4 warm · 3 tepid · 2 cool · 1 cold
+// · 0 ice cold. Kept in parity with the backend (acmg_points.vus_tier_for_points).
 export function vusTierForPoints(points: number, classKey: AcmgClassKey): AcmgVusTier | null {
   if (classKey !== 'acmg_class_3') return null;
-  if (points >= 4) return 'hot';
-  if (points >= 2) return 'warm';
-  return 'cold';
+  if (points >= 5) return 'hot';
+  if (points >= 4) return 'warm';
+  if (points >= 3) return 'tepid';
+  if (points >= 2) return 'cool';
+  if (points >= 1) return 'cold';
+  return 'ice_cold';
 }
 
 export function computeClassification(selections: AcmgSelection[]): AcmgClassification {

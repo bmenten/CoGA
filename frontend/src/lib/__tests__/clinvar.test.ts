@@ -71,6 +71,7 @@ describe('clinvarValueText', () => {
     review_status: 'reviewed by expert panel',
     stars: 3,
     conditions: ['Synthetic disorder 1'],
+    conflicting: [],
     variation_id: 900002,
     included_only: false,
     ...overrides,

@@ -33,12 +33,12 @@ def test_point_bands_match_clingen_thresholds() -> None:
 
 
 def test_vus_sub_tier_bands() -> None:
-    # Cold 0–1, Warm 2–3, Hot 4–5; None outside the VUS band.
-    assert acmg_points.vus_tier_for_points(0, "acmg_class_3") == "cold"
+    # One tier per point (GeNotes VUS temperature scale); None outside the VUS band.
+    assert acmg_points.vus_tier_for_points(0, "acmg_class_3") == "ice_cold"
     assert acmg_points.vus_tier_for_points(1, "acmg_class_3") == "cold"
-    assert acmg_points.vus_tier_for_points(2, "acmg_class_3") == "warm"
-    assert acmg_points.vus_tier_for_points(3, "acmg_class_3") == "warm"
-    assert acmg_points.vus_tier_for_points(4, "acmg_class_3") == "hot"
+    assert acmg_points.vus_tier_for_points(2, "acmg_class_3") == "cool"
+    assert acmg_points.vus_tier_for_points(3, "acmg_class_3") == "tepid"
+    assert acmg_points.vus_tier_for_points(4, "acmg_class_3") == "warm"
     assert acmg_points.vus_tier_for_points(5, "acmg_class_3") == "hot"
     assert acmg_points.vus_tier_for_points(9, "acmg_class_4") is None
     assert acmg_points.vus_tier_for_points(-2, "acmg_class_2") is None
@@ -52,11 +52,11 @@ def test_normalize_stores_vus_tier_only_for_vus() -> None:
     assert vus_class == "acmg_class_3"
     assert vus_blob["vus_tier"] == "cold"
 
-    # PS1 strong (4 pts) → VUS hot.
-    hot_blob, _, _ = _normalize_acmg_payload(
+    # PS1 strong (4 pts) → VUS warm.
+    warm_blob, _, _ = _normalize_acmg_payload(
         AcmgClassificationPayload(criteria=[crit("PS1", "strong")])
     )
-    assert hot_blob["vus_tier"] == "hot"
+    assert warm_blob["vus_tier"] == "warm"
 
     # Likely pathogenic → no tier.
     lp_blob, _, lp_class = _normalize_acmg_payload(
