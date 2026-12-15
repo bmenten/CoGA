@@ -237,7 +237,7 @@ export const FamilyCaseActions: React.FC<{
 }> = ({ familyId, projectId, presence, current, isMonogenicNipt = false, niptReportSearch }) => {
   const projectSuffix = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
   const actions = [
-    { key: 'qc', label: 'Sample QC', available: presence.hasSmallVariants, to: routePath`/families/${familyId}/qc` },
+    { key: 'qc', label: 'Sample QC', available: presence.hasGenotypes, to: routePath`/families/${familyId}/qc` },
     {
       key: 'report',
       label: 'Report',

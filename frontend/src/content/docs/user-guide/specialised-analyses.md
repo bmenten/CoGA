@@ -130,6 +130,13 @@ report's list of reported SVs is not cut by this limit: it reads the reported SV
 **ACMG (CNV)** on a row opens the ClinGen copy-number classifier (Riggs et al. 2020): choose
 *Copy-number loss* or *Copy-number gain*, check the pre-selected criteria and add the rest.
 
+A PGT family's **Structural variants** page lists its samples' copy-number segments instead, as its
+pipeline calls no SV: every QDNAseq segment of each sample, whatever its ratio, with its region, length,
+log2 ratio, copies and bins. Copies is 2 × 2^ratio: one copy reads 1 (a male's X), three copies 3, and a
+trisomy in 40% of the cells 2.4. CoGA makes no gain or loss call from a segment: narrow the list with
+**Sample**, **Min length (Mb)** and **Min |log2 ratio|**, and judge each segment here and on its
+segment, copy-number and APCAD tracks. A segment's region opens it in the chromosome view.
+
 ### Repeat expansions
 
 The **Repeat expansions** page lists each repeat locus with every member's call: the repeat count of

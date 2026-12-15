@@ -36,6 +36,8 @@ const mockApiState = vi.hoisted(() => ({
   repeatLociCount: 0,
   // The family's analyses and their package records, when it holds several.
   analysesMetadata: null as Record<string, unknown> | null,
+  // A PGT's QDNAseq segments.
+  copyNumberSegments: [] as unknown[],
 }));
 
 const ANN = { id: 'u1', username: 'ann', email: 'ann@example.com', first_name: 'Ann', last_name: 'Lee' };
@@ -224,6 +226,9 @@ vi.mock('../../../lib/api', () => ({
       if (url.startsWith('/families/F1/repeat-expansions')) {
         return Promise.resolve({ data: { samples: [], loci: [], loci_count: mockApiState.repeatLociCount } });
       }
+      if (url === '/families/F1/copy-number-segments') {
+        return Promise.resolve({ data: { segments: mockApiState.copyNumberSegments } });
+      }
       if (url === '/families/F1/finding-review-summary') {
         return Promise.resolve({
           data: {
@@ -264,6 +269,7 @@ describe('FamilyDetailPage', () => {
     mockApiState.assignableUsers = [ANN, BOB];
     mockApiState.repeatLociCount = 0;
     mockApiState.analysesMetadata = null;
+    mockApiState.copyNumberSegments = [];
     vi.mocked(api.put).mockReset();
     vi.mocked(api.post).mockReset();
     vi.mocked(api.delete).mockReset();
@@ -674,6 +680,35 @@ describe('FamilyDetailPage', () => {
     expect(within(actions).queryByRole('link', { name: 'Sample QC' })).toBeNull();
     expect(screen.queryByLabelText(/small variant curation/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/structural variant curation/i)).toBeInTheDocument();
+  });
+
+  it("offers a PGT family's segments as its structural variants, and no small-variant curation", async () => {
+    // Its small variants are the imputed genotypes of its haplotypes; its pipeline calls no SV.
+    mockApiState.analysisType = 'pgt';
+    mockApiState.smallVariantTotal = 5;
+    mockApiState.structuralVariantTotal = 0;
+    mockApiState.copyNumberSegments = [
+      { sample_id: 'EMB1', chrom: '21', start: 1, end: 46_000_000, length: 46_000_000, log2_ratio: 0.58, copies: 2.99, bins: 70 },
+    ];
+    localStorage.setItem('role', 'viewer');
+
+    renderPage();
+
+    const nav = await screen.findByRole('navigation', { name: 'Variant analyses' });
+    await waitFor(() =>
+      expect(within(nav).getByRole('link', { name: 'Structural variants' })).toHaveAttribute(
+        'href',
+        '/families/F1/structural-variants?project_id=p1',
+      ),
+    );
+    await waitForVariantWorkspaceReady();
+    expect(within(nav).queryByRole('link', { name: 'Small variants' })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Variant summary' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/small variant curation/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/structural variant curation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No variant data is loaded/i)).not.toBeInTheDocument();
+    const actions = screen.getByRole('group', { name: 'Family actions' });
+    expect(within(actions).getAllByRole('link').map((link) => link.textContent)).toEqual(['Sample QC', 'Report']);
   });
 
   it('offers the report to a family with repeat expansions only', async () => {

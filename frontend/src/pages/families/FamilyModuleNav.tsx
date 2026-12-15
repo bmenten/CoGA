@@ -61,7 +61,8 @@ const FamilyModuleNav: React.FC<{
       key: 'small-variants',
       label: 'Small variants',
       // A monogenic NIPT family reads its plasma and father calls on the NIPT page, never on
-      // the small-variant page (the owner's decision of 2026-11-30).
+      // the small-variant page (the owner's decision of 2026-11-30); a PGT has no small
+      // variants to review (`hasSmallVariants`), only the genotypes of its haplotypes.
       available: presence.hasSmallVariants && !isMonogenicNipt,
       withProject: true,
       withAnalysis: true,
@@ -69,7 +70,8 @@ const FamilyModuleNav: React.FC<{
     {
       key: 'structural-variants',
       label: 'Structural variants',
-      available: presence.hasStructuralVariants,
+      // A PGT's lists its samples' copy-number segments: its pipeline calls no SV.
+      available: presence.hasStructuralVariants || presence.hasCopyNumberSegments,
       withProject: true,
       withAnalysis: true,
     },

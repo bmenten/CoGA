@@ -93,7 +93,7 @@ agreement estimates.
 - **Edge cases:** technically difficult genes/regions on long-read; pseudogene/Paraphase-relevant loci; CNV/SV-mediated carrier findings.
 
 ### 3.2 PGT (100 embryos)
-- **Units of analysis:** per-embryo **ROI segregation call** (affected/at-risk · carrier · unaffected · uninformative); **direct mutation** genotype; the **aneuploidy** status and the **large (>10 Mb) SV** status as the analyst reads them on CoGA's segment, copy-number and APCAD tracks (CoGA makes no automatic aneuploidy call, REQ-PGT-008).
+- **Units of analysis:** per-embryo **ROI segregation call** (affected/at-risk · carrier · unaffected · uninformative); **direct mutation** genotype; the **aneuploidy** status and the **large (>10 Mb) SV** status as the analyst reads them on CoGA's segment, copy-number and APCAD tracks and segment list (CoGA makes no automatic aneuploidy call, REQ-PGT-008).
 - **Inputs:** shallow-WGS per-embryo and family VCFs, phased/imputed markers, segment/CN/APCAD tracks, pedigree (incl. single-parent/donor).
 - **Metrics:**
   - Haplotype segregation: concordance of the per-embryo call with the comparator (and with the born-child/confirmatory outcome where available); rate and handling of **uninformative** calls.

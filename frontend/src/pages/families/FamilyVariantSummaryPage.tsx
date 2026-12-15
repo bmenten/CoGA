@@ -89,6 +89,7 @@ const FamilyVariantSummaryPage: React.FC = () => {
   // resolve: without one they ask for the family as a whole, so the page never hangs.
   const presence = useFamilyDataPresence({
     familyId,
+    metadata: family?.metadata,
     projectId,
     ready: referenceReady,
   });

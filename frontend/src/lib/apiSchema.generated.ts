@@ -908,6 +908,23 @@ export interface CompoundHetPairOut {
 }
 
 /**
+ * One QDNAseq segment of a sample (``services/copy_number_segments.py``): its bins joined,
+ * from the first one's start to the last one's end (both counted, from 1), at the segment's log2
+ * ratio. ``copies`` is what that ratio stands for against two copies (2 × 2^ratio, two
+ * decimals), not a call.
+ */
+export interface CopyNumberSegmentOut {
+  sample_id: string;
+  chrom: string;
+  start: number;
+  end: number;
+  length: number;
+  log2_ratio: number;
+  copies: number;
+  bins: number;
+}
+
+/**
  * What deleting one kind of a sample's or a family's data removed: the number of tracks
  * of a track type, of repeat calls, or of variants.
  */
@@ -1118,6 +1135,11 @@ export interface FamilyCniptOut {
   fetuses: string[];
   multiple_pregnancy_note: string | null;
   samples: CniptSampleResultOut[];
+}
+
+/** Every QDNAseq segment of the family's samples, by sample, chromosome and start. */
+export interface FamilyCopyNumberSegmentsOut {
+  segments: CopyNumberSegmentOut[];
 }
 
 /**
