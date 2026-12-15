@@ -61,6 +61,7 @@ const FamilyCaseHeader: React.FC<{
 }) => {
   const presence = useFamilyDataPresence({
     familyId,
+    metadata: family?.metadata,
     projectId,
     ready: Boolean(family) && (!family?.projects?.length || Boolean(projectId)),
   });

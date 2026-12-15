@@ -1,4 +1,5 @@
 import { useStructuralVariantAnalysis, useVariantAnalysis } from './useVariantAnalysis';
+import { isPgt, useCopyNumberSegments } from './copyNumberSegments';
 import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
@@ -22,22 +23,35 @@ import type {
  * saved on the small-variant page writes into its list's cached pages, which must hold no
  * presence answer (`{ total }`).
  *
+ * A PGT is read differently (`isPgt`): its small variants are the imputed genotypes its
+ * haplotypes are read from, which the Sample QC reads and no page offers for review, and its
+ * structural-variant page lists its samples' QDNAseq segments, as its pipeline calls no SV. Those
+ * are read whole, by the page's own query: the list is short, and no review writes into it.
+ *
  * A check that failed leaves it unknown whether the family has that data: its link is shown,
  * so its page can say for itself, rather than hidden as if there were none.
  */
 export interface FamilyDataPresence {
   /** Every check has answered or failed, so "Checking…" never stays up for good. */
   loaded: boolean;
+  /** The family's samples have genotypes (small-variant rows), which the Sample QC reads. */
+  hasGenotypes: boolean;
+  /** Small variants to review, on the small-variant page and in the variant summary: the
+   *  genotypes, but for a PGT's. */
   hasSmallVariants: boolean;
+  /** Structural-variant calls. */
   hasStructuralVariants: boolean;
+  /** A PGT's QDNAseq segments, which its structural-variant page lists. */
+  hasCopyNumberSegments: boolean;
   hasRepeatExpansions: boolean;
   hasParaphase: boolean;
   hasMitoDna: boolean;
   /**
-   * The variant summary summarises every kind of variant data: offered when the
+   * The variant summary summarises the variants to review of every kind: offered when the
    * family has any, or when a check failed.
    */
   hasVariantSummary: boolean;
+  /** Any of the family's data the checks look for: what the report is offered for. */
   hasAnyVariantData: boolean;
   /** The checks that failed, named for the failure notice. */
   failedChecks: string[];
@@ -46,10 +60,13 @@ export interface FamilyDataPresence {
 
 export const useFamilyDataPresence = ({
   familyId,
+  metadata,
   projectId,
   ready,
 }: {
   familyId: string | undefined;
+  /** The family's `metadata`: the analyses it holds. */
+  metadata: unknown;
   projectId: string | null | undefined;
   /** The family is loaded and, when it has projects, the project resolved. */
   ready: boolean;
@@ -110,32 +127,40 @@ export const useFamilyDataPresence = ({
         .data as FamilyMitoDNAAnalysisOut,
   });
 
+  const pgt = isPgt(metadata);
+  const segments = useCopyNumberSegments({ familyId, projectId, enabled: enabled && pgt });
+
   const hasStructuralVariants = (structural.data?.total ?? 0) > 0 || structural.isError;
-  const hasSmallVariants = (small.data?.total ?? 0) > 0 || small.isError;
+  const hasGenotypes = (small.data?.total ?? 0) > 0 || small.isError;
+  const hasSmallVariants = hasGenotypes && !pgt;
+  const hasCopyNumberSegments = pgt && ((segments.data?.segments.length ?? 0) > 0 || segments.isError);
   const hasRepeatExpansions = (repeats.data?.loci_count ?? 0) > 0 || repeats.isError;
   const hasParaphase = (paraphase.data?.genes_count ?? 0) > 0 || paraphase.isError;
   // mtDNA data is present when there are chrM variants or any sample carries mtDNA coverage
   // (coverage-only families still have something to show).
   const hasMitoDna =
     (mito.data?.variant_count ?? 0) > 0 || (mito.data?.has_coverage ?? false) || mito.isError;
-  const hasAnyVariantData =
+  const hasVariantSummary =
     hasStructuralVariants || hasSmallVariants || hasRepeatExpansions || hasParaphase || hasMitoDna;
   const checks = [
-    { query: small, name: 'small variants' },
+    { query: small, name: pgt ? 'genotypes' : 'small variants' },
     { query: structural, name: 'structural variants' },
     { query: repeats, name: 'repeat expansions' },
     { query: paraphase, name: 'Paraphase results' },
     { query: mito, name: 'mtDNA data' },
+    ...(pgt ? [{ query: segments, name: 'copy-number segments' }] : []),
   ];
   return {
     loaded: enabled && checks.every(({ query }) => query.data !== undefined || query.isError),
+    hasGenotypes,
     hasSmallVariants,
     hasStructuralVariants,
+    hasCopyNumberSegments,
     hasRepeatExpansions,
     hasParaphase,
     hasMitoDna,
-    hasVariantSummary: hasAnyVariantData,
-    hasAnyVariantData,
+    hasVariantSummary,
+    hasAnyVariantData: hasVariantSummary || hasGenotypes || hasCopyNumberSegments,
     failedChecks: checks.filter(({ query }) => query.isError).map(({ name }) => name),
     retryFailedChecks: () => {
       checks.forEach(({ query }) => {

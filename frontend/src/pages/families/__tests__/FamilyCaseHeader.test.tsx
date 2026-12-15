@@ -246,6 +246,66 @@ describe('FamilyCaseHeader', () => {
     expect(within(actions).getByRole('link', { name: 'NIPT report' })).toBeInTheDocument();
   });
 
+  it("offers a PGT family's segments as its structural variants, and no small-variant page", async () => {
+    const pgt = { ...family, metadata: { analyses: ['pgt'] } };
+    apiMock.get.mockImplementation((url: string, config?: { params?: Record<string, string> }) => {
+      if (url === '/families/F1/copy-number-segments') {
+        expect(config?.params).toEqual({ project_id: 'p1' });
+        return Promise.resolve({
+          data: {
+            segments: [
+              { sample_id: 'EMB1', chrom: '21', start: 1, end: 46_000_000, length: 46_000_000, log2_ratio: 0.58, copies: 2.99, bins: 70 },
+            ],
+          },
+        });
+      }
+      // No repeat calls: the row holds the segments alone. The small-variant check finds the
+      // imputed genotypes, which the Sample QC reads.
+      if (url.startsWith('/families/F1/repeat-expansions?')) return Promise.resolve({ data: { loci_count: 0 } });
+      return Promise.resolve(answer(url));
+    });
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter>
+          <FamilyCaseHeader kicker="PGT" familyId="F1" family={pgt} projectId="p1" assemblyLabel="GRCh38" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const nav = await screen.findByRole('navigation', { name: 'Variant analyses' });
+    await waitFor(() =>
+      expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Structural variants']),
+    );
+    expect(within(nav).getByRole('link', { name: 'Structural variants' })).toHaveAttribute(
+      'href',
+      '/families/F1/structural-variants?project_id=p1',
+    );
+    // Its genotypes are still the Sample QC's, and the family still has a report.
+    const actions = screen.getByRole('group', { name: 'Family actions' });
+    expect(within(actions).getAllByRole('link').map((link) => link.textContent)).toEqual(['Sample QC', 'Report']);
+  });
+
+  it('offers a PGT family without segments no structural-variant page', async () => {
+    const pgt = { ...family, metadata: { analyses: ['pgt'] } };
+    apiMock.get.mockImplementation((url: string) =>
+      Promise.resolve(url === '/families/F1/copy-number-segments' ? { data: { segments: [] } } : answer(url)),
+    );
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter>
+          <FamilyCaseHeader kicker="PGT" familyId="F1" family={pgt} projectId="p1" assemblyLabel="GRCh38" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const nav = await screen.findByRole('navigation', { name: 'Variant analyses' });
+    await waitFor(() =>
+      expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+        'Repeat expansions',
+        'Variant summary',
+      ]),
+    );
+    expect(apiMock.get).toHaveBeenCalledWith('/families/F1/copy-number-segments', { params: { project_id: 'p1' } });
+  });
+
   it('keeps the page it is on in the row even when the check finds no data there', async () => {
     renderHeader('paraphase');
     const nav = await screen.findByRole('navigation', { name: 'Variant analyses' });

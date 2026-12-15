@@ -523,6 +523,8 @@ The backend makes the QC verdict (`pgt_embryo_qc.py`, where the thresholds are n
 - Above 10%, over at least 20 markers, on a side that the call reads, the embryo is left uncalled: *Uninformative* with *⚠ both homologs* on the family page, and the haplotype tracks show no risk status for that embryo (`useMixedHomologEmbryos.ts`).
 - It is the only QC measure that changes a call instead of warning alongside it (the owner's decision of 2026-10-30). It is a safety net under the analyst's aneuploidy assessment, not an aneuploidy detector: an isodisomic trisomy (two copies of the same homologue) leaves the markers in agreement. The threshold is provisional, like the others (CLIN-61).
 
+**A PGT family's links and its copy-number segments.** A PGT family's small variants are the imputed genotypes its haplotypes are read from: the *Sample QC* reads them, but no page offers them for review, so the row of analyses shows no *Small variants* (`familyDataPresence.ts`). Its pipeline calls no SV; its *Structural variants* page therefore lists every QDNAseq segment of each sample (`FamilyStructuralVariantsRoute.tsx`, `FamilyCopyNumberSegmentsPage.tsx`). `GET /families/{id}/copy-number-segments` (`copy_number_segments.py`) joins a sample's stored segment bins for it: consecutive bins at the same log2 ratio on one chromosome form one segment, across the bins QDNAseq filtered out too. Each segment gets its length (end less start, plus one, as QDNAseq counts both from 1), its log2 ratio, its copies (2 × 2^ratio) and its number of bins. CoGA makes no gain or loss call from it (REQ-PGT-008): the analyst filters by sample, length and |log2 ratio| and judges each segment, on the tracks too.
+
 These choices are in `docs/haplotype-segregation-analysis.md`; the explanation for the laboratory is in the app (*Docs → Haplotype segregation analysis*, `frontend/src/content/docs/haplotype-segregation.md`).
 
 **Where in the code:** `backend/app/services/haplotype_lineage_service.py` (colouring, also with one parent) and `phased_marker_service.py` (raw markers and QC); `backend/app/services/pgt_embryo_calls.py` and `pgt_analysis.py` (embryo call), `pgt_embryo_qc.py` (the QC thresholds and the verdict per embryo), `frontend/src/lib/haplotypeRisk.ts` (risk in the tracks) and `embryoSegregation.ts` (the call on the family page); the page `FamilyRoiMarkersPage.tsx`.
@@ -577,6 +579,7 @@ Every request runs through the family's access checkpoint, like the other endpoi
 | `backend/app/services/paraphase_pg.py` · `repeat_expansion_pg.py` | Paraphase; repeat expansions |
 | `backend/app/services/nipt_service.py` · `nipt_analysis.py` · `nipt_triage.py` | Monogenic NIPT |
 | `backend/app/services/haplotype_lineage_service.py` · `phased_marker_service.py` | PGT: colouring and raw markers |
+| `backend/app/services/copy_number_segments.py` · `frontend/src/pages/families/FamilyCopyNumberSegmentsPage.tsx` | PGT: the QDNAseq segments on the SV page |
 | `frontend/src/pages/families/FamilySmallVariantsPage.tsx` · `smallVariantSearch.ts` | Small-variant page and search state |
 | `frontend/src/pages/families/VariantFilterAccordion.tsx` | The filter categories under *Advanced filters*, on the small-variant, SV and NIPT pages |
 | `frontend/src/pages/families/FamilyStructuralVariantsPage.tsx` | SV page |

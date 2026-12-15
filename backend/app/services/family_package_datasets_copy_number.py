@@ -20,6 +20,7 @@ from .family_package_common import (
     _read_package_text,
     _resolve_package_path,
 )
+from .copy_number_segments import QDNASEQ_SOURCE
 from .family_package_qc import record_sample_ccnv_metadata
 from .family_package_registration import _register_only
 from .family_package_tracks import (
@@ -156,12 +157,12 @@ async def _import_qdnaseq_dataset(job: DatasetImportJob) -> FamilyImportDatasetS
     return await _import_bins_and_segments(
         job,
         caller="QDNAseq",
-        source="qdnaseq",
+        source=QDNASEQ_SOURCE,
         role_paths=lambda entry: {
             "bins": entry.get("bins") or entry.get("file"),
             "segments": entry.get("segments"),
         },
-        track_importer=partial(_import_copy_number_track, source="qdnaseq"),
+        track_importer=partial(_import_copy_number_track, source=QDNASEQ_SOURCE),
     )
 
 

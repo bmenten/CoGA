@@ -127,7 +127,12 @@ const FamilyDetailPage: React.FC<FamilyDetailPageProps> = ({
 
   // Which kinds of data the family has: the header's analysis row and the curation lines below
   // read the same checks (useFamilyDataPresence shares their queries).
-  const presence = useFamilyDataPresence({ familyId, projectId, ready: variantCountsReady });
+  const presence = useFamilyDataPresence({
+    familyId,
+    metadata: data?.metadata,
+    projectId,
+    ready: variantCountsReady,
+  });
   const {
     hasStructuralVariants: hasVariants,
     hasSmallVariants,
