@@ -71,7 +71,9 @@ variant calling, annotation, per-target coverage computation (for monogenic NIPT
 estimates the fetal fraction itself from the calls and takes no externally supplied value),
 imputation/phasing computation (CoGA consumes phased/imputed markers), and the conventional
 NIPT's copy number, segmentation, z-scores and fetal-fraction estimates (the laboratory's ccnv
-pipeline computes them; CoGA applies its result rule to them). The provenance and
+pipeline computes them; CoGA applies its result rule to them), and the copy-number
+segmentation of WisecondorX and QDNAseq (CoGA reads gain and loss calls from those segments by
+fixed bounds, REQ-DATA-017). The provenance and
 versions of these upstream modules are captured per family and frozen into the signed-out
 analysis ([clinical-traceability.md](../clinical-traceability.md)).
 
@@ -111,7 +113,7 @@ The reference is written into the report by the person who drafts it.
 | Monogenic-NIPT analysis | Fetal-fraction estimation, cfDNA quality filter, 8-category VAF zygosity classification with fetal-inheritance probabilities (chrX by the fetal sex), de novo triage, the locked diagnostic candidates of the analysis's diagnostic gene panel, inheritance views with the per-gene recessive fetal status and its probabilities, quality checks (the expected fetal reads, paternity, fetal sex, maternal-plasma sample, target coverage), coverage/QC funnels | [monogenic-nipt.md](../monogenic-nipt.md) |
 | Conventional-NIPT result | A fixed rule of z-score and fetal-fraction concordance over ccnv's segments and QC, with bounds QA sets in the QC-threshold profile `nipt_conventional` (a provisional value where QA has set none, named on the result): a result per target (each autosome, the sex chromosomes, the segmental CNVs: high risk, inconclusive, low risk, no result, not assessed), each with its reasons and whether the intended purpose claims it; the cNIPT page; the ccnv tracks in the genome and chromosome views with the fetal trisomy and monosomy lines (REQ-CNIPT-001…011) | [conventional-nipt.md](../conventional-nipt.md) |
 | PGT haplotype segregation | Pedigree-IBD founder colouring, disease-haplotype inference, derived embryo classification + QC | [haplotype-segregation-analysis.md](../haplotype-segregation-analysis.md) |
-| Structural / CNV / aneuploidy review | SV second-hit; each sample's segment, copy-number and APCAD tracks, and its QDNAseq segments listed on the structural-variant page, on which the analyst judges an embryo's aneuploidy and large SVs (CoGA makes no automatic aneuploidy call, REQ-PGT-008) | [snv-sv-compound-het.md](../snv-sv-compound-het.md) |
+| Structural / CNV / aneuploidy review | SV second-hit; each sample's segment, copy-number and APCAD tracks, on which the analyst judges an embryo's aneuploidy and large SVs (CoGA gives no aneuploidy or mosaicism verdict, REQ-PGT-008); the gain and loss calls of WisecondorX's and QDNAseq's segments among the SVs (REQ-DATA-017) | [snv-sv-compound-het.md](../snv-sv-compound-het.md) |
 | Repeat / Paraphase / mtDNA | Specialized per-data-type views | README |
 | Visualization | Whole-genome, per-chromosome, Circos, embedded IGV | README |
 | Review & reporting | Per-variant ACMG/tags/notes, phenotype & carrier axes; the family report, which a supervisor signs out as a version-pinned, frozen analysis (§3) | [report-template.md](../report-template.md), [clinical-traceability.md](../clinical-traceability.md) |
@@ -120,7 +122,7 @@ The reference is written into the report by the person who drafts it.
 
 - Filtered/prioritized candidate-variant lists with annotations and internal/external frequencies.
 - Semi-automatic ACMG/AMP classification (5-class + VUS sub-tier), fully overridable, server-recomputed.
-- Application-specific derived calls: NIPT fetal-fraction + per-variant category and fetal-inheritance probabilities, triaged de novo candidates, per-gene recessive fetal status with its probabilities and quality checks; the conventional NIPT's screening result per target, with its reasons, findings and bounds, each target outside the claim (the other autosomes, the segmental CNVs) marked *outside the validated claim*; PGT per-embryo ROI classification with QC. For the analyst's aneuploidy and large-SV review, each embryo's segment, copy-number and APCAD tracks (no automatic aneuploidy call).
+- Application-specific derived calls: NIPT fetal-fraction + per-variant category and fetal-inheritance probabilities, triaged de novo candidates, per-gene recessive fetal status with its probabilities and quality checks; the conventional NIPT's screening result per target, with its reasons, findings and bounds, each target outside the claim (the other autosomes, the segmental CNVs) marked *outside the validated claim*; PGT per-embryo ROI classification with QC; the gain and loss calls of WisecondorX's and QDNAseq's segments, listed as structural variants with the bounds they were made with. For the analyst's aneuploidy and large-SV review, each embryo's segment, copy-number and APCAD tracks (no aneuploidy or mosaicism verdict).
 - A **signed-out analysis** (the family report, signed out by a supervisor: the analytical sign-off) with a provenance footer, and an immutable clinical audit trail. Each signed version is frozen and content-hashed, rendered and printed from its frozen record, and downloadable; the live report says when it no longer matches the latest signed version (TF-06 H9). The clinical report is not a CoGA output: it is drafted and medically signed in the EPD and refers 1:1 to a signed version (§3).
 
 **Which outputs are signed.** The sign-out freezes an analysis of the family into one signed record,

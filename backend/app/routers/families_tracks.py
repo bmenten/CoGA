@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.postgres import get_postgres_session
 from ..dependencies import get_current_user
 from ..schemas import (
-    FamilyCopyNumberSegmentsOut,
     FamilyMitoDNAAnalysisOut,
     FamilyParaphaseTableOut,
     FamilyRepeatExpansionTableOut,
@@ -23,7 +22,6 @@ from ..schemas import (
     StructuralVariantSampleCountsOut,
     StructuralVariantSummaryOut,
 )
-from ..services.copy_number_segments import family_copy_number_segments
 from ..services.family_analysis_types import ANALYSIS_KEY_MAX_LENGTH
 from ..services.family_metadata_context import build_family_metadata_context
 from ..services.family_service import (
@@ -255,23 +253,6 @@ async def get_family_mitochondrial_dna(
         context=context,
         count_only=count_only,
     )
-
-
-@router.get("/{family_id}/copy-number-segments", response_model=FamilyCopyNumberSegmentsOut)
-async def get_family_copy_number_segments(
-    family_id: str,
-    project_id: str | None = None,
-    session: AsyncSession = Depends(get_postgres_session),
-    user: CurrentUser = Depends(get_current_user),
-) -> FamilyCopyNumberSegmentsOut:
-    """Every QDNAseq segment of the family's samples: the list a PGT's structural-variant page shows."""
-    context = await build_family_metadata_context(
-        session,
-        family_identifier=family_id,
-        user=user,
-        project_id=project_id,
-    )
-    return await family_copy_number_segments(context)
 
 
 @router.get(

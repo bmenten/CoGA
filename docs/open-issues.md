@@ -74,7 +74,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 ### REG-1 · TF-09b rows whose status does not match the software
 
 - QA confirms REQ-QC-005 ✅ and REQ-CARR-003 ✅ (the printed NIPT report names only the local panel version).
-- QA sets the status of REQ-PGT-008 as the owner worded it (tracks shown, no aneuploidy detector); it reads ⚠.
+- QA sets the status of REQ-PGT-008 as the owner worded it (tracks shown, no aneuploidy or mosaicism verdict); it reads ⚠.
 - The owner rewords REQ-PGT-007, REQ-PGT-009 and TF-05's "simultaneous aneuploidy" as REQ-PGT-008 was.
 - REQ-SEC-002 says every destructive change is admin-only, but a superuser deletes gene panels and variant tags (REQ-SEC-008): the owner rewords it.
 - REQ-TRACE-007: the owner answers its 🔲 (freeze frequencies, predictions, gene context too?); QA confirms the gap text.
@@ -146,7 +146,7 @@ Also tracked in issue [#518](https://github.com/bmenten/CoGA/issues/518).
 
 - An embryo without a recorded sex (PED sex `0`) passes the sex check with the sex its data indicate (the owner's decision of 2026-11-18). The owner also wants a warning when its sex chromosomes look abnormal: monosomy X, XXY, or another anomaly.
 - The Sample QC reads an embryo's sex from the ngs-bits chrY/chrX read ratio (no chrX genotypes in an imputed callset). That ratio cannot tell X0 from XX or XXY from XY: it needs the X dosage against the autosomes.
-- Possible sources of X dosage: the per-contig coverage in the embryo's Qualimap `genome_results.txt` (not read yet), its ngs-bits chrX reads against Qualimap's mapped reads, or the copy-number segments on chrX and chrY (QDNAseq, WisecondorX). The owner and the lab director choose one and its cut-offs. REQ-PGT-008 (no automatic aneuploidy detector) and TF-01 §3.3 then name this check.
+- Possible sources of X dosage: the per-contig coverage in the embryo's Qualimap `genome_results.txt` (not read yet), its ngs-bits chrX reads against Qualimap's mapped reads, or the copy-number segments on chrX and chrY (QDNAseq, WisecondorX). The structural-variant list already holds a QDNAseq chrX gain or loss read against the sex the embryo's chrY gives (REQ-DATA-017), but no warning is raised. The owner and the lab director choose one and its cut-offs. REQ-PGT-008 (no automatic aneuploidy detector) and TF-01 §3.3 then name this check.
 
 ### CLIN-80 · The NIPT cohort rule before diagnostic use
 

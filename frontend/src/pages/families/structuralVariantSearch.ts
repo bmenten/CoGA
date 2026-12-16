@@ -32,6 +32,7 @@ import type {
 } from './smallVariantTypes';
 import { RANK_BY_VARIANT_SCORE, readRankBy, setLocationParams } from './variantFilterFormUtils';
 import { useDraftFilterSearch, type FilterSearch, type GtGroupId } from './useDraftFilterSearch';
+import { isPgt } from './familyDataPresence';
 import {
   STRUCTURAL_VARIANT_SORT_COLUMNS,
   setListSortParams,
@@ -182,8 +183,9 @@ export type ActiveStructuralFilterChip =
 
 export type StructuralPreset = 'dominant' | 'recessive' | 'any_affected' | 'mendeliome';
 
-// The rarity every preset, and the default view, asks of an SV: a population frequency below 1%,
-// and at most 3 other families in CoGA carrying it (sv_cohort_recurrence).
+// The rarity every preset, and the default view of a family other than a PGT, asks of an SV: a
+// population frequency below 1%, and at most 3 other families in CoGA carrying it
+// (sv_cohort_recurrence).
 const PRESET_RARITY: Pick<StructuralFilterState, 'max_population_af' | 'max_other_families'> = {
   max_population_af: '0.01',
   max_other_families: '3',
@@ -676,15 +678,20 @@ export const useStructuralVariantSearchState = ({
   );
 
   // No deep-linked search: the standard Mendeliome SV view — the Mendeliome panel, the presets'
-  // rarity (PRESET_RARITY), and affected individuals as carriers.
+  // rarity (PRESET_RARITY), and affected individuals as carriers. A PGT opens on every call, as a
+  // Reset leaves the list: its SVs are its embryos' gains and losses (segment_calls), which the
+  // carrier filter hides when a parent is affected and the rarity hides when other families'
+  // embryos carry the same aneuploidy.
+  const pgt = isPgt(family?.metadata);
   const freshOpenSearch = useCallback(
-    () => ({
-      filters: { ...emptyFilters, ...PRESET_RARITY, panel_id: mendeliomePanelId ?? '' },
-      sampleFilters: orderedMembers.length
-        ? buildPresetSampleFilters('mendeliome', orderedMembers)
-        : buildDefaultSampleFilters(family?.members ?? []),
-    }),
-    [emptyFilters, mendeliomePanelId, orderedMembers, family],
+    () =>
+      pgt
+        ? { filters: emptyFilters, sampleFilters: buildDefaultSampleFilters(orderedMembers) }
+        : {
+            filters: { ...emptyFilters, ...PRESET_RARITY, panel_id: mendeliomePanelId ?? '' },
+            sampleFilters: buildPresetSampleFilters('mendeliome', orderedMembers),
+          },
+    [pgt, emptyFilters, mendeliomePanelId, orderedMembers],
   );
   const readSearch = useCallback(
     (params: URLSearchParams) => readStructuralSearch(params, family?.members ?? []),

@@ -38,8 +38,8 @@ const ClinicalCnvExplorerPage = lazyPage(
   () => import('./pages/cnv-explorer/ClinicalCnvExplorerPage'),
 );
 const SampleUpload = lazyPage(() => import('./pages/uploads/SampleUpload'));
-const FamilyStructuralVariantsRoute = lazyPage(
-  () => import('./pages/families/FamilyStructuralVariantsRoute')
+const FamilyStructuralVariantsPage = lazyPage(
+  () => import('./pages/families/FamilyStructuralVariantsPage')
 );
 const FamilyVariantSummaryPage = lazyPage(
   () => import('./pages/families/FamilyVariantSummaryPage')
@@ -196,7 +196,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
               />
               <Route
                 path="/families/:familyId/structural-variants"
-                element={routeElement(<FamilyStructuralVariantsRoute />)}
+                element={routeElement(<FamilyStructuralVariantsPage />)}
               />
               <Route
                 path="/families/:familyId/small-variants"

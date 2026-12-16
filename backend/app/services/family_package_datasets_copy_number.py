@@ -1,4 +1,6 @@
-"""The copy-number track datasets of a package: WisecondorX, QDNAseq and the conventional-NIPT ``ccnv`` output."""
+"""The copy-number datasets of a package: WisecondorX, QDNAseq and the conventional-NIPT ``ccnv``
+output, each as tracks and as gain and loss calls (WisecondorX's and QDNAseq's made from their
+segments, ``segment_calls``; ccnv's as it writes them)."""
 
 from __future__ import annotations
 
@@ -20,7 +22,13 @@ from .family_package_common import (
     _read_package_text,
     _resolve_package_path,
 )
-from .copy_number_segments import QDNASEQ_SOURCE
+from .clickhouse_interval_tracks import fetch_interval_track_rows
+from .segment_calls import (
+    QDNASEQ_SOURCE,
+    WISECONDORX_SOURCE,
+    resolve_segment_call_bounds,
+    segment_calls,
+)
 from .family_package_qc import record_sample_ccnv_metadata
 from .family_package_registration import _register_only
 from .family_package_tracks import (
@@ -130,15 +138,66 @@ async def _import_bins_and_segments(
         for sample_id, roles in sample_results.items()
         for role, stats in roles.items()
     ]
+    calls = await _replace_segment_calls(job, source=source)
+    calls_clause = "" if calls is None else f", and {calls} gain or loss call(s) from the segments"
     return _sample_by_sample_outcome(
         summary,
         sample_results,
         skipped=[name for name, stats in track_results if _is_update_skip(stats)],
         imported_any=any(not _is_update_skip(stats) for _name, stats in track_results),
-        imported=f"Imported {caller} bins as coverage and segments as segment interval tracks",
-        partly=f"Imported {caller} data; skipped existing tracks in update mode:",
+        imported=f"Imported {caller} bins as coverage and segments as segment interval tracks{calls_clause}",
+        partly=f"Imported {caller} data{calls_clause}; skipped existing tracks in update mode:",
         skipped_all=f"Skipped {caller} import in update mode because these tracks already exist:",
     )
+
+
+async def _replace_segment_calls(job: DatasetImportJob, *, source: str) -> int | None:
+    """Make the family's gain and loss calls from every sample's stored ``source`` segments
+    (``segment_calls``), with the bounds of the import's analysis, and store them in place of the
+    family's earlier ``source`` calls; how many it stored. None where it left them: the family has
+    no single assembly, or an update finds calls of ``source`` stored. The calls are made from the
+    stored segments of every sample, not only of the samples this package delivered, so they stay
+    the calls of the segments the genome and chromosome views draw."""
+    session, family_context = job.session, job.family_context
+    if not family_context.assembly_name:
+        return None
+    if job.conflict_mode == "update" and await count_family_structural_variants(
+        family_context.assembly_name,
+        family_context.family_uuid,
+        project_ids=family_context.project_ids,
+        source=source,
+    ):
+        return None
+    sample_names = {
+        **family_context.sample_uuid_to_name,
+        **{context.sample_uuid: sample_id for sample_id, context in job.sample_contexts.items()},
+    }
+    # Held until the import's commit, from before the read of the segments the calls are made of.
+    await lock_family_variant_writes(
+        session, family_context.family_uuid, [STRUCTURAL_VARIANTS], samples=list(sample_names)
+    )
+    rows_by_sample: dict[str, list[dict[str, Any]]] = {}
+    for row in await fetch_interval_track_rows(
+        family_context.assembly_name,
+        family_uuid=family_context.family_uuid,
+        sample_uuids=list(sample_names),
+        track_type="segments",
+        chromosomes=[],
+        source=source,
+    ):
+        rows_by_sample.setdefault(sample_names[str(row["sample_uuid"])], []).append(row)
+    bounds = await resolve_segment_call_bounds(
+        session, family_uuid=family_context.family_uuid, analysis=job.analysis
+    )
+    records = _merge_sv_records_by_id(segment_calls(rows_by_sample, source=source, bounds=bounds))
+    await replace_family_structural_variants(
+        family_context.assembly_name,
+        family_context.family_uuid,
+        family_context.project_ids,
+        records,
+        source=source,
+    )
+    return len(records)
 
 
 @_dataset_importer("wisecondorx")
@@ -146,7 +205,7 @@ async def _import_wisecondorx_dataset(job: DatasetImportJob) -> FamilyImportData
     return await _import_bins_and_segments(
         job,
         caller="WisecondorX",
-        source="wisecondorx",
+        source=WISECONDORX_SOURCE,
         role_paths=lambda entry: {"bins": entry.get("bins"), "segments": entry.get("segments")},
         track_importer=_import_wisecondorx_track,
     )

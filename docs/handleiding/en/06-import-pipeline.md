@@ -72,7 +72,7 @@ The list of packages found shows only folders that the check accepts, and reads 
 A package is a folder with the pipeline's files; the manifest that CoGA keeps for it describes them. The manifest knows sixteen kinds of datasets:
 
 - **Variants:** `snv` (small variants, with an optional annotation table), `sv_needlr` (structural variants), `cnv` (CNV calls with their signal files), `mito` (mitochondrial variants), `repeats_trgt` (repeat expansions).
-- **Tracks:** `wisecondorx` and `qdnaseq` (CNV coverage and segments), `ccnv` (the copy number of the maternal plasma in a conventional NIPT, with ccnv's gain and loss calls and its QC), `coverage`, `apcad` and `pcf` (embryo analyses), `haplotypes` (a phased family VCF from GLIMPSE2 or SHAPEIT5).
+- **Tracks:** `wisecondorx` and `qdnaseq` (CNV coverage and segments, with the gain and loss calls CoGA makes from the segments), `ccnv` (the copy number of the maternal plasma in a conventional NIPT, with ccnv's gain and loss calls and its QC), `coverage`, `apcad` and `pcf` (embryo analyses), `haplotypes` (a phased family VCF from GLIMPSE2 or SHAPEIT5).
 - **Other:** `paraphase` (paralogous genes), `alignments` (CRAM/BAM for the genome browser), `qc` (sequencing QC) and `pipeline_info` (the pipeline's run record: tool versions and parameters).
 
 The expected folder layout per dataset is in `docs/data-import.md`. The discovery step, with which CoGA proposes what a package file leaves out or a folder added by hand does not have, searches those paths and shows what it found. The long-read pipeline puts the tool version in file names. A search path may therefore contain a `*`, but the manifest always contains the concrete path found, never the pattern.
@@ -260,7 +260,8 @@ First the import registers the family and the provenance, then the datasets foll
 | `snv` of a NIPT pair (one VCF per sample) | Small variants, callset `nipt`: one row per variant with the call of each sample, with the FILTER values and caller metrics of that call | ClickHouse |
 | `sv_needlr`, `cnv` (VCF) | Structural variants; for `cnv` also coverage, copy number and allele fraction as interval tracks | ClickHouse |
 | `mito` `sv_vcf` (Sniffles2, chrM) | Structural variants, callset `mito_sv`, with the heteroplasmy per sample; replaced per sample | ClickHouse |
-| `wisecondorx`, `qdnaseq`, `apcad`, `pcf`, `coverage` | Interval tracks | ClickHouse |
+| `wisecondorx`, `qdnaseq` | Interval tracks (bins as coverage, segments); the segments' gain and loss calls as structural variants, source `wisecondorx` or `qdnaseq` (`segment_calls.py`, chapter 8) | ClickHouse |
+| `apcad`, `pcf`, `coverage` | Interval tracks | ClickHouse |
 | `ccnv` (conventional NIPT) | Interval tracks (bins as coverage, segments), source `ccnv`, with ccnv's values beside each row; the gain and loss calls as structural variants, source `ccnv`; the QC file in the sample's metadata (`samples.metadata.ccnv`) | ClickHouse, Postgres |
 | `coverage` with `target_table` (NIPT) | Interval track `target_coverage`: per capture target the mean depth, the gene and the other columns of the table | ClickHouse |
 | Source of every interval track | `sample_interval_track_sources` | Postgres |

@@ -74,6 +74,36 @@ describe('useStructuralVariantSearchState default (fresh open)', () => {
     rerender({ loaded: true, id: 'mendel-1' });
     await waitFor(() => expect(result.current.filters.panel_id).toBe('mendel-1'));
   });
+
+  // A PGT's SVs are its embryos' gains and losses: an affected parent made carriers of the
+  // embryo-only calls, and the rarity cap hides an aneuploidy other families' embryos carry.
+  it('opens a PGT on every call: no panel, no rarity, no carriers', async () => {
+    const pgtFamily = {
+      members: [
+        { sample_id: 'FATHER1', role: 'father', affected: true, sex: 'male' },
+        { sample_id: 'MOTHER', role: 'mother', affected: false, sex: 'female' },
+        { sample_id: 'EMB1', role: 'child', affected: false, sex: 'unknown' },
+      ],
+      relationships: [],
+      projects: [],
+      metadata: { analyses: ['pgt'] },
+    } as never;
+    const { result } = renderHook(() =>
+      useStructuralVariantSearchState({
+        family: pgtFamily,
+        locationSearch: '',
+        navigate: () => {},
+        mendeliomePanelId: 'mendel-1',
+        panelsLoaded: true,
+      }),
+    );
+    await waitFor(() => expect(Object.keys(result.current.sampleFilters)).toHaveLength(3));
+    expect(result.current.filters).toEqual(createEmptyStructuralFilters());
+    for (const sample of ['FATHER1', 'MOTHER', 'EMB1']) {
+      expect(result.current.sampleFilters[sample].gt).toEqual([...STRUCTURAL_ALL_GT_GROUPS]);
+    }
+    expect(result.current.activeFilterCount).toBe(0);
+  });
 });
 
 // Every preset asks for a rare SV: below 1% in the population, in at most 3 other families of CoGA.

@@ -58,7 +58,9 @@ _VERDICT_RANK: dict[QcVerdict, int] = {"skip": 0, "pass": 1, "warn": 2, "fail": 
 #: ``cnipt`` bounds are the conventional NIPT's result rule (``cnipt_result``), which reads them
 #: from its own profile (``nipt_conventional``) and applies its own comparisons. ``mnipt``
 #: bounds are the monogenic NIPT's QC gate (``nipt_qc_gate``), read from ``nipt_monogenic``.
-MetricSource = Literal["sequencing_qc", "mtdna", "cnipt", "mnipt"]
+#: ``segment_calls`` bounds are the rule that makes WisecondorX's and QDNAseq's segments gain and
+#: loss calls (``segment_calls``), read per analysis like the sequencing-QC cut-offs.
+MetricSource = Literal["sequencing_qc", "mtdna", "cnipt", "mnipt", "segment_calls"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -357,6 +359,40 @@ QC_METRICS: tuple[QcMetric, ...] = (
         "error bound is counted as too thin for it. Provisional: error 40 (the R NIPT-M "
         "v0.7.3 review).",
         source="mnipt",
+    ),
+    # The calls CoGA makes from WisecondorX's and QDNAseq's segments (``segment_calls``), each
+    # bound read from the analysis's own profile, the family's, then the default. Until an admin
+    # sets one, its provisional value applies, and each call names the profile of every bound.
+    _metric(
+        "segment_calls.gain_log2",
+        "Segment calls: gain above",
+        "log2 ratio",
+        "higher_is_worse",
+        "A WisecondorX or QDNAseq segment whose log2 ratio, less the level the sample's usual "
+        "copies read at there, is above the error bound is a duplication (DUP) in the "
+        "structural-variant table. Its warning bound is not read. A change applies to the imports "
+        "after it. Provisional: error 0.35.",
+        source="segment_calls",
+    ),
+    _metric(
+        "segment_calls.loss_log2",
+        "Segment calls: loss below",
+        "log2 ratio",
+        "lower_is_worse",
+        "A WisecondorX or QDNAseq segment whose log2 ratio, less the level the sample's usual "
+        "copies read at there, is below the error bound is a deletion (DEL) in the "
+        "structural-variant table. Its warning bound is not read. A change applies to the imports "
+        "after it. Provisional: error -0.35.",
+        source="segment_calls",
+    ),
+    _metric(
+        "segment_calls.min_length_kb",
+        "Segment calls: shortest segment",
+        "kb",
+        "lower_is_worse",
+        "A WisecondorX or QDNAseq segment shorter than the error bound is not called. Its warning "
+        "bound is not read. A change applies to the imports after it. Provisional: error 10.",
+        source="segment_calls",
     ),
 )
 

@@ -76,9 +76,9 @@ Coverage is drawn as one track per CNV caller, on the axis of what the track hol
   without an axis, and its header warns that it is read as neither depth nor a log2 ratio.
 
 In a PGT family, judge each embryo's aneuploidy and large (>10 Mb) structural variants yourself, on its
-segment, copy-number (coverage) and APCAD tracks. CoGA shows the tracks but makes no aneuploidy call.
-The family's **Structural variants** page lists each sample's segments, to narrow by length and log2
-ratio ([Structural variants, repeats, Paraphase and mtDNA](#specialised-analyses)).
+segment, copy-number (coverage) and APCAD tracks. CoGA shows the tracks and lists the gains and losses
+it calls from the QDNAseq segments among the structural variants, but gives no aneuploidy or mosaicism
+verdict.
 
 For an aneuploidy, tick **Parental origin (aneuploidy)** under *Tracks* in the genome and chromosome
 views. It is offered for an embryo whose PGT pipeline run wrote its segregation table, and is

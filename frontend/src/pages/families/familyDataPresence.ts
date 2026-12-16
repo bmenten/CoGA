@@ -1,6 +1,5 @@
 import { useStructuralVariantAnalysis, useVariantAnalysis } from './useVariantAnalysis';
-import { isPgt, useCopyNumberSegments } from './copyNumberSegments';
-import { ANALYSIS_PARAM } from '../../lib/familyAnalyses';
+import { ANALYSIS_PARAM, holdsAnalysis } from '../../lib/familyAnalyses';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { apiPath, raw } from '../../lib/apiPath';
@@ -10,6 +9,12 @@ import type {
   FamilyRepeatExpansionTableOut,
   VariantPage,
 } from '../../lib/apiSchema.generated';
+
+/** The analysis type of a PGT, among a family's analysis types (`familyAnalysisTypes`). */
+const PGT_ANALYSIS_TYPE = 'pgt';
+
+/** Whether a family holds a PGT, whose small variants are the genotypes of its haplotypes. */
+export const isPgt = (metadata: unknown): boolean => holdsAnalysis(metadata, PGT_ANALYSIS_TYPE);
 
 /**
  * Which kinds of data a family has, for the links every family page shows: the analyses, and
@@ -23,10 +28,8 @@ import type {
  * saved on the small-variant page writes into its list's cached pages, which must hold no
  * presence answer (`{ total }`).
  *
- * A PGT is read differently (`isPgt`): its small variants are the imputed genotypes its
- * haplotypes are read from, which the Sample QC reads and no page offers for review, and its
- * structural-variant page lists its samples' QDNAseq segments, as its pipeline calls no SV. Those
- * are read whole, by the page's own query: the list is short, and no review writes into it.
+ * A PGT's small variants are read differently (`isPgt`): they are the imputed genotypes its
+ * haplotypes are read from, which the Sample QC reads and no page offers for review.
  *
  * A check that failed leaves it unknown whether the family has that data: its link is shown,
  * so its page can say for itself, rather than hidden as if there were none.
@@ -41,8 +44,6 @@ export interface FamilyDataPresence {
   hasSmallVariants: boolean;
   /** Structural-variant calls. */
   hasStructuralVariants: boolean;
-  /** A PGT's QDNAseq segments, which its structural-variant page lists. */
-  hasCopyNumberSegments: boolean;
   hasRepeatExpansions: boolean;
   hasParaphase: boolean;
   hasMitoDna: boolean;
@@ -128,12 +129,10 @@ export const useFamilyDataPresence = ({
   });
 
   const pgt = isPgt(metadata);
-  const segments = useCopyNumberSegments({ familyId, projectId, enabled: enabled && pgt });
 
   const hasStructuralVariants = (structural.data?.total ?? 0) > 0 || structural.isError;
   const hasGenotypes = (small.data?.total ?? 0) > 0 || small.isError;
   const hasSmallVariants = hasGenotypes && !pgt;
-  const hasCopyNumberSegments = pgt && ((segments.data?.segments.length ?? 0) > 0 || segments.isError);
   const hasRepeatExpansions = (repeats.data?.loci_count ?? 0) > 0 || repeats.isError;
   const hasParaphase = (paraphase.data?.genes_count ?? 0) > 0 || paraphase.isError;
   // mtDNA data is present when there are chrM variants or any sample carries mtDNA coverage
@@ -148,19 +147,17 @@ export const useFamilyDataPresence = ({
     { query: repeats, name: 'repeat expansions' },
     { query: paraphase, name: 'Paraphase results' },
     { query: mito, name: 'mtDNA data' },
-    ...(pgt ? [{ query: segments, name: 'copy-number segments' }] : []),
   ];
   return {
     loaded: enabled && checks.every(({ query }) => query.data !== undefined || query.isError),
     hasGenotypes,
     hasSmallVariants,
     hasStructuralVariants,
-    hasCopyNumberSegments,
     hasRepeatExpansions,
     hasParaphase,
     hasMitoDna,
     hasVariantSummary,
-    hasAnyVariantData: hasVariantSummary || hasGenotypes || hasCopyNumberSegments,
+    hasAnyVariantData: hasVariantSummary || hasGenotypes,
     failedChecks: checks.filter(({ query }) => query.isError).map(({ name }) => name),
     retryFailedChecks: () => {
       checks.forEach(({ query }) => {

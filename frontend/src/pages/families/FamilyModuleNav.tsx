@@ -70,8 +70,7 @@ const FamilyModuleNav: React.FC<{
     {
       key: 'structural-variants',
       label: 'Structural variants',
-      // A PGT's lists its samples' copy-number segments: its pipeline calls no SV.
-      available: presence.hasStructuralVariants || presence.hasCopyNumberSegments,
+      available: presence.hasStructuralVariants,
       withProject: true,
       withAnalysis: true,
     },

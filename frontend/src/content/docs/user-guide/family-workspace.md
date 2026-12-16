@@ -33,8 +33,7 @@ the pedigree, are the family-level functions: **Sample QC** (when the family has
 results or mtDNA data). A link appears only when the family has that kind of data; a monogenic NIPT
 family has **Monogenic NIPT** in place of **Small variants**, as its plasma and father calls are read
 there. A PGT family has no **Small variants**: its small variants are the imputed genotypes its
-haplotypes are read from, which **Sample QC** reads. Its **Structural variants** lists each sample's
-copy-number segments. The page you are on is marked.
+haplotypes are read from, which **Sample QC** reads. The page you are on is marked.
 
 ### The analyses and views
 
