@@ -167,7 +167,7 @@ def test_only_spread_duplicates_allele_errors_and_contamination_fail_on_the_high
     # Everything else fails when it is too LOW. Pin the exceptions so a catalogue edit
     # cannot silently invert a comparison. The conventional NIPT's segment |z-score| and its
     # highest concordant implied fetal fraction are bounds of its result rule, read the same way:
-    # a higher value is the finding.
+    # a higher value is the finding. So is the gain bound of the segment calls.
     higher_is_worse = [metric.key for metric in QC_METRICS if metric.direction == "higher_is_worse"]
     assert higher_is_worse == [
         "reads.stdev_read_length",
@@ -177,6 +177,7 @@ def test_only_spread_duplicates_allele_errors_and_contamination_fail_on_the_high
         "mtdna.contamination",
         "cnipt.call_zscore",
         "cnipt.implied_ff_ratio_max",
+        "segment_calls.gain_log2",
     ]
 
 

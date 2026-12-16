@@ -25,6 +25,7 @@ import re
 from typing import Any
 
 from .clickhouse_variant_records import StructuralVariantRecord, _casefold, _coerce_float
+from .segment_calls import segment_call_extra
 from .vcf_fields import field_int
 
 _STRUCTURAL_REGION_FLAG_KEYS = (
@@ -220,6 +221,8 @@ def _structural_annotation_extra(
             "genotype_counts": genotype_counts,
             "read_depths": read_depths,
             "hwe": _structural_info_text(record, "HWE"),
+            # A WisecondorX or QDNAseq call's segments and bounds (``segment_calls``).
+            **segment_call_extra(record.annotations),
         }.items()
         if value not in (None, "", [], {})
     }

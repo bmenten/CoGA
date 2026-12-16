@@ -99,8 +99,9 @@ _DATASET_SOURCES: dict[str, dict[str, tuple[str, ...]]] = {
     "mito": {"small_variants": ("mito",), "structural_variants": ("mito_sv",)},
     "sv_needlr": {"structural_variants": ("needlr",)},
     "cnv": {"structural_variants": ("hificnv",), "tracks": ("hificnv",)},
-    "wisecondorx": {"tracks": ("wisecondorx",)},
-    "qdnaseq": {"tracks": ("qdnaseq",)},
+    # Their segments' gain and loss calls (``segment_calls``) beside their tracks.
+    "wisecondorx": {"structural_variants": ("wisecondorx",), "tracks": ("wisecondorx",)},
+    "qdnaseq": {"structural_variants": ("qdnaseq",), "tracks": ("qdnaseq",)},
     "ccnv": {"structural_variants": ("ccnv",), "tracks": ("ccnv",)},
     "apcad": {"tracks": ("apcad",)},
     "pcf": {"tracks": ("pcf",)},

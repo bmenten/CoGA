@@ -659,19 +659,32 @@ async def test_qdnaseq_overwrite_import_does_not_report_update_skipped_tracks(
         "backend.app.services.family_package_datasets_copy_number._import_copy_number_track", fake_import_copy_number_track
     )
 
+    async def fake_replace_segment_calls(job: DatasetImportJob, *, source: str) -> int:
+        assert source == "qdnaseq"
+        return 1
+
+    # The calls made from the stored segments (test_segment_calls) are not what this checks.
+    monkeypatch.setattr(
+        "backend.app.services.family_package_datasets_copy_number._replace_segment_calls",
+        fake_replace_segment_calls,
+    )
+
     result = await family_package_datasets_copy_number._import_qdnaseq_dataset(
         DatasetImportJob(
             session=object(),  # type: ignore[arg-type]
             bundle=bundle,
             dataset=dataset,
             summary=summary,
-            family_context=None,  # type: ignore[arg-type] - QDNAseq does not read it
+            family_context=None,  # type: ignore[arg-type] - only the faked calls read it
             sample_contexts=sample_contexts,
             conflict_mode="overwrite",
         )
     )
 
-    assert result.message == "Imported QDNAseq bins as coverage and segments as segment interval tracks"
+    assert result.message == (
+        "Imported QDNAseq bins as coverage and segments as segment interval tracks, "
+        "and 1 gain or loss call(s) from the segments"
+    )
     assert result.summary["EMB1"]["bins"]["skipped"] == 1
     assert result.summary["EMB1"]["segments"]["skipped"] == 1
 

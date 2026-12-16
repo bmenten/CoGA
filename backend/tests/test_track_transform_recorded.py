@@ -125,6 +125,8 @@ async def _import(
         ("lock_family_variant_writes", nothing),
         ("replace_family_structural_variants", nothing),
         ("_update_sv_file_metadata", nothing),
+        # The calls made from the stored segments (test_segment_calls) record no transform.
+        ("_replace_segment_calls", nothing),
     ):
         patch_dataset_modules(monkeypatch, name, fake)
     for module, name, fake in (

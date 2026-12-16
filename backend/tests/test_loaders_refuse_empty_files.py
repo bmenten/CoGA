@@ -282,6 +282,9 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> _Stores:
 
     monkeypatch.setattr(clickhouse_core, "execute_clickhouse", state.clickhouse)
     monkeypatch.setattr(annotation_manifest_service, "merge_vcf_header_provenance", nothing)
+    # The gain and loss calls a WisecondorX or QDNAseq import makes from the stored segments
+    # (test_segment_calls) are not what a loader's refusal of its file is about.
+    patch_dataset_modules(monkeypatch, "_replace_segment_calls", nothing)
     return state
 
 

@@ -93,13 +93,14 @@ agreement estimates.
 - **Edge cases:** technically difficult genes/regions on long-read; pseudogene/Paraphase-relevant loci; CNV/SV-mediated carrier findings.
 
 ### 3.2 PGT (100 embryos)
-- **Units of analysis:** per-embryo **ROI segregation call** (affected/at-risk · carrier · unaffected · uninformative); **direct mutation** genotype; the **aneuploidy** status and the **large (>10 Mb) SV** status as the analyst reads them on CoGA's segment, copy-number and APCAD tracks and segment list (CoGA makes no automatic aneuploidy call, REQ-PGT-008).
+- **Units of analysis:** per-embryo **ROI segregation call** (affected/at-risk · carrier · unaffected · uninformative); **direct mutation** genotype; the **aneuploidy** status and the **large (>10 Mb) SV** status as the analyst reads them on CoGA's segment, copy-number and APCAD tracks (CoGA gives no aneuploidy or mosaicism verdict, REQ-PGT-008); the **gain and loss calls** CoGA makes from each embryo's QDNAseq segments (REQ-DATA-017).
 - **Inputs:** shallow-WGS per-embryo and family VCFs, phased/imputed markers, segment/CN/APCAD tracks, pedigree (incl. single-parent/donor).
 - **Metrics:**
   - Haplotype segregation: concordance of the per-embryo call with the comparator (and with the born-child/confirmatory outcome where available); rate and handling of **uninformative** calls.
   - Direct mutation detection: PPA/NPA vs comparator genotype.
   - Aneuploidy, as the analyst reads it on CoGA's tracks: per-chromosome PPA/NPA/OPA vs comparator, at the claimed limit of that review, **> 35 % mosaicism** (TF-01 §3.3).
   - Large SV, as the analyst reads it on CoGA's tracks and SV calls: concordance at the claimed **> 10 Mb** threshold; characterize the size/type limit of that review.
+  - Segment calls: per-chromosome PPA/NPA of the gain and loss calls against the comparator, at the bounds QA proposes (provisional log2 ±0.35, 10 kb), mosaic embryos and the sex chromosomes included; QA sets the bounds from the result.
 - **Proposed acceptance (confirm):** 100% concordance on **informative** embryo segregation calls; no **false "unaffected"** on truly at-risk embryos (the safety-critical error); aneuploidy and >10 Mb SV concordance ≥‹threshold›.
 - **Edge cases:** recombination near the ROI; sparse informative markers; donor/single-parent families (expected "uninformative" for recessive — verify safe behavior); mosaic embryos; sex chromosomes; embryo data missing at the ROI (expected "uninformative"); X-linked embryos of unrecorded sex (never "carrier" or "unaffected" where a son and a daughter would differ); male embryos at a pseudo-autosomal locus (read on both copies).
 
@@ -297,7 +298,9 @@ pull request updates this list only when it adds clinical behaviour that no area
     GRCh37 and GRCh38 builds).
   - Repeat-expansion status, including contraction loci, unclassifiable alleles and an FMR1
     premutation told from the grey zone.
-  - CNV caller ingestion (HiFiCNV, WisecondorX, QDNAseq) and their signal tracks.
+  - CNV caller ingestion (HiFiCNV, WisecondorX, QDNAseq) and their signal tracks; the gain and
+    loss calls CoGA makes from WisecondorX's and QDNAseq's segments, against the level a sample's
+    usual copies give on chrX and chrY (the sex read from a QDNAseq sample's chrY).
 - **Interpretation**
   - The ACMG suggestions: conflicting ClinVar; parents from the pedigree; PP2 offered for
     review, never applied, at a gnomAD missense Z of 3.09 or more (the gene profile's or, when

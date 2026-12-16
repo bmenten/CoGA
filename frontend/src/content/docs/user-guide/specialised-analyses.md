@@ -8,7 +8,9 @@ Mitochondrial DNA | mtDNA variants and large chrM deletions and duplications, ea
 ### Structural variants
 
 The **Structural variants** page opens on the Mendeliome panel, with a population frequency below 1%, at
-most 3 other families in CoGA carrying the SV, and the affected members as carriers. Its filters sit under **Advanced filters**, closed when the page
+most 3 other families in CoGA carrying the SV, and the affected members as carriers. A PGT family's page opens without
+filters, so that no embryo's gain or loss is hidden because a parent is affected or other families' embryos carry it
+too. Its filters sit under **Advanced filters**, closed when the page
 opens and laid out as on the small-variant page: **Phenotype**, **Inheritance and support**,
 **Locations**, **Class and breakpoints**, **Needlr annotations**, **Recurrence in CoGA** and
 **Review**; the presets are
@@ -39,6 +41,28 @@ as the same individual (a patient's blood and a muscle biopsy, say) are one pers
 in the muscle alone is the child's. A parent carries an SV when one of their samples' calls does, and
 lacks it only when every call of theirs is *not found*: a `./.` with reads supporting the SV in any of
 their samples leaves them undecided, and the SV then has no de novo inheritance.
+
+**Gains and losses from WisecondorX's and QDNAseq's segments.** These two callers write segments, not
+calls, so CoGA makes the calls when it imports a sample's segments: a segment of at least 10 kb is a
+*DUP* where its log2 ratio lies above +0.35 and a *DEL* where it lies below −0.35, the bounds of the
+gain and loss colours in the genome and chromosome views. Its *Source* is `wisecondorx` or `qdnaseq`,
+its length the end minus the start, and it states no zygosity (`./1`) and no copy number. Each segment
+is read against the level a sample's usual copies give there, so QDNAseq's chrX of a male sample,
+coloured as a loss, is not called:
+
+- on the autosomes, 0;
+- WisecondorX compares a sample with references of its own sex, so on chrX and chrY also 0;
+- QDNAseq compares every sample with two copies, so CoGA reads the sample's sex from its own chrY: a
+  median log2 ratio above −3 along its chrY segments is a male sample, whose chrX and chrY read −1;
+  otherwise a female one, whose chrX reads 0 and whose chrY is not called. A sample without chrY
+  segments has no call on chrX or chrY.
+
+A call's card lists, under *Other annotations*, each sample's log2 ratio, the level it was read
+against and, on chrX or chrY, the sex read for the sample, with the three bounds and where each comes
+from. An administrator sets the bounds as QC thresholds; until then the values above apply, marked
+*provisional* ([Administration](#administration)). An import makes the calls with the bounds of that
+moment, so a new bound applies to the next import. As for the other callers but NeedlR, these SVs have
+no inheritance.
 
 **Save current** keeps your filters as a saved search: for this family, or, with *Every family I open
 (reusable)*, for each family you open. Your saved searches are listed under the presets. Choose one and
@@ -129,13 +153,6 @@ report's list of reported SVs is not cut by this limit: it reads the reported SV
 
 **ACMG (CNV)** on a row opens the ClinGen copy-number classifier (Riggs et al. 2020): choose
 *Copy-number loss* or *Copy-number gain*, check the pre-selected criteria and add the rest.
-
-A PGT family's **Structural variants** page lists its samples' copy-number segments instead, as its
-pipeline calls no SV: every QDNAseq segment of each sample, whatever its ratio, with its region, length,
-log2 ratio, copies and bins. Copies is 2 × 2^ratio: one copy reads 1 (a male's X), three copies 3, and a
-trisomy in 40% of the cells 2.4. CoGA makes no gain or loss call from a segment: narrow the list with
-**Sample**, **Min length (Mb)** and **Min |log2 ratio|**, and judge each segment here and on its
-segment, copy-number and APCAD tracks. A segment's region opens it in the chromosome view.
 
 ### Repeat expansions
 
@@ -344,8 +361,8 @@ sign-out reads them.
     inconsistencies on one chromosome that all miss one parent's allele can point to uniparental
     disomy or a deletion. CoGA does not call UPD: confirm it by another method.
 - **Structural variants**, from every caller, HiFiCNV's copy-number calls included: per member and
-  type, per chromosome and type, sharing between members, and length histograms. The WisecondorX
-  and QDNAseq segments are coverage tracks, not variants, and are not counted.
+  type, per chromosome and type, sharing between members, and length histograms. WisecondorX's
+  and QDNAseq's segments count by the gains and losses CoGA calls from them.
 - **Repeat expansions**, **Paraphase** and **Mitochondrial DNA**: each member's calls by the status
   its analysis page gives them, and for mtDNA the haplogroup, the mean depth and the heteroplasmy
   classes.

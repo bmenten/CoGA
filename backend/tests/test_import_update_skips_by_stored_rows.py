@@ -425,7 +425,12 @@ async def test_an_update_of_wisecondorx_reads_each_track_from_the_store(
         stores.track(sample_context.sample_id, track_type, "wisecondorx", rows=4)
         return {"processed": 4, "inserted": 4, "skipped": 0}
 
+    async def calls_stored(*_args: Any, **_kwargs: Any) -> int:
+        return 1
+
     monkeypatch.setattr(family_package_datasets_copy_number, "_import_wisecondorx_track", import_track)
+    # The family's WisecondorX calls are stored, so the update leaves them as they are.
+    monkeypatch.setattr(family_package_datasets_copy_number, "count_family_structural_variants", calls_stored)
     stores.track("S1", "coverage", "wisecondorx", rows=9)
     stores.track("S1", "segments", "wisecondorx", rows=0)  # recorded, the rows gone
     dataset = ManifestDataset(

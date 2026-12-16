@@ -272,28 +272,6 @@ class BedSegmentsTrackOut(BaseModel):
     items: List[BedSegmentRecordOut]
 
 
-class CopyNumberSegmentOut(BaseModel):
-    """One QDNAseq segment of a sample (``services/copy_number_segments.py``): its bins joined,
-    from the first one's start to the last one's end (both counted, from 1), at the segment's log2
-    ratio. ``copies`` is what that ratio stands for against two copies (2 × 2^ratio, two
-    decimals), not a call."""
-
-    sample_id: str
-    chrom: str
-    start: int
-    end: int
-    length: int
-    log2_ratio: float
-    copies: float
-    bins: int
-
-
-class FamilyCopyNumberSegmentsOut(BaseModel):
-    """Every QDNAseq segment of the family's samples, by sample, chromosome and start."""
-
-    segments: List[CopyNumberSegmentOut]
-
-
 class BedApcadTrackOut(BaseModel):
     """A BED read of an APCAD or PCF track: each row with its origin."""
 

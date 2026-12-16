@@ -162,6 +162,7 @@ Each layer is optional and switches on part of CoGA.
 | **Paraphase** | resolution of paralogous genes and segmental duplications |
 | **Mitochondrial calls** | the mtDNA analysis (homoplasmy and heteroplasmy, and chrM deletions and duplications) |
 | **Coverage, segments, APCAD, haplotypes** | the tracks in the genome overview and chromosome view |
+| **WisecondorX or QDNAseq bins and segments** | the sample's copy-number tracks in the genome overview and chromosome view, and the gain and loss calls CoGA makes from the segments on the structural-variant page (the [user guide](/docs), section *Structural variants, repeats, Paraphase and mtDNA*) |
 | **ccnv output (conventional NIPT)** | the maternal plasma's copy-number tracks (bins and segments) in the genome overview and chromosome view, its gain and loss calls on the structural-variant page, and its QC kept with the sample |
 
 Any variant data (small or structural variants, repeat expansions, Paraphase or mitochondrial calls)

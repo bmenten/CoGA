@@ -72,7 +72,7 @@ De lijst van gevonden pakketten toont alleen mappen die de controle aanvaardt, e
 Een pakket is een map met de bestanden van de pipeline; het manifest dat CoGA ervoor bewaart, beschrijft ze. Het manifest kent zestien soorten datasets:
 
 - **Varianten:** `snv` (small variants, met optionele annotatietabel), `sv_needlr` (structurele varianten), `cnv` (CNV-calls met hun signaalbestanden), `mito` (mitochondriale varianten), `repeats_trgt` (repeat-expansies).
-- **Tracks:** `wisecondorx` en `qdnaseq` (CNV-dekking en -segmenten), `ccnv` (de kopieaantallen van het maternale plasma bij een conventionele NIPT, met de gain- en loss-calls en de QC van ccnv), `coverage`, `apcad` en `pcf` (embryo-analyses), `haplotypes` (een gefaseerde familie-VCF van GLIMPSE2 of SHAPEIT5).
+- **Tracks:** `wisecondorx` en `qdnaseq` (CNV-dekking en -segmenten, met de gain- en loss-calls die CoGA uit de segmenten maakt), `ccnv` (de kopieaantallen van het maternale plasma bij een conventionele NIPT, met de gain- en loss-calls en de QC van ccnv), `coverage`, `apcad` en `pcf` (embryo-analyses), `haplotypes` (een gefaseerde familie-VCF van GLIMPSE2 of SHAPEIT5).
 - **Overige:** `paraphase` (paraloge genen), `alignments` (CRAM/BAM voor de genoombrowser), `qc` (sequencing-QC) en `pipeline_info` (de run-registratie van de pipeline: toolversies en parameters).
 
 De verwachte mapindeling per dataset staat in `docs/data-import.md`. De ontdekkingsstap, waarmee CoGA voorstelt wat een pakketbestand weglaat of een met de hand toegevoegde map niet heeft, zoekt die paden af en toont wat hij vond. De long-read-pipeline zet de toolversie in bestandsnamen. Een zoekpad mag daarom een `*` bevatten, maar het manifest bevat altijd het gevonden concrete pad, nooit het patroon.
@@ -260,7 +260,8 @@ Eerst registreert de import de familie en de herkomst, daarna volgen de datasets
 | `snv` van een NIPT-paar (één VCF per sample) | Small variants, callset `nipt`: één rij per variant met de call van elk sample, met de FILTER-waarden en callermetrieken van die call | ClickHouse |
 | `sv_needlr`, `cnv` (VCF) | Structurele varianten; bij `cnv` ook dekking, kopieaantal en allelfractie als interval-tracks | ClickHouse |
 | `mito` `sv_vcf` (Sniffles2, chrM) | Structurele varianten, callset `mito_sv`, met de heteroplasmie per sample; per sample vervangen | ClickHouse |
-| `wisecondorx`, `qdnaseq`, `apcad`, `pcf`, `coverage` | Interval-tracks | ClickHouse |
+| `wisecondorx`, `qdnaseq` | Interval-tracks (bins als dekking, segmenten); de gain- en loss-calls van de segmenten als structurele varianten, bron `wisecondorx` of `qdnaseq` (`segment_calls.py`, hoofdstuk 8) | ClickHouse |
+| `apcad`, `pcf`, `coverage` | Interval-tracks | ClickHouse |
 | `ccnv` (conventionele NIPT) | Interval-tracks (bins als dekking, segmenten), bron `ccnv`, met de waarden van ccnv bij elke rij; de gain- en loss-calls als structurele varianten, bron `ccnv`; het QC-bestand in de metadata van het sample (`samples.metadata.ccnv`) | ClickHouse, Postgres |
 | `coverage` met `target_table` (NIPT) | Interval-track `target_coverage`: per capture-target de gemiddelde diepte, het gen en de overige kolommen van de tabel | ClickHouse |
 | Bron van elke interval-track | `sample_interval_track_sources` | Postgres |

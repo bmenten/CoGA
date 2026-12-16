@@ -157,7 +157,11 @@ page is an administrator's alone.
   A metric without a cut-off reads as *not assessed*, and a sample with no cut-off for any of its
   metrics shows *Not run* on the chip. The *Conventional NIPT* profile holds the bounds of the cNIPT
   result rule: until QA sets a bound there, with its reason, the rule applies its provisional value,
-  which the cNIPT page, the report and the signed version mark **provisional**.
+  which the cNIPT page, the report and the signed version mark **provisional**. The three
+  *Segment calls* metrics bound the gains and losses CoGA calls from WisecondorX's and QDNAseq's
+  segments (gain above, loss below, shortest segment): only their error cut-off is read, by the
+  analysis's, the family's and the default profile as above, and until one is set the provisional
+  values (+0.35, −0.35, 10 kb) apply. A change applies to the imports made after it.
 - **Package import** — check, correct and approve the deliveries, and follow their imports (see
   [Case setup and data import](#case-setup)). A superuser imports too; only an administrator
   overwrites an existing family.
