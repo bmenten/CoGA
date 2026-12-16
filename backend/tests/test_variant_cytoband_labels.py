@@ -10,7 +10,12 @@ import pytest
 
 from backend.tests._query_results import MappingRows
 from backend.app.services import reference_metadata_service
-from backend.app.services.cytoband_labels import fetch_cytoband_labels as _fetch_cytoband_label_map
+from backend.app.services.cytoband_labels import (
+    CytobandSpan,
+    fetch_cytoband_labels as _fetch_cytoband_label_map,
+    fetch_cytoband_spans,
+    spans_chromosome,
+)
 
 # Shaped like the stored track: zero-based half-open bands, `name` without the chromosome.
 CHR13_BANDS = [
@@ -54,6 +59,72 @@ async def test_span_across_two_bands_is_written_as_a_range() -> None:
     )
 
     assert labels == {"sv1": "13q13.1-13q13.2"}
+
+
+# The ends of GRCh38's chr22, an acrocentric chromosome: its short arm and centromere hold no
+# unique sequence (gvar, stalk, acen).
+CHR22_BANDS = [
+    {"name": "p13", "start": 0, "end": 4300000, "stain": "gvar"},
+    {"name": "p12", "start": 4300000, "end": 9400000, "stain": "stalk"},
+    {"name": "p11.2", "start": 9400000, "end": 13700000, "stain": "gvar"},
+    {"name": "p11.1", "start": 13700000, "end": 15000000, "stain": "acen"},
+    {"name": "q11.1", "start": 15000000, "end": 17400000, "stain": "acen"},
+    {"name": "q11.21", "start": 17400000, "end": 21700000, "stain": "gneg"},
+    {"name": "q13.33", "start": 49100000, "end": 50818468, "stain": "gneg"},
+]
+# The ends of GRCh38's chr9 and chrY: chrY's first band lies in PAR1, its last is heterochromatin.
+CHR9_BANDS = [
+    {"name": "p24.3", "start": 0, "end": 2200000, "stain": "gneg"},
+    {"name": "p24.2", "start": 2200000, "end": 4600000, "stain": "gpos25"},
+    {"name": "q34.3", "start": 134500000, "end": 138394717, "stain": "gneg"},
+]
+CHRY_BANDS = [
+    {"name": "p11.32", "start": 0, "end": 300000, "stain": "gneg"},
+    {"name": "p11.2", "start": 600000, "end": 10300000, "stain": "gneg"},
+    {"name": "q11.223", "start": 19600000, "end": 26600000, "stain": "gpos50"},
+    {"name": "q12", "start": 26600000, "end": 57227415, "stain": "gvar"},
+]
+
+
+@pytest.mark.parametrize(
+    ("bands", "start", "end", "spans"),
+    [
+        # A segment caller's whole chromosome: from its first bin to its last.
+        (CHR9_BANDS, 500_001, 137_000_000, True),
+        # From in its first band with unique sequence to in its last.
+        (CHR9_BANDS, 2_200_000, 134_500_001, True),
+        # Short of either end.
+        (CHR9_BANDS, 2_200_001, 137_000_000, False),
+        (CHR9_BANDS, 500_001, 134_500_000, False),
+        # An acrocentric chromosome read from its centromere or its first q band.
+        (CHR22_BANDS, 16_500_001, 50_500_000, True),
+        (CHR22_BANDS, 17_500_001, 50_500_000, True),
+        (CHR22_BANDS, 21_700_001, 50_500_000, False),
+        # chrY without PAR1.
+        (CHRY_BANDS, 2_500_001, 21_500_000, False),
+        (CHRY_BANDS, 1, 21_500_000, True),
+        # No band with unique sequence.
+        (CHR13_BANDS[:1], 1, 20_000_000, False),
+    ],
+)
+def test_a_region_spans_its_chromosome_from_its_first_read_band_to_its_last(bands, start, end, spans) -> None:
+    assert spans_chromosome(bands, start, end) is spans
+
+
+@pytest.mark.asyncio
+async def test_the_spans_name_the_bands_and_whether_the_region_is_the_whole_chromosome() -> None:
+    session = _FakeSession([{"chr": "22", "bands": CHR22_BANDS}])
+
+    spans = await fetch_cytoband_spans(
+        session,
+        assembly_id="assembly",
+        loci=[("trisomy", "22", 16_500_001, 50_500_000), ("distal", "22", 49_500_001, 50_500_000)],
+    )
+
+    assert spans == {
+        "trisomy": CytobandSpan("22q11.1-22q13.33", whole_chromosome=True),
+        "distal": CytobandSpan("22q13.33", whole_chromosome=False),
+    }
 
 
 @pytest.mark.asyncio

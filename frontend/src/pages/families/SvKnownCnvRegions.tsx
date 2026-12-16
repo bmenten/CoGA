@@ -15,7 +15,7 @@ export const knownRegionCoverage = (covered: number): string => {
   return covered < 0.01 ? '< 1 % of the region' : `${Math.floor(covered * 100)} % of the region`;
 };
 
-const regionTitle = (region: KnownCnvRegionOut) =>
+const regionLine = (region: KnownCnvRegionOut) =>
   [
     region.recurrent ? 'ClinGen recurrent CNV region' : 'ClinGen dosage-curated region',
     typeof region.hi_score === 'number' ? `HI ${region.hi_score}` : null,
@@ -26,10 +26,23 @@ const regionTitle = (region: KnownCnvRegionOut) =>
     .join(' · ');
 
 /**
+ * The regions by name, in the order the SV matches them (the largest share first): the
+ * knowledgebase can hold one region twice, as ClinGen's recurrent region and as its dosage
+ * curation a few kb apart, and the card names it once, at the larger share, its tooltip listing
+ * each.
+ */
+const regionsByName = (regions: KnownCnvRegionOut[]): KnownCnvRegionOut[][] => {
+  const byName = new Map<string, KnownCnvRegionOut[]>();
+  for (const region of regions) byName.set(region.label, [...(byName.get(region.label) ?? []), region]);
+  return [...byName.values()];
+};
+
+/**
  * The known CNV regions an SV's loss or gain matches (sv_known_cnv_regions), one line under its
- * heading: each region's name, to its page in the CNV explorer, and how much of it the SV covers,
- * red for the whole region. Nothing for an SV that matches none; for a loss or gain on an assembly
- * without a clinical CNV knowledgebase it says so, as no region could be matched.
+ * heading: each region's name (`regionsByName`), to its page in the CNV explorer, and how much of
+ * it the SV covers, red for the whole region. Nothing for an SV that matches none; for a loss or
+ * gain on an assembly without a clinical CNV knowledgebase it says so, as no region could be
+ * matched.
  */
 export default function SvKnownCnvRegions({
   regions,
@@ -47,28 +60,32 @@ export default function SvKnownCnvRegions({
     ) : null;
   }
   if (!regions.length) return null;
-  const rest = regions.slice(SHOWN_REGIONS);
+  const named = regionsByName(regions);
+  const rest = named.slice(SHOWN_REGIONS).map(([region]) => region);
   return (
     <div className="variant-card-diseases">
-      <span className="variant-card-col-key">{regions.length === 1 ? 'Known CNV region' : 'Known CNV regions'}</span>
+      <span className="variant-card-col-key">{named.length === 1 ? 'Known CNV region' : 'Known CNV regions'}</span>
       <span className="variant-card-diseases-names">
-        {regions.slice(0, SHOWN_REGIONS).map((region, index) => (
-          <Fragment key={region.id}>
-            {index ? ' · ' : null}
-            <Link
-              to={routePath`/cnv-details/${region.id}`}
-              className="variant-card-disease-link"
-              title={regionTitle(region)}
-            >
-              {region.label}
-            </Link>{' '}
-            <span
-              className={`variant-card-chip ${region.covered >= 1 ? 'variant-card-chip--critical' : 'variant-card-chip--strong'}`}
-            >
-              {knownRegionCoverage(region.covered)}
-            </span>
-          </Fragment>
-        ))}
+        {named.slice(0, SHOWN_REGIONS).map((same, index) => {
+          const [region] = same;
+          return (
+            <Fragment key={region.id}>
+              {index ? ' · ' : null}
+              <Link
+                to={routePath`/cnv-details/${region.id}`}
+                className="variant-card-disease-link"
+                title={same.map(regionLine).join('\n')}
+              >
+                {region.label}
+              </Link>{' '}
+              <span
+                className={`variant-card-chip ${region.covered >= 1 ? 'variant-card-chip--critical' : 'variant-card-chip--strong'}`}
+              >
+                {knownRegionCoverage(region.covered)}
+              </span>
+            </Fragment>
+          );
+        })}
       </span>
       {rest.length ? (
         <span

@@ -295,12 +295,13 @@ pull request updates this list only when it adds clinical behaviour that no area
     reads from the call: the caller's copy number; a segment call's log2 ratio, within 0.2 copy
     of a whole number as that number and otherwise as a range (`x1~2`); another call's
     genotype, a male's X and Y outside the PAR on one copy; no number where the carriers differ
-    or none can be read.
+    or none can be read. An SV from its chromosome's first band holding unique sequence to its
+    last is written as the whole chromosome (`seq[GRCh38] (21)x3`).
   - The known CNV regions an SV's loss or gain matches (owner's decision of 16 December 2026):
     ClinGen's recurrent CNV regions either way, its regions of HI score 3 for a loss and TS
     score 3 for a gain, each with the share of it the SV covers; none for an SV that changes no
-    copy, and no answer on an assembly without a clinical CNV knowledgebase. The CNV
-    classification does not read them.
+    copy, and no answer on an assembly without a clinical CNV knowledgebase; a region held twice
+    (recurrent and dosage-curated) named once. The CNV classification does not read them.
   - Two events on one position are two SVs, by an order of the events, in an upload as in a
     NeedlR import. NeedlR calls are stored one SV per event, named by its coordinates as an
     uploaded call is; two calls under one record ID are never one SV; each sample keeps its own
