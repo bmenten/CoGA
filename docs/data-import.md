@@ -1007,15 +1007,19 @@ which may be partly written or missing.
   that. An `update` cannot: it skips a dataset that has data, partly written data too.
 - An import that fails after marking the family but before its first dataset (while registering
   it, say) wrote none of its datasets: its entry becomes the import-incomplete flag, naming them
-  all as failed. One that fails once it has registered an existing family (its locks or the copy
-  of the family's variants to its projects failed) puts back what the registration wrote first
+  all as failed. One that fails once it has registered an existing family (its locks, the copy
+  of the family's variants to its projects or an overwrite's backup failed) puts back what the registration wrote first
   (`put_back_family_package_record`), so the family's record names no delivery whose data it never
   imported.
 
 **An overwrite's backups.** An `overwrite` of an existing family first copies the family's
 variant and track rows into backup tables in ClickHouse, to put the family back if a dataset
-fails, and drops them when it ends. If its process stopped, the worker that ends its job drops
-them, and every start drops the backups no running import owns. The family is not put back from
+fails, and drops them when it ends. A backup that fails stops the overwrite before it deletes
+anything: the job ends `failed`, with the family as it was. The backup, the restore and the copy
+of a family's variants to its projects write with one thread (`max_insert_threads`), which keeps
+the copy of a whole-genome family under ClickHouse's per-query memory cap. If its process
+stopped, the worker that ends its job drops them, and every start drops the backups no running
+import owns. The family is not put back from
 such a backup: its Postgres part was lost with the process, and the family may have been written
 since.
 

@@ -42,6 +42,14 @@ class _RecordingAsyncClient:
         self.closed = True
 
 
+def test_every_insert_select_writes_with_one_thread() -> None:
+    """The client's settings, sent with every query, write an ``INSERT … SELECT`` with one
+    thread: with one per core, each buffering every column, the copy of a whole-genome
+    family's small-variant rows (a backup, its restore, the copy to another project) passes
+    the per-query memory cap."""
+    assert clickhouse._clickhouse_query_settings()["max_insert_threads"] == 1
+
+
 @pytest.mark.asyncio
 async def test_get_clickhouse_client_reuses_async_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
     created: list[_RecordingAsyncClient] = []

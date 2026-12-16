@@ -214,6 +214,9 @@ async def _import_family_datasets(
                     "aborted before modifying any stored records."
                 )
                 logs.append(snapshot_error)
+                # None of its datasets ran: the package record of the analysis goes back, so it
+                # does not name a delivery whose data was never imported.
+                await _put_back_before_datasets(session, family_context, bundle)
                 if import_key is not None:
                     await _end_family_import_unfinished(session, family_context, import_key=import_key)
                 if progress is not None:
