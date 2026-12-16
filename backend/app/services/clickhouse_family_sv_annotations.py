@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.clickhouse import execute_clickhouse
 from ..core.coga_logging import describe_error
 from ..schemas import SmallVariantReviewOut, SvRecurrenceOut, SvSecondHitOut, VariantOut
-from .cytoband_labels import fetch_cytoband_labels
+from .cytoband_labels import CytobandSpan, fetch_cytoband_spans
 from .family_metadata_context import FamilyMetadataContext
 from .family_variant_filters import StructuralVariantQueryFilters
 from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts
@@ -47,8 +47,8 @@ async def _fetch_structural_cytoband_map(
     *,
     assembly_id: str | None,
     records: Sequence[StructuralVariantRecord],
-) -> dict[str, str]:
-    return await fetch_cytoband_labels(
+) -> dict[str, CytobandSpan]:
+    return await fetch_cytoband_spans(
         session,
         assembly_id=assembly_id,
         loci=[(record.variant_id, record.chr, record.start, record.end) for record in records],
@@ -162,7 +162,7 @@ async def _structural_page_variants(
 
     async def postgres_lookups() -> tuple[
         dict[str, SmallVariantReviewOut],
-        dict[str, str],
+        dict[str, CytobandSpan],
         dict[str, SvGeneLocation],
         dict[str, GeneReference],
         list[KnownCnvRegion] | None,

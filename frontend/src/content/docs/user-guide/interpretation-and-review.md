@@ -105,7 +105,9 @@ a region heading names no single gene's. A deletion or duplication over a known 
 there: a microdeletion or microduplication syndrome among ClinGen's recurrent CNV regions, or a region
 ClinGen scores 3 for haploinsufficiency (a loss) or triplosensitivity (a gain). Each region links to
 its page in the Clinical CNV explorer and states how much of it the SV covers: *whole region* in red,
-or its share (*35 % of the region*). Up to three are named and the rest counted; a card on an assembly
+or its share (*35 % of the region*). A region the knowledgebase holds twice (ClinGen's recurrent
+region and its dosage curation) is named once, at the larger share. Up to three are named and the rest
+counted; a card on an assembly
 without a clinical CNV knowledgebase says so. The CNV classification does not read these regions:
 weigh them for 2A or 2B yourself. A ranked SV's card shows its score alone, as a small-variant
 card does: point at it for the breakdown. The columns are the variant (region flags, the ISCN code where
@@ -117,7 +119,11 @@ and HPO for them) and the other annotations: each population's frequency, the co
 rest.
 
 The ISCN code is written as for a sequenced CNV, `seq[GRCh38] 16p12.1p11.2(start_end)xN`, for an SV
-that gains or loses a copy. Its coordinates are the caller's, as the locus shows them. The number of
+that gains or loses a copy. Its coordinates are the caller's, as the locus shows them. An SV that runs
+from its chromosome's first band with unique sequence to its last is the whole chromosome, written
+without bands or coordinates: `seq[GRCh38] (21)x3`. The short arm and centromere of chromosomes 13, 14,
+15, 21 and 22 hold no unique sequence and are not read, so a trisomy 21 read from 21q11.2 on is
+written `(21)x3`. The number of
 copies is the one the caller states; a QDNAseq or WisecondorX segment's is read from its log2 ratio,
 shown beside the code, and written as a range (`x1~2`) where the ratio lies between two whole numbers,
 as a mosaic does; another call's is read from its genotype. Where the carriers differ, or no number

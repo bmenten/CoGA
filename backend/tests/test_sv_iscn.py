@@ -7,6 +7,7 @@ import pytest
 
 from backend.app.services.clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
 from backend.app.services.compound_het_phase import FamilyPedigree
+from backend.app.services.cytoband_labels import CytobandSpan
 from backend.app.services.segment_calls import PROVISIONAL, PROVISIONAL_BOUNDS, Segment, SegmentCallBounds, segment_annotation
 from backend.app.services.sv_copy_change import CopyChange
 from backend.app.services.sv_iscn import (
@@ -66,14 +67,20 @@ def _record(
     )
 
 
+BAND = CytobandSpan("16p11.2", whole_chromosome=False)
+
 def _iscn(
-    record: StructuralVariantRecord, change: CopyChange | None = "loss", cytoband: str | None = "16p11.2"
+    record: StructuralVariantRecord,
+    change: CopyChange | None = "loss",
+    cytoband: str | None = "16p11.2",
+    *,
+    whole_chromosome: bool = False,
 ) -> str | None:
     return structural_variant_iscn(
         record,
         record.calls,
         change=change,
-        cytoband=cytoband,
+        cytoband=None if cytoband is None else CytobandSpan(cytoband, whole_chromosome),
         log2_ratios=segment_log2_ratios(record),
         pedigree=A_SON,
     )
@@ -148,6 +155,14 @@ def test_the_code_names_the_assembly_the_bands_the_coordinates_and_the_copies() 
     assert _iscn(record, cytoband="16p12.1-16p11.2") == "seq[GRCh38] 16p12.1p11.2(29567296_30177916)x1"
 
 
+def test_an_sv_that_spans_its_chromosome_is_written_as_the_whole_chromosome() -> None:
+    record = _record([_call("EMB1", "./1")], source="qdnaseq", ratios={"EMB1": 0.58})
+    assert _iscn(record, "gain", "16p13.3-16q24.3", whole_chromosome=True) == "seq[GRCh38] (16)x3"
+    # Carriers with different copies: the chromosome alone.
+    mixed = _record([_call("EMB1", "./1"), _call("EMB2", "./1")], source="qdnaseq", ratios={"EMB1": 0.58, "EMB2": 0.3})
+    assert _iscn(mixed, "gain", "16p13.3-16q24.3", whole_chromosome=True) == "seq[GRCh38] (16)"
+
+
 def test_a_copy_number_the_caller_states_is_read_before_the_genotype() -> None:
     record = _record([_call("PROBAND", "0/1", copies=4)], sv_type="CNV")
     assert _iscn(record, change="gain") == "seq[GRCh38] 16p11.2(29567296_30177916)x4"
@@ -181,14 +196,14 @@ def test_no_code_without_a_copy_change_bands_or_an_assembly() -> None:
     assert _iscn(record, change=None) is None
     assert _iscn(_record([_call("PROBAND", "0/1")]), cytoband=None) is None
     no_assembly = structural_variant_iscn(
-        record, record.calls, change="loss", cytoband="16p11.2", log2_ratios={}, pedigree=FamilyPedigree()
+        record, record.calls, change="loss", cytoband=BAND, log2_ratios={}, pedigree=FamilyPedigree()
     )
     assert no_assembly is None
 
 
 def test_the_sv_row_serves_its_code_and_each_segment_calls_ratio() -> None:
     record = _record([_call("EMB1", "./1")], sv_type="DEL", source="qdnaseq", ratios={"EMB1": -1.02})
-    row = _structural_variant_out(record, [], cytoband="16p11.2", pedigree=A_SON)
+    row = _structural_variant_out(record, [], cytoband=BAND, pedigree=A_SON)
     assert row.iscn == "seq[GRCh38] 16p11.2(29567296_30177916)x1"
     assert row.genotypes[0].log2_ratio == pytest.approx(-1.02)
     # A track reads no cytoband: no code, but the ratio of its sample's call.
@@ -196,6 +211,6 @@ def test_the_sv_row_serves_its_code_and_each_segment_calls_ratio() -> None:
     assert track.iscn is None
     assert track.genotypes[0].log2_ratio == pytest.approx(-1.02)
     # Another caller's SV has no ratio.
-    other = _structural_variant_out(_record([_call("PROBAND", "0/1")]), [], cytoband="16p11.2", pedigree=A_SON)
+    other = _structural_variant_out(_record([_call("PROBAND", "0/1")]), [], cytoband=BAND, pedigree=A_SON)
     assert other.genotypes[0].log2_ratio is None
     assert other.iscn == "seq[GRCh38] 16p11.2(29567296_30177916)x1"

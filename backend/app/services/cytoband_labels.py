@@ -6,6 +6,7 @@ own: each is looked up against the bands of its assembly's chromosomes when it i
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Sequence
 
 from sqlalchemy import bindparam, text
@@ -40,6 +41,31 @@ def band_name_for_position(bands: Sequence[dict[str, Any]], position: int) -> st
     return None
 
 
+# The bands that hold no unique sequence, so no caller reads them: a centromere (acen),
+# heterochromatin (gvar: an acrocentric chromosome's short arm, Yq12) and an acrocentric
+# chromosome's satellite stalks.
+_UNREAD_STAINS = frozenset({"acen", "gvar", "stalk"})
+
+
+def spans_chromosome(bands: Sequence[dict[str, Any]], start: int, end: int) -> bool:
+    """Whether a region (1-based, inclusive) spans its chromosome: it starts in or before the
+    chromosome's first band that holds unique sequence and ends in or past its last. So a
+    trisomy 21 read from 21q11.2 on spans chromosome 21, its short arm and centromere unread;
+    a region of chrY that leaves out PAR1 (Yp11.32) does not span chrY."""
+    read = [
+        (band_start, band_end)
+        for band in bands
+        if str(band.get("stain") or "") not in _UNREAD_STAINS
+        and (band_start := _band_bound(band.get("start"))) is not None
+        and (band_end := _band_bound(band.get("end"))) is not None
+    ]
+    if not read:
+        return False
+    first_band_end = min(read)[1]
+    last_band_start = max(read)[0]
+    return start - 1 < first_band_end and end - 1 >= last_band_start
+
+
 def format_cytoband_label(chromosome: str, start_band: str | None, end_band: str | None) -> str | None:
     if not start_band and not end_band:
         return None
@@ -59,16 +85,36 @@ def _is_named_band(chromosome: str, band: dict[str, Any]) -> bool:
     return normalize_chromosome(name) != chromosome
 
 
+@dataclass(frozen=True)
+class CytobandSpan:
+    """The bands a region lies in: its label (``format_cytoband_label``), and whether it spans
+    its chromosome (``spans_chromosome``)."""
+
+    label: str
+    whole_chromosome: bool
+
+
 async def fetch_cytoband_labels(
     session: AsyncSession,
     *,
     assembly_id: str | None,
     loci: Sequence[tuple[str, str, int, int]],
 ) -> dict[str, str]:
-    """Cytoband label per locus, keyed by the caller's id.
+    """Cytoband label per locus, keyed by the caller's id (``fetch_cytoband_spans``)."""
+    spans = await fetch_cytoband_spans(session, assembly_id=assembly_id, loci=loci)
+    return {key: span.label for key, span in spans.items()}
+
+
+async def fetch_cytoband_spans(
+    session: AsyncSession,
+    *,
+    assembly_id: str | None,
+    loci: Sequence[tuple[str, str, int, int]],
+) -> dict[str, CytobandSpan]:
+    """The bands per locus, keyed by the caller's id.
 
     ``loci`` is ``(key, chromosome, start, end)``, both 1-based and inclusive. A locus whose
-    chromosome has no named bands gets no label.
+    chromosome has no named bands gets none.
     """
     if not assembly_id or not loci:
         return {}
@@ -103,7 +149,7 @@ async def fetch_cytoband_labels(
             band for band in bands if isinstance(band, dict) and _is_named_band(normalized, band)
         ]
 
-    cytobands: dict[str, str] = {}
+    spans: dict[str, CytobandSpan] = {}
     for key, chrom, start, end in loci:
         bands = band_map.get(normalize_chromosome(chrom))
         if not bands:
@@ -112,5 +158,5 @@ async def fetch_cytoband_labels(
         end_band = band_name_for_position(bands, end)
         label = format_cytoband_label(chrom, start_band, end_band)
         if label:
-            cytobands[key] = label
-    return cytobands
+            spans[key] = CytobandSpan(label, spans_chromosome(bands, start, end))
+    return spans

@@ -565,6 +565,21 @@ describe('StructuralVariantCards anatomy', () => {
     expect(within(line).getByText('+1 more')).toHaveAttribute('title', 'REGION_FOURTH: < 1 % of the region');
   });
 
+  it('names a region the knowledgebase holds twice once, at the larger share, its tooltip listing each', () => {
+    const regions = [
+      knownRegion('REGION_TWICE', 1, { recurrent: true, hi_score: null }),
+      knownRegion('REGION_TWICE', 0.98, { id: 'kb-REGION_TWICE-curated', end: 160_510_000 }),
+    ];
+    const { container } = renderCards({ variants: [{ ...variant, copy_change: 'loss', known_cnv_regions: regions }] });
+    const line = within(theCard(container)).getByText('Known CNV region').parentElement as HTMLElement;
+    expect(line).toHaveTextContent('Known CNV regionREGION_TWICE whole region');
+    expect(within(line).getByRole('link', { name: 'REGION_TWICE' })).toHaveAttribute(
+      'title',
+      'ClinGen recurrent CNV region · chr2:160000001-160500000 (500.0 kb)\n' +
+        'ClinGen dosage-curated region · HI 3 · chr2:160000001-160510000 (510.0 kb)',
+    );
+  });
+
   it('says nothing of known regions where it matches none, and says so where none could be matched', () => {
     const none = renderCards({ variants: [{ ...variant, copy_change: 'loss', known_cnv_regions: [] }] });
     expect(within(theCard(none.container)).queryByText(/Known CNV region/)).toBeNull();

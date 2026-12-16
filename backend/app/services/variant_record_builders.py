@@ -18,6 +18,7 @@ from .compound_het_phase import FamilyPedigree
 from .sex_chromosomes import hemizygous_chromosome
 from .sv_annotation_info import _structural_annotation_extra
 from .sv_copy_change import copy_change
+from .cytoband_labels import CytobandSpan
 from .sv_iscn import segment_log2_ratios, structural_variant_iscn
 from .family_variant_filters import is_translocation_sv_type, structural_variant_length
 from .structural_variant_inheritance import structural_inheritance_text
@@ -242,7 +243,7 @@ def _structural_variant_out(
     record: StructuralVariantRecord,
     selected_samples: Sequence[str],
     review: SmallVariantReviewOut | None = None,
-    cytoband: str | None = None,
+    cytoband: CytobandSpan | None = None,
     *,
     sv_recurrence: SvRecurrenceOut | None = None,
     track_mode: bool = False,
@@ -283,8 +284,8 @@ def _structural_variant_out(
     )
     if not track_mode:
         inheritance = structural_inheritance_text(record, pedigree)
-        if cytoband:
-            annotation_extra["cytoband"] = cytoband
+        if cytoband is not None:
+            annotation_extra["cytoband"] = cytoband.label
         if inheritance:
             annotation_extra["inheritance"] = inheritance
     population_frequencies = annotation_extra.get("population_frequencies")

@@ -3,7 +3,10 @@
 ISCN writes a copy-number change found by sequencing as it writes one found by microarray:
 ``seq[GRCh38] 16p12.1p11.2(21512000_29567296)x1``, the assembly, the chromosome with the bands
 of the SV's first base and its last, its coordinates as its caller gives them (the card's locus)
-and the copies its carriers have of it.
+and the copies its carriers have of it. An SV that spans its chromosome
+(``cytoband_labels.spans_chromosome``: from its first band that holds unique sequence to its
+last) is the whole chromosome, which ISCN writes without bands or coordinates:
+``seq[GRCh38] (21)x3``.
 
 The copies are read from each carrier's call, never assumed:
 
@@ -30,6 +33,7 @@ import math
 from typing import Mapping, Sequence
 
 from .clickhouse_variant_records import StructuralVariantCall, StructuralVariantRecord
+from .cytoband_labels import CytobandSpan
 from .compound_het_phase import FamilyPedigree
 from .data_scope import AUTOSOMES, normalize_chromosome
 from .genotypes import call_alleles, genotype_has_alt
@@ -107,18 +111,21 @@ def structural_variant_iscn(
     calls: Sequence[StructuralVariantCall],
     *,
     change: CopyChange | None,
-    cytoband: str | None,
+    cytoband: CytobandSpan | None,
     log2_ratios: Mapping[str, float],
     pedigree: FamilyPedigree,
 ) -> str | None:
     """The SV's ISCN code (see the module docstring), read over the carriers among ``calls``;
-    ``change`` is its copy change (``sv_copy_change.copy_change``), ``cytoband`` its label and
+    ``change`` is its copy change (``sv_copy_change.copy_change``), ``cytoband`` its bands and
     ``log2_ratios`` its segment calls' ratios (``segment_log2_ratios``)."""
-    if change is None or not cytoband or not pedigree.assembly_name:
+    if change is None or cytoband is None or not pedigree.assembly_name:
         return None
-    region = (
-        f"seq[{pedigree.assembly_name}] {iscn_bands(record.chr, cytoband)}({record.start}_{record.end})"
+    located = (
+        f"({normalize_chromosome(record.chr)})"
+        if cytoband.whole_chromosome
+        else f"{iscn_bands(record.chr, cytoband.label)}({record.start}_{record.end})"
     )
+    region = f"seq[{pedigree.assembly_name}] {located}"
     single_copy = pedigree.single_copy_samples([(record.chr, record.start), (record.chr, record.end)])
     copies = {
         _carrier_copies(record, call, change, log2_ratios=log2_ratios, single_copy=single_copy)
