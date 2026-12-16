@@ -50,7 +50,12 @@ _CLINICAL_CNV_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "clinvar_loss": ("clinvar_pathogenic_loss_count", "clinvar_loss_count"),
     "clinvar_gain": ("clinvar_pathogenic_gain_count", "clinvar_gain_count"),
     "clinvar_accessions": ("clinvar_pathogenic_accessions", "clinvar_accessions"),
+    "hi_score": ("hi_score", "haploinsufficiency_score"),
+    "ts_score": ("ts_score", "triplosensitivity_score"),
 }
+
+# The knowledgebase's source of a ClinGen recurrent CNV region (scripts/clinical_cnv_knowledgebase.py).
+CLINGEN_RECURRENT_CNV_SOURCE = "ClinGen recurrent CNV"
 
 # DGV is huge (~2M variants for hg38), so rows are inserted in bounded batches
 # rather than one giant statement to keep memory and statement size in check.
@@ -82,6 +87,25 @@ def _clinvar_count(value: str | None) -> int | None:
         return max(int(float(value)), 0)
     except ValueError:
         return None
+
+
+def _clingen_dosage_score(value: str | None) -> int | None:
+    """A region's ClinGen dosage score, or None where it has none. The knowledgebase joins the
+    scores of records it merges with ``;``: records that disagree give none, as no score can
+    be read from them."""
+    scores = {part.strip() for part in (value or "").split(";") if part.strip()}
+    if len(scores) != 1:
+        return None
+    try:
+        return int(float(scores.pop()))
+    except ValueError:
+        return None
+
+
+def _is_recurrent_cnv_source(value: str | None) -> bool:
+    """Whether a knowledgebase record's sources (joined with ``;``) name ClinGen's recurrent CNV
+    regions."""
+    return CLINGEN_RECURRENT_CNV_SOURCE in {part.strip() for part in (value or "").split(";")}
 
 
 def _clinvar_accessions(value: str | None) -> list[str]:
@@ -361,12 +385,10 @@ def _parse_named_clinical_cnv_row(
         if clinvar_loss is not None or clinvar_gain is not None
         else None
     )
+    source = _optional_cell(row, header_index.get("source"))
     html = _optional_cell(row, header_index.get("details_html"))
     if html is None:
-        parts = [
-            _optional_cell(row, header_index.get("source")),
-            _optional_cell(row, header_index.get("source_detail")),
-        ]
+        parts = [source, _optional_cell(row, header_index.get("source_detail"))]
         html_parts = [part for part in parts if part]
         html = "<br/>".join(html_parts) if html_parts else None
     return {
@@ -388,6 +410,9 @@ def _parse_named_clinical_cnv_row(
         "clinvar_pathogenic_loss_count": clinvar_loss,
         "clinvar_pathogenic_gain_count": clinvar_gain,
         "clinvar_pathogenic_accessions": clinvar_accessions,
+        "hi_score": _clingen_dosage_score(_optional_cell(row, header_index.get("hi_score"))),
+        "ts_score": _clingen_dosage_score(_optional_cell(row, header_index.get("ts_score"))),
+        "recurrent": _is_recurrent_cnv_source(source),
     }
 
 
@@ -407,6 +432,7 @@ def _parse_positional_clinical_cnv_row(
         label = row[9] or name
         html = row[10] or None
         detail_base = 11
+        recurrent = False
     else:
         row_source = row[4] if len(row) > 4 else None
         source_detail = row[5] if len(row) > 5 else None
@@ -415,6 +441,7 @@ def _parse_positional_clinical_cnv_row(
         html_parts = [part for part in [row_source, source_detail] if part]
         html = "<br/>".join(html_parts) if html_parts else None
         detail_base = 9
+        recurrent = _is_recurrent_cnv_source(row_source)
     return {
         "assembly_id": assembly_id,
         "chr": normalize_chromosome(chrom),
@@ -434,6 +461,9 @@ def _parse_positional_clinical_cnv_row(
         "clinvar_pathogenic_loss_count": None,
         "clinvar_pathogenic_gain_count": None,
         "clinvar_pathogenic_accessions": None,
+        "hi_score": None,
+        "ts_score": None,
+        "recurrent": recurrent,
     }
 
 
@@ -565,7 +595,7 @@ _CLINICAL_CNV_INSERT_SQL = text(
         omim_id, decipher_id, description,
         cytoband, source_id, omim_title, orpha_id, orpha_name,
         clinvar_pathogenic_loss_count, clinvar_pathogenic_gain_count,
-        clinvar_pathogenic_accessions
+        clinvar_pathogenic_accessions, hi_score, ts_score, recurrent
     )
     VALUES (
         CAST(:assembly_id AS uuid),
@@ -585,7 +615,10 @@ _CLINICAL_CNV_INSERT_SQL = text(
         :orpha_name,
         :clinvar_pathogenic_loss_count,
         :clinvar_pathogenic_gain_count,
-        :clinvar_pathogenic_accessions
+        :clinvar_pathogenic_accessions,
+        :hi_score,
+        :ts_score,
+        :recurrent
     )
     """
 )

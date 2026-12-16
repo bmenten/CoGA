@@ -1,5 +1,5 @@
-import InfoTip from '../../components/InfoTip';
 import {
+  SV_NAMED_GENES,
   svGeneLocationLabel,
   svGeneLocationTone,
   svGeneOverlapText,
@@ -21,39 +21,26 @@ export function SvGeneLocationChip({
 }
 
 /**
- * The genes the SV overlaps, in the order the SV list ranks them: each with its exons, or the
- * intron it lies in, and its transcript (in the line's tooltip, or written out with
- * `showTranscript`). `listed` genes are named, the rest counted, and named in the count's tooltip.
+ * The genes the SV overlaps, in the order the SV list ranks them, each with its exons, the intron
+ * it lies in or "whole gene", and its transcript (in the line's tooltip, or written out with
+ * `showTranscript`); nothing for an SV over more than `SV_NAMED_GENES`, whose genes are counted.
  */
 export function SvGeneOverlapList({
   location,
-  listed,
   showTranscript = false,
 }: {
   location: SvGeneLocation;
-  listed: number;
   showTranscript?: boolean;
 }) {
-  const { genes } = location;
-  const shown = genes.slice(0, listed);
-  const rest = genes.slice(listed);
+  if (location.genes.length > SV_NAMED_GENES) return null;
   return (
     <span className="sv-gene-overlaps">
-      {shown.map((gene) => (
+      {location.genes.map((gene) => (
         <span key={gene.gene} title={showTranscript ? undefined : svGeneTranscriptText(gene)}>
           <strong>{gene.gene}</strong> {svGeneOverlapText(gene)}
           {showTranscript ? <span className="table-subtle"> · {svGeneTranscriptText(gene)}</span> : null}
         </span>
       ))}
-      {rest.length ? (
-        <InfoTip
-          staticChild
-          label={rest.map((gene) => `${gene.gene} ${svGeneOverlapText(gene)}`).join('; ')}
-          className="table-subtle"
-        >
-          +{rest.length} more gene{rest.length === 1 ? '' : 's'}
-        </InfoTip>
-      ) : null}
     </span>
   );
 }

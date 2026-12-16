@@ -360,16 +360,31 @@ describe('StructuralVariantTable', () => {
     expect(within(row()).getAllByRole('link', { name: /Open IGV at/ })).toHaveLength(1);
   });
 
-  it('shows where each SV lies against the genes: its exons, its intron, or between genes', () => {
+  it('shows where each SV lies against the genes: one or two genes with their exons, more counted', () => {
     const geneA = { transcript_id: 'TXA', mane_select: true, exon_count: 27 };
+    const geneB = { transcript_id: 'TXB', mane_select: false, exon_count: 4 };
     renderTable({
       variants: [
         sv({
-          id: 'exonic',
+          id: 'many',
           gene_location: svGeneLocation('exonic', [
             svGeneOverlap('GENEA', { ...geneA, exons: [3, 4, 5, 9] }),
-            svGeneOverlap('GENEB', { transcript_id: 'TXB', mane_select: false, exon_count: 4, introns: [2] }),
+            svGeneOverlap('GENEB', { ...geneB, introns: [2] }),
             svGeneOverlap('GENEC', { transcript_id: 'TXC', mane_select: false, exon_count: 6, exons: [1] }),
+          ]),
+        }),
+        sv({
+          id: 'two',
+          gene_location: svGeneLocation('exonic', [
+            svGeneOverlap('GENEA', { ...geneA, exons: [3, 4, 5, 9] }),
+            svGeneOverlap('GENEB', { ...geneB, introns: [2] }),
+          ]),
+        }),
+        sv({ id: 'one', gene_location: svGeneLocation('exonic', [svGeneOverlap('GENEA', { ...geneA, exons: [3, 4, 5, 9] })]) }),
+        sv({
+          id: 'whole',
+          gene_location: svGeneLocation('exonic', [
+            svGeneOverlap('GENEB', { ...geneB, exons: [1, 2, 3, 4], whole_transcript: true }),
           ]),
         }),
         sv({ id: 'intronic', gene_location: svGeneLocation('intronic', [svGeneOverlap('GENEA', { ...geneA, introns: [12] })]) }),
@@ -377,14 +392,19 @@ describe('StructuralVariantTable', () => {
         sv({ id: 'unknown', gene_location: null }),
       ],
     });
-    const [, exonic, intronic, intergenic, unknown] = screen.getAllByRole('row');
-    // The exons are counted over the genes, and the genes listed in the order the list ranks them:
-    // the rest is counted, and named in the count's tooltip.
-    expect(within(exonic).getByText('Exonic · 5 exons in 2 genes')).toHaveClass('table-chip--critical');
-    const lines = within(exonic).getAllByTitle(/^TX/).map((line) => line.textContent);
+    const [, many, two, one, whole, intronic, intergenic, unknown] = screen.getAllByRole('row');
+    // More than two genes are counted, not listed: their exons say little across genes.
+    expect(within(many).getByText('3 genes')).toHaveClass('table-chip--critical');
+    expect(within(many).queryAllByTitle(/^TX/)).toHaveLength(0);
+    // Two genes are listed in the order the list ranks them, each with its exons or intron.
+    expect(within(two).getByText('Exonic')).toHaveClass('table-chip--critical');
+    const lines = within(two).getAllByTitle(/^TX/).map((line) => line.textContent);
     expect(lines).toEqual(['GENEA exons 3–5, 9 of 27', 'GENEB intron 2 of 3']);
-    expect(within(exonic).getByTitle('TXA (MANE Select)')).toBeInTheDocument();
-    expect(within(exonic).getByText('+1 more gene')).toBeInTheDocument();
+    expect(within(two).getByTitle('TXA (MANE Select)')).toBeInTheDocument();
+    // One gene: its exons of all it has; a gene spanned whole without its exons.
+    expect(within(one).getByText('Exonic · 4 of 27 exons')).toHaveClass('table-chip--critical');
+    expect(within(whole).getByText('Whole gene')).toHaveClass('table-chip--critical');
+    expect(within(whole).getByTitle('TXB').textContent).toBe('GENEB whole gene');
     expect(within(intronic).getByText('Intronic')).toHaveClass('table-chip--strong');
     expect(within(intronic).getByTitle('TXA (MANE Select)').textContent).toBe('GENEA intron 12 of 26');
     expect(within(intergenic).getByText('Intergenic')).toHaveClass('table-chip--neutral');

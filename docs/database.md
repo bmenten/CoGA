@@ -334,6 +334,12 @@ erDiagram
 | `repeat_locus_count_units` | QA's count correction, per `repeat_loci` row: the repeat units added to TRGT's count before it is classified (`count_offset`, 0 for none), with the `reason`, who (`updated_by`, `updated_by_name`) and when (below) |
 | `reference_dataset_imports` | every reference import and upload: dataset, rows inserted, whether it replaced data, source, the release the source states (below), who and when |
 
+`clinical_cnvs` carries ClinGen's dosage scores per region, `hi_score` and `ts_score` (0–3, 30,
+40; NULL where ClinGen gives none or the knowledgebase's merged records disagree), and
+`recurrent`, true for one of ClinGen's recurrent CNV regions (the named microdeletion and
+microduplication syndromes). The SV page matches a loss to a region of HI score 3 or a recurrent
+one, and a gain to one of TS score 3 or a recurrent one (`sv_known_cnv_regions`).
+
 `clinical_cnvs` carries the knowledgebase's ClinVar support per region:
 `clinvar_pathogenic_loss_count` and `clinvar_pathogenic_gain_count` (pathogenic ClinVar CNVs
 that overlap the region by at least 30 % reciprocally, per side) and

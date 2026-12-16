@@ -579,8 +579,8 @@ them (`review_tag=report`), one entry per callset or caller that calls it.
 - An SV or CNV: type, copy change (loss or gain), locus, length, breakend mate, the genes its
   annotation names (`annotated_genes`), where it lies against the assembly's transcripts and the
   genes it overlaps on them in the order its card ranked them (`gene_location`: its `location`
-  and its `genes`, `sv_gene_ranking`, the first heading the card; null on an assembly without
-  transcripts), each with the transcript it was read on and the exons or the intron it overlaps
+  and its `genes`, `sv_gene_ranking`, the first one or two heading the card; null on an assembly
+  without transcripts), each with the transcript it was read on and the exons or the intron it overlaps
   there, cytoband and caller, and each sample's genotype, copy number, supporting reads, quality
   and filter. A transcript whose gene the reference does not name is named by its Ensembl gene
   ID, else by its own ID (`sv_gene_location`), and the reference data lists such a name among the

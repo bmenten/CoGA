@@ -18,6 +18,7 @@ from .family_variant_filters import StructuralVariantQueryFilters
 from .sv_cohort_recurrence import recurrent_structural_variant_keys, structural_recurrence_counts
 from .sv_gene_location import SvGeneLocation, fetch_sv_gene_locations
 from .sv_gene_ranking import GeneReference, fetch_gene_references, ranked_location
+from .sv_known_cnv_regions import KnownCnvRegion, fetch_known_cnv_regions, known_cnv_region_overlaps
 from .sv_gene_index_service import (
     get_sv_second_hits,
     is_index_current,
@@ -149,7 +150,8 @@ async def _structural_page_variants(
     """A page's SVs as served, in the order of ``records``, which are read without their
     annotation (``_fetch_structural_variant_rows``): each with its annotation, its review, its
     cytoband, where it lies against the genes (``sv_gene_location``) with those genes ranked for
-    reading (``sv_gene_ranking``), and how many other families in CoGA carry it
+    reading (``sv_gene_ranking``), the known CNV regions its loss or gain matches
+    (``sv_known_cnv_regions``), and how many other families in CoGA carry it
     (``sv_cohort_recurrence``). A track shows none of these, so its rows read none of them:
     Postgres round trips over thousands of variant ids, and a ClickHouse join."""
     if track_mode:
@@ -159,7 +161,11 @@ async def _structural_page_variants(
         ]
 
     async def postgres_lookups() -> tuple[
-        dict[str, SmallVariantReviewOut], dict[str, str], dict[str, SvGeneLocation], dict[str, GeneReference]
+        dict[str, SmallVariantReviewOut],
+        dict[str, str],
+        dict[str, SvGeneLocation],
+        dict[str, GeneReference],
+        list[KnownCnvRegion] | None,
     ]:
         reviews = await get_structural_variant_review_map(
             session,
@@ -179,10 +185,15 @@ async def _structural_page_variants(
             assembly_id=context.assembly_id,
             symbols=(gene.gene for location in gene_locations.values() for gene in location.genes),
         )
-        return reviews, cytobands, gene_locations, references
+        known_regions = await fetch_known_cnv_regions(session, assembly_id=context.assembly_id)
+        return reviews, cytobands, gene_locations, references, known_regions
 
     # The recurrence and the annotations are read from ClickHouse while Postgres answers the rest.
-    (review_map, cytoband_map, gene_locations, references), recurrence_map, annotated = await asyncio.gather(
+    (
+        (review_map, cytoband_map, gene_locations, references, known_regions),
+        recurrence_map,
+        annotated,
+    ) = await asyncio.gather(
         postgres_lookups(),
         _fetch_structural_recurrence_map(context, records),
         _with_structural_annotations(context, records),
@@ -202,6 +213,9 @@ async def _structural_page_variants(
         location = gene_locations.get(record.variant_id)
         if location is not None:
             row.gene_location = ranked_location(location, references, row.copy_change)
+        row.known_cnv_regions = known_cnv_region_overlaps(
+            chrom=record.chr, start=record.start, end=record.end, change=row.copy_change, regions=known_regions
+        )
         rows.append(row)
     return rows
 

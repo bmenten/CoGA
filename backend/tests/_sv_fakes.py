@@ -146,6 +146,9 @@ def place_svs_in_genes(
     async def fetch_references(_session: Any, *, assembly_id: str | None, symbols: Iterable[str]) -> dict[str, GeneReference]:
         return references_of(symbols)
 
+    async def fetch_no_knowledgebase(_session: Any, *, assembly_id: str | None) -> None:
+        return None
+
     async def read_genes(_session: Any, *, assembly_id: str | None, records: Any) -> SvGenes:
         return SvGenes(
             locations=locations,
@@ -154,6 +157,7 @@ def place_svs_in_genes(
         )
 
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", fetch_locations)
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", fetch_no_knowledgebase)
     patch_family_variant_name(monkeypatch, "fetch_gene_references", fetch_references)
     patch_family_variant_name(monkeypatch, "read_sv_genes", read_genes)
 

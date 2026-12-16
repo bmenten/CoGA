@@ -330,6 +330,7 @@ async def test_a_track_reads_the_copy_change_of_its_own_samples_call(
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _nothing)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _nothing)
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", _nothing)
 
     async def served(samples: list[str], *, track_mode: bool) -> dict[str, str | None]:
         page = await get_family_structural_variants_page(

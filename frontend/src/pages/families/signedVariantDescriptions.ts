@@ -10,7 +10,7 @@ import type {
   SnapshotSvGeneLocation,
   SnapshotSvGeneOverlap,
 } from '../../lib/apiSchema.generated';
-import { svGeneLocationLabel, svGeneOverlapText, svGeneTranscriptText } from './svGeneLocation';
+import { svGeneExonText, svGeneLocationLabel, svGeneTranscriptText } from './svGeneLocation';
 
 /**
  * A genotype as a variant description records it: a small variant's call with its depths, a
@@ -100,9 +100,9 @@ export const describeStructuralVariantDescription = (
     .join(', ');
 };
 
-/** One gene the SV overlaps: "GENE exons 1–4 of 4, whole gene, transcript ENST01 (MANE Select)". */
+/** One gene the SV overlaps, every exon written out: "GENE exons 1–4 of 4, whole gene, transcript ENST01 (MANE Select)". */
 const describeSvGeneOverlap = (gene: SnapshotSvGeneOverlap): string =>
-  [`${gene.gene} ${svGeneOverlapText(gene)}`, gene.whole_transcript ? 'whole gene' : null, `transcript ${svGeneTranscriptText(gene)}`]
+  [`${gene.gene} ${svGeneExonText(gene)}`, gene.whole_transcript ? 'whole gene' : null, `transcript ${svGeneTranscriptText(gene)}`]
     .filter((part): part is string => part !== null)
     .join(', ');
 
@@ -117,10 +117,9 @@ const describeSvGeneLocation = (location: SnapshotSvGeneLocation | null): string
 
 /**
  * The genes of a structural variant as reviewed: where it lies against the assembly's transcripts
- * and the genes it overlaps, in the order its card ranked them (the first headed the card); then
- * the genes its annotation names. "Exonic · 2 exons; as the card ranked them: GENE_A exons 2–3 of
- * 12, transcript ENST01 (MANE Select); GENE_B intron 1 of 4, transcript ENST02 · the annotation
- * names GENE_A, GENE_C".
+ * and the genes it overlaps, in the order its card ranked them; then the genes its annotation
+ * names. "Exonic; as the card ranked them: GENE_A exons 2–3 of 12, transcript ENST01 (MANE
+ * Select); GENE_B intron 1 of 4, transcript ENST02 · the annotation names GENE_A, GENE_C".
  */
 export const describeStructuralVariantGenes = (description: SnapshotStructuralVariantDescription): string => {
   const named = description.annotated_genes.length

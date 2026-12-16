@@ -145,7 +145,7 @@ export default function StructuralVariantTable({
             {visible.source && <SortableHeader sort={columnSort('source')}>Source</SortableHeader>}
             {visible.gene && <SortableHeader sort={columnSort('gene')}>Gene</SortableHeader>}
             {visible.gene_location && (
-              <th title="Where the SV lies against the protein-coding genes: over exons (how many), only in an intron, or between genes">
+              <th title="Where the SV lies against the protein-coding genes: for one or two genes their exons (of how many), the whole gene or an intron; for more, how many genes; or between genes">
                 Gene location
               </th>
             )}
@@ -207,7 +207,7 @@ export default function StructuralVariantTable({
                     {variant.gene_location ? (
                       <div className="sv-gene-location">
                         <SvGeneLocationChip location={variant.gene_location} chip="table-chip" />
-                        <SvGeneOverlapList location={variant.gene_location} listed={2} />
+                        <SvGeneOverlapList location={variant.gene_location} />
                       </div>
                     ) : (
                       <span className="table-empty">—</span>

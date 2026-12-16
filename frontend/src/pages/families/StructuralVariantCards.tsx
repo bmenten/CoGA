@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type React from 'react';
 import { Link, useLocation } from 'react-router';
 import { decipherGeneHref } from '../../lib/decipher';
@@ -29,10 +29,12 @@ import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
 import { formatStructuralLength } from './StructuralVariantTable';
 import { SvGeneListDialog, SvGeneSummaryLine } from './StructuralVariantGenes';
-import { svLeadGene, svReportedAsGene } from './svGeneLocation';
+import { svHeadingGenes, svReportedAsGene } from './svGeneLocation';
 import { SV_RECURRENCE_HINT, formatSvRecurrence } from './structuralVariantRecurrence';
 import { SvGeneLocationChip, SvGeneOverlapList } from './SvGeneLocationSummary';
-import VariantPriorityBlock from './VariantPriorityBlock';
+import SvKnownCnvRegions from './SvKnownCnvRegions';
+import VariantPriorityBlock, { shownScore } from './VariantPriorityBlock';
+import { VariantScoreBadge } from './VariantScoreCell';
 import { GeneCurationLine, GeneDiseaseSummaryLine, VariantGeneDiseases } from './VariantGeneDiseases';
 import { geneDiseaseStateOf, useVariantCardList, type VariantCardList } from './variantCardList';
 
@@ -137,6 +139,46 @@ interface AnnotationRow {
   value: React.ReactNode;
 }
 
+/**
+ * An SV's ISCN code, its technique and assembly (`seq[GRCh38]`) quieter than the rest. In a
+ * narrow column it wraps after its bands or its start, never inside a coordinate.
+ */
+const IscnCode = ({ iscn }: { iscn: string }) => {
+  const [prefix, code] = iscn.split(' ', 2);
+  return (
+    <span className="sv-iscn">
+      <span className="sv-iscn-prefix">{prefix}</span>
+      {code.split(/(?<=[(_])/).map((part, index) => (
+        <Fragment key={part}>
+          {index ? <wbr /> : null}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
+};
+
+const formatLog2 = (value: number) => value.toFixed(2).replace('-', '−');
+
+/**
+ * The log2 ratio of each segment call (QDNAseq, WisecondorX), beside the ISCN code it reads the
+ * copies from: each value once, every member's in the tooltip; nothing for another caller's SV.
+ */
+const Log2Ratios = ({ genotypes }: { genotypes: StructuralVariant['genotypes'] }) => {
+  const read = genotypes.flatMap((genotype) =>
+    genotype.log2_ratio === null ? [] : [{ sample: genotype.sample, value: formatLog2(genotype.log2_ratio) }],
+  );
+  if (!read.length) return null;
+  return (
+    <span
+      className="variant-card-chip variant-card-chip--soft sv-log2-ratio"
+      title={read.map(({ sample, value }) => `${sample}: log2 ratio ${value}`).join('\n')}
+    >
+      log2 {[...new Set(read.map(({ value }) => value))].join(' / ')}
+    </span>
+  );
+};
+
 const parseHpoTerms = (value?: string) =>
   (value ?? '')
     .split(/[;,|]/)
@@ -161,12 +203,13 @@ interface StructuralVariantCardProps extends Omit<StructuralVariantCardsProps, '
 }
 
 /**
- * One structural variant's card, built as a small variant's is (SmallVariantCard): headed by the
- * first of the genes it overlaps as the backend ranks them (sv_gene_ranking) and what it is, that
- * gene's diseases, inheritance and ClinGen dosage under the heading, and for an SV over several
- * genes what they are, then the variant, its genotypes and frequencies, the review actions and
- * links, and the further detail: the gene's disease links, the caller's (Needlr) gene annotation
- * and the other annotations, whose long lines would widen the card.
+ * One structural variant's card, built as a small variant's is (SmallVariantCard). An SV over one
+ * or two genes is headed by them, in the ranking's order (sv_gene_ranking), with their exons, and
+ * the first gene's diseases, inheritance and ClinGen dosage under the heading; one over more genes,
+ * or none, by its region, its ISCN code where it changes the copy number, with how many genes and
+ * what they are under it. Then its score, the variant, its genotypes and frequencies, the review
+ * actions and links, and the further detail: the gene's disease links, the score's breakdown, the
+ * caller's (Needlr) gene annotation and the other annotations, whose long lines would widen the card.
  */
 function StructuralVariantCard({
   variant,
@@ -188,21 +231,24 @@ function StructuralVariantCard({
 }: StructuralVariantCardProps) {
   const key = structuralVariantRowKey(variant);
   const extra = variant.annotation_extra;
-  // An SV can overlap several genes: the card is headed by the first as the backend ranks them,
-  // and its disease, inheritance and dosage lines are that gene's; the gene summary and the
-  // ranked list say what the others are. "Intergenic SV" only where it overlaps no gene, which
-  // an assembly without transcripts cannot tell.
-  const leadGene = svLeadGene(variant);
+  // The genes the heading names, one or two, the first of which the disease, inheritance and
+  // dosage lines are of; an SV over more genes, or none, is headed by its region, and the gene
+  // summary and the ranked list say what its genes are.
+  const headingGenes = svHeadingGenes(variant);
+  const leadGene = headingGenes[0] ?? null;
   const reportedAs = svReportedAsGene(variant);
   const location = variant.gene_location;
-  const geneCount = location?.genes.length ?? 0;
-  const leadGeneHref = geneInfoHref(leadGene, familyId, projectId);
   const { locus, igvLocus, igvHref, viewHref } = buildStructuralVariantNavigation({
     familyId,
     linkSearch,
     projectId,
     variant,
   });
+  // The region heading: the ISCN code, else the bands, else the locus. The ISCN code holds the
+  // bands, so the locus line names them only where neither heads the card nor has its own line.
+  const regionHeading = !headingGenes.length;
+  const regionText = extra.cytoband || locus;
+  const bandsShown = Boolean(variant.iscn) || regionHeading;
   const gnomadRegionHref = buildGnomadSvRegionHref({ variant, speciesName, assemblyName, assemblyVersion });
   const geneDiseaseState = geneDiseaseStateOf(list, leadGene);
   const detailsOpen = list.openCardIds.has(key);
@@ -217,7 +263,7 @@ function StructuralVariantCard({
   );
   const fold: FindingFold = {
     ...list.foldOf(key, isExcluded),
-    subject: leadGene || locus,
+    subject: headingGenes.join(', ') || variant.iscn || regionText,
     exclusion: isExcluded
       ? {
           tagMetadata: variant.review?.tag_metadata,
@@ -270,20 +316,31 @@ function StructuralVariantCard({
       heading={
         <div className="variant-card-headline">
           <CardCollapseToggle collapsed={fold.folded} onToggle={fold.toggle} subject={fold.subject} />
-          {leadGeneHref ? (
-            <Link to={leadGeneHref} className="variant-card-gene">
-              {leadGene}
-            </Link>
-          ) : (
-            <span className="variant-card-gene">
-              {leadGene ?? (location?.location === 'intergenic' ? 'Intergenic SV' : 'SV')}
-            </span>
-          )}
-          {/* An SV over several genes is one to look at, in red as an exonic one is. */}
-          {geneCount > 1 ? <span className="variant-card-chip variant-card-chip--critical">{geneCount} genes</span> : null}
+          {headingGenes.map((gene, index) => {
+            const href = geneInfoHref(gene, familyId, projectId);
+            return (
+              <Fragment key={gene}>
+                {index ? <span className="sv-heading-gene-separator">·</span> : null}
+                {href ? (
+                  <Link to={href} className="variant-card-gene">
+                    {gene}
+                  </Link>
+                ) : (
+                  <span className="variant-card-gene">{gene}</span>
+                )}
+              </Fragment>
+            );
+          })}
+          {regionHeading ? (
+            <>
+              <span className="variant-card-gene">{variant.iscn ? <IscnCode iscn={variant.iscn} /> : regionText}</span>
+              <Log2Ratios genotypes={variant.genotypes} />
+            </>
+          ) : null}
+          {/* Where it lies: one gene's exons of its total, or how many genes, in red when exonic. */}
+          {location ? <SvGeneLocationChip location={location} chip="variant-card-chip" /> : null}
           {/* What the SV is belongs with the gene, as a small variant's consequence does. */}
           <span className="variant-card-chip variant-card-chip--impact">{variant.type}</span>
-          {location ? <SvGeneLocationChip location={location} chip="variant-card-chip" /> : null}
           <span className="variant-card-chip variant-card-chip--soft">{formatStructuralLength(variant.length)}</span>
           {extra.inheritance ? (
             <span className="variant-card-chip variant-card-chip--strong" title="Read from the parents' calls">
@@ -303,16 +360,29 @@ function StructuralVariantCard({
           {/* What the analysts wrote, first under the heading, with who wrote it and when. */}
           <ReviewAnnotations review={variant.review} tagKeys={reviewClass.tagKeys} tagMap={list.tagMap} />
 
-          {/* The diseases the first gene is linked to, then its curated modes of inheritance and
-              its ClinGen dosage curation; every link is under "More annotations & detail". Then,
-              for an SV over several genes, what they are, and the way to all of them ranked. */}
-          <GeneDiseaseSummaryLine {...geneDiseaseState} onShowAll={() => list.setCardDetailsOpen(key, true)} />
-          <GeneCurationLine links={geneDiseaseState.links} />
+          {/* The diseases the first gene the heading names is linked to, then its curated modes of
+              inheritance and its ClinGen dosage curation; every link is under "More annotations &
+              detail". Then, for an SV over several genes, what they are, and the way to all of
+              them ranked. */}
+          {leadGene ? (
+            <>
+              <GeneDiseaseSummaryLine {...geneDiseaseState} onShowAll={() => list.setCardDetailsOpen(key, true)} />
+              <GeneCurationLine links={geneDiseaseState.links} />
+            </>
+          ) : null}
           {location ? (
             <SvGeneSummaryLine variant={variant} location={location} onShowAll={() => onShowGenes(variant)} />
           ) : null}
+          {/* The known microdeletion and microduplication regions its loss or gain matches. */}
+          <SvKnownCnvRegions regions={variant.known_cnv_regions} copyChange={variant.copy_change} />
 
-          {variant.priority ? <VariantPriorityBlock priority={variant.priority} rankedBy={rankedBy} /> : null}
+          {/* The score alone; its breakdown on hover and under "More annotations & detail". */}
+          {variant.priority ? (
+            <div className="variant-card-diseases">
+              <span className="variant-card-col-key">{shownScore(variant.priority, rankedBy).label}</span>
+              <VariantScoreBadge priority={variant.priority} rankedBy={rankedBy} />
+            </div>
+          ) : null}
         </>
       }
       columns={[
@@ -331,20 +401,33 @@ function StructuralVariantCard({
                 </div>
               ) : null}
               <dl className="variant-card-mini-dl">
+                {/* The ISCN code where the heading names genes, with the log2 ratio it reads. */}
+                {variant.iscn && !regionHeading ? (
+                  <div>
+                    <dt>ISCN</dt>
+                    <dd>
+                      <IscnCode iscn={variant.iscn} />
+                      <Log2Ratios genotypes={variant.genotypes} />
+                    </dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Locus</dt>
                   <dd>
                     {locus}
-                    {extra.cytoband ? <span className="variant-card-cytoband">({extra.cytoband})</span> : null}
+                    {extra.cytoband && !bandsShown ? <span className="variant-card-cytoband">({extra.cytoband})</span> : null}
+                    {bandsShown ? null : <Log2Ratios genotypes={variant.genotypes} />}
                   </dd>
                 </div>
-                {/* The exons or the intron of each gene it overlaps, in the ranking's order. */}
-                <div>
-                  <dt>Gene overlap</dt>
-                  <dd>
-                    {location?.genes.length ? <SvGeneOverlapList location={location} listed={5} showTranscript /> : '—'}
-                  </dd>
-                </div>
+                {/* The exons, the intron or "whole gene" of each gene the heading names. */}
+                {!regionHeading && location?.genes.length ? (
+                  <div>
+                    <dt>Gene overlap</dt>
+                    <dd>
+                      <SvGeneOverlapList location={location} showTranscript />
+                    </dd>
+                  </div>
+                ) : null}
                 {/* A translocation's other breakend. */}
                 {variant.remote_chr ? (
                   <div>
@@ -474,10 +557,18 @@ function StructuralVariantCard({
       }
       more={
         <FindingMore open={detailsOpen} onToggle={(open) => list.setCardDetailsOpen(key, open)}>
-          <div className="variant-card-section variant-card-section--wide">
-            <p className="variant-card-section-title">Gene&ndash;disease associations</p>
-            <VariantGeneDiseases {...geneDiseaseState} />
-          </div>
+          {leadGene ? (
+            <div className="variant-card-section variant-card-section--wide">
+              <p className="variant-card-section-title">Gene&ndash;disease associations</p>
+              <VariantGeneDiseases {...geneDiseaseState} />
+            </div>
+          ) : null}
+          {variant.priority ? (
+            <div className="variant-card-section variant-card-section--wide">
+              <p className="variant-card-section-title">Prioritisation</p>
+              <VariantPriorityBlock priority={variant.priority} rankedBy={rankedBy} />
+            </div>
+          ) : null}
           <div className="variant-card-section variant-card-section--wide">
             <p className="variant-card-section-title">Needlr annotation</p>
             {geneAnnotationRows.length ? (
@@ -516,7 +607,7 @@ function StructuralVariantCard({
 
 export default function StructuralVariantCards({ variants, tags, ...props }: StructuralVariantCardsProps) {
   const list = useVariantCardList(
-    variants.map((variant) => svLeadGene(variant)),
+    variants.map((variant) => svHeadingGenes(variant)[0] ?? null),
     tags,
   );
   const location = useLocation();
