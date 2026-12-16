@@ -2148,6 +2148,7 @@ export interface GenotypeOut {
   ps: number | null;
   gq: number | null;
   cn: number | null;
+  log2_ratio: number | null;
 }
 
 export interface GithubReleaseCatalogOut {
@@ -2586,6 +2587,24 @@ export interface IntegrityVerifyOut {
 }
 
 export type JsonValue = unknown;
+
+/**
+ * A known CNV region of the clinical CNV knowledgebase that an SV's loss or gain matches
+ * (``sv_known_cnv_regions``): one of ClinGen's recurrent CNV regions, or a region it scores 3
+ * for the change, with the fraction of it the SV covers.
+ */
+export interface KnownCnvRegionOut {
+  id: string;
+  label: string;
+  chr: string;
+  start: number;
+  end: number;
+  cytoband: string | null;
+  recurrent: boolean;
+  hi_score: number | null;
+  ts_score: number | null;
+  covered: number;
+}
 
 export interface ManualPedFamilyCreate {
   family_id: string;
@@ -3517,7 +3536,9 @@ export interface NiptVariantOut {
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
   copy_change: "gain" | "loss" | null;
+  iscn: string | null;
   gene_location: SvGeneLocationOut | null;
+  known_cnv_regions: KnownCnvRegionOut[] | null;
   review: SmallVariantReviewOut | null;
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;
@@ -6737,7 +6758,9 @@ export interface VariantOut {
   genotypes: GenotypeOut[];
   hemizygous_in_males: boolean;
   copy_change: "gain" | "loss" | null;
+  iscn: string | null;
   gene_location: SvGeneLocationOut | null;
+  known_cnv_regions: KnownCnvRegionOut[] | null;
   review: SmallVariantReviewOut | null;
   internal_cohort: VariantInternalCohortOut | null;
   priority: VariantPriorityOut | null;

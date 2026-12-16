@@ -35,11 +35,10 @@ const NamedGenes = ({ label, genes }: { label: string; genes: string[] }) => {
 };
 
 /**
- * What an SV over several genes overlaps, in one line under its first gene's lines: how many
- * genes, which of them ClinGen scores 3 for what the SV does to them (for a gain, the genes it
- * spans whole by triplosensitivity and the genes a breakpoint lies in by haploinsufficiency), how
- * many have a disease and how many are intolerant of loss of function, and the way to them all,
- * ranked.
+ * What an SV over several genes overlaps, in one line under its heading, which counts them:
+ * which of them ClinGen scores 3 for what the SV does to them (for a gain, the genes it spans
+ * whole by triplosensitivity and the genes a breakpoint lies in by haploinsufficiency), how many
+ * have a disease and how many are intolerant of loss of function, and the way to them all, ranked.
  */
 export const SvGeneSummaryLine = ({
   variant,
@@ -55,10 +54,6 @@ export const SvGeneSummaryLine = ({
   const gain = variant.copy_change === 'gain';
   return (
     <div className="variant-card-gene-summary">
-      <span className="variant-card-gene-fact">
-        <span className="variant-card-col-key">Genes</span>
-        <strong>{genes.length}</strong>
-      </span>
       {gain ? <NamedGenes label="ClinGen TS 3, whole genes" genes={scoredThree(genes, 'triplosensitivity')} /> : null}
       <NamedGenes
         label={gain ? 'ClinGen HI 3, at a breakpoint' : 'ClinGen HI 3'}
@@ -73,7 +68,7 @@ export const SvGeneSummaryLine = ({
         {genes.filter((gene) => gene.pli !== null && gene.pli >= PLI_INTOLERANT).length}
       </span>
       <button type="button" className="button-link" onClick={onShowAll}>
-        All {genes.length} genes, ranked
+        Ranked gene list
       </button>
     </div>
   );
@@ -146,7 +141,6 @@ export const SvGeneListDialog = ({
             </td>
             <td>
               {svGeneOverlapText(gene)}
-              {gene.whole_transcript ? ' · whole gene' : ''}
               <div className="table-subtle">{svGeneTranscriptText(gene)}</div>
             </td>
             <td>{gene.dosage ? <DosageCuration dosage={gene.dosage} /> : <span className="table-empty">—</span>}</td>

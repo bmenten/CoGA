@@ -284,12 +284,23 @@ pull request updates this list only when it adds clinical behaviour that no area
   - The genes an SV overlaps, ranked for reading (owner's decisions of 1 December 2026): genes
     whose exons it overlaps before genes it lies in an intron of, then ClinGen's
     triplosensitivity score for a gene a gain spans whole and its haploinsufficiency score
-    otherwise, then a dominant disease, any disease, then pLI. The first heads its card, which
-    states how many genes it overlaps, names those ClinGen scores 3 and lists them all, ranked.
-    The table's and the CSV's Gene, the CNV classification's suggestions and the report keep
-    reading the genes the caller names; the card names that gene where another heads it. The
-    signed record freezes both the genes the caller names and the genes the SV overlaps, in the
-    card's order.
+    otherwise, then a dominant disease, any disease, then pLI. The first one or two head its
+    card, one gene with how many of its exons the SV overlaps; an SV over three or more genes,
+    or none, is headed by its region and counts its genes (owner's decisions of 16 December
+    2026). The card names those ClinGen scores 3 and lists them all, ranked. The table's and
+    the CSV's Gene, the CNV classification's suggestions and the report keep reading the genes
+    the caller names; the card names that gene where its heading does not. The signed record
+    freezes both the genes the caller names and the genes the SV overlaps, in the card's order.
+  - An SV's ISCN code (`seq[GRCh38] 16p12.1p11.2(start_end)xN`) and the number of copies it
+    reads from the call: the caller's copy number; a segment call's log2 ratio, within 0.2 copy
+    of a whole number as that number and otherwise as a range (`x1~2`); another call's
+    genotype, a male's X and Y outside the PAR on one copy; no number where the carriers differ
+    or none can be read.
+  - The known CNV regions an SV's loss or gain matches (owner's decision of 16 December 2026):
+    ClinGen's recurrent CNV regions either way, its regions of HI score 3 for a loss and TS
+    score 3 for a gain, each with the share of it the SV covers; none for an SV that changes no
+    copy, and no answer on an assembly without a clinical CNV knowledgebase. The CNV
+    classification does not read them.
   - Two events on one position are two SVs, by an order of the events, in an upload as in a
     NeedlR import. NeedlR calls are stored one SV per event, named by its coordinates as an
     uploaded call is; two calls under one record ID are never one SV; each sample keeps its own

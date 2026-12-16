@@ -18,6 +18,7 @@ from .compound_het_phase import FamilyPedigree
 from .sex_chromosomes import hemizygous_chromosome
 from .sv_annotation_info import _structural_annotation_extra
 from .sv_copy_change import copy_change
+from .sv_iscn import segment_log2_ratios, structural_variant_iscn
 from .family_variant_filters import is_translocation_sv_type, structural_variant_length
 from .structural_variant_inheritance import structural_inheritance_text
 from .clickhouse_variant_records import (
@@ -256,7 +257,8 @@ def _structural_variant_out(
     gets that sample's change: a CNV with one copy in the mother and three in her son is a
     loss on her track and a gain on his. ``pedigree`` names the males, who carry one copy
     of chrX and chrY outside the PARs, and each child's parents, whose calls give the SV its
-    inheritance (``structural_inheritance_text``, read over every call of the SV).
+    inheritance (``structural_inheritance_text``, read over every call of the SV). Its ISCN
+    code (``sv_iscn``) reads the same calls, with the ``cytoband`` the page looked up.
     """
     allowed_samples = set(selected_samples)
     calls = [call for call in record.calls if not allowed_samples or call.sample in allowed_samples]
@@ -268,6 +270,17 @@ def _structural_variant_out(
         else structural_variant_length(sv_len=record.sv_len, start=record.start, end=record.end)
     )
     annotation_extra = _structural_annotation_extra(record, track_mode=track_mode)
+    log2_ratios = segment_log2_ratios(record)
+    # Drawn by the genome, chromosome and Circos views, for every SV type a gain or loss can be
+    # read from (DEL:ME, DUP:TANDEM and CNV among them), not only exact type names.
+    change = copy_change(
+        record.sv_type,
+        [(call.sample, call.gt, call.copy_number) for call in calls],
+        chrom=record.chr,
+        start=record.start,
+        end=record.end,
+        pedigree=pedigree,
+    )
     if not track_mode:
         inheritance = structural_inheritance_text(record, pedigree)
         if cytoband:
@@ -305,17 +318,13 @@ def _structural_variant_out(
                 filter=call.filter,
                 ps=call.phase_set,
                 cn=call.copy_number,
+                log2_ratio=log2_ratios.get(call.sample),
             )
             for call in calls
         ],
-        # Drawn by the genome, chromosome and Circos views, for every SV type a gain or loss
-        # can be read from (DEL:ME, DUP:TANDEM and CNV among them), not only exact type names.
-        copy_change=copy_change(
-            record.sv_type,
-            [(call.sample, call.gt, call.copy_number) for call in calls],
-            chrom=record.chr,
-            start=record.start,
-            end=record.end,
-            pedigree=pedigree,
+        copy_change=change,
+        # A track reads no cytoband, so it has no code.
+        iscn=structural_variant_iscn(
+            record, calls, change=change, cytoband=cytoband, log2_ratios=log2_ratios, pedigree=pedigree
         ),
     )

@@ -123,7 +123,8 @@ describe('FamilyStructuralVariantsPage', () => {
     expect(screen.queryByRole('columnheader', { name: 'Type / source' })).not.toBeInTheDocument();
     expect(screen.getByText(/Pedigree/)).toBeInTheDocument();
     expect(screen.getByText(factText(/Tag library 2/))).toBeInTheDocument();
-    expect(screen.getByText('(1p36.33)')).toBeInTheDocument();
+    // The SV lies in no gene the list names, so its band heads its card.
+    expect(screen.getByText('1p36.33')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Gene or region')).toBeInTheDocument();
     expect(screen.getByText(/Preset or saved search/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /apply filters/i })).toBeInTheDocument();
@@ -528,11 +529,11 @@ describe('FamilyStructuralVariantsPage', () => {
       await waitFor(() => expect(searches() - earlier).toBeGreaterThanOrEqual(2));
       const failure = await screen.findByText(/Could not load the structural variants — this is not an empty result/);
       expect(screen.getByText(factText('Showing —'))).toBeInTheDocument();
-      expect(screen.queryByText('(1p36.33)')).not.toBeInTheDocument();
+      expect(screen.queryByText('1p36.33')).not.toBeInTheDocument();
 
       search.recover();
       fireEvent.click(within(failure).getByRole('button', { name: 'Retry' }));
-      expect(await screen.findByText('(1p36.33)')).toBeInTheDocument();
+      expect(await screen.findByText('1p36.33')).toBeInTheDocument();
       expect(screen.getByText(factText('Showing 1'))).toBeInTheDocument();
     });
 
@@ -631,16 +632,16 @@ describe('FamilyStructuralVariantsPage', () => {
       // The SVs are in meanwhile: the page still says it is loading.
       await settle(get);
       expect(screen.getByRole('status', { name: 'Loading structural variants' })).toBeInTheDocument();
-      expect(screen.queryByText('(1p36.33)')).not.toBeInTheDocument();
+      expect(screen.queryByText('1p36.33')).not.toBeInTheDocument();
 
       // The family alone is not enough: without its reference, the scope warning is unknown.
       family.release();
       await settle(get);
       expect(screen.getByRole('status', { name: 'Loading structural variants' })).toBeInTheDocument();
-      expect(screen.queryByText('(1p36.33)')).not.toBeInTheDocument();
+      expect(screen.queryByText('1p36.33')).not.toBeInTheDocument();
 
       reference.release();
-      expect(await screen.findByText('(1p36.33)')).toBeInTheDocument();
+      expect(await screen.findByText('1p36.33')).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Family F1' })).toBeInTheDocument();
       await findAssemblyScopeBanner();
     });
@@ -666,7 +667,7 @@ describe('FamilyStructuralVariantsPage', () => {
       });
       renderPage('/families/F1/structural-variants?project_id=p2');
 
-      expect(await screen.findByText('(1p36.33)')).toBeInTheDocument();
+      expect(await screen.findByText('1p36.33')).toBeInTheDocument();
       const read = get.mock.calls
         .map(([url]) => String(url))
         .filter((url) => url.startsWith('/families/F1/structural-variants?'));
@@ -701,12 +702,12 @@ describe('FamilyStructuralVariantsPage', () => {
       await settle(get);
       expect(failure).toBeInTheDocument();
       expect(failure).toHaveTextContent('This is a failed request, not a missing family.');
-      expect(screen.queryByText('(1p36.33)')).not.toBeInTheDocument();
+      expect(screen.queryByText('1p36.33')).not.toBeInTheDocument();
       expect(screen.queryByText(factText(/^Showing/))).not.toBeInTheDocument();
 
       familyFails = false;
       fireEvent.click(within(failure).getByRole('button', { name: 'Retry' }));
-      expect(await screen.findByText('(1p36.33)')).toBeInTheDocument();
+      expect(await screen.findByText('1p36.33')).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Family F1' })).toBeInTheDocument();
     });
   });

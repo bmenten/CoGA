@@ -60,6 +60,9 @@ class GenotypeOut(BaseModel):
     # Copy number (FORMAT/CN) from a depth-based CNV caller. GT alone cannot separate
     # a 3-copy from a 6-copy duplication.
     cn: Optional[int] = None
+    # A segment call's (QDNAseq, WisecondorX: `segment_calls`) log2 ratio of the segment it was
+    # made of, against the reference its caller reads; None for any other call.
+    log2_ratio: Optional[float] = None
 
 
 class SmallVariantTranscriptOut(BaseModel):
@@ -258,6 +261,24 @@ class SvGeneLocationOut(BaseModel):
     genes: List[SvGeneOverlapOut] = Field(default_factory=list)
 
 
+class KnownCnvRegionOut(BaseModel):
+    """A known CNV region of the clinical CNV knowledgebase that an SV's loss or gain matches
+    (``sv_known_cnv_regions``): one of ClinGen's recurrent CNV regions, or a region it scores 3
+    for the change, with the fraction of it the SV covers."""
+
+    id: str
+    label: str
+    chr: str
+    start: int
+    end: int
+    cytoband: Optional[str] = None
+    recurrent: bool
+    hi_score: Optional[int] = None
+    ts_score: Optional[int] = None
+    # The fraction of the region the SV covers, above 0 and at most 1 (the whole region).
+    covered: float
+
+
 class VariantPriorityOut(BaseModel):
     combined_score: float
     variant_score: float
@@ -401,6 +422,11 @@ class VariantOut(ApiDocumentModel):
     # call. The genome, chromosome and Circos views draw an SV by it. None for a
     # small variant.
     copy_change: Optional[Literal["loss", "gain"]] = None
+    # Structural variants on the family's SV page and in its export that change the copy number:
+    # the ISCN code its card names it by (`sv_iscn.structural_variant_iscn`), with the copies its
+    # carriers have where their calls say it alike. None for an SV that changes no copy, one whose
+    # bands are not known, a small variant, and on a track.
+    iscn: Optional[str] = None
     # Structural variants on the family's SV page and in its export: where the SV lies against
     # the assembly's stored transcripts (`sv_gene_location`), its genes ranked for reading
     # (`sv_gene_ranking`); the first heads its card. `gene` and `gene_symbols` stay its
@@ -408,6 +434,11 @@ class VariantOut(ApiDocumentModel):
     # signed record freezes both. None for a small variant, on a track, and on an assembly that
     # holds no transcripts, where no SV can be called intergenic.
     gene_location: Optional[SvGeneLocationOut] = None
+    # Structural variants on the family's SV page: the known CNV regions its loss or gain matches
+    # (`sv_known_cnv_regions`), the most covered first; empty for an SV that changes no copy.
+    # None for a small variant, on a track, and on an assembly without a clinical CNV
+    # knowledgebase, where no SV can be said to match no known region.
+    known_cnv_regions: Optional[List[KnownCnvRegionOut]] = None
     review: Optional[SmallVariantReviewOut] = None
     internal_cohort: Optional[VariantInternalCohortOut] = None
     priority: Optional[VariantPriorityOut] = None

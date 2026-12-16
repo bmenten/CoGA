@@ -92,6 +92,8 @@ const ABSENT_VARIANT_FIELDS: Omit<
   genotypes: [],
   hemizygous_in_males: false,
   copy_change: null,
+  iscn: null,
+  known_cnv_regions: null,
   gene_location: null,
   internal_cohort: null,
   priority: null,
@@ -167,6 +169,7 @@ export const genotype = (
   ps: null,
   gq: null,
   cn: null,
+  log2_ratio: null,
   ...fields,
 });
 

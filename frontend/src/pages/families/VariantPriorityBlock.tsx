@@ -12,9 +12,8 @@ export const shownScore = (priority: SmallVariantPriority, rankedBy: RankedBy = 
 
 /**
  * A prioritised variant's priority breakdown: in the popover of its score (VariantScoreBadge) and
- * under a small variant's More annotations & detail; on a structural variant's card, under its
- * heading. It leads with the score the page is ranked by (`rankedBy`) beside the rank, and lists
- * the other among the metrics.
+ * under a small or structural variant card's More annotations & detail. It leads with the score
+ * the page is ranked by (`rankedBy`) beside the rank, and lists the other among the metrics.
  */
 export default function VariantPriorityBlock({
   priority,

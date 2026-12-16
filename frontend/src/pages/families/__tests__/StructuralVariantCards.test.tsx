@@ -10,7 +10,7 @@ import type { SmallVariantReview } from '../smallVariantTypes';
 import { ACMG_CLASSIFICATION_LABELS } from '../smallVariantTags';
 import type { StructuralVariant } from '../structuralVariantSearch';
 import api from '../../../lib/api';
-import type { VariantPriorityOut } from '../../../lib/apiSchema.generated';
+import type { KnownCnvRegionOut, VariantPriorityOut } from '../../../lib/apiSchema.generated';
 import { formatDate } from '../../../lib/format';
 import { createTestQueryClient } from '../../../test/createTestQueryClient';
 import { BUILT_IN_REVIEW_TAGS } from '../../../test/tagDefinitions';
@@ -307,15 +307,14 @@ describe('StructuralVariantCards anatomy', () => {
     expect(card).toHaveClass('variant-card', 'finding-card');
 
     const heading = card.querySelector('.variant-card-headline') as HTMLElement;
-    expect(within(heading).getByRole('button', { name: 'Collapse the card of ITGB6' })).toBeInTheDocument();
-    expect(within(heading).getByRole('link', { name: 'ITGB6' })).toHaveAttribute(
-      'href',
+    expect(within(heading).getByRole('button', { name: 'Collapse the card of ITGB6, RBMS1' })).toBeInTheDocument();
+    // Both genes, in the ranking's order, each to its gene page; their exons in the gene overlap.
+    expect(within(heading).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/genes?gene=ITGB6&family_id=F1&project_id=P1',
-    );
-    // How many genes the SV overlaps, plainly, and in red, as its exons.
-    expect(heading).toHaveTextContent('ITGB62 genesDELExonic · 3 exons in 2 genes394 bpde novo');
-    expect(within(heading).getByText('2 genes')).toHaveClass('variant-card-chip--critical');
-    expect(within(heading).getByText('Exonic · 3 exons in 2 genes')).toHaveClass('variant-card-chip--critical');
+      '/genes?gene=RBMS1&family_id=F1&project_id=P1',
+    ]);
+    expect(heading).toHaveTextContent('ITGB6·RBMS1ExonicDEL394 bpde novo');
+    expect(within(heading).getByText('Exonic')).toHaveClass('variant-card-chip--critical');
 
     // The first gene's diseases, inheritance and ClinGen dosage, from the page's one lookup, which
     // asks for each card's first gene only.
@@ -333,8 +332,8 @@ describe('StructuralVariantCards anatomy', () => {
     expect(columns[0]).toHaveTextContent('Segdup');
     expect(columns[0]).toHaveTextContent('Locuschr2:160120294-160120688(2q24.2)');
     expect(columns[0]).toHaveTextContent('Callersniffles');
-    // The gene the report and the ACMG (CNV) classification name it by, as it is not ITGB6.
-    expect(columns[0]).toHaveTextContent('Reported asRBMS1 (caller’s gene)');
+    // The gene the report and the ACMG (CNV) classification name it by is in its heading.
+    expect(columns[0]).not.toHaveTextContent('Reported as');
     expect(Array.from(card.querySelectorAll('.variant-card-col-title')).map((title) => title.textContent)).toEqual([
       'Genotypes',
       'Frequencies',
@@ -367,9 +366,9 @@ describe('StructuralVariantCards anatomy', () => {
     const card = theCard(container);
     const summary = card.querySelector('.variant-card-gene-summary') as HTMLElement;
     // A loss: the genes ClinGen scores 3 for haploinsufficiency are named.
-    expect(summary).toHaveTextContent('Genes2ClinGen HI 3ITGB6With a disease1pLI ≥ 0.91All 2 genes, ranked');
+    expect(summary).toHaveTextContent('ClinGen HI 3ITGB6With a disease1pLI ≥ 0.91Ranked gene list');
 
-    await userEvent.click(within(summary).getByRole('button', { name: 'All 2 genes, ranked' }));
+    await userEvent.click(within(summary).getByRole('button', { name: 'Ranked gene list' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: '2 genes' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent('those whose exons it overlaps before those it lies in an intron of');
@@ -420,7 +419,7 @@ describe('StructuralVariantCards anatomy', () => {
     };
     const { container } = renderCards({ variants: [gain] });
     expect(theCard(container).querySelector('.variant-card-gene-summary')).toHaveTextContent(
-      'Genes3ClinGen TS 3, whole genesRBMS1ClinGen HI 3, at a breakpointITGB6With a disease0',
+      'ClinGen TS 3, whole genesRBMS1ClinGen HI 3, at a breakpointITGB6With a disease0',
     );
   });
 
@@ -443,16 +442,157 @@ describe('StructuralVariantCards anatomy', () => {
     expect(needlr).toHaveTextContent('GenesRBMS1, ITGB6');
   });
 
-  it('heads an SV in no gene as intergenic, without gene lines or gene links', () => {
+  it('heads an SV in no gene by its region, without gene lines or gene links', async () => {
     const { container } = renderCards({
       variants: [{ ...variant, gene: 'NEIGHBOUR', gene_symbols: ['NEIGHBOUR'], gene_location: svGeneLocation('intergenic') }],
     });
     const card = theCard(container);
-    expect(within(card.querySelector('.variant-card-headline') as HTMLElement).getByText('Intergenic SV')).toBeInTheDocument();
+    const heading = card.querySelector('.variant-card-headline') as HTMLElement;
+    expect(heading).toHaveTextContent('chr2:160120294-160120688IntergenicDEL394 bp');
+    expect(within(heading).queryByRole('link')).toBeNull();
     expect(card.querySelector('.variant-card-diseases')).toBeNull();
+    // The caller's gene, which the report names it by, is the one gene the card names.
+    expect(within(card).getByText('Reported as').nextElementSibling).toHaveTextContent('NEIGHBOUR (caller’s gene)');
     const nav = card.querySelector('.variant-card-nav') as HTMLElement;
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['IGV', 'Chromosome view']);
     expect(api.get).not.toHaveBeenCalled();
+    const titles = async () => {
+      await userEvent.click(within(card).getByText('More annotations & detail'));
+      return Array.from(card.querySelectorAll('.variant-card-section-title')).map((title) => title.textContent);
+    };
+    expect(await titles()).toEqual(['Needlr annotation', 'Other annotations']);
+  });
+
+  // The owner's decision of 16 December 2026: an SV over more than two genes is named by its
+  // region, as ISCN writes it, with how many genes; its genes are not listed and their exons not
+  // counted, and only the summary of what they are stands under its heading.
+  const manyGenes: StructuralVariant = {
+    ...twoGenes,
+    source: 'qdnaseq',
+    iscn: 'seq[GRCh38] 2q24.2(160120294_160120688)x1',
+    gene_location: svGeneLocation('exonic', [
+      svGeneOverlap('ITGB6', { exon_count: 16, exons: [4, 5], dosage: HI3, ranked_dosage_score: 3 }),
+      svGeneOverlap('RBMS1', { exon_count: 13, whole_transcript: true, exons: [1, 2] }),
+      svGeneOverlap('SMAD4', { exon_count: 12, introns: [3] }),
+    ]),
+    genotypes: [genotype({ sample: 'EMB1', gt: './1', log2_ratio: -1.02 })],
+  };
+
+  it('heads an SV over more than two genes by its ISCN code and log2 ratio, and counts its genes', () => {
+    const { container } = renderCards({ variants: [manyGenes] });
+    const card = theCard(container);
+    const heading = card.querySelector('.variant-card-headline') as HTMLElement;
+    expect(heading).toHaveTextContent('seq[GRCh38]2q24.2(160120294_160120688)x1log2 −1.023 genesDEL394 bpde novo');
+    expect(within(heading).getByText('seq[GRCh38]')).toHaveClass('sv-iscn-prefix');
+    expect(within(heading).getByText('3 genes')).toHaveClass('variant-card-chip--critical');
+    expect(within(heading).getByText('log2 −1.02')).toHaveAttribute('title', 'EMB1: log2 ratio −1.02');
+    expect(within(heading).queryByRole('link')).toBeNull();
+    expect(
+      within(heading).getByRole('button', { name: 'Collapse the card of seq[GRCh38] 2q24.2(160120294_160120688)x1' }),
+    ).toBeInTheDocument();
+    // Under it the summary of its genes only: no gene's diseases, and none looked up.
+    expect(card.querySelector('.variant-card-gene-summary')).toHaveTextContent('ClinGen HI 3ITGB6');
+    expect(card.querySelector('.variant-card-gene-curation')).toBeNull();
+    expect(api.get).not.toHaveBeenCalled();
+    // Its genes are not listed, and the ISCN code holds its bands.
+    const columns = Array.from(card.querySelectorAll('.variant-card-col')) as HTMLElement[];
+    expect(columns[0]).not.toHaveTextContent('Gene overlap');
+    expect(columns[0]).not.toHaveTextContent('ISCN');
+    expect(columns[0]).toHaveTextContent('Locuschr2:160120294-160120688Caller');
+  });
+
+  it('names the ISCN code and its log2 ratio in its variant column where its heading names its gene', () => {
+    const oneGene: StructuralVariant = {
+      ...manyGenes,
+      gene_location: svGeneLocation('exonic', [svGeneOverlap('ITGB6', { exon_count: 16, exons: [4, 5] })]),
+    };
+    const { container } = renderCards({ variants: [oneGene] });
+    const card = theCard(container);
+    const heading = card.querySelector('.variant-card-headline') as HTMLElement;
+    expect(heading).toHaveTextContent('ITGB6Exonic · 2 of 16 exonsDEL394 bpde novo');
+    expect(heading).not.toHaveTextContent('seq[GRCh38]');
+    const columns = Array.from(card.querySelectorAll('.variant-card-col')) as HTMLElement[];
+    expect(columns[0]).toHaveTextContent(
+      'ISCNseq[GRCh38]2q24.2(160120294_160120688)x1log2 −1.02Locuschr2:160120294-160120688Gene overlapITGB6 exons 4–5 of 16',
+    );
+  });
+
+  it('shows the log2 ratio beside the locus where the SV has no ISCN code', () => {
+    const { container } = renderCards({
+      variants: [{ ...manyGenes, iscn: null, gene_location: svGeneLocation('intronic', [svGeneOverlap('ITGB6', { exon_count: 16, introns: [4] })]) }],
+    });
+    const columns = Array.from(theCard(container).querySelectorAll('.variant-card-col')) as HTMLElement[];
+    expect(columns[0]).toHaveTextContent('Locuschr2:160120294-160120688(2q24.2)log2 −1.02');
+  });
+
+  // A deletion or duplication over a known microdeletion or microduplication region names it,
+  // with how much of it the SV covers: the whole region, or a part.
+  const knownRegion = (label: string, covered: number, fields: Partial<KnownCnvRegionOut> = {}): KnownCnvRegionOut => ({
+    id: `kb-${label}`,
+    label,
+    chr: '2',
+    start: 160_000_001,
+    end: 160_500_000,
+    cytoband: '2q24.2',
+    recurrent: false,
+    hi_score: 3,
+    ts_score: null,
+    covered,
+    ...fields,
+  });
+
+  it('names the known CNV regions its loss matches, each with how much of it the SV covers', () => {
+    const regions = [
+      knownRegion('REGION_WHOLE', 1, { recurrent: true, hi_score: null }),
+      knownRegion('REGION_PART', 0.35),
+      knownRegion('REGION_SLIVER', 0.004),
+      knownRegion('REGION_FOURTH', 0.002),
+    ];
+    const { container } = renderCards({ variants: [{ ...variant, copy_change: 'loss', known_cnv_regions: regions }] });
+    const line = within(theCard(container)).getByText('Known CNV regions').parentElement as HTMLElement;
+    expect(line).toHaveTextContent(
+      'Known CNV regionsREGION_WHOLE whole region · REGION_PART 35 % of the region · REGION_SLIVER < 1 % of the region+1 more',
+    );
+    const whole = within(line).getByRole('link', { name: 'REGION_WHOLE' });
+    expect(whole).toHaveAttribute('href', '/cnv-details/kb-REGION_WHOLE');
+    expect(whole).toHaveAttribute('title', 'ClinGen recurrent CNV region · chr2:160000001-160500000 (500.0 kb)');
+    expect(within(line).getByRole('link', { name: 'REGION_PART' })).toHaveAttribute(
+      'title',
+      'ClinGen dosage-curated region · HI 3 · chr2:160000001-160500000 (500.0 kb)',
+    );
+    expect(within(line).getByText('whole region')).toHaveClass('variant-card-chip--critical');
+    expect(within(line).getByText('35 % of the region')).toHaveClass('variant-card-chip--strong');
+    expect(within(line).getByText('+1 more')).toHaveAttribute('title', 'REGION_FOURTH: < 1 % of the region');
+  });
+
+  it('says nothing of known regions where it matches none, and says so where none could be matched', () => {
+    const none = renderCards({ variants: [{ ...variant, copy_change: 'loss', known_cnv_regions: [] }] });
+    expect(within(theCard(none.container)).queryByText(/Known CNV region/)).toBeNull();
+    none.unmount();
+    // No knowledgebase for the assembly: not "none known".
+    const unknown = renderCards({ variants: [{ ...variant, copy_change: 'loss', known_cnv_regions: null }] });
+    expect(within(theCard(unknown.container)).getByText('Known CNV regions').nextElementSibling).toHaveTextContent(
+      'No clinical CNV knowledgebase for this assembly',
+    );
+    unknown.unmount();
+    // An SV that changes no copy is matched to no region.
+    const inversion = renderCards({ variants: [{ ...variant, type: 'INV', copy_change: null, known_cnv_regions: null }] });
+    expect(within(theCard(inversion.container)).queryByText(/Known CNV region/)).toBeNull();
+  });
+
+  it('shows its score alone, its breakdown on hover and in its detail', async () => {
+    const { container } = renderCards({ variants: [{ ...variant, priority: PRIORITY }] });
+    const card = theCard(container);
+    const badge = within(card).getByRole('button', { name: /^Priority 0.50/ });
+    expect(badge.parentElement).toHaveTextContent('Priority0.50');
+    expect(card.querySelector('.variant-card-priority')).toBeNull();
+
+    await userEvent.hover(badge);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('#1');
+    await userEvent.unhover(badge);
+
+    const section = await detailSection(card, 'Prioritisation');
+    expect(section).toHaveTextContent('#1');
   });
 });
 
@@ -575,11 +715,11 @@ describe('StructuralVariantCards gene location', () => {
     const card = theCard(container);
     return {
       heading: card.querySelector('.variant-card-headline') as HTMLElement,
-      overlap: within(card).getByText('Gene overlap').nextElementSibling as HTMLElement,
+      overlap: (within(card).queryByText('Gene overlap')?.nextElementSibling ?? null) as HTMLElement | null,
     };
   };
 
-  it('shows the exons it overlaps in its heading, and each gene with its transcript', () => {
+  it('shows, for two genes, that it is exonic in its heading, and each gene with its exons and transcript', () => {
     const { heading, overlap } = renderOne({
       gene_location: svGeneLocation('exonic', [
         svGeneOverlap('ITGB6', { transcript_id: 'TXI', exon_count: 16, exons: [4, 5] }),
@@ -587,9 +727,23 @@ describe('StructuralVariantCards gene location', () => {
       ]),
     });
 
-    expect(within(heading).getByText('Exonic · 2 exons')).toHaveClass('variant-card-chip--critical');
+    expect(within(heading).getByText('Exonic')).toHaveClass('variant-card-chip--critical');
     expect(overlap).toHaveTextContent('ITGB6 exons 4–5 of 16 · TXI (MANE Select)');
     expect(overlap).toHaveTextContent('RBMS1 intron 1 of 12 · TXR');
+  });
+
+  it('shows, for one gene, its exons of all it has, and a gene it spans whole without them', () => {
+    const partly = renderOne({
+      gene_location: svGeneLocation('exonic', [svGeneOverlap('ITGB6', { transcript_id: 'TXI', exon_count: 16, exons: [4, 5] })]),
+    });
+    expect(within(partly.heading).getByText('Exonic · 2 of 16 exons')).toHaveClass('variant-card-chip--critical');
+    const whole = renderOne({
+      gene_location: svGeneLocation('exonic', [
+        svGeneOverlap('ITGB6', { transcript_id: 'TXW', exon_count: 3, exons: [1, 2, 3], whole_transcript: true }),
+      ]),
+    });
+    expect(within(whole.heading).getByText('Whole gene')).toHaveClass('variant-card-chip--critical');
+    expect(whole.overlap).toHaveTextContent('ITGB6 whole gene · TXW (MANE Select)');
   });
 
   it('heads an SV by the gene it overlaps', () => {
@@ -603,16 +757,16 @@ describe('StructuralVariantCards gene location', () => {
 
   it('calls an SV intergenic only where the transcripts say so', () => {
     const intergenic = renderOne({ gene: null, gene_location: svGeneLocation('intergenic') });
-    expect(within(intergenic.heading).getByText('Intergenic SV')).toBeInTheDocument();
+    expect(within(intergenic.heading).getByText('chr2:160120294-160120688')).toBeInTheDocument();
     expect(within(intergenic.heading).getByText('Intergenic')).toHaveClass('variant-card-chip--neutral');
-    expect(intergenic.overlap).toHaveTextContent('—');
+    expect(intergenic.overlap).toBeNull();
   });
 
   it('says nothing about the genes where the assembly holds no transcripts', () => {
     const unknown = renderOne({ gene: null, gene_location: null });
     expect(within(unknown.heading).queryByText(/Intergenic/)).toBeNull();
-    expect(within(unknown.heading).getByText('SV')).toBeInTheDocument();
-    expect(unknown.overlap).toHaveTextContent('—');
+    expect(within(unknown.heading).getByText('chr2:160120294-160120688')).toBeInTheDocument();
+    expect(unknown.overlap).toBeNull();
     // There the card is headed by the gene its annotation names.
     const annotated = renderOne({ gene: 'ANNOTATED', gene_location: null });
     expect(within(annotated.heading).getByRole('link', { name: 'ANNOTATED' })).toBeInTheDocument();

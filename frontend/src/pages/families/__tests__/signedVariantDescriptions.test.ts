@@ -31,7 +31,7 @@ describe('the reported variants as described', () => {
     );
     // The genes it overlaps in the order its card ranked them, then those its annotation names.
     expect(describeStructuralVariantGenes(sv)).toBe(
-      'Exonic · 2 exons; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
+      'Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
         'GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE',
     );
     expect(describeGenotype(sv.genotypes[0])).toBe('PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)');
@@ -47,7 +47,7 @@ describe('the reported variants as described', () => {
     expect(
       describeStructuralVariantGenes({ ...sv, copy_change: 'gain', gene_location: { location: 'exonic', genes: [whole] } }),
     ).toBe(
-      'Exonic · 4 exons: GENE_DEL exons 1–4 of 4, whole gene, transcript ENST_DEL (MANE Select)' +
+      'Whole gene: GENE_DEL exons 1–4 of 4, whole gene, transcript ENST_DEL (MANE Select)' +
         ' · the annotation names GENE_DEL, GENE_BESIDE',
     );
     expect(describeStructuralVariantGenes({ ...sv, gene_location: { location: 'intronic', genes: [intronic] } })).toBe(

@@ -263,6 +263,7 @@ from .mito import (
 from .variants import (
     ClinvarCogaOut,
     GenotypeOut,
+    KnownCnvRegionOut,
     SmallVariantFilterTranscriptOut,
     SmallVariantTranscriptOut,
     VariantInternalCohortOut,
@@ -751,6 +752,7 @@ __all__ = [
     "FamilyMitoDNAAnalysisOut",
     "ClinvarCogaOut",
     "GenotypeOut",
+    "KnownCnvRegionOut",
     "SmallVariantFilterTranscriptOut",
     "SmallVariantTranscriptOut",
     "VariantInternalCohortOut",

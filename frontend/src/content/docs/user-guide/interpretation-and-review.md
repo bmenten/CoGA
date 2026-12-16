@@ -94,31 +94,51 @@ evidence, so the report can tell whether it changed. An event called by more tha
 once per caller, with one shared review; the classification freezes the evidence of the row you opened
 it from. Small-variant and SV review are counted separately on the family page.
 
-An SV card is laid out as a small-variant card. Its heading names the SV's first gene, how many genes
-it overlaps, its type, where it lies against the genes, its length and its inheritance as read from
-the parents' calls; the number of genes and an *Exonic* location are red. Under it come that gene's
-diseases, modes of inheritance and ClinGen dosage curation. The columns are the variant (region flags,
-locus and cytoband, the exons or intron of each gene it overlaps, caller), the genotypes and the
-frequencies (control and population, how many other families in CoGA carry it). *More annotations &
-detail* lists every disease link of the first gene, the Needlr annotation (the genes Needlr lists, and
-its pLI, MOI, GenCC support, OMIM, GenCC and HPO for them) and the other annotations: each
-population's frequency, the control support and the rest.
+An SV card is laid out as a small-variant card. An SV over one or two genes is headed by those
+genes; an SV over three or more genes, or between genes, by its region: its ISCN code, else its
+cytoband, else its locus. The heading then gives where it lies against the genes, its type, its length
+and its inheritance as read from the parents' calls. For one gene the location says how many of its
+exons the SV overlaps (*Exonic · 3 of 12 exons*), or *Whole gene* where it spans the gene whole; for
+three or more genes it gives only their number. An *Exonic* location and the number of genes are red.
+Under a gene heading come the first gene's diseases, modes of inheritance and ClinGen dosage curation;
+a region heading names no single gene's. A deletion or duplication over a known CNV region names it
+there: a microdeletion or microduplication syndrome among ClinGen's recurrent CNV regions, or a region
+ClinGen scores 3 for haploinsufficiency (a loss) or triplosensitivity (a gain). Each region links to
+its page in the Clinical CNV explorer and states how much of it the SV covers: *whole region* in red,
+or its share (*35 % of the region*). Up to three are named and the rest counted; a card on an assembly
+without a clinical CNV knowledgebase says so. The CNV classification does not read these regions:
+weigh them for 2A or 2B yourself. A ranked SV's card shows its score alone, as a small-variant
+card does: point at it for the breakdown. The columns are the variant (region flags, the ISCN code where
+the heading names genes, locus and cytoband, the exons or intron of each gene the heading names,
+caller), the genotypes and the frequencies (control and population, how many other families in CoGA
+carry it). *More annotations & detail* lists every disease link of the first gene, the priority's
+breakdown, the Needlr annotation (the genes Needlr lists, and its pLI, MOI, GenCC support, OMIM, GenCC
+and HPO for them) and the other annotations: each population's frequency, the control support and the
+rest.
+
+The ISCN code is written as for a sequenced CNV, `seq[GRCh38] 16p12.1p11.2(start_end)xN`, for an SV
+that gains or loses a copy. Its coordinates are the caller's, as the locus shows them. The number of
+copies is the one the caller states; a QDNAseq or WisecondorX segment's is read from its log2 ratio,
+shown beside the code, and written as a range (`x1~2`) where the ratio lies between two whole numbers,
+as a mosaic does; another call's is read from its genotype. Where the carriers differ, or no number
+can be read, the code gives the bands and coordinates without one. The code is not in the signed
+version, which holds the cytoband, the locus and each sample's copy number it follows from.
 
 The genes are those the SV overlaps by the assembly's transcripts (see *Gene location* under
-[Structural variants, repeats, Paraphase and mtDNA](#specialised-analyses)), ranked, and the first
-heads its card. Genes whose exons the SV overlaps come before genes it only lies in an intron of.
+[Structural variants, repeats, Paraphase and mtDNA](#specialised-analyses)), ranked, and the first one
+or two head its card. Genes whose exons the SV overlaps come before genes it only lies in an intron of.
 Then counts ClinGen's dosage score for what the SV does (3, then 2, then 1): triplosensitivity for
 a gene an SV adding a copy spans whole, haploinsufficiency for any other, a gene a gain's breakpoint
 lies in included. Then a disease with dominant inheritance, then any disease, then gnomAD's pLI. A
-line under the first gene's lines gives the number of genes, the genes ClinGen scores 3 (for a gain,
-those it spans whole by triplosensitivity and those a breakpoint lies in by haploinsufficiency), how
-many have a disease and how many have a pLI of 0.9 or more. **All N genes, ranked** opens the list of
-every gene with its exons or intron, ClinGen curation, pLI, inheritance and diseases. The table's
-*Gene location* and the CSV's *Exons or introns* list the genes in the same order. An SV between
-genes is headed by none, whatever gene its caller names beside it. The ranking changes no score,
+line under the heading gives the genes ClinGen scores 3 (for a gain, those it spans whole by
+triplosensitivity and those a breakpoint lies in by haploinsufficiency), how many have a disease and
+how many have a pLI of 0.9 or more. **Ranked gene list** opens the list of every gene with its exons or
+intron, ClinGen curation, pLI, inheritance and diseases. The table's *Gene location* lists up to two
+genes, and the CSV's *Exons or introns* all of them, in the same order. An SV between genes is headed
+by its region, whatever gene its caller names beside it. The ranking changes no score,
 filter or classification: the table's and the CSV's *Gene*, the **ACMG (CNV)** suggestions and the
 report keep the genes the caller names. The signed version holds both: the genes the caller names,
-and the genes the SV overlaps in the card's order. Where the card is headed by another gene, its *Reported as*
-names the caller's gene, and the **ACMG (CNV)** title marks it as such.
+and the genes the SV overlaps in the card's order. Where the card's heading does not name the caller's gene, its
+*Reported as* names it, and the **ACMG (CNV)** title marks it as such.
 
 [ACMG classification reference (rules, points, mtDNA, CNV)](/docs/reference/acmg-classification "further-reading")

@@ -1046,6 +1046,7 @@ async def test_get_family_structural_variants_page_uses_clickhouse_pagination(
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", fake_fetch_cytoband_map)
     # The page's in-house recurrence is its own query, which the integration test runs.
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map",
         fake_fetch_cytoband_map,
@@ -1136,6 +1137,7 @@ async def test_a_page_of_svs_serves_the_genes_each_overlaps_ranked(
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", nothing)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", locations)
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", nothing)
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map", nothing)
     monkeypatch.setattr(sv_gene_ranking, "list_gene_disease_links", disease_links)
     monkeypatch.setattr(sv_gene_ranking, "fetch_gene_constraint_metrics", nothing)
@@ -1267,6 +1269,7 @@ async def _run_non_native_structural_page(
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations",
         fake_fetch_cytoband_map,
     )
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", fake_fetch_cytoband_map)
     # The page's in-house recurrence is its own query, which the integration test runs.
     patch_family_variant_name(monkeypatch, "_fetch_structural_recurrence_map",
         fake_fetch_cytoband_map,
@@ -2982,6 +2985,7 @@ async def test_an_sv_search_without_a_review_selection_reads_the_whole_callset(
     patch_family_variant_name(monkeypatch, "get_structural_variant_review_map", _empty)
     patch_family_variant_name(monkeypatch, "_fetch_structural_cytoband_map", _empty)
     patch_family_variant_name(monkeypatch, "fetch_sv_gene_locations", _empty)
+    patch_family_variant_name(monkeypatch, "fetch_known_cnv_regions", _none)
 
     # A Python-side filter (the type) keeps the search off the native page; no review
     # selection means no id restriction in SQL.

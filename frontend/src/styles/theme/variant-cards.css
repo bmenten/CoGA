@@ -1340,3 +1340,26 @@ a.variant-card-gene:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* An SV's ISCN code: its technique and assembly (seq[GRCh38]) quieter than its bands, coordinates
+   and copies; the log2 ratio its copies are read from beside it. It wraps only where the code
+   marks it (after its bands and its start), not inside a coordinate. */
+.sv-iscn {
+  overflow-wrap: normal;
+}
+
+.sv-iscn-prefix {
+  margin-right: 0.25rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.sv-log2-ratio {
+  margin-left: 0.35rem;
+  white-space: nowrap;
+}
+
+/* Between the two genes an SV's heading names. */
+.sv-heading-gene-separator {
+  color: var(--color-text-muted);
+}

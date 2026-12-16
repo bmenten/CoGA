@@ -2000,7 +2000,7 @@ describe('FamilyReportPage', () => {
       const sv = screen.getByRole('heading', { name: 'Structural variant 2-1000-50000-DEL---' }).closest('article')!;
       expect(sv).toHaveTextContent('Deletion (copy loss), 2:1,000-50,000, 49,000 bp, 2p25.3, caller needlr');
       expect(sv).toHaveTextContent(
-        'Exonic · 2 exons; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
+        'Exonic; as the card ranked them: GENE_DEL exons 2–3 of 12, transcript ENST_DEL (MANE Select); ' +
           'GENE_IN intron 1 of 4, transcript ENST_IN · the annotation names GENE_DEL, GENE_BESIDE',
       );
       expect(sv).toHaveTextContent('PROBAND 0/1 (copy number 1, 18 supporting reads, QUAL 60)');
