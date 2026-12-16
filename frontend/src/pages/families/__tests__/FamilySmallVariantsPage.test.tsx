@@ -1084,7 +1084,7 @@ describe('FamilySmallVariantsPage', () => {
     expect(screen.queryByRole('columnheader', { name: /Chr/i })).not.toBeInTheDocument();
   });
 
-  it('opens a list beyond the card threshold as a table until cards are picked', async () => {
+  it('opens even a long list as cards until the table is picked', async () => {
     const defaultGet = apiMock.get.getMockImplementation()!;
     apiMock.get.mockImplementation((url: string) =>
       url.startsWith('/families/F1/small-variants?page=1&page_size=100')
@@ -1094,13 +1094,17 @@ describe('FamilySmallVariantsPage', () => {
     renderPage();
 
     const toggle = await screen.findByRole('tablist', { name: 'Variant display mode' });
+    // The page of 150 has come back, which shows as cards all the same.
     await waitFor(() =>
-      expect(within(toggle).getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true'),
+      expect(apiMock.get.mock.calls.some(([url]) => String(url).startsWith('/families/F1/small-variants?page=1'))).toBe(
+        true,
+      ),
     );
-    expect(within(toggle).getByRole('tab', { name: 'Cards' })).toHaveAttribute('aria-selected', 'false');
-
-    fireEvent.click(within(toggle).getByRole('tab', { name: 'Cards' }));
     expect(within(toggle).getByRole('tab', { name: 'Cards' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(toggle).getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'false');
+
+    fireEvent.click(within(toggle).getByRole('tab', { name: 'Table' }));
+    expect(within(toggle).getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('does not duplicate quick review tags as extra pills in the result table', async () => {

@@ -1,8 +1,7 @@
 import React, { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import ClinvarChip, { ClinvarDetails } from './ClinvarChip';
 import ClinvarQualifierChips from './ClinvarQualifierChips';
-import { clinvarValueText, formatClinvarConflicting, formatClinvarStars } from '../../lib/clinvar';
-import { genotypeZygosity } from '../../lib/genotypes';
 import type {
   FamilyMember,
   RankedBy,
@@ -28,7 +27,6 @@ import {
   formatTokenLabel,
   formatVariantChange,
   getClinvarHighlightTone,
-  getClinvarTone,
   getImpactTone,
   hgvsWithoutAccession,
   parseVariantIds,
@@ -37,15 +35,16 @@ import {
 } from './smallVariantResultUtils';
 import FilterTranscriptNote from './FilterTranscriptNote';
 import TranscriptPopup, { getVariantTranscripts } from './SmallVariantTranscripts';
-import FamilyGenotypeGrid, { type GenotypeColumn, type GenotypeRow, type GenotypeTone } from './FamilyGenotypeGrid';
 import FindingCard, { FindingLinks, FindingMore, type FindingFold } from './FindingCard';
 import ReviewAnnotations from './ReviewAnnotations';
 import ReviewQuickTags from './ReviewQuickTags';
 import CardCollapseToggle from './CardCollapseToggle';
 import SvSecondHitBadge from './SvSecondHitBadge';
-import VariantPriorityBlock from './VariantPriorityBlock';
+import VariantPriorityBlock, { shownScore } from './VariantPriorityBlock';
+import { VariantScoreBadge } from './VariantScoreCell';
+import SmallVariantGenotypes from './SmallVariantGenotypes';
 import NiptClassificationBlock from './NiptClassificationBlock';
-import { niptGenotypeEntries, type NiptTrio } from './niptGenotypes';
+import type { NiptTrio } from './niptGenotypes';
 import { geneDiseaseStateOf, useVariantCardList } from './variantCardList';
 import { GeneCurationLine, GeneDiseaseSummaryLine, VariantGeneDiseases } from './VariantGeneDiseases';
 import {
@@ -63,77 +62,9 @@ import PredictorMark, {
   type PredictorReading,
 } from './PredictorMark';
 
-const GENOTYPE_COLUMNS: GenotypeColumn[] = [
-  {
-    key: 'gq',
-    label: 'GQ',
-    hint: "Genotype quality: the caller's confidence in this member's genotype (Phred-scaled)",
-    numeric: true,
-  },
-  { key: 'dp', label: 'DP', hint: 'Depth: the reads covering the position', numeric: true },
-  {
-    key: 'ad',
-    label: 'AD',
-    hint: 'Allelic depth: the reads supporting the reference allele, then each alternate allele',
-    numeric: true,
-  },
-  {
-    key: 'af',
-    label: 'AF',
-    hint: 'Allele fraction: the share of the reads carrying the alternate allele',
-    numeric: true,
-  },
-];
-
 // A predictor's reading on the card, with the page that scores the variant itself where there is one
 // (SpliceAI Lookup).
 type SilicoRow = PredictorReading & { link?: { href: string; title: string } };
-
-const ZYGOSITY_TONE: Record<ReturnType<typeof genotypeZygosity>, GenotypeTone> = {
-  hom: 'alert',
-  het: 'warn',
-  ref: 'ref',
-  na: 'na',
-};
-
-/** A member's own call on the variant's record: GT, DP, AD and AF as its callset wrote them. */
-const ownGenotypeRow = (variant: SmallVariant, member: FamilyMember): GenotypeRow => {
-  const genotype = variant.genotypes.find((entry) => entry.sample === member.sample_id);
-  const gt = genotype?.gt || '—';
-  const depth = genotype?.dp;
-  const alleleDepths = genotype?.ad;
-  const alleleFrequencies = genotype?.af;
-  const refDepth = alleleDepths && alleleDepths.length > 0 ? alleleDepths[0] : undefined;
-  const altDepths = alleleDepths && alleleDepths.length > 1 ? alleleDepths.slice(1) : undefined;
-  const computedAfs =
-    alleleFrequencies && alleleFrequencies.length
-      ? alleleFrequencies
-      : typeof depth === 'number' && depth > 0 && altDepths?.length
-        ? altDepths
-            .map((value) => (typeof value === 'number' ? value / depth : undefined))
-            .filter((value): value is number => typeof value === 'number')
-        : undefined;
-  const adText =
-    typeof refDepth === 'number' || altDepths?.length
-      ? `${typeof refDepth === 'number' ? refDepth : '-'},${altDepths ? altDepths.join(',') : '-'}`
-      : '—';
-  const afText = computedAfs?.length
-    ? computedAfs.map((value) => (Number.isFinite(value) ? value.toFixed(2) : '-')).join(',')
-    : '—';
-  return {
-    member,
-    // Haploid and multi-allelic calls are classified too: '1' reads as hom, '0' as ref,
-    // '1/2' as het.
-    tone: ZYGOSITY_TONE[genotypeZygosity(gt === '—' ? '' : gt)],
-    call: gt,
-    values: {
-      gq: genotype?.gq ?? '—',
-      dp: typeof depth === 'number' ? depth : '—',
-      ad: adText,
-      af: afText,
-    },
-  };
-};
 
 // annotation_extra keys the disclosure leaves out: those the card surfaces itself, so it does not
 // repeat them, and the annotation's ClinVar. These are the names the annotation carries (see
@@ -239,15 +170,6 @@ const buildVariantDetailData = (variant: SmallVariant) => {
     variant.lof_filter ? { label: 'LoF filter', value: variant.lof_filter } : null,
     variant.lof_flags ? { label: 'LoF flags', value: variant.lof_flags } : null,
     variant.nmd ? { label: 'NMD', value: formatTokenLabel(variant.nmd) } : null,
-    // ClinVar, each ALT's value in CoGA's release (the chip shows the shown ALT's).
-    ...(variant.clinvar_coga ?? []).flatMap((value) => {
-      const of = (variant.clinvar_coga ?? []).length > 1 ? ` of ${value.alt}` : '';
-      return [
-        { label: `ClinVar${of}`, value: clinvarValueText(value) },
-        value.review_status ? { label: `ClinVar review status${of}`, value: value.review_status } : null,
-        value.conditions.length ? { label: `ClinVar conditions${of}`, value: value.conditions.join('; ') } : null,
-      ];
-    }),
     // The frequencies the Frequencies column leaves out, such as gnomAD's per-dataset popmax.
     ...populationFrequencies
       .filter(([key]) => !FREQUENCY_COLUMN_KEYS.has(key))
@@ -378,19 +300,6 @@ function SmallVariantCardView({
     ? buildVariantDetailData(variant)
     : null;
   const { scoreItems = [], additionalAnnotations = [] } = detailData ?? {};
-  // ClinVar's classification (CoGA's release's) with its review stars; on hover the status, a
-  // conflict's classifications with their submitters, and the conditions.
-  const clinvarStars = formatClinvarStars(variant.clinvar_stars);
-  const clinvarSummary = `${formatTokenLabel(variant.clinvar)}${clinvarStars ? ` ${clinvarStars}` : ''}`;
-  const clinvarConflicting = formatClinvarConflicting(variant.clinvar_conflicting);
-  const clinvarTitle =
-    [
-      variant.clinvar_review_status,
-      clinvarConflicting ? `submitted as ${clinvarConflicting}` : null,
-      (variant.clinvar_conditions ?? []).join('; '),
-    ]
-      .filter(Boolean)
-      .join(' — ') || undefined;
   const sortedReviewTags = sortReviewTagKeys(variant.review?.tags || [], list.tagMap);
   const isExcluded = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.excluded);
   // The review's class once, by the one rule: in the heading, and among the tags
@@ -558,30 +467,9 @@ function SmallVariantCardView({
       }
       tags={
         <>
-          {variant.clinvar ? (
-            clinvarLink ? (
-              <a
-                href={clinvarLink.href}
-                target="_blank"
-                rel="noreferrer"
-                title={clinvarTitle}
-                className={`variant-card-chip variant-card-chip--link variant-card-chip--${getClinvarTone(
-                  variant.clinvar,
-                )}`}
-              >
-                <span className="variant-card-chip-key">ClinVar</span>
-                {clinvarSummary}
-              </a>
-            ) : (
-              <span
-                className={`variant-card-chip variant-card-chip--${getClinvarTone(variant.clinvar)}`}
-                title={clinvarTitle}
-              >
-                <span className="variant-card-chip-key">ClinVar</span>
-                {clinvarSummary}
-              </span>
-            )
-          ) : null}
+          {/* ClinVar's classification (CoGA's release's) with its review stars; its review,
+              a conflict's submissions and the conditions on hover. */}
+          {variant.clinvar ? <ClinvarChip variant={variant} href={clinvarLink?.href} /> : null}
           <ClinvarQualifierChips clinvar={variant.clinvar} />
           {/* The class the review shows: a class word as its label, not as typed. */}
           {reviewClass.label ? (
@@ -621,7 +509,13 @@ function SmallVariantCardView({
 
           {variant.nipt ? <NiptClassificationBlock nipt={variant.nipt} /> : null}
 
-          {variant.priority ? <VariantPriorityBlock priority={variant.priority} rankedBy={rankedBy} /> : null}
+          {/* The score alone; its breakdown on hover and under "More annotations & detail". */}
+          {variant.priority ? (
+            <div className="variant-card-diseases">
+              <span className="variant-card-col-key">{shownScore(variant.priority, rankedBy).label}</span>
+              <VariantScoreBadge priority={variant.priority} rankedBy={rankedBy} />
+            </div>
+          ) : null}
         </>
       }
       columns={[
@@ -630,13 +524,6 @@ function SmallVariantCardView({
           label: 'Variant',
           content: (
             <>
-              {/* The gene's ID over its transcript; a card without a gene symbol is
-                  already headed by it. */}
-              {variant.gene && variant.gene_id ? (
-                <p className="variant-card-gene-id" title="Gene ID">
-                  {variant.gene_id}
-                </p>
-              ) : null}
               {transcripts.length || variant.mane_select || variant.canonical || variant.alt_allele ? (
                 // MANE and Canonical describe this transcript, so they ride with the
                 // accession rather than sitting up with the consequence.
@@ -699,13 +586,7 @@ function SmallVariantCardView({
                 </div>
                 <div>
                   <dt>HGVS.p</dt>
-                  <dd>{hgvsWithoutAccession(variant.hgvsp) || '—'}</dd>
-                </div>
-                <div>
-                  <dt>Alleles</dt>
-                  <dd>
-                    {variant.ref || '—'} → {variant.alt || '—'}
-                  </dd>
+                  <dd className="variant-card-hgvsp">{hgvsWithoutAccession(variant.hgvsp) || '—'}</dd>
                 </div>
                 {typeof variant.qual === 'number' ? (
                   // The site's QUAL; each member's genotype quality is the GQ in the genotypes.
@@ -713,29 +594,6 @@ function SmallVariantCardView({
                     <dt>QUAL</dt>
                     <dd title="The call's QUAL in the callset: of a callset merged from per-sample files, the highest of its samples' records">
                       {formatScore(variant.qual, 1)}
-                    </dd>
-                  </div>
-                ) : null}
-                {variantIds.length ? (
-                  <div>
-                    <dt>dbSNP</dt>
-                    <dd className="variant-card-idlist">
-                      {variantIds.map((entry) =>
-                        entry.href ? (
-                          <a
-                            key={entry.id}
-                            href={entry.href}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="variant-card-id-link"
-                            title={entry.source ? `${entry.source} ${entry.id}` : entry.id}
-                          >
-                            {entry.id}
-                          </a>
-                        ) : (
-                          <span key={entry.id}>{entry.id}</span>
-                        ),
-                      )}
                     </dd>
                   </div>
                 ) : null}
@@ -750,21 +608,7 @@ function SmallVariantCardView({
               {
                 key: 'genotypes',
                 title: 'Genotypes',
-                // A NIPT variant (the NIPT list): the plasma's and the father's reads as the
-                // analysis read them, and no row for the fetus, which has no sample.
-                content: (
-                  <FamilyGenotypeGrid
-                    callLabel={niptTrio && variant.nipt ? 'Call' : 'GT'}
-                    columns={GENOTYPE_COLUMNS}
-                    entries={
-                      niptTrio && variant.nipt
-                        ? niptGenotypeEntries(variant.nipt, members, niptTrio, (member) =>
-                            ownGenotypeRow(variant, member),
-                          )
-                        : members.map((member) => ownGenotypeRow(variant, member))
-                    }
-                  />
-                ),
+                content: <SmallVariantGenotypes variant={variant} members={members} niptTrio={niptTrio} />,
               },
             ]
           : []),
@@ -905,6 +749,53 @@ function SmallVariantCardView({
           <div className="variant-card-section variant-card-section--wide">
             <p className="variant-card-section-title">Gene&ndash;disease associations</p>
             <VariantGeneDiseases {...geneDiseaseState} />
+          </div>
+          {variant.priority ? (
+            <div className="variant-card-section variant-card-section--wide">
+              <p className="variant-card-section-title">Prioritisation</p>
+              <VariantPriorityBlock priority={variant.priority} rankedBy={rankedBy} />
+            </div>
+          ) : null}
+          <ClinvarDetails values={variant.clinvar_coga ?? []} />
+          <div className="variant-card-section">
+            <p className="variant-card-section-title">Identifiers &amp; alleles</p>
+            <dl className="variant-card-detail-list">
+              {variant.gene_id ? (
+                <div className="variant-card-detail-row">
+                  <dt>Gene ID</dt>
+                  <dd>{variant.gene_id}</dd>
+                </div>
+              ) : null}
+              <div className="variant-card-detail-row">
+                <dt>Alleles</dt>
+                <dd>
+                  {variant.ref || '—'} → {variant.alt || '—'}
+                </dd>
+              </div>
+              {variantIds.length ? (
+                <div className="variant-card-detail-row">
+                  <dt>dbSNP</dt>
+                  <dd className="variant-card-idlist">
+                    {variantIds.map((entry) =>
+                      entry.href ? (
+                        <a
+                          key={entry.id}
+                          href={entry.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="variant-card-id-link"
+                          title={entry.source ? `${entry.source} ${entry.id}` : entry.id}
+                        >
+                          {entry.id}
+                        </a>
+                      ) : (
+                        <span key={entry.id}>{entry.id}</span>
+                      ),
+                    )}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
           </div>
           {variant.review?.compound_het ? (
             <div className="variant-card-section">

@@ -2,10 +2,19 @@ import type { RankedBy, SmallVariantPriority } from './smallVariantTypes';
 import { SEGREGATION_MODE_LABELS } from './smallVariantResultUtils';
 
 /**
- * Visible priority breakdown for a prioritized variant — used on the cards so the
- * score and the reasons behind it are readable without hovering or opening the dialog.
- * It leads with the score the page is ranked by (`rankedBy`) beside the rank, and lists the
- * other among the metrics.
+ * The score a list ranked by `rankedBy` reads: the combined priority, or the variant score alone
+ * for a list ranked by it, so a column of scores reads in the order of its ranks.
+ */
+export const shownScore = (priority: SmallVariantPriority, rankedBy: RankedBy = null) =>
+  rankedBy === 'variant_score'
+    ? { label: 'Variant score', value: priority.variant_score.toFixed(2) }
+    : { label: 'Priority', value: priority.combined_score.toFixed(2) };
+
+/**
+ * A prioritised variant's priority breakdown: in the popover of its score (VariantScoreBadge) and
+ * under a small variant's More annotations & detail; on a structural variant's card, under its
+ * heading. It leads with the score the page is ranked by (`rankedBy`) beside the rank, and lists
+ * the other among the metrics.
  */
 export default function VariantPriorityBlock({
   priority,
@@ -15,6 +24,7 @@ export default function VariantPriorityBlock({
   rankedBy?: RankedBy;
 }) {
   const byVariantScore = rankedBy === 'variant_score';
+  const score = shownScore(priority, rankedBy);
   const modes = (priority.segregation_modes || [])
     .map((mode) => SEGREGATION_MODE_LABELS[mode] || mode)
     .join(', ');
@@ -49,9 +59,7 @@ export default function VariantPriorityBlock({
     <div className="variant-card-priority">
       <div className="variant-card-priority-head">
         <span className="variant-card-priority-score">
-          {byVariantScore
-            ? `Variant score ${priority.variant_score.toFixed(2)}`
-            : `Priority ${priority.combined_score.toFixed(2)}`}
+          {score.label} {score.value}
         </span>
         {priority.rank ? (
           <span className="variant-card-priority-rank">#{priority.rank}</span>

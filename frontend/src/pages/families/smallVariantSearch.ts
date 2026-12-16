@@ -46,8 +46,6 @@ import { type FilterSearch, type GtGroupId, useDraftFilterSearch } from './useDr
 import { readRankBy } from './variantFilterFormUtils';
 import { SMALL_VARIANT_SORT_COLUMNS } from './variantListSort';
 
-export const CARD_VIEW_THRESHOLD = 100;
-
 export const COMPOUND_HET_PHASE_STATUS_LABELS: Record<string, string> = {
   likely_in_trans: 'Likely in trans',
   likely_cis: 'Likely cis',

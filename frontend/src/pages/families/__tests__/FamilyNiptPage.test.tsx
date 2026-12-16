@@ -566,12 +566,17 @@ describe('FamilyNiptPage', () => {
     expect(plasma).toHaveTextContent('plasma (cfDNA)');
     expect(plasma).toHaveTextContent('mixture');
     expect(plasma).not.toHaveTextContent('0/1');
-    expect(plasma).toHaveTextContent('957,1129');
+    // The reads behind each AF show on hover of it.
+    fireEvent.mouseEnter(within(plasma).getByText('0.54'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('957,1129');
+    fireEvent.mouseLeave(within(plasma).getByText('0.54'));
     // The father's call, read off another record, with the record named under his row.
     const father = within(grid).getByText('FATHER1').closest('.variant-card-gtline') as HTMLElement;
     expect(father).toHaveTextContent('het');
-    expect(father).toHaveTextContent('153,146');
-    expect(father).toHaveTextContent('0.49');
+    expect(father).not.toHaveTextContent('153,146');
+    fireEvent.mouseEnter(within(father).getByText('0.49'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('153,146');
+    fireEvent.mouseLeave(within(father).getByText('0.49'));
     expect(
       within(grid).getByText('Read from his call on 1-101-G-A: his VCF writes this allele another way.'),
     ).toBeInTheDocument();

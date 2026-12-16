@@ -1,9 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import ResultsToolbar, { type ResultViewMode } from '../../components/ResultsToolbar';
 import { useCsvExport, type CsvExportRequest } from '../../lib/useCsvExport';
-import {
-  CARD_VIEW_THRESHOLD,
-} from './smallVariantSearch';
 import type {
   FamilyMember,
   SmallVariant,
@@ -134,8 +131,8 @@ export default function SmallVariantResults({
   readOnly = false,
   listSort,
 }: SmallVariantResultsProps) {
-  // Null until the user picks a view: a short list shows as cards, a longer one as a table.
-  const [viewMode, setViewMode] = useState<ResultViewMode | null>(null);
+  // Cards, however many results, until the user picks the table.
+  const [viewMode, setViewMode] = useState<ResultViewMode>('cards');
   const [selectedVariant, setSelectedVariant] = useState<SmallVariant | null>(null);
   const [acmgVariant, setAcmgVariant] = useState<SmallVariant | null>(null);
   const resultGroups = data?.variant_groups || [];
@@ -157,9 +154,6 @@ export default function SmallVariantResults({
         : null),
     errorMessage: 'Could not export variants. Try narrowing your filters and retry.',
   });
-
-  const resolvedViewMode: ResultViewMode =
-    viewMode ?? ((data?.total ?? 0) <= CARD_VIEW_THRESHOLD ? 'cards' : 'table');
 
   // What every card and row takes, the single variants' and the groups' alike.
   const onEditReview = useCallback(
@@ -228,15 +222,14 @@ export default function SmallVariantResults({
           }
           description={
             <>
-              Up to {CARD_VIEW_THRESHOLD} results show as cards, more as a paginated table, until
-              you pick a view. Compound-het matches and a carrier screen&rsquo;s stay grouped by gene;
-              a gene counts as one result.
+              Results show as cards until you pick the table. Compound-het matches and a carrier
+              screen&rsquo;s stay grouped by gene; a gene counts as one result.
             </>
           }
           csv={csv}
           csvDisabled={!hasResults}
           viewModeLabel="Variant display mode"
-          viewMode={resolvedViewMode}
+          viewMode={viewMode}
           onViewMode={setViewMode}
         />
 
@@ -275,7 +268,7 @@ export default function SmallVariantResults({
                     <h3 className="section-title">{title}</h3>
                     <p className="table-subtle">{description}</p>
                   </div>
-                  <SmallVariantGroupCards groups={groups} memberView={resolvedViewMode} {...cardProps} />
+                  <SmallVariantGroupCards groups={groups} memberView={viewMode} {...cardProps} />
                 </div>
               ) : null;
             })}
@@ -290,7 +283,7 @@ export default function SmallVariantResults({
                     </p>
                   </div>
                 ) : null}
-                {resolvedViewMode === 'cards' ? (
+                {viewMode === 'cards' ? (
                   <SmallVariantCards variants={data?.variants || []} {...cardProps} />
                 ) : (
                   <SmallVariantTable variants={data?.variants || []} listSort={listSort} {...cardProps} />

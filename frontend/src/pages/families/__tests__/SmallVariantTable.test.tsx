@@ -280,7 +280,7 @@ describe('SmallVariantTable', () => {
 
     // No breakdown until hovered.
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    await userEvent.hover(screen.getByRole('button', { name: /priority score 0.92/i }));
+    await userEvent.hover(screen.getByRole('button', { name: /priority 0.92/i }));
     const tooltip = await screen.findByRole('tooltip');
     expect(tooltip).toHaveTextContent(/Priority 0.92/);
     expect(tooltip).toHaveTextContent(/Inheritance: de novo/i);
