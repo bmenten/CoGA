@@ -130,11 +130,22 @@ describe('SmallVariantCards', () => {
 
     const chip = screen.getByRole('link', { name: /^ClinVar\s*Likely pathogenic ★★★☆$/ });
     expect(chip).toHaveAttribute('href', 'https://www.ncbi.nlm.nih.gov/clinvar/variation/900001/');
-    expect(chip).toHaveAttribute('title', 'reviewed by expert panel — Synthetic disorder 1');
+    // Its review and conditions show at once on hover, in the popover the score's breakdown uses.
+    expect(chip).not.toHaveAttribute('title');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    await userEvent.hover(chip);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveClass('variant-detail-popover');
+    expect(within(tooltip).getByText('Classification')).toBeInTheDocument();
+    expect(within(tooltip).getByText('Likely pathogenic ★★★☆')).toBeInTheDocument();
+    expect(within(tooltip).getByText('reviewed by expert panel')).toBeInTheDocument();
+    expect(within(tooltip).getByText('Synthetic disorder 1')).toBeInTheDocument();
+    await userEvent.unhover(chip);
     expect(document.querySelectorAll('.variant-card-chip-key')).toHaveLength(1);
     expect(screen.queryByText(/ClinVar \(|VEP cache/)).not.toBeInTheDocument();
+    // The same ClinVar section under More annotations & detail.
     await userEvent.click(screen.getByText('More annotations & detail'));
-    const status = screen.getByText('ClinVar review status').closest('div') as HTMLElement;
+    const status = screen.getByText('Review status').closest('div') as HTMLElement;
     expect(within(status).getByText('reviewed by expert panel')).toBeInTheDocument();
     expect(screen.queryByText(/vep cache|allele id/i)).not.toBeInTheDocument();
     expect(screen.queryByText('777001')).not.toBeInTheDocument();
@@ -365,7 +376,7 @@ describe('SmallVariantCards', () => {
   });
 
   // The genotype table's numbers are right-aligned under right-aligned headings.
-  it('right-aligns the genotype quality, depth, allele depth and allele fraction headings', () => {
+  it('right-aligns the genotype quality and allele fraction, with the reads behind the AF on hover', () => {
     const { container } = renderCards(
       <SmallVariantCards
         variants={[
@@ -394,22 +405,31 @@ describe('SmallVariantCards', () => {
     const head = container.querySelector('.variant-card-gthead') as HTMLElement;
     expect(
       Array.from(head.querySelectorAll('.variant-card-gthead-num')).map((cell) => cell.textContent),
-    ).toEqual(['GQ', 'DP', 'AD', 'AF']);
+    ).toEqual(['GQ', 'AF']);
     // Each abbreviated heading shows what it stands for on hover.
-    const hints = ['GQ', 'DP', 'AD', 'AF'].map((label) => {
+    const hints = ['GQ', 'AF'].map((label) => {
       const heading = within(head).getByText(label);
       fireEvent.mouseEnter(heading);
       const hint = screen.getByRole('tooltip').textContent?.split(':')[0];
       fireEvent.mouseLeave(heading);
       return hint;
     });
-    expect(hints).toEqual(['Genotype quality', 'Depth', 'Allelic depth', 'Allele fraction']);
+    expect(hints).toEqual(['Genotype quality', 'Allele fraction']);
     const line = container.querySelector('.variant-card-gtline') as HTMLElement;
     expect(line).toHaveTextContent('P1');
     expect(within(line).getByText('0/1')).toBeInTheDocument();
     expect(within(line).getByText('87')).toBeInTheDocument();
-    expect(within(line).getByText('15,15')).toBeInTheDocument();
-    expect(within(line).getByText('0.50')).toBeInTheDocument();
+    // The depth and the allelic depth are not columns: they show on hover of the AF.
+    expect(within(line).queryByText('15,15')).not.toBeInTheDocument();
+    expect(within(line).queryByText('30')).not.toBeInTheDocument();
+    const fraction = within(line).getByText('0.50');
+    fireEvent.mouseEnter(fraction);
+    const reads = screen.getByRole('tooltip');
+    expect(reads).toHaveClass('variant-detail-popover');
+    expect(within(reads).getByText('Depth (DP)').nextSibling).toHaveTextContent('30');
+    expect(within(reads).getByText('Allelic depth (AD: ref, alt)').nextSibling).toHaveTextContent('15,15');
+    fireEvent.mouseLeave(fraction);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('shows CCDS and RefSeq without a note for the same transcript version', async () => {
@@ -517,7 +537,9 @@ describe('SmallVariantCards', () => {
     expect(
       within(diseaseLine(container)).getByRole('link', { name: 'BRCA2-related cancer predisposition' }),
     ).toHaveAttribute('href', 'https://monarchinitiative.org/MONDO:0700269');
-    expect(diseaseLine(container)).toHaveTextContent('Monarch, causal');
+    // The line names the diseases alone; where they come from is on hover of each name.
+    expect(diseaseLine(container)).not.toHaveTextContent('Monarch');
+    expect(first).toHaveAttribute('title', 'Open in Monarch (causal)');
     expect(within(diseaseLine(container)).getByRole('button', { name: '+1 more' })).toBeInTheDocument();
     // The full list stays in the detail, which is still closed.
     expect(screen.queryByText(/Gene–disease associations/)).not.toBeInTheDocument();
@@ -539,7 +561,7 @@ describe('SmallVariantCards', () => {
     expect(screen.getByRole('link', { name: 'Disease D' })).toBeInTheDocument();
   });
 
-  it('falls back to OMIM, then to associations it marks as not causal', async () => {
+  it('falls back to OMIM, then to associations, naming the source on hover', async () => {
     mockDiseaseLinks({
       GENE1: {
         monarch: [monarchLink('associated condition', false)],
@@ -555,10 +577,17 @@ describe('SmallVariantCards', () => {
       'https://www.omim.org/entry/100100',
     );
     expect(diseaseLine(container, 0)).toHaveTextContent('Some syndrome');
-    expect(diseaseLine(container, 0)).toHaveTextContent('OMIM');
+    expect(diseaseLine(container, 0)).not.toHaveTextContent('OMIM');
+    expect(within(diseaseLine(container, 0)).getByRole('link', { name: 'Some syndrome' })).toHaveAttribute(
+      'title',
+      'Open in OMIM',
+    );
     expect(diseaseLine(container, 0)).not.toHaveTextContent('associated condition');
     expect(diseaseLine(container, 1)).toHaveTextContent('susceptibility condition');
-    expect(diseaseLine(container, 1)).toHaveTextContent('Monarch, associated only, not causal');
+    expect(diseaseLine(container, 1)).not.toHaveTextContent('Monarch');
+    expect(
+      within(diseaseLine(container, 1)).getByRole('link', { name: 'susceptibility condition' }),
+    ).toHaveAttribute('title', 'Open in Monarch (associated only, not causal)');
     expect(diseaseLine(container, 2)).toHaveTextContent('No gene–disease link cached for GENE3');
   });
 
@@ -1126,7 +1155,7 @@ describe('SmallVariantCards', () => {
     expect(screen.queryByRole('link', { name: '0.62' })).not.toBeInTheDocument();
   });
 
-  it("names a ClinVar conflict's classifications with their submitters on hover", () => {
+  it("names a ClinVar conflict's classifications with their submitters on hover", async () => {
     renderOne(
       smallVariant({
         id: '1-200-C-T',
@@ -1142,15 +1171,33 @@ describe('SmallVariantCards', () => {
         clinvar_stars: 1,
         clinvar_conditions: ['Synthetic disorder 1'],
         clinvar_conflicting: ['Pathogenic(3)', 'Uncertain_significance(2)'],
+        clinvar_coga: [
+          {
+            alt: 'T',
+            status: 'in_release',
+            release: '2026-11-22',
+            classification: 'Conflicting_classifications_of_pathogenicity',
+            review_status: 'criteria provided, conflicting classifications',
+            stars: 1,
+            conditions: ['Synthetic disorder 1'],
+            conflicting: ['Pathogenic(3)', 'Uncertain_significance(2)'],
+            variation_id: null,
+            included_only: false,
+          },
+        ],
         genotypes: [],
       }),
     );
 
-    expect(screen.getByRole('link', { name: /^ClinVar\s*Conflicting classifications of pathogenicity/ })).toHaveAttribute(
-      'title',
-      'criteria provided, conflicting classifications — submitted as Pathogenic (3), Uncertain significance (2) — ' +
-        'Synthetic disorder 1',
+    await userEvent.hover(
+      screen.getByRole('link', { name: /^ClinVar\s*Conflicting classifications of pathogenicity/ }),
     );
+    const tooltip = await screen.findByRole('tooltip');
+    expect(within(tooltip).getByText('criteria provided, conflicting classifications')).toBeInTheDocument();
+    expect(within(tooltip).getByText('Submitted as').nextSibling).toHaveTextContent(
+      'Pathogenic (3), Uncertain significance (2)',
+    );
+    expect(within(tooltip).getByText('Conditions').nextSibling).toHaveTextContent('Synthetic disorder 1');
   });
 
   it('lists the other annotations across the disclosure’s width, a list of values on one line', async () => {
@@ -1188,8 +1235,12 @@ describe('SmallVariantCards', () => {
     expect(section).toHaveClass('variant-card-section--wide');
     // Under the narrower sections, as the last of the disclosure.
     expect(container.querySelector('.variant-card-more-grid')?.lastElementChild).toBe(section);
-    expect(within(section).getByText('Condition one; Condition two')).toBeInTheDocument();
     expect(within(section).getByText('not provided; not specified')).toBeInTheDocument();
+    // ClinVar's conditions are in its own section, as wide.
+    const clinvar = screen.getByText('ClinVar', { selector: '.variant-card-section-title' })
+      .parentElement as HTMLElement;
+    expect(clinvar).toHaveClass('variant-card-section--wide');
+    expect(within(clinvar).getByText('Condition one; Condition two')).toBeInTheDocument();
     expect(within(section).getByText('12345')).toBeInTheDocument();
   });
 
@@ -1240,8 +1291,13 @@ describe('SmallVariantCards', () => {
     // The headline does not repeat the position as a locus range.
     expect(screen.queryByText(/32,316,461/)).not.toBeInTheDocument();
 
-    const dbSnp = screen.getByRole('link', { name: 'rs80359550' });
+    // The dbSNP ID is under More annotations & detail, with the gene ID and the alleles.
+    expect(screen.queryByRole('link', { name: 'rs80359550' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('More annotations & detail'));
+    const identifiers = screen.getByText('Identifiers & alleles').parentElement as HTMLElement;
+    const dbSnp = within(identifiers).getByRole('link', { name: 'rs80359550' });
     expect(dbSnp).toHaveAttribute('href', 'https://www.ncbi.nlm.nih.gov/snp/rs80359550');
+    expect(within(identifiers).getByText('Alleles').nextSibling).toHaveTextContent('G → A');
 
     // MANE and Canonical sit with the transcript they describe, not with the consequence.
     const transcriptRow = screen
@@ -1319,7 +1375,7 @@ describe('SmallVariantCards', () => {
     expect(secondHit).toBeGreaterThan(lof);
   });
 
-  it('splits a multi-accession ID column into separate links', () => {
+  it('splits a multi-accession ID column into separate links', async () => {
     renderCards(
         <SmallVariantCards
           variants={[
@@ -1349,6 +1405,7 @@ describe('SmallVariantCards', () => {
         />,
     );
 
+    await userEvent.click(screen.getByText('More annotations & detail'));
     expect(screen.getByRole('link', { name: 'rs201819463' })).toHaveAttribute(
       'href',
       'https://www.ncbi.nlm.nih.gov/snp/rs201819463',
@@ -1361,7 +1418,7 @@ describe('SmallVariantCards', () => {
     expect(screen.getByRole('link', { name: 'rs201819463' })).toHaveClass('variant-card-id-link');
   });
 
-  it('hides the ID row entirely when the variant has no accession', () => {
+  it('hides the ID row entirely when the variant has no accession', async () => {
     renderCards(
         <SmallVariantCards
           variants={[
@@ -1390,12 +1447,13 @@ describe('SmallVariantCards', () => {
         />,
     );
 
+    await userEvent.click(screen.getByText('More annotations & detail'));
     expect(screen.queryByText('dbSNP')).not.toBeInTheDocument();
     // The rows around it are untouched.
     expect(screen.getByText('Alleles')).toBeInTheDocument();
   });
 
-  it('puts the gene ID over the transcript, and leaves the disclosure to diseases and other annotations', async () => {
+  it('opens the variant column on the transcript, and leaves the gene ID to the disclosure', async () => {
     const { container } = renderCards(
         <SmallVariantCards
           variants={[
@@ -1429,22 +1487,23 @@ describe('SmallVariantCards', () => {
         />,
     );
 
-    // The variant column opens with the gene's ID, then the transcript under it.
+    // The variant column opens with the transcript; the gene's ID is not on the card.
     const variantColumn = screen.getByRole('region', { name: 'Variant' });
-    const geneId = within(variantColumn).getByText('ENSG00000139618');
-    expect(variantColumn.firstElementChild).toBe(geneId);
-    expect(geneId.nextElementSibling).toHaveClass('variant-card-transcript-row');
-    expect(within(geneId.nextElementSibling as HTMLElement).getByText('ENST00000380152.8')).toBeInTheDocument();
+    expect(variantColumn.firstElementChild).toHaveClass('variant-card-transcript-row');
+    expect(within(variantColumn).getByText('ENST00000380152.8')).toBeInTheDocument();
+    expect(screen.queryByText('ENSG00000139618')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByText('More annotations & detail'));
 
-    // The disclosure holds the gene's diseases and the other annotations, nothing the card
-    // already shows.
+    // The disclosure holds the gene's diseases, ClinVar, the identifiers and alleles, and the
+    // other annotations, nothing the card already shows.
     expect(
       [...container.querySelectorAll('.variant-card-more-grid .variant-card-section-title')].map(
         (node) => node.textContent,
       ),
-    ).toEqual(['Gene–disease associations', 'Other scores & annotations']);
+    ).toEqual(['Gene–disease associations', 'ClinVar', 'Identifiers & alleles', 'Other scores & annotations']);
+    const identifiers = screen.getByText('Identifiers & alleles').parentElement as HTMLElement;
+    expect(within(identifiers).getByText('Gene ID').nextSibling).toHaveTextContent('ENSG00000139618');
 
     const annotations = screen
       .getByText('Other scores & annotations')
@@ -1635,7 +1694,6 @@ describe('SmallVariantCards', () => {
 
     const clinvar = screen.getByRole('link', { name: /ClinVar\s*Pathogenic ★★☆☆/ });
     expect(clinvar).toHaveAttribute('href', 'https://www.ncbi.nlm.nih.gov/clinvar/variation/12345/');
-    expect(clinvar).toHaveAttribute('title', 'criteria provided, multiple submitters, no conflicts — Condition A');
     expect(screen.getByText('0.82 · donor gain +14')).toBeInTheDocument();
     expect(screen.getByText('gnomAD FAF95')).toBeInTheDocument();
     // A site gnomAD's own QC fails is named under the frequencies, collapsed or not.
@@ -1739,13 +1797,14 @@ describe('SmallVariantCards', () => {
   });
 
   it.each([
-    ['combined_score', /Priority 0.46/, ['Variant', '0.85']],
-    ['variant_score', /Variant score 0.85/, ['Priority', '0.46']],
+    ['combined_score', ['Priority', '0.46'], /Priority 0.46/, ['Variant', '0.85']],
+    ['variant_score', ['Variant score', '0.85'], /Variant score 0.85/, ['Priority', '0.46']],
   ] as const)(
-    'shows the priority breakdown on a prioritized variant card ranked by the %s',
-    (rankedBy, head, [otherLabel, otherScore]) => {
-    // The card leads with the score its rank follows, and lists the other among the metrics.
-    renderCards(
+    'shows the score alone on a prioritized variant card ranked by the %s, its breakdown on hover',
+    async (rankedBy, [label, score], head, [otherLabel, otherScore]) => {
+    // The card shows the score its rank follows; the breakdown, which lists the other among the
+    // metrics, is in its popover and under More annotations & detail.
+    const { container } = renderCards(
         <SmallVariantCards
           variants={[
             smallVariant({
@@ -1790,12 +1849,26 @@ describe('SmallVariantCards', () => {
         />,
     );
 
-    expect(screen.getByText(head)).toBeInTheDocument();
-    const other = screen.getByText(otherLabel, { selector: '.variant-card-priority-metric-label' });
+    const badge = screen.getByRole('button', { name: new RegExp(`^${label} ${score}`) });
+    expect(badge).toHaveTextContent(`${score}✦`);
+    expect(badge.parentElement).toHaveTextContent(`${label}${score}`);
+    expect(container.querySelector('.variant-card-priority')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inheritance: homozygous recessive/i)).not.toBeInTheDocument();
+
+    await userEvent.hover(badge);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(within(tooltip).getByText(head)).toBeInTheDocument();
+    const other = within(tooltip).getByText(otherLabel, { selector: '.variant-card-priority-metric-label' });
     expect(other.nextElementSibling).toHaveTextContent(otherScore);
-    expect(screen.getByText('#1')).toBeInTheDocument();
-    expect(screen.getByText(/Inheritance: homozygous recessive/i)).toBeInTheDocument();
-    expect(screen.getByText(/Congenital hypothyroidism/)).toBeInTheDocument();
+    expect(within(tooltip).getByText('#1')).toBeInTheDocument();
+    expect(within(tooltip).getByText(/Inheritance: homozygous recessive/i)).toBeInTheDocument();
+    expect(within(tooltip).getByText(/Congenital hypothyroidism/)).toBeInTheDocument();
+    await userEvent.unhover(badge);
+
+    await userEvent.click(screen.getByText('More annotations & detail'));
+    const section = screen.getByText('Prioritisation').parentElement as HTMLElement;
+    expect(within(section).getByText(head)).toBeInTheDocument();
+    expect(within(section).getByText(/Congenital hypothyroidism/)).toBeInTheDocument();
     },
   );
 

@@ -683,6 +683,11 @@ a.variant-card-gene:hover {
   overflow-wrap: anywhere;
 }
 
+/* The protein change, which names the variant to a reader, stands out of the HGVS lines. */
+.variant-card-hgvsp {
+  font-weight: 700;
+}
+
 .variant-card-cytoband {
   margin-left: 0.25rem;
   color: var(--color-text-muted);
@@ -833,9 +838,10 @@ a.variant-card-gene:hover {
   text-align: right;
 }
 
-/* A term its tooltip explains (InfoTip): HGVS.g, a genotype heading such as DP. The dotted
-   underline says there is more on hover or focus. */
-.variant-card-term {
+/* A term or value its popover explains: a genotype heading (InfoTip), a member's AF with the
+   reads behind it (DP, AD). The dotted underline says there is more on hover or focus. */
+.variant-card-term,
+.variant-card-af {
   border-bottom: 1px dotted currentColor;
   cursor: help;
 }
@@ -908,17 +914,6 @@ a.variant-card-gene:hover {
 .variant-card-gtline.is-proband .variant-card-gtline-role {
   color: var(--color-text);
   font-weight: 600;
-}
-
-/* The gene's ID, over the transcript accession: monospace like it, in the text colour, as
-   it opens nothing. */
-.variant-card-gene-id {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--color-text);
-  overflow-wrap: anywhere;
 }
 
 /* The transcript accession and the flags that describe it, on one line. */

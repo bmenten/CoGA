@@ -201,9 +201,8 @@ screening*, *Compound het*, *Recessive hom*, *Recessive broad*, *Any affected* a
 All but *ClinVar review* leave out a variant two other families carry in the same callset and turn
 the ClinVar override on. A preset saves the recipe, not the result; save your own to standardise a search. Compound-heterozygous
 candidates, also under *All, compound het grouped*, and the findings of *Expanded carrier screening*
-are listed by gene. Up to 100 results show
-as cards, more as a table; *Table* and *Cards* above the list switch between the two. A gene counts as
-one result.
+are listed by gene. Results show as cards, however many there are; *Table* above the list switches to
+the table, and *Cards* back. A gene counts as one result.
 
 The list is in order of position. In the table, a click on *Chr* or *Start* reverses that order for
 the whole list, and a second click turns it back; every page and the CSV export follow it, and genes
@@ -244,16 +243,18 @@ does in a gene known for incomplete penetrance.
 
 A card shows one ClinVar value, labelled **ClinVar**: the classification of the ALT the card
 describes, with its stars, in the release CoGA loaded (see *ClinVar*, above). It links to its
-ClinVar record (the VariationID) and gives the review status and the conditions on hover. For a
-record with conflicting classifications the hover also gives each classification with its number of
-submitters (*submitted as Pathogenic (3), Uncertain significance (2)*). A variant the release does not
-hold has no ClinVar chip. **More annotations & detail** lists each ALT's ClinVar
-with its review status and conditions, or why it has none: *not in this release*, *no release
-loaded*, *not available for this assembly*, or *only as part of a combination*.
+ClinVar record (the VariationID). Point at it and a box shows at once, as for the score, with each
+ALT's ClinVar: its classification, review status and conditions, and for a record with conflicting
+classifications each classification with its number of submitters (*Submitted as Pathogenic (3),
+Uncertain significance (2)*). A variant the release does not hold has no ClinVar chip. **More
+annotations & detail** has the same ClinVar section on every card, and says why an ALT has no
+classification: *not in this release*, *no release loaded*, *not available for this assembly*, or
+*only as part of a combination*.
 
 Under its heading, a card names up to three diseases its gene is linked to: Monarch's causal links,
-those more sources back first; else the gene's OMIM diseases; else Monarch's associations, marked *not
-causal*. Each name opens the disease in Monarch, or in OMIM for an OMIM disease. **+N more** opens
+those more sources back first; else the gene's OMIM diseases; else Monarch's associations. The line
+names the diseases alone: point at a name to see where it comes from (*Monarch (causal)*, *OMIM*, or
+*Monarch (associated only, not causal)*). Each name opens the disease there. **+N more** opens
 **More annotations & detail**, which lists every Monarch and OMIM link. *No gene–disease link cached*
 means CoGA's copy of Monarch and OMIM holds none for the gene.
 
@@ -272,13 +273,15 @@ no chip is no sign of full penetrance.
 
 The card's columns:
 
-- **Variant** opens with the gene's ID and the transcript the card describes, then gives HGVS.g, HGVS.c
-  and HGVS.p. HGVS.c and HGVS.p are on that transcript, without its accession. HGVS.g is VEP's (its
-  HGVSg) where the annotation has it; otherwise it is written from the VCF record and is not
-  HGVS-normalised. Hover the label to see which. Under the alleles, **QUAL** is the call's quality in
+- **Variant** opens with the transcript the card describes, then gives HGVS.g, HGVS.c and HGVS.p, the
+  protein change in bold. HGVS.c and HGVS.p are on that transcript, without its accession. HGVS.g is
+  VEP's (its HGVSg) where the annotation has it; otherwise it is written from the VCF record and is
+  not HGVS-normalised. Hover the label to see which. Under them, **QUAL** is the call's quality in
   the callset; for a callset merged from per-sample files it is the highest of the samples' records.
-  Each member's own call quality is the **GQ** (genotype quality) in the genotypes, beside DP, AD and
-  AF.
+  The gene's Ensembl ID, the alleles (REF → ALT) and the dbSNP IDs are under **More annotations &
+  detail**.
+- **Genotypes**: each member's call, its **GQ** (genotype quality) and its **AF** (allele fraction).
+  Point at an AF for the reads behind it: the depth (DP) and the allelic depth (AD).
 - **Frequencies**: a *filter* row under a gnomAD frequency means the site fails gnomAD's own QC (AC0,
   RF …): gnomAD itself does not trust that frequency.
 - **In silico**: a dot before each prediction shows how it reads, in seqr's colours: green and olive
@@ -324,9 +327,10 @@ them once under the active filters. *De novo in the fetus* is not
 
 With *Phenotype priority* on, a **Score** column appears and the rows are ranked, best first. The score
 combines the variant's own evidence (impact and predictors, ClinVar, rarity, fit with the pedigree) with
-how well its gene matches the affected members' HPO terms. A ✦ marks a gene that matches. Hover the
-score, or read the card, for the breakdown: *Variant*, *Pathogenicity*, *Rarity* and *Phenotype*, the
-compatible inheritance modes and the matched phenotypes.
+how well its gene matches the affected members' HPO terms. A ✦ marks a gene that matches. A card
+shows the score alone. Point at it, in the table or on a card, for the breakdown: *Variant*,
+*Pathogenicity*, *Rarity* and *Phenotype*, the compatible inheritance modes and the matched phenotypes.
+On a card **More annotations & detail** lists it too.
 
 - A gene without Monarch data gets no phenotype credit and ranks lower; its *Variant* score is not
   affected. To find such novel-gene candidates, set **Rank by** in the **Phenotype** filters to

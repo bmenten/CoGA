@@ -8,11 +8,12 @@ import type {
 import { penetranceSources } from '../../lib/genePenetrance';
 import { summarizeGeneDiseases, type GeneDiseaseLinks, type GeneDiseaseSummaryBasis } from './geneDiseaseLinks';
 
-// Where the names on a card's top line come from, said after them.
-const BASIS_NOTES: Record<GeneDiseaseSummaryBasis, string> = {
-  causal: 'Monarch, causal',
-  omim: 'OMIM',
-  associated: 'Monarch, associated only, not causal',
+// Where the names on a card's top line come from, on hover of each name: the line names the
+// diseases alone, and "More annotations & detail" lists each source's.
+const BASIS_LINK_TITLES: Record<GeneDiseaseSummaryBasis, string> = {
+  causal: 'Open in Monarch (causal)',
+  omim: 'Open in OMIM',
+  associated: 'Open in Monarch (associated only, not causal)',
 };
 
 // The longest list the expanded detail shows per source; the Gene Explorer has the rest.
@@ -41,6 +42,7 @@ export const GeneDiseaseSummaryLine = ({
 }: GeneDiseaseState & { onShowAll: () => void }) => {
   if (!symbol) return null;
   const summary = links ? summarizeGeneDiseases(links) : null;
+  const linkTitle = summary?.basis ? BASIS_LINK_TITLES[summary.basis] : undefined;
   return (
     <div className="variant-card-diseases">
       <span className="variant-card-col-key">Disease</span>
@@ -69,7 +71,7 @@ export const GeneDiseaseSummaryLine = ({
                     target="_blank"
                     rel="noreferrer"
                     className="variant-card-disease-link"
-                    title={summary.basis === 'omim' ? 'Open in OMIM' : 'Open in Monarch'}
+                    title={linkTitle}
                   >
                     {disease.label}
                   </a>
@@ -89,7 +91,6 @@ export const GeneDiseaseSummaryLine = ({
               +{summary.more} more
             </button>
           ) : null}
-          <span className="variant-card-disease-source">{BASIS_NOTES[summary.basis]}</span>
         </>
       )}
     </div>

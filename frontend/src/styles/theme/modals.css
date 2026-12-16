@@ -83,13 +83,13 @@
   position: relative;
 }
 
-.variant-priority-popover {
+.variant-detail-popover {
   position: fixed;
   z-index: 1000;
   box-sizing: border-box;
   /* Definite width so the breakdown text always wraps inside the tooltip; no
      height cap / inner scrollbar (a tooltip can't be scrolled) so it grows to
-     fit the phenotype list. VariantScoreCell measures it and flips it to stay
+     fit the phenotype list. useHoverPopover measures it and flips it to stay
      on-screen. */
   width: min(340px, 90vw);
   border: 1px solid var(--color-border-strong);
@@ -105,8 +105,8 @@
 /* Force every descendant to wrap and shrink within the tooltip — flex/grid items
    default to min-width: auto, which otherwise lets a long phenotype label push
    the line wider than the box and spill out. */
-.variant-priority-popover,
-.variant-priority-popover * {
+.variant-detail-popover,
+.variant-detail-popover * {
   min-width: 0;
   max-width: 100%;
   white-space: normal;
@@ -114,7 +114,7 @@
   word-break: break-word;
 }
 
-.variant-priority-popover .variant-card-priority {
+.variant-detail-popover .variant-card-priority {
   border: none;
   background: transparent;
   padding: 0;
