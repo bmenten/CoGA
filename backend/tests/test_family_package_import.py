@@ -1936,7 +1936,9 @@ async def test_overwrite_import_fails_closed_when_pre_overwrite_snapshot_fails(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """When a pre-overwrite snapshot fails, overwrite aborts BEFORE clearing analysis records
-    or deleting/writing any dataset so prior clinical data is never destroyed."""
+    or deleting/writing any dataset so prior clinical data is never destroyed, and puts back the
+    package record its registration wrote: the record does not name a delivery whose data was
+    never imported."""
     package_root = tmp_path / "FAM001"
     _write_minimal_package(package_root)
     steps: list[str] = []
@@ -1963,7 +1965,11 @@ async def test_overwrite_import_fails_closed_when_pre_overwrite_snapshot_fails(
         steps.append("dataset")
         raise AssertionError("_import_dataset must not run after snapshot failure")
 
+    async def put_back_record(_session, family_uuid: str, record_key: str) -> None:
+        steps.append(f"put back {record_key} of {family_uuid}")
+
     patch_import_modules(monkeypatch, "_ensure_family_from_ped", fake_ensure_family_from_ped)
+    patch_import_modules(monkeypatch, "put_back_family_package_record", put_back_record)
     patch_import_modules(monkeypatch, "_enabled_dataset_summaries", fake_enabled_dataset_summaries)
     patch_import_modules(monkeypatch, "snapshot_family_postgres_state", fake_postgres_snapshot)
     patch_import_modules(monkeypatch, "snapshot_family_clickhouse_state", failing_clickhouse_snapshot)
@@ -1983,4 +1989,4 @@ async def test_overwrite_import_fails_closed_when_pre_overwrite_snapshot_fails(
 
     assert result.completed is False
     assert result.error is not None and "snapshot" in result.error.lower()
-    assert steps == ["pg_snapshot", "ch_snapshot_fail"]
+    assert steps == ["pg_snapshot", "ch_snapshot_fail", "put back unspecified of family-uuid"]

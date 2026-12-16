@@ -89,6 +89,12 @@ def _clickhouse_query_settings() -> dict[str, Any]:
         "max_execution_time": settings.clickhouse_max_execution_time,
         # Headroom for large gene-panel filters (Mendeliome) inlined into the query.
         "max_query_size": settings.clickhouse_max_query_size,
+        # An ``INSERT … SELECT`` (a family's backup and its restore, the copy of its variants to
+        # another project, a rewrite of its entries) writes with one thread. By default
+        # ClickHouse writes with a thread per core, each buffering every column of the rows it
+        # writes; a family's small-variant rows hold each member's calls, so on a many-core
+        # server the copy of a whole-genome family passes the per-query memory cap.
+        "max_insert_threads": 1,
     }
     spill_bytes = settings.clickhouse_external_spill_bytes
     if spill_bytes > 0:
