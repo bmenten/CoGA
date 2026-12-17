@@ -151,7 +151,7 @@ The strength follows the ClinGen SVI de novo points, depending on how well the p
 
 0.5 point is *supporting*, 1 *moderate*, 2 *strong*. One proband reaches *strong* at most; the analyst adds extra de novo cases from the literature themselves.
 
-**The coloured dots by the predictors on the card.** In the *In silico* column of a variant card there is a coloured dot for each prediction, in seqr's six steps: green and olive benign, grey undecided, yellow, red and dark red pathogenic (*supporting*, *moderate*, *strong*).
+**The coloured dots by the predictors on the card.** On a variant card each prediction has a coloured dot (in the *In silico* column, and for CADD, SIFT and PolyPhen under *Other predictions*), in seqr's six steps: green and olive benign, grey undecided, yellow, red and dark red pathogenic (*supporting*, *moderate*, *strong*).
 
 - **CADD, REVEL, AlphaMissense, SIFT and PolyPhen** are coloured on seqr's boundaries, which rest on ClinGen's calibration for PP3/BP4; a value on a boundary belongs to the step above. Those of REVEL coincide, to three decimals, with the evaluator's REVEL thresholds. AlphaMissense without a score is coloured by its class, as the evaluator reads it.
 - **SpliceAI** is coloured according to the evaluator's constants (below 0.1 benign, from 0.2 *supporting*, from 0.5 *moderate*), so that the dot and the proposed PP3/BP4/BP7 never contradict each other; seqr reads 0.5 and 0.8.
@@ -237,7 +237,7 @@ The full assessment per criterion is stored as JSON. The recalculated total and 
 A missense variant has `missense_variant` in its consequence; that is how the dialog recognises one for PP2 (`reads_gene_missense_z`). For every other variant PP2 reads no missense Z: the group is absent and the gene profile is not read (the owner's decision, 2026-10-20). The missense Z comes from:
 
 1. **The gene profile** (`gene_info`), not the variant's annotation. PP2 reads this first, with the variant list's lookup (`fetch_gene_constraint_metrics`): in the gene profiles of the family's assembly, for the gene the variant is shown with. That is the gene id of the primary transcript, otherwise its symbol (in upper or lower case), otherwise the variant's first gene.
-2. **The VCF**, if the gene profile has no missense Z: the VCF's own `MISSENSE_Z` (`pp2_gene_missense_z`, the owner's decision of 2026-10-28). The import stores it as `gene_missense_z` in the annotation of the primary transcript. The variant card shows it under *Other scores & annotations* as *Missense Z (gnomAD, from the VCF)*.
+2. **The VCF**, if the gene profile has no missense Z: the VCF's own `MISSENSE_Z` (`pp2_gene_missense_z`, the owner's decision of 2026-10-28). The import stores it as `gene_missense_z` in the annotation of the primary transcript. The variant card then shows that value as *Missense Z*, saying on pointing at it that it comes from the VCF; where the gene profile has a value, the VCF's is under *Other scores & annotations* as *Missense Z (gnomAD, from the VCF)*.
 
 The source is `gene_profile` or `vcf`. If neither has a value, the source and the value are `null`.
 

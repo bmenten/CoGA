@@ -13,10 +13,9 @@ export interface GroupView {
   aria: string;
   /** The chips beside the heading's variant count. */
   chips: ReactNode;
-  /** The lines under the gene's: why the gene is listed and what each person carries. */
+  /** The lines under the gene's: why the gene is listed and what each person carries. Who
+   * carries a variant is said there and in its genotypes, not again on its card. */
   lines: ReactNode;
-  /** On each variant's card, in the lines' colours: who carries it. */
-  personChips: (variant: SmallVariant) => ReactNode;
 }
 
 export const listInWords = (items: string[]) =>

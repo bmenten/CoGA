@@ -231,6 +231,39 @@ def test_small_variant_out_primary_in_flat_fields_others_in_transcripts() -> Non
     assert variant.transcripts[0].primary is False
 
 
+def test_small_variant_out_serves_each_call_the_qual_of_its_own_record() -> None:
+    # A callset merged from per-sample files: each call keeps its own record's FILTER and
+    # metrics, QUAL among them, and the site's QUAL is the highest of them, no one call's.
+    def per_sample_call(sample: str, metrics: dict[str, float]) -> SmallVariantCall:
+        return SmallVariantCall(
+            sample=sample, gt="0/1", gq=None, dp=None, af=[], ad=[], ps=None, filters=["PASS"], metrics=metrics
+        )
+
+    merged = _small_variant(
+        "v-merged",
+        "GENE1",
+        calls=[
+            per_sample_call("PROBAND", {"QUAL": 48.25}),
+            per_sample_call("MOTHER", {"QUAL": 523.5}),
+            # Mutect2 writes no QUAL: its call has none, not another sample's.
+            per_sample_call("FATHER1", {"TLOD": 12.0}),
+        ],
+    )
+    merged.qual = 523.5
+    served = _small_variant_out(merged, assembly_name="GRCh38", filter_annotation_hashes=None)
+    assert {genotype.sample: genotype.qual for genotype in served.genotypes} == {
+        "PROBAND": 48.25,
+        "MOTHER": 523.5,
+        "FATHER1": None,
+    }
+
+    # A multi-sample VCF's call keeps neither: its record is the site's, with the site's QUAL.
+    joint = _small_variant("v-joint", "GENE1", calls=[_small_call("PROBAND", "0/1"), _small_call("MOTHER", "0/0")])
+    joint.qual = 77.0
+    served = _small_variant_out(joint, assembly_name="GRCh38", filter_annotation_hashes=None)
+    assert [genotype.qual for genotype in served.genotypes] == [77.0, 77.0]
+
+
 def test_small_variant_out_serves_the_mane_refseq_transcript() -> None:
     # The RefSeq transcript VEP's MANE fields pair with a transcript, on the variant for its
     # primary transcript and on each other transcript: the ClinVar link searches by it.

@@ -192,17 +192,18 @@ describe('SmallVariantGroupCards compound-het gene', () => {
     expect(within(gene).queryByRole('button', { name: /Review pair/ })).not.toBeInTheDocument();
   });
 
-  it('shows each variant as its full card, headed by its place and change, with its parent', () => {
+  it('shows each variant as its full card, headed by its place and change alone', () => {
     renderPair({ phase: 'trans', phase_evidence: 'segregation' });
     const cards = Array.from(theGene().querySelectorAll('article.small-variant-card')) as HTMLElement[];
     expect(cards).toHaveLength(2);
     const [first, second] = cards;
     expect(within(first).getByText('Variant 1 of 2')).toBeInTheDocument();
     expect(within(first).getByText('c.497T>C · p.Leu166Ser')).toBeInTheDocument();
-    expect(within(first).getByText('Paternal')).toBeInTheDocument();
     expect(within(second).getByText('Variant 2 of 2')).toBeInTheDocument();
-    expect(within(second).getByText('Maternal')).toBeInTheDocument();
     for (const card of cards) {
+      // Which parent a variant came from is on the gene's lines and in the card's genotypes,
+      // not again in its heading.
+      expect(card.querySelector('.variant-card-headline .variant-group-person')).toBeNull();
       expect(within(card).getByText('Genotypes')).toBeInTheDocument();
       expect(within(card).getByText('Frequencies')).toBeInTheDocument();
       expect(within(card).getByText('In silico')).toBeInTheDocument();
@@ -370,7 +371,7 @@ describe('SmallVariantGroupCards carrier genes', () => {
       ],
     });
 
-  it('lists a gene with its three variants, each as its full card with the partner who carries it', () => {
+  it('lists a gene with its three variants, each as its full card', () => {
     renderGroups([cftr()], { members: COUPLE });
     const gene = screen.getByRole('article', { name: 'Carrier gene CFTR' });
     expect(within(gene).getByText('Carrier gene')).toBeInTheDocument();
@@ -385,12 +386,13 @@ describe('SmallVariantGroupCards carrier genes', () => {
       'Variant 2 of 3',
       'Variant 3 of 3',
     ]);
-    const carrierChips = (card: HTMLElement) =>
-      Array.from(card.querySelectorAll('.variant-card-headline .variant-group-person')).map((chip) => chip.textContent);
-    expect(cards.map(carrierChips)).toEqual([['WOMAN'], ['MAN'], ['WOMAN']]);
+    // Who carries a variant is on the gene's lines and in the card's genotypes, not in its heading.
+    for (const card of cards) {
+      expect(card.querySelector('.variant-card-headline .variant-group-person')).toBeNull();
+    }
   });
 
-  it('says what each partner carries in the gene, and why the couple is at risk, as plain lines', () => {
+  it('says what each partner carries in the gene, as plain lines', () => {
     renderGroups([cftr()], { members: COUPLE });
     const gene = screen.getByRole('article', { name: 'Carrier gene CFTR' });
     expect(within(gene).getByRole('link', { name: 'CFTR' })).toHaveClass('variant-card-gene');
@@ -398,7 +400,9 @@ describe('SmallVariantGroupCards carrier genes', () => {
     expect(within(gene).queryByText('Couple')).not.toBeInTheDocument();
     expect(gene.querySelector('.variant-card-review-panel')).toBeNull();
     const panel = gene.querySelector('.variant-group-lines') as HTMLElement;
-    expect(within(panel).getByText('Both partners carry a variant in CFTR: a child can inherit one from each.')).toBeInTheDocument();
+    // That both partners carry a variant is the heading's chip, not a sentence.
+    expect(within(panel).queryByText(/Both partners carry/)).not.toBeInTheDocument();
+    expect(panel.querySelector('.variant-card-review-note')).toBeNull();
     const rows = Array.from(panel.querySelectorAll('.variant-compound-het-summary-row')).map((row) => row.textContent);
     expect(rows).toEqual(['WOMAN (mother)carries variants 1 and 3', 'MAN (father)carries variant 2']);
   });
@@ -509,7 +513,7 @@ describe('SmallVariantGroupCards recessive genes of the monogenic NIPT', () => {
     expect(within(gene).queryByText('X-linked')).not.toBeInTheDocument();
     expect(within(gene).getByText('Not affected (carrier status undetermined)')).toBeInTheDocument();
     const panel = gene.querySelector('.variant-group-lines') as HTMLElement;
-    expect(within(panel).getByText('Both parents carry a variant in GENEA: the fetus can inherit one from each.')).toBeInTheDocument();
+    expect(within(panel).queryByText(/Both parents carry/)).not.toBeInTheDocument();
     expect(within(panel).getByText('Not both inherited: one variant surely not, the other not told')).toBeInTheDocument();
     expect(within(panel).getByText('affected 0.6%, carrier 45.0%, unaffected 54.4%')).toBeInTheDocument();
     // The pair the status rests on, as the report and the signed record name it.
@@ -520,9 +524,10 @@ describe('SmallVariantGroupCards recessive genes of the monogenic NIPT', () => {
       'Fathercarries variant 2 (category 8), inherited 1.0%',
     ]);
     const cards = Array.from(gene.querySelectorAll('article.small-variant-card')) as HTMLElement[];
-    const parentChips = (card: HTMLElement) =>
-      Array.from(card.querySelectorAll('.variant-card-headline .variant-group-person')).map((chip) => chip.textContent);
-    expect(cards.map(parentChips)).toEqual([['Maternal'], ['Paternal']]);
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.querySelector('.variant-card-headline .variant-group-person')).toBeNull();
+    }
   });
 
   it('reads a son\'s X-linked gene off his mother\'s variant alone', () => {

@@ -848,6 +848,21 @@ describe('clinvarSearchTerm', () => {
       'https://www.ncbi.nlm.nih.gov/clinvar/?term=NM_007294.4%3Ac.68_69del',
     );
   });
+
+  // The page of the gene's constraint (pLI, missense Z) the card's In silico column links to.
+  it("opens the gene in gnomAD by its Ensembl ID, else its symbol, on an assembly gnomAD publishes", () => {
+    const gnomadGeneHref = (fields: Partial<Parameters<typeof buildSmallVariantExternalLinks>[0]['variant']>, assemblyName = 'GRCh38') =>
+      buildSmallVariantExternalLinks({ variant: { ...brca1, ...fields }, assemblyName }).find(
+        (link) => link.label === 'gnomAD gene',
+      )?.href;
+    expect(gnomadGeneHref({ gene_id: 'ENSG00000012048.23' })).toBe(
+      'https://gnomad.broadinstitute.org/gene/ENSG00000012048?dataset=gnomad_r4',
+    );
+    expect(gnomadGeneHref({ gene_id: null }, 'GRCh37')).toBe(
+      'https://gnomad.broadinstitute.org/gene/BRCA1?dataset=gnomad_r2_1',
+    );
+    expect(gnomadGeneHref({ gene_id: 'ENSG00000012048' }, 'T2T-CHM13')).toBeUndefined();
+  });
 });
 
 // The PubMed searches (the card's and the ACMG dialog's) name the change without the accession

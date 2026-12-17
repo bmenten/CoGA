@@ -250,8 +250,9 @@ mechanism of disease in it. CoGA reads the first from the gene's gnomAD missense
 PP2 as Consider (Supporting) for a missense variant. The second is your judgement, so CoGA never
 applies PP2 for you: tick it once you have checked the gene's disease mechanism.
 
-The missense Z comes from the gene profile: the value the variant card shows as *Missense Z*. When the
-gene profile holds none, CoGA reads the VCF's own `MISSENSE_Z`, shown on the card under *Other scores &
+The missense Z comes from the gene profile. When the gene profile holds none, CoGA reads the VCF's own
+`MISSENSE_Z`. The variant card shows the value PP2 reads as *Missense Z*, and pointing at the name says
+where it comes from; where the gene profile holds one, the VCF's own is under *Other scores &
 annotations* as *Missense Z (gnomAD, from the VCF)*. The evidence says which one PP2 read, for example
 *gnomAD missense Z 3.52 (from the gene profile)*. A gene profile below 3.09 decides, even when the VCF
 holds a higher value. Without a missense Z from either, PP2 is left unmarked.

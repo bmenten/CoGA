@@ -350,15 +350,16 @@ describe('SmallVariantCards', () => {
       />,
     );
 
-  // OMIM and DECIPHER sit in the card's footer with IGV and the chromosome view, as the
+  // OMIM, DECIPHER and PubMed sit in the card's footer with IGV and the chromosome view, as the
   // card's other ways out, with their links unchanged.
-  it('lists OMIM and DECIPHER with IGV and the chromosome view in the card footer', () => {
+  it('lists OMIM, DECIPHER and PubMed with IGV and the chromosome view in the card footer', () => {
     const { container } = renderBrca2WithTranscript('ENST00000380152.8');
     const nav = container.querySelector('.variant-card-nav') as HTMLElement;
     const names = within(nav)
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(names).toEqual(['IGV', 'Chromosome view', 'OMIM', 'DECIPHER']);
+    // No UCSC without an assembly UCSC hosts.
+    expect(names).toEqual(['IGV', 'Chromosome view', 'OMIM', 'DECIPHER', 'PubMed']);
     const omim = within(nav).getByRole('link', { name: 'OMIM' });
     expect(omim).toHaveAttribute('href', 'https://www.omim.org/search?search=BRCA2');
     expect(omim).toHaveAttribute('target', '_blank');
@@ -373,6 +374,56 @@ describe('SmallVariantCards', () => {
     // Only once on the card: not under the in-silico predictions.
     expect(screen.getAllByRole('link', { name: 'OMIM' })).toHaveLength(1);
     expect(screen.getAllByRole('link', { name: 'DECIPHER' })).toHaveLength(1);
+  });
+
+  it("searches PubMed for the gene and the protein change, and opens UCSC at the variant", () => {
+    const { container } = renderCards(
+      <SmallVariantCards
+        variants={[
+          smallVariant({
+            id: 'links-var',
+            chr: '13',
+            start: 32316461,
+            end: 32316461,
+            type: 'SNV',
+            gene: 'BRCA2',
+            ref: 'G',
+            alt: 'A',
+            hgvsc: 'ENST00000380152.8:c.7007G>A',
+            hgvsp: 'ENSP00000369497.3:p.Arg2336His',
+            genotypes: [],
+          }),
+        ]}
+        members={[]}
+        familyId="F1"
+        projectId="P1"
+        locationSearch=""
+        assemblyName="GRCh38"
+        tags={[]}
+        onEditReview={vi.fn()}
+        onAcmgClassify={vi.fn()}
+        onToggleReviewTag={vi.fn(async () => undefined)}
+      />,
+    );
+    const nav = container.querySelector('.variant-card-nav') as HTMLElement;
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'IGV',
+      'Chromosome view',
+      'OMIM',
+      'DECIPHER',
+      'PubMed',
+      'UCSC',
+    ]);
+    expect(within(nav).getByRole('link', { name: 'PubMed' })).toHaveAttribute(
+      'href',
+      `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent('BRCA2 p.Arg2336His')}`,
+    );
+    const ucsc = within(nav).getByRole('link', { name: 'UCSC' });
+    expect(ucsc).toHaveAttribute(
+      'href',
+      `https://genome.ucsc.edu/cgi-bin/hgTracks?db=hg38&position=${encodeURIComponent('chr13:32316461-32316461')}`,
+    );
+    expect(ucsc).toHaveAttribute('target', '_blank');
   });
 
   // The genotype table's numbers are right-aligned under right-aligned headings.
@@ -405,16 +456,16 @@ describe('SmallVariantCards', () => {
     const head = container.querySelector('.variant-card-gthead') as HTMLElement;
     expect(
       Array.from(head.querySelectorAll('.variant-card-gthead-num')).map((cell) => cell.textContent),
-    ).toEqual(['GQ', 'AF']);
+    ).toEqual(['QUAL', 'GQ', 'AF']);
     // Each abbreviated heading shows what it stands for on hover.
-    const hints = ['GQ', 'AF'].map((label) => {
+    const hints = ['QUAL', 'GQ', 'AF'].map((label) => {
       const heading = within(head).getByText(label);
       fireEvent.mouseEnter(heading);
       const hint = screen.getByRole('tooltip').textContent?.split(':')[0];
       fireEvent.mouseLeave(heading);
       return hint;
     });
-    expect(hints).toEqual(['Genotype quality', 'Allele fraction']);
+    expect(hints).toEqual(["The call's QUAL", 'Genotype quality', 'Allele fraction']);
     const line = container.querySelector('.variant-card-gtline') as HTMLElement;
     expect(line).toHaveTextContent('P1');
     expect(within(line).getByText('0/1')).toBeInTheDocument();
@@ -893,8 +944,8 @@ describe('SmallVariantCards', () => {
     expect(within(silico).getByText('AlphaMissense')).toBeInTheDocument();
     expect(within(silico).getByText(/0\.810 · likely pathogenic/)).toBeInTheDocument();
     expect(within(silico).getByText('pLI')).toBeInTheDocument();
-    // VEP joins the call to its score; the card spaces them and drops the underscores.
-    expect(within(silico).getByText('probably damaging (0.998)')).toBeInTheDocument();
+    // PolyPhen, like CADD and SIFT, is in the disclosure, not in the column.
+    expect(within(silico).queryByText('PolyPhen')).not.toBeInTheDocument();
     // HGVS on the transcript the card names, without the transcript's or protein's accession.
     expect(screen.getByText('c.7007G>A')).toBeInTheDocument();
     expect(screen.getByText('p.Arg2336His')).toBeInTheDocument();
@@ -902,6 +953,9 @@ describe('SmallVariantCards', () => {
 
     await userEvent.click(screen.getByText('More annotations & detail'));
 
+    // VEP joins the call to its score; the card spaces them and drops the underscores.
+    const predictions = screen.getByText('Other predictions').closest('.variant-card-section') as HTMLElement;
+    expect(within(predictions).getByText('probably damaging (0.998)')).toBeInTheDocument();
     // Everything the card already states appears exactly once — the disclosure is extra
     // detail, not a second copy of the card.
     for (const label of [
@@ -997,9 +1051,10 @@ describe('SmallVariantCards', () => {
     expect(within(variantColumn).queryByText('Variant')).not.toBeInTheDocument();
     expect(variantColumn).toContainElement(note);
     // The card's predictions stay the primary transcript's.
-    const silico = screen.getByText('In silico').closest('section') as HTMLElement;
-    expect(within(silico).getByText('tolerated (0.2)')).toBeInTheDocument();
-    expect(within(silico).getByText('benign (0.1)')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('More annotations & detail'));
+    const predictions = screen.getByText('Other predictions').closest('.variant-card-section') as HTMLElement;
+    expect(within(predictions).getByText('tolerated (0.2)')).toBeInTheDocument();
+    expect(within(predictions).getByText('benign (0.1)')).toBeInTheDocument();
 
     // The transcript list marks it too, apart from the one shown on the card.
     await userEvent.click(screen.getByRole('button', { name: /ENST_SYN45F_1.*2 transcripts/i }));
@@ -1041,7 +1096,7 @@ describe('SmallVariantCards', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('marks each prediction in seqr’s colours, and leaves the gene’s constraint unmarked', () => {
+  it('marks each prediction in seqr’s colours, and leaves the gene’s constraint unmarked', async () => {
     renderOne(
       smallVariant({
         id: 'marks',
@@ -1063,16 +1118,21 @@ describe('SmallVariantCards', () => {
       }),
     );
     const silico = screen.getByText('In silico').closest('section') as HTMLElement;
-    const markOf = (label: string) =>
-      within(silico).getByText(label).nextElementSibling?.querySelector('.variant-card-predictor-mark');
+    const markIn = (place: HTMLElement, label: string) =>
+      within(place).getByText(label).nextElementSibling?.querySelector('.variant-card-predictor-mark');
+    const markOf = (label: string) => markIn(silico, label);
 
-    expect(markOf('CADD')).toHaveClass('variant-card-predictor-mark--pathogenic');
     expect(markOf('REVEL')).toHaveClass('variant-card-predictor-mark--pathogenic-strong');
     expect(markOf('AlphaMissense')).toHaveClass('variant-card-predictor-mark--indeterminate');
     expect(markOf('SpliceAI')).toHaveClass('variant-card-predictor-mark--benign');
-    expect(markOf('SIFT')).toHaveClass('variant-card-predictor-mark--pathogenic-supporting');
-    expect(markOf('PolyPhen')).toHaveClass('variant-card-predictor-mark--benign');
     expect(markOf('pLI')).toBeNull();
+    // CADD, SIFT and PolyPhen are in the disclosure, with the same marks.
+    expect(within(silico).queryByText('CADD')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('More annotations & detail'));
+    const more = screen.getByText('Other predictions').closest('.variant-card-section') as HTMLElement;
+    expect(markIn(more, 'CADD')).toHaveClass('variant-card-predictor-mark--pathogenic');
+    expect(markIn(more, 'SIFT')).toHaveClass('variant-card-predictor-mark--pathogenic-supporting');
+    expect(markIn(more, 'PolyPhen')).toHaveClass('variant-card-predictor-mark--benign');
     // The reading is named for a screen reader, and on hover with the thresholds it rests on.
     expect(within(silico).getByRole('img', { name: 'pathogenic, strong' })).toHaveAttribute(
       'title',
@@ -1084,8 +1144,8 @@ describe('SmallVariantCards', () => {
     );
   });
 
-  it("shows the site's QUAL and opens SpliceAI's value in SpliceAI Lookup", () => {
-    renderCards(
+  it("shows each member's QUAL in the genotypes, not the site's, and opens SpliceAI's value in SpliceAI Lookup", () => {
+    const { container } = renderCards(
       <SmallVariantCards
         variants={[
           smallVariant({
@@ -1097,12 +1157,19 @@ describe('SmallVariantCards', () => {
             gene: 'GENE1',
             ref: 'G',
             alt: 'A',
+            // The highest of the members' records, of a callset merged from per-sample files.
             qual: 523.61,
             spliceai_max: 0.62,
-            genotypes: [],
+            genotypes: [
+              genotype({ sample: 'P1', gt: '0/1', gq: 60, qual: 48.27 }),
+              genotype({ sample: 'M1', gt: '0/1', gq: 99, qual: 523.61 }),
+            ],
           }),
         ]}
-        members={[]}
+        members={[
+          familyMember({ sample_id: 'P1', role: 'proband', affected: true, sex: 'female' }),
+          familyMember({ sample_id: 'M1', role: 'mother', affected: false, sex: 'female' }),
+        ]}
         familyId="F1"
         projectId="P1"
         locationSearch=""
@@ -1114,14 +1181,18 @@ describe('SmallVariantCards', () => {
       />,
     );
 
-    expect(screen.getByText('QUAL').nextElementSibling).toHaveTextContent('523.6');
+    const variantColumn = screen.getByRole('region', { name: 'Variant' });
+    expect(within(variantColumn).queryByText('QUAL')).not.toBeInTheDocument();
+    const lines = Array.from(container.querySelectorAll<HTMLElement>('.variant-card-gtline'));
+    expect(within(lines[0]).getByText('48.3')).toHaveClass('variant-card-gtline-metric');
+    expect(within(lines[1]).getByText('523.6')).toBeInTheDocument();
     const spliceAi = screen.getByRole('link', { name: '0.62' });
     expect(spliceAi).toHaveAttribute('href', 'https://spliceailookup.broadinstitute.org/#variant=1-100-G-A&hg=38');
     expect(spliceAi).toHaveAttribute('target', '_blank');
     expect(spliceAi).toHaveAttribute('title', 'Open this variant in SpliceAI Lookup');
   });
 
-  it('names no QUAL a callset did not give, and no SpliceAI Lookup off GRCh37 and GRCh38', () => {
+  it('opens no SpliceAI Lookup off GRCh37 and GRCh38', () => {
     renderCards(
       <SmallVariantCards
         variants={[
@@ -1150,7 +1221,6 @@ describe('SmallVariantCards', () => {
       />,
     );
 
-    expect(screen.queryByText('QUAL')).not.toBeInTheDocument();
     expect(screen.getByText('0.62')).not.toHaveAttribute('href');
     expect(screen.queryByRole('link', { name: '0.62' })).not.toBeInTheDocument();
   });
@@ -1513,9 +1583,9 @@ describe('SmallVariantCards', () => {
   });
 
   it("names the VCF's own missense Z apart from the gene profile's", async () => {
-    // The import stores a VCF's MISSENSE_Z under the annotation's gene_missense_z, which the
-    // disclosure listed as a raw "gene missense z" line, read like the gene profile's value
-    // that the In silico column shows as Missense Z.
+    // The import stores a VCF's MISSENSE_Z under the annotation's gene_missense_z, which as a
+    // raw "gene missense z" line would read like the gene profile's value that the In silico
+    // column shows as Missense Z.
     renderCards(
       <SmallVariantCards
         variants={[
@@ -1554,6 +1624,118 @@ describe('SmallVariantCards', () => {
     // The gene profile's value stays in the In silico column, under its own name.
     expect(screen.getByText('Missense Z')).toBeInTheDocument();
     expect(screen.getByText('5.12')).toBeInTheDocument();
+  });
+
+  it("shows the VCF's missense Z beside pLI where the gene profile holds none, both linked to gnomAD", async () => {
+    renderCards(
+      <SmallVariantCards
+        variants={[
+          smallVariant({
+            id: 'scn1a-vcf-z',
+            chr: '2',
+            start: 166848000,
+            end: 166848000,
+            type: 'SNV',
+            gene: 'SCN1A',
+            gene_id: 'ENSG00000144285.23',
+            effect: 'missense_variant',
+            gene_pli: 1,
+            annotation_extra: { gene_missense_z: 4.87, some_other_field: 'keep me' },
+            genotypes: [],
+          }),
+        ]}
+        members={[]}
+        familyId="F1"
+        projectId="P1"
+        locationSearch=""
+        assemblyName="GRCh38"
+        tags={[]}
+        onEditReview={vi.fn()}
+        onAcmgClassify={vi.fn()}
+        onToggleReviewTag={vi.fn(async () => undefined)}
+      />,
+    );
+
+    const silico = screen.getByText('In silico').closest('section') as HTMLElement;
+    // The value PP2 reads: the gene profile's, else the VCF's own, which says where it is from.
+    expect(within(silico).getByText('Missense Z')).toHaveAttribute(
+      'title',
+      "gnomAD's missense Z from the VCF (MISSENSE_Z): the gene profile holds none",
+    );
+    const gnomadGene = 'https://gnomad.broadinstitute.org/gene/ENSG00000144285?dataset=gnomad_r4';
+    for (const value of ['4.87', '1.000']) {
+      const link = within(silico).getByRole('link', { name: value });
+      expect(link).toHaveAttribute('href', gnomadGene);
+      expect(link).toHaveAttribute('title', "Open SCN1A's constraint in gnomAD");
+    }
+    // Not listed a second time in the disclosure.
+    await userEvent.click(screen.getByText('More annotations & detail'));
+    const annotations = screen
+      .getByText('Other scores & annotations')
+      .closest('.variant-card-section') as HTMLElement;
+    expect(within(annotations).queryByText('Missense Z (gnomAD, from the VCF)')).not.toBeInTheDocument();
+    expect(within(annotations).getByText(/some other field/i)).toBeInTheDocument();
+  });
+
+  it('puts the protein change in bold, else the cDNA change, else the non-coding change', () => {
+    const hgvsOf = (fields: Partial<SmallVariant>) => {
+      const { container, unmount } = renderOne(
+        smallVariant({ id: 'hgvs', chr: '1', start: 100, end: 100, type: 'SNV', ref: 'G', alt: 'A', genotypes: [], ...fields }),
+      );
+      const variantColumn = screen.getByRole('region', { name: 'Variant' });
+      const rows = Array.from(variantColumn.querySelectorAll('dt'))
+        .filter((term) => term.textContent?.startsWith('HGVS.') && term.textContent !== 'HGVS.g')
+        .map((term) => `${term.textContent} ${term.nextElementSibling?.textContent}`);
+      const lead = container.querySelector('.variant-card-hgvs-lead')?.textContent ?? null;
+      unmount();
+      return { rows, lead };
+    };
+
+    expect(hgvsOf({ hgvsc: 'ENST1.1:c.10G>A', hgvsp: 'ENSP1.1:p.Gly4Ser' })).toEqual({
+      rows: ['HGVS.c c.10G>A', 'HGVS.p p.Gly4Ser'],
+      lead: 'p.Gly4Ser',
+    });
+    expect(hgvsOf({ hgvsc: 'ENST1.1:c.10+1G>A', hgvsp: null })).toEqual({
+      rows: ['HGVS.c c.10+1G>A', 'HGVS.p —'],
+      lead: 'c.10+1G>A',
+    });
+    // VEP writes a non-coding transcript's change in its HGVSc, in n. notation, without a protein.
+    expect(hgvsOf({ hgvsc: 'ENST2.1:n.230G>A', hgvsp: null })).toEqual({
+      rows: ['HGVS.n n.230G>A'],
+      lead: 'n.230G>A',
+    });
+    expect(hgvsOf({ hgvsc: null, hgvsp: null })).toEqual({ rows: ['HGVS.c —', 'HGVS.p —'], lead: null });
+  });
+
+  it("lists gnomAD's exomes in the disclosure, not in the Frequencies column", async () => {
+    renderOne(
+      smallVariant({
+        id: 'exomes',
+        chr: '3',
+        start: 300,
+        end: 300,
+        type: 'SNV',
+        ref: 'C',
+        alt: 'T',
+        gene: 'GENE3',
+        gnomad_af: 0.0001,
+        population_frequencies: { gnomad_af: 0.0001, gnomad_exomes_af: 0.0002, gnomad_genomes_af: 0.00008 },
+        annotation_extra: { gnomad_exomes_filter: 'AC0' },
+        genotypes: [],
+      }),
+    );
+
+    const frequencies = screen.getByText('Frequencies').closest('.variant-card-col') as HTMLElement;
+    expect(within(frequencies).getByText('genomes')).toBeInTheDocument();
+    expect(within(frequencies).queryByText(/exomes/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('More annotations & detail'));
+    const annotations = screen
+      .getByText('Other scores & annotations')
+      .closest('.variant-card-section') as HTMLElement;
+    const exomes = within(annotations).getByText('gnomAD exomes').closest('div') as HTMLElement;
+    expect(within(exomes).getByText('2.0e-4')).toBeInTheDocument();
+    const filter = within(annotations).getByText('gnomAD exomes filter').closest('div') as HTMLElement;
+    expect(within(filter).getByText('AC0')).toBeInTheDocument();
   });
 
   it("names the ALT a multi-allelic record's annotation is of, and lists each allele's transcript", async () => {

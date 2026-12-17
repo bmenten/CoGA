@@ -24,6 +24,7 @@ from .family_variant_filters import is_translocation_sv_type, structural_variant
 from .structural_variant_inheritance import structural_inheritance_text
 from .clickhouse_variant_records import (
     Region,
+    SmallVariantCall,
     SmallVariantRecord,
     StructuralVariantRecord,
     _annotation_text,
@@ -109,6 +110,19 @@ def _small_filter_transcript_out(annotation: dict[str, Any]) -> SmallVariantFilt
         sift=_annotation_sift(annotation),
         polyphen=_annotation_polyphen(annotation),
     )
+
+
+def _small_call_qual(call: SmallVariantCall, record_qual: float | None) -> float | None:
+    """A small-variant call's QUAL: that of the VCF record it was read from.
+
+    A per-sample VCF's call keeps its own record's FILTER and caller metrics, QUAL among them
+    (``vcf_call_metrics.single_sample_call_metrics``); its site's ``qual`` is the highest of the
+    samples' records, which is no one call's. A multi-sample VCF's call keeps neither: its record
+    is the site's, whose QUAL is every sample's alike.
+    """
+    if call.metrics or call.filters:
+        return call.metrics.get("QUAL")
+    return record_qual
 
 
 def _small_variant_out(
@@ -205,6 +219,7 @@ def _small_variant_out(
                 sample=call.sample,
                 gt=call.gt,
                 gq=int(call.gq) if call.gq is not None else None,
+                qual=_small_call_qual(call, record.qual),
                 dp=call.dp,
                 ad=call.ad or None,
                 af=call.af or None,

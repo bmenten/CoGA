@@ -7,10 +7,17 @@ import FamilyGenotypeGrid, {
   type GenotypeTone,
 } from './FamilyGenotypeGrid';
 import { niptGenotypeEntries, type NiptTrio } from './niptGenotypes';
+import { formatScore } from './smallVariantResultUtils';
 import type { FamilyMember, SmallVariant } from './smallVariantTypes';
 import { useHoverPopover } from './useHoverPopover';
 
 const GENOTYPE_COLUMNS: GenotypeColumn[] = [
+  {
+    key: 'qual',
+    label: 'QUAL',
+    hint: "The call's QUAL: the confidence of the VCF record this member's call is read from (Phred-scaled). A callset of several samples writes one QUAL per site, the same for each of them",
+    numeric: true,
+  },
   {
     key: 'gq',
     label: 'GQ',
@@ -32,7 +39,7 @@ const ZYGOSITY_TONE: Record<ReturnType<typeof genotypeZygosity>, GenotypeTone> =
   na: 'na',
 };
 
-/** A member's own call on the variant's record: GT, DP, AD and AF as its callset wrote them. */
+/** A member's own call on the variant's record: GT, QUAL, GQ, DP, AD and AF as its callset wrote them. */
 const ownGenotypeRow = (variant: SmallVariant, member: FamilyMember): GenotypeRow => {
   const genotype = variant.genotypes.find((entry) => entry.sample === member.sample_id);
   const gt = genotype?.gt || '—';
@@ -63,6 +70,7 @@ const ownGenotypeRow = (variant: SmallVariant, member: FamilyMember): GenotypeRo
     tone: ZYGOSITY_TONE[genotypeZygosity(gt === '—' ? '' : gt)],
     call: gt,
     values: {
+      qual: formatScore(genotype?.qual, 1),
       gq: genotype?.gq ?? '—',
       dp: typeof depth === 'number' ? depth : '—',
       ad: adText,
@@ -98,21 +106,21 @@ function AlleleFraction({ af, dp, ad }: { af: ReactNode; dp: ReactNode; ad: Reac
   );
 }
 
-// The grid shows a row's GQ and AF; its DP and AD are read on hover of its AF.
+// The grid shows a row's QUAL, GQ and AF; its DP and AD are read on hover of its AF.
 const withReadsOnFraction = (entry: GenotypeGridEntry): GenotypeGridEntry =>
   'group' in entry || !entry.values
     ? entry
     : {
         ...entry,
         values: {
-          gq: entry.values.gq,
+          ...entry.values,
           af: <AlleleFraction af={entry.values.af} dp={entry.values.dp} ad={entry.values.ad} />,
         },
       };
 
 /**
- * A small variant's call per family member, as in seqr a column of the card: GT, GQ and AF, the
- * reads behind the AF on hover. A NIPT variant (the NIPT list) shows the plasma's and the father's
+ * A small variant's call per family member, as in seqr a column of the card: GT, QUAL, GQ and AF,
+ * the reads behind the AF on hover. A NIPT variant (the NIPT list) shows the plasma's and the father's
  * reads as the analysis read them, and no row for the fetus, which has no sample.
  */
 export default function SmallVariantGenotypes({

@@ -800,6 +800,14 @@ export const buildSmallVariantExternalLinks = ({
         gnomadDataset ? `?dataset=${gnomadDataset}` : ''
       }`
     : null;
+  // The gene's page in gnomAD, with its constraint (pLI, missense Z): by its Ensembl gene ID
+  // without the version, else by its symbol, which gnomAD resolves; only on an assembly gnomAD
+  // publishes.
+  const gnomadGene = /^ENSG\d+/.test(variant.gene_id || '') ? variant.gene_id?.split('.')[0] : variant.gene;
+  const gnomadGeneHref =
+    gnomadDataset && gnomadGene
+      ? `https://gnomad.broadinstitute.org/gene/${encodeURIComponent(gnomadGene)}?dataset=${gnomadDataset}`
+      : null;
   const human = humanAssemblyOf(assemblyName, assemblyVersion);
   const spliceAiBuild = human ? SPLICEAI_LOOKUP_BUILDS[human] : undefined;
   const spliceAiHref =
@@ -818,6 +826,7 @@ export const buildSmallVariantExternalLinks = ({
 
   return [
     gnomadHref ? { label: 'gnomAD', href: gnomadHref } : null,
+    gnomadGeneHref ? { label: 'gnomAD gene', href: gnomadGeneHref } : null,
     spliceAiHref ? { label: 'SpliceAI', href: spliceAiHref } : null,
     {
       label: 'ClinVar',

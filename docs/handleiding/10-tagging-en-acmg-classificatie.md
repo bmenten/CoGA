@@ -151,7 +151,7 @@ De sterkte volgt de de-novopunten van ClinGen SVI, naargelang hoe goed het fenot
 
 0,5 punt is *supporting*, 1 *moderate*, 2 *strong*. Eén proband haalt hooguit *strong*; extra de-novogevallen uit de literatuur voegt de analist zelf toe.
 
-**De kleurpunten bij de voorspellers op de kaart.** In de kolom *In silico* van een variantkaart staat voor elke voorspelling een gekleurd punt, in de zes stappen van seqr: groen en olijf benigne, grijs onbeslist, geel, rood en donkerrood pathogeen (*supporting*, *moderate*, *strong*).
+**De kleurpunten bij de voorspellers op de kaart.** Op een variantkaart staat bij elke voorspelling een gekleurd punt (in de kolom *In silico*, en voor CADD, SIFT en PolyPhen onder *Other predictions*), in de zes stappen van seqr: groen en olijf benigne, grijs onbeslist, geel, rood en donkerrood pathogeen (*supporting*, *moderate*, *strong*).
 
 - **CADD, REVEL, AlphaMissense, SIFT en PolyPhen** kleuren op de grenzen van seqr, die rusten op de kalibratie van ClinGen voor PP3/BP4; een waarde op een grens hoort bij de stap erboven. Die van REVEL vallen op drie decimalen samen met de REVEL-drempels van de evaluator. AlphaMissense zonder score kleurt naar zijn klasse, zoals de evaluator die leest.
 - **SpliceAI** kleurt volgens de constanten van de evaluator (onder 0,1 benigne, vanaf 0,2 *supporting*, vanaf 0,5 *moderate*), zodat het punt en het voorgestelde PP3/BP4/BP7 nooit tegenspreken; seqr leest 0,5 en 0,8.
@@ -237,7 +237,7 @@ De volledige beoordeling per criterium wordt als JSON bewaard. Het herberekende 
 Een missense-variant heeft `missense_variant` in haar consequentie; zo herkent de dialoog er een voor PP2 (`reads_gene_missense_z`). Bij elke andere variant leest PP2 geen missense-Z: de groep ontbreekt en het genprofiel wordt niet gelezen (beslissing van de eigenaar, 2026-10-20). De missense-Z komt uit:
 
 1. **Het genprofiel** (`gene_info`), niet de annotatie van de variant. PP2 leest dit eerst, met de opzoeking van de variantenlijst (`fetch_gene_constraint_metrics`): in de genprofielen van de assembly van de familie, voor het gen waarmee de variant getoond wordt. Dat is het gen-id van het primaire transcript, anders zijn symbool (in hoofd- of kleine letters), anders het eerste gen van de variant.
-2. **De VCF**, als het genprofiel geen missense-Z heeft: de eigen `MISSENSE_Z` van de VCF (`pp2_gene_missense_z`, beslissing van de eigenaar van 2026-10-28). De import bewaart die als `gene_missense_z` in de annotatie van het primaire transcript. De variantkaart toont ze onder *Other scores & annotations* als *Missense Z (gnomAD, from the VCF)*.
+2. **De VCF**, als het genprofiel geen missense-Z heeft: de eigen `MISSENSE_Z` van de VCF (`pp2_gene_missense_z`, beslissing van de eigenaar van 2026-10-28). De import bewaart die als `gene_missense_z` in de annotatie van het primaire transcript. De variantkaart toont dan die waarde als *Missense Z* en zegt bij het aanwijzen dat ze uit de VCF komt; heeft het genprofiel een waarde, dan staat die van de VCF onder *Other scores & annotations* als *Missense Z (gnomAD, from the VCF)*.
 
 De bron is `gene_profile` of `vcf`. Heeft geen van beide een waarde, dan zijn bron en waarde `null`.
 
