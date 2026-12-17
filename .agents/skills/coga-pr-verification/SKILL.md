@@ -26,6 +26,7 @@ Verify every artifact that CI checks for drift:
    - Changed `backend/app/services/coga_package.py`? Run `python scripts/generate-coga-package-schema.py` and commit `docs/schemas/coga-package-1.schema.json`.
 3. **Clinical-critical mypy & coverage floors:**
    - Any file listed under `[tool.mypy]` in `pyproject.toml` MUST have a floor in `scripts/check-coverage-floor.py` (`MODULE_FLOORS` or `COMBINED_FLOORS`).
+   - A new module under `backend/app/` MUST be listed under `[tool.mypy]`: `scripts/check-mypy-ratchet.py` fails on a module that is neither there nor in its shrink-only `UNTYPED_EXCLUSIONS`.
    - If the whole-backend `GLOBAL_FLOOR` changes, keep `--cov-fail-under` in `.github/workflows/ci.yml` identical (`backend/tests/test_ci_workflows.py` enforces equality).
 4. **Bilingual handleiding & agent skills:**
    - Edited `docs/handleiding/` or `VERSION`? Edit both NL and EN with matching structure and rebuild with `python docs/handleiding/build_site.py` (`ci/requirements-handleiding.txt`).
@@ -47,6 +48,7 @@ From the repository root (with `backend/requirements-dev.txt` installed):
 ```bash
 ruff check .
 mypy
+python scripts/check-mypy-ratchet.py
 python scripts/generate-api-types.py --check
 python scripts/generate-coga-package-schema.py --check
 python -m pytest -q

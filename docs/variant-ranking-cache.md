@@ -468,11 +468,13 @@ After an edit that changes the ranking, a background task (`precompute_family_ra
 replays the family's most recent prioritised query with the new inputs, so the next open is fast
 too. It only replays a query the family has already run. Errors are logged and ignored.
 
-One warm of a family runs at a time, whichever API process asked, and one more waits to run
-(`one_ranking_warm_at_a_time`, two Postgres advisory locks). The waiting warm reads the inputs
-when its turn comes, so it covers every edit made while it waited, and an edit that finds a warm
-waiting starts none: ten HPO terms entered in quick succession compute at most two rankings. It
-runs after:
+One warm of a family runs at a time in an API process, and one more waits to run
+(`one_ranking_warm_at_a_time`); a process runs at most four warms at once, of four families,
+and holds no database connection while a warm waits. The waiting warm reads the inputs when its
+turn comes, so it covers every edit made while it waited, and an edit that finds a warm waiting
+starts none: ten HPO terms entered in quick succession compute at most two rankings in the
+process that received them. Two processes that each receive an edit of one family can each
+compute its ranking; both store the same row. It runs after:
 
 - an HPO term is added, changed or removed;
 - a structure save or a member edit (single, batch or removal);

@@ -169,8 +169,8 @@ UCSC's description gives no name.
 
 ### Loading or replacing reference data
 
-Admins manage reference data on **Admin → Species & assemblies**
-(`/admin/reference/assemblies`; everyone can view it at `/reference-data`):
+Admins manage reference data on **Admin → Species & assemblies** (`/reference-data`, which
+everyone can view):
 
 - **Add organism / assembly (from UCSC)** (`POST /assemblies/reference-import`) downloads
   cytobands and genes for any UCSC genome: human GRCh38 and T2T genes from their GTFs as above,
@@ -936,13 +936,14 @@ first to end, and its log says *Another import of the family is running: this im
 to end.* Without it, one could register the family (its pedigree, its samples' metadata, its
 package record) while the other wrote, restored or removed it.
 
-**The variant-write locks.** The family's import lock and variant-write locks are each held on a
-database connection of their own, and Postgres releases them with it. A running import checks
-those connections every ten seconds (`SELECT 1` in the locks' transaction; no answer within thirty
-seconds counts as lost). Once one is lost, another import or write of the family may have started,
-so the import stops where it is and restores nothing: the job ends `failed`, saying why, its
-backups of the family are dropped, and the family keeps the import's `import_unfinished` entry
-until it is imported again with overwrite.
+**The variant-write locks.** The family's import lock and variant-write locks are held on one
+database connection of the import's own, and Postgres releases them with it. A running import
+checks that connection every ten seconds (`SELECT 1` in the locks' transaction; no answer within
+thirty seconds counts as lost), except while the import waits on it for another writer of the
+family: a connection lost then fails the wait itself. Once it is lost, another import or write of
+the family may have started, so the import stops where it is and restores nothing: the job ends
+`failed`, saying why, its backups of the family are dropped, and the family keeps the import's
+`import_unfinished` entry until it is imported again with overwrite.
 
 **A failed dataset.** The job ends `failed`, and CoGA leaves no half-loaded family that looks
 complete:

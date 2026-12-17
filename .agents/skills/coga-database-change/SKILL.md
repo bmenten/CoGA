@@ -40,7 +40,7 @@ CoGA is in development with test data only; every instance starts from an empty 
 
 ## Part B — ClickHouse Storage & Writer Rules
 
-`backend/db/schema/clickhouse/001_coga_variant_storage.sql` only creates the database; per-assembly tables are created at runtime in `backend/app/services/clickhouse_variant_storage.py` and `backend/app/services/clickhouse_interval_tracks.py`.
+`backend/db/schema/clickhouse/001_coga_variant_storage.sql` only creates the database; per-assembly tables are created at runtime in `backend/app/services/clickhouse_variant_ddl.py` and `backend/app/services/clickhouse_interval_tracks.py`.
 
 1. **Hold the family variant write lock.** ClickHouse has no transactions. Every writer of a family's variants, repeat expansions, or interval tracks MUST hold `lock_family_variant_writes` (or `hold_family_variant_writes` for multi-transaction imports; `try_lock_family_variant_writes` only for skippable precomputes) from `backend/app/services/family_variant_write_lock.py`:
    - Acquire the lock **before** the first read of rows to be replaced, and hold it until the transaction commits or rolls back.
