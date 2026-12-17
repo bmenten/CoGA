@@ -5205,13 +5205,6 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
         monkeypatch, seen, [{**_REVIEW, "acmg_class": "acmg_class_5"}, {**_REVIEW, "variant_id": "2-2-C-T"}]
     )
     _holds(monkeypatch, "conventional_nipt", "monogenic_nipt", package_imports=_two_nipt_records())
-    asked: list = []
-
-    async def _analyses(session, family_uuid):
-        asked.append(family_uuid)
-        return ["conventional_nipt", "monogenic_nipt"]
-
-    monkeypatch.setattr(rss, "family_signout_analyses", _analyses)
     out = asyncio.run(
         check.compare_report_with_latest_signout(
             _CheckSession(_signed_row(signed)), family_id="FAM1", user=_user(), analysis_type="conventional_nipt"
@@ -5219,8 +5212,6 @@ def test_a_change_to_one_analysis_leaves_the_other_s_check_matching(monkeypatch)
     )
     assert (out["analysis_type"], out["matches"], out["changed_sections"]) == ("conventional_nipt", True, [])
     # The monogenic NIPT's check, of its own variants, sees the change.
-    _holds(monkeypatch, "conventional_nipt", "monogenic_nipt", package_imports=_two_nipt_records())
-    monkeypatch.setattr(rss, "family_signout_analyses", _analyses)
     monogenic = asyncio.run(
         check.compare_report_with_latest_signout(
             _CheckSession(_signed_row({**signed, "analysis_type": "monogenic_nipt"})),
