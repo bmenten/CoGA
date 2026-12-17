@@ -1,4 +1,4 @@
-import type { NiptRecessiveGene, SmallVariant } from './smallVariantTypes';
+import type { NiptRecessiveGene } from './smallVariantTypes';
 import { namedVariants, type GroupView, type MemberView } from './smallVariantGroupView';
 import {
   RECESSIVE_STATUS_LABELS,
@@ -12,8 +12,11 @@ import {
 
 const NON_PAR = 'on chrX outside the pseudo-autosomal regions';
 
-/** Why a recessive gene of the monogenic NIPT is listed, by how its chromosome is read. */
-const recessiveBasis = (group: NiptRecessiveGene, gene: string): string => {
+/**
+ * Why a recessive gene of the monogenic NIPT is listed, by how its chromosome is read; none for
+ * an autosomal gene, whose lines say what each parent carries.
+ */
+const recessiveBasis = (group: NiptRecessiveGene, gene: string): string | null => {
   switch (group.mode) {
     case 'x_linked_son':
       return `The fetus is a son and the variant lies ${NON_PAR}: his mother's variant in ${gene} alone makes him affected.`;
@@ -24,7 +27,7 @@ const recessiveBasis = (group: NiptRecessiveGene, gene: string): string => {
         ? `Both parents carry a variant in ${gene}, ${NON_PAR}: a daughter inherits her father's X always.`
         : `The fetus is a daughter and the variant lies ${NON_PAR}: one parent's variant in ${gene} makes her a carrier at most.`;
     case 'autosomal':
-      return `Both parents carry a variant in ${gene}: the fetus can inherit one from each.`;
+      return null;
   }
 };
 
@@ -42,6 +45,7 @@ function RecessiveLines({ group, gene, memberView }: { group: NiptRecessiveGene;
     group.unaffected_probability,
     group.mode,
   );
+  const basis = recessiveBasis(group, gene);
   const parents = [
     { key: 'mother', label: 'Mother (plasma)', alleles: group.maternal, none: `carries no variant in ${gene}` },
     {
@@ -53,7 +57,7 @@ function RecessiveLines({ group, gene, memberView }: { group: NiptRecessiveGene;
   ];
   return (
     <div className="variant-group-lines">
-      <p className="variant-card-review-note">{recessiveBasis(group, gene)}</p>
+      {basis ? <p className="variant-card-review-note">{basis}</p> : null}
       <p className="variant-card-review-note">
         <span className={recessiveStatusTone(group.status)}>{recessiveInheritanceText(group)}</span>
         {probabilities ? (
@@ -91,11 +95,6 @@ function RecessiveLines({ group, gene, memberView }: { group: NiptRecessiveGene;
   );
 }
 
-const PARENT_CHIPS = [
-  { label: 'Maternal', title: 'Carried by the mother (the plasma)', side: 'maternal' },
-  { label: 'Paternal', title: 'Carried by the father', side: 'paternal' },
-] as const;
-
 /** A recessive gene of the monogenic NIPT, as its group card shows it: its fetal status first. */
 export const niptRecessiveGeneView = (
   group: NiptRecessiveGene,
@@ -112,16 +111,4 @@ export const niptRecessiveGeneView = (
     </>
   ),
   lines: <RecessiveLines group={group} gene={gene} memberView={memberView} />,
-  personChips: (variant: SmallVariant) =>
-    PARENT_CHIPS.map(({ label, title, side }, index) =>
-      group[side].some((allele) => allele.variant_id === variant.id) ? (
-        <span
-          key={label}
-          className={`variant-card-chip variant-group-person variant-group-person--${index + 1}`}
-          title={title}
-        >
-          {label}
-        </span>
-      ) : null,
-    ),
 });

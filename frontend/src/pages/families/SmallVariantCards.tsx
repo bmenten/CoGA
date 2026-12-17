@@ -21,9 +21,6 @@ import {
   formatFrequency,
   formatCompoundHetPhaseStatus,
   formatGenomicChange,
-  formatPredictionScore,
-  formatScore,
-  formatSpliceAi,
   formatTokenLabel,
   formatVariantChange,
   getClinvarHighlightTone,
@@ -47,24 +44,7 @@ import NiptClassificationBlock from './NiptClassificationBlock';
 import type { NiptTrio } from './niptGenotypes';
 import { geneDiseaseStateOf, useVariantCardList } from './variantCardList';
 import { GeneCurationLine, GeneDiseaseSummaryLine, VariantGeneDiseases } from './VariantGeneDiseases';
-import {
-  alphaMissenseTone,
-  caddTone,
-  polyphenTone,
-  revelTone,
-  siftTone,
-  spliceAiTone,
-} from './inSilicoTones';
-import PredictorMark, {
-  ALPHA_MISSENSE_CLASS_READING,
-  SEQR_THRESHOLDS,
-  SPLICEAI_THRESHOLDS,
-  type PredictorReading,
-} from './PredictorMark';
-
-// A predictor's reading on the card, with the page that scores the variant itself where there is one
-// (SpliceAI Lookup).
-type SilicoRow = PredictorReading & { link?: { href: string; title: string } };
+import { PredictionList, variantPredictions } from './smallVariantPredictions';
 
 // annotation_extra keys the disclosure leaves out: those the card surfaces itself, so it does not
 // repeat them, and the annotation's ClinVar. These are the names the annotation carries (see
@@ -74,8 +54,8 @@ const CARD_CONSUMED_EXTRA_KEYS = new Set([
   'alpha_missense_class',
   'alpha_missense_pathogenicity',
   // gnomAD's own site filters: a failed one is in the Frequencies column (GNOMAD_FILTER_ROWS).
+  // The exomes' is under "Other scores & annotations", with the exomes' frequency.
   'gnomad_filter',
-  'gnomad_exomes_filter',
   'gnomad_genomes_filter',
   // The annotation's own ClinVar (VEP's cache's classification, kept apart where a ClinVar file
   // was annotated, and the file's allele ID): a variant's ClinVar is CoGA's release's only, so
@@ -91,6 +71,7 @@ const EXTRA_KEY_LABELS: Record<string, string> = {
   gene_missense_z: 'Missense Z (gnomAD, from the VCF)',
   gnomad_ac: 'gnomAD allele count',
   gnomad_an: 'gnomAD allele number',
+  gnomad_exomes_filter: 'gnomAD exomes filter',
 };
 
 // The population frequencies the card's Frequencies column shows; any other one the annotation
@@ -100,12 +81,12 @@ const FREQUENCY_COLUMN_KEYS = new Set([
   'gnomad_popmax_af',
   'max_af',
   'gnomad_faf95_af',
-  'gnomad_exomes_af',
   'gnomad_genomes_af',
   'topmed_af',
 ]);
 
 const POPULATION_FREQUENCY_LABELS: Record<string, string> = {
+  gnomad_exomes_af: 'gnomAD exomes',
   gnomad_exomes_popmax_af: 'gnomAD exomes popmax',
   gnomad_genomes_popmax_af: 'gnomAD genomes popmax',
   gnomad_exomes_faf95_af: 'gnomAD exomes FAF95',
@@ -119,7 +100,6 @@ const POPULATION_FREQUENCY_LABELS: Record<string, string> = {
 // not trust. A passing site shows nothing.
 const GNOMAD_FILTER_ROWS = {
   gnomad: { key: 'gnomad_filter', label: 'gnomAD filter' },
-  exomes: { key: 'gnomad_exomes_filter', label: 'exomes filter' },
   genomes: { key: 'gnomad_genomes_filter', label: 'genomes filter' },
 } as const;
 
@@ -156,16 +136,21 @@ const annotationExtraValue = (value: unknown): string => {
 
 // Detail-disclosure annotations, built only when a card's "More annotations"
 // section is open (see openCardIds) so collapsed cards skip this per-render work.
-const buildVariantDetailData = (variant: SmallVariant) => {
+const buildVariantDetailData = (variant: SmallVariant, shownExtraKeys: readonly string[]) => {
   const populationFrequencies = Object.entries(variant.population_frequencies || {}).filter(
     ([, value]) => typeof value === 'number' && Number.isFinite(value),
   );
-  // Anything the card lifts out of annotation_extra is excluded, so no score is listed twice.
+  // Anything the card lifts out of annotation_extra is excluded, so no score is listed twice:
+  // also what its predictions show (the VCF's missense Z, where the gene profile holds none).
   const additionalAnnotations = Object.entries(variant.annotation_extra || {}).filter(
-    ([key, value]) => value !== null && value !== '' && !CARD_CONSUMED_EXTRA_KEYS.has(key.toLowerCase()),
+    ([key, value]) =>
+      value !== null &&
+      value !== '' &&
+      !CARD_CONSUMED_EXTRA_KEYS.has(key.toLowerCase()) &&
+      !shownExtraKeys.includes(key),
   );
-  // Only what the card itself does not already show: pLI, Missense Z, CADD, REVEL,
-  // SpliceAI, SIFT and PolyPhen are all in the card's In silico column.
+  // Only what the card does not already show: the predictions and the gene's constraint are in
+  // its In silico column and under "Other predictions" (variantPredictions).
   const scoreItems = [
     variant.lof_filter ? { label: 'LoF filter', value: variant.lof_filter } : null,
     variant.lof_flags ? { label: 'LoF flags', value: variant.lof_flags } : null,
@@ -180,6 +165,23 @@ const buildVariantDetailData = (variant: SmallVariant) => {
   ].filter((item): item is { label: string; value: string } => Boolean(item));
   return { scoreItems, additionalAnnotations };
 };
+
+// The transcript's change as VEP's HGVSc writes it: c. on a coding transcript, n. on a non-coding
+// one, which has no protein change. Of HGVS.p, HGVS.c and HGVS.n, the first the annotation holds
+// is in bold: it names the variant to a reader. On the transcript the card names, so without its
+// accession.
+const transcriptHgvsRows = (variant: SmallVariant) => {
+  const change = hgvsWithoutAccession(variant.hgvsc);
+  const protein = hgvsWithoutAccession(variant.hgvsp);
+  if (change?.startsWith('n.')) return [{ label: 'HGVS.n', value: change, lead: true }];
+  return [
+    { label: 'HGVS.c', value: change, lead: !protein && Boolean(change) },
+    { label: 'HGVS.p', value: protein, lead: Boolean(protein) },
+  ];
+};
+
+// The links of a card's footer after IGV, the chromosome view and OMIM, in this order.
+const FOOTER_LINK_LABELS = ['DECIPHER', 'PubMed', 'UCSC'] as const;
 
 /** What every card of a list takes: the family, the review actions and the ranking. */
 export interface SmallVariantCardListProps {
@@ -236,8 +238,6 @@ export interface GroupedCardPlace {
   label: string;
   // What the card's fold button names it by for a screen reader.
   subject: string;
-  // Shown after the consequence: who carries the variant, in a carrier screen.
-  aside?: React.ReactNode;
 }
 
 interface SmallVariantCardProps extends SmallVariantCardListProps {
@@ -296,10 +296,6 @@ function SmallVariantCardView({
   const transcriptLabel = variant.transcript_id || transcripts[0]?.transcript_id || 'View transcripts';
   const detailsOpen = list.openCardIds.has(key);
   const geneDiseaseState = geneDiseaseStateOf(list, variant.gene);
-  const detailData = detailsOpen
-    ? buildVariantDetailData(variant)
-    : null;
-  const { scoreItems = [], additionalAnnotations = [] } = detailData ?? {};
   const sortedReviewTags = sortReviewTagKeys(variant.review?.tags || [], list.tagMap);
   const isExcluded = sortedReviewTags.includes(COLLABORATION_QUICK_TAGS.excluded);
   // The review's class once, by the one rule: in the heading, and among the tags
@@ -337,22 +333,17 @@ function SmallVariantCardView({
   };
   const variantIds = parseVariantIds(variant.rsid);
   const popFreq = variant.population_frequencies || {};
-  // AlphaMissense arrives as two first-class fields: annotation_extra holds the
-  // annotation's own spellings, not the VEP ones.
-  const alphaMissenseScore =
-    typeof variant.alpha_missense_pathogenicity === 'number'
-      ? formatScore(variant.alpha_missense_pathogenicity, 3)
-      : null;
-  const alphaMissenseClass = formatTokenLabel(variant.alpha_missense_class || undefined);
-  const alphaMissense =
-    alphaMissenseScore && alphaMissenseClass !== '—'
-      ? `${alphaMissenseScore} · ${alphaMissenseClass}`
-      : alphaMissenseScore || (alphaMissenseClass !== '—' ? alphaMissenseClass : null);
   const gnomadLink = externalLinks.find((link) => link.label === 'gnomAD');
   const clinvarLink = externalLinks.find((link) => link.label === 'ClinVar');
   const omimLink = externalLinks.find((link) => link.label === 'OMIM');
-  const decipherLink = externalLinks.find((link) => link.label === 'DECIPHER');
-  const spliceAiLink = externalLinks.find((link) => link.label === 'SpliceAI');
+  const footerLinks = FOOTER_LINK_LABELS.flatMap((label) => externalLinks.filter((link) => link.label === label));
+  const predictions = variantPredictions(variant, {
+    spliceAi: externalLinks.find((link) => link.label === 'SpliceAI')?.href,
+    gnomadGene: externalLinks.find((link) => link.label === 'gnomAD gene')?.href,
+  });
+  const { scoreItems = [], additionalAnnotations = [] } = detailsOpen
+    ? buildVariantDetailData(variant, predictions.shownExtraKeys)
+    : {};
   const freqRows = [
     { label: 'gnomAD', value: formatFrequency(variant.gnomad_af), href: gnomadLink?.href },
     ...failedGnomadFilterRow(variant, GNOMAD_FILTER_ROWS.gnomad),
@@ -362,8 +353,6 @@ function SmallVariantCardView({
     { label: 'MAX_AF (VEP)', value: formatFrequency(popFreq.max_af), href: undefined },
     // gnomAD's filtering allele frequency, which BA1 and BS1 read where it is annotated.
     { label: 'gnomAD FAF95', value: formatFrequency(popFreq.gnomad_faf95_af), href: undefined },
-    { label: 'exomes', value: formatFrequency(popFreq.gnomad_exomes_af), href: undefined },
-    ...failedGnomadFilterRow(variant, GNOMAD_FILTER_ROWS.exomes),
     { label: 'genomes', value: formatFrequency(popFreq.gnomad_genomes_af), href: undefined },
     ...failedGnomadFilterRow(variant, GNOMAD_FILTER_ROWS.genomes),
     { label: 'TOPMed', value: formatFrequency(popFreq.topmed_af), href: undefined },
@@ -371,54 +360,6 @@ function SmallVariantCardView({
       ? [{ label: 'gnomAD hom', value: String(variant.gnomad_hom_count), href: undefined }]
       : []),
   ].filter((row) => row.label === 'gnomAD' || row.value !== '—');
-  // Each predictor with a mark for how its value reads; pLI and Missense Z are the gene's
-  // constraint, not a prediction for the variant, and have none.
-  const silicoCandidates: Array<SilicoRow | null> = [
-    typeof variant.cadd_phred === 'number'
-      ? { label: 'CADD', value: formatScore(variant.cadd_phred), tone: caddTone(variant.cadd_phred), basis: SEQR_THRESHOLDS }
-      : null,
-    typeof variant.revel === 'number'
-      ? { label: 'REVEL', value: formatScore(variant.revel), tone: revelTone(variant.revel), basis: SEQR_THRESHOLDS }
-      : null,
-    alphaMissense
-      ? {
-          label: 'AlphaMissense',
-          value: alphaMissense,
-          tone: alphaMissenseTone(variant.alpha_missense_pathogenicity, variant.alpha_missense_class),
-          basis:
-            typeof variant.alpha_missense_pathogenicity === 'number'
-              ? SEQR_THRESHOLDS
-              : ALPHA_MISSENSE_CLASS_READING,
-        }
-      : null,
-    typeof variant.spliceai_max === 'number'
-      ? {
-          label: 'SpliceAI',
-          value: formatSpliceAi(variant) ?? '—',
-          tone: spliceAiTone(variant.spliceai_max),
-          basis: SPLICEAI_THRESHOLDS,
-          link: spliceAiLink ? { href: spliceAiLink.href, title: 'Open this variant in SpliceAI Lookup' } : undefined,
-        }
-      : null,
-    variant.sift
-      ? { label: 'SIFT', value: formatPredictionScore(variant.sift), tone: siftTone(variant.sift), basis: SEQR_THRESHOLDS }
-      : null,
-    variant.polyphen
-      ? {
-          label: 'PolyPhen',
-          value: formatPredictionScore(variant.polyphen),
-          tone: polyphenTone(variant.polyphen),
-          basis: SEQR_THRESHOLDS,
-        }
-      : null,
-    typeof variant.gene_pli === 'number'
-      ? { label: 'pLI', value: formatScore(variant.gene_pli, 3), tone: null }
-      : null,
-    typeof variant.gene_missense_z === 'number'
-      ? { label: 'Missense Z', value: formatScore(variant.gene_missense_z), tone: null }
-      : null,
-  ];
-  const silicoRows = silicoCandidates.filter((item): item is SilicoRow => Boolean(item));
   const ic = variant.internal_cohort;
 
   // ClinVar's classification sets the card's left rail and, on a small variant's card
@@ -462,7 +403,6 @@ function SmallVariantCardView({
               href={buildSvSecondHitHref(variant, familyId, projectId)}
             />
           ) : null}
-          {grouped?.aside}
         </div>
       }
       tags={
@@ -579,24 +519,12 @@ function SmallVariantCardView({
                     ) : null}
                   </dd>
                 </div>
-                {/* On the transcript named above, so without its accession. */}
-                <div>
-                  <dt>HGVS.c</dt>
-                  <dd>{hgvsWithoutAccession(variant.hgvsc) || '—'}</dd>
-                </div>
-                <div>
-                  <dt>HGVS.p</dt>
-                  <dd className="variant-card-hgvsp">{hgvsWithoutAccession(variant.hgvsp) || '—'}</dd>
-                </div>
-                {typeof variant.qual === 'number' ? (
-                  // The site's QUAL; each member's genotype quality is the GQ in the genotypes.
-                  <div>
-                    <dt>QUAL</dt>
-                    <dd title="The call's QUAL in the callset: of a callset merged from per-sample files, the highest of its samples' records">
-                      {formatScore(variant.qual, 1)}
-                    </dd>
+                {transcriptHgvsRows(variant).map((row) => (
+                  <div key={row.label}>
+                    <dt>{row.label}</dt>
+                    <dd className={row.lead ? 'variant-card-hgvs-lead' : undefined}>{row.value || '—'}</dd>
                   </div>
-                ) : null}
+                ))}
               </dl>
             </>
           ),
@@ -669,30 +597,8 @@ function SmallVariantCardView({
         {
           key: 'in-silico',
           title: 'In silico',
-          content: silicoRows.length ? (
-            <dl className="variant-card-mini-dl">
-              {silicoRows.map((item) => (
-                <div key={item.label}>
-                  <dt>{item.label}</dt>
-                  <dd>
-                    <PredictorMark reading={item} />
-                    {item.link ? (
-                      <a
-                        href={item.link.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="variant-card-resource variant-card-resource--clinical"
-                        title={item.link.title}
-                      >
-                        {item.value}
-                      </a>
-                    ) : (
-                      item.value
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+          content: predictions.column.length ? (
+            <PredictionList rows={predictions.column} className="variant-card-mini-dl" />
           ) : (
             <p className="variant-card-empty-note">No predictions imported.</p>
           ),
@@ -729,16 +635,17 @@ function SmallVariantCardView({
           chromosome={{ href: viewHref, label: `Open chromosome view around ${locus}` }}
           omim={omimLink?.href}
         >
-          {decipherLink ? (
+          {footerLinks.map((link) => (
             <a
-              href={decipherLink.href}
+              key={link.label}
+              href={link.href}
               target="_blank"
               rel="noreferrer"
               className="variant-card-resource variant-card-resource--clinical"
             >
-              DECIPHER
+              {link.label}
             </a>
-          ) : null}
+          ))}
         </FindingLinks>
       }
       more={
@@ -822,6 +729,12 @@ function SmallVariantCardView({
                   </span>
                 </div>
               </div>
+            </div>
+          ) : null}
+          {predictions.more.length ? (
+            <div className="variant-card-section">
+              <p className="variant-card-section-title">Other predictions</p>
+              <PredictionList rows={predictions.more} className="variant-card-detail-list" />
             </div>
           ) : null}
           {/* The full width of the card: its names are long and its values (ClinVar's

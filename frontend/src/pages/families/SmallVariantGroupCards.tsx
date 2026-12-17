@@ -61,16 +61,10 @@ const pairName = (variants: SmallVariant[], pair: CompoundHetPair, memberView: M
   return `Variants ${places.map((place) => place + 1).join(' + ')}`;
 };
 
-/** Why the couple is at risk in the gene, in the screen's own terms (REQ-CARR-002). */
-const carrierBasis = (group: SmallVariantCarrierGene, gene: string) => {
-  if (group.both_partners_carry && group.x_linked) {
-    return `Both partners carry a variant in ${gene}, on chrX outside the pseudo-autosomal regions.`;
-  }
-  if (group.both_partners_carry) {
-    return `Both partners carry a variant in ${gene}: a child can inherit one from each.`;
-  }
-  return `On chrX outside the pseudo-autosomal regions: one partner's variant is a finding on its own.`;
-};
+// Why a gene only one partner carries a variant in is a finding (REQ-CARR-002). A gene both
+// partners carry one in needs no sentence: its chips say so.
+const SINGLE_CARRIER_BASIS =
+  "On chrX outside the pseudo-autosomal regions: one partner's variant is a finding on its own.";
 
 // The parents a compound-het gene's variants trace to, father first, then mother: their order
 // gives each its colour, on the lines and on the cards.
@@ -84,7 +78,7 @@ const tracedParents = (group: SmallVariantCompoundHetGene, members: FamilyMember
   );
 };
 
-// A parent as the chip on a card names them: by the copy they gave, else by their sample.
+// A parent as the chip on their line names them: by the copy they gave, else by their sample.
 const parentChipLabel = (sample: string, members: FamilyMember[]) => {
   const role = roleOf(sample, members);
   if (role === 'father') return 'Paternal';
@@ -216,7 +210,7 @@ function CoupleLines({
 }) {
   return (
     <div className="variant-group-lines">
-      <p className="variant-card-review-note">{carrierBasis(group, gene)}</p>
+      {group.both_partners_carry ? null : <p className="variant-card-review-note">{SINGLE_CARRIER_BASIS}</p>}
       <div className="variant-group-summary">
         {group.partners.map((partner, index) => {
           const carried = namedVariants(group.variants, partner.variant_ids, memberView);
@@ -244,33 +238,17 @@ interface GroupContext {
 const compoundHetView = (
   group: SmallVariantCompoundHetGene,
   { list, members, memberView }: GroupContext,
-): GroupView => {
-  const parents = tracedParents(group, members);
-  return {
-    label: 'Compound het',
-    subject: 'compound het gene',
-    aria: 'Compound het gene',
-    chips: (
-      <span className="variant-card-chip variant-card-chip--neutral">
-        {group.pairs.length} pair{group.pairs.length === 1 ? '' : 's'}
-      </span>
-    ),
-    lines: <CompoundHetLines group={group} list={list} members={members} memberView={memberView} />,
-    // The parent the variant traces to.
-    personChips: (variant) => {
-      const parent = group.inherited_from[variant.id];
-      if (!parent) return null;
-      return (
-        <span
-          className={`variant-card-chip variant-group-person variant-group-person--${parents.indexOf(parent) + 1}`}
-          title={`Traced to ${personName([parent], members)}`}
-        >
-          {parentChipLabel(parent, members)}
-        </span>
-      );
-    },
-  };
-};
+): GroupView => ({
+  label: 'Compound het',
+  subject: 'compound het gene',
+  aria: 'Compound het gene',
+  chips: (
+    <span className="variant-card-chip variant-card-chip--neutral">
+      {group.pairs.length} pair{group.pairs.length === 1 ? '' : 's'}
+    </span>
+  ),
+  lines: <CompoundHetLines group={group} list={list} members={members} memberView={memberView} />,
+});
 
 const carrierGeneView = (
   group: SmallVariantCarrierGene,
@@ -288,19 +266,6 @@ const carrierGeneView = (
     </>
   ),
   lines: <CoupleLines group={group} gene={gene} members={members} memberView={memberView} />,
-  // Each partner who carries the variant.
-  personChips: (variant) =>
-    group.partners.map((partner, index) =>
-      partner.variant_ids.includes(variant.id) ? (
-        <span
-          key={partner.samples.join('+') || index}
-          className={`variant-card-chip variant-group-person variant-group-person--${index + 1}`}
-          title="Carried by this partner"
-        >
-          {partner.samples.join(' + ')}
-        </span>
-      ) : null,
-    ),
 });
 
 /** What a group shows of its own kind: a compound-het gene, a carrier screen's or the NIPT's. */
@@ -412,7 +377,6 @@ export default function SmallVariantGroupCards({ groups, memberView, ...props }:
                         grouped={{
                           label: `Variant ${index + 1} of ${count}`,
                           subject: `variant ${index + 1} of ${count} in ${geneName}`,
-                          aside: view.personChips(variant),
                         }}
                         {...props}
                       />
