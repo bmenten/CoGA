@@ -1,7 +1,7 @@
 """The monogenic NIPT variant list reads its search's records without their annotation and
-annotates those whose annotation a step reads, before that step (nipt_list_annotation): the
-listed artefacts' protection, the de novo triage, the recurrence filter's protection, the
-recessive pairing and the page. Each test gives an annotation that changes the step's outcome,
+annotates those whose annotation a step reads, before that step (nipt_list_annotation): the de
+novo triage, the recurrence filter's protection, the recessive pairing and the page. The listed
+artefacts' protection is the family analysis's, which reads their annotation itself. Each test gives an annotation that changes the step's outcome,
 so a step that read a record not yet annotated would answer otherwise. The fakes answer a
 calls-only load without annotation (``_nipt_service_fakes.as_loaded``). Synthetic data only."""
 
@@ -53,8 +53,9 @@ async def test_a_listed_artefact_its_annotation_calls_common_stays_in(monkeypatc
     _wire(monkeypatch, filtered=sites, artifacts={"7-300-A-G"})
     reads = _annotated_ids(monkeypatch)
     await _variants(page_size=1)
-    # The listed allele is annotated before the classification, the page after it.
-    assert reads == [["7-300-A-G"], ["7-100-A-G"]]
+    # The family's analysis judged the listed allele with its annotation: the list annotates
+    # the page alone.
+    assert reads == [["7-100-A-G"]]
     every = {item.record.variant_id: item for item in (await _variants()).variants}
     assert "artifact_list_protected" in every["7-300-A-G"].classification.flags
 
@@ -107,10 +108,9 @@ async def test_a_record_is_annotated_once(monkeypatch: pytest.MonkeyPatch) -> No
     wire_annotation(monkeypatch, stored)
     reads = _annotated_ids(monkeypatch)
     annotation = ListAnnotation(context=None)  # type: ignore[arg-type]
-    records = as_loaded(stored, annotated=False)
-    kept = await annotation.records(records, {"7-500-G-A"})
-    assert kept[:4] == records[:4] and kept[4] == stored[4]
-    items = [_Item(record) for record in kept]
+    items = [_Item(record) for record in as_loaded(stored, annotated=False)]
+    await annotation.items(items[4:])
+    assert items[4].record == stored[4]
     await annotation.items(items)
     await annotation.items(items)
     assert [item.record for item in items] == stored

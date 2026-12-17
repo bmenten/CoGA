@@ -226,19 +226,21 @@ class _FamilyAnalysis:
         min_confidence: float | None = None,
     ) -> list[NiptClassifiedVariant]:
         """``records``, some of the family's, classified as the summary classifies its sites
-        (``_classify_candidates``): against its fetal fraction and fetal sex, with the artifact
-        list, the per-target coverage and CoGA's ClinVar release the analysis read, each
-        observed as the family's every record observes it. The values of the release are read
-        once for them all; the classification, pure CPU work, runs in a worker thread."""
+        (``_classify_candidates``): against its fetal fraction and fetal sex, without the
+        listed artefacts it removed and with those it kept flagged, with the per-target
+        coverage and CoGA's ClinVar release it read, each observed as the family's every record
+        observes it. The values of the release are read once for them all; the classification,
+        pure CPU work, runs in a worker thread."""
         clinvar_coga = await clinvar_coga_by_variant(self.inputs.clinvar_coga, records)
         return await asyncio.to_thread(
             _classify_candidates,
             records,
             trio,
-            self.inputs.listed,
             self.summary.analysis.fetal_fraction,
             qc,
             min_confidence,
+            removed=self.removed,
+            protected=self.protected,
             plasma_targets=self.inputs.plasma_targets,
             father_targets=self.inputs.father_targets,
             counterparts=self.counterparts,

@@ -544,9 +544,8 @@ async def _classified_list(
     if capped:
         records = records[:fetch_limit]
     # Read without their annotation: each step that reads a record's annotation annotates it
-    # first (nipt_list_annotation), the listed artefacts' protection here.
+    # first (nipt_list_annotation).
     annotation = ListAnnotation(context)
-    records = await annotation.records(records, family.inputs.listed)
     classified = await family.classify(records, trio, qc, min_confidence=search.min_confidence)
 
     inheritance = search.inheritance

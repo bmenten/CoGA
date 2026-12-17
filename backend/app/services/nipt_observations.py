@@ -549,11 +549,11 @@ def paternal_carrier_protection(
     father_sample_id: str,
     cfdna_sample_id: str,
     qc: NiptQualityThresholds,
-    counterparts: NiptCounterparts | None = None,
+    counterparts: NiptCounterparts,
 ) -> bool:
     """Whether a listed allele is the family's father's own: his call of it is het or
     hom-alt (``derive_father_state``, reading alternate representations and restored site
-    depths from ``counterparts`` when provided), the plasma has no call of it or one at an
+    depths from the family's ``counterparts``), the plasma has no call of it or one at an
     allele fraction of at most ``PATERNAL_CARRIER_PROTECTION_MAX_VAF``, and the list records
     it in at most ``PATERNAL_CARRIER_PROTECTION_MAX_RECURRENCE`` cfDNA samples (``recurrence``)."""
     if recurrence > PATERNAL_CARRIER_PROTECTION_MAX_RECURRENCE:
@@ -562,26 +562,22 @@ def paternal_carrier_protection(
     per_sample = is_nipt_callset(record.source)
     father_call = calls.get(father_sample_id)
     father_record_id = record.variant_id
-    if per_sample and father_call is None and counterparts is not None:
+    if per_sample and father_call is None:
         borrowed = counterparts.father_covers.get(record.variant_id)
         if borrowed is not None and borrowed.complete:
             father_call, father_record_id = borrowed.call, borrowed.variant_id
-    father_reads = counterparts.father_depths.get(father_record_id) if counterparts is not None else None
+    father_reads = counterparts.father_depths.get(father_record_id)
     if derive_father_state(father_call, qc, depth=father_reads) not in ("het", "hom_alt"):
         return False
     plasma = calls.get(cfdna_sample_id)
     cf_record_id = record.variant_id
-    if per_sample and plasma is None and counterparts is not None:
+    if per_sample and plasma is None:
         borrowed = counterparts.plasma_covers.get(record.variant_id)
         if borrowed is not None and borrowed.complete:
             plasma, cf_record_id = borrowed.call, borrowed.variant_id
     if plasma is None or not _alt_reads(plasma):
         return True
-    depth = (
-        counterparts.plasma_depths.get(cf_record_id)
-        if counterparts is not None and cf_record_id in counterparts.plasma_depths
-        else _ad_depth(plasma)
-    )
+    depth = counterparts.plasma_depths.get(cf_record_id, _ad_depth(plasma))
     vaf = _call_vaf(plasma, depth)
     return vaf is not None and vaf <= PATERNAL_CARRIER_PROTECTION_MAX_VAF
 
@@ -594,13 +590,15 @@ def family_artifact_ids(
     father_sample_id: str,
     cfdna_sample_id: str,
     qc: NiptQualityThresholds,
-    counterparts: NiptCounterparts | None = None,
+    counterparts: NiptCounterparts,
 ) -> tuple[set[str], dict[str, str]]:
     """The listed artefacts of the family's records its analysis removes, and those that
     stay in (``variant_id -> reason``): the family's own annotation protects them
     (``artifact_protection``: ``clinvar``, ``common``), or the family's father carries them
-    (``paternal_carrier_protection``: ``paternal_carrier``). ``listed`` maps each listed
-    allele to the number of cfDNA samples the list records it in."""
+    (``paternal_carrier_protection``: ``paternal_carrier``, read with ``counterparts``, those
+    of the family's every record). ``listed`` maps each listed allele to the number of cfDNA
+    samples the list records it in. Every NIPT list leaves out what this removes and flags what
+    it keeps (``nipt_views._classify_candidates``)."""
     removed: set[str] = set()
     protected: dict[str, str] = {}
     if not listed:
@@ -633,7 +631,7 @@ def listed_artifact_protection(
     father_sample_id: str,
     cfdna_sample_id: str,
     qc: NiptQualityThresholds,
-    counterparts: NiptCounterparts | None = None,
+    counterparts: NiptCounterparts,
 ) -> str | None:
     """Why a listed allele stays in the family's analysis: ``clinvar`` or ``common``
     (``artifact_protection``), or ``paternal_carrier`` (``paternal_carrier_protection``);

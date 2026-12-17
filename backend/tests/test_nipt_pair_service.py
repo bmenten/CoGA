@@ -378,19 +378,21 @@ def _wire(
     monkeypatch: pytest.MonkeyPatch,
     *,
     filtered: list[SmallVariantRecord],
+    unfiltered: list[SmallVariantRecord] | None = None,
     targets=None,
-    artifacts: set[str] | None = None,
+    artifacts: set[str] | dict[str, int] | None = None,
     recurrence: dict[str, CfdnaRecurrence] | None = None,
     other_samples: int = 1,
     clinvar: dict[str, str] | None = None,
 ) -> list[list[str]]:
-    """The analysis's reads; ``clinvar``: CoGA's ClinVar release holds those alleles with their
-    classification (none: the analysis reads no release)."""
+    """The analysis's reads: the family's records are ``_ff_sites``, ``unfiltered`` and
+    ``filtered``, the list's search reads ``filtered``; ``clinvar``: CoGA's ClinVar release
+    holds those alleles with their classification (none: the analysis reads no release)."""
     # Another family's plasma of the assay: what a variant's recurrence is counted in.
     counts = wire_nipt_reads(
         monkeypatch,
         family=nipt_family(family_id="NIPTFAM1", father=FATHER, plasma=PLASMA),
-        cohort=_ff_sites() + filtered,
+        cohort=[*_ff_sites(), *(unfiltered or []), *filtered],
         filtered=filtered,
         artifacts=artifacts,
         sample_name_to_uuid={FATHER: "father-uuid", PLASMA: "cfdna-uuid"},
@@ -984,6 +986,11 @@ async def test_a_listed_artefact_cogas_clinvar_release_protects_stays_in(monkeyp
     assert summary.analysis.filter_counts["failed_artifact"] == 1
 
 
+def _counterparts(records: list[SmallVariantRecord]) -> nipt_service.NiptCounterparts:
+    """What the family's ``records`` give each other's observations."""
+    return nipt_service.nipt_counterparts(records, father_sample_id=FATHER, cfdna_sample_id=PLASMA)
+
+
 def _clinvar(classification: str | None, status: str = "in_release") -> ClinvarCogaOut:
     """An allele's value in CoGA's ClinVar release."""
     return ClinvarCogaOut(alt="G", status=status, release=RELEASE, classification=classification)  # type: ignore[arg-type]
@@ -1004,22 +1011,26 @@ def test_what_protects_a_listed_artefact() -> None:
     annotated = _record("7-1-A-G", [], annotations=[{"clinvar": "Pathogenic"}])
     assert artifact_protection(annotated, None) is None
     assert artifact_protection(annotated, _clinvar(None, "not_in_release")) is None
+    records = [annotated, _record("7-2-A-G", []), _record("7-3-A-G", [])]
     removed, protected = family_artifact_ids(
-        [annotated, _record("7-2-A-G", []), _record("7-3-A-G", [])],
+        records,
         {"7-1-A-G": 10, "7-2-A-G": 10, "7-9-A-G": 10},
         clinvar_coga={},
         father_sample_id=FATHER,
         cfdna_sample_id=PLASMA,
         qc=NiptQualityThresholds(),
+        counterparts=_counterparts(records),
     )
     assert (removed, protected) == ({"7-1-A-G", "7-2-A-G"}, {})
+    records = [_record("7-1-A-G", []), _record("7-2-A-G", []), _record("7-3-A-G", [])]
     removed, protected = family_artifact_ids(
-        [_record("7-1-A-G", []), _record("7-2-A-G", []), _record("7-3-A-G", [])],
+        records,
         {"7-1-A-G": 10, "7-2-A-G": 10, "7-9-A-G": 10},
         clinvar_coga={"7-1-A-G": _clinvar("Pathogenic")},
         father_sample_id=FATHER,
         cfdna_sample_id=PLASMA,
         qc=NiptQualityThresholds(),
+        counterparts=_counterparts(records),
     )
     assert (removed, protected) == ({"7-2-A-G"}, {"7-1-A-G": "clinvar"})
 
@@ -1050,7 +1061,8 @@ def test_a_listed_allele_the_father_carries_stays_in_when_it_recurs_in_few_plasm
     listed = {"7-1-A-G": 3, "7-2-A-G": 4, "7-3-A-G": 1, "7-4-A-G": 0, "7-5-A-G": 1, "7-6-A-G": 2,
               "7-7-A-G": 1, "7-8-A-G": 1}
     removed, protected = family_artifact_ids(
-        records, listed, clinvar_coga={}, father_sample_id=FATHER, cfdna_sample_id=PLASMA, qc=qc
+        records, listed, clinvar_coga={}, father_sample_id=FATHER, cfdna_sample_id=PLASMA, qc=qc,
+        counterparts=_counterparts(records),
     )
     assert protected == {"7-1-A-G": "paternal_carrier", "7-4-A-G": "paternal_carrier", "7-6-A-G": "paternal_carrier"}
     assert removed == {"7-2-A-G", "7-3-A-G", "7-5-A-G", "7-7-A-G", "7-8-A-G"}
@@ -1058,16 +1070,14 @@ def test_a_listed_allele_the_father_carries_stays_in_when_it_recurs_in_few_plasm
     clinvar = _record("7-9-A-G", [_call(PLASMA, [1350, 150]), father_het])
     assert (
         listed_artifact_protection(
-            clinvar, 1, clinvar_coga=_clinvar("Pathogenic"), father_sample_id=FATHER, cfdna_sample_id=PLASMA, qc=qc
+            clinvar, 1, clinvar_coga=_clinvar("Pathogenic"), father_sample_id=FATHER, cfdna_sample_id=PLASMA, qc=qc,
+            counterparts=_counterparts([clinvar]),
         )
         == "clinvar"
     )
     # Alternate representation: father's call lives on a counterpart MNV record over the same bases.
     plasma_snv = _record("7-100-A-G", [_call(PLASMA, [1350, 150])])
     father_mnv = _record("7-100-AC-GT", [_hc_call(FATHER, [30, 28])])
-    counterparts = nipt_service.nipt_counterparts(
-        [plasma_snv, father_mnv], father_sample_id=FATHER, cfdna_sample_id=PLASMA
-    )
     removed_alt, protected_alt = family_artifact_ids(
         [plasma_snv],
         {"7-100-A-G": 1},
@@ -1075,10 +1085,28 @@ def test_a_listed_allele_the_father_carries_stays_in_when_it_recurs_in_few_plasm
         father_sample_id=FATHER,
         cfdna_sample_id=PLASMA,
         qc=qc,
-        counterparts=counterparts,
+        counterparts=_counterparts([plasma_snv, father_mnv]),
     )
     assert removed_alt == set()
     assert protected_alt == {"7-100-A-G": "paternal_carrier"}
+
+
+@pytest.mark.asyncio
+async def test_a_listed_allele_the_analysis_keeps_as_the_fathers_is_listed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The two per-sample VCFs wrote one allele in two representations: the plasma an SNV at a
+    # fetal-like fraction, the father an MNV over it, which the list's search does not read.
+    # The family analysis keeps the listed SNV as the father's allele (his call read off the
+    # MNV), and the list shows it, flagged as a listed allele that stays in.
+    plasma_snv = _record("7-100-A-G", [_call(PLASMA, [1350, 150])], genes=["GENEA"])
+    father_mnv = _record("7-100-AC-GT", [_hc_call(FATHER, [30, 28])], genes=["GENEB"])
+    _wire(monkeypatch, filtered=[plasma_snv], unfiltered=[father_mnv], artifacts={"7-100-A-G": 1})
+
+    summary = await get_family_nipt_summary(session=None, family_id="NIPTFAM1", user=None)  # type: ignore[arg-type]
+    assert summary.analysis.filter_counts["failed_artifact"] == 0
+
+    listed = {item.record.variant_id: item for item in (await _variants()).variants}
+    assert "7-100-A-G" in listed
+    assert "artifact_list_protected" in listed["7-100-A-G"].classification.flags
 
 
 @pytest.mark.asyncio

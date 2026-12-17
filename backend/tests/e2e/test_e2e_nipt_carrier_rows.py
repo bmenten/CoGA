@@ -128,10 +128,11 @@ def _view(records, family_records) -> dict[str, Any]:
     classified = _classify_candidates(
         records,
         trio,
-        {},
         ff,
         qc,
         None,
+        removed=(),
+        protected=(),
         plasma_targets=[],
         father_targets=[],
         counterparts=counterparts,
