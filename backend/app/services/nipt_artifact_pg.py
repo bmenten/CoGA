@@ -33,6 +33,7 @@ from .clickhouse_family_cfdna import (
     fetch_recurrent_artifact_candidates,
 )
 from .clickhouse_variant_ids import build_small_variant_id
+from .clickhouse_variant_rows import _normalized_project_ids
 from .clinical_audit_service import chain_head_statement, record_clinical_event
 from .clinvar_coga import clinvar_coga_read
 from .family_analysis_types import PREGNANCY_SEPARATOR, SAMPLE_ASSAY_PANELS_KEY
@@ -446,18 +447,26 @@ async def sample_families(session: AsyncSession, *, sample_ids: Sequence[str]) -
 
 
 async def sample_family_projects(session: AsyncSession, *, family_ids: Sequence[str]) -> list[str]:
-    """Project UUIDs linked to ``family_ids``, used for ClickHouse ``project_guid`` partition pruning."""
+    """The ``project_guid`` values the ClickHouse rows of ``family_ids`` are stored under, which
+    the recurrence count and the auto-seed prune their partitions on: each family's linked
+    projects, or ``unassigned`` for a family linked to none, as every writer stores them
+    (``_normalized_project_ids``). So the pruning leaves out no row of the families: a family's
+    plasma counts whatever its project links, as the count of the assay's other cfDNA samples
+    counts it (``count_other_cfdna_samples``)."""
     uuids = [uid for fid in family_ids if (uid := canonical_uuid(fid)) is not None]
     if not uuids:
         return []
     result = await session.execute(
         text(
-            "SELECT DISTINCT project_id::text FROM family_projects "
-            "WHERE family_id = ANY(CAST(:family_ids AS uuid[])) ORDER BY 1"
+            "SELECT family_id::text, project_id::text FROM family_projects "
+            "WHERE family_id = ANY(CAST(:family_ids AS uuid[]))"
         ),
         {"family_ids": uuids},
     )
-    return [str(project_id) for (project_id,) in result.all()]
+    linked: dict[str, list[str]] = {uuid: [] for uuid in uuids}
+    for family_id, project_id in result.all():
+        linked[str(family_id)].append(str(project_id))
+    return sorted({project for projects in linked.values() for project in _normalized_project_ids(projects)})
 
 
 async def list_nipt_artifact_scopes(session: AsyncSession, *, assembly_id: str) -> list[dict[str, Any]]:
@@ -637,26 +646,15 @@ async def _auto_seed_candidates(
     carrier_samples = await assay_cfdna_carrier_samples(session, assay_key=assay_key)
     families = await sample_families(session, sample_ids=carrier_samples)
     project_ids = await sample_family_projects(session, family_ids=families)
-    clinvar_read = await clinvar_coga_read(session, assembly_name)
-    if project_ids:
-        recurrent = await fetch_recurrent_artifact_candidates(
-            assembly_name,
-            clinvar_coga=clinvar_read,
-            carrier_samples=carrier_samples,
-            families=families,
-            rules=rules,
-            min_unexplained_samples=min_unexplained_samples,
-            project_ids=project_ids,
-        )
-    else:
-        recurrent = await fetch_recurrent_artifact_candidates(
-            assembly_name,
-            clinvar_coga=clinvar_read,
-            carrier_samples=carrier_samples,
-            families=families,
-            rules=rules,
-            min_unexplained_samples=min_unexplained_samples,
-        )
+    recurrent = await fetch_recurrent_artifact_candidates(
+        assembly_name,
+        clinvar_coga=await clinvar_coga_read(session, assembly_name),
+        carrier_samples=carrier_samples,
+        families=families,
+        rules=rules,
+        min_unexplained_samples=min_unexplained_samples,
+        project_ids=project_ids,
+    )
     listed: dict[str, str] = {}
     if recurrent:
         result = await session.execute(

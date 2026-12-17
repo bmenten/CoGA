@@ -47,7 +47,6 @@ from .nipt_observations import (
     NiptProtection,
     build_nipt_observations,
     clinvar_read,
-    listed_artifact_protection,
     nipt_counterparts,
     triage_annotation,
 )
@@ -420,17 +419,21 @@ def _analyse_family_sites(
 def _classify_candidates(
     records: list[SmallVariantRecord],
     trio: NiptTrio,
-    listed_artifacts: Mapping[str, int],
     ff_estimate: FetalFractionEstimate,
     qc: NiptQualityThresholds,
     min_confidence: float | None,
     *,
+    removed: Collection[str],
+    protected: Collection[str],
     plasma_targets: list[TargetCoverageRow],
     father_targets: list[TargetCoverageRow],
     counterparts: NiptCounterparts,
     clinvar_coga: Mapping[str, ClinvarCogaOut | None],
     fetal_sex: str | None = None,
 ) -> list[NiptClassifiedVariant]:
+    """``records`` classified, but for the listed artefacts the family's analysis ``removed``;
+    those it ``protected`` are flagged (``family_artifact_ids``). The analysis decides once,
+    over the family's every record, so every list shows what it keeps."""
     # The filtered records are observed with the family's every record's ``counterparts``:
     # the other representation of an allele, or a split record's sibling, need not pass the
     # filter.
@@ -447,26 +450,11 @@ def _classify_candidates(
     }
     classified: list[NiptClassifiedVariant] = []
     for record in records:
-        recurrence = listed_artifacts.get(record.variant_id)
-        protection = (
-            listed_artifact_protection(
-                record,
-                recurrence,
-                clinvar_coga=clinvar_coga.get(record.variant_id),
-                father_sample_id=trio.father_sample_id,
-                cfdna_sample_id=trio.cfdna_sample_id,
-                qc=qc,
-            )
-            if recurrence is not None
-            else None
-        )
-        if recurrence is not None and protection is None:
-            continue
         observation = observations.get(record.variant_id)
-        if observation is None:
+        if record.variant_id in removed or observation is None:
             continue
         classification = classify_site(observation, ff_estimate, qc, fetal_sex=fetal_sex)
-        if protection is not None:
+        if record.variant_id in protected:
             # Listed, but the family's annotation or father says it is no artefact.
             classification.flags.append(ARTIFACT_LIST_PROTECTED_FLAG)
         if min_confidence is not None and (

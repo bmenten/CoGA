@@ -180,6 +180,9 @@ async def _with_every_record(family_id: str, project_id: str, admin: Any) -> dic
         father_sample_id=trio.father_sample_id,
         cfdna_sample_id=trio.cfdna_sample_id,
         qc=qc,
+        counterparts=nipt_service.nipt_counterparts(
+            records, father_sample_id=trio.father_sample_id, cfdna_sample_id=trio.cfdna_sample_id
+        ),
     )
     sites = list(
         nipt_service.build_nipt_observations(

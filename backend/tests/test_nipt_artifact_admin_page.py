@@ -111,7 +111,9 @@ def candidates(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The recurrent alleles ClickHouse answers, and what the reading was asked."""
     asked: dict[str, Any] = {}
 
-    async def fake(assembly_name: str, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
+    async def fake(
+        assembly_name: str, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples, project_ids
+    ):
         asked.update(
             assembly_name=assembly_name,
             carrier_samples=list(carrier_samples),

@@ -29,9 +29,9 @@ a forced part merge of ``entries`` (``OPTIMIZE … FINAL``; see
 seed, shows what the seed then writes and writes nothing; read after it, the artefact is on
 the list as an auto entry.
 
-The rows are written by the importer's own writer, one row per variant and family, as a
-monogenic NIPT import stores them, in the tables of an assembly no other test uses, dropped
-at the end.
+The rows are written by the importer's own writer, one row per variant and family under each
+of the family's projects, as a monogenic NIPT import stores them, in the tables of an assembly
+no other test uses, dropped at the end.
 
 Skipped unless ``RUN_INTEGRATION=1`` (see conftest.py); the CI ``e2e`` job sets it.
 """
@@ -54,8 +54,6 @@ pytestmark = pytest.mark.integration
 _TAG = uuid4().hex[:8].upper()
 _ASSEMBLY = f"E2ENIPTSEED{_TAG}"
 _PANEL = f"E2E_SEED_{_TAG}"
-_PROJECT = "e2e-nipt-seed-project"
-_OTHER_PROJECT = "e2e-nipt-seed-other-project"
 _THRESHOLD = 3
 # CoGA's ClinVar release of the test's own.
 _RELEASE = date(2026, 10, 18)
@@ -135,18 +133,31 @@ def _record(variant_id: str, calls: list[tuple[str, list[int], dict[str, float]]
     )
 
 
-async def _seed_postgres() -> tuple[str, dict[int, str]]:
+async def _seed_postgres() -> tuple[str, dict[int, str], dict[int, list[str]]]:
     """The assembly, and the six families' plasmas (their mothers) and fathers, the plasmas
     tagged with the assay panel; family 6 also has a former father, no longer active, and a
-    seventh family's plasma is of another panel. The assembly's UUID and each family's, by
-    index."""
+    seventh family's plasma is of another panel. Family 1 is linked to two projects, the others
+    to the first. The assembly's UUID, and each family's UUID and projects, by index."""
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.tests.integration._datastores import fresh_assembly, fresh_species
 
     async with get_postgres_sessionmaker()() as session:
         species = await fresh_species(session, f"e2e nipt seed {_TAG}")
         assembly_id = await fresh_assembly(session, species, _ASSEMBLY)
+        projects = [
+            (
+                await session.execute(
+                    text(
+                        "INSERT INTO projects (name, species_id, assembly_id) "
+                        "VALUES (:n, CAST(:s AS uuid), CAST(:a AS uuid)) RETURNING id::text"
+                    ),
+                    {"n": f"e2e-nipt-seed-{_TAG}-{number}", "s": species, "a": assembly_id},
+                )
+            ).scalar_one()
+            for number in range(2)
+        ]
         families: dict[int, str] = {}
+        family_projects: dict[int, list[str]] = {}
         for index in range(1, 8):
             family = (
                 await session.execute(
@@ -155,6 +166,15 @@ async def _seed_postgres() -> tuple[str, dict[int, str]]:
                 )
             ).scalar_one()
             families[index] = family
+            family_projects[index] = projects if index == 1 else projects[:1]
+            for project in family_projects[index]:
+                await session.execute(
+                    text(
+                        "INSERT INTO family_projects (family_id, project_id) "
+                        "VALUES (CAST(:f AS uuid), CAST(:p AS uuid))"
+                    ),
+                    {"f": family, "p": project},
+                )
             panel = _PANEL if index < 7 else "OTHER-PANEL"
             members = [
                 (_sample("CFDNA", index), "female", {"assays": ["nipt_cfdna"], "assay_panels": {"monogenic_nipt": panel}}, "mother", True),
@@ -180,7 +200,7 @@ async def _seed_postgres() -> tuple[str, dict[int, str]]:
                     {"f": family, "s": sample_uuid, "role": role, "active": active},
                 )
         await session.commit()
-    return assembly_id, families
+    return assembly_id, families, family_projects
 
 
 async def _exercise() -> dict[str, Any]:
@@ -206,16 +226,15 @@ async def _exercise() -> dict[str, Any]:
     from backend.tests.e2e._harness import ensure_postgres_schema
 
     await ensure_postgres_schema()
-    assembly_id, families = await _seed_postgres()
+    assembly_id, families, family_projects = await _seed_postgres()
     await cvs.ensure_clickhouse_variant_tables(_ASSEMBLY)
     database = settings.clickhouse_database
     rules = recurrence_rules(NiptQualityThresholds())
     try:
-        # One write per family, as each family's import writes its callset.
+        # One write per family, under its projects, as each family's import writes its callset.
         for index in range(1, 7):
             records = [_record(variant, rows[index]) for variant, rows in _ROWS.items() if index in rows]
-            projects = [_PROJECT, _OTHER_PROJECT] if index == 1 else [_PROJECT]
-            await cvs.insert_small_variant_records(_ASSEMBLY, families[index], projects, records)
+            await cvs.insert_small_variant_records(_ASSEMBLY, families[index], family_projects[index], records)
 
         scope = {"assembly_id": assembly_id, "assay_key": _PANEL, "min_unexplained_samples": _THRESHOLD}
         read = ClinvarCogaRead(_ASSEMBLY, _RELEASE, True)

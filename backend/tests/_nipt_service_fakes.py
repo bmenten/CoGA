@@ -165,7 +165,10 @@ def wire_nipt_reads(
     cfDNA samples (none by default: no allele recurs), ``father_samples`` the assay's fathers.
     Each variant's recurrence in them is read from ``recurrence`` (none: no other sample or
     father carries it), and ``other_samples`` is how many of the cfDNA samples have a call.
-    Returns the variant ids of each recurrence count, as made."""
+    Returns the variant ids of each recurrence count, as made. The family's records are
+    ``cohort`` and those of ``filtered`` it does not hold: a search reads some of them."""
+    in_cohort = {record.variant_id for record in cohort}
+    family_records = [*cohort, *(record for record in filtered if record.variant_id not in in_cohort)]
 
     async def family_record(_session: Any, _family_id: str, _user: Any) -> FamilyOut:
         return family
@@ -189,7 +192,7 @@ def wire_nipt_reads(
         # The cohort (FF) load carries no gene filter; the variant load does. A limit is the
         # SQL LIMIT: the first rows, in genomic order.
         if filters.gene is None:
-            return as_loaded(cohort, annotated)
+            return as_loaded(family_records, annotated)
         return as_loaded(filtered if limit is None else filtered[:limit], annotated)
 
     async def listed_artifacts(_session: Any, *, assembly_id: str, assay_key: str) -> dict[str, int]:

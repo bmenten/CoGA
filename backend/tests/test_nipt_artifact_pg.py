@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -297,7 +298,9 @@ class _AutoSeedSession:
 async def test_auto_seed_nipt_artifacts_upserts_the_unexplained_recurrent_alleles(
     monkeypatch: pytest.MonkeyPatch, audit_events: list[dict]
 ) -> None:
-    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
+    async def fake_candidates(
+        assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples, project_ids
+    ):
         assert assembly_name == "GRCh38"
         assert (rules, min_unexplained_samples) == (_RULES, 4)
         return [("1-100-A-G", 12), ("2-200-C-T", 7)]
@@ -371,7 +374,9 @@ async def test_auto_seed_counts_recurrence_among_the_assays_own_cfdna_samples(
     # artefacts and the germline calls of every other application.
     seen: dict = {}
 
-    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
+    async def fake_candidates(
+        assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples, project_ids
+    ):
         seen.update(carrier_samples=carrier_samples, families=families)
         return [("1-100-A-G", 3)]
 
@@ -426,7 +431,9 @@ def test_a_cfdna_samples_scope_is_read_from_the_monogenic_nipts_panel() -> None:
 async def test_auto_seed_without_cfdna_samples_for_the_assay_seeds_nothing(
     monkeypatch: pytest.MonkeyPatch, audit_events: list[dict]
 ) -> None:
-    async def fake_candidates(assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples):
+    async def fake_candidates(
+        assembly_name, *, clinvar_coga, carrier_samples, families, rules, min_unexplained_samples, project_ids
+    ):
         assert (carrier_samples, families) == ([], [])
         return []
 
@@ -700,3 +707,35 @@ async def test_cfdna_recurrence_and_auto_seed_prune_by_project_guid_and_xpos_key
     assert len(seen) == 1
     assert "project_guid IN %(project_ids)s" in seen[0][0]
     assert seen[0][1]["project_ids"] == ("proj-a", "proj-b")
+
+
+class _FamilyProjectsSession:
+    """Answers the ``family_projects`` read with ``rows`` (family UUID, project UUID)."""
+
+    def __init__(self, rows: list[tuple[str, str]]) -> None:
+        self.rows = rows
+        self.calls: list[dict] = []
+
+    async def execute(self, statement, params=None):
+        self.calls.append(params)
+        return MappingRows([row for row in self.rows if row[0] in params["family_ids"]])
+
+
+@pytest.mark.asyncio
+async def test_the_recurrence_prunes_on_every_partition_its_families_rows_are_in() -> None:
+    # Every writer stores a family's rows under each project it is linked to, or under
+    # unassigned when it has none: the pruning names both, or that family's plasma would not
+    # count while the count of the assay's other cfDNA samples counts it.
+    linked, unlinked = str(uuid4()), str(uuid4())
+    project_a, project_b = sorted(str(uuid4()) for _ in range(2))
+    session = _FamilyProjectsSession([(linked, project_a), (linked, project_b)])
+    projects = await nipt_artifact_pg.sample_family_projects(
+        session,  # type: ignore[arg-type]
+        family_ids=[linked.upper(), unlinked, "not-a-family-uuid"],
+    )
+    assert projects == [project_a, project_b, "unassigned"]
+    assert session.calls == [{"family_ids": [linked, unlinked]}]
+    # Every family linked: no unassigned partition. No family: nothing read.
+    assert await nipt_artifact_pg.sample_family_projects(session, family_ids=[linked]) == [project_a, project_b]  # type: ignore[arg-type]
+    assert await nipt_artifact_pg.sample_family_projects(session, family_ids=["not-a-family-uuid"]) == []  # type: ignore[arg-type]
+    assert len(session.calls) == 2

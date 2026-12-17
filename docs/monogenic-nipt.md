@@ -117,15 +117,18 @@ Mutect2 callset holds every low-level call, a million rows or more, so:
   its request. The sign-out never reads a kept list: the record snapshot of a sign-out and of its
   drift check is built within `fresh_nipt_reads`, which refuses one.
 - The variant list, the report's candidates and the signed record classify their own variants
-  against the summary's fetal fraction, each observed with the family's counterparts. The report's
-  candidates and the signed record read their variants with their annotation; the selected and
-  reported variants are read by their ids (`_classify_selected`).
+  against the summary's fetal fraction, each observed with the family's counterparts, and leave
+  out the listed artefacts the summary's analysis removed and flag those it kept
+  (`_classify_candidates`): the analysis judges the artifact list once, over the family's every
+  record, so no list drops an allele it keeps. The report's candidates and the signed record read
+  their variants with their annotation; the selected and reported variants are read by their ids
+  (`_classify_selected`).
 - The variant list reads up to 5,001 records of its search without their annotation: its
   annotation filters run in the search's SQL and the classification reads the calls. It annotates
-  a record only before a step that reads its annotation (`nipt_list_annotation`): the listed
-  artefacts' protection, the recessive pairing (the card's gene, whether a population frequency is
-  known), the de novo triage (impact, SpliceAI, population frequency, rsID), the recurrence's
-  protection (population frequency) and the page shown. Each record is annotated once, as the
+  a record only before a step that reads its annotation (`nipt_list_annotation`): the recessive
+  pairing (the card's gene, whether a population frequency is known), the de novo triage (impact,
+  SpliceAI, population frequency, rsID), the recurrence's protection (population frequency) and
+  the page shown. Each record is annotated once, as the
   annotated read annotates it, so every view, page and export lists what the records read whole
   would give.
 
@@ -594,19 +597,23 @@ It also keeps a listed allele the family's father carries (`paternal_carrier_pro
 (`PATERNAL_CARRIER_PROTECTION_MAX_VAF`), and the list records it in at most 3 cfDNA samples
 (`recurrence_count`, `PATERNAL_CARRIER_PROTECTION_MAX_RECURRENCE`). Such an allele is a founder
 allele of his; one in many plasmas is a paralogue or an unannotated common variant and stays an
-artefact. `load_nipt_artifacts` reads each listed allele with its count;
-`listed_artifact_protection` gives the reason; `family_artifact_ids` judges the family's records,
-and the variant list each record it classifies (`_classify_candidates`). The signed record's
+artefact. His call is read as the analysis reads it, from another representation of the allele
+too (an MNV over the plasma's SNV), with the family's counterparts. `load_nipt_artifacts` reads
+each listed allele with its count; `listed_artifact_protection` gives the reason;
+`family_artifact_ids` judges the family's records once, and every list leaves out what it removed
+and flags what it kept (`_classify_candidates`). The signed record's
 `artifact_list.digest` covers each allele with its count, and `kept` names each reason.
 
 ## Recurrence in other cfDNA samples
 
 Recurrent artefacts sit at a low allele fraction in many plasmas. Every listed variant carries its
-recurrence in the other cfDNA samples of the family's assay, every project's
-(`nipt_service.NiptRecurrence`, served as `nipt.recurrence`): counts only, never which family.
-`count_cfdna_recurrence` (`clickhouse_family_cfdna.py`) reads them over
+recurrence in the other cfDNA samples of the family's assay, every project's and those of a family
+linked to none (`nipt_service.NiptRecurrence`, served as `nipt.recurrence`): counts only, never
+which family. `count_cfdna_recurrence` (`clickhouse_family_cfdna.py`) reads them over
 `assay_cfdna_carrier_samples`, outside the family, by `recurrence_rules`, in the `entries` rows of
-the families that own those samples and the assay's fathers alone (`sample_families`):
+the families that own those samples and the assay's fathers alone (`sample_families`), in the
+partitions those rows are stored under (`sample_family_projects`: each family's projects, and
+`unassigned` for a family linked to none, as every writer stores them):
 
 - `carriers`: the samples with a call of the allele of at least 5 alt reads and 1% of the reads (the
   quality filter's floors), or, without allele depths, an alt genotype;

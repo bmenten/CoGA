@@ -2,12 +2,12 @@
 
 The list (``nipt_service.get_family_nipt_variants``) reads up to ``NIPT_VARIANT_FETCH_LIMIT``
 records of its search, classifies them and keeps those of its view, then shows one page. The
-search's annotation filters run in its SQL, and the classification reads the records' calls
-alone (``build_nipt_observations``, ``classify_site``). So the list reads its records without
+search's annotation filters run in its SQL, the classification reads the records' calls alone
+(``build_nipt_observations``, ``classify_site``), and the listed artefacts it leaves out or
+flags are those the family's analysis removed or kept. So the list reads its records without
 their annotation and annotates the records whose annotation one of its steps reads, before that
 step runs:
 
-* the protection of an allele on the assay's artifact list (its population frequency);
 * the recessive pairing (each carrier variant's gene and whether it has a population frequency);
 * the de novo triage (impact, SpliceAI, population frequency, rsID);
 * the recurrence's protection (its population frequency), which the recurrence filter and every
@@ -20,7 +20,7 @@ Each record is annotated once, by the read an annotated fetch ends with
 
 from __future__ import annotations
 
-from collections.abc import Container, Sequence
+from collections.abc import Sequence
 from typing import Protocol
 
 from .clickhouse_family_annotations import annotate_small_variant_records
@@ -44,16 +44,6 @@ class ListAnnotation:
     def annotated(self) -> frozenset[str]:
         """The variant ids annotated so far."""
         return frozenset(self._annotated)
-
-    async def records(
-        self, records: Sequence[SmallVariantRecord], wanted: Container[str]
-    ) -> list[SmallVariantRecord]:
-        """``records``, those whose variant id is in ``wanted`` annotated."""
-        annotated = {
-            record.variant_id: record
-            for record in await self._annotate([record for record in records if record.variant_id in wanted])
-        }
-        return [annotated.get(record.variant_id, record) for record in records]
 
     async def items(self, items: Sequence[_HoldsRecord]) -> None:
         """Annotate the record of each of ``items`` not annotated yet."""
