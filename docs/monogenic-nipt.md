@@ -607,11 +607,13 @@ and flags what it kept (`_classify_candidates`). The signed record's
 ## Recurrence in other cfDNA samples
 
 Recurrent artefacts sit at a low allele fraction in many plasmas. Every listed variant carries its
-recurrence in the other cfDNA samples of the family's assay, every project's
-(`nipt_service.NiptRecurrence`, served as `nipt.recurrence`): counts only, never which family.
-`count_cfdna_recurrence` (`clickhouse_family_cfdna.py`) reads them over
+recurrence in the other cfDNA samples of the family's assay, every project's and those of a family
+linked to none (`nipt_service.NiptRecurrence`, served as `nipt.recurrence`): counts only, never
+which family. `count_cfdna_recurrence` (`clickhouse_family_cfdna.py`) reads them over
 `assay_cfdna_carrier_samples`, outside the family, by `recurrence_rules`, in the `entries` rows of
-the families that own those samples and the assay's fathers alone (`sample_families`):
+the families that own those samples and the assay's fathers alone (`sample_families`), in the
+partitions those rows are stored under (`sample_family_projects`: each family's projects, and
+`unassigned` for a family linked to none, as every writer stores them):
 
 - `carriers`: the samples with a call of the allele of at least 5 alt reads and 1% of the reads (the
   quality filter's floors), or, without allele depths, an alt genotype;

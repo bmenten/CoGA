@@ -242,8 +242,10 @@ async def count_cfdna_recurrence(
     ``father_samples`` the fathers of the assay's families; ``families`` the UUIDs of the
     families that own those samples (``nipt_artifact_pg.sample_families``), the only families
     whose rows hold their calls: only their rows are read. When ``project_ids`` is given, the
-    query also prunes ``SNV_INDEL/entries`` partitions on ``project_guid``; coordinate-form
-    ``variant_ids`` add ``(xpos, key)`` pruning to narrow granules and the recurrence projection.
+    query also prunes ``SNV_INDEL/entries`` partitions on ``project_guid``: it names every
+    partition those families' rows are in (``nipt_artifact_pg.sample_family_projects``), or the
+    pruning would drop their calls. Coordinate-form ``variant_ids`` add ``(xpos, key)`` pruning
+    to narrow granules and the recurrence projection.
     A family stored under more than one project counts once. Variants nobody else carries are
     not listed.
     """
@@ -356,7 +358,8 @@ async def fetch_recurrent_artifact_candidates(
 
     ``carrier_samples`` are the cfDNA samples of an assay; every family's calls count, read in
     the rows of ``families``, the UUIDs of the families that own those samples
-    (``nipt_artifact_pg.sample_families``), the only rows that hold their calls.
+    (``nipt_artifact_pg.sample_families``), the only rows that hold their calls, pruned on the
+    partitions ``project_ids`` names as ``count_cfdna_recurrence`` prunes them.
     Each call is read by ``rules`` as ``_cfdna_sample_calls`` reads it, and only a call
     below the maternal boundary that its family's father does not explain counts
     (``CfdnaRecurrence.unexplained_low_vaf``). A maternal het or the fetus's paternal

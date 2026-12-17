@@ -459,6 +459,7 @@ class _RecurrenceScope:
     family_uuid: str
     rules: CfdnaRecurrenceRules
     qc: NiptQualityThresholds
+    # The partitions those families' rows are stored under (``sample_family_projects``).
     project_ids: Sequence[str] = ()
     other_samples: int | None = None
 
@@ -498,7 +499,7 @@ async def _attach_recurrence(items: Sequence[NiptClassifiedVariant], scope: _Rec
             families=scope.families,
             exclude_family_uuid=scope.family_uuid,
             rules=scope.rules,
-            project_ids=scope.project_ids or None,
+            project_ids=scope.project_ids,
         )
         if scope.other_samples is None:
             scope.other_samples = await count_other_cfdna_samples(

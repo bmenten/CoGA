@@ -4,15 +4,20 @@ and ClickHouse.
 
 ``count_cfdna_recurrence`` (with ``_count_other_fathers``) and
 ``fetch_recurrent_artifact_candidates`` bind ``family_guid IN`` the families that own the
-assay's cfDNA samples and fathers, resolved in Postgres (``sample_families``). The reference
-here is each read without that bound: every family's rows on the assembly, filtered by sample
-ID alone. Both read the same calls because a sample ID is unique across families (Postgres
-refuses a second one) and a family's rows hold calls of its own samples only.
+assay's cfDNA samples and fathers, resolved in Postgres (``sample_families``), and prune on the
+``project_guid`` partitions those families' rows are stored under (``sample_family_projects``).
+Each is read here as its service reads it: the count with the scope ``_recurrence_scope``
+resolves, the auto-seed through its preview. The reference is each read without either bound:
+every family's rows on the assembly, filtered by sample ID alone. Both read the same calls
+because a sample ID is unique across families (Postgres refuses a second one) and a family's
+rows hold calls of its own samples only.
 
-Synthetic families of one assay panel and around it, each case the bound could change:
+Synthetic families of one assay panel and around it, each case the bounds could change:
 
 - the index family, whose own calls never count in the recurrence count;
 - a family stored under two projects (its rows written twice), counted once;
+- a family linked to no project, whose rows are stored under ``unassigned``: counted, as the
+  count of the assay's other cfDNA samples (``count_other_cfdna_samples``) counts its plasma;
 - a family with two plasmas (two pregnancies) and one father, the father counted once;
 - a family without a father's sample, and one whose only father is no longer active (his call
   still explains the plasma's in its row, but he is not one of the assay's fathers);
@@ -28,6 +33,7 @@ empty answers. Synthetic IDs only. Skipped unless ``RUN_INTEGRATION=1`` (see con
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -35,7 +41,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from backend.tests.integration._datastores import run_closing_stores
+from backend.tests.integration._datastores import fresh_assembly, fresh_species, run_closing_stores
 
 pytestmark = pytest.mark.integration
 
@@ -69,7 +75,7 @@ def _cfdna(panel: str) -> dict[str, Any]:
     return {"assays": ["nipt_cfdna"], "assay_panels": {"monogenic_nipt": panel}}
 
 
-# family -> (projects, [(sample, sex, metadata, role, active)], {variant: [call, ...]})
+# family -> (projects it is linked to, [(sample, sex, metadata, role, active)], {variant: [call, ...]})
 _FAMILIES: dict[str, tuple[int, list[tuple[str, str, dict[str, Any], str, bool]], dict[str, list[Call]]]] = {
     "INDEX": (
         1,
@@ -100,6 +106,12 @@ _FAMILIES: dict[str, tuple[int, list[tuple[str, str, dict[str, Any], str, bool]]
         1,
         [("CFC", "female", _cfdna(_PANEL), "mother", True)],
         {_SITE: [_plasma("CFC", [980, 20])]},
+    ),
+    # 2.5% beside the father's reference call: unexplained. Linked to no project.
+    "NOPROJECT": (
+        0,
+        [("CFF", "female", _cfdna(_PANEL), "mother", True), ("FAF", "male", {}, "father", True)],
+        {_SITE: [_plasma("CFF", [975, 25]), _ref("FAF")], _FATHERS_ONLY: [_het("FAF")]},
     ),
     # 12% beside a former father's het call: explained in its row; he is not an assay father.
     "FORMERFATHER": (
@@ -148,20 +160,43 @@ def _record(variant_id: str, calls: list[Call]):
     )
 
 
-async def _seed_postgres() -> dict[str, str]:
-    """Each family with its samples and members; its UUID by name. A second sample under an ID
-    another family holds is refused."""
+async def _seed_postgres() -> tuple[str, list[str], dict[str, str]]:
+    """The assembly, two projects on it, and each family with its samples and members, linked
+    to its first projects: the assembly's UUID, the projects' UUIDs and each family's UUID by
+    name. A second sample under an ID another family holds is refused."""
     from backend.app.core.postgres import get_postgres_sessionmaker
 
     uuids: dict[str, str] = {}
     async with get_postgres_sessionmaker()() as session:
-        for name, (_projects, members, _rows) in _FAMILIES.items():
+        species = await fresh_species(session, f"cfdna-parity-{_TAG}")
+        assembly = await fresh_assembly(session, species, _ASSEMBLY)
+        projects = [
+            (
+                await session.execute(
+                    text(
+                        "INSERT INTO projects (name, species_id, assembly_id) "
+                        "VALUES (:n, CAST(:s AS uuid), CAST(:a AS uuid)) RETURNING id::text"
+                    ),
+                    {"n": f"cfdna-parity-{_TAG}-{index}", "s": species, "a": assembly},
+                )
+            ).scalar_one()
+            for index in range(2)
+        ]
+        for name, (linked, members, _rows) in _FAMILIES.items():
             family = (
                 await session.execute(
                     text("INSERT INTO families (family_id) VALUES (:f) RETURNING id::text"), {"f": _id(name)}
                 )
             ).scalar_one()
             uuids[name] = family
+            for project in projects[:linked]:
+                await session.execute(
+                    text(
+                        "INSERT INTO family_projects (family_id, project_id) "
+                        "VALUES (CAST(:f AS uuid), CAST(:p AS uuid))"
+                    ),
+                    {"f": family, "p": project},
+                )
             for sample, sex, metadata, role, active in members:
                 sample_uuid = (
                     await session.execute(
@@ -187,7 +222,7 @@ async def _seed_postgres() -> dict[str, str]:
                 {"s": _id("FAA"), "f": uuids["TRIO"]},
             )
         await session.rollback()
-    return uuids
+    return assembly, projects, uuids
 
 
 # The reference: each read over every family's rows on the assembly, by sample ID alone.
@@ -286,57 +321,69 @@ async def _exercise() -> dict[str, Any]:
     from backend.app.core.config import settings
     from backend.app.core.postgres import get_postgres_sessionmaker
     from backend.app.services import clickhouse_variant_storage as cvs
-    from backend.app.services.clickhouse_family_cfdna import (
-        count_cfdna_recurrence,
-        fetch_recurrent_artifact_candidates,
-    )
-    from backend.app.services.clinvar_coga import NO_CLINVAR_COGA
+    from backend.app.services.clickhouse_family_cfdna import count_cfdna_recurrence, count_other_cfdna_samples
     from backend.app.services.nipt_analysis import NiptQualityThresholds
     from backend.app.services.nipt_artifact_pg import (
-        assay_cfdna_carrier_samples,
-        assay_father_samples,
-        recurrence_rules,
+        preview_auto_seed_nipt_artifacts,
         sample_families,
+        sample_family_projects,
     )
+    from backend.app.services.nipt_loading import _recurrence_scope
 
-    uuids = await _seed_postgres()
+    assembly, projects, uuids = await _seed_postgres()
     await cvs.ensure_clickhouse_variant_tables(_ASSEMBLY)
-    rules = recurrence_rules(NiptQualityThresholds())
+    qc = NiptQualityThresholds()
     variant_ids = [_SITE, _FATHERS_ONLY]
     try:
-        # One write per family, as each family's import writes its callset.
-        for name, (projects, _members, rows) in _FAMILIES.items():
+        # One write per family, under the projects it is linked to, and its summaries, as each
+        # family's import writes its callset.
+        for name, (linked, _members, rows) in _FAMILIES.items():
             records = [_record(variant_id, calls) for variant_id, calls in rows.items()]
-            project_ids = [_id(f"PROJECT{index}") for index in range(projects)]
-            await cvs.insert_small_variant_records(_ASSEMBLY, uuids[name], project_ids, records)
+            await cvs.insert_small_variant_records(_ASSEMBLY, uuids[name], projects[:linked], records)
+            await cvs.refresh_family_small_variant_summaries(_ASSEMBLY, uuids[name])
+        excluded = {"index": uuids["INDEX"], "outside": uuids["TRIO"]}
         async with get_postgres_sessionmaker()() as session:
-            carriers = await assay_cfdna_carrier_samples(session, assay_key=_PANEL)
-            fathers = await assay_father_samples(session, cfdna_samples=carriers)
-            families = await sample_families(session, sample_ids=[*carriers, *fathers])
+            # The scope the NIPT list's recurrence reads, with each family excluded.
+            scopes = {
+                label: await _recurrence_scope(
+                    session, SimpleNamespace(assembly_name=_ASSEMBLY, family_uuid=exclude), _PANEL, qc
+                )
+                for label, exclude in excluded.items()
+            }
+            carriers = list(scopes["index"].carrier_samples)
             carrier_families = await sample_families(session, sample_ids=carriers)
+            carrier_projects = await sample_family_projects(session, family_ids=carrier_families)
+            preview = await preview_auto_seed_nipt_artifacts(
+                session, assembly_id=assembly, assay_key=_PANEL, min_unexplained_samples=1
+            )
         result: dict[str, Any] = {
             "uuids": uuids,
+            "projects": projects,
             "carriers": carriers,
-            "fathers": fathers,
-            "families": families,
+            "fathers": list(scopes["index"].father_samples),
+            "families": list(scopes["index"].families),
+            "project_ids": list(scopes["index"].project_ids),
             "carrier_families": carrier_families,
+            "carrier_projects": carrier_projects,
         }
-        for label, exclude in (("index", uuids["INDEX"]), ("outside", uuids["TRIO"])):
+        for label, scope in scopes.items():
+            # The count as the list makes it (nipt_loading._attach_recurrence).
             result[label] = {
                 "new": await count_cfdna_recurrence(
-                    _ASSEMBLY, variant_ids, carrier_samples=carriers, father_samples=fathers,
-                    families=families, exclude_family_uuid=exclude, rules=rules,
+                    _ASSEMBLY, variant_ids, carrier_samples=scope.carrier_samples, father_samples=scope.father_samples,
+                    families=scope.families, exclude_family_uuid=scope.family_uuid, rules=scope.rules,
+                    project_ids=scope.project_ids,
                 ),
                 "old": await _reference_count(
-                    variant_ids, carriers=carriers, fathers=fathers, exclude=exclude, rules=rules
+                    variant_ids, carriers=carriers, fathers=result["fathers"], exclude=excluded[label], rules=scope.rules
+                ),
+                "other_samples": await count_other_cfdna_samples(
+                    _ASSEMBLY, carrier_samples=scope.carrier_samples, exclude_family_uuid=excluded[label]
                 ),
             }
         result["candidates"] = {
-            "new": await fetch_recurrent_artifact_candidates(
-                _ASSEMBLY, clinvar_coga=NO_CLINVAR_COGA, carrier_samples=carriers, families=carrier_families,
-                rules=rules, min_unexplained_samples=1,
-            ),
-            "old": await _reference_candidates(carriers=carriers, rules=rules),
+            "new": [(item["variant_id"], item["recurrence_count"]) for item in preview["variants"]],
+            "old": await _reference_candidates(carriers=carriers, rules=scopes["index"].rules),
         }
         return result
     finally:
@@ -358,11 +405,14 @@ def run() -> dict[str, Any]:
 
 def test_the_families_read_are_those_that_own_the_assays_samples(run) -> None:
     uuids = run["uuids"]
-    assert run["carriers"] == sorted(_id(name) for name in ("CFINDEX", "CFA", "CFB1", "CFB2", "CFC", "CFD"))
+    carriers = ("CFINDEX", "CFA", "CFB1", "CFB2", "CFC", "CFF", "CFD")
+    assert run["carriers"] == sorted(_id(name) for name in carriers)
     # Not the former father, the other panel's father, the trio's or the father's own sample.
-    assert run["fathers"] == sorted(_id(name) for name in ("FAINDEX", "FAA", "FAB"))
-    assay = ("INDEX", "TWOPROJECTS", "TWOPLASMAS", "NOFATHER", "FORMERFATHER")
+    assert run["fathers"] == sorted(_id(name) for name in ("FAINDEX", "FAA", "FAB", "FAF"))
+    assay = ("INDEX", "TWOPROJECTS", "TWOPLASMAS", "NOFATHER", "NOPROJECT", "FORMERFATHER")
     assert run["families"] == run["carrier_families"] == sorted(uuids[name] for name in assay)
+    # The partitions their rows are in: both projects, and unassigned for the family in none.
+    assert run["project_ids"] == run["carrier_projects"] == sorted([*run["projects"], "unassigned"])
 
 
 @pytest.mark.parametrize("excluded", ["index", "outside"])
@@ -372,23 +422,26 @@ def test_the_recurrence_count_equals_the_count_over_every_familys_rows(run, excl
 
 def test_the_recurrence_count_has_its_values(run) -> None:
     site = run["index"]["new"][_SITE]
-    # CFA (once, though stored under two projects), CFB1, CFB2, CFC, CFD; not the index plasma.
-    assert site.carriers == 5
+    # CFA (once, though stored under two projects), CFB1, CFB2, CFC, CFF (in no project), CFD;
+    # not the index plasma. Every other plasma of the assay carries the site: the carriers are
+    # the other cfDNA samples the count is read against.
+    assert site.carriers == run["index"]["other_samples"] == 6
     # CFB2 at 40%; CFA and CFD beside a father's het call (CFD's former father's, in its row);
-    # CFB1 (3%) and CFC (2%) unexplained; the exact median of two is the upper one.
-    assert (site.maternal, site.paternal_low_vaf, site.unexplained_low_vaf) == (1, 2, 2)
-    assert site.unexplained_median_vaf == pytest.approx(0.03)
-    # FAA, once; FAB's call at the site is reference.
+    # CFB1 (3%), CFF (2.5%) and CFC (2%) unexplained, with the median of the three.
+    assert (site.maternal, site.paternal_low_vaf, site.unexplained_low_vaf) == (1, 2, 3)
+    assert site.unexplained_median_vaf == pytest.approx(0.025)
+    # FAA, once; FAB's and FAF's calls at the site are reference.
     assert site.fathers == 1
-    # FAA and FAB; not the index family's father, the former father, the other panel's, the
-    # trio's, or FAB's own sample in a family of his own.
+    # FAA, FAB and FAF; not the index family's father, the former father, the other panel's,
+    # the trio's, or FAB's own sample in a family of his own.
     fathers_only = run["index"]["new"][_FATHERS_ONLY]
-    assert (fathers_only.fathers, fathers_only.carriers) == (2, 0)
+    assert (fathers_only.fathers, fathers_only.carriers) == (3, 0)
     # With a family outside the assay excluded, the index family's plasma and father count too.
     outside = run["outside"]["new"]
-    assert (outside[_SITE].carriers, outside[_SITE].unexplained_low_vaf, outside[_FATHERS_ONLY].fathers) == (6, 3, 3)
+    assert (outside[_SITE].carriers, outside[_SITE].unexplained_low_vaf, outside[_FATHERS_ONLY].fathers) == (7, 4, 4)
+    assert run["outside"]["other_samples"] == 7
 
 
 def test_the_artifact_candidates_equal_those_over_every_familys_rows(run) -> None:
-    # Every family's plasma counts, the index family's among them: CFINDEX, CFB1 and CFC.
-    assert run["candidates"]["new"] == run["candidates"]["old"] == [(_SITE, 3)]
+    # Every family's plasma counts, the index family's among them: CFINDEX, CFB1, CFC and CFF.
+    assert run["candidates"]["new"] == run["candidates"]["old"] == [(_SITE, 4)]
