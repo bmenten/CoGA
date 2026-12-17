@@ -33,11 +33,11 @@ from .coga_package_manifest import package_manifest, proposed_package, proposed_
 from .family_identifiers import identifier_problem
 from .family_package_discovery import _detect_ped_path, discover_family_package_manifest
 from .family_package_manifest import (
-    _manifest_carrier_types,
     _manifest_member_overrides,
     _parse_ped_text_strict,
     _ped_members_for_import,
 )
+from .family_package_pgt_metadata import _manifest_carrier_types
 from .family_package_members import (
     SAME_INDIVIDUAL_NOT_MADE,
     SAME_INDIVIDUAL_OUTSIDE,

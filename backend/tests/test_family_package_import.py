@@ -18,6 +18,7 @@ from backend.app.services import family_package_import as package_import
 from backend.app.core.config import settings
 from backend.app.services import family_package_validation
 from backend.app.services import family_package_manifest
+from backend.app.services import family_package_pgt_metadata
 from backend.app.services import family_package_discovery
 from backend.app.services import family_package_apcad
 from backend.app.services import family_package_track_readers
@@ -428,14 +429,14 @@ def test_manifest_pgt_metadata_marks_carriers_without_changing_ped_phenotype() -
 
     assert errors == []
     assert ped is not None
-    assert family_package_manifest._manifest_pgt_metadata(manifest) == {
+    assert family_package_pgt_metadata._manifest_pgt_metadata(manifest) == {
         "inheritance_model": "AR",
         "obligate_carriers": ["FATHER"],
         "proven_carriers": ["MOTHER"],
     }
     members = family_package_manifest._ped_members_for_import(
         ped,
-        carrier_types=family_package_manifest._manifest_carrier_types(manifest),
+        carrier_types=family_package_pgt_metadata._manifest_carrier_types(manifest),
     )
 
     by_sample = {member["sample_id"]: member for member in members}

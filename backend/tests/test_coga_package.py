@@ -32,7 +32,8 @@ from backend.app.services.coga_package import (
     read_coga_package,
 )
 from backend.app.services.family_package_common import SUPPORTED_DATASETS
-from backend.app.services.family_package_manifest import _INHERITANCE_MODELS, _PED_ROLE_VALUES
+from backend.app.services.family_package_manifest import _PED_ROLE_VALUES
+from backend.app.services.family_package_pgt_metadata import _INHERITANCE_MODELS
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_FILE = ROOT / "docs" / "schemas" / "coga-package-1.schema.json"

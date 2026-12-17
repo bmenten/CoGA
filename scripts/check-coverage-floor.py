@@ -119,6 +119,8 @@ MODULE_FLOORS: dict[str, float] = {
     "backend/app/services/family_package_import_messages.py": 90.0,
     "backend/app/services/family_package_jobs.py": 94.0,  # (97.3, 2026-11-03; also floored combined)
     "backend/app/services/family_package_patterns.py": 91.0,  # (94.2, measured locally)
+    # (98.8 measured locally: a manifest's PGT metadata and the statuses it gives the family)
+    "backend/app/services/family_package_pgt_metadata.py": 95.0,
     "backend/app/services/family_package_records.py": 97.0,  # (100.0, measured locally)
     "backend/app/services/family_package_track_checks.py": 94.0,  # (97.7, measured locally)
     # (97.8 and 98.6 measured locally: the readers of a package's interval-track files, and the
